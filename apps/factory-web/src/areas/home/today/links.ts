@@ -1,3 +1,4 @@
+import { chatAddress } from '../../../lib/chat-panel/address'
 import { attentionAddress, hasRecordPage, recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { DECIDED_HERE, type HandledList, type HandledView, type PanelRow, type QueueItem, type TodayItem } from './model'
@@ -53,6 +54,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   // Supplier invoices to look at: the list of all of them.
   if (item.kind === 'SUPPLIER_INVOICES') return { ...item, href: `${prefix}/finance/payables`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
+  // Somebody outside wrote: their own conversation is a chat (it stands beside Today); an order of ours to them opens at its conversation.
+  if (item.kind === 'OUTSIDE_ASKS' && item.record.type === 'Party') return { ...item, href: `${prefix}${chatAddress(item.record)}`, reviewHref: null }
   // A worker's question: the order at Asks & changes, where its row has the same doors as here (./floor-asks/FloorAskDoor.tsx).
   if (item.kind === 'FLOOR_ASK') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=changes`, reviewHref: null }
   const href = `${prefix}${attentionAddress(item.kind, { type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId, siteId: item.siteId }, built)}`

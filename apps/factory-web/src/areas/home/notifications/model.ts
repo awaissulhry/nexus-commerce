@@ -1,3 +1,4 @@
+import { chatAddress } from '../../../lib/chat-panel/address'
 import { z } from 'zod'
 import { GROUP_WINDOW_MS, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICATION_TABS, type NotificationCategory, type NotificationState, type NotificationTab } from '@nexus/factory-domain/notifications/rules'
 import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
@@ -216,6 +217,8 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   // A checked basket that waits for a paper or for a second person: Quality check with that basket open; or the window that adds the paper.
   if (kind === 'basket-check' && id && built.has('/quality/check')) return `/quality/check?open=${encodeURIComponent(id)}`
   if (kind === 'add-paper' && id && built.has('/compliance/declarations')) return `/compliance/declarations?add=${encodeURIComponent(id)}`
+  // An organisation with no page of its own to talk on (an accountant, a supplier): its chat, beside Today.
+  if (kind === 'chat') return chatAddress(record)
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)

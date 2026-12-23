@@ -118,7 +118,7 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-189: suppliers' profile changes and documents to check.
     // B-W2b-307: + the approval engine's requests addressed to me (approvals.decide; every deciding template).
     // B-W2b-388: + my reminders that came back (home.view: every office person).
-    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN'])
+    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', 'OUTSIDE_ASKS' /* a supplier or a workshop wrote */])
     expect(sourcesFor(roleActor('buyer'))).toContain('LOT_HOLD') // seen, never acted on
     // B-W2b-17: the NCR decisions that wait for an approval (quality.ncr.approve).
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
@@ -132,7 +132,7 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-F13b: + the delivery addresses customers added, to check (orders.manage).
     // B-W2b-385: + inquiries waiting for us over a working day (sales.inquiries.manage).
     expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK', 'YES_AGAIN'])
-    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', /* a supplier's invoice that waits for one more yes */ 'SUPPLIER_INVOICE_YES', /* a customer late with their money */ 'CUSTOMER_LATE', /* a supplier's invoice that needs work before anybody says yes */ 'SUPPLIER_INVOICES'])
+    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', /* the accountant asks */ 'OUTSIDE_ASKS', /* a supplier's invoice that waits for one more yes */ 'SUPPLIER_INVOICE_YES', /* a customer late with their money */ 'CUSTOMER_LATE', /* a supplier's invoice that needs work before anybody says yes */ 'SUPPLIER_INVOICES'])
     // Read-only keeps no task (tasks.manage is a write) and handles no alert; it still reads the notes that mention it.
     expect(tileKindsFor(roleActor('read_only'))).toEqual(['MENTION', 'REMINDER'])
   })

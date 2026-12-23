@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, StoredFile } from '@nexus/factory-db'
 import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isBodyData } from '@nexus/factory-domain/files/measurements'
@@ -10,7 +10,7 @@ import { CHAT_DOOR_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { passChecks, type OverrideTools } from '../overrides/overrides'
-import { contentOwnersOf, contentWalledFor } from './content-wall'
+import { contentChainsOf, contentWalledFor } from './content-wall'
 
 /**
  * What lies in the factory already with the same content as a file that is to go to a customer (by its SHA-256, whatever its name is): a message's files, a
@@ -37,10 +37,7 @@ export interface KnownContent {
 export async function knownContentOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], to: { readonly partyId: string; readonly writerId: string }): Promise<Map<string, KnownContent>> {
   const maker = await isMaker(client, to.partyId)
   const words = new Map<string, KnownContent>()
-  const ids = files.map((file) => file.id)
-  // Each content by itself: one that everybody has never pushes another customer's design out of the look.
-  for (const sha256 of new Set(files.map((file) => file.sha256))) {
-    const { twins, tooMany } = await twinsOf(client, sha256, ids, to.partyId)
+  for (const [sha256, { twins, tooMany }] of await twinsOf(client, files, to.partyId)) {
     const atLeast = (word: ContentWord): ContentWord => (word === 'GOES' && tooMany ? 'ASK' : word)
     // A maker works with our customers' designs every day: only what never leaves (prices, a body's measures) stays there.
     if (maker) words.set(sha256, { asNew: twins.some((twin) => twin.priced || twin.measures) ? 'STAYS' : 'GOES', anothers: 'GOES' })
@@ -55,30 +52,44 @@ async function isMaker(client: Reader, partyId: string): Promise<boolean> {
   return roles.length > 0 && !roles.includes('CUSTOMER') && !roles.includes('BRAND')
 }
 
-async function twinsOf(client: Reader, sha256: string, besides: readonly string[], partyId: string): Promise<{ readonly twins: TwinFile[]; readonly tooMany: boolean }> {
-  const found = await client.storedFile.findMany({
-    where: { sha256, id: { notIn: [...besides] } },
-    select: { ...OWN_FILE, id: true, status: true, partyId: true, visibility: true, recordType: true, deletedAt: true },
-    orderBy: { createdAt: 'desc' },
-    take: LOOKED_AT + 1,
-  })
-  if (found.length === 0) return { twins: [], tooMany: false }
-  const rows = found.slice(0, LOOKED_AT)
+/** The files with the same content as each of these, one read of all; of each content its own newest, so one that everybody has pushes no other out of the look. */
+async function twinsOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], partyId: string): Promise<Map<string, { readonly twins: TwinFile[]; readonly tooMany: boolean }>> {
+  const contents = [...new Set(files.map((file) => file.sha256))]
+  const found = contents.length === 0 ? [] : await (client as CommandTx).$queryRaw<{ readonly id: string; readonly nth: number }[]>`
+    SELECT twin."id"::text AS "id", twin."nth"::int AS "nth"
+      FROM unnest(${contents}::text[]) AS content(sha)
+      CROSS JOIN LATERAL (
+        SELECT f."id", row_number() OVER (ORDER BY f."createdAt" DESC, f."id" DESC) AS "nth"
+          FROM "StoredFile" f
+         WHERE f."sha256" = content.sha AND f."id" <> ALL (${files.map((file) => file.id)}::uuid[])
+         ORDER BY f."createdAt" DESC, f."id" DESC
+         LIMIT ${LOOKED_AT + 1}
+      ) twin`
+  const over = found.filter((row) => row.nth > LOOKED_AT).map((row) => row.id)
+  const read = found.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: found.map((row) => row.id) } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true, recordType: true, deletedAt: true } })
+  const twins = await lookedAt(client, read.filter((row) => !over.includes(row.id)), partyId)
+  const crowded = new Set(read.filter((row) => over.includes(row.id)).map((row) => row.sha256))
+  return new Map(contents.map((sha256) => [sha256, { twins: twins.filter((twin) => twin.sha256 === sha256), tooMany: crowded.has(sha256) }] as const))
+}
+
+type FoundTwin = Pick<StoredFile, keyof typeof OWN_FILE | 'id' | 'sha256' | 'status' | 'partyId' | 'visibility' | 'recordType' | 'deletedAt'>
+
+async function lookedAt(client: Reader, rows: readonly FoundTwin[], partyId: string): Promise<(TwinFile & { readonly sha256: string })[]> {
+  if (rows.length === 0) return []
   const ids = rows.map((twin) => twin.id)
-  const creators = [...new Set(rows.flatMap((twin) => (twin.createdById ? [twin.createdById] : [])))]
   const messages = await client.message.findMany({ where: { attachmentFileIds: { hasSome: ids } }, select: { attachmentFileIds: true, authorId: true, createdAt: true } })
   const pictures = await picturesAmong(client, ids)
-  const office = creators.length === 0 ? [] : await client.user.findMany({ where: { id: { in: creators }, audience: 'OFFICE' }, select: { id: true } })
+  const office = await officeAmong(client, rows.map((twin) => twin.createdById))
   // One that is shared with this customer passed the content wall when it was: only the others are asked whose they are, record by record.
   const walled = await contentWalledFor(client, partyId, rows.filter((twin) => twin.partyId !== partyId).map((twin) => twin.id))
   const ours = await copiesOfOurs(client, rows.filter((twin) => walled.has(twin.id)))
-  const twins = rows.map((twin): TwinFile => {
+  return rows.map((twin) => {
     const on = messages.filter((message) => message.attachmentFileIds.includes(twin.id))
     return {
       ...twin,
       onAMessage: on.length > 0,
       forAMessage: on.some((message) => message.authorId === twin.createdById && message.createdAt.getTime() - twin.createdAt.getTime() <= OWN_FILE_FOR_MS),
-      byOffice: office.some((user) => user.id === twin.createdById),
+      byOffice: twin.createdById !== null && office.has(twin.createdById),
       ordersPicture: pictures.has(twin.id),
       measures: isBodyData(twin),
       walled: walled.has(twin.id),
@@ -88,7 +99,6 @@ async function twinsOf(client: Reader, sha256: string, besides: readonly string[
       withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === partyId && twin.visibility.includes('PARTNER'),
     }
   })
-  return { twins, tooMany: found.length > LOOKED_AT }
 }
 
 /** Those of these files that are the picture of an order or a sent order. */
@@ -100,17 +110,27 @@ export async function picturesAmong(client: Reader, ids: readonly string[]): Pro
 }
 
 /**
- * The copies on another customer's record of a picture that is ours (a colour card, a leather): the chain of copies ends at a record of no customer. It went
- * to their order first, and from there with a question; asking the next one the same is daily work. One uploaded there by hand has no source: it is theirs.
+ * The copies on another customer's record of a picture that is ours (a colour card, a leather): the chain of copies ends at a file one of our office put on
+ * a record of no customer. It went to their order first, and from there with a question; asking the next one the same is daily work. One uploaded there by
+ * hand has no source: it is theirs. So is one that began in a mail or a request of somebody we do not know yet: nobody of ours put it there.
  */
 async function copiesOfOurs(client: Reader, copies: readonly { readonly id: string; readonly sourceFileId: string | null }[]): Promise<Set<string>> {
-  const chained = copies.filter((copy) => copy.sourceFileId !== null)
-  const owners = await contentOwnersOf(client, chained.map((copy) => copy.id))
-  return new Set(chained.flatMap(({ id }) => {
-    const chain = owners.get(id) ?? []
-    const first = chain.at(-1)
-    return first?.kind === 'party' && first.partyId === null && chain.every((owner) => owner.kind === 'party') ? [id] : []
-  }))
+  const chains = await contentChainsOf(client, copies.filter((copy) => copy.sourceFileId !== null).map((copy) => copy.id))
+  const nobodys = [...chains].filter(([, { owners }]) => {
+    const first = owners.at(-1)
+    return first?.kind === 'party' && first.partyId === null && owners.every((owner) => owner.kind === 'party')
+  })
+  if (nobodys.length === 0) return new Set()
+  const firsts = await client.storedFile.findMany({ where: { id: { in: nobodys.flatMap(([, chain]) => chain.firstFileId ?? []) }, createdById: { not: null } }, select: { id: true, createdById: true } })
+  const office = await officeAmong(client, firsts.map((file) => file.createdById))
+  const byUs = new Set(firsts.filter((file) => office.has(file.createdById!)).map((file) => file.id))
+  return new Set(nobodys.flatMap(([id, chain]) => (chain.firstFileId !== null && byUs.has(chain.firstFileId) ? [id] : [])))
+}
+
+/** Those of these people who are of our office. */
+async function officeAmong(client: Reader, ids: readonly (string | null)[]): Promise<Set<string>> {
+  const people = [...new Set(ids.flatMap((id) => id ?? []))]
+  return new Set(people.length === 0 ? [] : (await client.user.findMany({ where: { id: { in: people }, audience: 'OFFICE' }, select: { id: true } })).map((user) => user.id))
 }
 
 /** Who may share every file of this customer decides about any content themselves, said once and written down; nobody shows another customer's in silence. */

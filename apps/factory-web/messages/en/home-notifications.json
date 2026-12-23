@@ -411,6 +411,7 @@
         "replacement": "{supplier} says yes to claim {record}: new goods come",
         "no": "{supplier} says no to claim {record}: read why, then decide"
       },
+      "outsideAsks": "{title} wrote to us and waits for an answer ({record})",
       "inquiries": {
         "assigned": "{actor} gave you request {record}",
         "newRequest": "New request {record} came in: take it or give it to someone"

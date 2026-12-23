@@ -320,6 +320,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INQUIRY_WAITING.ASSIGNED': 'Inquiry {number} from {from} has waited more than a working day for your answer.',
   'INQUIRY_WAITING.NEW': 'Inquiry {number} from {from} has waited more than a working day, and nobody has it yet.',
   'INQUIRY_WAITING.blocks': 'The customer waits for an answer.',
+  'OUTSIDE_ASKS.OWN': '{name} wrote to us and waits for an answer.',
+  'OUTSIDE_ASKS.RECORD': '{name} wrote about {number} and waits for an answer.',
   'SHIPMENT_AT_RISK.LATE': 'Shipment {number} for {customer} was due to leave on {shipByDate} and has not left.',
   'SHIPMENT_AT_RISK.HELD': 'Shipment {number} for {customer} is due to leave by {shipByDate} and is on hold.',
   'SHIPMENT_AT_RISK.MISSED_CUT_OFF': "Shipment {number} for {customer} is due to leave today and missed its carrier's cut-off.",
@@ -388,6 +390,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
+  'why.OUTSIDE_ASKS.accounting_export': 'You hand the months over to the accountant.',
+  'why.OUTSIDE_ASKS.purchasing_send': 'You send our orders to suppliers and workshops.',
   'why.SHIPMENT_AT_RISK.shipping_manage': "You plan and ship this site's shipments.",
 })
 
@@ -797,6 +801,10 @@ export function yesLeftAloneWords(facts: { readonly summary: string; readonly as
 export function shipmentAtRiskWords(facts: { readonly risk: 'LATE' | 'HELD' | 'MISSED_CUT_OFF' | 'AT_RISK'; readonly number: string; readonly customer: string; readonly shipBy: BusinessDate }): RowWords {
   return { sentence: phrase(`SHIPMENT_AT_RISK.${facts.risk}`, { number: facts.number, customer: facts.customer, shipByDate: facts.shipBy }), blocks: phrase('SHIPMENT_AT_RISK.blocks') }
 }
+
+/** Somebody outside wrote on its own page (`number` null), or on one of our orders to it. */
+export const outsideAsksWords = (facts: { readonly name: string; readonly number: string | null }): RowWords =>
+  ({ sentence: facts.number === null ? phrase('OUTSIDE_ASKS.OWN', { name: facts.name }) : phrase('OUTSIDE_ASKS.RECORD', { name: facts.name, number: facts.number }), blocks: null })
 
 export function inquiryWaitingWords(facts: { readonly number: string; readonly from: string; readonly assigned: boolean }): RowWords {
   return { sentence: phrase(facts.assigned ? 'INQUIRY_WAITING.ASSIGNED' : 'INQUIRY_WAITING.NEW', { number: facts.number, from: facts.from }), blocks: phrase('INQUIRY_WAITING.blocks') }
