@@ -802,8 +802,10 @@ describe('the office, and a server without keys', () => {
       rangSince()
       await tick(0)
       expect(Object.keys(rangSince())).toContain('red')
-      // And again two minutes later at the latest; after half an hour without a sign of life ten.
-      await tick(minutes === 30 ? 605 : 125)
+      // And again two minutes later at the latest; after half an hour without a sign of life ten: then the call grows older and the clock
+      // stays, for the database takes no time more than five minutes ahead.
+      if (minutes === 30) await older(sent.id, 605)
+      await tick(minutes === 30 ? 0 : 125)
       expect(Object.keys(rangSince())).toContain('red')
       await replica(`UPDATE "CallAlarm" SET "lastRoundAt" = now(), "nextRoundAt" = LEAST("nextRoundAt", now() + interval '2 minutes') WHERE "callId" = $1`, [sent.id])
     }

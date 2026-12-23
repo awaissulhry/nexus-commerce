@@ -105,7 +105,9 @@
     },
     "labels": {
       "done": "Every garment has its label, and somebody looked at it.",
-      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without."
+      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without.",
+      "byCustomer": "The customer puts the labels on",
+      "onNow": "The labels are on now"
     },
     "box": {
       "print": "Print it now",
@@ -119,19 +121,20 @@
       "onIt": "The label is on the box",
       "said": "You say the label is on the box. The history keeps it.",
       "newOnIt": "The new label is on the box",
-      "saidNew": "You say the new label is on the box. The history keeps it."
+      "saidNew": "You say the new label is on the box. The history keeps it.",
+      "byHand": "The address was put right by hand",
+      "saidHand": "You say the address was put right by hand. The history keeps it.",
+      "opened": "The PDF is open. Print it and put it on the box.",
+      "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
-    "ready": {
-      "labels": "The customer puts the labels on",
-      "box": "The address was put right by hand"
-    },
     "held": {
       "papers": "First the paper of the law.",
       "tick": "Tick each line first.",
       "why": "Put it right, or say why it leaves all the same.",
-      "law": "A paper of the law is missing: tick it, and say why."
+      "law": "A paper of the law is missing: tick it, and say why.",
+      "box": "First the label of the box."
     },
     "some_one": "{count} left",
     "some_other": "{count} left",
@@ -142,6 +145,7 @@
       "name": "Paper of the law",
       "yes": "I know that this paper is missing. It leaves all the same",
       "why": "Why does it leave without this paper?"
-    }
+    },
+    "said": "You say: {words}. The history keeps it."
   }
 }

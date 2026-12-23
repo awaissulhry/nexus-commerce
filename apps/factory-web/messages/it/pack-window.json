@@ -149,7 +149,8 @@
     "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
     "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino.",
     "stays": "{number} resta: {why}",
-    "notTried": "Non ancora provati: {numbers}."
+    "notTried": "Non ancora provati: {numbers}.",
+    "labelNotOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
   },
   "papers": {
     "title": "Documenti",

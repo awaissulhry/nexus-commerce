@@ -8,7 +8,8 @@
     "retry": "Try again",
     "one": "The package from your message",
     "off": "Your customers can not ask for a package yet.",
-    "offAsk": "Your customers can not ask for a package yet. Who keeps “Carriers & shipping” can switch it on.",
+    "offNew": "Your customers can not ask for a new package now. What is asked stays.",
+    "offWho": "Who keeps “Carriers & shipping” can switch it on.",
     "switchOn": "Switch on"
   },
   "card": {

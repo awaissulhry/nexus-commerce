@@ -6,7 +6,7 @@ import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/fact
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { isBodyData } from '@nexus/factory-domain/files/measurements'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
-import { contentIsHeld, mayOwnFileGo, OWN_FILE_FOR_MS } from '@nexus/factory-domain/threads/chat/waiting'
+import { contentIsHeld, mayOwnFileGo } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
@@ -173,20 +173,14 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
   // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of a file that lies here as somebody's.
   const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true } })
   const twinIds = twins.map((twin) => twin.id)
-  const messages = await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds, ...twinIds] } }, select: { attachmentFileIds: true, authorId: true, createdAt: true } })
-  const carried = new Set(messages.flatMap((message) => message.attachmentFileIds))
+  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds, ...twinIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
   const twinWalled = await contentWalledFor(tx, thread.partyId, twinIds)
-  const pictures = new Set(twinIds.length === 0 ? [] : [...(await tx.salesOrder.findMany({ where: { pictureFileId: { in: twinIds } }, select: { pictureFileId: true } })), ...(await tx.portalOrderRequest.findMany({ where: { pictureFileId: { in: twinIds } }, select: { pictureFileId: true } }))].map((row) => row.pictureFileId))
-  const ours = new Set((await tx.user.findMany({ where: { id: { in: twins.flatMap((twin) => (twin.createdById ? [twin.createdById] : [])) }, audience: 'OFFICE' }, select: { id: true } })).map((user) => user.id))
   const isHeld = (sha256: string): boolean =>
     contentIsHeld(
       twins.filter((twin) => twin.sha256 === sha256).map((twin) => ({
         ...twin,
         onAMessage: carried.has(twin.id),
         measures: isBodyData(twin),
-        byOffice: twin.createdById !== null && ours.has(twin.createdById),
-        forAMessage: messages.some((message) => message.attachmentFileIds.includes(twin.id) && message.authorId === twin.createdById && message.createdAt.getTime() - twin.createdAt.getTime() <= OWN_FILE_FOR_MS),
-        ordersPicture: pictures.has(twin.id),
         walled: twinWalled.has(twin.id),
         withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === thread.partyId && twin.visibility.includes('PARTNER'),
       })),

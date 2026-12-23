@@ -292,12 +292,11 @@ export function standingOf(cell: { readonly tally: LabelTally; readonly released
   const lot = { labels: tally.then, garments: 0, goneLabels: 0, gone: 0 }
   const looseNow = () =>
     Math.max(0, Math.min(lot.labels - lot.goneLabels - Math.max(0, lot.garments - lot.gone), labelled - goneLabelled - [...baskets.keys()].reduce((sum, basketId) => sum + onHere(basketId), 0)))
-  /** The labels of a basket that can go with this shipment: not the ones for another shipment that is packed, as long as enough garments stay for those. */
-  const labelsThatGo = (basketId: string, shipmentId: string, quantity: number): number => {
+  /** The labels of a basket that can go with this shipment: never the ones for another shipment that is packed. */
+  const labelsThatGo = (basketId: string, shipmentId: string): number => {
     const here = onHere(basketId)
     const others = [...(kept.get(basketId)?.keys() ?? [])].reduce((sum, other) => sum + (other === shipmentId || gone.has(other) ? 0 : keptFor(other, basketId)), 0)
-    const stays = Math.max(0, of(basketId).garments - of(basketId).gone - quantity)
-    return Math.max(0, here - others, here - stays)
+    return Math.max(0, here - others)
   }
   const bare: { readonly shipmentId: string; readonly basketId: string | null; garments: number }[] = []
   /** Labels on a basket that are for one shipment, while it is packed: they leave with that one. */
@@ -349,7 +348,7 @@ export function standingOf(cell: { readonly tally: LabelTally; readonly released
       else of(event.basketId).garments += event.quantity
     } else {
       gone.add(event.shipmentId)
-      const own = event.basketId === null ? 0 : Math.min(event.quantity, labelsThatGo(event.basketId, event.shipmentId, event.quantity))
+      const own = event.basketId === null ? 0 : Math.min(event.quantity, labelsThatGo(event.basketId, event.shipmentId))
       const most = event.basketId === null ? Math.max(0, labelled - goneLabelled) : own + looseNow()
       const took = Math.min(event.quantity, most)
       if (event.basketId !== null) {

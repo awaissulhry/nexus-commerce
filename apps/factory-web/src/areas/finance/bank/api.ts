@@ -26,7 +26,7 @@ export const BANK_FORMATS = ['CAMT053', 'CSV', 'XLSX', 'OFX'] as const
 export type BankFormat = (typeof BANK_FORMATS)[number]
 export const LINE_VERDICTS = ['NEW', 'DUPLICATE', 'ERROR'] as const
 export const BANK_LINE_PROBLEMS = ['NO_DATE', 'BAD_DATE', 'FUTURE_DATE', 'NO_AMOUNT', 'BAD_AMOUNT', 'ZERO_AMOUNT', 'TOO_MANY_DECIMALS', 'OTHER_CURRENCY', 'BOTH_SIDES', 'REFERENCE_TOO_LONG'] as const
-export const IMPORT_REFUSALS = ['FORMAT_UNKNOWN', 'FILE_NOT_READY', 'NOT_A_STATEMENT_FILE', 'FILE_USED', 'ACCOUNT_NEEDED', 'NO_ACCOUNT', 'ACCOUNT_TO_CONFIRM', 'ACCOUNT_UNKNOWN', 'ACCOUNT_DIFFERS', 'ACCOUNT_OFF', 'CURRENCY_DIFFERS', 'MAPPING_INCOMPLETE', 'NOTHING_NEW', 'LINES_UNREADABLE', 'CHANGED_SINCE_DRY_RUN'] as const
+export const IMPORT_REFUSALS = ['FORMAT_UNKNOWN', 'FILE_NOT_READY', 'NOT_A_STATEMENT_FILE', 'FILE_USED', 'ACCOUNT_NEEDED', 'NO_ACCOUNT', 'ACCOUNT_TO_CONFIRM', 'ACCOUNT_NOT_YOURS_TO_ADD', 'ACCOUNT_OF_ANOTHER_COMPANY', 'ACCOUNT_UNKNOWN', 'ACCOUNT_DIFFERS', 'ACCOUNT_OFF', 'CURRENCY_DIFFERS', 'MAPPING_INCOMPLETE', 'NOTHING_NEW', 'LINES_UNREADABLE', 'CHANGED_SINCE_DRY_RUN'] as const
 export const STATEMENT_REFUSALS = ['UNREADABLE', 'NOT_THIS_FORMAT', 'NO_LINES', 'TOO_MANY_LINES', 'SEVERAL_ACCOUNTS'] as const
 /** The statement's columns a CSV or Excel header may be mapped to (the dry run's `mapping`). */
 export const STATEMENT_COLUMNS = ['bookedOn', 'valueOn', 'amount', 'moneyIn', 'moneyOut', 'currency', 'bankReference', 'referenceText', 'counterpartyName', 'counterpartyIban'] as const
@@ -107,7 +107,7 @@ export const planSchema = z.object({
   format: z.enum(BANK_FORMATS),
   account: z.object({ id: z.string().nullable(), iban: z.string(), currency: z.string() }),
   /** An account the company does not have here yet: "Is this your account?" */
-  asks: z.object({ iban: z.string(), holder: z.string(), bankName: z.string().nullable() }).nullable().optional(),
+  asks: z.object({ iban: z.string(), holder: z.string(), bankName: z.string().nullable(), mayAdd: z.boolean(), who: z.array(z.string()) }).nullable().optional(),
   fileIban: z.string().nullable(),
   ready: z.boolean(),
   period: z.object({ start: z.string(), end: z.string() }).nullable(),

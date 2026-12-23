@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
+import { downloadText, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
 import { romeToday } from '../_shared/model'
 import { MoneyTop } from '../money/top/MoneyTop'
 import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, type BankAddress } from './model'
@@ -47,7 +47,8 @@ function Bank() {
   const go = (next: Partial<BankAddress>) => router.replace(bankHref(prefix, { ...address, ...next }), { scroll: false })
 
   const lines = useLines(api, can, companyId, address, go)
-  const importing = useImport(api, can, companyId, address.importing, () => void lines.reload())
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
+  const importing = useImport(api, can, companyId, address.importing, () => void lines.reload(), guard)
   const figures = useFigures(api, can, companyId, address, go, today, locale)
 
   const again = useCoalesced(() => {
@@ -92,6 +93,7 @@ function Bank() {
     notice: lines.model.notice ?? figures.notice,
     live,
     importing: address.importing ? importing.model : null,
+    stepUp,
     figures: figures.model,
   }
 
@@ -145,6 +147,8 @@ function Bank() {
           onSubmit: () => void lines.submitReverse(),
           onClose: () => lines.setReverse(null),
         },
+        onStepUpSubmit: (code) => void submitStepUp(code),
+        onStepUpCancel: cancelStepUp,
         importing: {
           ...importing.actions,
           onClose: () => {

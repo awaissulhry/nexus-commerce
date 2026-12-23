@@ -133,7 +133,7 @@ export const shipmentRowSchema = z.object({
   deliveredAt: instant.nullable().optional(),
   expectedDeliveryAt: instant.nullable().optional(),
   /** The leg to our warehouse: its name, where it is now, when it arrived there and was sent on. */
-  leg: z.object({ warehouseName: z.string(), state: z.enum(['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON']), arrivedAt: instant.nullable(), forwardedAt: instant.nullable() }).nullable().optional(),
+  leg: z.object({ warehouseName: z.string(), state: z.enum(['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON']), apart: z.boolean().optional(), arrivedAt: instant.nullable(), forwardedAt: instant.nullable() }).nullable().optional(),
   /** It goes straight to the brand's own customer (the order's delivery address). */
   deliverDirectly: z.boolean().optional(),
   newLabelsMissing: z.array(z.number()).optional(),

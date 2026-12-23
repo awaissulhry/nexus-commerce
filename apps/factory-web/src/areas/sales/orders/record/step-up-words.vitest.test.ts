@@ -8,7 +8,7 @@ import { designScreen } from './fixtures'
 import { RECORD_NAMESPACES } from './OrderRecord'
 
 /**
- * W1 browser repair (the browser golden flow's 06b-deposit): the order's step-up ("Confirm it's you", issuing the TD02, sending
+ * W1 browser repair (the browser golden flow's 06b-deposit): the order's step-up ("Confirm it's you", sending the TD02
  * to SDI, waiving a step) drawn with the catalogues the order's page loads, not every catalogue as the design index does. The
  * record passed the DS labels of a catalogue the page never loads, so its code field read "stepUp.code" and the browser flow
  * could not find "Two-factor code".

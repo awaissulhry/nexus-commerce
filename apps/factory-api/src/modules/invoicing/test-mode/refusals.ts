@@ -11,6 +11,8 @@ export const DEPTH_REFUSALS = [
   'DATABASE',
   'SWITCH_OFF',
   'GO_LIVE',
+  // The accountant takes over: who gives in what the app has not sent yet.
+  'NOT_SENT',
   'NOT_SELF_INVOICE',
   'SELF_INVOICE',
   'SELF_INVOICE_ISSUED',

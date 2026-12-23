@@ -370,6 +370,51 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     }
   })
 
+  it('a mail that failed and is sent again, and the same step prepared again meanwhile: only one of the two reaches the customer', async () => {
+    const [mail] = await admin<{ id: string; to: string[] }>(`SELECT id, "to" FROM "EmailOutbound" WHERE "recordId" = $1`, [level2.id])
+    const mailIs = async (set: string) => {
+      await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+      await admin(`UPDATE "EmailOutbound" SET ${set} WHERE id = $1`, [mail!.id])
+      await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
+      await onRecheck(system, 'email.status_changed', { recordType: 'PaymentReminder', recordId: level2.id, outboundId: mail!.id, status: 'FAILED' })
+      await fireAndHandle()
+    }
+    const open = async () => (await reminders()).filter((row) => row.level === 2 && row.status === 'PREPARED')
+    const view = async (id: string) => (await ok(call('finance', 'GET', `/receivables/reminders/${id}`))).reminder
+    // It failed: nobody heard it, so the same step waits for a person again, and may go today.
+    await mailIs(`status = 'FAILED', "failureCode" = 'NO_MAILBOX', "textKept" = true, "failedAt" = now()`)
+    const [again] = await open()
+    expect(again).toBeDefined()
+    expect((await view(again!.id)).held.map((held: Json) => held.code)).not.toContain('SENT_TODAY')
+    // Somebody sends the failed one once more: at that moment the new one may not go, and then the ladder takes it away.
+    const sentAgain = await asOwner('POST', `/email/delivery/${mail!.id}/again`, {})
+    expect(sentAgain.status, JSON.stringify(sentAgain.body)).toBe(200)
+    const current = await view(again!.id)
+    expect(await refusal(call('finance', 'POST', `/receivables/reminders/${again!.id}/approve`, { version: current.version, send: true }), 409)).toEqual(['reminder/SENT_TODAY'])
+    await onRecheck(system, 'email.status_changed', { recordType: 'PaymentReminder', recordId: level2.id, outboundId: mail!.id, status: 'QUEUED' })
+    expect((await admin<{ status: string; cancelReason: string }>(`SELECT status::text AS status, "cancelReason" FROM "PaymentReminder" WHERE id = $1`, [again!.id]))[0]).toMatchObject({ status: 'CANCELLED', cancelReason: expect.stringContaining('somebody sent it again') })
+    expect(await open()).toEqual([])
+    // The other way round: the new one went, so the failed one is not sent a second time.
+    await mailIs(`status = 'FAILED', "failureCode" = 'NO_MAILBOX', "textKept" = true, "failedAt" = now()`)
+    const [third] = await open()
+    expect(third!.id).not.toBe(again!.id)
+    await ok(call('finance', 'POST', `/receivables/reminders/${third!.id}/approve`, { version: (await view(third!.id)).version, send: true }))
+    const twice = await asOwner('POST', `/email/delivery/${mail!.id}/again`, {})
+    expect([twice.status, JSON.stringify(twice.body.error.issues)]).toEqual([409, expect.stringContaining('SENT_ANEW')])
+    // One of two addresses was wrong: who got it is never asked the same again; both wrong, and nobody heard it.
+    const known = async () => (await callerFor(h.database, systemContext(ids.tenant, newId())).withClient(async (db) => reminderMailsOf(db, await db.paymentReminder.findMany({ where: { id: level2.id }, select: { id: true, status: true, action: true, sentAt: true } })))).get(level2.id)
+    await mailIs(`status = 'BOUNCED', "failureCode" = NULL, "sentAt" = '2026-12-10T09:05:00Z', "to" = ARRAY['accounts.p1@example.com', 'second.p1@example.com']`)
+    const cameBack = (at: string[]) => admin(`INSERT INTO "AuditLog" (id, "tenantId", audience, "actorId", "requestId", action, "recordType", "recordId", after, at) VALUES ($1, $2, 'SYSTEM', $5, 'test', 'email.cameBackAt', 'EmailOutbound', $3, $4::jsonb, now())`, [newId(), ids.tenant, mail!.id, JSON.stringify({ at }), ids.finance])
+    await cameBack(['to/1'])
+    expect(await known()).toBeUndefined()
+    await cameBack(['to/0'])
+    expect(await known()).toEqual({ mail: 'NOT_HEARD' })
+    // It went this morning, and so did the other one.
+    await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+    await admin(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = '2026-12-10T09:05:00Z', "to" = ARRAY['accounts.p1@example.com'] WHERE "recordType" = 'PaymentReminder'`)
+    await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
+  })
+
   it('a reminder by hand climbs to level 3 (a letter): approved and sent, its PDF stored on the reminder', async () => {
     expect((await call('viewer', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1 })).statusCode).toBe(403)
     expect((await call('companyB', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1 })).statusCode).toBe(404)

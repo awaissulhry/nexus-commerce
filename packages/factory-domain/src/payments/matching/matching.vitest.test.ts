@@ -81,6 +81,9 @@ describe('suggestions with how sure and why', () => {
     expect(suggest(line(12000, { referenceText: 'ACCONTO ORDINE 14 D48213907' }), facts({ items }))[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['NUMBER_IN_REFERENCE'] })
     expect(suggest(line(30000, { referenceText: 'acconto d 48213907 grazie' }), facts({ items }))[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE'] })
     expect(suggest(line(12000, { referenceText: 'Acconto D48213908' }), facts({ items }))).toEqual([])
+    // The office's number of its quote, which the reference holds too, when the bank cut the code off.
+    const ofQuote = [{ ...items[0]!, number: null, quoteNumber: 'QT-2026-00007' }]
+    expect(suggest(line(30000, { referenceText: 'ACCONTO OFFERTA QT-2026-00007 V1' }), facts({ items: ofQuote }))[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE'] })
   })
 
   it('we know who paid, not what: LOW with the oldest item; an amount alone says nothing when many share it', () => {

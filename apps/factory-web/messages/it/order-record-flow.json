@@ -66,7 +66,7 @@
     "printReading": "Controlliamo che cosa manca ancora alla stampa…",
     "release": "La Qualità lo rilascia: poi è pronto da spedire.",
     "shipmentDraft": "La spedizione {number} c’è: prepara la scatola.",
-    "shipmentPacked": "La spedizione {number} è imballata: consegnala, poi di’ che è partita.",
+    "shipmentPacked": "La spedizione {number} è imballata. Quando l’autista l’ha presa, premi “È partita” in Spedizioni.",
     "printUnread": "Non siamo riusciti a leggere cosa manca per la stampa. Apri la stampa: controlla di nuovo prima di stampare."
   },
   "warehouse": {

@@ -19,8 +19,10 @@ import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
+import { newLabelsCame } from '../leaving/labels-came'
+import { versionNow } from '../leaving/version-now'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftOf, eachBody, labelsCame, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
+import { bodyOf, createsOf, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
@@ -77,7 +79,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const lastWorks = useRef<readonly PackWork[]>([])
   const door = useDoor({
     busy,
-    act: t('act.both'),
+    act: t(facts && draft && leavesWith(facts, draft) ? 'act.leaves' : 'act.both'),
     who: 'later',
     // Of several orders some are packed already: closing the question ends the press with those, and says why the others stay.
     onDismiss: () => (finished.current.size > 0 ? conclude({ opened: facts && printsItself(facts) && !file ? null : 'no', labelFailed: false }) : undefined),
@@ -87,6 +89,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
 
   // ── reading ──
   const turn = useRef(0)
+  /** The version it has since a label was printed in the door's question. Null: the one that was read. */
+  const moved = useRef<number | null>(null)
   const read = useCallback(
     async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null) => {
       const mine = ++turn.current
@@ -94,6 +98,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       try {
         const next = target.kind === 'shipment' ? await readPack(api, target.shipmentId) : await readNewPack(api, createsOf(target, { way: way === 'EACH' ? 'EACH' : way, warehouseId })[0]!)
         if (mine !== turn.current) return
+        moved.current = null
         setFacts(next)
         setDraft(keep ? { ...keep, way, warehouseId } : { ...draftOf(next, locale), way })
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
@@ -175,6 +180,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
+      if (shipmentId && facts.shipment) moved.current = await versionNow(api, who, shipmentId, moved.current ?? facts.shipment.version)
       const round = await packRound<Finished>({
         works,
         made: finished.current,
@@ -187,7 +193,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           const name = nameOf(work.item)
           if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })
           const key = keys.current.get(name)!.key
-          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, facts.shipment!.version, body, key)
+          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, moved.current ?? facts.shipment!.version, body, key)
         },
       })
       asked = round.asked
@@ -248,6 +254,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       return said.detail ?? t(said.key)
     }
     const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
+    // A label sent to a printer is no label on the box: a silent printer is said while the box is still there, or the driver.
+    for (const { shipment, labels } of done)
+      if (labels.printed) void newLabelsCame(api, shipment.id).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     const ids = done.map((entry) => entry.shipment.id)

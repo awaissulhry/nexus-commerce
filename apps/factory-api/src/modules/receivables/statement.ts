@@ -1,3 +1,5 @@
+import { inItaly } from '@nexus/factory-domain/documents/legal'
+import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -55,13 +57,15 @@ const agreedDayOf = (paymentTerms: unknown, gross: number, issued: string): stri
 }
 
 export interface StatementData {
-  readonly company: { id: string; code: string; legalName: string; currency: string }
+  readonly company: { id: string; code: string; legalName: string; currency: string; abroad: boolean }
   readonly customer: { id: string; code: string; legalName: string; tradeName: string | null; language: string; vatNumber: string | null; address: unknown }
   readonly currency: string
   readonly currencies: readonly string[]
   readonly statement: Statement
   readonly openItems: readonly OpenInvoiceRow[]
   readonly ageing: AgeingTotals
+  /** As the customer reads it: overdue is only what has a day they agreed to. */
+  readonly paper: AgeingTotals
   readonly remindersSent: number
   readonly recipients: readonly { name: string; email: string }[]
 }
@@ -78,7 +82,7 @@ function periodOf(query: { from?: BusinessDate | undefined; to?: BusinessDate | 
 export async function statementData(db: Reader, scope: CustomerScope, query: { from?: BusinessDate | undefined; to?: BusinessDate | undefined; currency?: string | undefined }): Promise<StatementData> {
   const { from, to } = periodOf(query)
   const end = new Date(`${to}T00:00:00.000Z`)
-  const company = await db.company.findUniqueOrThrow({ where: { id: scope.companyId }, select: { id: true, code: true, legalName: true, currency: true } })
+  const company = await db.company.findUniqueOrThrow({ where: { id: scope.companyId }, select: { id: true, code: true, legalName: true, currency: true, country: true, address: true } })
   const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { id: true, code: true, legalName: true, tradeName: true, language: true } })
   // The bill-to address and the VAT number in force (the newest identity), as the documents print them.
   const address = await db.partyAddress.findFirst({ where: { partyId: scope.partyId, status: 'ACTIVE' }, orderBy: [{ isDefaultBillTo: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { line1: true, line2: true, postalCode: true, city: true, province: true, country: true } })
@@ -114,16 +118,19 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
   const statement = statementOf(movements, from, to)
   const openItems = (await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: to })).filter((invoice) => invoice.currency === currency)
   const ageing = openItems.reduce((totals, invoice) => addToAgeing(totals, invoice.instalments, to), emptyAgeing())
+  // What a customer reads as overdue: only what has a day they agreed to.
+  const agreed = openItems.filter((invoice) => invoice.dueDateKnown).reduce((totals, invoice) => addToAgeing(totals, invoice.instalments, to), emptyAgeing())
   const remindersSent = await db.paymentReminder.count({ where: { companyId: scope.companyId, partyId: scope.partyId, status: 'SENT' } })
   const vat = identity?.vatNumber ? (/^[A-Z]{2}/.test(identity.vatNumber) ? identity.vatNumber : `${identity.country}${identity.vatNumber}`) : null
   return {
-    company,
+    company: { ...company, abroad: !inItaly({ country: company.country, address: company.address as unknown as PostalAddress | null }) },
     customer: { id: party.id, code: party.code, legalName: party.legalName, tradeName: party.tradeName, language: party.language, vatNumber: vat, address },
     currency,
     currencies: currencies.filter((entry) => entry !== currency),
     statement,
     openItems,
     ageing,
+    paper: { ...ageing, overdue: agreed.overdue },
     remindersSent,
     recipients: await invoiceContactsOf(db, scope.partyId),
   }
@@ -132,7 +139,8 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
 function statementView(data: StatementData, language: 'it' | 'en') {
   const { statement } = data
   return {
-    company: { id: data.company.id, code: data.company.code, name: data.company.legalName },
+    // `abroad`: not from Italy, so no Italian law gives the days when nobody agreed on one.
+    company: { id: data.company.id, code: data.company.code, name: data.company.legalName, abroad: data.company.abroad },
     customer: { id: data.customer.id, code: data.customer.code, name: partyNameOf(data.customer), language: data.customer.language },
     currency: data.currency,
     currencies: [...data.currencies],
@@ -191,7 +199,7 @@ async function statementPdfOf(caller: CommandCaller, data: StatementData, langua
     customer: { name: data.customer.legalName, code: data.customer.code, address: addressOf(data.customer.address), vatNumber: data.customer.vatNumber },
     currency: data.currency,
     statement: data.statement,
-    open: data.ageing,
+    open: data.paper,
     printedOn: today(),
     note: note ?? null,
   })

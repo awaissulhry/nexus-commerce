@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TAKEN_BACK } from '../../../platform/print/rules'
-import { notOnPaper } from './label-jobs'
+import { notOnPaper, oldLabelIsOn, type LabelMade } from './label-jobs'
 
 /** A label of a box, printed so many seconds ago; the last print is the newest. */
 const at = (seconds: number) => new Date(1_000_000 - seconds * 1_000)
@@ -25,5 +25,25 @@ describe('whether the last label of a box is on paper', () => {
     expect([asked(job(120, 'SENT'), job(5, 'QUEUED')), asked(job(120, 'SENT'), job(5, 'PRINTED')), asked(job(120, 'PRINTED'), job(5, 'QUEUED'))]).toEqual([true, false, false])
     // Something on the label changed, and it was printed anew at once: that is no silent printer.
     expect(asked(job(8, 'QUEUED'), job(5, 'QUEUED'))).toBe(false)
+  })
+})
+
+describe('whether the label on the box may be an old one', () => {
+  const label = (seconds: number, out: LabelMade['out'], zpl: string | null, mark: string | null = null, of: number | null = null): LabelMade => ({ at: at(seconds), out, zpl, says: mark === null ? null : { mark, of } })
+  it('an old one came out, the new one is lost: yes, at once; came out too, or made as a PDF: no', () => {
+    expect([oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'NO', 'Roma')]), oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'MAYBE', 'Roma')])]).toEqual([true, true])
+    expect([oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'YES', 'Roma')]), oldLabelIsOn([label(90, 'YES', 'Milano')]), oldLabelIsOn([])]).toEqual([false, false, false])
+  })
+  it('the same label printed once more is no old one; one that may have come out is', () => {
+    expect([oldLabelIsOn([label(90, 'YES', 'Roma'), label(1, 'NO', 'Roma')]), oldLabelIsOn([label(90, 'MAYBE', 'Milano'), label(1, 'NO', 'Roma')]), oldLabelIsOn([label(90, 'NO', 'Milano'), label(1, 'NO', 'Roma')])]).toEqual([false, true, false])
+    // What lies under the last one that came out counts no more.
+    expect(oldLabelIsOn([label(99, 'YES', 'Milano'), label(50, 'YES', 'Roma'), label(1, 'NO', 'Roma')])).toBe(false)
+  })
+  it('a PDF is compared by the mark of what it says; one without a mark counts as another', () => {
+    expect([oldLabelIsOn([label(90, 'YES', null, 'm1'), label(1, 'NO', 'Roma', 'm1')]), oldLabelIsOn([label(90, 'YES', null, 'm0'), label(1, 'NO', 'Roma', 'm1')]), oldLabelIsOn([label(90, 'YES', null), label(1, 'NO', 'Roma', 'm1')])]).toEqual([false, true, true])
+  })
+  it('"Box 1" and "Box 1 of 3" are the same label; "of 2" and "of 3" are not; two copies on another printer are', () => {
+    const then = (before: number | null, now: number | null) => oldLabelIsOn([label(90, 'YES', 'one', 'm1', before), label(1, 'NO', 'other paper', 'm1', now)])
+    expect([then(null, 3), then(3, 3), then(3, null), then(2, 3)]).toEqual([false, false, false, true])
   })
 })

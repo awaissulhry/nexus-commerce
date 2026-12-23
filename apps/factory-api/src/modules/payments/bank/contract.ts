@@ -164,7 +164,7 @@ const planSchema = output({
   /** `id` null: the company does not have this account here yet. */
   account: output({ id: id().nullable(), iban: z.string(), currency: z.string() }),
   /** "This file is from … at …. Is this your account?": the import with `ourAccount` makes it. */
-  asks: output({ iban: z.string(), holder: z.string(), bankName: z.string().nullable(), bic: z.string().nullable() }).nullable(),
+  asks: output({ iban: z.string(), holder: z.string(), bankName: z.string().nullable(), bic: z.string().nullable(), /** May this person say yes to it (companies.bank.manage)? `who`: who may, when not. */ mayAdd: z.boolean(), who: z.array(z.string()) }).nullable(),
   fileIban: z.string().nullable(),
   ready: z.boolean(),
   period: output({ start: businessDate(), end: businessDate() }).nullable(),

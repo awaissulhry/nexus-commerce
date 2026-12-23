@@ -1,5 +1,5 @@
 import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
-import { basketPlace, effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedOperationOf, standingKey, standingScans, stepsFromChecked, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { waitingBaskets, type OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
@@ -116,10 +116,9 @@ export async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
     const good = step ? (after.at(-1)?.goodQuantity ?? 0) : bundle.quantity
     const here = waitsAt !== null && place === waitsAt.id
     const report = step ? (reports.get(standingKey(bundle.id, step.id)) ?? null) : null
-    // The quality step is done for the garments as they are now: reported since they were last mended, or passed again there by a second Done, which writes
-    // a move from that step (production/baskets/second-done.ts). What was done to a parent before the split was done to its part.
-    const moved = [...own, ...from.flatMap((before) => (moves.get(before.bundleId) ?? []).filter((move) => move.serverTime.getTime() <= before.at.getTime()))]
-    const done = report !== null && (report.serverTime.getTime() > over || effectiveMoves(moved).some((move) => move.fromOperationId === step?.id && move.kind !== 'BACK' && move.serverTime.getTime() > over))
+    // Reported since they were last mended. A move on is no proof, whoever wrote it: a hand writes the same row as a second Done. Behind a second Done
+    // here a check or an inspection stands, and that is asked by itself (`seen`).
+    const done = report !== null && report.serverTime.getTime() > over
     // By its scans alone it went on once it was reported there, whatever step before was never reported; sent back by hand it is away until it returns.
     const beyond = step === null || placeSeq > step.seq || (how === 'SCANS' && after.length > 0)
     return {
@@ -258,12 +257,20 @@ export async function inspectionStateOf(db: Reader, basket: { readonly workOrder
     if (basket.way.way !== 'PAGE' || basket.way.why === 'PART') return null
     return (await waitForInspection(db, [basket.workOrder.id])).some((order) => order.baskets.some((row) => row.bundleId === basket.bundleId)) ? 'WAITS' : null
   }
-  const passStep = passStepOf(basket.route)
-  const step = basket.route.find((operation) => operation.id === basket.operationId)
-  // An extra operation stands outside the route (its number says nothing): a fix is made and reported before the inspection as well.
-  if (!passStep || !step || step.unplanned || step.seq <= passStep.seq) return null
-  // Wherever it stands, and whatever reason passes another step that was left out: nothing is packed that nobody checked. (A basket of parts is no garment
-  // to check, and is not among these; one that somebody looked at where it stands is not either.)
-  const [order] = await atQuality(db, [basket.workOrder.id])
-  return order?.unchecked.includes(basket.bundleId) ? 'NOT_CHECKED' : null
+  return isPastQuality(basket.route, basket.operationId) && (await uncheckedOf(db, basket.workOrder.id)).has(basket.bundleId) ? 'NOT_CHECKED' : null
+}
+
+/** Whether a step stands behind the quality step of the route. An extra operation stands outside the route (its number says nothing): a fix is made and reported before the inspection as well. */
+export function isPastQuality(route: readonly ScanOperation[], operationId: string | null): boolean {
+  const passStep = passStepOf(route)
+  const step = route.find((operation) => operation.id === operationId)
+  return passStep !== null && step !== undefined && !step.unplanned && step.seq > passStep.seq
+}
+
+/**
+ * The baskets of an order that nobody checked as they are now, wherever they stand and whatever reason passes another step that was left out. (A basket of
+ * parts is no garment to check, and is not among these; one that somebody looked at where it stands is not either.)
+ */
+export async function uncheckedOf(db: Reader, workOrderId: string): Promise<ReadonlySet<string>> {
+  return new Set((await atQuality(db, [workOrderId]))[0]?.unchecked ?? [])
 }

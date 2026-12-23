@@ -1,12 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { recipientRule } from '@nexus/factory-domain/email/recipient-party'
-import { claimNow } from '@nexus/factory-domain/receivables/reminders'
+import { askedAlready, claimNow } from '@nexus/factory-domain/receivables/reminders'
 import { ASK_AGAIN_AFTER_MS, knownAddressesOf, writtenForOf, type NotTrueAnyMore, type WrittenFor } from '@nexus/factory-domain/email/mailbox'
 import { normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
-import { knownReminderOf, openInvoices, readReminder, settingsFor } from '../../../modules/receivables/store'
+import { knownReminderOf, openInvoices, readReminder, reminderMailsOf, remindersOf, settingsFor } from '../../../modules/receivables/store'
 import { addressOwnership } from '../mis-send/check'
+import { placesOf } from './came-back'
 
 /**
  * Is what this mail says still true? With the factory's own mailbox a mail can wait up to three days, and one that did not go can be
@@ -91,10 +92,6 @@ export async function writtenForIn(db: Db, partyId: string | null, mail: Pick<Wr
   return [...known, ...at('USER', users).filter((user) => !known.some((contact) => contact.at === user.at))]
 }
 
-/** The audit row that says at which places of a mail (`to/0`) a wrong address stood when it came back (returned.ts). */
-export const RETURNED_AT = 'email.cameBackAt'
-export const placesOf = (mail: Pick<WrittenMail, 'to' | 'cc' | 'bcc'>) => (['to', 'cc', 'bcc'] as const).flatMap((field) => mail[field].map((address, index) => ({ at: `${field}/${index}`, address: normalizeAddress(address) })))
-
 interface PersonNow {
   readonly at: string
   readonly active: boolean
@@ -140,7 +137,7 @@ export function withMoved<Mail extends Pick<WrittenMail, 'to' | 'cc' | 'bcc'>>(m
 async function recordOf(db: Db, mail: WrittenMail, now: Date): Promise<NotTrueAnyMore | null> {
   const { recordId, recordType } = mail
   if (!recordId) return null
-  if (recordType === 'PaymentReminder') return (await isStillDue(db, recordId, now)) ? null : 'NOT_DUE'
+  if (recordType === 'PaymentReminder') return reminderOver(db, recordId, now)
   const over =
     recordType === 'SalesOrder'
       ? await db.salesOrder.findUnique({ where: { id: recordId }, select: { status: true, closedAt: true } }).then((order) => order && { status: order.status, cancelledAt: order.closedAt })
@@ -150,13 +147,16 @@ async function recordOf(db: Db, mail: WrittenMail, now: Date): Promise<NotTrueAn
   return over?.status === 'CANCELLED' && over.cancelledAt !== null && over.cancelledAt > mail.queuedAt ? 'RECORD_OVER' : null
 }
 
-/** Does the customer still owe exactly what this reminder asks for? */
-async function isStillDue(db: Db, reminderId: string, now: Date): Promise<boolean> {
+/** Does the customer still owe exactly what this reminder asks for, and did no other mail of the same step reach them (or waits to go)? */
+async function reminderOver(db: Db, reminderId: string, now: Date): Promise<NotTrueAnyMore | null> {
   const row = await readReminder(db as CommandTx, reminderId)
-  if (!row || row.status === 'CANCELLED' || row.status === 'SKIPPED') return false
+  if (!row || row.status === 'CANCELLED' || row.status === 'SKIPPED') return 'NOT_DUE'
   const settings = await settingsFor(db as CommandTx, row.companyId)
-  const open = await openInvoices(db as CommandTx, { invoiceIds: row.invoiceIds, asOf: businessDate(now) })
-  return claimNow(knownReminderOf(row), new Map(open.map((invoice) => [invoice.id, invoice])), settings.ladder) === row.amountDue
+  const open = new Map((await openInvoices(db as CommandTx, { invoiceIds: row.invoiceIds, asOf: businessDate(now) })).map((invoice) => [invoice.id, invoice]))
+  if (claimNow(knownReminderOf(row), open, settings.ladder) !== row.amountDue) return 'NOT_DUE'
+  const others = (await remindersOf(db as CommandTx, row, row.invoiceIds)).filter((other) => other.id !== row.id)
+  const mails = await reminderMailsOf(db as CommandTx, others)
+  return askedAlready(knownReminderOf(row), others.map((other) => knownReminderOf(other, mails.get(other.id))), open, settings.ladder) ? 'SENT_ANEW' : null
 }
 
 const filesOf = async (db: Db, messageId: string | null): Promise<{ readonly files: readonly string[]; readonly words: string | null }> => {

@@ -26,7 +26,7 @@ import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, relea
 import { gatedLabel, namedBy, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
 import { batchLooks, lookedBackId, lookedBy, saidOf, serialLooks, toLookAt, type LookSubject, type SaidLook, type SerialLook } from './looks'
 import { labelStopOf, labelWhyOf } from './stop'
-import { GONE, onShipment, partsOf, type Left, type OnShipment } from './parts'
+import { emptiedOf, GONE, onShipment, partsOf, type Left, type OnShipment } from './parts'
 import { lockLabelCells, readCells, readHeader, readStyle, type LabelHeader, type Reader } from './store'
 
 /**
@@ -166,12 +166,13 @@ async function elsewhereNotes(db: Reader, cellIds: readonly string[], since: Rea
   if (said.length === 0) return new Map()
   const missing = new Map(notes.filter((note) => note.kind === 'MISSING').map((note) => [note.id, note.quantity]))
   const reversals = await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: [...new Set(said.map((note) => note.workOrderSizeId))] } }, select: { id: true, workOrderSizeId: true } })
+  const emptied = await emptiedOf(db, said.map((note) => note.shipmentId))
   const out = new Map<string, Note[]>()
   for (const note of said) {
     const cellId = note.workOrderSizeId
     const went = reversals.filter((reversal) => reversal.workOrderSizeId === cellId).reduce((sum, reversal) => sum + (missing.get(wentWithId(reversal.id, note.id)) ?? 0), 0)
     const quantity = note.quantity - went - (missing.get(takenBackId(note.id)) ?? 0)
-    if (quantity > 0) out.set(cellId, [...(out.get(cellId) ?? []), { id: note.id, quantity, reason: note.reason ?? '', at: toUtcIso(note.createdAt), bundleId: note.bundleId, shipmentId: note.shipmentId }])
+    if (quantity > 0) out.set(cellId, [...(out.get(cellId) ?? []), { id: note.id, quantity, reason: note.reason ?? '', at: toUtcIso(note.createdAt), bundleId: note.bundleId, shipmentId: note.shipmentId !== null && emptied.has(note.shipmentId) ? null : note.shipmentId }])
   }
   return out
 }

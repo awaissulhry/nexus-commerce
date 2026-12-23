@@ -165,6 +165,11 @@ describe('importing a statement', () => {
     expect(importHeld(PLAN, true, finance, false)).toBeNull()
     expect(importHeld({ ...PLAN, counts: { new: 0, duplicate: 4, error: 0 } }, true, finance, false)).toEqual({ key: 'import.refusal.NOTHING_NEW' })
     expect(importHeld(PLAN, true, readonly, false)).toEqual({ key: 'held.import' })
+    // An account that is new here: customers may be asked to pay to it, so who may change the company's account says yes.
+    const asks = { iban: 'IT60X0542811101000000123456', holder: 'Demo', bankName: null, mayAdd: false, who: ['Olivia Demo'] }
+    expect(importHeld({ ...PLAN, asks }, true, finance, false)).toEqual({ key: 'import.ours.ask', params: { who: 'Olivia Demo' } })
+    expect(importHeld({ ...PLAN, asks: { ...asks, who: [] } }, true, finance, false)).toEqual({ key: 'import.ours.askOwner' })
+    expect(importHeld({ ...PLAN, asks: { ...asks, mayAdd: true, who: [] } }, true, finance, false)).toBeNull()
   })
 })
 

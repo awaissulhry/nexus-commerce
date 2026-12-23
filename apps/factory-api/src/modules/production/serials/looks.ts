@@ -8,7 +8,7 @@ import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { checklistAnswers } from '../../quality/final/inspections'
 import { userNames } from '../../quality/plans/store'
 import { workerNames } from '../scans/store'
-import type { Left, OnShipment } from './parts'
+import { emptiedOf, type Left, type OnShipment } from './parts'
 import type { Reader } from './store'
 
 /**
@@ -73,7 +73,9 @@ export async function batchLooks(db: Reader, cellIds: readonly string[], given: 
     select: { workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true, reversedAt: true } }, inspection: { select: { checklist: true, decidedAt: true, planVersionId: true } } },
     orderBy: [{ releasedAt: 'asc' }, { id: 'asc' }],
   })
-  const entries = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, tracking: 'BATCH', kind: 'LOOKED' }, select: { id: true, workOrderSizeId: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const said = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, tracking: 'BATCH', kind: 'LOOKED' }, select: { id: true, workOrderSizeId: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const emptied = await emptiedOf(db, said.map((row) => row.shipmentId))
+  const entries = said.filter((row) => row.shipmentId === null || !emptied.has(row.shipmentId))
   const there = new Set(entries.map((row) => row.id))
   const backs = new Set(entries.map((row) => lookedBackId(row.id)))
   return new Map(

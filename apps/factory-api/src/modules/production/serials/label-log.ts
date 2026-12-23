@@ -3,6 +3,7 @@ import { labelledOf, labelledThen, labelsOfBasket, openFailures, splitAsksLabels
 import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
 import { derivedId } from '../../inventory/unplanned/store'
+import { emptiedOf } from './parts'
 import type { Reader } from './store'
 
 /**
@@ -156,7 +157,9 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
   const since = await countedFrom(db, ids)
   const counts = (cellId: string, at: Date) => at >= (since.get(cellId) ?? at)
   const then = await labelledUntil(db, since)
-  const log = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, kind: { not: 'LOOKED' } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
+  const rows = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, kind: { not: 'LOOKED' } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
+  const emptied = await emptiedOf(db, rows.map((row) => row.shipmentId))
+  const log = rows.map((row) => (row.shipmentId !== null && emptied.has(row.shipmentId) ? { ...row, shipmentId: null } : row))
   const noted = new Set(log.filter((row) => row.kind === 'MISSING').map((row) => row.id))
   const entryOfJob = new Map(log.map((row) => [jobOfEntry(row.id), row]))
   const jobs = (await db.printJob.findMany({ where: { ...CELL_JOBS, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true, status: true, reprints: { where: { status: { not: 'FAILED' } }, select: { id: true }, take: 1 } } })).filter((job) => counts(job.recordId, job.createdAt))

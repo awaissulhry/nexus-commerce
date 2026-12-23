@@ -2,22 +2,23 @@ import { OVERRIDE_REASON, tickPasses, type OverrideInput } from '@nexus/factory-
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { PLATE, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
-import { BOX_LABEL_AGAIN, BOX_LABEL_NOT_OUT, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS } from '@nexus/factory-domain/shipping/leaving/door'
+import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS } from '@nexus/factory-domain/shipping/leaving/door'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
  * What a door asks before goods leave, as ONE window (factory-domain shipping/leaving/door; DoorWindow.tsx): "It left", "Pack…",
  * "Send on", "Send pieces" and the shipment's window show the same list, the most important first, each line with its way to put it right,
- * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Pure.
+ * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Nor is an old label on a box. Pure.
  */
-export { BOX_LABEL_AGAIN, BOX_LABEL_NOT_OUT, GARMENT_LABELS_OWED, PAPERS_NOT_ON_FILE }
+export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, PAPERS_NOT_ON_FILE }
 
 /**
  * How a line is answered. STOP: only by putting it right. LAW: a paper of the law, passed with a tick and a reason of its own. WORDS: put
  * right, or a reason. TICK: its own yes. WHO: who took the goods the
- * customer fetches. PASS: the press itself is the yes (a payment, a price).
+ * customer fetches. PASS: the press itself is the yes (a payment, a price). LABEL: a label on a box that is not true any more: a new one, or words
+ * about that label; the reason for the others never passes it.
  */
-export type DoorWay = 'STOP' | 'LAW' | 'WORDS' | 'TICK' | 'WHO' | 'PASS'
+export type DoorWay = 'STOP' | 'LAW' | 'WORDS' | 'TICK' | 'WHO' | 'PASS' | 'LABEL'
 export interface DoorStop {
   readonly code: string
   readonly words: string
@@ -61,7 +62,7 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
     const passable = after(path, 'override/')
     const stop = after(path, 'check/')
     if (warning && isKind(warning)) stops.push({ code: warning, ...said, said: ORDER_WARNING_WORDS[warning], way: 'PASS' })
-    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : tickPasses(passable) ? 'TICK' : 'WORDS' })
+    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : passable === BOX_LABEL_AGAIN || passable === BOX_LABEL_OLD_ON ? 'LABEL' : tickPasses(passable) ? 'TICK' : 'WORDS' })
     else if (stop === PAPERS_NOT_ON_FILE) stops.push({ code: stop, ...said, way: 'STOP' })
     else return null
   }
@@ -70,13 +71,13 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
 
 /** A label comes out in seconds: this long after the last one that did, the next one did not. The server counts the same. */
 export const COMES_WITHIN_MS = LABEL_COMES_WITHIN_MS
-/** The two questions about a box's label: it is not true any more, or it never came out. One print answers both. */
-export const BOX_LINES: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_NOT_OUT]
+/** The questions about a box's label (factory-domain shipping/leaving/door). One print answers them all. */
+export const BOX_LINES: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
 /**
- * Whether a person may say that the label is on the box: of one that never came out, at any time. Of one that is not true any more only after this
- * window sent a new one (`anew`), for every box of the line: the old one is on the box too.
+ * Whether a person may say that the label is on the box: of one that never came out, or a new one that was sent, by whichever page, at any time. Of
+ * one that is not true any more only after this window sent a new one (`anew`), for every box of the line: the old one is on the box too.
  */
-export const mayBeOnBox = (line: Pick<DoorLine, 'code' | 'of'>, anew: readonly string[]): boolean => line.code === BOX_LABEL_NOT_OUT || (line.code === BOX_LABEL_AGAIN && line.of.every(({ item, solved }) => solved || anew.includes(item.id)))
+export const mayBeOnBox = (line: Pick<DoorLine, 'code' | 'of'>, anew: readonly string[]): boolean => line.code === BOX_LABEL_NOT_OUT || line.code === BOX_LABEL_OLD_ON || (line.code === BOX_LABEL_AGAIN && line.of.every(({ item, solved }) => solved || anew.includes(item.id)))
 /**
  * The boxes a press prints, on the printer or as a PDF: those whose label is due, and those this window sent before that did not come out. A label
  * that was sent is not due any more in the server's list, also when the printer never answers: the next press still means it. With neither, those
@@ -123,8 +124,8 @@ export interface DoorDraft {
   readonly ticks: Readonly<Record<string, boolean>>
   readonly who: { readonly name: string; readonly plate: string }
   readonly solved: readonly string[]
-  /** What a person says of ONE line, in ready words, by `<goods>.<code>`: it answers that line and no other, and goes into the history. */
-  readonly said: Readonly<Record<string, string>>
+  /** What a person says of ONE line, in ready words, by `<goods>.<code>`: it answers that line and no other, and goes into the history. `code`: the answer the press names. */
+  readonly said: Readonly<Record<string, { readonly words: string; readonly code: string }>>
   /** The goods (door item ids) this window sent new labels of to a printer: that moved their version, whatever the printer says. */
   readonly printed: readonly string[]
   /** What was green in the question before this one, and is asked again: only an act makes it green now, never a read alone. */
@@ -147,7 +148,7 @@ export interface DoorLine {
 }
 /** The lines, each stop once, in the order the server says them (the most important first). */
 export function doorLines(items: readonly DoorItem[], draft: DoorDraft): DoorLine[] {
-  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_NOT_OUT]
+  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
   const codes = [...new Set(items.flatMap((item) => item.stops.map((stop) => stop.code)))]
   const rank = (code: string): number => (order.includes(code) ? order.indexOf(code) : isKind(code) ? 100 + ORDER_WARNING_KINDS.indexOf(code) : 10)
   return codes
@@ -173,6 +174,7 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
     if (draft.who.plate.trim() !== '' && !PLATE.test(plateOf(draft.who.plate))) return 'took.plateWrong'
   }
   if (open.some((stop) => stop.way === 'LAW') && (!draft.law.yes || draft.law.reason.trim().length < OVERRIDE_REASON.min)) return 'door.held.law'
+  if (open.some((stop) => stop.way === 'LABEL')) return 'door.held.box'
   if (open.some((stop) => stop.way === 'TICK' && !draft.ticks[stop.code])) return 'door.held.tick'
   if (open.some((stop) => stop.way === 'WORDS') && draft.reason.trim().length < OVERRIDE_REASON.min) return 'door.held.why'
   return null
@@ -207,10 +209,14 @@ export function passedOf(item: DoorItem, draft: DoorDraft, before: Passed = {}, 
   const law = open.filter((stop) => stop.way === 'LAW').map((stop) => stop.code)
   const worded = open.filter((stop) => stop.way === 'WORDS').map((stop) => stop.code)
   const ticked = open.filter((stop) => stop.way === 'TICK').map((stop) => stop.code)
-  // "The new label is on the box" passes a label that did not come out, never one that is not true: that one the server asks about again.
-  const said = item.stops.flatMap((stop) => { const words = draft.said[solvedKey(item, stop.code)]; return words !== undefined && !draft.solved.includes(solvedKey(item, stop.code)) ? [{ code: stop.code === BOX_LABEL_AGAIN ? BOX_LABEL_NOT_OUT : stop.code, words }] : [] })
+  // "The new label is on the box" says that it came out too, whichever of the two the server asks about by now.
+  const said = item.stops.flatMap((stop) => {
+    const word = draft.said[solvedKey(item, stop.code)]
+    if (word === undefined || draft.solved.includes(solvedKey(item, stop.code))) return []
+    return [{ codes: word.code === BOX_LABEL_NEW_ON ? [BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT] : [word.code], words: word.words }]
+  })
   const who = whoReason !== null && open.some((stop) => stop.way === 'WHO') ? [WHO_TOOK] : []
-  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...worded, ...said.map((one) => one.code), ...ticked, ...who])]
+  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...worded, ...said.flatMap((one) => one.codes), ...ticked, ...who])]
   // Beside another reason each says what it is about: the history never gives the word about a label as the word about the law.
   const other = worded.length > 0 || said.length > 0 || who.length > 0 || Boolean(before.override?.reason)
   const lawWords = law.length === 0 ? '' : other && draft.law.name ? `${draft.law.name}: ${draft.law.reason.trim()}` : draft.law.reason.trim()

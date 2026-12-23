@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { ShipmentWindow } from '../../../../../warehouse/shipments/window/ShipmentWindow'
+import { LeavesNow } from '../../../../../warehouse/leaving/LeavesNow'
 import type { AtWarehouse } from '../where'
 import type { Leg } from './api'
 import { LegActWindow } from './LegActWindow'
@@ -21,10 +22,11 @@ export interface OrderLegsModel {
    * the row's Ship it (the window shows only when refused or warned); `onMarkDelivered`: the tab's own Mark delivered door.
    */
   readonly onOpenShipment: (shipmentId: string, options?: ShipmentWindowOpen) => void
+  /** "It left", the same press as on the page Shipping: its questions, its message with Undo. */
+  readonly onLeft: (shipmentId: string, onChanged?: () => void) => void
 }
 
 export interface ShipmentWindowOpen {
-  readonly shipAtOnce?: boolean
   /** owr-s3-10b: the row's Mark delivered — one press (the window shows only when refused). */
   readonly deliverAtOnce?: boolean
   readonly onChanged?: () => void
@@ -46,6 +48,7 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
   const rights = useMemo(() => (permissions ? shipRightsOf(permissions) : NO_RIGHTS), [permissions])
   const read = useOrderLegs(api, orderId, stamp)
   const [open, setOpen] = useState<{ readonly shipmentId: string; readonly act: LegAct } | null>(null)
+  const [left, setLeft] = useState<{ readonly shipmentId: string; readonly turn: number; readonly onChanged?: () => void } | null>(null)
   const [win, setWin] = useState<(ShipmentWindowOpen & { readonly shipmentId: string }) | null>(null)
   const model: OrderLegsModel = {
     legs: legByShipment(read.legs),
@@ -53,15 +56,25 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
     rights,
     onAct: (shipmentId, act) => setOpen({ shipmentId, act }),
     onOpenShipment: (shipmentId, options = {}) => setWin({ shipmentId, ...options }),
+    onLeft: (shipmentId, onChanged) => setLeft((now) => ({ shipmentId, turn: (now?.turn ?? 0) + 1, ...(onChanged ? { onChanged } : {}) })),
   }
   return (
     <>
       {children(model)}
+      {left && session ? (
+        <LeavesNow
+          key={left.turn}
+          shipmentId={left.shipmentId}
+          onDone={() => {
+            read.reload()
+            left.onChanged?.()
+          }}
+        />
+      ) : null}
       {win && session ? (
         <ShipmentWindow
           open
           shipmentId={win.shipmentId}
-          shipAtOnce={win.shipAtOnce === true}
           deliverAtOnce={win.deliverAtOnce === true}
           onClose={() => setWin(null)}
           onChanged={() => {
