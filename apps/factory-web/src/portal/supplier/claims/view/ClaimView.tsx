@@ -76,7 +76,7 @@ export function ClaimView({ model, actions, answerRef }: { readonly model: Claim
   const facts: readonly (readonly [string, string])[] = [
     ...(claim.delivery ? [[t('claim.delivery'), claim.delivery.day ? t('claim.numberDay', { number: claim.delivery.number, day: day(claim.delivery.day) }) : claim.delivery.number] as const] : []),
     ...(claim.order ? [[t('claim.order'), claim.order.number] as const] : []),
-    [t('claim.sent'), day(claim.sentAt)],
+    ...(claim.sentAt ? [[t('claim.sent'), day(claim.sentAt)] as const] : []),
     ...(claim.goodsBack ? [[t('claim.goods'), claim.returnNote ? t('claim.goodsBackOn', { number: claim.returnNote.number }) : t('claim.goodsBack')] as const] : []),
   ]
   return (

@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { ChevronRight, PackageX } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, Skeleton } from '@nexus/ui/primitives'
-import { CLAIM_SHOWS, type ClaimCard, type ClaimShow, type ClaimsRead } from '../api'
+import { PORTAL_CLAIM_SHOWS } from '@nexus/factory-domain/purchasing/claims/portal'
+import type { ClaimCard, ClaimShow, ClaimsRead } from '../api'
 import { claimHref, stateTone } from '../model'
 import { useClaimWords } from '../words'
 import '../claims.css'
@@ -42,7 +43,7 @@ export function ClaimsView({ model, actions }: { readonly model: ClaimsViewModel
   return (
     <div className="fw-psc">
       <div className="fw-psc-chips" role="group" aria-label={t('list.which')}>
-        {CLAIM_SHOWS.map((show) => (
+        {PORTAL_CLAIM_SHOWS.map((show) => (
           <FilterChip key={show} pressed={show === model.show} onClick={() => actions?.onShow?.(show)}>
             {t(`list.show.${show}`)} <span className="fw-psc-count">{read.counts[show]}</span>
           </FilterChip>
@@ -72,7 +73,7 @@ function ClaimRow({ claim, prefix }: { readonly claim: ClaimCard; readonly prefi
         <span className="fw-psc-row-main">
           <span className="fw-psc-row-title">{claim.what?.[locale === 'it' ? 'it' : 'en'] ?? t('claim.title', { number: claim.number })}</span>
           {goods ? <span>{goods}</span> : null}
-          <span className="fw-psc-quiet">{[t('claim.title', { number: claim.number }), claim.order ? t('list.order', { number: claim.order.number }) : null, day(claim.sentAt)].filter(Boolean).join(' · ')}</span>
+          <span className="fw-psc-quiet">{[t('claim.title', { number: claim.number }), claim.order ? t('list.order', { number: claim.order.number }) : null, claim.sentAt ? day(claim.sentAt) : null].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="fw-psc-row-side">
           <Pill tone={stateTone(claim.state)}>{t(`state.${claim.state}`)}</Pill>

@@ -1,5 +1,7 @@
+import { ANSWER_FILES, PORTAL_CLAIM_READS, PORTAL_CLAIM_SHOWS } from '@nexus/factory-domain/purchasing/claims/portal'
+import { CLAIM_LIMITS } from '@nexus/factory-domain/purchasing/claims/rules'
 import { isApiError } from '../../../lib/api/errors'
-import { CLAIM_SHOWS, type AnswerBody, type Claim, type ClaimAnswer, type ClaimCard, type ClaimShow, type ClaimState } from './api'
+import type { AnswerBody, Claim, ClaimAnswer, ClaimCard, ClaimShow, ClaimState } from './api'
 
 /** What the supplier's claim pages say and allow. Pure; the words are keys of `portal-claims`. */
 
@@ -8,13 +10,13 @@ export const NS = 'portal-claims'
 export type Words = { readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
 
 /** Who reads our claims: who sees the orders with us, and who keeps the papers and the quality of them. */
-export const readsClaims = (permissions: readonly string[]): boolean => permissions.includes('portal.purchaseOrders.view') || permissions.includes('portal.supplierDocuments.view')
+export const readsClaims = (permissions: readonly string[]): boolean => PORTAL_CLAIM_READS.some((name) => permissions.includes(name))
 
 export const claimsHref = (prefix: string, show?: ClaimShow): string => `${prefix}/orders/claims${show && show !== 'waiting' ? `?show=${show}` : ''}`
 export const claimHref = (prefix: string, id: string): string => `${prefix}/orders/claims/${encodeURIComponent(id)}`
 
 /** What the address asks for; nothing asked: what waits, and everything open when nothing does. */
-export const showOf = (asked: string | null | undefined): ClaimShow | null => ((CLAIM_SHOWS as readonly string[]).includes(asked ?? '') ? (asked as ClaimShow) : null)
+export const showOf = (asked: string | null | undefined): ClaimShow | null => ((PORTAL_CLAIM_SHOWS as readonly string[]).includes(asked ?? '') ? (asked as ClaimShow) : null)
 
 export const stateTone = (state: ClaimState): 'warning' | 'success' | 'neutral' => (state === 'WAITS_YOU' ? 'warning' : state === 'YOU_SAID_YES' ? 'success' : 'neutral')
 
@@ -30,7 +32,7 @@ export interface Draft {
   readonly words: string
 }
 
-export const WORDS_MAX = 2000
+export const WORDS_MAX = CLAIM_LIMITS.answer
 
 /** What is still missing in the window, and where; null: it can go. `today`: the day now, YYYY-MM-DD. */
 export function missingIn(draft: Draft, today: string): { readonly field: 'by' | 'words'; readonly key: string } | null {
@@ -74,7 +76,7 @@ export function refusalOf(error: unknown): { readonly key: string; readonly agai
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic']
 export const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic'
 export const FILE_MAX = 15 * 1_048_576
-export const FILES_MAX = 10
+export const FILES_MAX = ANSWER_FILES
 
 /** Why a chosen file cannot go, or null. */
 export function fileProblem(file: { readonly type: string; readonly size: number }): string | null {

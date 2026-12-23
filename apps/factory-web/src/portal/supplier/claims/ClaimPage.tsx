@@ -64,7 +64,7 @@ function ClaimContainer({ id }: { readonly id: string }) {
   useEffect(() => {
     if (allowed) void load()
   }, [allowed, load])
-  usePortalLive({ onChange: (change) => (change.fields.claimId === id ? void load() : undefined), onReconnect: () => void load() }, allowed)
+  usePortalLive({ onChange: (change) => (change.fields.supplierClaimId === id || change.type.startsWith('partner_task.') ? void load() : undefined), onReconnect: () => void load() }, allowed)
 
   const answer = useClaimAnswer(id, words, (next) => {
     if (next) setClaim(next)

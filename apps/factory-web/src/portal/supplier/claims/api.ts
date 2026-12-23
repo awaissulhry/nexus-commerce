@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PORTAL_CLAIM_ANSWERS, PORTAL_CLAIM_STATES, type PortalClaimAnswer, type PortalClaimShow, type PortalClaimState } from '@nexus/factory-domain/purchasing/claims/portal'
 import type { ApiClient } from '../../../lib/api/client'
 import { uploadPortalFile } from '../../shell/thread/chat-media'
 
@@ -10,18 +11,15 @@ import { uploadPortalFile } from '../../shell/thread/chat-media'
 
 const words = z.object({ it: z.string(), en: z.string() })
 
-export const CLAIM_SHOWS = ['waiting', 'open', 'all'] as const
-export type ClaimShow = (typeof CLAIM_SHOWS)[number]
-export const CLAIM_ANSWERS = ['CREDIT', 'REPLACEMENT', 'NO'] as const
-export type ClaimAnswer = (typeof CLAIM_ANSWERS)[number]
-export const CLAIM_STATES = ['WAITS_YOU', 'YOU_SAID_YES', 'YOU_SAID_NO', 'CLOSED'] as const
-export type ClaimState = (typeof CLAIM_STATES)[number]
+export type ClaimShow = PortalClaimShow
+export type ClaimAnswer = PortalClaimAnswer
+export type ClaimState = PortalClaimState
 
 const card = z.object({
   id: z.string(),
   number: z.string(),
-  state: z.enum(CLAIM_STATES),
-  sentAt: z.string(),
+  state: z.enum(PORTAL_CLAIM_STATES),
+  sentAt: z.string().nullable(),
   what: words.nullable(),
   order: z.object({ id: z.string(), number: z.string() }).nullable(),
   things: z.number(),
@@ -62,7 +60,7 @@ const claim = card.extend({
   returnNote: z.object({ number: z.string(), day: z.string().nullable() }).nullish(),
   files: z.array(file),
   /** Without words: told us by phone or by mail, and written down by our office. */
-  answer: z.object({ said: z.enum(CLAIM_ANSWERS), words: z.string().nullable(), at: z.string(), by: z.string().nullish() }).nullable(),
+  answer: z.object({ said: z.enum(PORTAL_CLAIM_ANSWERS), words: z.string().nullable(), at: z.string(), by: z.string().nullish() }).nullable(),
   askedAgain: z.boolean(),
 })
 export const claimSchema = z.object({ claim })
