@@ -61,8 +61,8 @@ describe('a warehouse without a label printer', () => {
     await goesTo(w.orders.alpha2, 'Alphaway 1')
     const [gone, old] = [await boxWithLabel(), await boxWithLabel()]
     for (const id of [gone, old]) expect((await sendOn(id, { printsLabels: true })).status).toBe(200)
-    // Sent on before this rule: the history says no address. There is nothing to measure a paper against.
-    await w.force(`UPDATE "AuditLog" SET after = after - 'to' WHERE "recordId" = $1 AND action = 'shipping.warehouseLeg.forwarded'`, [old])
+    // Sent on before this rule: no address was kept. There is nothing to measure a paper against.
+    await w.force(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = NULL WHERE "shipmentId" = $1`, [old])
     expect([await missing(gone), await missing(old)]).toEqual([[1], []])
     expect([(await legOf(gone)).newLabel.missing.length, (await legOf(old)).newLabel]).toEqual([1, null])
     await w.force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [gone])
@@ -132,6 +132,20 @@ describe('a warehouse with a label printer', () => {
     const code = async (id: string) => encodeURIComponent(`${await numberOf(id)}-1`)
     const opens = async (who: 'buyer' | 'other', id: string) => (await w.people[who].get(`/portal/boxes/by-code?code=${await code(id)}`)).status
     expect([await opens('buyer', mine), await opens('other', mine), await opens('buyer', theirs), await opens('other', theirs)]).toEqual([200, 404, 404, 200])
+  })
+
+  it('printed late, it says where the box went, not where the order goes since', async () => {
+    await goesTo(w.orders.alpha2, 'Alphaway 4')
+    const id = await boxWithLabel()
+    expect((await sendOn(id, { printsLabels: true })).status).toBe(200)
+    await w.force(`UPDATE "PrintJob" SET status = 'FAILED' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
+    await goesTo(w.orders.alpha2, 'Alphaway 5')
+    expect(await missing(id)).toEqual([1])
+    expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
+    const zpl = (await printed(id)).at(-1)!.zpl
+    expect([zpl.includes('Alphaway 4'), zpl.includes('Alphaway 5')]).toEqual([true, false])
+    expect(await missing(id)).toEqual([])
+    await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = '{"line1":"Elsewhere"}', version = version + 1 WHERE "shipmentId" = $1`, [id])).rejects.toThrow(/never changes/)
   })
 
   it('a label the printer never made stands in the list again', async () => {

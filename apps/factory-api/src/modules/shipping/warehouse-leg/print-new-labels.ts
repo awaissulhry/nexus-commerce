@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import type { PackCallers } from '../cells'
 import { printMarks } from '../cartons/marks'
@@ -19,8 +19,8 @@ export async function printNewLabels(callers: PackCallers, shipment: Sent, idemp
     } catch (error) {
       if (!(error instanceof DomainError)) throw error
       problem = error.message
-      // Two different acts follow: somebody with the right prints it, or somebody looks at the printer.
-      why = error instanceof ForbiddenError ? 'RIGHT' : 'PRINTER'
+      // Two different acts follow: somebody with the right prints it, or somebody looks at the printer. Who may not pack is told "not found".
+      why = error instanceof ForbiddenError || error instanceof NotFoundError ? 'RIGHT' : 'PRINTER'
     }
   }
   return { ...newLabelView(await read(callers.caller)), problem, why }
