@@ -1,10 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { clickCounts, handsAt, keyDown, pointerDown } from './stray'
-
-/** Only the system's keys (copy, reload, another window): they answer nothing, and the browser keeps them. */
-const ofTheSystem = (event: KeyboardEvent) => event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key) || /^F\d+$/.test(event.key)
+import { backAtTheKeys, clickCounts, handsAt, keyDown, ofTheBrowser, pointerDown } from './stray'
 
 /**
  * While the page "Someone is hurt" stands there: a key or a click that was meant for something else reaches nothing, neither its buttons nor
@@ -16,6 +13,10 @@ export function useStray(what: string): boolean {
   useEffect(() => {
     let hands = handsAt(Date.now())
     setSaid(false)
+    const begin = () => {
+      hands = handsAt(Date.now())
+      setSaid(false)
+    }
     // A key that the page did not take when it went down does nothing when it comes up either (a space presses then).
     const taken = new Set<string>()
     const stop = (event: Event) => {
@@ -23,7 +24,8 @@ export function useStray(what: string): boolean {
       event.stopImmediatePropagation()
     }
     const down = (event: KeyboardEvent) => {
-      if (ofTheSystem(event)) return
+      // The browser does what it does with its own keys; the page behind hears nothing of them.
+      if (ofTheBrowser(event)) return event.stopImmediatePropagation()
       const next = keyDown(hands, { key: event.key, repeat: event.repeat, at: Date.now() })
       hands = next.hands
       setSaid(hands.said)
@@ -32,25 +34,40 @@ export function useStray(what: string): boolean {
       stop(event)
     }
     const up = (event: KeyboardEvent) => {
-      if (ofTheSystem(event) || taken.delete(event.key)) return
+      if (taken.delete(event.key)) return
+      if (ofTheBrowser(event)) return event.stopImmediatePropagation()
       stop(event)
     }
     const press = () => {
       hands = pointerDown(hands, Date.now())
       setSaid(hands.said)
     }
-    const click = (event: MouseEvent) => (clickCounts(hands, event.detail > 0) ? undefined : stop(event))
+    const click = (event: MouseEvent) => {
+      if (clickCounts(hands, event.detail > 0, Date.now())) return
+      setSaid(true)
+      stop(event)
+    }
+    const seen = () => {
+      if (document.visibilityState === 'visible') begin()
+    }
+    const back = (event: Event) => {
+      if (event.target === window) hands = backAtTheKeys(hands, Date.now())
+    }
     // Before everybody else: the page's own window and the lists behind it listen on the document and the window too.
     const first = { capture: true } as const
     window.addEventListener('keydown', down, first)
     window.addEventListener('keyup', up, first)
     window.addEventListener('pointerdown', press, first)
     window.addEventListener('click', click, first)
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', seen)
     return () => {
       window.removeEventListener('keydown', down, first)
       window.removeEventListener('keyup', up, first)
       window.removeEventListener('pointerdown', press, first)
       window.removeEventListener('click', click, first)
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', seen)
     }
   }, [what])
   return said

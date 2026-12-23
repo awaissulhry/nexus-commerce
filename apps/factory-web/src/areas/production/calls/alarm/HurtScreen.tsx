@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { comeToCall, listCalls, type Call } from '../api'
-import { elapsedOf, hurtAlarmOf } from './model'
+import { elapsedOf, hurtAlarmOf, nextTurn, type Turn } from './model'
 import { startSiren } from './siren'
 import { HurtScreenView } from './view/HurtScreenView'
 
@@ -57,6 +57,8 @@ function Watch({ prefix }: { prefix: string }) {
 
   const { alarm, lookAt } = useMemo(() => hurtAlarmOf(calls, closed, new Date(now)), [calls, closed, now])
   const shown = alarm !== null
+  const turn = useRef<Turn | null>(null)
+  turn.current = nextTurn(turn.current, alarm?.call.id ?? null)
   // By the clock: when the half minute is over, and the seconds while it is shown.
   useEffect(() => {
     const wait = shown ? 1_000 : lookAt === null ? null : Math.max(0, lookAt - Date.now()) + 50
@@ -86,7 +88,7 @@ function Watch({ prefix }: { prefix: string }) {
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
       <HurtScreenView
-        model={{ key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`, place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
+        model={{ key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`, place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, another: turn.current?.another ?? false, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
         actions={{
           onCome: () => void come(),
           onOpen: () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startSiren } from './siren'
-import { AIM_MS, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, type Hands } from './stray'
+import { AIM_MS, backAtTheKeys, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, ofTheBrowser, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, type Hands } from './stray'
 
 /** The page "Someone is hurt" opens over what a person is doing: none of it is an answer. */
 
@@ -69,29 +69,48 @@ describe('a key', () => {
 
 describe('a click', () => {
   it('counts after the first second, but not one whose press began before the page', () => {
-    expect(clickCounts(handsAt(T), true)).toBe(false)
-    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at), true), String(at)).toBe(false)
-    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS), true)).toBe(true)
+    expect(clickCounts(handsAt(T), true, T + 5_000)).toBe(false)
+    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at), true, T + 5_000), String(at)).toBe(false)
+    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS), true, T + 5_000)).toBe(true)
   })
   it('of a person who taps on and on: the taps that go on from the first second do not count either, a new one after a moment does', () => {
     // A person types on a phone, the keyboard goes away, and every tap lands at the bottom, where the answer is.
     let hands = handsAt(T)
     for (let at = 150; at <= 2_400; at += 250) {
       hands = pointerDown(hands, T + at)
-      expect(clickCounts(hands, true), String(at)).toBe(false)
+      expect(clickCounts(hands, true, T + 5_000), String(at)).toBe(false)
     }
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1), true)).toBe(false)
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS), true)).toBe(true)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1), true, T + 5_000)).toBe(false)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS), true, T + 5_000)).toBe(true)
     // Whoever hammers on the button because they want to come gets through.
-    expect(clickCounts(pointerDown({ ...hands, lastPressAt: T + 2_900 }, T + PRESS_LIMIT_MS), true)).toBe(true)
+    expect(clickCounts(pointerDown({ ...hands, lastPressAt: T + 2_900 }, T + PRESS_LIMIT_MS), true, T + 5_000)).toBe(true)
   })
-  it('of a screen reader has no press of a pointer: it is meant', () => {
-    expect(clickCounts(handsAt(T), false)).toBe(true)
+  it('of a screen reader has no press of a pointer: it counts after the two seconds of the keys, for its keys jump from button to button too', () => {
+    for (const at of [0, 700, 1_999]) expect(clickCounts(handsAt(T), false, T + at), String(at)).toBe(false)
+    expect(clickCounts(handsAt(T), false, T + KEYS_WAIT_MS)).toBe(true)
   })
   it('on the page moves the person there: Enter counts after it', () => {
     const hands = pointerDown(handsAt(T), T + 2_500)
     expect(type(hands, [['Enter', 3_000]]).took).toEqual(['Enter'])
   })
+})
+
+describe('the keys of the browser', () => {
+  const key = (name: string, held: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey', boolean>> = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...held })
+  it('copy, reload, another tab: the browser keeps them; they are no answer', () => {
+    for (const one of [key('c', { ctrlKey: true }), key('r', { metaKey: true }), key('ArrowLeft', { altKey: true }), key('F5'), key('Control'), key('Shift')]) expect(ofTheBrowser(one), one.key).toBe(true)
+  })
+  it('Ctrl K is ours: the search does not open over a person who is hurt; Enter and space are judged whatever is held with them', () => {
+    for (const one of [key('k', { ctrlKey: true }), key('K', { metaKey: true }), key('Enter', { ctrlKey: true }), key(' ', { metaKey: true }), key('a'), key('Tab')]) expect(ofTheBrowser(one), one.key).toBe(false)
+    expect(type(handsAt(T), [['Tab', 3_000], ['k', 3_400], ['Enter', 3_600]]).took).toEqual(['Tab'])
+  })
+})
+
+it('back at this window: what the hands typed in the other one is no answer here, wherever the cursor stood', () => {
+  const ready = type(handsAt(T), [['Tab', 3_000]]).hands
+  const back = backAtTheKeys(ready, T + 60_000)
+  expect(type(back, [['Enter', 60_200], [' ', 60_500]]).took).toEqual([])
+  expect(type(back, [['Tab', 61_100], ['Enter', 61_300]]).took).toEqual(['Tab', 'Enter'])
 })
 
 it('the page takes the cursor itself and gives it to no answer', () => {
@@ -101,6 +120,10 @@ it('the page takes the cursor itself and gives it to no answer', () => {
   // Everybody is called anew every two minutes: that is the same page, and swallows no press that is being made.
   expect(readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')).toContain("key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`")
   expect(view).not.toMatch(/autofocus/i)
+  // The time runs only while somebody can look: a tab in the background begins anew when it is shown.
+  const listens = readFileSync(new URL('./use-stray.ts', import.meta.url), 'utf8')
+  expect(listens).toMatch(/visibilitychange/)
+  expect(listens).toMatch(/if \(document\.visibilityState === 'visible'\) begin\(\)/)
 })
 
 it('on a touch screen no answer stands at the foot of the page, where the keyboard of a person who types had its Enter', () => {

@@ -1,5 +1,6 @@
 {
   "title": "Qualcuno si è fatto male",
+  "another": "Questa è un’altra chiamata.",
   "where": "Dove: {place}",
   "unknown": "Non si sa ancora dove. Chiedi in reparto.",
   "who": "Ha chiamato {name}.",

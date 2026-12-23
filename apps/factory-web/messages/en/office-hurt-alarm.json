@@ -1,5 +1,6 @@
 {
   "title": "Someone is hurt",
+  "another": "This is another call.",
   "where": "Where: {place}",
   "unknown": "Nobody knows yet where. Ask on the floor.",
   "who": "{name} called.",

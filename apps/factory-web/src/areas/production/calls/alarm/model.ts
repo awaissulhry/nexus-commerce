@@ -43,6 +43,18 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
   return { alarm, lookAt }
 }
 
+/** Whose turn it is on the page. `another`: this call took the page at once from a different one, and its button stands where the other one's was. */
+export interface Turn {
+  readonly id: string
+  readonly another: boolean
+}
+
+/** The turn after `before`, when the page shows this call now (null: it shows none). */
+export function nextTurn(before: Turn | null, id: string | null): Turn | null {
+  if (id === null) return null
+  return before?.id === id ? before : { id, another: before !== null }
+}
+
 /** "1:05" since it was sent. */
 export const elapsedOf = (sentAt: string, now: number): string => {
   const seconds = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 1000))

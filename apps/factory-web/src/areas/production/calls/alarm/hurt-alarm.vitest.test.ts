@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Call } from '../api'
 import { phonesLineOf, type CallPhone } from '../phones/model'
-import { elapsedOf, hurtAlarmOf } from './model'
+import { elapsedOf, hurtAlarmOf, nextTurn } from './model'
 
 /** The alarm on an open office page, and the line of the phones that ring. Every name is made up. */
 
@@ -35,6 +35,18 @@ describe('a person is hurt and nobody answers', () => {
     expect(hurtAlarmOf([call({ old: true })], none, at(2_000)).alarm).toBeNull()
     // Phones still ring for it: then the page says it too, however long it is.
     expect(hurtAlarmOf([call({ old: true, rings: true })], none, at(2_700)).alarm).not.toBeNull()
+  })
+
+  it('says that it is another call when a second one takes the page at once, and only then', () => {
+    const first = nextTurn(null, 'c1')
+    expect(first).toEqual({ id: 'c1', another: false })
+    // The same one, second after second and when nobody is there.
+    expect(nextTurn(first, 'c1')).toBe(first)
+    const second = nextTurn(first, 'c2')
+    expect(second).toEqual({ id: 'c2', another: true })
+    expect(nextTurn(second, 'c2')).toBe(second)
+    // The page was gone between them: a new one is just a call.
+    expect(nextTurn(nextTurn(second, null), 'c3')).toEqual({ id: 'c3', another: false })
   })
 
   it('counts the time in minutes and seconds', () => {

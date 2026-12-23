@@ -18,6 +18,8 @@ export interface HurtScreenModel {
   readonly elapsed: string
   /** The emergency number of the site. */
   readonly number: string
+  /** It took the page at once from another call: whoever just answered that one must see that this is a different one. */
+  readonly another: boolean
   readonly nobodyThere: boolean
   /** "I am coming" is offered (somebody has said it already: the call says how to go on). */
   readonly mayCome: boolean
@@ -67,6 +69,7 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
     >
       <div className="fw-hurt" role="alert">
         <Ambulance className="fw-hurt-icon" aria-hidden />
+        {model.another ? <p className="fw-hurt-another">{t('another')}</p> : null}
         <p className="fw-hurt-where">{model.place === null ? t('unknown') : t('where', { place: model.place })}</p>
         {model.who ? <p className="fw-hurt-line">{t('who', { name: model.who })}</p> : null}
         <p className="fw-hurt-line">{model.nobodyThere ? t('sinceThere') : t('since', { time: model.elapsed })}</p>

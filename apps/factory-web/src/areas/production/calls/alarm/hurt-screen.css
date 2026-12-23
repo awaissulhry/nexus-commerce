@@ -25,6 +25,16 @@
   line-height: 1.2;
 }
 
+.fw-hurt-another {
+  margin: 0;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border: 2px solid var(--nds-danger);
+  border-radius: var(--nds-radius-pill);
+  color: var(--nds-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
 .fw-hurt-line {
   margin: 0;
   color: var(--nds-text);
