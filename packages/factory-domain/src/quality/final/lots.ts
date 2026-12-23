@@ -7,26 +7,26 @@ export interface LotBasket {
   readonly at: string
 }
 
-/** The baskets a stored inspection names (Inspection.lotBaskets); none: opened before they were kept, by a rule, or for less than what waited. */
+/** The baskets a stored inspection names (Inspection.lotBaskets); none: opened before they were kept (the column is null), or no basket was there. */
 export const lotBasketsOf = (value: unknown): readonly LotBasket[] =>
   Array.isArray(value) ? value.filter((entry): entry is LotBasket => entry !== null && typeof entry === 'object' && typeof (entry as LotBasket).bundleId === 'string' && typeof (entry as LotBasket).garments === 'number' && typeof (entry as LotBasket).at === 'string') : []
 
 type AtQuality = { readonly bundleId: string; readonly garments: number }
-export type LotChoice<Basket> = { readonly ok: true; readonly baskets: readonly Basket[] } | { readonly ok: false; readonly why: 'NOT_HERE' | 'MORE_THAN_LOT' | 'LESS_THAN_LOT' }
+export type LotChoice<Basket> = { readonly ok: true; readonly baskets: readonly Basket[] } | { readonly ok: false; readonly why: 'NOT_HERE' | 'MORE_THAN_LOT' | 'LESS_THAN_LOT' | 'NAME_THEM' }
 
 /**
- * Which baskets a lot is, when the inspection is opened. The inspector names them (`named`): each one waits at the quality step now, and together
- * they are the lot, no more and no less (with `past`, at most). Nobody named any: they are all that waits, when the lot is as many as that (with `past`, the garments that had gone
- * on unchecked before); a smaller lot names none, for nobody said which of them somebody looks at.
+ * Which baskets a lot is, when the inspection is opened: every inspection of a lot names them. `here` are the ones an inspection can look at now: they
+ * wait at the quality step, or went past it with no inspection. The inspector names them (`named`), and then they are the lot, no more and no less.
+ * Nobody named any: they are all of them; a smaller lot is asked which ones. (A larger one is asked for its reason: garments made and not scanned as
+ * finished. They stand in no basket that is here, so nothing of them is released.)
  */
-export function basketsOfLot<Basket extends AtQuality>(input: { readonly lotSize: number; readonly past: number; readonly waiting: readonly Basket[]; readonly named?: readonly string[] | undefined }): LotChoice<Basket> {
+export function basketsOfLot<Basket extends AtQuality>(input: { readonly lotSize: number; readonly here: readonly Basket[]; readonly named?: readonly string[] | undefined }): LotChoice<Basket> {
   const garments = (baskets: readonly Basket[]) => baskets.reduce((sum, basket) => sum + basket.garments, 0)
-  if (input.named === undefined) return { ok: true, baskets: input.past + garments(input.waiting) <= input.lotSize ? input.waiting : [] }
-  const chosen = input.waiting.filter((basket) => input.named!.includes(basket.bundleId))
+  if (input.named === undefined) return garments(input.here) <= input.lotSize ? { ok: true, baskets: input.here } : { ok: false, why: 'NAME_THEM' }
+  const chosen = input.here.filter((basket) => input.named!.includes(basket.bundleId))
   if (chosen.length !== new Set(input.named).size) return { ok: false, why: 'NOT_HERE' }
-  if (garments(chosen) > input.lotSize) return { ok: false, why: 'MORE_THAN_LOT' }
-  // A lot larger than its baskets would release garments that nobody looked at.
-  return garments(chosen) + input.past < input.lotSize ? { ok: false, why: 'LESS_THAN_LOT' } : { ok: true, baskets: chosen }
+  const sum = garments(chosen)
+  return sum === input.lotSize ? { ok: true, baskets: chosen } : { ok: false, why: sum > input.lotSize ? 'MORE_THAN_LOT' : 'LESS_THAN_LOT' }
 }
 
 /**

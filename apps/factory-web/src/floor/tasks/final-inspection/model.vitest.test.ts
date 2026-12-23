@@ -170,6 +170,9 @@ describe('which baskets an inspection looks at', () => {
   })
 
   it('nothing known of baskets (an older office, or none waits): the lot is a number, as before', () => {
-    expect([lotPicksOf({}), lotPicksOf({ waiting: { baskets: [], past: 4 } })]).toEqual([[], []])
+    expect([lotPicksOf({}), lotPicksOf({ waiting: { baskets: [], past: 0 } })]).toEqual([[], []])
+    // Garments that went on with no inspection are one choice, and the opening names the baskets they are in.
+    const gone = lotPicksOf({ waiting: { baskets: [], past: 4, pastIds: ['g', 'h'] } })
+    expect(lotOfPicks(gone, firstPicked(gone))).toEqual({ lotSize: 4, basketIds: ['g', 'h'] })
   })
 })

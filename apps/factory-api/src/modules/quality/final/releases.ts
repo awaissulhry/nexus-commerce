@@ -9,6 +9,7 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/facto
 // owr-ov-d (BLOCKS D9, D11): release from an inspection that did not pass, and overs above a cell's pieces, with a reason.
 import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
+import { atQuality, lotToPick } from './waits-inspection'
 import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import {
   fourEyesWords,
@@ -509,6 +510,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
       maker: makerCheck(viewer, makers, header.number),
       documents: docs.map((check) => ({ code: check.code, message: check.message })),
       rule: { rule: rule.rule, source: rule.source, words: fourEyesWords(rule.rule, rule.conditions), customerListed: cells.some((cell) => cell.partyId !== null && rule.partyIds.includes(cell.partyId)) },
+      waiting: lotToPick((await atQuality(db, [header.id]))[0], inspectionsRows.filter((row) => row.status === 'OPEN')),
       holds,
     }
   })

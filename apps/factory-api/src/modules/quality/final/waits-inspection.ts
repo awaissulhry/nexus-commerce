@@ -55,7 +55,7 @@ export interface WaitingOrder {
   readonly workOrderId: string
   /** Its baskets at the quality step, the oldest first. */
   readonly baskets: readonly WaitingBasket[]
-  /** The baskets that passed the checked step with no inspection or check that looked at them. */
+  /** The baskets that passed the checked step with no inspection or check that looked at them: an inspection may look at them where they stand. */
   readonly gone: readonly PastBasket[]
   /** The garments of those. */
   readonly past: number
@@ -115,7 +115,7 @@ async function passedLots(db: Reader, workOrderIds: readonly string[]) {
     const own = releases.filter((release) => release.inspectionId === lot.id)
     const sums = (cellId?: string) =>
       own.filter((release) => cellId === undefined || release.workOrderSizeId === cellId).reduce((sum, release) => ({ released: sum.released + release.quantity, takenBack: sum.takenBack + release.reversals.reduce((back, row) => back + row.quantity, 0) }), { released: 0, takenBack: 0 })
-    return { id: lot.id, workOrderId: lot.workOrderId, lotSize: lot.lotSize, baskets: lotBasketsOf(lot.lotBaskets), sums }
+    return { id: lot.id, workOrderId: lot.workOrderId, lotSize: lot.lotSize, old: lot.lotBaskets === null, baskets: lotBasketsOf(lot.lotBaskets), sums }
   })
 }
 
@@ -159,9 +159,9 @@ export async function atQuality(db: Reader, workOrderIds: readonly string[]): Pr
       .filter((row) => row.here && row.garments > 0 && !seen(row.bundle.id))
       .map((row): WaitingBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, workOrderId, workOrderSizeId: row.bundle.workOrderSizeId, passStepId: row.passStepId!, garments: row.garments, cameBack: row.reported !== null, since: row.since }))
     const past = (row: (typeof own)[number], garments: number): PastBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, garments })
-    // Went on with no inspection that named them: less what older inspections looked at by number alone (the oldest baskets first).
-    const numbered = passed.map((lot) => ({ ...lot, byNumber: Math.max(0, lot.lotSize - lot.baskets.reduce((named, basket) => named + basket.garments, 0)) })).filter((lot) => lot.byNumber > 0)
-    let left = numbered.reduce((sum, lot) => sum + lot.byNumber, 0)
+    // Went on with no inspection that named them: less what inspections of before the names looked at, by number alone (the oldest baskets first).
+    const numbered = passed.filter((lot) => lot.old)
+    let left = numbered.reduce((sum, lot) => sum + lot.lotSize, 0)
     const counted: (typeof own)[number][] = []
     const gone = own.flatMap((row) => {
       if (row.here || !row.beyond || row.good <= 0 || seen(row.bundle.id)) return []
@@ -181,6 +181,23 @@ export async function atQuality(db: Reader, workOrderIds: readonly string[]): Pr
       toRelease: [...[...stateOf].flatMap(([bundleId, state]) => (state === 'RELEASE' ? [{ bundleId, inspectionId: lookOf.get(bundleId)! }] : [])), ...byNumber.map((bundleId) => ({ bundleId, inspectionId: open!.id }))],
     }
   })
+}
+
+/** What a next inspection of this order can look at: every basket that is there, but not the ones that an open inspection looks at already. */
+export function freeBaskets(order: WaitingOrder | undefined, open: readonly { readonly lotBaskets: unknown }[]): readonly { readonly bundleId: string; readonly code: string; readonly garments: number }[] {
+  const looked = new Set(open.flatMap((row) => lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId)))
+  return order ? [...order.baskets, ...order.gone].filter((basket) => !looked.has(basket.bundleId)) : []
+}
+
+/** The baskets of an order as a person picks them for an inspection: the ones at the quality step one by one, the ones that went past it together. */
+export function lotToPick(order: WaitingOrder | undefined, open: readonly { readonly lotBaskets: unknown }[]) {
+  const looked = new Set(open.flatMap((row) => lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId)))
+  const gone = (order?.gone ?? []).filter((basket) => !looked.has(basket.bundleId))
+  return {
+    baskets: (order?.baskets ?? []).map(({ bundleId, code, garments }) => ({ bundleId, code, garments, open: looked.has(bundleId) })),
+    past: gone.reduce((sum, basket) => sum + basket.garments, 0),
+    pastIds: gone.map((basket) => basket.bundleId),
+  }
 }
 
 /**

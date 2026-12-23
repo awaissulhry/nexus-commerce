@@ -13,6 +13,7 @@
     "held": "Inspections and releases take their number from the office at once: they wait for the network."
   },
   "picks": {
+    "none": "No basket of this order waits at Quality. This inspection records what you see and releases nothing.",
     "open": "in another inspection",
     "title": "Which baskets do you check?",
     "lead": "Tap one to leave it out. Only these go on when they pass.",

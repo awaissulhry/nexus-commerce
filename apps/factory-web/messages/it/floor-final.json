@@ -13,6 +13,7 @@
     "held": "Collaudi e rilasci prendono subito il numero dall'ufficio: aspettano la rete."
   },
   "picks": {
+    "none": "Nessun cesto di questo ordine aspetta al controllo qualità. Questo collaudo registra quello che vedi e non rilascia nulla.",
     "open": "in un altro collaudo",
     "title": "Quali cesti controlli?",
     "lead": "Tocca un cesto per toglierlo. Solo questi vanno avanti se passano.",

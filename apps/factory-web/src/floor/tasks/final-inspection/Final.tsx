@@ -1319,7 +1319,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
     case 'gate':
       return { kind: 'gate', order }
     case 'plan':
-      return { kind: 'plan', order, plan: stage.plan, field: stage.field, picks: lotPicksOf(loaded.row), picked: stage.picked, maxLot: Math.max(1, Math.min(loaded.row.pieces, finishedOrPieces(loaded.row))) }
+      return { kind: 'plan', order, plan: stage.plan, field: stage.field, ...(loaded.row.waiting ? { picks: lotPicksOf(loaded.row) } : {}), picked: stage.picked, maxLot: Math.max(1, Math.min(loaded.row.pieces, finishedOrPieces(loaded.row))) }
     case 'checklist':
       return loaded.read ? { kind: 'checklist', order, inspection: inspectionModel(loaded.read), group: stage.group, failing: stage.failing } : { kind: 'gate', order }
     case 'sign':
@@ -1336,7 +1336,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
       return { kind: 'done', order, cell: stage.cell, quantity: stage.quantity, releaseNumber: stage.releaseNumber, secondPerson: stage.secondPerson }
     // B-W2b-109
     case 'planOpen':
-      return { kind: 'planOpen', order, open: { picks: lotPicksOf(loaded.row), picked: stage.picked, plan: stage.plan, lotSize: stage.lotSize, maxLot: stage.maxLot, sample: stage.sample, editing: stage.editing } }
+      return { kind: 'planOpen', order, open: { ...(loaded.row.waiting ? { picks: lotPicksOf(loaded.row) } : {}), picked: stage.picked, plan: stage.plan, lotSize: stage.lotSize, maxLot: stage.maxLot, sample: stage.sample, editing: stage.editing } }
     case 'bench':
       return loaded.sheet
         ? {

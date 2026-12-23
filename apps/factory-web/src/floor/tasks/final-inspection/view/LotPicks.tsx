@@ -11,6 +11,14 @@ import type { LotPick } from '../model'
 export function LotPicks({ picks, picked, onPick }: { readonly picks: readonly LotPick[]; readonly picked: ReadonlySet<string>; readonly onPick: (id: string) => void }) {
   const t = useT('floor-final')
   const fw = useFloorWords('floor-final')
+  // Read, and nothing is there: said before anybody opens an inspection that releases nothing.
+  if (picks.length === 0)
+    return (
+      <p className="fw-final-looks" role="note">
+        <Package aria-hidden="true" />
+        <span>{t('picks.none')}</span>
+      </p>
+    )
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-final-picks">
       <h3 id="fw-final-picks" className="fw-floor-subtitle">

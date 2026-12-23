@@ -1,5 +1,6 @@
 'use client'
 
+import { basketNameOf } from '../../../../lib/production/basket-name'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
@@ -44,8 +45,7 @@ import {
   type NewDraft,
   type ReturnDraft,
   type ReverseDraft,
-  type RuleDraft,
-} from '../model'
+  type RuleDraft, withTick } from '../model'
 import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 
 /** ⌘↵ submits a dialog's form (when its primary is not held). */
@@ -140,6 +140,8 @@ export function NewInspectionModal({
     if (open) setTried(false)
   }, [open])
   const finished = finishedOf(cells?.value ?? null)
+  // Baskets wait: they are the lot, and nobody types it.
+  const byBasket = (draft.picks?.length ?? 0) > 0
   // B-W2b-127: In-line is open with quality.inprocess.record (its words are this step's catalogue).
   const inlineHeld = inlineKindHeld(depth ?? { inprocessRecord: false }, can.workOrdersView)
   const kindWords = (kind: (typeof NEW_KINDS)[number]): string | null => (kind === 'INLINE' ? (inlineHeld ? td(inlineHeld) : null) : kindHeld(kind, can) ? t(kindHeld(kind, can)!) : null)
@@ -261,13 +263,15 @@ export function NewInspectionModal({
                       : t('new.finished', { count: finished, pieces: cells.value.pieces, style: `${cells.value.style.code} ${cells.value.style.name}` })}
               </div>
             )}
-            {draft.kind === 'FINAL' && lotOverFinished(draft, finished) !== null && (
+            {byBasket && <LotTicks draft={draft} onDraft={onDraft} />}
+            {draft.workOrderId && draft.picks?.length === 0 && <Banner tone="warning" title={t('new.noBasket')}>{t('new.noBasketBody')}</Banner>}
+            {!byBasket && lotOverFinished(draft, finished) !== null && (
               <Banner tone="warning" title={t('new.lotOverFinished', { count: lotOverFinished(draft, finished)! })} />
             )}
             {draft.typed || !draft.workOrderId ? (
               <>
                 <div className="fw-q-form-three">
-                  {field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}
+                  {byBasket ? null : field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}
                   {field('sampleSize', t('new.sampleSize'), t('new.sampleSizeHint'))}
                   {field('inspectionLevel', t('new.level'), t('new.levelHint'), 'text')}
                 </div>
@@ -288,7 +292,7 @@ export function NewInspectionModal({
               </>
             ) : (
               <>
-                <div className="fw-q-form-three">{field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}</div>
+                {byBasket ? null : <div className="fw-q-form-three">{field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}</div>}
                 <PlanPanel draft={draft} plans={plans} onDraft={set} />
               </>
             )}
@@ -861,5 +865,31 @@ export function ReleaseFacts({ detail }: { detail: ReleaseDetail }) {
         { label: t('releaseDetail.signature'), value: <span className="fw-q-code">{dash(release.signatureSha256.slice(0, 16))}…</span> },
       ]}
     />
+  )
+}
+
+/** Which baskets the new inspection looks at: all that nobody looks at are ticked; the lot is what is ticked. */
+function LotTicks({ draft, onDraft }: { readonly draft: NewDraft; readonly onDraft: (draft: NewDraft) => void }) {
+  const t = useT('quality')
+  return (
+    <fieldset className="fw-q-choices">
+      <legend>
+        <strong>{t('new.baskets')}</strong>
+      </legend>
+      <p className="fw-q-hint">{t('new.basketsHint')}</p>
+      <div className="fw-q-lot-ticks">
+        {(draft.picks ?? []).map((pick) => (
+          <Checkbox
+            key={pick.id}
+            checked={draft.picked.has(pick.id)}
+            onChange={() => onDraft(withTick(draft, pick.id))}
+            label={pick.code === null ? t('new.basketPast', { count: pick.garments }) : `${t('new.basket', { code: basketNameOf(pick.code), count: pick.garments })}${pick.open ? ` · ${t('new.basketOpen')}` : ''}`}
+          />
+        ))}
+      </div>
+      <p className="fw-q-hint" role="status">
+        {t('new.basketsLot', { count: Number(draft.lotSize) || 0 })}
+      </p>
+    </fieldset>
   )
 }

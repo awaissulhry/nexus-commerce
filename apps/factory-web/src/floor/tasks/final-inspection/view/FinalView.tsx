@@ -477,6 +477,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {t('plan.title')}
             </h2>
             <p className="fw-floor-lead">{t('plan.lead')}</p>
+            {step.picks && picks.length === 0 ? <LotPicks picks={picks} picked={new Set()} onPick={() => undefined} /> : null}
             {picks.length > 0 ? (
               <>
                 <LotPicks picks={picks} picked={step.picked ?? new Set()} onPick={(id) => send({ type: 'pick-basket', id })} />

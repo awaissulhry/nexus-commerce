@@ -6,20 +6,19 @@ const waiting = [{ bundleId: 'a', garments: 10 }, { bundleId: 'b', garments: 12 
 const ids = (choice: ReturnType<typeof basketsOfLot>) => (choice.ok ? choice.baskets.map((basket) => (basket as { bundleId: string }).bundleId) : choice.why)
 
 describe('which baskets an inspection of a lot looks at, when it is opened', () => {
-  it('the ones the inspector names; never one that is not there, never more garments than the lot', () => {
-    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['b'] }))).toEqual(['b'])
-    expect(ids(basketsOfLot({ lotSize: 17, past: 0, waiting, named: ['c', 'b'] }))).toEqual(['b', 'c'])
-    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['b', 'gone'] }))).toBe('NOT_HERE')
-    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['a', 'b'] }))).toBe('MORE_THAN_LOT')
-    // A lot larger than its baskets (and what had gone on before) would release garments that nobody looked at.
-    expect([0, 3].map((past) => ids(basketsOfLot({ lotSize: 13, past, waiting, named: ['a'] })))).toEqual(['LESS_THAN_LOT', ['a']])
+  const lot = (lotSize: number, named?: readonly string[], here = waiting) => ids(basketsOfLot({ lotSize, here, named }))
+
+  it('the ones the inspector names are the lot, no more and no less; never one that is not there', () => {
+    expect([lot(12, ['b']), lot(17, ['c', 'b'])]).toEqual([['b'], ['b', 'c']])
+    expect(lot(12, ['b', 'gone'])).toBe('NOT_HERE')
+    // A lot larger than its baskets would release garments that nobody looked at.
+    expect([lot(12, ['a', 'b']), lot(13, ['b'])]).toEqual(['MORE_THAN_LOT', 'LESS_THAN_LOT'])
   })
 
-  it('nobody named any: all that waits, when the lot is as many with what went on unchecked; a smaller lot names none', () => {
-    expect(ids(basketsOfLot({ lotSize: 27, past: 0, waiting }))).toEqual(['a', 'b', 'c'])
-    expect(ids(basketsOfLot({ lotSize: 26, past: 0, waiting }))).toEqual([])
-    expect(ids(basketsOfLot({ lotSize: 27, past: 1, waiting }))).toEqual([])
-    expect(ids(basketsOfLot({ lotSize: 3, past: 3, waiting: [] }))).toEqual([])
+  it('nobody named any: all of them; a smaller lot is asked which ones; where no basket is, it names none', () => {
+    expect([lot(27), lot(30)]).toEqual([['a', 'b', 'c'], ['a', 'b', 'c']])
+    expect(lot(26)).toBe('NAME_THEM')
+    expect(lot(3, undefined, [])).toEqual([])
   })
 })
 

@@ -1,11 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
-import { atQuality } from '../final/waits-inspection'
+import { atQuality, freeBaskets } from '../final/waits-inspection'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { parseScanId, tenantTag, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import {
-  garmentsToInspect,
   isMine,
   scanTargets,
   takenOf,
@@ -270,14 +269,20 @@ async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId
   const order = await caller.withClient((db) => db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, number: true, companyId: true, siteId: true } }))
   if (!order) return none(unknownCodeWords(workOrderId))
   const open = await caller.withClient((db) => db.inspection.findMany({ where: { workOrderId, status: 'OPEN' }, select: OPEN_FINAL_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
-  const basket = bundleId ? (await caller.withClient((db) => atQuality(db, [workOrderId])))[0]?.baskets.find((row) => row.bundleId === bundleId) : undefined
+  const state = (await caller.withClient((db) => atQuality(db, [workOrderId])))[0]
+  const basket = bundleId ? [...(state?.baskets ?? []), ...(state?.gone ?? [])].find((row) => row.bundleId === bundleId) : undefined
+  // The ticket of a whole basket that an inspection cannot look at now never opens the one of the baskets beside it.
+  const elsewhere = bundleId && !basket ? await caller.withClient((db) => db.bundle.findFirst({ where: { id: bundleId, status: 'ACTIVE', part: null }, select: { code: true } })) : null
+  if (elsewhere) return none({ it: `Il cesto ${elsewhere.code} non aspetta un collaudo finale: non è ancora al controllo qualità, o è già stato controllato.`, en: `Basket ${elsewhere.code} waits for no final inspection: it is not at Quality yet, or it was checked already.` })
   // An open inspection of other baskets is not the one of this basket.
   const refs = open.filter((row) => !basket || looksAt(row.lotBaskets, basket.bundleId)).map((row) => finalRef(row, viewer))
   // B-W2b-213: an inspection a rule opened (nobody's yet) opens like one's own: the scanner takes it, never a second one.
   const mine = refs.filter((ref) => isMine(ref.taken))
   if (mine.length > 0) return { opens: mine, starts: [], nothing: null }
   const bench = (await benchWorkOrders(caller, { number: order.number, limit: 1 })).workOrders.find((row) => row.id === order.id)
-  const garments = basket ? basket.garments : bench ? garmentsToInspect({ finished: bench.finished, released: bench.released, inOpenInspections: open.reduce((sum, row) => sum + row.lotSize, 0) }) : 0
+  // The lot is the scanned basket, or every basket that no open inspection looks at.
+  const lot = basket ? [basket] : freeBaskets(state, open)
+  const garments = lot.reduce((sum, row) => sum + row.garments, 0)
   if (garments <= 0) {
     const others = refs.length > 0 ? { it: ` Il collaudo aperto (${refs.map((ref) => ref.number).join(', ')}) è di un altro collaudatore.`, en: ` The open inspection (${refs.map((ref) => ref.number).join(', ')}) is another inspector's.` } : { it: '', en: '' }
     const state = bench && !bench.ready && bench.finished !== null && bench.finished <= bench.released
@@ -304,7 +309,7 @@ async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId
           it: `Collaudo di ${order.number}: ${size} ${size === 1 ? 'capo' : 'capi'}${suggested?.approved ? ` sul piano ${suggested.code} v${suggested.approved.number}` : ' con la lista fissa'}.`,
           en: `Final inspection of ${order.number}: ${size} ${size === 1 ? 'garment' : 'garments'}${suggested?.approved ? ` on plan ${suggested.code} v${suggested.approved.number}` : ' on the fixed checklist'}.`,
         },
-        open: { workOrderId: order.id, lotSize: size, planId: suggested?.approved ? suggested.id : null, ...(basket && size === basket.garments ? { basketIds: [basket.bundleId] } : {}) },
+        open: { workOrderId: order.id, lotSize: size, planId: suggested?.approved ? suggested.id : null, ...(size === garments ? { basketIds: lot.map((row) => row.bundleId) } : {}) },
       },
     ],
     nothing: null,

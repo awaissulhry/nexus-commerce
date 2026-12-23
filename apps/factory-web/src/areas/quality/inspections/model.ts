@@ -1,3 +1,4 @@
+import { firstPicked, lotOfPicks, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
 import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type ComputedResult, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
 import { isFourEyesLoosening, type FourEyesRule, type ReleaseCheckCode, type SecondPersonReason } from '@nexus/factory-domain/quality/release/rules'
 import type { Lot } from '../_shared/lots'
@@ -562,6 +563,9 @@ export interface NewDraft {
   /** The inspector it is assigned to at once ('' nobody; `USER:<id>` / `WORKER:<id>`). */
   readonly assignee: string
   readonly workOrderId: string | null
+  /** The baskets that wait for an inspection, and the ones this one looks at: they are the lot. Null: not read, or no basket is there. */
+  readonly picks: readonly LotPick[] | null
+  readonly picked: ReadonlySet<string>
   readonly lotSize: string
   readonly sampleSize: string
   readonly inspectionLevel: string
@@ -584,6 +588,8 @@ export const NEW_DRAFT: NewDraft = Object.freeze({
   dueAt: '',
   assignee: '',
   workOrderId: null,
+  picks: null,
+  picked: new Set<string>(),
   lotSize: '',
   sampleSize: '',
   inspectionLevel: 'II',
@@ -599,6 +605,22 @@ export const NEW_DRAFT: NewDraft = Object.freeze({
   // Typed by hand until a work order is picked and a plan applies to it (the container then turns to the plan).
   typed: true,
 })
+
+/** The draft with these baskets to pick from, all that nobody looks at ticked by themselves; none there: the lot stays as it was typed. */
+export function withPicks(draft: NewDraft, picks: readonly LotPick[]): NewDraft {
+  return picks.length === 0 ? { ...draft, picks } : lotOf({ ...draft, picks, picked: firstPicked(picks) })
+}
+
+/** One tick in or out; the lot is what is ticked. */
+export const withTick = (draft: NewDraft, id: string): NewDraft => lotOf({ ...draft, picked: pickTapped(draft.picked, id) })
+
+const lotOf = (draft: NewDraft): NewDraft => ({ ...draft, lotSize: String(lotOfPicks(draft.picks ?? [], draft.picked).lotSize) })
+
+/** What the opening names (nothing where no basket is). */
+export function namedBaskets(draft: Pick<NewDraft, 'picks' | 'picked'>): { readonly basketIds?: readonly string[] } {
+  const { basketIds } = lotOfPicks(draft.picks ?? [], draft.picked)
+  return basketIds.length > 0 ? { basketIds } : {}
+}
 
 /** The finished garments of a work order (good at the final operation): null while unknown. */
 export function finishedOf(workOrder: Pick<WorkOrderCells, 'cells'> | null): number | null {
