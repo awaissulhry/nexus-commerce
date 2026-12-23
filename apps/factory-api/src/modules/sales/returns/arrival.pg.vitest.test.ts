@@ -19,7 +19,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { rebuildIndex } from '../../../platform/search/indexing'
-import { returnLabelsUsedHandler } from '../../shipping/return-labels/used'
+import { returnLabelsUsedHandler, undoIsOverMs } from '../../shipping/return-labels/used'
 import { loadIndexers } from '../../../platform/search/registry'
 
 /**
@@ -115,6 +115,11 @@ beforeAll(async () => {
     }
   })
   await plant([{ table: 'Party', from: P1, over: { id: other, code: 'C-OTHER', legalName: 'Second Brand Srl', tradeName: 'Second Brand', vatNumber: null, fiscalCode: null } }])
+  // Enough was sold for every return made here.
+  await admin('BEGIN')
+  await admin(`SET LOCAL session_replication_role = 'replica'`)
+  await admin(`UPDATE "InvoiceLine" SET quantity = 500 WHERE id = (SELECT "invoiceLineId" FROM "ReturnLine" WHERE id = $1)`, [seeded.waitingLineId])
+  await admin('COMMIT')
   four = await aReturn(P1, 4, { customerRef: 'THEIR-REF-77', scanCode: 'RTN4DEMO' })
   fourOther = await aReturn(other, 4, {}, [{ description: 'Demo gloves', quantity: 5 }])
   fortyTwo = await aReturn(P1, 42)
@@ -227,10 +232,11 @@ describe('"The goods are here"', () => {
     expect([late.status, why(late)]).toEqual([409, 'refusal/TOO_LATE'])
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: here.receiptId })
     await hear((await eventsOf('return.received', id))[0]!)
+    await hear((await eventsOf('return.received_back', id))[0]!)
     expect(await heard(id)).toEqual([])
   })
 
-  it('a return label is used by the arrival, and may be used again when that was a mistake; never while the goods are here', async () => {
+  it('a return label is used by an arrival that stands, and only once nobody can take it back: a customer never reads of a mistake', async () => {
     const id = await aReturn(P1, 12)
     const label = newId()
     await admin('BEGIN')
@@ -244,16 +250,51 @@ describe('"The goods are here"', () => {
     const work = (event: EventEnvelope) => returnLabelsUsedHandler().handle(event, { caller: callerFor(h.database, systemContext(T, `label-${event.eventId}`)) } as never)
     const labelNow = async () => (await admin(`SELECT status::text AS status, "usedAt" FROM "ReturnLabel" WHERE id = $1`, [label]))[0]!
     const here = await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
-    await work((await eventsOf('return.received', id))[0]!)
-    expect((await labelNow()).status).toBe('USED')
-    await expect(admin(`UPDATE "ReturnLabel" SET status = 'BOOKED', "usedAt" = NULL WHERE id = $1`, [label])).rejects.toThrow(/never changes/)
+    const [came] = await eventsOf('return.received', id)
+    const wait = returnLabelsUsedHandler().delayMs!({ ...came!, occurredAt: new Date(came!.occurredAt).toISOString() }, new Date())
+    expect(wait).toBeGreaterThan(4 * 60_000)
+    expect(undoIsOverMs(new Date(Date.now() - 6 * 60_000).toISOString(), new Date())).toBe(0)
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: here.receiptId })
-    await work((await eventsOf('return.received_back', id))[0]!)
+    await work(came!)
     expect(await labelNow()).toEqual({ status: 'BOOKED', usedAt: null })
-    // The older news comes late: it changes nothing.
-    await work((await eventsOf('return.received', id))[0]!)
-    expect((await labelNow()).status).toBe('BOOKED')
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
+    await work((await eventsOf('return.received', id))[1]!)
+    expect((await labelNow()).status).toBe('USED')
     expect((await ok('sales', 'GET', `/sales/returns/${id}`)).return.customerNumber).toBe('#12')
+  })
+
+  it('two boxes were said: the first one is taken back and the return stays received; both back, nothing of it is here', async () => {
+    const id = await aReturn(P1, 13)
+    const rows = (await dockOf(id)).lines as Json[]
+    const say = async (row: Json) => ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, { ...said(await dockOf(id)), lines: [{ lineId: row.id, quantity: row.expected }] }, 201)
+    const first = await say(rows[0]!)
+    const second = await say(rows[1]!)
+    const since = (await statusOf(id)).receivedAt
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: first.receiptId })
+    expect(await statusOf(id)).toEqual({ status: 'RECEIVED', receivedAt: since })
+    expect((await dockOf(id)).lines.map((line: Json) => line.receivedQuantity)).toEqual([0, 1])
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: second.receiptId })
+    expect(await statusOf(id)).toEqual({ status: 'AUTHORISED', receivedAt: null })
+  })
+
+  it('the last piece comes after the others were looked at: it still counts as coming, and stands on a row of its own for Quality', async () => {
+    const id = await aReturn(P1, 14, {}, [{ quantity: 2 }])
+    const [row] = (await dockOf(id)).lines as Json[]
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, { ...said(await dockOf(id)), lines: [{ lineId: row!.id, quantity: 1 }] }, 201)
+    await ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId: row!.id, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
+    expect((await returnsFor('ana', '#14'))[0]).toMatchObject({ pieces: 1 })
+    expect((await today()).map((item) => item.record.id)).not.toContain(id)
+    const key = idem()
+    const body = said(await dockOf(id))
+    const late = await ok('ben', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, body, 201, key)
+    expect(late).toMatchObject({ pieces: 1, missing: 0 })
+    // The answer was lost: the same press splits nothing twice.
+    expect((await ok('ben', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, body, 201, key)).receiptId).toBe(late.receiptId)
+    expect((await dockOf(id)).lines.map((line: Json) => [line.quantity, line.receivedQuantity, line.grade])).toEqual([[1, 1, 'LIKE_NEW'], [1, 1, null]])
+    expect((await today()).find((item) => item.record.id === id)).toMatchObject({ words: { sentence: { params: { count: 1 } } } })
+    // A mistake: the first piece keeps its grade, and the late one still comes.
+    await ok('ben', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: late.receiptId })
+    expect((await dockOf(id)).lines.map((line: Json) => [line.expected, line.grade])).toEqual([[0, 'LIKE_NEW'], [1, null]])
   })
 
   it('nobody owns the return: whoever keeps returns hears it', async () => {

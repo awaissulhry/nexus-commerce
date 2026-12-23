@@ -11,7 +11,7 @@ import type { DockReturn } from '../../tasks/returns-in/api'
 import { Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 import type { Here, ReturnList } from './api'
-import { countOf, piecesOf, waitedFor, type Counts, type ReturnRow } from './model'
+import { countOf, piecesOf, saidOf, waitedFor, type Counts, type ReturnRow } from './model'
 
 /** What customers send back: the list with its scan, one return with its pieces and one button, and what comes after it. View only. */
 
@@ -131,7 +131,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
             </section>
             <ul className="fw-wh-lines" aria-label={t('returns.lines')} inert={model.waits}>
               {rows.map((row) => (
-                <PieceRow key={row.id} row={row} counts={model.counts} locale={locale} onAction={onAction} />
+                <PieceRow key={row.id} row={row} said={saidOf(row, rows, locale)} counts={model.counts} locale={locale} onAction={onAction} />
               ))}
             </ul>
             <section className="fw-wh-head" inert={model.waits}>
@@ -210,7 +210,7 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
   )
 }
 
-function PieceRow({ row, counts, locale, onAction }: { readonly row: ReturnRow; readonly counts: Counts; readonly locale: string; readonly onAction: (action: ReturnAction) => void }) {
+function PieceRow({ row, said, counts, locale, onAction }: { readonly row: ReturnRow; readonly said: string | null; readonly counts: Counts; readonly locale: string; readonly onAction: (action: ReturnAction) => void }) {
   const t = useT(WAREHOUSE_NS)
   const now = countOf(row, counts)
   const less = row.expected - now
@@ -223,7 +223,12 @@ function PieceRow({ row, counts, locale, onAction }: { readonly row: ReturnRow; 
         <strong>
           <bdi>{row.name}</bdi>
         </strong>
-        <span className="fw-wh-sub">{[row.size ? t('returns.size', { size: `\u2068${row.size}\u2069` }) : null, less > 0 ? t('returns.lessPieces', { count: less }) : t('returns.asAsked')].filter(Boolean).join(' · ')}</span>
+        <span className="fw-wh-sub">{[row.size ? t('returns.size', { size: `\u2068${row.size}\u2069` }) : null, less > 0 ? t('returns.lessPieces', { count: less }) : said ? null : t('returns.asAsked')].filter(Boolean).join(' · ')}</span>
+        {said ? (
+          <span className="fw-wh-sub">
+            <bdi>{said}</bdi>
+          </span>
+        ) : null}
       </span>
       <span className="fw-wh-count" role="group" aria-label={row.name}>
         <FloorButton size="md" variant="secondary" icon={<Minus />} aria-label={t('one.less')} heldReason={now <= 0 ? t('one.least') : null} onClick={() => onAction({ type: 'count', lineId: row.id, count: now - 1 })} />

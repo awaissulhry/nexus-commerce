@@ -15,8 +15,8 @@ import { ReturnView, type ReturnViewModel } from './ReturnView'
 
 /** What customers send back, on the warehouse's phone. Everything is made up. */
 
-const line = (id: string, over: object = {}) => ({ id, seq: 10, description: 'Demo jacket', style: null, colourway: null, size: '50', expected: 2, quantity: 2, receivedQuantity: 0, grade: null, ...over })
-const DOCK = { id: 'r', number: 'RMA-DEMO-9', customerNumber: '#4', customerRef: 'DEMO-REF', goodsDueBy: '2026-12-24', version: 3, lines: [line('a'), line('b', { size: '52', expected: 1 }), line('c', { expected: 0 }), line('d', { grade: 'GOOD' })] } as unknown as DockReturn
+const line = (id: string, over: object = {}) => ({ id, seq: 10, description: 'Demo jacket', style: null, colourway: null, size: '50', expected: 2, quantity: 2, receivedQuantity: 0, grade: null, reason: null, reasonNote: null, ...over })
+const DOCK = { id: 'r', number: 'RMA-DEMO-9', customerNumber: '#4', customerRef: 'DEMO-REF', goodsDueBy: '2026-12-24', version: 3, lines: [line('a'), line('b', { size: '52', expected: 1 }), line('c', { expected: 0 }), line('d', { grade: 'GOOD', expected: 0 })] } as unknown as DockReturn
 const card = (id: string, over: object = {}) => ({ id, number: '#4', customerRef: null, first: 'Demo jacket · 50', things: 2, pieces: 3, due: null, late: false, cameBefore: false, ...over })
 const text = (extra: Partial<ReturnViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => {
   const model: ReturnViewModel = { frame: phoneFrame({ locale }), state: 'ready', list: null, code: null, dock: DOCK, counts: {}, boxes: 1, damaged: false, online: true, waits: false, busy: null, problem: null, done: null, undoOpen: false, told: null, ...extra }
@@ -40,6 +40,15 @@ describe("a customer's return at the door", () => {
     expect(text({ waits: true })).toContain('it goes by itself')
     expect(text({}, 'it')).toContain('La merce è qui')
     expect(text({}, 'ur')).toContain('سامان یہاں ہے')
+  })
+  it('two garments of one size: why each comes back, in the customer’s words; one alone needs no more than the reason', () => {
+    const reason = { labelIt: 'Difetto', labelEn: 'Defect', labelI18n: { ur: 'خرابی' } }
+    const twins = { ...DOCK, lines: [line('a', { reason, reasonNote: 'The zip is torn.' }), line('b', { reason, reasonNote: 'A seam is open.' }), line('c', { size: '52', reason, reasonNote: 'Too much.' })] } as unknown as DockReturn
+    const page = text({ dock: twins })
+    for (const said of ['Defect: “The zip is torn.”', 'Defect: “A seam is open.”']) expect(page, said).toContain(said)
+    expect(page).not.toContain('Too much.')
+    expect(text({ dock: twins }, 'it')).toContain('Difetto')
+    expect(text({ dock: twins }, 'ur')).toContain('خرابی')
   })
   it('two customers with one number: what is inside; none: the parcel is put aside and the office hears it', () => {
     const two = text({ dock: null, code: 'Return #4', list: { returns: [card('1'), card('2', { first: 'Demo gloves · 9' })], more: 0 } })

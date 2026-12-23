@@ -85,7 +85,7 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
       const type = context.event?.type ?? 'return.received'
       const { returnId, receiptId, pieces } = payloadOf<{ returnId: string; receiptId: string; pieces: number }>(type, raw)
       const row = await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, ownerId: true } })
-      const receipt = await context.tx.returnReceipt.findUnique({ where: { id: receiptId }, select: { createdById: true, back: { select: { id: true } } } })
+      const receipt = await context.tx.returnReceipt.findUnique({ where: { id: receiptId }, select: { createdById: true, receivedAt: true, back: { select: { id: true } } } })
       const customer = row ? await customerOf(context, row.partyId) : null
       // Taken back before anybody heard of it: nobody hears of it at all.
       if (!row || !receipt || !customer || (type === 'return.received' && receipt.back)) return []
@@ -102,6 +102,12 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
           const reader = await context.reader(userId)
           if (reader && can(reader.actor, SALES_RETURNS_MANAGE, place)) people.push(userId)
         }
+      if (type === 'return.received_back') {
+        // Only who heard that the goods are here hears that they are not.
+        const told = await context.tx.notification.findMany({ where: { recordType: 'ReturnAuthorisation', recordId: row.id, messageKey: 'notifications.returns.here', createdAt: { gte: receipt.receivedAt } }, select: { userId: true } })
+        const knew = new Set(told.map((notice) => notice.userId))
+        people.splice(0, people.length, ...people.filter((userId) => knew.has(userId)))
+      }
       const messageKey = type === 'return.received' ? 'notifications.returns.here' : 'notifications.returns.notHere'
       return people.filter((userId) => userId !== receipt.createdById).map((userId): Draft => ({ userId, category: 'ASSIGNMENT', record: { type: 'ReturnAuthorisation', id: row.id, label: row.number }, companyId: row.companyId, anchor: null, messageKey, params: { customer: customer.name, pieces: String(pieces) }, actorId: null }))
     },

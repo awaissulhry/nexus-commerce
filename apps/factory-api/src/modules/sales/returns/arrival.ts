@@ -10,6 +10,7 @@ import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { floorOf } from '../../production/scans/access'
+import { splitLine } from '../returns-outcomes/split'
 import { dockReturn } from './access'
 import { getDock, receiveInCommand } from './dock'
 import { namedBy, openAtDock } from './find'
@@ -33,18 +34,18 @@ const SAID = 'returns.saidHere'
 const refused = (code: 'CHANGED' | 'NOT_YOURS' | 'TOO_LATE', words: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
 const LINE = { id: true, description: true, size: true, quantity: true, receivedQuantity: true, grade: true, creditWithoutReturn: true, outcomeWanted: true } as const
 
-/** The returns whose goods are waited for here; `code`: those it names (also one that is all here already: the page says so). */
+/** The returns whose goods are waited for here, until everything that came is decided; `code`: those it names (also one that is all here already: the page says so). */
 export async function returnsComing(caller: CommandCaller, day: BusinessDate, code?: string) {
   const context = floorOf(caller)
   const rows = await caller.withClient((db) =>
     db.returnAuthorisation.findMany({
-      where: { AND: [openAtDock(context), code === undefined ? {} : namedBy(code)] },
+      where: { AND: [openAtDock(context), code === undefined ? { status: { not: 'INSPECTED' } } : namedBy(code)] },
       orderBy: [{ goodsDueBy: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, number: true, customerSeq: true, customerRef: true, goodsDueBy: true, receivedAt: true, lines: { where: { removedAt: null }, orderBy: { seq: 'asc' }, select: LINE } },
     }),
   )
   const cards = rows.map((row) => {
-    const waits = row.lines.map((line) => ({ line, pieces: line.creditWithoutReturn || line.grade !== null ? 0 : Math.max(0, expectedPieces(line) - line.receivedQuantity) })).filter((entry) => entry.pieces > 0)
+    const waits = row.lines.map((line) => ({ line, pieces: line.creditWithoutReturn ? 0 : Math.max(0, expectedPieces(line) - line.receivedQuantity) })).filter((entry) => entry.pieces > 0)
     const due = row.goodsDueBy ? row.goodsDueBy.toISOString().slice(0, 10) : null
     const first = (waits[0]?.line ?? row.lines[0]) as (typeof row.lines)[number] | undefined
     return {
@@ -73,24 +74,45 @@ export interface ArrivalBody {
 interface Said {
   readonly receiptId: string
   readonly workerId: string
-  readonly was: { readonly status: ReturnStatus; readonly receivedAt: string | null; readonly inspectedAt: string | null; readonly lines: readonly { readonly id: string; readonly quantity: number; readonly received: number; readonly receivedAt: string | null; readonly receiptId: string | null }[] }
+  readonly was: { readonly status: ReturnStatus; readonly inspectedAt: string | null; readonly lines: readonly { readonly id: string; readonly quantity: number; readonly received: number; readonly receivedAt: string | null; readonly receiptId: string | null }[] }
+}
+
+/**
+ * A piece that comes late, after what came before it was looked at: its row has a grade and takes nothing more. The row is split first (as the
+ * office does it by hand), and the late piece arrives on a row of its own, for Quality to look at. A press that is sent again splits nothing twice.
+ */
+async function withLateRows(caller: CommandCaller, returnId: string, body: ArrivalBody, key: string | undefined): Promise<ArrivalBody> {
+  const rows = await caller.withClient((db) => db.returnLine.findMany({ where: { returnId, id: { in: body.lines.map((line) => line.lineId) } }, select: { id: true, quantity: true, receivedQuantity: true, grade: true } }))
+  const late = new Set(rows.filter((row) => row.grade !== null && row.receivedQuantity > 0 && row.receivedQuantity < row.quantity).map((row) => row.id))
+  let version = body.version
+  const lines: { lineId: string; quantity: number }[] = []
+  for (const line of body.lines) {
+    if (!late.has(line.lineId)) {
+      lines.push(line)
+      continue
+    }
+    const split = await splitLine(caller, returnId, line.lineId, { version }, key && `${key}.late.${line.lineId}`)
+    version = split.return.version
+    lines.push({ lineId: split.newLine.id, quantity: line.quantity })
+  }
+  return { ...body, version, lines }
 }
 
 /** POST /inventory/warehouse-phone/returns/:returnId/here */
 export async function goodsAreHere(caller: CommandCaller, returnId: string, body: ArrivalBody, idempotencyKey: string | undefined) {
   const context: FloorContext = floorOf(caller)
   const { rma } = await dockReturn(caller, returnId, SALES_RETURNS_RECEIVE)
+  const now = await withLateRows(caller, rma.id, body, idempotencyKey)
   const { result } = await command(caller, { name: 'returns.goodsAreHere', idempotencyKey, input: { returnId: rma.id, ...body } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT 1 FROM "ReturnAuthorisation" WHERE "id" = ${rma.id}::uuid FOR UPDATE`
     const before = await tools.tx.returnAuthorisation.findUniqueOrThrow({ where: { id: rma.id }, select: FLOOR_RMA_COLUMNS })
-    const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, id: { in: body.lines.map((line) => line.lineId) } }, select: { ...FLOOR_LINE_COLUMNS, receiptId: true, receivedAt: true } })
-    const { receiptId, pieces } = await receiveInCommand(tools, context, rma.id, body)
+    const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, id: { in: now.lines.map((line) => line.lineId) } }, select: { ...FLOOR_LINE_COLUMNS, receiptId: true, receivedAt: true } })
+    const { receiptId, pieces } = await receiveInCommand(tools, context, rma.id, now)
     const said: Said = {
       receiptId,
       workerId: context.actorId,
       was: {
         status: before.status as ReturnStatus,
-        receivedAt: before.receivedAt ? toUtcIso(before.receivedAt) : null,
         inspectedAt: before.inspectedAt ? toUtcIso(before.inspectedAt) : null,
         lines: lines.map((line) => ({ id: line.id, quantity: line.quantity, received: line.receivedQuantity, receivedAt: line.receivedAt ? toUtcIso(line.receivedAt) : null, receiptId: line.receiptId })),
       },
@@ -99,7 +121,7 @@ export async function goodsAreHere(caller: CommandCaller, returnId: string, body
     return { receiptId, pieces, undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
   })
   const { return: dock } = await getDock(caller, rma.id)
-  const left = dock.lines.reduce((sum, line) => sum + (line.grade === null ? line.expected : 0), 0)
+  const left = dock.lines.reduce((sum, line) => sum + line.expected, 0)
   return { returnId: rma.id, number: dock.customerNumber ?? dock.number, receiptId: result.receiptId, pieces: result.pieces, missing: left, place: dock.places.inspection, undoSeconds: undoSecondsLeft(result.undoUntil, serverClock.now()) }
 }
 
@@ -130,9 +152,12 @@ export async function goodsAreNotHere(caller: CommandCaller, returnId: string, b
       await tx.returnLine.update({ where: { id: line.id }, data: { receivedQuantity: line.received, receivedAt: line.receivedAt ? new Date(line.receivedAt) : null, receiptId: line.receiptId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
     await tx.returnReceiptBack.create({ data: { id: newId(), siteId: rma.siteId, returnId: rma.id, receiptId: receipt.id, requestId: tools.context.requestId, createdAt: now }, select: { id: true } })
-    // Did something else of it arrive before? Then it stays received; else it is as it was.
-    const to = said.was.status
-    await touchReturn(tools, rma, { status: to, receivedAt: said.was.receivedAt ? new Date(said.was.receivedAt) : null, inspectedAt: said.was.inspectedAt ? new Date(said.was.inspectedAt) : null })
+    // Another arrival of it stands (said before this one, or after it): it stays received. Everything was decided before this one, and nothing
+    // came since: decided again. None stands: nothing of it is here.
+    const others = await tx.returnReceipt.findMany({ where: { returnId: rma.id, id: { not: receipt.id }, back: null }, select: { receivedAt: true } })
+    const newer = others.some((other) => other.receivedAt > receipt.receivedAt)
+    const to: ReturnStatus = others.length === 0 ? 'AUTHORISED' : said.was.status === 'INSPECTED' && !newer ? 'INSPECTED' : 'RECEIVED'
+    await touchReturn(tools, rma, { status: to, receivedAt: others.length === 0 ? null : rma.receivedAt, inspectedAt: to === 'INSPECTED' && said.was.inspectedAt ? new Date(said.was.inspectedAt) : null })
     tools.audit({ action: 'returns.saidHereBack', recordType: 'ReturnReceipt', recordId: receipt.id, companyId: rma.companyId, siteId: rma.siteId, before: { pieces: said.pieces }, after: { pieces: 0, returnId: rma.id, status: to, workerId: context.actorId, deviceId: context.deviceId } })
     if (to !== rma.status) tools.emit({ type: 'return.status_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, from: rma.status as ReturnStatus, to, partyId: rma.partyId } })
     tools.emit({ type: 'return.received_back', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, receiptId: receipt.id, pieces: said.pieces, partyId: rma.partyId } })

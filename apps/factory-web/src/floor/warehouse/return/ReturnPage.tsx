@@ -25,6 +25,12 @@ import { ReturnView, type ReturnAction, type ReturnViewModel } from './ReturnVie
  */
 
 export function ReturnPage() {
+  const asked = useSearchParams()
+  // What was said of one return is never said of the next.
+  return <OneReturn key={asked.get('id') ?? 'list'} />
+}
+
+function OneReturn() {
   const store = useFloor()
   const router = useFloorRouter()
   const asked = useSearchParams()
@@ -74,9 +80,10 @@ export function ReturnPage() {
     // One return and no other: it opens.
     if (code !== null && answer.value.returns.length === 1) {
       feedback('success')
-      open(answer.value.returns[0]!.id)
+      // In the place of the list: Back goes home, not to a list that opens it again.
+      router.replace(`/floor/return?id=${encodeURIComponent(answer.value.returns[0]!.id)}`)
     } else if (code !== null) feedback('warning')
-  }, [api, code, failedRead, feedback, id, open])
+  }, [api, code, failedRead, feedback, id, router])
 
   const press = useOnePress<HereBody, Here>({
     online,

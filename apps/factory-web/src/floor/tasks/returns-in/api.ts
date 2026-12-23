@@ -28,6 +28,8 @@ const dockLine = z.object({
   safety: z.boolean(),
   reasonCode: z.string(),
   reason: words.nullable(),
+  /** What the customer wrote of it. */
+  reasonNote: z.string().nullable().optional(),
   quantity: z.number(),
   receivedQuantity: z.number(),
   expected: z.number(),
