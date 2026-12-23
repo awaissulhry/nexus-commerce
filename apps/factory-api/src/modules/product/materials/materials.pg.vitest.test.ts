@@ -311,7 +311,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       [newId(), newId(), tenantA, style, revision, leatherId],
     )
     const onBom = await patch('buyer', leatherId, { version: back.version, baseUom: 'M2' }, 409)
-    expect(onBom.error.message).toBe('This material is on BOM lines, so its base unit stays FT2.')
+    expect(onBom.error.message).toBe('This material is on BOM lines, so its base unit stays ft².')
     const lost = await patch('buyer', leatherId, { version: back.version, purchaseUom: 'SIDE', purchaseFactor: '26' }, 409)
     expect(lost.error.message).toBe('BOM lines use this material in hides, which it would no longer convert.')
     expect((await patch('buyer', leatherId, { version: back.version, consumptionUom: 'FT2' })).material.units.consumption).toEqual({ uom: 'FT2', factor: '1', fixed: true })
