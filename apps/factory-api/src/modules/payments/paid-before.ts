@@ -1,4 +1,4 @@
-import { depositCarryPlan, type CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
+import { depositCarryPlan, inCarryOrder, type CarryAllocation, type CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
 import { movable } from './deposit-carry'
 import { orderInvoicesOpen } from './deposit-waiting'
 import type { Reader } from './store'
@@ -32,9 +32,13 @@ export async function paidBeforeOn(
   const paid: PaidBeforeOn[] = []
   const open = new Map<string, number>()
   const dayOf = async (paymentId: string): Promise<string> => (await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { receivedOn: true } })).receivedOn.toISOString().slice(0, 10)
+  const held: { readonly orderId: string | null; readonly request: (typeof requests)[number]; readonly allocations: readonly CarryAllocation[] }[] = []
   for (const request of requests) {
     const allocations = await movable(db, request)
-    if (allocations.length === 0) continue
+    if (allocations.length > 0) held.push({ orderId: request.orderId, request, allocations })
+  }
+  // As the worker moves them after the issue (payments/auto-carry), so the paper and the books say the same.
+  for (const { request, allocations } of inCarryOrder(held)) {
     const issued: CarryInvoice[] = await orderInvoicesOpen(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, orderId: request.orderId! })
     const invoices = [...issued, ...(issued.some((entry) => entry.id === invoice.id) ? [] : [{ id: invoice.id, number: '', currency: invoice.currency, open: invoice.grossTotal }])].map((entry) => ({ ...entry, open: open.get(entry.id) ?? entry.open }))
     const { steps } = depositCarryPlan({ status: request.status, fiscalDocument: request.fiscalDocument, orderId: request.orderId, orderNumber: null, currency: request.currency }, allocations, invoices)

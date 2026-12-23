@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryNote, carryRequestProblem, depositCarryPlan, type CarryRequest } from './deposit-carry'
+import { inCarryOrder, carryNote, carryRequestProblem, depositCarryPlan, type CarryRequest } from './deposit-carry'
 import { creditReasonOfCausale, defaultRefundReason, REFUND_REASON_WORDS, REFUND_REASONS } from './refunds'
 
 /** B-W2b-21: a deposit paid without a deposit invoice carried onto the order's invoice (Z8:01); why a refund pays back (Z8:02). Made-up figures. */
@@ -72,5 +72,12 @@ describe('why a refund pays money back', () => {
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: 'DEPOSIT_REFUND' })).toBe('DEPOSIT_BACK')
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: 'OTHER', creditsDeposit: true })).toBe('DEPOSIT_BACK')
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: null })).toBe('OTHER')
+  })
+})
+
+describe('several orders on one invoice', () => {
+  it('go onto it order by order, the order of the oldest deposit first', () => {
+    const rows = [['a1', 'A'], ['b1', 'B'], ['a2', 'A']].map(([id, orderId]) => ({ id, orderId: orderId! }))
+    expect(inCarryOrder(rows).map((row) => row.id)).toEqual(['a1', 'a2', 'b1'])
   })
 })
