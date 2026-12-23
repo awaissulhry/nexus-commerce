@@ -21,6 +21,8 @@ import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 import { yesForPictureBefore } from '../../../platform/approvals-out/picture-before'
 
+export { STANDING_PRINT } from './standing'
+
 /**
  * The reads of "Print and start the work", "Print again" and the print sheet (owb- order workflow, S3 ss2; settles L1, L6, L7, L8):
  * the order the person may print, its goods lines and their design pages, its work orders, the groups of lines still to make, and
@@ -305,9 +307,6 @@ export async function customerAsksProblems(db: Reader, orderId: string): Promise
     return { code: 'CUSTOMER_ASKS', override: 'CUSTOMER_ASKS', workOrderNumber: null, words: said.en, said, params: { orderId, requestId: ask.id } }
   })
 }
-
-/** "Is it printed?": the first print of an order that STANDS (none took it back). Every read asks it with this, never `kind: 'FIRST'` alone. */
-export const STANDING_PRINT = Object.freeze({ kind: 'FIRST' as const, takenBackBy: { is: null } })
 
 /** The order's prints that stand, oldest first: a print taken back and what was printed again of it are left out (their pages say "not valid"). */
 export async function printsOf(db: Reader, orderId: string) {
