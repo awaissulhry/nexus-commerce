@@ -492,6 +492,7 @@
     "CERTIFICATE_IN_FUTURE": "The certificate was received at the latest now.",
     "CERTIFICATE_MISSING": "Record when the medical certificate was received first: it starts the 48 hours.",
     "COURSE_NOT_ACTIVE": "The course is not an active course of the company.",
+    "LOST_DAYS_IS_INJURY": "Only an injury can have lost days: keep it an injury, or change how serious it is first.",
     "FATAL_IS_INJURY": "Only an injury can be fatal: say first that a person was hurt.",
     "FATAL_NO_CERTIFICATE": "A fatal accident is reported within 24 hours of the accident, not of a certificate: it takes no certificate and no absence.",
     "FILED_BEFORE_CERTIFICATE": "A filing is sent after the certificate was received.",

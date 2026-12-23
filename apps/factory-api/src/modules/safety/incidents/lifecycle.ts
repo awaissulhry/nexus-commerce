@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, severityOfKind, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
@@ -103,7 +103,9 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
       if (injured > 0) refuse(refusalOf('STAYS_INJURY', 'kind'))
     }
     const severity = body.severity !== undefined ? body.severity : row.severity
-    if (severity === 'FATAL' && (body.kind ?? row.kind) !== 'INJURY') refuse(refusalOf('FATAL_IS_INJURY', body.severity !== undefined ? 'severity' : 'kind'))
+    // Asked where the kind or the severity changes: the other words of an old report stay free.
+    const wrongKind = body.kind === undefined && body.severity === undefined ? null : severityOfKind(body.kind ?? (row.kind as IncidentKind), severity as IncidentSeverity | null)
+    if (wrongKind) refuse(refusalOf(wrongKind, body.severity !== undefined ? 'severity' : 'kind'))
     const data = {
       ...(body.kind !== undefined ? { kind: body.kind } : {}),
       ...(occurredAt ? { occurredAt } : {}),

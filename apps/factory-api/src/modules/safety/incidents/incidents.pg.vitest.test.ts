@@ -601,6 +601,18 @@ describe('one truthful answer for each hurt person', () => {
     }
   })
 
+  it('lost days stay with an injury: no near miss with lost days, neither in steps nor in one change', async () => {
+    const edit = async (id: string, change: Json, status: number) => call('officer', 'PATCH', `/safety/incidents/${id}`, { version: await versionOf(id), ...change }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
+    const id = await lostDays([])
+    expect(await close(id, 409)).toContain('OWES_NOBODY')
+    expect(await edit(id, { kind: 'NEAR_MISS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    expect(await edit(id, { kind: 'HAZARD', severity: 'LOST_DAYS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    // Nobody was hurt after all: both words change together, and it closes.
+    await edit(id, { kind: 'NEAR_MISS', severity: 'NONE' }, 200)
+    expect(await edit(id, { severity: 'LOST_DAYS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    await close(id, 200)
+  })
+
   it('cancelling is no way round: not while it is lost days or fatal, not what INAIL holds; a true double goes with another severity', async () => {
     const cancel = async (id: string, status: number) => call('officer', 'POST', `/safety/incidents/${id}/cancel`, { version: await versionOf(id), reason: 'Made-up: written twice' }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
     for (const severity of ['LOST_DAYS', 'FATAL']) {
