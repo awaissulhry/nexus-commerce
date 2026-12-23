@@ -145,14 +145,14 @@ async function officeFile(shipmentId: string, name: string, contentType = 'appli
   return fileId
 }
 
-/** An OPEN before-shipping payment step on SEED-SO-0002 (made-up amount), and the way to settle it again. Each its own seq (980, 981, …):
+/** An OPEN payment step (before shipping, or the deposit) on SEED-SO-0002 (made-up amount), and the way to settle it again. Each its own seq (980, 981, …):
  *  a settled step stays on the order (PAID), and (tenant, order, seq) is unique. */
 let balanceSeq = 980
-async function openBalance(): Promise<string> {
+async function openBalance(kind: 'BEFORE_SHIPPING' | 'DEPOSIT' = 'BEFORE_SHIPPING'): Promise<string> {
   const id = newId()
   await force(
-    `INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", $3, 'BEFORE_SHIPPING', 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`,
-    [id, so2(), balanceSeq++],
+    `INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", $3, $4, 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`,
+    [id, so2(), balanceSeq++, kind],
   )
   return id
 }
@@ -273,7 +273,7 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
   })
 
   it('never says it arrived before it left; leaves with the TRANSFER DDT (the company the recipient) and no payment warning', async () => {
-    ids.balance = await openBalance()
+    ids.balance = await openBalance('DEPOSIT')
     await refusedFor('warehouse', 'POST', `/shipping/shipments/${ids.leg}/arrived`, { version: await versionOf(ids.leg) }, 'NOT_LEFT')
     await packed(await shipmentOf(ids.leg))
     const preview = await ok('warehouse', 'POST', `/shipping/shipments/${ids.leg}/ddt/preview`, {})
