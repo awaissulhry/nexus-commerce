@@ -149,7 +149,7 @@
     "more_other": "{count} more wait after these"
   },
   "toName": {
-    "label": "Restricted baskets that wait for a name",
+    "label": "Restricted orders that wait for a name",
     "title": "{code} waits for Quality",
     "why": "A restricted order: nobody opens it until you name who checks it.",
     "nobody": "A restricted order, and nobody of Quality is signed in now. When somebody is here, name them here.",
