@@ -59,6 +59,8 @@ export const homeOrderSchema = z.object({
     .nullable()
     .optional()
     .catch(undefined),
+  /** Its stage in the board's own words, while the factory shares no department. */
+  stage: z.object({ it: z.string(), en: z.string() }).nullable().optional().catch(undefined),
 })
 export type HomeOrder = z.infer<typeof homeOrderSchema>
 

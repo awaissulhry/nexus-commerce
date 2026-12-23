@@ -589,7 +589,7 @@ export const sheetContract = defineContract({
       // log the customer may read (the faces ALLOW-list: its own people by name, every factory person "The factory"; never a worker, an
       // office note or an office series) — its word key and when; null: none yet. Read over the row's own records (the order or Draft/
       // Sent order, its lines, the request an order came from, its shipments); the order's files' rows are not read here.
-      items: z.array(row.extend({ values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
+      items: z.array(row.extend({ values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), stage: words.nullable().optional().describe('Its stage as the board says it, while no department is shared; null: none, or not in the work.'), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,

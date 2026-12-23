@@ -9,7 +9,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAID_WORDS, paidRefusal, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
 import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
-import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, requireContext } from '../../../core/context'
@@ -61,10 +61,10 @@ type Orders = ReadonlyMap<string, { readonly id: string; readonly customerSeq: n
 const ordersOf = async (db: Reader | CommandTx, partyId: string, ids: readonly string[]): Promise<Orders> =>
   new Map(ids.length === 0 ? [] : (await db.salesOrder.findMany({ where: { id: { in: [...new Set(ids)] }, partyId }, select: { id: true, customerSeq: true, customerRef: true } })).map((row) => [row.id, row]))
 
-/** An order as its customer names it: its PO, else "#12"; never the factory's number. */
+/** An order as its customer names it: its PO, else "Your order 12", the words of every other page; never the factory's number. */
 function ownWords(order: { readonly customerSeq: number | null; readonly customerRef: string | null }): { it: string; en: string } | null {
-  const own = customerOrderRefOf(order)
-  return own ? { it: own, en: own } : null
+  const own = order.customerRef?.trim()
+  return own ? { it: own, en: own } : (customerNumberOf('ORDER', order.customerSeq)?.words ?? null)
 }
 
 export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<ReadonlyMap<string, PayFacts>> {
