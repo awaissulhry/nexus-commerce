@@ -108,7 +108,8 @@ export function isUrgent(point: Point): boolean {
 /** The reader can do something about it: a missing thing their role adds, not a yes, an answer or a paper that somebody else gives. What no role solves waits for nobody: it stands with theirs. */
 export function isMine(point: Point): boolean {
   if (point.of === 'lack') return point.lack.maySolve || point.lack.solvedBy.length === 0
-  if (point.of === 'need') return !WAITS_FOR_OTHERS.has(point.need.kind)
+  // Another person's yes that must be asked again, and the reader may not take the request back: nothing for them to press.
+  if (point.of === 'need') return !WAITS_FOR_OTHERS.has(point.need.kind) && !(point.need.kind === 'yesAgain' && point.need.row?.waitsFor?.changed?.takeBack === false)
   return point.of !== 'item' || point.item.words.sentence.key !== CHANGED_SINCE
 }
 /** It changed after the yes was asked: only who asked can ask again. */

@@ -1,10 +1,10 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { samePrice } from '@nexus/factory-domain/pricing/agreed'
-import { asksMoreThan, PRICE_YES_OVER_ACTION, salesOrderFacts, type OrderShape } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { asksMoreThan, salesOrderFacts, type OrderShape } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { recheck, withdrawPending } from '../../../platform/approvals/engine'
-import { askOrderApproval, planOrderApproval, priceTaskOf, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
+import { askOrderApproval, planOrderApproval, priceTaskOf, priceYesOverInCommand, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
 import { askRevisedInCommand, prepareRevisedAsk } from '../orders/ask-revised'
 import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
 import { ASKED_ANEW, depositAfterYesInCommand } from '../orders/first-price'
@@ -31,8 +31,8 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   const { tx, now } = tools
   const record = await priceRecordOf(tx, 'ORDER', orderId)
   if (!record || !GOES_ON(record.status)) return
-  await depositAfterYesInCommand(tools, orderId)
-  await changeMoneyAfterYesInCommand(tools, orderId)
+  const whole = await depositAfterYesInCommand(tools, orderId)
+  await changeMoneyAfterYesInCommand(tools, orderId, whole !== null)
   const given = await givenForLines(tx, record)
   // A changed order that nobody asked the customer about yet: it shows every price as it stood then, so it is the one question for them. The change
   // of this very press asks its own. A first price given after it is not on it: that one keeps its own question.
@@ -96,8 +96,8 @@ export async function yesOnNewSumInCommand(tools: CommandTools, orderId: string,
   const { task, root, rule } = sum
   await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: root, byId: tools.context.audience === 'office' ? tools.context.actorId : null, words: ASKED_ANEW })
   const asked = await askOrderApproval(tools, root, rule, { goesOn: true })
-  if (asked === null && task !== null && task.status !== 'APPROVED') {
-    tools.audit({ action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: root, companyId: sum.companyId, after: { by: orderId } })
+  if (asked === null && task !== null && !task.over && task.status !== 'APPROVED') {
+    priceYesOverInCommand(tools, { task, companyId: sum.companyId, byOrderId: orderId })
     await afterPriceYesInCommand(tools, root, null, orderId)
   }
 }

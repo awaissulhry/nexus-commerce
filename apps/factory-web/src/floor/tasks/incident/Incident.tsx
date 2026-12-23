@@ -464,6 +464,8 @@ export function FloorIncident() {
           return { ...now, draft, problem: null, stage: action.advance ? 'where' : now.stage }
         })
       case 'where':
+        // "Somewhere else" asks for words, and their field stands under all the places: a press brings it up, ready to write in.
+        if (action.advance && action.id === whereId({ kind: 'elsewhere' })) bringIntoView('fw-in-place', true)
         return onReport((now) => {
           const picked = where.find((tile) => whereId(tile) === action.id)
           if (!picked) return null

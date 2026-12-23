@@ -367,13 +367,6 @@ section > .fw-ck-head {
   padding: 0 var(--nds-space-12) var(--nds-space-12);
 }
 
-/* "Made to measure": words, not a number — they wrap in the chip's own width */
-.fw-ck-size[data-measure] {
-  max-inline-size: 7.5rem;
-  font-size: 1.125rem;
-  text-align: center;
-}
-
 /* whose PIN signs now, and for how long */
 .fw-ck-pin {
   display: flex;

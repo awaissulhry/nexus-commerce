@@ -1,6 +1,6 @@
 import { bundleFlow, type Flow, type FlowRework } from '@nexus/factory-domain/production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
-import { readBundleScans } from '../scans/store'
+import { readBundleScans, readOperationsOf } from '../scans/store'
 import type { Reader } from './store'
 
 /**
@@ -48,6 +48,15 @@ export async function standingWithBasket<S extends ScanFact>(db: Reader, bundles
 /** The same, of baskets whose flows were read already. */
 export function withParts<S extends ScanFact>(standing: ReadonlyMap<string, S>, bundles: readonly { readonly id: string; readonly parentBundleId: string | null }[], flows: ReadonlyMap<string, Pick<Flow<S>, 'standing'>>): Map<string, S> {
   return new Map([...standing, ...bundles.flatMap((bundle) => (bundle.parentBundleId === null ? [] : [...(flows.get(bundle.id)?.standing ?? [])]))])
+}
+
+/** What stands of the parts that were split off, by part: their own reports, and the ones their basket had before the split. A basket that is no part is not here. */
+export async function standingOfParts(db: Reader, bundles: readonly (FlowBundle & { readonly workOrderId: string; readonly parentBundleId: string | null })[]) {
+  const parts = bundles.filter((bundle) => bundle.parentBundleId !== null)
+  const operations = parts.length === 0 ? new Map<string, ScanOperation[]>() : await readOperationsOf(db, [...new Set(parts.map((part) => part.workOrderId))])
+  const out = new Map<string, Flow<Awaited<ReturnType<typeof readBundleScans>>[number]>['standing']>()
+  for (const part of parts) out.set(part.id, (await bundleFlowOf(db, part, operations.get(part.workOrderId) ?? [], standingScans(await readBundleScans(db, part.id)))).standing)
+  return out
 }
 
 async function reworksOf(db: Reader, bundleId: string): Promise<FlowRework[]> {

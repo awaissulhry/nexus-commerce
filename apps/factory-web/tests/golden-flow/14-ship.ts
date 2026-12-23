@@ -63,8 +63,10 @@ export default defineStage({
       expect(made.shipment.status).toBe('PACKED')
       expect(made.boxes.length, 'two boxes, each with its label').toBe(2)
       expect(made.note).toMatchObject({ state: 'MADE' })
-      // Without a printer the paper and the labels open as one PDF, to print; the page says so once they are open.
-      await expect(page.getByText(PACK('done.opened', { number: shipment.number })).first()).toBeVisible({ timeout: 60_000 })
+      // The site's label printer takes the two box labels; it has no printer for paper, so the delivery note opens as a PDF, to print. The page says both.
+      expect(made.labels).toMatchObject({ due: true, printed: true })
+      expect(made.labels.jobIds, 'one label for each box').toHaveLength(2)
+      await expect(page.getByText(PACK('done.openedNote', { number: shipment.number })).first()).toBeVisible({ timeout: 60_000 })
       await flow.shot(page, 'packed')
       return { id: made.note.id as string, number: made.note.number as string }
     })

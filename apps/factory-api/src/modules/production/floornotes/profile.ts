@@ -145,14 +145,17 @@ export async function myDay(caller: CommandCaller): Promise<MyDayAnswer> {
     const since = businessDayStart(businessDate(now, site.timezone), site.timezone)
     const mine = { siteId: context.siteId, workerId: context.actorId }
     const scans = await db.operationScan.findMany({ where: { ...mine, kind: { in: ['START', 'REPORT'] }, serverTime: { gte: since } }, select: { kind: true, bundleId: true, workOrderOperationId: true, correctedBy: { where: { kind: 'UNDO' }, select: { id: true } } } })
-    const moves = await db.basketMove.findMany({ where: { workerId: context.actorId, serverTime: { gte: since }, kind: { in: ['FORWARD', 'UNDO'] } }, select: { id: true, kind: true, undoesId: true, bundleId: true, fromOperationId: true } })
+    const moves = await db.basketMove.findMany({ where: { workerId: context.actorId, serverTime: { gte: since }, kind: { in: ['FORWARD', 'UNDO'] } }, select: { id: true, kind: true, undoesId: true, bundleId: true, fromOperationId: true, serverTime: true } })
+    // A part that is split off takes the moves of its basket with it (../baskets/parted.ts): made before the part was there, they are no second act.
+    const madeAt = new Map((await db.bundle.findMany({ where: { id: { in: [...new Set(moves.map((move) => move.bundleId))] } }, select: { id: true, createdAt: true } })).map((bundle) => [bundle.id, bundle.createdAt]))
+    const taken = (move: (typeof moves)[number]): boolean => move.serverTime < (madeAt.get(move.bundleId) ?? move.serverTime)
     const work = (bundleId: string, operationId: string | null) => `${bundleId}|${operationId}`
     const begun = new Set(scans.filter((scan) => scan.kind === 'START').map((scan) => work(scan.bundleId, scan.workOrderOperationId)))
     const undone = new Set(moves.flatMap((move) => move.undoesId ?? []))
     const done = new Set([
       ...scans.filter((scan) => scan.kind === 'REPORT' && scan.correctedBy.length === 0).map((scan) => work(scan.bundleId, scan.workOrderOperationId)),
       // Moved on by their own hand after their own Start of today; a move of a basket they never worked on is no work of theirs.
-      ...moves.filter((move) => move.kind === 'FORWARD' && !undone.has(move.id)).map((move) => work(move.bundleId, move.fromOperationId)).filter((key) => begun.has(key)),
+      ...moves.filter((move) => move.kind === 'FORWARD' && !undone.has(move.id) && !taken(move)).map((move) => work(move.bundleId, move.fromOperationId)).filter((key) => begun.has(key)),
     ])
     const problems = await db.helpCall.count({ where: { ...mine, sentAt: { gte: since }, type: { code: { in: [...FLOOR_PROBLEM_CODES] } } } })
     return { counts: { started: new Set([...begun, ...done]).size, done: done.size, problems } }

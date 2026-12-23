@@ -1,20 +1,16 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { holds } from '@nexus/factory-domain/core/permissions'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
-import { serverClock } from '../../../core/time'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import type { BasketDesign } from './contract'
 import { centimetresOf, designFileOk, designImageOf, type DesignImageRow } from './design-sheet'
-import { basketPlacesOf } from './board-store'
+import { assertNeedsToKnow } from './need-to-know'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { toMeasureOf } from './to-measure'
-import { giveDays, givenToday } from '../dispatch/gives'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
 
@@ -52,8 +48,6 @@ import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
  *                            size, the ORDER LINE's pieces (owr-s5-20 step 16, P `it.qty`: read with the restriction through the system view)
  *   walls    no price, no cost, no customer (the sheet names none — not even the code), no person; nothing is written
  */
-
-const FLOOR_LEAD = 'floor.lead'
 
 /** The words of a refused restricted basket (need to know). */
 export const DESIGN_NEED_TO_KNOW_WORDS = 'This order is need to know: ask your team leader for its design.'
@@ -103,7 +97,6 @@ async function orderLineOf(db: Reader, workOrderSizeId: string): Promise<{ reado
 /** GET /production/baskets/:bundleId/design (see the file's head). */
 export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: string): Promise<BasketDesign> {
   const floor = floorOf(caller)
-  const actor = actorOf(floor)
   const right = readingRight(floor)
   // The card answers another site's or customer's basket as not found: in the basket's words, as an unknown one (the brand wall).
   const card = await asUnknownBasket(NOT_A_BASKET_WORDS, async () => bundleCard(caller, { code: await codeOf(caller, bundleIdOrCode, floor.siteId) }, right))
@@ -113,15 +106,7 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   // Need to know, before anything of the design is read: the team leader, or the person given this basket by name.
   const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
   const toMeasure = (await systemView(caller).withClient((db: Reader) => toMeasureOf(db, [card.bundle.workOrderSizeId]))).get(card.bundle.workOrderSizeId) ?? null
-  if (line.restricted && !holds(actor, FLOOR_LEAD)) {
-    const days = await giveDays(caller, floor.siteId, serverClock.now())
-    const given = await caller.withClient(async (db: Reader) => {
-      // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
-      const operationId = (await basketPlacesOf(db, [bundleId])).get(bundleId)?.operationId ?? null
-      return givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId, days })
-    })
-    if (!given) throw new ForbiddenError(DESIGN_NEED_TO_KNOW_WORDS)
-  }
+  if (line.restricted) await assertNeedsToKnow(caller, floor, { bundleId, workOrderId }, DESIGN_NEED_TO_KNOW_WORDS)
 
   const facts = await caller.withClient(async (db: Reader) => {
     const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, styleRevisionId: true, companyId: true } })
