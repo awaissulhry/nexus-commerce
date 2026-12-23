@@ -432,7 +432,7 @@ describe('what a customer gave', () => {
       [theirs, ids.siteA1, ids.protector, customer],
     )
     await adjustIn({ siteId: ids.siteA1, itemId: ids.protector, lotId: theirs, locationId: ids.bin1, quantity: '4' })
-    const own = (await ok(call('sender', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteC1, toLocationId: ids.storeC1 }), 201)).transfer
+    const own = (await ok(call('sender', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteC1, toLocationId: ids.storeC1, transitLocationId: extra.transit }), 201)).transfer
     const lines = `/inventory/transfer-orders/${own.id}/lines`
     // Named without their lot it is ours, and theirs is not in the number.
     expect(refusal(await refused(call('sender', 'POST', lines, { version: own.version, itemId: ids.protector, fromLocationId: ids.bin1, quantity: '1000' }), 409))).toBe('NOT_ENOUGH_STOCK')

@@ -548,6 +548,26 @@ describe("the customer's own materials (SAL-306)", () => {
     expect(await received()).toBe(before)
   })
 
+  it('what one customer gave is shared among all their orders, so every door waits for the hand before it', async () => {
+    const LOCK = `hashtextextended(concat_ws('|', 'factory.customer-goods', $1::uuid), 0)`
+    const waiting = async () => (await one<Json>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)).n
+    const waits = async <T>(door: string, act: () => Promise<T>): Promise<T> => {
+      await admin(`SELECT pg_advisory_lock(${LOCK})`, [p1])
+      const running = act()
+      running.catch(() => undefined)
+      await expect.poll(waiting, { timeout: 20_000, message: door }).toBe(1)
+      await admin(`SELECT pg_advisory_unlock(${LOCK})`, [p1])
+      return running
+    }
+    const come = () => ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: site, partyId: p1, locationId: location, lines: [{ itemId: label.id, quantity: '1' }] }, 201)
+    const came = await waits('a delivery', come)
+    const read = await ok('warehouse', 'GET', `/inventory/receipts/${came.receipt.id}`)
+    await waits('its way back', () => ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version: read.receipt.version, reason: 'Made-up: recorded twice.' }, 201))
+    await waits('goods sent back', () => ok('warehouse', 'POST', '/inventory/receipts/customer/returns', { siteId: site, partyId: p1, orderId: w39.id, lines: [{ lotId, fromLocationId: location, quantity: '1' }] }, 201))
+    await waits('the plan', () => ok('sales', 'POST', `/sales/orders/${w39.id}/customer-materials/plan`))
+    await waits('the count', () => ok('sales', 'POST', `/sales/orders/${w39.id}/customer-materials/recount`))
+  })
+
   it('two deliveries, goods sent back and a count, all of one customer in the same second, each see the others: nothing is missed', async () => {
     const numbers = async () => (await one<Json>(`SELECT sum("receivedQuantity")::float8 AS received, sum("returnedQuantity")::float8 AS returned FROM "CustomerMaterial" WHERE "partyId" = $1 AND "itemId" = $2`, [p1, label.id]))
     const before = await numbers()
