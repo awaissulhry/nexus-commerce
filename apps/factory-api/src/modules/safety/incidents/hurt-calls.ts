@@ -6,7 +6,7 @@ import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurt
 import { lifeOf, wasAliveAtItsEnd, type Comer, type HurtCall } from '@nexus/factory-domain/production/calls/ring'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -48,11 +48,13 @@ const OVER = { healthErasedAt: null, status: { in: ['SOLVED' as const, 'CANCELLE
  * the new call may be another accident, days later.
  */
 const LEADS_TO = 'HelpCall'
-/** What says whether a closed call was alive at its end; who came and did not take it back stays with it. */
+/** Who came to a call and did not take it back. */
+const CAME: Prisma.HelpCallComerWhereInput = { OR: [{ ended: null }, { ended: 'CLOSED' }] }
+/** What says whether a closed call was alive at its end. */
 const LIFE = {
   outcomeRecordType: true, status: true, sentAt: true, createdAt: true, seenAt: true, pressedAgainAt: true, rungAt: true, onTheWayAt: true, cancelledAt: true,
-  comers: { where: { OR: [{ ended: null }, { ended: 'CLOSED' as const }] }, orderBy: { comingAt: 'asc' as const }, select: { personId: true, comingAt: true, hereAt: true } },
-} as const
+  comers: { where: CAME, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } },
+} as const satisfies Prisma.HelpCallSelect
 type Life = HurtCall & { readonly outcomeRecordType: string | null; readonly onTheWayAt: Date | null; readonly cancelledAt: Date | null; readonly comers: readonly Comer[] }
 const goesOn = (call: Life): boolean => call.outcomeRecordType === LEADS_TO && wasAliveAtItsEnd({ aliveAt: lifeOf(call, call.comers), onTheWayAt: call.onTheWayAt, closedAt: call.cancelledAt })
 type Ended = Life & { readonly id: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null }
