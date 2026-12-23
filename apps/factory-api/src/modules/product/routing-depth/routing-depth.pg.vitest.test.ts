@@ -304,11 +304,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
     expect(frozen.operations.map((op: Json) => op.code)).toEqual(['SEED-CUT-LEA', 'SEED-SEW-ASM', 'SEED-FIN-QC', 'SEED-PACK'])
     expect(frozen.revision.words.en).toContain("1 work order made before keeps revision 1's routing")
 
-    // SEED-WO-0002 (a DRAFT of BLK 52) moves to revision 2: its copy leaves out the step only for size 54.
-    const wo2 = (await admin<{ version: number }>('SELECT version FROM "WorkOrder" WHERE id = $1', [WO2]))[0]!
-    // Fixture: the seeded order line fixes revision 1; this line leaves the revision to the work order.
-    await fixture(`UPDATE "SalesOrderLine" SET "styleRevisionId" = NULL WHERE id IN (SELECT "salesOrderLineId" FROM "WorkOrderSize" WHERE "workOrderId" = '${WO2}')`)
-    await ok('engineer', 'PATCH', `/production/work-orders/${WO2}`, { version: wo2.version, styleRevisionId: next })
+    // SEED-WO-0002 (a DRAFT of BLK 52) went along to revision 2: its copy leaves out the step only for size 54.
     const planned = (await ok('engineer', 'GET', `/production/work-orders/${WO2}/routing`)).routing
     expect(planned).toMatchObject({ frozen: false, revision: { revision: 2, current: null } })
     expect(planned.operations.map((op: Json) => [op.code, op.id])).toEqual([

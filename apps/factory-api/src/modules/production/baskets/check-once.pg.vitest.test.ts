@@ -2130,6 +2130,7 @@ describe('a garment is released once, whatever number of inspections looked at i
       const page = await basketRead(bench, own)
       expect([page.place.operationId, page.inspection]).toEqual([opOf('apart', 40), null])
       expect((await releaseOf(second, 2)).status).toBe(201)
+      await packTicks('apart', own)
       await report('pack', 'apart', own, 40)
     })
 
@@ -2142,6 +2143,7 @@ describe('a garment is released once, whatever number of inspections looked at i
       const page = await basketRead(bench, part)
       expect([page.place.operationId, page.inspection]).toEqual([opOf('apart', 40), null])
       expect((await releaseOf(looked, 3)).status).toBe(201)
+      await packTicks('apart', part)
       await report('pack', 'apart', part, 40)
     })
 
