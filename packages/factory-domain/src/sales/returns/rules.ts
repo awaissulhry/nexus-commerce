@@ -740,6 +740,13 @@ export interface CloseWarning {
   readonly message: string
 }
 
+/**
+ * What was decided and still runs: a repair that is not back with its customer, a credit note that is not out, a replacement that has not left.
+ * A close is allowed all the same (the ⋯ menu); it is only not the next thing to do.
+ */
+export const RETURN_RUNS = ['REPAIR', 'CREDIT_NOTE', 'REPLACEMENT'] as const
+export type ReturnRun = (typeof RETURN_RUNS)[number]
+
 const seqWords = (lines: readonly CloseWarningLine[]) => `${lines.length === 1 ? 'Line' : 'Lines'} ${lines.map((line) => line.seq).join(', ')}`
 
 /**

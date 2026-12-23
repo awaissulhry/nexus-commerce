@@ -173,7 +173,7 @@ describe('the office: publish an answer, share an 8D', () => {
 
 describe('the return instructions', () => {
   it('lays out where it goes, by when, the number on the parcel and what goes in it, never a price', () => {
-    const report = returnInstructions({
+    const ARGS = {
       language: 'en',
       date: '2026-11-07',
       company: { name: 'Example Leather Srl', lines: ['Via Example 1, 00100 Roma RM'], legal: 'VAT IT00000000000' },
@@ -184,12 +184,19 @@ describe('the return instructions', () => {
       freightPaidBy: 'BY_CAUSE',
       lines: [{ seq: 10, description: 'Jacket JKT-01 BLK', size: '50', quantity: 1, serial: 'SN-1' }],
       conditions: 'Goods unworn.\n\nTags on.',
-    })
+    } as const
+    const report = returnInstructions(ARGS)
     expect(report.title).toBe('Return instructions')
     expect(report.facts).toContainEqual({ label: 'Send it by', value: '22 Nov 2026' })
     expect(report.sections[0]!.lines).toContain('Write Example Racing Ltd #4 clearly on the parcel and put a copy of this page inside.')
     expect(report.sections[1]!.table!.rows).toEqual([['10', 'Jacket JKT-01 BLK', '50', '1', 'SN-1']])
     expect(report.sections.map((section) => section.heading)).toEqual(['Label to put on the parcel', 'What goes in the parcel', 'Transport', 'Return conditions'])
+    // A broken garment is not asked to be unworn; with others beside it, each part says which lines it is about.
+    const input = { ...ARGS }
+    const headings = (lines: readonly object[]) => returnInstructions({ ...input, lines } as never).sections.slice(3).map((section) => [section.heading, section.lines[0]])
+    const [one] = input.lines
+    expect(headings([{ ...one, faulty: true }])).toEqual([['A garment with a fault', 'Send it as it is. It may be worn, and it needs no packaging of its own: it comes back because something is wrong with it.']])
+    expect(headings([{ ...one, seq: 10, faulty: true }, { ...one, seq: 20 }, { ...one, seq: 30 }])).toEqual([['A garment with a fault', 'This is about line 10.'], ['Return conditions', 'This is about lines 20, 30.']])
     expect(report.fileName).toMatch(/-4\.pdf$/)
     expect(JSON.stringify(report)).not.toMatch(/price|€/i)
   })

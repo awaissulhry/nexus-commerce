@@ -241,6 +241,7 @@ export const RMA_AUTHORISED: Rma = {
   ],
   actions: ACTIONS_AUTHORISED,
   closeWarnings: [],
+  stillRuns: [],
   policy: { windowDays: 30, goodsDueDays: 15, freightPaidBy: 'BY_CAUSE', restockingFeePct: '10', conditions: 'Unworn, with labels (made-up).', freightPaidByNow: null },
   version: 3,
   createdAt: at(29, 10),

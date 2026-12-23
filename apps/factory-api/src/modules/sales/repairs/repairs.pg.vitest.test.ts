@@ -179,7 +179,9 @@ describe('a repair order from a return line decided Repair (SAL-383)', () => {
     expect(await events('repair.created', repair.id)).toEqual([{ repairId: repair.id, number: repair.number, partyId: P1, kind: 'REPAIR', stage: 'RECEIVED', returnLineId: fromRma.lineId, complaintId: null, safetyCheckRequired: true }])
     expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [repair.id])).toEqual([{ action: 'repairs.create' }])
     // B-W2b-16: with its repair order made, closing the return leaves nothing behind.
-    expect((await ok('sales', 'GET', `/sales/returns/${fromRma.rma.id}`)).return.closeWarnings).toEqual([])
+    const after = (await ok('sales', 'GET', `/sales/returns/${fromRma.rma.id}`)).return
+    // Every repair is made, and none is back with the customer: "Close" is not the next thing to do.
+    expect([after.closeWarnings, after.stillRuns]).toEqual([[], ['REPAIR']])
     expect(repair).toMatchObject({ earlierWorkOrders: [], reworkRound: false })
     fromRma.repair = repair
   })

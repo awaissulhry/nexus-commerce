@@ -343,7 +343,7 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
  * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
  */
 export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
-export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings'>): ReturnStep | null {
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings' | 'stillRuns'>): ReturnStep | null {
   const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
   const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
   if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
@@ -351,7 +351,8 @@ export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarning
   if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
   if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
   if (may('receive')) return 'receive'
-  return may('close') ? 'close' : null
+  // A repair, a credit note or a replacement still runs: nothing to press here now ("Close…" is in the menu).
+  return may('close') && rma.stillRuns.length === 0 ? 'close' : null
 }
 /** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }

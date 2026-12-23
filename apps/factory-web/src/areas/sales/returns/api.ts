@@ -281,6 +281,7 @@ export const returnSchema = z.object({
   actions: z.array(z.object({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean() })),
   /** B-W2b-16: what a close would leave behind (said in the close dialog before the click; the API's words are English). */
   closeWarnings: z.array(z.object({ code: z.enum(CLOSE_WARNING_CODES), seqs: z.array(z.number()), lineIds: z.array(z.string()) })).default([]),
+  stillRuns: z.array(z.string()).default([]),
   policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   version: z.number(),
   createdAt: z.string(),
