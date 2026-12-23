@@ -903,17 +903,18 @@ describe('a night shift is one day', () => {
     // Production now over all plants, and the board's own "late": another plant's day is another one.
     const nowPage = async () => ((await ok('salesOffice', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === orderId)!.late !== null
     const boardLate = async () => ((await ok('salesOffice', 'GET', '/production/baskets/board?f=due%3Alate')).baskets as Json[]).some((row) => row.bundleId === one.id)
+    const overviewLate = async () => ((await ok('salesOffice', 'GET', '/production/overview')).mostUrgent.items as Json[]).some((row) => row.id === A.wo1 && row.daysLate > 0)
     const lateWhenPromised = async (daysAgo: number) => {
       await replica(`UPDATE "SalesOrder" SET "promiseDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [orderId, zone, daysAgo])
       await replica(`UPDATE "WorkOrder" SET "dueDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [A.wo1, zone, daysAgo])
       const read = await ok('lead', 'GET', '/production/baskets/team')
-      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today, await teamsPage(), await nowPage(), await boardLate()] as const
+      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today, await teamsPage(), await nowPage(), await boardLate(), await overviewLate()] as const
     }
     try {
       await only([one.id], async () => {
         const [plantDay] = await admin<{ day: string }>('SELECT ((now() AT TIME ZONE $1)::date)::text AS day', [zone])
-        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day, false, false, false])
-        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true, true, true])
+        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day, false, false, false, false])
+        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true, true, true, true])
       })
     } finally {
       await replica('UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1', [orderId, was!.day])
