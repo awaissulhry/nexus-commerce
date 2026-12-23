@@ -475,6 +475,13 @@ describe('shipments, tracking and what is still to ship (SAL-080, SAL-081)', { t
     expect(shipment.parcels).toHaveLength(2)
     expect(shipment.parcels.every((parcel: Json) => parcel.trackingNumber && parcel.status === 'IN_TRANSIT')).toBe(true)
     expect(shipment.events[0].status).toBe('IN_TRANSIT')
+    // The carrier's words are read; what one of us typed on the way (a note, why a delivery was taken back) is not.
+    const said = async (source: 'POLL' | 'MANUAL') => {
+      const [event, words] = [newId(), `Made-up words of ${source}`]
+      await admin(`INSERT INTO "TrackingEvent" (id, "tenantId", "siteId", "partyId", "shipmentId", status, description, "occurredAt", "recordedAt", source, "externalEventId") SELECT $1::uuid, "tenantId", "siteId", "partyId", id, 'IN_TRANSIT', $3, now(), now(), $4, $1::text FROM "Shipment" WHERE id = $2`, [event, shipment.id, words, source])
+      return JSON.stringify(await ok(browsers.viewer, `/portal/sales-orders/${so2}/shipments`)).includes(words)
+    }
+    expect([await said('POLL'), await said('MANUAL')]).toEqual([true, false])
     expect(shipment.lines.map((line: Json) => [line.colourway?.code, line.size, line.quantity]).sort()).toEqual([
       ['BLK', '50', 1],
       ['RED', '52', 1],

@@ -64,9 +64,12 @@ const etaOf = (shipment: PortalShipmentRow): string | null => {
   return eta ? toUtcIso(eta) : null
 }
 
-/** `place` (N22): whether the reader sees where the parcel is (a designer without the addresses: our words only, not the carrier's). */
+/**
+ * `place` (N22): whether the reader sees where the parcel is (a designer without the addresses: our words only, not the carrier's).
+ * The description is the carrier's own; what one of us typed (a note, why a delivery was taken back) stays in the office.
+ */
 function eventView(event: PortalTrackingRow, parcelSeq: number | null, place: boolean) {
-  return { at: toUtcIso(event.occurredAt), status: event.status, words: TRACKING_WORDS[event.status], description: place ? event.description : null, location: place ? event.location : null, parcelSeq }
+  return { at: toUtcIso(event.occurredAt), status: event.status, words: TRACKING_WORDS[event.status], description: place && event.source !== 'MANUAL' ? event.description : null, location: place ? event.location : null, parcelSeq }
 }
 
 /** B-OP-044: the customer's other orders on a shipment, with their pieces, by their own number (never another customer's). */
