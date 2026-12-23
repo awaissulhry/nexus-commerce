@@ -643,7 +643,8 @@
       "goesOn": "La risposta continua a nome di {company}, perché la prima email è partita da lì.",
       "other": "O apri il cliente sotto una società dove puoi."
     },
-    "inName": "Continua a nome di {company}."
+    "inName": "Continua a nome di {company}.",
+    "noAddress": "{company} non ha ancora un indirizzo email: non parte"
   },
   "start": {
     "withThis": "Inizia da questa pagina",
