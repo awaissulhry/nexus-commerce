@@ -17,7 +17,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
-import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
+import { shipRightsOf } from '../../../sales/orders/record/shipments/legs/model'
 import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
 import { addLines, addParcel, cancelShipment, getShipment, markPacked, placeLine, readyToShip, removeLine, shipShipment, unpack, updateShipment, type ReadyOrder, type Shipment } from '../api'
 // owr-b-69 (BLOCKS D47): Undo delivered / returned… beside Close (for who holds its right; the act asks why: "Do it anyway…").
@@ -32,8 +32,10 @@ import { splitByHand } from '../queue/split/api'
 import { readCollection, recordCollection, signedDdtLink, uploadSignedDdt, type Collection, type CollectionWrite } from '../collection/api'
 import { collectionOf } from '../collection/model'
 import { openPresigned } from '../files'
-import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, leavingAsksOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
+import type { Passed } from '../../leaving/door'
 import { LEAVING_NS } from '../../leaving/model'
+import { useDoor } from '../../leaving/use-door'
 import { useLeftNotice } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
@@ -130,7 +132,6 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [failed, setFailed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
-  const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
   // "Pack…" takes this window's place: pieces into their boxes, weights, who brings it, the paper and the label in one press.
   const packs = rights.send && session.permissions.includes('shipping.pack')
   const [packing, setPacking] = useState(false)
@@ -184,18 +185,20 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     void load()
   }, [load])
 
+  const door = useDoor({ busy, reload: () => load() })
+
   /**
    * One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. A
-   * refusal that may be passed opens "Do it anyway…" for `again` (the act's own words and its resend), else for Ship (owr-ov-d1).
+   * refusal that may be passed opens "Do it anyway…" for `again` (the act's own words and its resend); `atTheDoor` asks for "It left".
    */
-  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string, again?: Again): Promise<boolean> => {
+  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string, again?: Again, atTheDoor?: (error: unknown) => boolean): Promise<boolean> => {
     // owr-gh-s2-press-after-typing (F7): pressed while a typed field saves, the act waits for that save (never on the version before it).
     if (saving.current) await saving.current
-    return runNow(work, done, again, false)
+    return runNow(work, done, again, false, atTheDoor)
   }
 
   /** The act itself; `field`: a typed field's save, which never holds the acts (see `save`). */
-  const runNow = async (work: (shipment: Shipment) => Promise<unknown>, done: string | undefined, again: Again | undefined, field: boolean): Promise<boolean> => {
+  const runNow = async (work: (shipment: Shipment) => Promise<unknown>, done: string | undefined, again: Again | undefined, field: boolean, atTheDoor?: (error: unknown) => boolean): Promise<boolean> => {
     const now = readsRef.current
     if (!now || busyRef.current) return false
     if (!field) holdActs(true)
@@ -207,17 +210,18 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       await load()
       return true
     } catch (error) {
-      const found = warningsOf(error)
-      const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
+      // The door's own question first ("It left"); every other act's warnings open "Do it anyway…".
+      const atDoor = atTheDoor?.(error) ?? false
+      const passable = atDoor ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
       // owr-gh-s2-ship-window (glitch hunt F2): a warned answer may come after part of the act went through — Ship it on a DRAFT packs it
       // first, then the ship is warned — so the shipment is read again (and the host told): the next press ships the PACKED shipment at
       // its new version, never a 409 "changed meanwhile" on the stale DRAFT.
-      if (found || passable) {
+      if (atDoor || passable) {
         onChanged?.()
         void load()
       }
-      if (found) setWarnings(found)
-      else if (passable) setLeaving({ warnings: passable, ...(again ?? { words: s('step.handOver'), run: (override: OverrideInput) => void ship(false, override) }) })
+      if (atDoor) return false
+      if (passable && again) setLeaving({ warnings: passable, ...again })
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -257,7 +261,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     })
 
   /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
-  const ship = async (seenDue: boolean, override?: OverrideInput) => {
+  const ship = async (seenDue: boolean, passed: Passed = {}, again = false) => {
+    const { override } = passed
+    let sent: readonly OrderWarningKind[] = []
     const ok = await run(async (shipment) => {
       let version = shipment.version
       // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
@@ -267,13 +273,15 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         version = (await getShipment(api, shipment.id)).version
       }
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
-      const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
+      // Only what the window showed before the FIRST press, and then what the question asked: a price that was refused meanwhile is asked too.
+      sent = again ? (passed.overrides ?? []) : seenDue ? leavingAsksOf(shipment) : []
+      const overrides: OrderWarningKind[] = [...sent]
       await shipShipment(api, shipment.id, version, { ...(overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
-    })
+    }, undefined, undefined, (error) => door.ask(error, { id: shipmentId, number: readsRef.current?.shipment.number ?? '', customer: readsRef.current?.shipment.party.legalName }, (next) => void ship(seenDue, next, true), { ...passed, ...(sent.length > 0 ? { overrides: sent } : {}) }))
     if (ok) {
       const gone = readsRef.current?.shipment
       if (gone) saidLeft([{ id: gone.id, number: gone.number, version: gone.version }])
-      setWarnings(null)
+      door.close()
       setLeaving(null)
       onClose()
     }
@@ -373,8 +381,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const ref = shipment ? { id: shipment.id, number: shipment.number } : null
   const numbers = shipment ? (shipment.salesOrders && shipment.salesOrders.length > 0 ? shipment.salesOrders.map((order) => order.number) : [shipment.salesOrder.number]) : []
   // ship.js shipModal: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue), or after a 409.
-  const dueSeen = dueSeenOf(phase, shipment?.paymentDue)
-  const owing = (warnings && warnings.length > 0) || dueSeen ? numbers : null
+  const asked: readonly OrderWarningKind[] = shipment && dueSeenOf(phase, leavingAsksOf(shipment).length > 0) ? leavingAsksOf(shipment) : []
+  const owing = asked.includes('PAYMENT_DUE_AT_SHIP') ? numbers : null
 
   const model: ShipmentWindowModel = {
     open,
@@ -386,6 +394,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
     hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
     owing,
+    asked,
+    shipmentId,
     // owr-s3-17: "No carrier yet" is said only when how it travels was READ
     noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),
     problem,
@@ -404,7 +414,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
     collectionFailed: reads?.collectionFailed ?? null,
     may,
-    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
+    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,
@@ -489,6 +499,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         },
       }}
     />
+    {door.window}
     <DoItAnywayWindow
       open={leaving !== null}
       onClose={() => setLeaving(null)}

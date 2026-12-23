@@ -38,6 +38,7 @@ export const KEEP_LINE_SELECT = {
   styleRevisionId: true,
   colourwayId: true,
   baseSize: true,
+  measurementProfileId: true,
   siteId: true,
   promiseDate: true,
   requestedDate: true,

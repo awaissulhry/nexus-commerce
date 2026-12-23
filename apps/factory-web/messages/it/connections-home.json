@@ -209,6 +209,8 @@
     "whereLine": "Tre figure, un minuto",
     "show": "Fammi vedere",
     "hide": "Nascondi",
+    "returned": "Cerca le email tornate indietro",
+    "returnedLine": "L’app cerca qui solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera. Si spegne con un tocco.",
     "practice": {
       "FAKE": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
       "SANDBOX": "Questo è un server di prova: le email vanno solo a questa casella, mai a un cliente."
@@ -361,6 +363,17 @@
     "title": "Mettere in pausa la posta?",
     "body": "Nessuna email parte finché qualcuno non preme “Riprendi”. Una email aspetta al massimo 3 giorni."
   },
+  "returned": {
+    "title": "Lasciare che l’app cerchi le email tornate indietro?",
+    "go": "Accendi",
+    "only": "Cerca solo le lettere di un server di posta che dicono «questa email non è arrivata».",
+    "takes": "Ne prende: quale nostra email, quale indirizzo e perché. Non conserva altro.",
+    "never": "Non legge nessun’altra lettera. Non cancella, non sposta e non risponde mai, e non segna niente come letto.",
+    "then": "Un indirizzo sbagliato viene bloccato, e chi ha mandato l’email riceve un’attività.",
+    "key": "Google non ha una chiave più piccola: la password per le app potrebbe aprire tutta la casella. L’app chiede solo queste lettere, e si spegne con un tocco.",
+    "on": "L’app cerca le email tornate indietro.",
+    "off": "L’app non cerca più."
+  },
   "stop": {
     "title": "Non mandare questa email?",
     "body": "Non parte mai più. Puoi scriverne una nuova quando vuoi.",
@@ -421,7 +434,21 @@
     },
     "answers": "Le risposte arrivano nella stessa casella",
     "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge.",
-    "cameBackLine": "Non vediamo le email che tornano indietro: guarda in questa casella."
+    "cameBackLine": "Non vediamo le email che tornano indietro: guarda in questa casella.",
+    "returned": {
+      "on": "L’app cerca le email tornate indietro",
+      "looked": "Ultimo controllo {at}. Tornate indietro in 30 giorni: {count}",
+      "notYet": "Controlla dopo la prossima email",
+      "only": "Solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera.",
+      "practice": "Prova: una email a un indirizzo che comincia con “wrong” o “full” torna indietro.",
+      "onAct": "Spegni",
+      "off": "Nessuno vede le email che tornano indietro",
+      "offLine": "Guarda tu in questa casella, o lascia guardare l’app.",
+      "offAct": "Lascia guardare l’app…",
+      "stopped": "L’app non può cercare le email tornate indietro",
+      "stoppedLine": "Il servizio di posta non la lascia leggere con questa password. Le email partono lo stesso. Guarda tu in questa casella, o riprova.",
+      "stoppedAct": "Riprova…"
+    }
   },
   "waited": {
     "title": "Fatto quando non c’era posta",
@@ -473,7 +500,11 @@
     "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella."
   },
   "why": {
-    "cameBack": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+    "back": {
+      "WRONG_ADDRESS": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+      "FULL": "È tornata indietro: la casella di là è piena. Mandala di nuovo più tardi, o chiama.",
+      "REFUSED": "È tornata indietro: il loro server di posta non l’ha presa. Contattali in un altro modo."
+    },
     "complained": "La persona l’ha segnata come spam. L’indirizzo ora è bloccato.",
     "unknown": "Il servizio di posta non l’ha presa.",
     "waits": {
@@ -528,7 +559,7 @@
     "since": "Dal",
     "let": "Riapri…",
     "empty": "Nessun indirizzo è bloccato",
-    "emptyLine": "A un indirizzo che appare qui non parte posta. Non vediamo le email che tornano indietro: guarda nella tua casella.",
+    "emptyLine": "A un indirizzo che appare qui non parte posta: da lì è tornata indietro una email, o l’ha fermato uno di noi.",
     "reason": {
       "BOUNCE": "Una email è tornata indietro: l’indirizzo non funzionava",
       "COMPLAINT": "La persona ha segnato la nostra email come spam",
@@ -587,7 +618,8 @@
     "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",
     "SENT_ANEW": "Intanto la stessa è stata mandata di nuovo. Questa arriverebbe una seconda volta.",
     "RECORD_OVER": "Intanto l’ordine è stato annullato. Non è partito nulla.",
-    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
+    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato.",
+    "CANNOT_LOOK": "L’app può cercare le email tornate indietro solo in una casella Google."
   },
   "refused": "Non ha funzionato: {why}",
   "failed": "Non ha funzionato. Riprova.",

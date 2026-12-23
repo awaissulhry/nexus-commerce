@@ -91,6 +91,8 @@ export const checkInvoiceContract = defineContract({
       /** The deposit's own invoices the press makes first, with the numbers they will get: this one takes them off. */
       /** What they paid for these goods before that is not placed on an invoice (a deposit without one of its own): the mail does not ask for it again. */
       paidBefore: money.price(z.number().int()),
+      /** What they paid before that this invoice does not take: it stays for the next one. */
+      depositKept: money.price(z.number().int()),
       depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),

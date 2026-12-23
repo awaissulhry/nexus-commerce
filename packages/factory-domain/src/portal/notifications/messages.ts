@@ -100,6 +100,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
+  'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },

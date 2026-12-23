@@ -8,6 +8,7 @@ import { INVENTORY_OPENING_IMPORT, INVENTORY_STOCK_VIEW } from '@nexus/factory-d
 import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions'
 import { serverClock } from '../../../core/time'
 import type { ImportAdapter } from '../../../platform/imports/registry'
+import { asksEveryCustomer } from '../../../platform/imports/who'
 import { importedLines, readOpeningFacts } from './facts'
 import { postOpeningLine } from './post'
 
@@ -35,7 +36,8 @@ export const openingStockImportAdapter: ImportAdapter = Object.freeze({
   viewPermission: INVENTORY_STOCK_VIEW,
 
   authorize(actor, job, columns) {
-    const issues: Issue[] = []
+    // A line of before answers its material, lot and place, and the stock is of every customer (../ledger/access).
+    const issues: Issue[] = asksEveryCustomer(actor, [INVENTORY_STOCK_VIEW, INVENTORY_OPENING_IMPORT], job.companyId)
     if (job.companyId === null) issues.push({ path: 'companyId', message: "Opening stock is a company's: start the import for one company." })
     const report = REPORT_COLUMNS.find((column) => columns.includes(column))
     if (report && job.companyId !== null && !can(actor, QUALITY_LOTS_TEST, { companyId: job.companyId })) {

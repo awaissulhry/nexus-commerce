@@ -45,6 +45,8 @@
   "more_one": "Ancora {count} chiamata",
   "more_other": "Ancora {count} chiamate",
   "less": "Mostra meno",
+  "small": "Rimpicciolisci",
+  "open": "Apri",
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
   "numberToo": "È grave? Chiama anche il {number}.",

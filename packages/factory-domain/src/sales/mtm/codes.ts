@@ -10,6 +10,7 @@
  *   MTM_NOT_CONFIRMED   WARNING  the factory has not confirmed the measures yet (waiting, or more was asked): the order waits
  *   MTM_NOT_LATEST      WARNING  the rider has a newer revision than the one the line is made to
  *   MTM_OLD_MEASURES    WARNING  the measures are older than 12 months: ask for a new measure
+ *   MTM_NOT_COMPARED    WARNING  some measures were not compared with the sizes the certificate covers (not taken, or not readable)
  */
-export const MTM_LINE_CODES = ['MTM_NOT_STARTED', 'MTM_OUTSIDE_RANGE', 'MTM_NOT_CONFIRMED', 'MTM_NOT_LATEST', 'MTM_OLD_MEASURES'] as const
+export const MTM_LINE_CODES = ['MTM_NOT_STARTED', 'MTM_OUTSIDE_RANGE', 'MTM_NOT_CONFIRMED', 'MTM_NOT_LATEST', 'MTM_OLD_MEASURES', 'MTM_NOT_COMPARED'] as const
 export type MtmLineCode = (typeof MTM_LINE_CODES)[number]

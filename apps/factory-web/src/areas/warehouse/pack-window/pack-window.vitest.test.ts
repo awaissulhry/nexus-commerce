@@ -6,6 +6,9 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { doorStopsOf } from '../leaving/door'
+import { bodyWith, notMade, packRound, type PackWork } from './round'
+import type { FinishInput } from './api'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -130,6 +133,11 @@ describe('the window, drawn', () => {
   })
   it('one by one shows a weight for each order; a person without the right to the note reads who makes it', () => {
     expect(draw({ target: ORDERS, facts: NEW_FACTS, draft: draft({ way: 'EACH' }, NEW_FACTS) })).toContain('Box for SEED-SO-0106')
+    // What is read of a payment is of the first order only: one by one it is no tick for all of them.
+    const due = { ...NEW_FACTS, notPaid: ['SEED-SO-0109'], leavingAsks: undefined }
+    const leaves = { kind: 'OUR_DRIVER' as const, leaves: true }
+    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'TOGETHER' }, due) })).toContain('is not paid')
+    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'EACH' }, due) })).not.toContain('is not paid')
     expect(draw({ facts: facts({ note: { state: 'OFFICE', number: null } }) })).toContain('It is packed')
   })
   it('prints by itself only where both printers are', () => {
@@ -167,7 +175,53 @@ describe('what the message says after the press is what became of the papers', (
     expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
   })
   it('every sentence is there, in both languages', () => {
-    const said = ['done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    const said = ['done.some', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
+  })
+})
+
+describe('orders packed one by one', () => {
+  const bare = (words: string) => new ApiError('conflict', 409, 'conflict', words, null, [{ path: 'override/GARMENT_LABELS_OWED', message: words }])
+  const work = (orderId: string): PackWork => ({ create: { salesOrderId: orderId } as PackWork['create'], body: { leaves: true, overrides: ['PRICE_TO_FOLLOW'] }, item: { id: '', orderIds: [orderId], number: orderId } })
+  const asks = (error: unknown) => doorStopsOf(error) !== null
+
+  it('each order asks for itself: what was passed for the first never lets the second go', async () => {
+    const works = ['one', 'two', 'three'].map(work)
+    const made = new Map<string, string>()
+    const sent: { readonly order: string; readonly codes: readonly string[]; readonly reason: string | undefined }[] = []
+    const finish = async (each: PackWork, body: FinishInput) => {
+      const order = each.item.orderIds![0]!
+      sent.push({ order, codes: body.override?.codes ?? [], reason: body.override?.reason })
+      if (order !== 'three' && !body.override?.codes.includes('GARMENT_LABELS_OWED')) throw bare(`${order} is bare`)
+      return order
+    }
+    const first = await packRound({ works, made, answers: null, asks, finish })
+    // Two of them ask, each in its own words; the third is packed already.
+    expect([first.asked.map((stop) => [stop.work.item.number, (stop.error as Error).message]), first.failed, [...made.keys()]]).toEqual([[['one', 'one is bare'], ['two', 'two is bare']], null, ['three']])
+    // Only the first is answered: the second stays, and nothing is packed twice.
+    const passed = { override: { reason: 'They sew them on', codes: ['GARMENT_LABELS_OWED'] } }
+    const second = await packRound({ works, made, answers: new Map([['one', passed]]), skips: new Set(['two']), asks, finish })
+    expect([second.asked, second.failed, [...made.keys()]]).toEqual([[], null, ['three', 'one']])
+    expect(sent.map((entry) => [entry.order, entry.reason])).toEqual([['one', undefined], ['two', undefined], ['three', undefined], ['one', 'They sew them on']])
+    expect(bodyWith(works[0]!.body, { overrides: ['PAYMENT_DUE_AT_SHIP'] }).overrides).toEqual(['PRICE_TO_FOLLOW', 'PAYMENT_DUE_AT_SHIP'])
+  })
+
+  it('two orders that are not paid: the window asks for none of them, each one asks at the door', async () => {
+    const facts = { ...NEW_FACTS, notPaid: ['SEED-SO-0109'], leavingAsks: undefined }
+    const each = draft({ way: 'EACH', kind: 'OUR_DRIVER', leaves: true, unpaid: true, weights: { 'order-0109': '3', 'order-0106': '2' } }, facts)
+    expect(packHeld({ target: ORDERS, facts, draft: { ...each, unpaid: false }, busy: false, other: false })).toBeNull()
+    expect(['order-0109', 'order-0106'].map((id) => eachBody(facts, each, id))).toEqual([expect.not.objectContaining({ overrides: expect.anything() }), expect.not.objectContaining({ overrides: expect.anything() })])
+    const due = new ApiError('conflict', 409, 'conflict', 'not paid', null, [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'not paid' }])
+    const round = await packRound({ works: ['order-0109', 'order-0106'].map((id) => ({ ...work(id), body: eachBody(facts, each, id) })), made: new Map<string, string>(), asks, finish: async (_each, body) => (body.overrides?.includes('PAYMENT_DUE_AT_SHIP') ? 'gone' : Promise.reject(due)) })
+    expect(round.asked.map((stop) => stop.work.item.number)).toEqual(['order-0109', 'order-0106'])
+  })
+
+  it('another problem ends the round: the ones before it stay packed', async () => {
+    const made = new Map<string, string>()
+    const lost = new Error('no answer')
+    const round = await packRound({ works: ['one', 'two', 'three'].map(work), made, answers: null, asks, finish: async (each) => (each.item.number === 'two' ? Promise.reject(lost) : each.item.number) })
+    expect([round.asked, round.failed?.error, round.failed?.work.item.number, [...made.values()]]).toEqual([[], lost, 'two', ['one']])
+    // The end says of each why it stays, and which one nobody tried.
+    expect(notMade(['one', 'two', 'three'].map(work), made, new Map([['two', lost]]))).toEqual([{ number: 'two', error: lost, tried: true }, { number: 'three', error: null, tried: false }])
   })
 })

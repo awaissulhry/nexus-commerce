@@ -171,6 +171,12 @@
           "what": "Every 10 minutes: approval requests past their time expire."
         }
       },
+      "commands": {
+        "keptAnswersAway": {
+          "name": "Kept answers go",
+          "what": "Every night at 02:40: what a screen was answered is deleted after its 30 days."
+        }
+      },
       "compliance": {
         "certificateExpiry": {
           "name": "Certificate expiry check",
@@ -213,6 +219,10 @@
         "mailboxQueue": {
           "name": "Mails that wait for the mailbox",
           "what": "Every 5 minutes: mails that wait for your mailbox go as soon as the day has room. After three days a mail did not go."
+        },
+        "returnedMails": {
+          "name": "Mails that came back",
+          "what": "Every 5 minutes after a mail went, else every half hour: looks in your mailbox for letters that say “this mail did not arrive”, and for nothing else. Only when you switched it on."
         }
       },
       "emailIn": {

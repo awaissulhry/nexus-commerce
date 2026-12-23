@@ -229,6 +229,8 @@ export interface UnitFacts extends StartFacts {
   readonly profile: { readonly riderName: string; readonly garmentType: string; readonly revision: number; readonly latestRevision: number; readonly reviewStatus: ReviewStatus; readonly takenOn: BusinessDate }
   /** The one check's (B-W2b-248) blocking findings other than the style's: rules, alterations, the certificate. */
   readonly blocks: readonly string[]
+  /** What of the measures was not compared with the certificate, in words; null: everything was. */
+  readonly notCompared?: string | null | undefined
   readonly today: BusinessDate
 }
 
@@ -256,6 +258,7 @@ export function unitFindings(unit: UnitFacts): UnitFinding[] {
     })
   }
   if (profile.revision < profile.latestRevision) out.push({ code: 'MTM_NOT_LATEST', severity: 'WARNING', message: `${unit.label}: made to revision ${profile.revision}; the rider has revision ${profile.latestRevision} now.` })
+  if (unit.notCompared) out.push({ code: 'MTM_NOT_COMPARED', severity: 'WARNING', message: `${unit.label}: ${unit.notCompared.charAt(0).toLowerCase()}${unit.notCompared.slice(1)}` })
   if (isOld(profile.takenOn, unit.today)) out.push({ code: 'MTM_OLD_MEASURES', severity: 'WARNING', message: `${unit.label}: measured on ${profile.takenOn}, ${monthsBetween(profile.takenOn, unit.today)} months ago: ask for a new measure.` })
   return out
 }

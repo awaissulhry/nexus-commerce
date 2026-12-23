@@ -1,5 +1,6 @@
 'use client'
 
+import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -98,7 +99,9 @@ export function FloorReceive() {
   const [ddtCamera, setDdtCamera] = useState(false)
   const [photoSend, setPhotoSend] = useState<'sending' | 'sent' | 'failed' | null>(null)
   // B-W2b-300: goods without a PO, opened from the first step (their own screen, in this one's frame).
-  const [unplanned, setUnplanned] = useState(false)
+  // The warehouse's phone comes straight to them (`?new=1`), and goes back to its list.
+  const straight = useSearchParams().get('new') === '1'
+  const [unplanned, setUnplanned] = useState(straight)
   const started = useRef(false)
   // The post's key, kept while the body sent is the same (a retry of a lost answer is answered, never posted twice).
   const postKey = useRef<{ body: string; key: string } | null>(null)
@@ -613,6 +616,7 @@ export function FloorReceive() {
         onFrame={onFrame}
         ddtCode={ddtCode}
         onBack={() => {
+          if (straight) return router.push('/floor')
           setUnplanned(false)
           setDdtCode(null)
           void loadExpected()

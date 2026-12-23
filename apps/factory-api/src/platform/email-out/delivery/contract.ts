@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { DELIVERY_STATES, UNBLOCK_REASON_MAX, UNBLOCK_REASON_MIN } from '@nexus/factory-domain/email-delivery/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS } from '@nexus/factory-domain/email/mailbox'
+import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from '@nexus/factory-domain/email/rules'
 
 /**
@@ -40,6 +41,8 @@ export const deliveryView = output({
   problem: z.string().nullable(),
   /** Why it did not go, as a code a page has words for (null: it went, or only `problem` says it). */
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
+  /** It came back: a wrong address, a full mailbox, or their mail server refused it; null: it did not come back. */
+  back: z.enum(RETURN_REASONS).nullable(),
   /** In the queue, and why it must wait there (the factory's own mailbox); null: it does not wait. */
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
   /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address. */

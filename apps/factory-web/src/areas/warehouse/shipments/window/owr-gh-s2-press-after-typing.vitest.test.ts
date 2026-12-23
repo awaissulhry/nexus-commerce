@@ -33,7 +33,7 @@ describe('owr-gh-s2-press-after-typing — a typed field saves without holding t
 describe('owr-gh-s2-press-after-typing — an act pressed meanwhile waits, then goes with the new read', () => {
   it('every act (run) and Mark delivered wait for the saves first', () => {
     const run = window.slice(window.indexOf('const run = async ('), window.indexOf('const runNow = async ('))
-    expect(run).toContain('    if (saving.current) await saving.current\n    return runNow(work, done, again, false)\n  }')
+    expect(run).toContain('    if (saving.current) await saving.current\n    return runNow(work, done, again, false, atTheDoor)\n  }')
     expect(window).toMatch(/const deliver = async \(override\?: OverrideInput\)[^\n]*\n {4}if \(saving\.current\) await saving\.current[^\n]*\n {4}const now = readsRef\.current\n {4}if \(!now \|\| busyRef\.current\) return 'refused'/)
   })
 

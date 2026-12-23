@@ -22,6 +22,8 @@
     "border": {
       "EXPORT": "to {country}: over a customs border",
       "EU": "to {country}: keep the proof that it arrived"
-    }
+    },
+    "asked_one": "{count} is for a package",
+    "asked_other": "{count} are for a package"
   }
 }

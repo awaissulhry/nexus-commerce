@@ -216,6 +216,8 @@ export interface ShipmentLine {
   /** owr-s3-fin2 (ship.js:136-140): a hold in force; the leg to our warehouse (null: none); the days it is expected, arrived, delivered. */
   readonly held: boolean
   readonly leg: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null
+  /** Sent on from our warehouse: the boxes whose new label, with the customer's address, did not come out. */
+  readonly newLabelsMissing: readonly number[]
   readonly expectedAt: string | null
   readonly arrivedAt: string | null
   readonly deliveredAt: string | null
@@ -255,6 +257,7 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     trackingLink: row.trackingLink ?? null,
     held: row.held === true,
     leg: row.leg?.state ?? null,
+    newLabelsMissing: row.newLabelsMissing ?? [],
     expectedAt: row.expectedDeliveryAt ?? null,
     arrivedAt: row.leg?.arrivedAt ?? null,
     deliveredAt: row.deliveredAt ?? null,

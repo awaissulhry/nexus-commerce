@@ -96,6 +96,8 @@ export interface ReadyToShipViewActions {
   readonly onTakeBack?: (row: ShipmentLine) => void
   readonly onDelivered?: (shipmentId: string) => void
   readonly onArrived?: (shipmentId: string) => void
+  /** The new labels that did not come out of the printer, as a PDF. */
+  readonly onNewLabel?: (row: ShipmentLine) => void
   /** N33: the filter bar changed. */
   readonly onFilter?: (term: string) => void
 }
@@ -391,6 +393,10 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         <Tag tone="danger">
           <Pause size={12} aria-hidden /> {t('ships.onHold')}
         </Tag>
+      ) : row.newLabelsMissing.length > 0 ? (
+        <Tag tone="danger">
+          <Printer size={12} aria-hidden /> {t('ships.newLabel', { count: row.newLabelsMissing.length, boxes: row.newLabelsMissing.join(', ') })}
+        </Tag>
       ) : row.status === 'PACKED' && row.paper === 'MISSING' ? (
         <Tag tone="warning">
           <FileText size={12} aria-hidden /> {t('ships.noPaper')}
@@ -422,6 +428,10 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
       ) : row.status === 'SHIPPED' && model.send && row.leg === 'ON_THE_WAY' ? (
         <Button size="sm" onClick={() => actions.onArrived?.(row.id)}>
           <Check size={14} aria-hidden /> {t('ships.arrivedAct')}
+        </Button>
+      ) : row.newLabelsMissing.length > 0 && model.pack ? (
+        <Button size="sm" onClick={() => actions.onNewLabel?.(row)}>
+          <Printer size={14} aria-hidden /> {t('ships.newLabelPrint')}
         </Button>
       ) : row.status === 'SHIPPED' && model.send && row.leg === null ? (
         <Button size="sm" onClick={() => actions.onDelivered?.(row.id)}>

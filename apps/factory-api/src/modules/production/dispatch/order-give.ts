@@ -70,7 +70,7 @@ async function toGiveOf(caller: CommandCaller, context: DispatchContext, input: 
   // Both read once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
   const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: input.workerId })
   const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
-  return { plan, teamChecks, track, doneHere }
+  return { plan, days, teamChecks, track, doneHere }
 }
 
 /** POST /production/dispatch/orders/:salesOrderId/give (see the file's head). */
@@ -84,8 +84,8 @@ export async function giveOrder(caller: CommandCaller, salesOrderId: string, bod
   const held = await heldBack(() => toGiveOf(caller, context, { salesOrderId, teamId: body.teamId, workerId: worker.id, siteId: site.id, now }))
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
-    const { plan, teamChecks, track, doneHere } = held()
-    const gives = await giveSteps(tools, { context, site, workerId: worker.id, body, steps: plan.steps, teamChecks, track, groupId })
+    const { plan, days, teamChecks, track, doneHere } = held()
+    const gives = await giveSteps(tools, { context, site, workerId: worker.id, body, steps: plan.steps, days, teamChecks, track, groupId })
     return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs], doneHere }
   })
   return result
@@ -101,6 +101,7 @@ export interface StepsGiven {
   readonly steps: ReadonlyMap<string, readonly string[]>
   readonly teamChecks: readonly CheckResult[]
   readonly track: PreparedAssign['track']
+  readonly days: PreparedAssign['days']
   readonly groupId: string
 }
 
@@ -110,7 +111,7 @@ export async function giveSteps(tools: CommandTools, act: StepsGiven) {
   let checks = act.teamChecks
   for (const [operationId, bundleIds] of act.steps) {
     const passing = checks
-    const prepared: PreparedAssign = { context: act.context, site: act.site, body: { workerId: act.workerId, workOrderOperationId: operationId, bundleIds, overrideReason: act.body.overrideReason, note: act.body.note, override: act.body.override }, track: act.track, teamChecks: () => passing, groupId: act.groupId }
+    const prepared: PreparedAssign = { context: act.context, site: act.site, days: act.days, body: { workerId: act.workerId, workOrderOperationId: operationId, bundleIds, overrideReason: act.body.overrideReason, note: act.body.note, override: act.body.override }, track: act.track, teamChecks: () => passing, groupId: act.groupId }
     const given = await assignInCommand(tools, prepared)
     checks = [] // passed with the first step's warnings: one reason for the whole act
     gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })

@@ -12,6 +12,7 @@ import type { SizeState } from '@nexus/factory-domain/planning/promise/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { PROMISE_FILTERS, PROMISE_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -21,7 +22,7 @@ import { officeContextOf } from '../access'
 import { backlogPositions } from '../backlog/backlog'
 import { scheduleWorld } from '../schedule/service'
 import { materialStartsOf } from '../schedule-depth/material'
-import { certificatesOn, marketFor, type CertificateAsk, type SizeCertificate } from '../promise/certificates'
+import { certificatesOn, marketFor, unitOfLine, type CertificateAsk, type SizeCertificate } from '../promise/certificates'
 import { answerPromises, promiseMemo, type PromiseAsk } from '../promise/engine'
 import { whereOf } from '../promise/read'
 // B-W2b-F44: a garment still to make is never planned to finish today (the site's next working day at the earliest).
@@ -205,7 +206,7 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
     })
 
   // Per line and size: what is open and what makes it.
-  const askSize = (line: KeepLine, size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? ''
+  const askSize = (line: KeepLine, size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
   const facts = lines.map((line) => {
     const sizes = sizesOfLine(line).map((entry) => {
       const ofSize = cells.filter((cell) => cell.salesOrderLineId === line.id && (entry.size === null || cell.size === entry.size))
@@ -249,7 +250,7 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
       colourwayId: line.colourwayId,
       revisionId: line.styleRevisionId,
       sizes: sizes.filter((size) => size.uncovered > 0).map((size) => ({ size: askSize(line, size.size), quantity: size.uncovered })),
-      madeToMeasure: line.kind === 'MADE_TO_MEASURE',
+      ...unitOfLine(line),
       wantedDate: null,
     }))
     for (const answer of await answerPromises(db, asked, asks, memo)) {
@@ -276,7 +277,7 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
     for (const [day, asked] of days) {
       const key = JSON.stringify([line.styleId, country, day])
       const question = questions.get(key) ?? { styleId: line.styleId, styleCode: line.style.code, market, day, asks: [] }
-      question.asks.push(...asked.map((size) => ({ key: `${line.id}|${size}`, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size })))
+      question.asks.push(...asked.map((size) => ({ key: `${line.id}|${size}`, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size, ...unitOfLine(line) })))
       questions.set(key, question)
     }
   }

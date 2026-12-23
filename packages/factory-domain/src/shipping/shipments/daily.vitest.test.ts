@@ -85,6 +85,7 @@ describe('the freight charged to the customer (LOG-105)', () => {
     expect(freightByRule(facts({ incoterm: 'exw' }))).toMatchObject({ charge: 0, basis: 'BUYER_INCOTERM' })
     expect(freightByRule(facts({ incoterm: 'DAP' }))).toMatchObject({ basis: 'PER_SHIPMENT' })
     expect(freightByRule(facts({ orderNet: 0 }))).toMatchObject({ charge: 0, basis: 'NO_PRICE' })
+    expect(freightByRule(facts({ orderNet: 0, priceToFollow: true }))).toMatchObject({ charge: 0, basis: 'PRICE_TO_FOLLOW', words: expect.stringMatching(/still to come/) })
     expect(freightByRule(facts({ orderCurrency: 'USD' }))).toMatchObject({ charge: null, basis: 'OTHER_CURRENCY' })
     expect(freightByRule(facts({ settings: null }))).toMatchObject({ charge: null, basis: 'NO_SETTINGS' })
   })

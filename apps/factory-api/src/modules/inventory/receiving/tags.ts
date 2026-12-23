@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import type { LabelInput, LabelLanguage } from '@nexus/factory-domain/labels/model'
+import { labelText, type LabelInput, type LabelLanguage } from '@nexus/factory-domain/labels/model'
+import { labelZpl, type LaidOutLabel } from '@nexus/factory-domain/labels/zpl'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { UNITS } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
-import { queueLabel } from '../../../platform/print/jobs'
+import { queueLabel, queueModuleLabel } from '../../../platform/print/jobs'
 import { readPrinter } from '../../../platform/print/printers'
 import { byId, ids, readColours, readItems } from '../receipts/store'
 import { tagPrinterOf } from './read'
@@ -134,6 +136,69 @@ export async function queueTags(
     }
   }
   return { printer: target.printer, problems }
+}
+
+const LOT_WORDS = {
+  it: { lot: 'Lotto', article: 'Articolo', supplierLot: 'Lotto fornitore', quantity: 'Quantità', received: 'Ricevuto il' },
+  en: { lot: 'Lot', article: 'Article', supplierLot: 'Supplier lot', quantity: 'Quantity', received: 'Received' },
+} as const
+
+/**
+ * One LOT label per lot of the receipt that is no leather (a roll, a box): what the put-away asks for by its scan. One job each, once per lot
+ * whatever is resent (`lot-label.<lot>`). No supplier on it: a floor session does not read the parties. Answers the lots whose label was queued: the others get their number by hand.
+ */
+export async function queueLotLabels(caller: CommandCaller, context: FloorContext, receiptId: string, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
+  const queued = new Set<string>()
+  const { printer } = await tagTarget(caller, context, undefined)
+  if (!printer) return queued
+  const labels = await caller.withClient(async (client) => {
+    const receipt = await client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { companyId: true, receivedAt: true } })
+    if (!receipt) return []
+    const lots = await client.lot.findMany({ where: { receiptLine: { receiptId } }, orderBy: { code: 'asc' }, select: { id: true, code: true, itemId: true, itemColourId: true, supplierLotRef: true } })
+    const items = await readItems(client, lots.map((lot) => lot.itemId))
+    const colours = await readColours(client, lots.map((lot) => lot.itemColourId))
+    const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, baseQuantity: true } })
+    const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true, locale: true } })
+    // In the company's own language, as its papers.
+    const language: LabelLanguage = company?.locale === 'en' ? 'en' : 'it'
+    return lots.flatMap((lot): { code: string; id: string; label: LaidOutLabel }[] => {
+      const item = items.get(lot.itemId)!
+      if (item.tracking !== 'LOT') return []
+      const colour = lot.itemColourId ? colours.get(lot.itemColourId) : undefined
+      const quantity = moves.filter((move) => move.lotId === lot.id).reduce((sum, move) => sum.plus(new Dec(move.baseQuantity.toString())), new Dec(0))
+      return [
+        {
+          id: lot.id,
+          code: lot.code,
+          label: {
+            // Its own number is what a scan of it is asked for; the office's papers name it so.
+            scanId: lot.code,
+            heading: [LOT_WORDS[language].lot, company?.tradeName || company?.legalName].filter(Boolean).join(' · '),
+            title: labelText([item.name, colour?.name].filter(Boolean).join(' ')),
+            language,
+            fields: (
+              [
+                ['article', item.code],
+                ['supplierLot', lot.supplierLotRef],
+                ['quantity', `${number(quantity, language)} ${UNITS[item.baseUom].symbol}`],
+                ['received', businessDate(receipt.receivedAt)],
+              ] as const
+            ).flatMap(([key, value]) => (value ? [{ key, label: LOT_WORDS[language][key], value: labelText(value) }] : [])),
+          },
+        },
+      ]
+    })
+  })
+  for (const { id, code, label } of labels) {
+    try {
+      await queueModuleLabel(caller, { printerId: printer.id, recordType: 'Lot', recordId: id, copies: 1, labelKind: 'LOT', scanId: code, zplFor: (stock) => labelZpl(label, stock) }, `lot-label.${id}`)
+      queued.add(code)
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      warn?.(error, code)
+    }
+  }
+  return queued
 }
 
 /** A reprint: one floor command logs each tag printed again with its reason on its hide (SCM-268), then the jobs. */
