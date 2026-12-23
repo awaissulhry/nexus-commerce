@@ -214,7 +214,7 @@ export function packProblem(error: unknown): PackProblem {
 export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'note' | 'notReady' | 'no' | null): string {
   // Who may not make the note reads who does; a label that did not come out is said here too.
   if (done.some((entry) => entry.note.state === 'OFFICE')) return done.some((entry) => entry.labels.due && !entry.labels.printed) ? 'done.packedNoLabel' : 'done.packed'
-  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'note' ? 'done.openedNote' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
+  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'note' ? (done.some((entry) => entry.labels.due) ? 'done.openedNote' : 'done.openedNoteOn') : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
   const label = { due: done.some((entry) => entry.labels.due), missing: done.some((entry) => entry.labels.due && !entry.labels.printed) }
   const note = { due: done.some((entry) => entry.note.id !== null), missing: done.some((entry) => entry.note.id !== null && !entry.note.printed) }
   if (note.missing && label.missing) return 'done.nothingPrinted'
@@ -224,11 +224,11 @@ export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], o
 }
 
 /** After these words a paper still has to be printed: the message carries the one button that does it. */
-const STILL_TO_PRINT: readonly string[] = ['done.opened', 'done.openedNote', 'done.notOpened', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted']
+const STILL_TO_PRINT: readonly string[] = ['done.opened', 'done.openedNote', 'done.openedNoteOn', 'done.notOpened', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted']
 export const printsNext = (papers: string): boolean => STILL_TO_PRINT.includes(papers)
 
-/** The label printer took every box label: the PDF does not hold them a second time, or a box gets two. */
-export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.labels.due && entry.note.id !== null) && done.every((entry) => !entry.labels.due || entry.labels.printed)
+/** The label printer took every box label with this press, or said "printed" of each before it: the PDF does not hold them a second time, or a box gets two. */
+export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.note.id !== null) && done.every(({ labels }) => (labels.due ? labels.printed : labels.there === true))
 
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {

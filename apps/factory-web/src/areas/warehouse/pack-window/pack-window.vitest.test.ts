@@ -176,7 +176,7 @@ describe('the window, drawn', () => {
 })
 
 describe('what the message says after the press is what became of the papers', () => {
-  const entry = (labels: { due: boolean; printed: boolean }, note: { id: string | null; printed: boolean; state?: 'MADE' | 'THERE' | 'OFFICE' | 'NOT_NEEDED' }, waits: { asked: boolean } | null = null) =>
+  const entry = (labels: { due: boolean; printed: boolean; there?: boolean }, note: { id: string | null; printed: boolean; state?: 'MADE' | 'THERE' | 'OFFICE' | 'NOT_NEEDED' }, waits: { asked: boolean } | null = null) =>
     ({ labels: { ...labels, problem: null }, note: { state: 'MADE' as const, number: note.id ? 'DDT-7' : null, problem: null, ...note }, waits })
   it('"printed" only when every paper that was due came out', () => {
     const label = { due: true, printed: true }
@@ -202,6 +202,10 @@ describe('what the message says after the press is what became of the papers', (
     // The label printer took the label: the PDF leaves it out, and the words ask only for the delivery note.
     expect([labelsCame([entry(label, note)]), labelsCame([entry({ due: true, printed: false }, note)]), labelsCame([entry(label, note), entry({ due: true, printed: false }, note)]), labelsCame([entry({ due: false, printed: false }, note)])]).toEqual([true, false, false, false])
     expect(papersSaid(one, 'note')).toBe('done.openedNote')
+    // Printed on the phone before, and the printer said so: not a second time. Sent, and nobody said "printed": it stays in the PDF.
+    const there = entry({ due: false, printed: false, there: true }, note)
+    expect([labelsCame([there]), labelsCame([there, entry(label, note)]), labelsCame([there, entry({ due: false, printed: false, there: false }, note)]), labelsCame([entry({ due: false, printed: false, there: true }, { id: null, printed: false, state: 'NOT_NEEDED' })])]).toEqual([true, true, false, false])
+    expect([papersSaid([there], 'note'), printsNext('done.openedNoteOn')]).toEqual(['done.openedNoteOn', true])
     expect(['done.printed', 'done.packed', 'done.noteNotReady', 'done.packedOnly', 'done.left'].some(printsNext)).toBe(false)
   })
   it('goods that wait for the yes say whether it is asked', () => {
@@ -210,7 +214,7 @@ describe('what the message says after the press is what became of the papers', (
     expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
   })
   it('every sentence is there, in both languages', () => {
-    const said = ['done.some', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    const said = ['done.some', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
   })
 })
