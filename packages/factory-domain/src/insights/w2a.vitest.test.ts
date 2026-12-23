@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { grainPermission } from '../auth/grains/grains'
 import { templateOf } from '../auth/roles/templates'
 import type { Actor, Grant, Permission } from '../core/permissions'
-import { isSnoozed, rowActionsOf, snoozeRefusal, snoozeTimeProblem, withActions, type StoredAction } from './actions'
-import { ACTION_EVENTS, liveEventsOf, type AttentionCandidate, type Viewer } from './attention'
+import { actionRefusal, isSnoozed, rowActionsOf, snoozeRefusal, snoozeTimeProblem, withActions, type StoredAction } from './actions'
+import { FIRST_KINDS, ACTION_EVENTS, liveEventsOf, type AttentionCandidate, type Viewer } from './attention'
 import { attentionFor, presentItem } from './present'
 import { comingDays, comingKindsFor, comingWindow, landsOn } from './coming-up'
 import { mentionWords, PERSONAL_TEMPLATES, personalPhrase, taskDueWords } from './personal'
@@ -45,6 +45,17 @@ describe("Today's snooze (B-W2a-20; design home.today popup snooze)", () => {
     expect(withActions([item], new Map([[item.key, untilChange]]), NOW)).toMatchObject({ items: [], snoozed: 1, resolved: 0 })
     // Without a time the caller knows nothing of snoozes (W1's callers).
     expect(withActions([item], new Map([[item.key, untilChange]])).items).toHaveLength(1)
+  })
+
+  it('where a person was hurt nobody takes the row away by hand, and one that was put aside before is back', () => {
+    for (const kind of FIRST_KINDS) {
+      const hurt = { ...item, kind }
+      expect(rowActionsOf(hurt, undefined), kind).toMatchObject({ verbs: ['ASSIGN', 'ACKNOWLEDGE'], snoozable: false })
+      expect(actionRefusal('RESOLVE', hurt, undefined, { condition: hurt.condition }), kind).toBe('STAYS_UNTIL_DONE')
+      expect(snoozeRefusal(hurt, undefined, { condition: hurt.condition }), kind).toBe('STAYS_UNTIL_DONE')
+      const before = stored({ resolvedCondition: item.condition, resolvedById: ME, resolvedAt: NOW, snoozedCondition: item.condition, snoozedById: ME, snoozedAt: NOW, snoozedUntil: null })
+      expect(withActions([hurt], new Map([[hurt.key, before]]), NOW), kind).toMatchObject({ resolved: 0, snoozed: 0, items: [{ key: hurt.key }] })
+    }
   })
 
   it('snoozes only an alert, in the condition it was read in, never a resolved one; until a later time within 90 days', () => {

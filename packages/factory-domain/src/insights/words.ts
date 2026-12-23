@@ -251,6 +251,23 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MAIL_STOPPED.NO_ANSWER.blocks': 'Mails wait. The app tries again every few minutes and sends them by itself.',
   'MAIL_STOPPED.LIMIT': "Today's mails from {address} are used up.",
   'MAIL_STOPPED.LIMIT.blocks': 'New mails wait and go by themselves. You can raise the limit on Connections.',
+  'ACCIDENT_REPORTED.NEW': 'An accident was reported: read it. {place}, {happenedAt}.',
+  'ACCIDENT_REPORTED.NOT_JUDGED': 'The accident of {happenedAt}, {place}: say how serious it is.',
+  'ACCIDENT_REPORTED.blocks': 'The law counts in hours: what is written there says if INAIL must know.',
+  'INAIL_DEADLINE.DUE_one': 'INAIL must have the report of accident {number} by {dueAt}: {count} hour left.',
+  'INAIL_DEADLINE.DUE_other': 'INAIL must have the report of accident {number} by {dueAt}: {count} hours left.',
+  'INAIL_DEADLINE.LAST_HOUR': 'INAIL must have the report of accident {number} by {dueAt}: less than one hour left.',
+  'INAIL_DEADLINE.LATE': 'The report of accident {number} to INAIL is late: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.FATAL_one': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_other': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hours left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LAST_HOUR': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, less than one hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LATE': 'Accident {number} is fatal, or a life is in danger, and INAIL has no report: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.NO_DAYS': 'Accident {number}, lost days: write how many days the person stays away.',
+  'INAIL_DEADLINE.NO_DAYS.blocks': 'From one day on INAIL must know, and the hours for it start only when the days and the certificate are written there.',
+  'INAIL_DEADLINE.NOBODY': 'Accident {number}, lost days: write who was hurt, and how many days they stay away.',
+  'INAIL_DEADLINE.CERTIFICATE': 'Accident {number}: the report to INAIL waits for the medical certificate. Write when it came.',
+  'INAIL_DEADLINE.CERTIFICATE.blocks': 'The 48 hours for the report count from the certificate.',
+  'INAIL_DEADLINE.blocks': 'Send it on the INAIL portal, then write its protocol number at the accident.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
@@ -316,6 +333,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
   'why.MACHINE_BROKEN.plant_requests_triage': 'You answer what the benches report about machines.',
   'why.MAIL_STOPPED.integrations_manage': 'You manage the connections of the factory.',
+  'why.ACCIDENT_REPORTED.safety_incidents_manage': "You keep this site's incidents.",
+  'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
@@ -601,6 +620,30 @@ export function floorAskWords(facts: { readonly code: FloorAskCode; readonly sai
   const said = facts.said?.replace(/\s+/g, ' ').trim() ?? ''
   const base = { number, about }
   return { sentence: said === '' ? phrase(`FLOOR_ASK.${facts.code}`, base) : phrase('FLOOR_ASK.SAID', { ...base, said: said.length > SAID_MAX ? `${said.slice(0, SAID_MAX - 1).trimEnd()}…` : said }), blocks: phrase('FLOOR_ASK.blocks') }
+}
+
+/** An accident to read, or to say how serious it is: where and when, never who, never what was written. */
+export function accidentWords(facts: { readonly seen: boolean; readonly place: string; readonly happenedAt: string }): RowWords {
+  const { seen, ...base } = facts
+  return { sentence: phrase(seen ? 'ACCIDENT_REPORTED.NOT_JUDGED' : 'ACCIDENT_REPORTED.NEW', base), blocks: phrase('ACCIDENT_REPORTED.blocks') }
+}
+
+/** The report to INAIL and the hours that are left (`minutesLeft`, negative: late): the accident's number, never the person or the kind of report. */
+export function inailDeadlineWords(facts: { readonly number: string; readonly dueAt: string; readonly minutesLeft: number; /** Nobody wrote the report of a fatal accident yet: its hours run all the same. */ readonly fatal?: boolean }): RowWords {
+  const { minutesLeft, fatal = false, ...base } = facts
+  const hours = Math.floor(minutesLeft / 60)
+  const sentence =
+    minutesLeft < 0
+      ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LATE' : 'INAIL_DEADLINE.LATE', base)
+      : hours < 1
+        ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LAST_HOUR' : 'INAIL_DEADLINE.LAST_HOUR', base)
+        : phrase(fatal ? 'INAIL_DEADLINE.FATAL' : 'INAIL_DEADLINE.DUE', { ...base, count: hours })
+  return { sentence, blocks: phrase('INAIL_DEADLINE.blocks') }
+}
+
+/** What is missing before the hours of a report to INAIL can run: the days of absence, who was hurt, or the medical certificate. */
+export function inailMissingWords(missing: 'NO_DAYS' | 'NOBODY' | 'CERTIFICATE', number: string): RowWords {
+  return { sentence: phrase(`INAIL_DEADLINE.${missing}`, { number }), blocks: phrase(missing === 'CERTIFICATE' ? 'INAIL_DEADLINE.CERTIFICATE.blocks' : 'INAIL_DEADLINE.NO_DAYS.blocks') }
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */

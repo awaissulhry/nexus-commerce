@@ -166,7 +166,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     const unnamed = firstWithoutRecord(injured)
     if (!first && unnamed && filingPeople(injured).length === 0) return setWho({ person: unnamed, then: 'filing' })
     fresh()
-    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(injured)), busy: false, problem: null, done: [] })
+    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(injured), incident?.severity === 'FATAL'), busy: false, problem: null, done: [] })
   }
   // Another page's button opens exactly this window (`?who=1`): the people are opened (recorded), then the one without a name.
   const asksWho = params.get('who') === '1'

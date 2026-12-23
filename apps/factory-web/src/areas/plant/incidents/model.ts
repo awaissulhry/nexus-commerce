@@ -186,7 +186,7 @@ export function deadlineTone(countdown: { late: boolean; under24h: boolean } | n
 export const FILING_TONE: Readonly<Record<FilingState, Tone>> = Object.freeze({ NOT_NEEDED: 'neutral', WAITING_CERTIFICATE: 'info', DUE: 'warning', OVERDUE: 'danger', FILED: 'success' })
 export const STATUS_TONE: Readonly<Record<IncidentStatus, Tone>> = Object.freeze({ OPEN: 'warning', CLOSED: 'success', CANCELLED: 'neutral' })
 export const KIND_TONE: Readonly<Record<IncidentKind, Tone>> = Object.freeze({ INJURY: 'danger', NEAR_MISS: 'warning', HAZARD: 'info' })
-export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger' })
+export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger', FATAL: 'danger' })
 
 // ---- where it happened ------------------------------------------------------------------------------------------------------
 
@@ -495,8 +495,9 @@ export interface FilingDraft {
   readonly fatal: boolean
 }
 
-export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[]): FilingDraft {
-  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal: false }
+/** `fatal`: the accident is fatal, or a life is in danger, so a new report is that one until the person says otherwise. */
+export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false): FilingDraft {
+  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
   return {
     filingId: filing.id,
     personId: filing.personId,

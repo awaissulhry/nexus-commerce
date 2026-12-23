@@ -31,9 +31,11 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
+import type { FactoryClient } from '@nexus/factory-db'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { keepWithoutYes, yesProblems } from '../one-first/yes'
+import { customerAsksProblems } from '../print-start/store'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -181,12 +183,15 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
   }
 }
 
-/** What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, and the certificate. */
-async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly orderIds: readonly string[]; readonly checks: readonly CheckResult[] }> {
-  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
+/** What the print asks of a whole order, asked of a work order released by hand (and said before the press, where many are released at once: ./bulk-release): an open wish of the customer, their yes to the first piece, and the certificate. */
+export async function orderQuestions(tx: FactoryClient | CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly orderIds: readonly string[]; readonly checks: readonly CheckResult[] }> {
+  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true, order: { select: { number: true } } }, distinct: ['orderId'] })
   const problems: ExtraProblem[] = []
   const orderIds: string[] = []
-  for (const { orderId } of orders) {
+  for (const { orderId, order } of orders) {
+    // One work order may make several orders: each wish says whose it is.
+    const wishes = await customerAsksProblems(tx, orderId)
+    problems.push(...(orders.length === 1 ? wishes : wishes.map((wish) => ({ ...wish, words: `${order.number}: ${wish.words}`, ...(wish.said ? { said: { en: `${order.number}: ${wish.said.en}`, it: `${order.number}: ${wish.said.it}` } } : {}) }))))
     const mine = await yesProblems(tx, orderId)
     if (mine.length > 0) orderIds.push(orderId)
     problems.push(...mine)

@@ -66,9 +66,9 @@ const ASKED = 'ORDER_CHANGE_REQUEST'
 
 /**
  * Every point in the order the lists stand on Today. A sent order that is confirmed here is not asked a second time as "waits for your decision":
- * the Confirm takes over how urgent it is. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
+ * the Confirm takes over how urgent it is. Where a person was hurt (`first`) stands before every order. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
  */
-export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; readonly prices: readonly PriceWaiting[]; readonly lacks: readonly PrintNeedRow[]; readonly needs: readonly Need[]; readonly needKey: (need: Need) => string; readonly items: readonly TodayItem[]; readonly numbers: OrderNumbers }): Point[] {
+export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; readonly prices: readonly PriceWaiting[]; readonly lacks: readonly PrintNeedRow[]; readonly needs: readonly Need[]; readonly needKey: (need: Need) => string; readonly items: readonly TodayItem[]; readonly first?: ReadonlySet<string>; readonly numbers: OrderNumbers }): Point[] {
   const confirmed = new Set(lists.needs.filter((need) => need.kind === 'confirm').map(orderOfNeed))
   const late = new Set(lists.items.filter((item) => item.kind === 'PORTAL_ORDER_REQUEST' && item.severity === 'HIGH').map((item) => orderOfItem(item, lists.numbers)))
   const asked = lists.items.filter((item) => item.kind === ASKED)
@@ -76,12 +76,15 @@ export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; r
   const invoices = lists.invoices ?? []
   // A batch of wishes is one row of the queue, on its oldest order.
   const inQueue = (lack: PrintNeedRow): boolean => lack.kind === 'CUSTOMER_ASKS' && asked.some((item) => item.key.includes(lack.on.id) || (item.key.includes(':batch:') && orderOfItem(item, lists.numbers) === orderOfLack(lack)))
+  const hurt = (item: TodayItem): boolean => lists.first?.has(item.key) === true
   return [
+    ...lists.items.filter(hurt).map((item): Point => ({ of: 'item', key: item.key, order: null, item })),
     ...lists.prices.map((price): Point => ({ of: 'price', key: `price:${price.kind}:${price.recordId}`, order: orderKey(price.kind === 'ORDER' ? 'ORDER' : 'REQUEST', price.recordId), price })),
     ...lists.lacks.filter((lack) => !inQueue(lack)).map((lack): Point => ({ of: 'lack', key: `lack:${lack.kind}:${lack.on.id}${lack.maySolve ? '' : ':told'}`, order: orderOfLack(lack), lack })),
     ...lists.needs.map((need): Point => ({ of: 'need', key: lists.needKey(need), order: orderOfNeed(need), need, ...(need.kind === 'confirm' && late.has(orderOfNeed(need)) ? { urgent: true as const } : {}) })),
     ...invoices.map((invoice): Point => ({ of: 'invoice', key: `to-invoice:${invoice.orderId}`, order: orderKey('ORDER', invoice.orderId), invoice })),
     ...lists.items.flatMap((item): Point[] => {
+      if (hurt(item)) return []
       if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0) return []
       const order = orderOfItem(item, lists.numbers)
       return item.kind === 'PORTAL_ORDER_REQUEST' && confirmed.has(order) ? [] : [{ of: 'item', key: item.key, order, item }]

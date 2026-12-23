@@ -16,7 +16,8 @@ export type IncidentKind = (typeof INCIDENT_KINDS)[number]
 /** Only these may be sent without a name (the plan: "a hazard or near miss may stay unnamed"). */
 export const ANONYMOUS_KINDS: readonly IncidentKind[] = Object.freeze(['NEAR_MISS', 'HAZARD'])
 
-export const INCIDENT_SEVERITIES = ['NONE', 'FIRST_AID', 'LOST_DAYS'] as const
+/** FATAL: fatal, or a life in danger (its report to INAIL runs from the accident, 24 hours). */
+export const INCIDENT_SEVERITIES = ['NONE', 'FIRST_AID', 'LOST_DAYS', 'FATAL'] as const
 export type IncidentSeverity = (typeof INCIDENT_SEVERITIES)[number]
 
 export const INCIDENT_STATUSES = ['OPEN', 'CLOSED', 'CANCELLED'] as const
@@ -194,6 +195,7 @@ export const INCIDENT_REFUSALS = [
   'PERSON_HAS_FILING',
   // B-W2b-GF2: the fatal accident's report.
   'FATAL_NO_CERTIFICATE',
+  'FATAL_IS_INJURY',
   'FILED_BEFORE_EVENT',
   'PHOTOS_FULL',
   'PHOTO_WINDOW',
@@ -245,6 +247,7 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   FILED_IN_FUTURE: 'It was filed at the latest now.',
   PERSON_HAS_FILING: 'This person has an INAIL filing: they stay in the incident (mark the filing not needed if it was a mistake).',
   FATAL_NO_CERTIFICATE: 'A fatal accident is reported within 24 hours of the accident, not of a certificate: it takes no certificate and no absence.',
+  FATAL_IS_INJURY: 'Only an injury can be fatal: say first that a person was hurt.',
   FILED_BEFORE_EVENT: 'A filing is sent after the incident happened.',
   PHOTOS_FULL: 'A report from a tablet takes up to 4 photos; the office adds more.',
   PHOTO_WINDOW: 'A tablet adds photos within 30 minutes of its report; later the office adds them.',

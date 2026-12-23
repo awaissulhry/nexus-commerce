@@ -38,6 +38,14 @@ describe('one order, one row', () => {
     expect(onePerOrder(pointsOf({ prices: [], lacks: [], needs: [], needKey: needKeyOf, items: [request], numbers: new Map() })).map((entry) => said(entry.first))).toEqual(['PORTAL_ORDER_REQUEST'])
   })
 
+  it('where a person was hurt stands before every order, once, and in no order\'s row', () => {
+    const accident = item('ACCIDENT_REPORTED', { type: 'Incident', id: 'i1', label: 'SEED-INC-1' }, { place: 'SEED-O4' }, 'HIGH')
+    const lists = { prices: [price('REQUEST', 'R1')], lacks: [lack('s1', 'O4')], needs: needsOf([sent, row('O4', 'CONFIRMED')], []), needKey: needKeyOf, items: [request, accident], numbers: numbersOf([sent, row('O4', 'CONFIRMED')]) }
+    const rows = onePerOrder(pointsOf({ ...lists, first: new Set([accident.key]) }))
+    expect(rows.map((entry) => said(entry.first))).toEqual(['ACCIDENT_REPORTED', 'confirm', 'lack'])
+    expect(rows[0]!.more).toEqual([])
+  })
+
   it('an order with fifteen problems is one row; each of the fifteen is there, one press away; the others keep their own row', () => {
     const baskets = Array.from({ length: 15 }, (_, n): BasketProblem => ({ bundleId: `b${n}`, code: `B-${n}`, typeCode: 'MATERIAL', salesOrderId: 'O7', customer: 'Seed Racing' }))
     const rows = show({ rows: [row('O7', 'IN_PRODUCTION'), row('O8', 'CONFIRMED')], baskets })
