@@ -35,7 +35,7 @@ describe('record panels › Approvals (ask a partner to approve)', () => {
 
   it('a request that is over, whose file the customer still opens: one door takes it back, and its confirm speaks of the files, not of the request', () => {
     const list = designScreen.cases.find((one) => one.id === 'list')!.model.approvals
-    const words = textOf(render(createElement(ApprovalsPanel, { model: list })))
+    const words = textOf(render(createElement(ApprovalsPanel, { model: list, title: 'Seed approvals' })))
     expect(words.split('Take the file back')).toHaveLength(2) // the refused one alone: neither the one that waits nor the withdrawn one
     expect((['OPEN', 'APPROVED', 'REFUSED'] as const).map((status) => takeBackWords({ status }))).toEqual(['withdraw', 'filesBack', 'filesBack'])
   })
