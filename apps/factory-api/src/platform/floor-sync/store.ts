@@ -121,7 +121,8 @@ export async function recordEvent(caller: CommandCaller, draft: LedgerDraft): Pr
       const row = (await readLedger(tools.tx, draft.deviceId, [draft.clientEventId])).get(draft.clientEventId)!
       tools.audit({ recordType: 'FloorSyncEvent', recordId: row.id, companyId: draft.companyId, siteId: draft.siteId, after: { ...draft } })
       // The same event refused before (it was sent again and passed): its refused actions are resolved by this row.
-      const open = await tools.tx.floorRefusedAction.findMany({ where: { deviceId: draft.deviceId, clientEventId: draft.clientEventId, status: 'OPEN' }, select: { id: true, version: true } })
+      // In the order of their ids, as every door that writes several of them: two at the same moment never wait for each other.
+      const open = await tools.tx.floorRefusedAction.findMany({ where: { deviceId: draft.deviceId, clientEventId: draft.clientEventId, status: 'OPEN' }, select: { id: true, version: true }, orderBy: [{ id: 'asc' }] })
       for (const refused of open) {
         await tools.tx.floorRefusedAction.update({ where: { id: refused.id }, data: { status: 'RESOLVED', resolvedByEventId: row.id, resolvedAt: tools.now, version: refused.version + 1, updatedAt: tools.now }, select: { id: true } })
         tools.audit({ action: 'floorsync.resolveRefused', recordType: 'FloorRefusedAction', recordId: refused.id, companyId: draft.companyId, siteId: draft.siteId, before: { status: 'OPEN' }, after: { status: 'RESOLVED', resolvedByEventId: row.id } })
