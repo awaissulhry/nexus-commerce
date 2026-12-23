@@ -63,6 +63,8 @@ export async function queueLinkMail(tools: CommandTools, input: LinkMailInput) {
 export interface LinkDelivery {
   /** The mail's text with the link, made in memory (never stored). */
   readonly text: string
+  /** The mail's own link, as it stands in the text: its button. */
+  readonly link: string
   readonly attachment: { readonly filename: string; readonly content: Uint8Array }
 }
 
@@ -83,7 +85,7 @@ export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCall
         }))
         const company = await companyLegalOf(caller, row.companyId)
         const mail = compose(
-          { template: 'thread.message', body: cleanBody(delivery.text), senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [delivery.attachment.filename] },
+          { template: 'thread.message', body: cleanBody(delivery.text), link: delivery.link, senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [delivery.attachment.filename] },
           { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
         )
         return buildMime({

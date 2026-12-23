@@ -153,5 +153,6 @@ export async function withdrawPriceQuestions(tools: CommandTools, orderId: strin
 /** After the command: the link's mail sent (a mail that fails stays in the outbox, as every ask's). */
 export async function deliverRevisedAsk(context: OfficeContext, ask: RevisedAsk, asked: RevisedAsked | null, mailer: AskMailer | null, clock: Clock): Promise<void> {
   if (!asked?.outboundId || !mailer) return
-  await deliverMail(mailer.system(context.tenantId), asked.outboundId, requestMail(ask.locale, asked.mail, mailer.link(ask.token)).body, ask.sender?.name ?? null, clock)
+  const url = mailer.link(ask.token)
+  await deliverMail(mailer.system(context.tenantId), asked.outboundId, { body: requestMail(ask.locale, asked.mail, url).body, link: url }, ask.sender?.name ?? null, clock)
 }

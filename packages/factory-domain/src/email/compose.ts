@@ -27,7 +27,9 @@ export type ComposeInput =
       readonly companyName: string
       /** The names of the files attached to the mail (the record's files shared with the recipient). */
       readonly attachmentNames: readonly string[]
-      /** The words on the button of its link (a line of the text that is only a link of ours); absent: "Open the page". */
+      /** The mail's own link, which the sender made and wrote into the text: its line becomes the button. Null: the mail has none. */
+      readonly link: string | null
+      /** The words on that button; absent: "Open the page". */
       readonly linkLabel?: string | undefined
     }
   | {
@@ -110,7 +112,7 @@ export function compose(input: ComposeInput, context: ComposeContext): Composed 
     const files = input.attachmentNames.length > 0 ? [words.files, ...input.attachmentNames.map((name) => `- ${name}`)].join('\n') : ''
     const text = [input.body, signature, files, footer.text].filter((part) => part !== '').join('\n\n')
     const html = page(
-      mailWords(input.body, { site: context.privacyUrl, label: input.linkLabel ?? words.open }) +
+      mailWords(input.body, input.link === null ? null : { url: input.link, label: input.linkLabel ?? words.open }) +
         (signature ? paragraph(signature) : '') +
         (input.attachmentNames.length > 0
           ? `${paragraph(words.files)}<ul style="margin:0 0 12px">${input.attachmentNames.map((name) => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`

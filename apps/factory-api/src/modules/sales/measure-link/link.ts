@@ -411,6 +411,6 @@ export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequ
   )
   if (!result.outboundId) return 'NO_ADDRESS'
   const url = officeAuthOf(request.server).link('/l', fresh.value)
-  await deliverLinkMail(email, system, result.outboundId, mailOf(new Date(result.expiresAt), url).body, null, clock)
+  await deliverLinkMail(email, system, result.outboundId, { body: mailOf(new Date(result.expiresAt), url).body, link: url }, null, clock)
   return 'SENT'
 }

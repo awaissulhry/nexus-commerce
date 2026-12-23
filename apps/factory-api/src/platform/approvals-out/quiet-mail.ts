@@ -74,7 +74,8 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
   })
   if (replayed || !result.outboundId) return false
   const linkUrl = options.linkUrl ?? ((value: string) => `${processEmail().webOrigin}/l#token=${encodeURIComponent(value)}`)
-  return (await deliverMail(caller, result.outboundId, requestMail(locale, mail, linkUrl(token.value)).body, sender?.name ?? null, clock)) === 'SENT'
+  const url = linkUrl(token.value)
+  return (await deliverMail(caller, result.outboundId, { body: requestMail(locale, mail, url).body, link: url }, sender?.name ?? null, clock)) === 'SENT'
 }
 
 /** The worker's handler (background.ts APPROVALS_OUT_HANDLERS). */

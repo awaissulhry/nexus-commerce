@@ -34,6 +34,9 @@ export type Reader = FactoryClient
 export const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 export const dayOrNull = (value: Date | null): BusinessDate | null => (value ? dayOf(value) : null)
 
+/** A day the customer may read as our promise: none while the order waits for our yes. The office may write one before; it is told with the yes. */
+export const saidPromise = (status: string, day: Date | null): BusinessDate | null => (status === 'PENDING_APPROVAL' ? null : dayOrNull(day))
+
 /** At most this many orders of a party in one portal answer (a party has far fewer). */
 export const ORDERS_MAX = 1000
 
@@ -363,6 +366,13 @@ export async function orderHistory(db: Reader, orderId: string): Promise<OrderHi
     }
   }
   return { reached, moves }
+}
+
+/** The moves of a day that the customer had been told: none before our yes (an order that never waited for one: all). */
+export function movesSaid(status: string, history: OrderHistory): readonly PromiseMove[] {
+  if (status === 'PENDING_APPROVAL') return []
+  const yes = history.reached.has('PENDING_APPROVAL') ? history.reached.get('CONFIRMED') : undefined
+  return yes ? history.moves.filter((move) => move.at >= yes) : history.moves
 }
 
 /** When each of these orders' promise last moved (the list's "Date moved"). */

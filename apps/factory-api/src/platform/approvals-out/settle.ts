@@ -47,7 +47,7 @@ export interface SettleOutcome {
 export async function settleRequest(system: CommandCaller, requestId: string, clock: Clock, answeredIn?: ApprovalLocale): Promise<SettleOutcome> {
   const { result, replayed } = await runCommand(system, { name: 'approvalsOut.settle', idempotencyKey: `settle:${requestId}`, input: { requestId } }, (tools) => settleInCommand(tools, requestId, answeredIn), { ...COMMAND_SETTINGS, clock })
   if (replayed || !result.outboundId || !result.body) return { settled: result.settled, receipt: null }
-  return { settled: true, receipt: await deliverMail(system, result.outboundId, result.body, null, clock) }
+  return { settled: true, receipt: await deliverMail(system, result.outboundId, { body: result.body, link: null }, null, clock) }
 }
 
 /** What a settle did: whether it settled now, and the receipt it queued (delivered after the commit by the caller). */

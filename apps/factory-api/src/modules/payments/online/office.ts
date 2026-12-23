@@ -95,7 +95,7 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
   })
   if (replayed) return { ...result, delivery: 'replayed' }
   const url = officeAuthOf(request.server).link('/l', token)
-  const delivery = await deliverLinkMail(email, systemCallerOf(request)(context.tenantId), result.emailId, mailFor(new Date(result.link.expiresAt), url).body)
+  const delivery = await deliverLinkMail(email, systemCallerOf(request)(context.tenantId), result.emailId, { body: mailFor(new Date(result.link.expiresAt), url).body, link: url })
   return { ...result, delivery }
 }
 

@@ -182,7 +182,7 @@ async function mailPerson(caller: CommandCaller, tenantId: string, subscription:
   const { result: outboundId } = await runCommand(caller, { name: 'approvalsOut.officeMail', input: { userId: subscription.userId, notificationIds: listed.map((row) => row.id) } }, async (tools) =>
     companyId ? queueMail(tools, { companyId, record: { type: 'User', id: subscription.userId }, template: APPROVAL_MAIL_TEMPLATES.office, to, locale, subject: mail.subject, sender: null }) : null,
   settings)
-  const delivered = outboundId ? await deliverMail(caller, outboundId, mail.body, null, clock) : 'FAILED'
+  const delivered = outboundId ? await deliverMail(caller, outboundId, { body: mail.body, link: null }, null, clock) : 'FAILED'
   const outcome = delivered === 'FAILED' ? 'failed' : 'sent'
   await runCommand(caller, { name: 'approvalsOut.officeMailed', input: { subscriptionId: subscription.id, outboundId, notificationIds: listed.map((row) => row.id) } }, async (tools) => {
     await logDeliveries(

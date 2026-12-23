@@ -167,7 +167,7 @@ async function testMail(runtime: EmailRuntime, caller: CommandCaller, userId: st
   const factory = facts.company.tradeName ?? facts.company.legalName
   const words = testMailOf(localeOf(facts.user.locale), { factory, address })
   const text = compose(
-    { template: 'thread.message', body: words.body, senderName: null, companyName: factory, attachmentNames: [] },
+    { template: 'thread.message', body: words.body, link: null, senderName: null, companyName: factory, attachmentNames: [] },
     { locale: localeOf(facts.user.locale), company: facts.legal, privacyUrl: privacyNoticeUrl(runtime.webOrigin, facts.company.id) },
   )
   const id = newId()

@@ -108,9 +108,9 @@ export function composeNotificationMail(input: { readonly recipientName: string;
  * code's: factory-domain templates/mail.ts), already filled — who wrote, on which of its records, the shared message, the portal link —
  * ended like every partner mail: "Manage e-mails", the unsubscribe link, the legal footer.
  */
-export function composeTemplatedNotificationMail(input: { readonly words: MailWords; readonly links: MailLinks; readonly footer: Footer; readonly locale: PortalLocale }): ComposedMail {
+export function composeTemplatedNotificationMail(input: { readonly words: MailWords; /** the link the words carry */ readonly link: string; readonly links: MailLinks; readonly footer: Footer; readonly locale: PortalLocale }): ComposedMail {
   const end = closing(input.links, input.footer, input.locale)
-  return composeWordsMail(input.words, { text: end.text, html: end.html, link: { site: input.links.manage, label: WORDS[input.locale].open } })
+  return composeWordsMail(input.words, { text: end.text, html: end.html, link: { url: input.link, label: WORDS[input.locale].open } })
 }
 // ---- end th-backend-g step 2
 
