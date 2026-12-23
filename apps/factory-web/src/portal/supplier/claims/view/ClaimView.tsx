@@ -84,6 +84,7 @@ export function ClaimView({ model, actions, answerRef }: { readonly model: Claim
       <Banner tone={stateTone(claim.state)} title={say(standsAt(claim, day))}>
         {claim.answer ? [claim.state === 'WAITS_YOU' ? t(`claim.before.${claim.answer.said}`) : null, t('claim.saidAt', { at: at(claim.answer.at) }), claim.answer.words ? t('claim.quote', { words: claim.answer.words }) : null].filter(Boolean).join(' ') : null}
       </Banner>
+      {claim.state !== 'WAITS_YOU' && model.answer.state === 'failed' ? <Banner tone="info" title={t(model.answer.key)} /> : null}
       <Card padded className="fw-psc-card">
         <h2 className="fw-psc-h2">{claim.what?.[locale] ?? t('claim.whatIsWrong')}</h2>
         {claim.words ? <p className="fw-psc-words">{claim.words}</p> : null}

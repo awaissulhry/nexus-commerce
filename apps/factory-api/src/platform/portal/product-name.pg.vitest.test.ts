@@ -182,7 +182,7 @@ describe('a customer reads one name of a product, in their language, on every pa
   })
 
   it.each(['it', 'en'] as const)('%s: a product is found by any name it has: the reader\'s, the other language\'s, and the factory\'s on the papers', async (locale) => {
-    const lists = ['/portal/production', '/portal/pricing/prices', '/portal/customer-documents/conformity', '/portal/sales-orders/sheet?chip=ALL']
+    const lists = ['/portal/production', '/portal/pricing/prices', '/portal/customer-documents/conformity', '/portal/sales-orders/sheet?chip=ALL', '/portal/returns/grid']
     const full: string[] = []
     for (const url of lists) {
       const holds = async (q: string): Promise<boolean> => (await read(locale, `${url}${url.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}`)).texts.some(({ text }) => text.includes('SEED-JKT-01'))
@@ -207,12 +207,14 @@ describe('a customer reads one name of a product, in their language, on every pa
 })
 
 describe('words of a line that nobody typed', () => {
-  const line = { code: 'SEED-JKT-01', name: 'Jacket of the factory', colour: 'Black' }
+  const line = { code: 'SEED-JKT-01', names: ['Jacket of the factory', 'Giacca vecchia'], colour: 'Black' }
   it('say the name of today in the reader\'s language, made to measure too; anything else a person typed', () => {
     expect(unwritten('SEED-JKT-01 Old name - Black', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black')
     expect(unwritten('SEED-JKT-01 Old name - Black, made to measure', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, su misura')
     expect(unwritten('SEED-JKT-01 Old name - Black, size 50', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, taglia 50')
     expect(unwritten('Jacket of the factory, Black, size 50', line, 'Jacket', 'en')).toBe('Jacket, Black, size 50')
+    // What the office put behind the name stays.
+    expect(unwritten('SEED-JKT-01 Jacket of the factory, red zip - Black', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca, red zip - Black')
     for (const typed of ['Jackets for the team', 'SEED-JKT-01', 'SEED-JKT-01 - Black', 'SEED-JKT-01 Old name - Red', 'SEED-JKT-01 Old name - Blackish', 'Jacket of the factory, Blackish', '']) expect(unwritten(typed, line, 'Giacca', 'it')).toBeNull()
   })
 })

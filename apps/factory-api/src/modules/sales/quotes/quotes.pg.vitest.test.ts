@@ -520,6 +520,21 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
   })
 })
 
+describe('the words of a line follow its colour, when nobody typed them', () => {
+  it('a line in another colour names it; words that a person typed stay', async () => {
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1 }, 201)).quote
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: grid([['50', 1]]), unitPrice: '450' })
+    const [made] = quote.lines
+    const names = Object.fromEntries((await admin<{ id: string; name: string }>('SELECT id, name FROM "Colourway" WHERE id = ANY($1::uuid[])', [[BLK, RED]])).map((row) => [row.id, row.name]))
+    expect(made.description).toContain(` - ${names[BLK]}`)
+    await editLine('boss', made.id, { colourwayId: RED })
+    expect(quote.lines[0].description).toBe(made.description.replace(` - ${names[BLK]}`, ` - ${names[RED]}`))
+    await editLine('boss', made.id, { description: 'The jackets of Anna' })
+    await editLine('boss', made.id, { colourwayId: BLK })
+    expect(quote.lines[0].description).toBe('The jackets of Anna')
+  })
+})
+
 describe('VAT by the customer (GAP-001; DL 331/1993 art. 41)', () => {
   it('an EU business with a VIES proof is zero-rated (N3.2)', async () => {
     quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P3 }, 201)).quote

@@ -1,4 +1,4 @@
-import { namedFor } from '../../../platform/portal/product-name'
+import { namedFor, nobodyTyped } from '../../../platform/portal/product-name'
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
 import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
@@ -251,7 +251,8 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     const gridKey = (rows: readonly SizeRow[]) => JSON.stringify([...rows].sort((a, b) => (a.size < b.size ? -1 : a.size > b.size ? 1 : 0)))
     const sameGrid = gridKey(grid) === gridKey(line.sizes)
     const recost = target.colourway.id !== line.colourwayId || target.revisionId !== line.styleRevisionId || !sameGrid
-    const description = body.description === undefined ? line.description : (blankToNull(body.description) ?? defaultLineDescription(target.style, target.colourway))
+    const another = target.colourway.id !== line.colourwayId && (await nobodyTyped(tx, line))
+    const description = body.description === undefined && !another ? line.description : (blankToNull(body.description) ?? defaultLineDescription(target.style, target.colourway))
     const note = body.note === undefined ? line.note : blankToNull(body.note)
     await tx.quoteLine.update({
       where: { id: line.id },

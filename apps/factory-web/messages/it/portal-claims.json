@@ -151,6 +151,7 @@
     "offline": "Nessuna connessione"
   },
   "problem": {
+    "signedOut": "La sessione è finita e la vostra risposta non è partita. Accedete di nuovo in una nuova scheda, poi premete Riprova qui",
     "lost": "Non sappiamo se la vostra risposta è partita. Riprovate: parte una volta sola",
     "answered": "Questo reclamo ha già una risposta o è cambiato. Ecco come sta ora",
     "gone": "Questo reclamo non c'è più",

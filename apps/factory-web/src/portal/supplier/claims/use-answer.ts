@@ -5,6 +5,7 @@ import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { UNDO_SECONDS } from '../../../lib/undo/model'
 import { useUndo, type UndoHandle } from '../../../lib/undo/use-undo'
+import { beforeSignOut } from '../../shell/before-sign-out'
 import { usePortalApi } from '../../shell/frame'
 import { answerClaim, type AnswerBody, type Claim } from './api'
 import { goesSoon, refusalOf } from './model'
@@ -28,7 +29,7 @@ interface Waiting {
   readonly bar: UndoHandle
 }
 
-export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (claim: Claim | null) => void, /** It did not go: taken back, or refused. */ onBack: () => void): { readonly now: AnswerState; readonly press: (body: AnswerBody) => void; readonly again: () => void } {
+export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (claim: Claim | null) => void, /** It did not go: taken back (null), or refused and why (a key of the words). */ onBack: (why: string | null) => void): { readonly now: AnswerState; readonly press: (body: AnswerBody) => void; readonly again: () => void } {
   const api = usePortalApi()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -51,7 +52,7 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
         const refused = refusalOf(error)
         if (here.current) {
           setNow({ state: 'failed', ...refused })
-          if (!refused.again) said.current.onBack()
+          if (!refused.again) said.current.onBack(refused.key)
         }
         else toast(said.current.words.t('problem.left'), 'danger')
         if (!refused.again) said.current.onAnswered(null)
@@ -61,25 +62,28 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
   )
 
   /** What waits goes now. */
-  const flush = useCallback(() => {
+  const flush = useCallback(async (): Promise<void> => {
     const entry = waiting.current
     if (!entry) return
     waiting.current = null
     clearTimeout(entry.timer)
     entry.bar.end()
-    void send(entry.body, entry.key)
+    await send(entry.body, entry.key)
   }, [send])
 
   useEffect(() => {
     here.current = true
-    const hidden = () => (document.visibilityState === 'hidden' && putAway() ? flush() : undefined)
+    const go = () => void flush()
+    const hidden = () => (document.visibilityState === 'hidden' && putAway() ? go() : undefined)
+    const signedOut = beforeSignOut(flush)
     document.addEventListener('visibilitychange', hidden)
-    window.addEventListener('pagehide', flush)
+    window.addEventListener('pagehide', go)
     return () => {
       here.current = false
       document.removeEventListener('visibilitychange', hidden)
-      window.removeEventListener('pagehide', flush)
-      flush()
+      window.removeEventListener('pagehide', go)
+      signedOut()
+      go()
     }
   }, [flush])
 
@@ -100,11 +104,11 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
           waiting.current = null
           clearTimeout(entry.timer)
           setNow({ state: 'idle' })
-          said.current.onBack()
+          said.current.onBack(null)
           return Promise.resolve('undone' as const)
         },
       })
-      waiting.current = { body, key: newIdempotencyKey(), bar, timer: setTimeout(flush, UNDO_SECONDS * 1000) }
+      waiting.current = { body, key: newIdempotencyKey(), bar, timer: setTimeout(() => void flush(), UNDO_SECONDS * 1000) }
       setNow({ state: 'soon' })
     },
     [doneWithUndo, flush, toast],

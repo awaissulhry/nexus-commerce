@@ -5,6 +5,7 @@ import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import { beforeSignOut, finishBeforeSignOut } from '../../shell/before-sign-out'
 import { portalNavFor, portalPlace, recordPageOf } from '../../shell/nav/portal-nav'
 import { answerClaim, claimSchema, claimsSchema, fetchClaim, type Claim } from './api'
 import { claimBandOf, workListOf, workTabsOf } from './band'
@@ -67,6 +68,26 @@ describe('the last call of a page that is closed', () => {
   })
 })
 
+describe('signing out within the ten seconds', () => {
+  it('waits for what must go first, and not for ever', async () => {
+    const order: string[] = []
+    const back = beforeSignOut(async () => {
+      await Promise.resolve()
+      order.push('answer')
+    })
+    await finishBeforeSignOut()
+    order.push('signed out')
+    expect(order).toEqual(['answer', 'signed out'])
+    back()
+    const never = beforeSignOut(() => new Promise(() => undefined))
+    await finishBeforeSignOut(5)
+    never()
+    await finishBeforeSignOut()
+    expect(order).toHaveLength(2)
+    expect(refusalOf(new ApiError('signed_out', 401, 'unauthorized', 'x'))).toEqual({ key: 'problem.signedOut', again: true })
+  })
+})
+
 describe('the page of a claim', () => {
   for (const locale of ['en', 'it'] as const) {
     it(`${locale}: every state says itself with no word missing`, () => {
@@ -96,6 +117,12 @@ describe('the page of a claim', () => {
   it('asked again after a no: the answer of before stands beside the question', () => {
     const text = textOf(draw(page(claimOf({ askedAgain: true, answer: { said: 'NO', by: null, words: 'It was cut already.', at: '2027-01-13T10:00:00.000Z' } }))))
     for (const said of ['We read your answer and ask you again', 'You had said no.', '“It was cut already.”', 'Yes, a credit note']) expect(text).toContain(said)
+  })
+  it('refused because somebody answered already: the page says it and how the claim stands, with no question left', () => {
+    const text = textOf(draw(page(claimOf({ state: 'YOU_SAID_YES', answer: { said: 'CREDIT', by: null, words: null, at: '2027-01-13T10:00:00.000Z' } }), { answer: { state: 'failed', key: 'problem.answered', again: false } })))
+    expect(text).toContain('This claim was answered or changed already')
+    expect(text).toContain('You send us a credit note')
+    expect(text).not.toContain('Your answer')
   })
   it('who may not answer reads who can, and gets no button', () => {
     const html = draw(page(claimOf({ canAnswer: false }), { others: 'Ask Rita Example.' }))

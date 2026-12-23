@@ -78,8 +78,8 @@ function ClaimContainer({ id }: { readonly id: string }) {
       } else void load()
       frame.refreshTasks()
     },
-    () => {
-      setWindow(kept.current)
+    (why) => {
+      setWindow(kept.current ? { ...kept.current, problem: why } : null)
       kept.current = null
     },
   )
@@ -90,6 +90,12 @@ function ClaimContainer({ id }: { readonly id: string }) {
     for (const file of shown) pictures.want(asPicture(file))
     // The pictures of the claim that is shown; each is asked for once.
   }, [asked, pictures.want])
+
+  // Answered by somebody else, or closed: there is nothing to answer any more, and the page says how the claim stands now.
+  const waits = claim?.state === 'WAITS_YOU'
+  useEffect(() => {
+    if (!waits) setWindow(null)
+  }, [waits])
 
   // ── the answer ──
   const files = useRef(new Map<string, File>())

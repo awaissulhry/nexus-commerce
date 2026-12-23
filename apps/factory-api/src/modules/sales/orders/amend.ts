@@ -1,3 +1,4 @@
+import { nobodyTyped } from '../../../platform/portal/product-name'
 import { secondAnswersFirst, yesOnNewSumInCommand } from '../order-price/after-yes'
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
@@ -383,7 +384,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const byId = new Map(lines.map((line) => [line.id, line]))
   let nextSeq = Math.max(0, ...lines.map((line) => line.seq)) + 10
   const drafts: LineDraft[] = []
-  const restyled: { readonly seq: number; readonly product: boolean }[] = [] // owr-ov-a5 (A40)
+  const restyled: Restyled[] = [] // owr-ov-a5 (A40)
   // B-W2b-374 (XF3:02): a new line's options, checked and added to its price (written with the line).
   const options = new Map<number, EntryOptions>()
   const vat = lines[0] ? storedVat(treatmentOfStored(lines[0])) : null
@@ -472,7 +473,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       const draft = await newLineDraft(
         db,
         { companyId: order.companyId, language: order.language, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
-        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description === undefined ? line.description : input.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
+        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description !== undefined ? input.description : (await nobodyTyped(db, line)) ? null /* they named the product and the colour of before */ : line.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
         line.seq,
         at,
         { price: agreed.get(`kept:${line.id}`) ?? null, materialValueId: keptLeathers.get(line.id) ?? null },
@@ -489,7 +490,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
         continue
       }
       drafts.push({ ...(later ? stillToFollow(draft) : draft), id: line.id, seq: line.seq, changed: true })
-      restyled.push({ seq: line.seq, product: restyle.product })
+      restyled.push({ seq: line.seq, product: restyle.product, stays: input.description === undefined && draft.description === line.description ? line.description : null })
       continue
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
@@ -591,13 +592,28 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
 /** owr-ov-a5 (BLOCKS A40): the kit's codes of a line changed in place before print, one warning per code. */
 export const LINE_OTHER_COLOURWAY = 'LINE_OTHER_COLOURWAY'
 export const LINE_OTHER_PRODUCT = 'LINE_OTHER_PRODUCT'
-function restyleChecks(restyled: readonly { readonly seq: number; readonly product: boolean }[]): CheckResult[] {
-  const seqs = (product: boolean) => restyled.filter((line) => line.product === product).map((line) => line.seq)
-  const colour = seqs(false)
-  const product = seqs(true)
+interface Restyled {
+  readonly seq: number
+  readonly product: boolean
+  /** Words a person typed that stay on the line; null: none, or they were made new. */
+  readonly stays: string | null
+}
+function restyleChecks(restyled: readonly Restyled[]): CheckResult[] {
+  const check = (code: string, product: boolean, en: string, it: string): CheckResult[] => {
+    const lines = restyled.filter((line) => line.product === product)
+    if (lines.length === 0) return []
+    const seqs = lines.map((line) => line.seq).join(', ')
+    // Typed words are the person's: they stay, and may name the colour or the product of before.
+    const typed = lines.filter((line) => line.stays !== null)
+    const said = {
+      en: `Line ${seqs} ${en}${typed.map((line) => ` The words typed on line ${line.seq} stay: "${line.stays}". Look if they are still right.`).join('')}`,
+      it: `La riga ${seqs} ${it}${typed.map((line) => ` Le parole scritte sulla riga ${line.seq} restano: "${line.stays}". Guarda se sono ancora giuste.`).join('')}`,
+    }
+    return [{ code, words: said.en, said, overridable: true }]
+  }
   return [
-    ...(colour.length > 0 ? [{ code: LINE_OTHER_COLOURWAY, words: `Line ${colour.join(', ')} changes colour in place: nothing is printed for it yet, so no work order changes.`, overridable: true }] : []),
-    ...(product.length > 0 ? [{ code: LINE_OTHER_PRODUCT, words: `Line ${product.join(', ')} changes product in place: nothing is printed for it yet; it is priced as the new product.`, overridable: true }] : []),
+    ...check(LINE_OTHER_COLOURWAY, false, 'changes colour in place: nothing is printed for it yet, so no work order changes.', 'cambia colore sul posto: non è ancora stampato niente, quindi nessun ordine di lavoro cambia.'),
+    ...check(LINE_OTHER_PRODUCT, true, 'changes product in place: nothing is printed for it yet; it is priced as the new product.', 'cambia prodotto sul posto: non è ancora stampato niente; prende il prezzo del prodotto nuovo.'),
   ]
 }
 

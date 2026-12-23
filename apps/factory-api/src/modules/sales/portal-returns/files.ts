@@ -1,3 +1,4 @@
+import { linesWordedFor } from '../../../platform/portal/product-name'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -165,7 +166,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
   const facts = await system.withClient(async (client) => ({
     site: await client.site.findUnique({ where: { id: rma.siteId }, select: { name: true, address: true } }),
     party: await client.party.findUnique({ where: { id: rma.partyId }, select: { legalName: true } }),
-    lines: await readLines(client, [rma.id]),
+    lines: await linesWordedFor(client, await readLines(client, [rma.id]), language),
     policy: await policyOf(client, rma.companyId),
   }))
   if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.')

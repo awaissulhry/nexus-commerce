@@ -151,6 +151,7 @@
     "offline": "No connection"
   },
   "problem": {
+    "signedOut": "You were signed out, and your answer did not go. Sign in again in a new tab, then press Try again here",
     "lost": "We do not know if your answer went. Try again: it goes only once",
     "answered": "This claim was answered or changed already. This is how it stands now",
     "gone": "This claim is not here any more",

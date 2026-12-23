@@ -1,5 +1,6 @@
 'use client'
 
+import { finishBeforeSignOut } from './before-sign-out'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
@@ -428,7 +429,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   // To sign in and back here; `ended` (B-W2b-164's banner) when the session ended rather than the person choosing to leave.
   const goSignIn = useCallback(
     (ended: SessionEnd | null) => {
-      void signOutPortal(api)
+      void finishBeforeSignOut()
+        .then(() => signOutPortal(api))
         .catch(() => undefined)
         .finally(() => window.location.assign(signInHref(`${window.location.pathname}${window.location.search}`, ended)))
     },
@@ -452,7 +454,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   // ── sign out ──
   const signOut = () =>
     leaveTo(null, () => {
-      void signOutPortal(api)
+      void finishBeforeSignOut()
+        .then(() => signOutPortal(api))
         .catch(() => undefined)
         .finally(() => window.location.assign(signInHref(null)))
     })

@@ -1,3 +1,4 @@
+import { unwrittenWordsOf, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
@@ -72,37 +73,51 @@ export const leatherNameIn = (value: { readonly name: string; readonly nameI18n:
   return typeof words === 'string' && words.trim() !== '' ? words.trim() : value.name
 }
 
-/** The product and the colour of a line, as the factory keeps them. */
-export interface LineOf {
-  readonly code: string
-  readonly name: string
-  readonly colour: string
-}
 /**
- * Words of a line that nobody typed: the product's code and name, and the colour (sales/quotes/lines defaultLineDescription), or its name and the
- * colour (sales/returns/returnable), with the size behind them. They are said again with the name the reader knows the product by, whatever it was
- * called when the line was made; null: a person typed them, and they stay.
+ * Words of a line that nobody typed (factory-domain sales/orders/line-words), said again with the name the reader knows the product by, whatever it
+ * was called when the line was made; what a person put behind the name stays. Null: a person typed them all.
  */
-export function unwritten(words: string, line: LineOf, name: string, locale: ReaderLocale): string | null {
-  const said = words.trim()
-  const code = `${line.code} `
-  const end = ` - ${line.colour}`
-  const at = said.startsWith(code) ? said.indexOf(end, code.length + 1) : -1
-  const short = `${line.name}, ${line.colour}`
-  const [head, tail] = at > 0 ? [`${code}${name}${end}`, said.slice(at + end.length)] : said.startsWith(short) ? [`${name}, ${line.colour}`, said.slice(short.length)] : [null, '']
-  if (head === null || (tail !== '' && !tail.startsWith(', '))) return null
-  return `${head}${locale === 'it' ? tail.replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : tail}`
+export function unwritten(words: string, line: LineWordsOf, name: string, locale: ReaderLocale): string | null {
+  const parts = unwrittenWordsOf(words, line)
+  if (parts === null) return null
+  const tail = locale === 'it' ? parts.tail.replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : parts.tail
+  return parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${line.colour}${tail}` : `${name}, ${line.colour}${tail}`
 }
 
-/** The same lines of a return, each whose words nobody typed (they came with the sold line) by the name its reader knows its product by. */
+interface Worded {
+  readonly description: string | null
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+}
+/** What each of these lines says to its reader: what a person typed as it is, words nobody typed with the product's name in the reader's language. */
+export async function wordsSaidFor(db: Reader, lines: readonly Worded[], locale: ReaderLocale | null | undefined): Promise<(line: Worded) => string | null> {
+  const of = (key: 'styleId' | 'colourwayId') => [...new Set(lines.flatMap((line) => (line.description ? (line[key] ?? []) : [])))]
+  if (!locale || of('styleId').length === 0) return (line) => line.description
+  const names = await everyNameOf(db, of('styleId'))
+  const styles = new Map((await namedFor(db, await db.style.findMany({ where: { id: { in: of('styleId') } }, select: { id: true, code: true, name: true } }), locale)).map((row) => [row.id, row]))
+  const colours = new Map((await db.colourway.findMany({ where: { id: { in: of('colourwayId') } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
+  return (line) => {
+    const style = styles.get(line.styleId ?? '')
+    if (!line.description || !style) return line.description
+    return unwritten(line.description, { code: style.code, colour: colours.get(line.colourwayId ?? '') ?? '', names: names.get(style.id) ?? [] }, style.name, locale) ?? line.description
+  }
+}
+
+/** Whether nobody typed the words of this line: they go when its product or its colour changes (they would name the one of before). */
+export async function nobodyTyped(db: Reader, line: Worded): Promise<boolean> {
+  if (!line.description || !line.styleId || !line.colourwayId) return false
+  const style = await db.style.findUnique({ where: { id: line.styleId }, select: { code: true } })
+  const colourway = await db.colourway.findUnique({ where: { id: line.colourwayId }, select: { name: true } })
+  if (!style || !colourway) return false
+  return unwrittenWordsOf(line.description, { code: style.code, colour: colourway.name, names: (await everyNameOf(db, [line.styleId])).get(line.styleId) ?? [] })?.added === ''
+}
+
+/** The same lines of a return, by the line of the order each came with. */
 export async function linesWordedFor<Line extends { readonly description: string; readonly salesOrderLineId: string | null }>(db: Reader, lines: readonly Line[], locale: ReaderLocale | null | undefined): Promise<Line[]> {
   const ids = [...new Set(lines.flatMap((line) => line.salesOrderLineId ?? []))]
   if (!locale || ids.length === 0) return [...lines]
-  const sold = new Map((await db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, styleId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } })).map((row) => [row.id, row]))
-  const names = await productNamesIn(db, [...new Set([...sold.values()].map((row) => row.styleId))], locale)
-  return lines.map((line) => {
-    const of = sold.get(line.salesOrderLineId ?? '')
-    const words = of ? unwritten(line.description, { code: of.style.code, name: of.style.name, colour: of.colourway.name }, names.get(of.styleId) ?? of.style.name, locale) : null
-    return words === null ? line : { ...line, description: words }
-  })
+  const sold = new Map((await db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, styleId: true, colourwayId: true } })).map((row) => [row.id, row]))
+  const worded = lines.map((line) => ({ line, of: { description: line.description, styleId: sold.get(line.salesOrderLineId ?? '')?.styleId ?? null, colourwayId: sold.get(line.salesOrderLineId ?? '')?.colourwayId ?? null } }))
+  const said = await wordsSaidFor(db, worded.map((entry) => entry.of), locale)
+  return worded.map(({ line, of }) => ({ ...line, description: said(of) ?? line.description }))
 }
