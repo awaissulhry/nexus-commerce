@@ -47,7 +47,7 @@ export function WayCard({ rows, words, busy, onTakeBack }: { rows: readonly Desk
         <ul className="fw-desk-lines">
           {rows.map((row) => (
             <SideRow key={row.key} picture={words.picture(row.id, row.number ?? '', row.kind === 'ORDER' ? 'order' : 'portalOrder')} name={nameOf(row, t('asked.newOrder'))} href={words.hrefOf(row)} sub={[row.party, t('way.since', { when: words.when(row.since) })].filter(Boolean).join(' · ')}>
-              <OfficeFlag tone={row.who === 'OFFICE' ? 'blue' : 'slate'} icon={row.who === 'OFFICE' ? Eye : Hourglass}>
+              <OfficeFlag tone={row.who === 'OFFICE' ? 'blue' : row.who === 'AGAIN' ? 'yellow' : 'slate'} icon={row.who === 'OFFICE' ? Eye : Hourglass}>
                 {t(`way.${row.who}`)}
               </OfficeFlag>
               {row.waits ? (
