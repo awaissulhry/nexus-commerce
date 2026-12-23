@@ -840,6 +840,7 @@
       "REPAIR_TURN.DECLINED": "{customer} said no to the price of {number}: send the garment back, or make a new estimate ({garment}).",
       "REPAIR_TURN.MAKE_ORDER": "{number} waits for its work order ({garment}, {customer}).",
       "REPAIR_TURN.RELEASE": "The work order of {number} is a draft, so nobody on the floor sees it ({garment}, {customer}).",
+      "REPAIR_TURN.COMPLETE": "The floor finished {number}: complete its work order ({garment}, {customer}).",
       "REPAIR_TURN.START": "The work on {number} has begun, and the repair stayed behind: say that it is in repair ({garment}, {customer}).",
       "REPAIR_TURN.FINISH": "The work on {number} is done, and the repair stayed behind: say that it is repaired ({garment}, {customer}).",
       "REPAIR_TURN.FAILED": "{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).",

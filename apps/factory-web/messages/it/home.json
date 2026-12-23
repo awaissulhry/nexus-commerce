@@ -840,6 +840,7 @@
       "REPAIR_TURN.DECLINED": "{customer} ha detto no al prezzo di {number}: rispedisci il capo o fai un nuovo preventivo ({garment}).",
       "REPAIR_TURN.MAKE_ORDER": "{number} aspetta il suo ordine di lavoro ({garment}, {customer}).",
       "REPAIR_TURN.RELEASE": "L’ordine di lavoro di {number} è una bozza, quindi in reparto nessuno lo vede ({garment}, {customer}).",
+      "REPAIR_TURN.COMPLETE": "Il reparto ha finito {number}: completa il suo ordine di lavoro ({garment}, {customer}).",
       "REPAIR_TURN.START": "Il lavoro su {number} è iniziato e la riparazione è rimasta indietro: di’ che è in riparazione ({garment}, {customer}).",
       "REPAIR_TURN.FINISH": "Il lavoro su {number} è finito e la riparazione è rimasta indietro: di’ che è riparato ({garment}, {customer}).",
       "REPAIR_TURN.FAILED": "{number} non ha passato il controllo di sicurezza: di nuovo in riparazione, o da scartare ({garment}, {customer}).",

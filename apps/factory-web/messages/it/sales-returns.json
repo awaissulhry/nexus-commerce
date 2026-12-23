@@ -758,7 +758,8 @@
       "ship": "Rispedisci",
       "startRepair": "In riparazione",
       "scrap": "Rottama il capo…",
-      "releaseOrder": "Rilascia l’ordine di lavoro…"
+      "releaseOrder": "Rilascia l’ordine di lavoro…",
+      "completeOrder": "Completa l’ordine di lavoro…"
     },
     "cancel": "Annulla la riparazione…",
     "cancelled": "Questa riparazione è annullata.",

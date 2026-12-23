@@ -27,7 +27,7 @@ import {
   intakeOf,
   newRepairBody,
   askInstead,
-  draftOrderOf,
+  orderAct,
   nextRepairAct,
   nextReturnAct,
   repairPatchOf,
@@ -151,7 +151,7 @@ describe('the dialogs’ drafts and what they send', () => {
     // Whose right it takes: a price, or the way back after the customer's no.
     const sales = { repairsManage: true, repairsShip: false, price: false }
     expect([askInstead(repair({}), null, sales), askInstead(repair({}), null, { ...sales, price: true }), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', sales), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', { ...sales, repairsShip: true }), askInstead(repair({}), null, { ...sales, repairsManage: false }), askInstead(repair(fromReturn), null, sales)]).toEqual(['REPAIR_PRICE', null, 'REPAIR_SEND', null, null, null])
-    expect([draftOrderOf(repair({ stage: 'APPROVED', ...order('DRAFT') }), null), draftOrderOf(repair({ stage: 'APPROVED', ...order('RELEASED') }), null)]).toEqual(['w', null])
+    expect([orderAct(repair({ stage: 'APPROVED', ...order('DRAFT') }), null), orderAct(repair({ stage: 'APPROVED', ...order('RELEASED') }), null), orderAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS'), workFinished: true }), null), orderAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') }), null)]).toEqual([{ id: 'w', act: 'releaseOrder' }, null, { id: 'w', act: 'completeOrder' }, null])
     const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[]; runs?: string[] } = {}) =>
       ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], stillRuns: over.runs ?? [], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
     // What is here comes first, also while more is on its way; then the replacement, then the goods still expected.
