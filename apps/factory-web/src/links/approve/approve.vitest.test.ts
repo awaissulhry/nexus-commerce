@@ -7,6 +7,7 @@ import { linkTaskOf } from '../_nav/link-types'
 import { APPROVAL_KINDS, APPROVAL_STATUSES, KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import { approvalPageSchema } from './api'
 import { designScreen } from './fixtures'
+import { ApproveView } from './view/ApproveView'
 import { KindPanelView } from './view/KindPanels'
 import { answerProblem, answerRefusal, commentNeeded, decidedTone, decisionsOf, filesInOrder, isDecided, linePrices, markable, markSaveHeld, markupBodyOf, netMoved, panelOf, readRefusal, signLabelKey, sizeMoves } from './model'
 import { approvalsHome, mailKeyFromFragment, officeAddress, signInFieldProblems, signInProblemOf } from './office/model'
@@ -94,6 +95,15 @@ describe('SCR-198 Approve — the link page', () => {
     expect(isDecided(designScreen.cases.find((item) => item.id === 'sample')!.model.page)).toBe(false)
     expect(decidedTone('APPROVED')).toBe('success')
     expect(decidedTone('REFUSED')).toBe('warning')
+  })
+
+  it('an answer we put back is not shown as approved: its title says so, and why stands under it', () => {
+    const words = (id: string, locale: 'en' | 'it') => textOf(render(createElement(ApproveView, { model: designScreen.cases.find((item) => item.id === id)!.model }), locale))
+    expect(words('put-back', 'en')).toContain('Your answer was put back')
+    expect(words('put-back', 'it')).toContain('La vostra risposta è stata revocata')
+    expect(words('put-back', 'it')).toContain('Revocato da noi: le foto erano di un altro modello.')
+    expect(words('decided', 'en')).toContain('Approved with changes')
+    expect(words('decided', 'en')).not.toContain('put back')
   })
 
   it('every made-up page parses as the API answers it, and the design cases cover the states', () => {

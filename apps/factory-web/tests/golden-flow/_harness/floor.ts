@@ -32,7 +32,8 @@ export interface FloorWorker extends WorkerSpec {
   readonly key: string
   readonly id: string
   readonly badge: string
-  readonly tempPin: string
+  /** Told by the office to who signs with the PIN; null: chosen at the tablet, after the badge. */
+  readonly tempPin: string | null
 }
 export interface Tablet {
   readonly key: string
@@ -137,27 +138,20 @@ export async function worker(flow: Flow, key: keyof typeof WORKERS): Promise<Flo
     await flow.stepUp(page, admin.person, 6_000)
   })
   const id = (made.worker?.id ?? made.id) as string
-  await admin.go(`/admin/users/floor/${id}?tab=badge`)
-  await press(page.getByRole('button', { name: 'Issue badge' }).first())
+  // The window that says "… is added" makes the badge. Who signs with the PIN (an inspector) hears a first one right after it; everybody else
+  // chooses theirs at the tablet.
   const badge = await answerOf(page, 'POST', /\/badges$/, async () => {
-    await press(dialog(page).getByRole('button', { name: 'Issue badge' }))
+    await press(dialog(page).getByRole('button', { name: /^Make (the badge|badge and first PIN)$/ }))
     await flow.stepUp(page, admin.person, 3_000)
   })
-  await dialog(page).getByRole('checkbox', { name: 'I printed the badge' }).check()
+  await dialog(page).getByRole('checkbox', { name: 'I printed or saved the badge' }).check()
   await press(dialog(page).getByRole('button', { name: 'Done' }))
-  // Who signs (an inspector) gets a new PIN with every badge: the page tells it right after the badge. Everybody else's PIN is asked for.
-  const reset = badge.signs
-    ? badge
-    : await (async () => {
-        await press(page.getByRole('button', { name: 'Reset PIN' }).first())
-        return answerOf(page, 'POST', /\/pin-reset$/, async () => {
-          await press(dialog(page).getByRole('button', { name: 'Reset PIN' }))
-          await flow.stepUp(page, admin.person, 3_000)
-        })
-      })()
-  await dialog(page).getByRole('checkbox', { name: 'I gave the PIN to the worker' }).check()
-  await press(dialog(page).getByRole('button', { name: 'Done' }))
-  const made_: FloorWorker = { key, ...spec, id, badge: badge.code as string, tempPin: reset.pin as string }
+  if (badge.signs) {
+    await dialog(page).getByRole('checkbox', { name: 'I gave the PIN to the worker' }).check()
+    await press(dialog(page).getByRole('button', { name: 'Done' }))
+  }
+  await expect(page.getByRole('dialog'), 'the window closes with the last code').toHaveCount(0)
+  const made_: FloorWorker = { key, ...spec, id, badge: badge.code as string, tempPin: badge.signs ? (badge.pin as string) : null }
   state.workers[key] = made_
   flow.save()
   return made_
@@ -306,9 +300,10 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
   }
   // The badge field takes a scanner's burst only: on a slow machine a burst can come like a hand's, and the worker scans again. The words
   // exactly: the badge step itself says "Then type your PIN."
-  await scanUntil(page, who.badge, page.getByText('Type your PIN', { exact: true }), { burst: true })
   const first = !state.signedOnce.includes(who.key)
-  await typePin(page, first ? who.tempPin : who.pin)
+  const chooses = first && who.tempPin === null
+  await scanUntil(page, who.badge, page.getByText(chooses ? 'Type a new PIN' : 'Type your PIN', { exact: true }), { burst: true })
+  if (!chooses) await typePin(page, first ? who.tempPin! : who.pin)
   if (first) {
     await expect(page.getByText('Type a new PIN').first()).toBeVisible()
     await typePin(page, who.pin)

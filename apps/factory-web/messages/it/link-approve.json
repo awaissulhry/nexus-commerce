@@ -38,7 +38,8 @@
     "APPROVED_WITH_CHANGES": "Approvato con modifiche",
     "REFUSED": "Rifiutato",
     "WITHDRAWN": "Ritirato",
-    "EXPIRED": "Scaduto senza risposta"
+    "EXPIRED": "Scaduto senza risposta",
+    "TAKEN_BACK": "La vostra risposta è stata revocata"
   },
   "panel": {
     "proof": {

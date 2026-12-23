@@ -31,6 +31,7 @@ import { substancesClock, substancesGuarded, substancesSettings } from '../subst
 import type { Reader } from '../substances/store'
 import { assertMayManage, personName, readRequest, taskDueAt } from './common'
 import { dayValue, linesOf, newestListVersion, REQUEST_SELECT, requestViews } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Request declarations (B-W2b-256; PRD-304; design ts-request "Materials and suppliers, declaration types, due date,
@@ -214,7 +215,7 @@ async function makeRequest(tools: CommandTools, input: NewRequest, asker: { read
       kind: 'UPLOAD_DOCUMENT',
       record: { type: 'SupplierDeclarationRequest', id, label: taskLabelOf(issued.formatted, input.kind, input.lines.map((line) => line.articleLabel)) },
       sourceKey: taskSourceKey(id),
-      dueAt: taskDueAt(input.dueOn),
+      dueAt: taskDueAt(input.dueOn, await companyZone(tx, input.companyId)),
       askedBy: asker,
     })
     taskId = task.id

@@ -1,6 +1,5 @@
 import { newIdempotencyKey, type ApiClient } from './api/client'
 import { isApiError } from './api/errors'
-import { printPdf } from './print-pdf'
 
 /** How long it waits before it asks once more for a file that did not come. */
 const ONCE_MORE = [800, 2500]
@@ -20,6 +19,8 @@ export async function printGarmentLabels(api: ApiClient, entryIds: readonly stri
       await api.get('/auth/csrf')
       // A tablet or phone sends every write with a key. It counts nothing, so each turn has its own: the one before may still be on its way.
       const file = await api.bytes('/production/serials/labels/pdf', { method: 'POST', body: { entryIds }, idempotencyKey: newIdempotencyKey() })
+      // The browser's part (it draws a PDF) comes with the first label: every call of the floor reaches this file, and none of them needs it.
+      const { printPdf } = await import('./print-pdf')
       await printPdf(file)
       return true
     } catch (error) {

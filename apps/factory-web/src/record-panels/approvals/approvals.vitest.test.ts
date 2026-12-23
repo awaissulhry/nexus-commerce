@@ -40,6 +40,17 @@ describe('record panels › Approvals (ask a partner to approve)', () => {
     expect((['OPEN', 'APPROVED', 'REFUSED'] as const).map((status) => takeBackWords({ status }))).toEqual(['withdraw', 'filesBack', 'filesBack'])
   })
 
+  it('an answer that the office took back is said so: never "Approved" beside it', () => {
+    const list = designScreen.cases.find((one) => one.id === 'list')!.model.approvals
+    const answered = (list.read as { readonly requests: readonly { readonly status: string }[] }).requests.find((request) => request.status === 'REFUSED')!
+    const approved = { ...answered, status: 'APPROVED' }
+    const tags = (locale: 'en' | 'it', reversed: object | null) => textOf(render(createElement(ApprovalsPanel, { model: { ...list, read: { ...list.read, requests: [{ ...approved, reversed }] } as typeof list.read }, title: 'Approvals' }), locale))
+    expect(tags('en', null)).toContain('Approved')
+    expect(tags('en', { at: '2026-11-12T09:00:00.000Z' })).toContain('Taken back')
+    expect(tags('en', { at: '2026-11-12T09:00:00.000Z' })).not.toContain('Approved')
+    expect(tags('it', { at: '2026-11-12T09:00:00.000Z' })).toContain('Ritirata')
+  })
+
   it('a fresh draft takes the first kind, its default due time and the partner’s first address', () => {
     const draft = newDraft(['PROOF'], NOW, ['anna@example.com'])
     expect(draft).toMatchObject({ kind: 'PROOF', send: true, email: 'anna@example.com', fileIds: [], question: '' })

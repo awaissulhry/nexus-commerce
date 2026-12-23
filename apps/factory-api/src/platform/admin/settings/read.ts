@@ -53,7 +53,7 @@ export async function readSettingsFacts(caller: CommandCaller, clock: Clock = se
     if (holds(actor, 'users.view') && reachesEveryParty(actor, 'users.view')) {
       const people = await client.user.groupBy({ by: ['status'], where: { audience: 'OFFICE', status: { in: ['ACTIVE', 'INVITED'] } }, _count: { _all: true } })
       const of = (status: string) => people.find((row) => row.status === status)?._count._all ?? 0
-      office = { people: of('ACTIVE'), waiting: of('INVITED'), thisWeek: await client.user.count({ where: { audience: 'OFFICE', status: 'ACTIVE', lastSignInAt: { gte: weekAgo } } }) }
+      office = { people: of('ACTIVE'), waiting: of('INVITED'), thisWeek: await client.user.count({ where: { audience: 'OFFICE', status: 'ACTIVE', /** Who joined by their invitation came in too, without the sign-in page. */ OR: [{ lastSignInAt: { gte: weekAgo } }, { sessions: { some: { createdAt: { gte: weekAgo } } } }] } }) }
     }
 
     let roles: SettingsFacts['roles'] = null

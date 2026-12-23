@@ -6,6 +6,7 @@ import { PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-reac
 import { Banner, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FLOOR_USER_FILTERS, OFFICE_USER_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
@@ -17,6 +18,7 @@ import { namesLine, type BulkReach } from '../../shared/reach'
 import { adminHref, EVERYWHERE, scopeReady, selectedAmong, shownOf } from '../../shared/model'
 import { BulkConfirm } from '../../shared/view/BulkConfirm'
 import { AdminMessages, BulkButton, FrameState, GrainChips, heldText, ListKeysHelp, ListSearch, NoticeBanner, PageHead, StepUp, useRoleWords } from '../../shared/view/parts'
+import { OneTimeReveal } from '../../shared/view/OneTimeReveal'
 import { ScopePicker } from '../../shared/view/ScopePicker'
 import { holdsOwner } from '../record/model'
 import {
@@ -78,6 +80,10 @@ export interface UsersActions {
   /** Resolve true when every invitation went out. */
   onInvite?: (draft: InviteDraft) => Promise<boolean>
   onAddWorker?: (draft: WorkerDraft) => Promise<boolean>
+  /** The badge of the worker just added. */
+  onMakeBadge?: () => void
+  /** The next code, or true: the last one was shown, the window closes. */
+  onRevealClose?: () => boolean
   /** A bulk action over the people it reaches, one call each; resolve true when the run finished (its notice says how). */
   onOfficeBulk?: (action: OfficeAction, users: readonly User[], reason: string) => Promise<boolean>
   onFloorBulk?: (action: FloorAction, workers: readonly Worker[], reason: string) => Promise<boolean>
@@ -404,6 +410,14 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
         onClose={closeBulk}
       />
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={own} selection />
+      {/* With the last code the window of the new worker closes, never back to the filled-in form. */}
+      <OneTimeReveal
+        model={model.reveal ?? null}
+        onClose={() => {
+          if (actions?.onRevealClose?.()) open(null)
+        }}
+        extra={model.reveal?.kind === 'badge' ? <p className="fw-adm-hint">{t('reveal.badge.printHint')}</p> : undefined}
+      />
       <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />
     </div>
   )
@@ -661,6 +675,8 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
   const problems = workerProblems(draft)
   const ready = Object.keys(problems).length === 0
   const made = model.workerMade ?? null
+  // Who may give codes makes the badge here. Who signs with the PIN hears one with it; the others choose theirs at the tablet.
+  const makes = !made || made.badge || !model.can.credentials ? null : signsOnFloor(floorRoles.filter((role) => made.roles.some((held) => held.roleId === role.id))) ? ('signer' as const) : ('worker' as const)
   const submit = () => {
     setTried(true)
     if (ready && !model.busy) void actions?.onAddWorker?.(draft)
@@ -674,12 +690,22 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         onClose={onClose}
         title={t('users.worker.made', { name: made.displayName })}
         size="sm"
+        busy={model.busy}
+        closeHeld={model.busy ? t('common.saving') : null}
         footer={
           <>
-            <Button onClick={onClose}>{t('common.close')}</Button>
-            <Button variant="primary" asChild>
-              <Link href={`${href(`/users/floor/${made.id}`)}?tab=badge`}>{t('users.worker.next')}</Link>
+            <Button heldReason={model.busy ? t('common.saving') : null} onClick={onClose}>
+              {t('common.close')}
             </Button>
+            {makes ? (
+              <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => actions?.onMakeBadge?.()}>
+                {t(`users.worker.makes.${makes}`)}
+              </Button>
+            ) : (
+              <Button variant="primary" asChild>
+                <Link href={`${href(`/users/floor/${made.id}`)}?tab=badge`}>{t('users.worker.next')}</Link>
+              </Button>
+            )}
           </>
         }
       >
@@ -698,17 +724,24 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
               {t('users.worker.sameNameBody')}
             </Banner>
           ) : null}
-          <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
-          {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
-              reader only). */}
-          <SummaryTable
-            label={t('users.worker.madeBody')}
-            columns={[t('users.worker.step'), t('users.worker.how')]}
-            rows={[
-              { id: 'badge', cells: [t('users.worker.badgeStep'), t('users.worker.badgeHow')] },
-              { id: 'pin', cells: [t('users.worker.pinStep'), t('users.worker.pinHow')] },
-            ]}
-          />
+          {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
+          {makes ? (
+            <p className="fw-adm-intro">{t(`users.worker.makesBody.${makes}`, { name: made.displayName })}</p>
+          ) : (
+            <>
+              <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
+              {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
+                  reader only). */}
+              <SummaryTable
+                label={t('users.worker.madeBody')}
+                columns={[t('users.worker.step'), t('users.worker.how')]}
+                rows={[
+                  { id: 'badge', cells: [t('users.worker.badgeStep'), t('users.worker.badgeHow')] },
+                  { id: 'pin', cells: [t('users.worker.pinStep'), t('users.worker.pinHow')] },
+                ]}
+              />
+            </>
+          )}
         </div>
       </Modal>
     )

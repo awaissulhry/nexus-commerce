@@ -399,14 +399,20 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
 export async function designAnswerOf(db: Reader, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean; /** They said no, or yes with a change, or their answer was taken back (approvals-out/override-acts), and nobody asked again. */ readonly no: 'REFUSED' | 'CHANGE' | 'BACK' | null }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
-  const newest = await db.approvalRequest.findFirst({
+  const asks = await db.approvalRequest.findMany({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : []), ...(fromRequest ? [fromRequest] : [])] },
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true, reversedAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  if (newest && newest.reversedAt !== null) return { waits: false, before: false, no: 'BACK' }
+  const newest = asks[0] ?? null
+  // The last word about each product: about its own design, or about the whole order, whichever came last. A yes to one line says nothing about the others.
+  const lastWords = lineIds.length === 0 ? asks.slice(0, 1) : lineIds.flatMap((lineId) => asks.find((ask) => ask.recordType !== 'SalesOrderLine' || ask.recordId === lineId) ?? [])
+  const no = lastWords.map(noOf).find((one) => one !== null) ?? null
+  if (newest && newest.reversedAt !== null) return { waits: false, before: false, no }
   // Asked about a picture that is not the order's any more: it waits for the office's new question, not for the customer.
   const held = newest !== null && (await openAboutBefore(db, [newest])).size > 0
   const before = held || (newest !== null && (await yesesForBefore(db, [newest])).size > 0)
-  return { waits: newest?.status === 'OPEN' && !held, before, no: newest?.status === 'REFUSED' ? 'REFUSED' : newest?.status === 'APPROVED_WITH_CHANGES' ? 'CHANGE' : null }
+  return { waits: newest?.status === 'OPEN' && !held, before, no }
 }
+const noOf = (ask: { readonly status: string; readonly reversedAt: Date | null }): 'REFUSED' | 'CHANGE' | 'BACK' | null =>
+  ask.reversedAt !== null ? 'BACK' : ask.status === 'REFUSED' ? 'REFUSED' : ask.status === 'APPROVED_WITH_CHANGES' ? 'CHANGE' : null

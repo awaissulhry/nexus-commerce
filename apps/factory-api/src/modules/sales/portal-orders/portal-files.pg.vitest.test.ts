@@ -23,6 +23,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
+import { businessDayStart } from '@nexus/factory-domain/core/time'
+import { lastMomentOf } from '../../../core/zones'
 
 /**
  * B-SA-037 — the customer's face of an order's files (`GET /portal/sales-orders/:orderId/files`): Sales page plan N9, P14, R6, R7;
@@ -277,6 +279,15 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     const ask = (answer.asks as Json[]).find((entry) => entry.id === taskId)
     expect(ask).toMatchObject({ from: 'FACTORY', state: 'OPEN', words: { en: expect.any(String), it: expect.any(String) } })
     expect(ask!.lateDays).toBeGreaterThanOrEqual(1)
+    // Its day reads back as it was asked, on the company's clock, in Lahore and in New York.
+    for (const zone of ['Asia/Karachi', 'America/New_York']) {
+      await admin('UPDATE "Company" SET timezone = $1 WHERE id = $2', [zone, order!.companyId])
+      for (const at of [businessDayStart('2026-11-05', zone), lastMomentOf('2026-11-05', zone)]) {
+        await admin('UPDATE "PartnerTask" SET "dueAt" = $1 WHERE id = $2', [at, taskId])
+        expect(((await get('alpha', filesOf(w.a.salesOrderId))).asks as Json[]).find((entry) => entry.id === taskId)!.dueOn, zone).toBe('2026-11-05')
+      }
+    }
+    await admin(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = $1`, [order!.companyId])
     expect(JSON.stringify(answer.asks)).not.toContain(order!.number)
     // owr-s2-2 P10 (pin moved): "Ask the factory for a file" is built — the same capability as Add a file (portal.upload, an order still going).
     expect(answer.may).toEqual({ add: true, ask: true, zip: true })

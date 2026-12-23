@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -14,6 +14,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../pla
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
+import { lastMomentOf } from '../../../core/zones'
 
 /**
  * Supplier documents and profile in the portal on the local stack (B-W2b-189; SCM-096, SCM-097): a throwaway PostgreSQL 17
@@ -255,6 +256,15 @@ describe('documents we ask for, and what the supplier sends (SCM-096)', () => {
     const page = await as(anna, 'GET', '/portal/supplier-documents')
     expect(page.documents).toContainEqual(expect.objectContaining({ fileId: report.file.id, state: 'REJECTED', reason: 'The report is for dye batch 2230, not 2231.' }))
     expect(page.requested).toContainEqual(expect.objectContaining({ source: 'REFUSED', taskId: refused.taskId, category: 'TEST_REPORT' }))
+    // A day kept as the first or the last moment of it on the company's clock reads back as that day, also far from Italy.
+    for (const zone of ['Asia/Karachi', 'America/New_York']) {
+      await h.db.admin.query('UPDATE "Company" SET timezone = $1 WHERE id = $2', [zone, order.companyId])
+      for (const at of [businessDayStart('2026-11-05', zone), lastMomentOf('2026-11-05', zone)]) {
+        await h.db.admin.query('UPDATE "PartnerTask" SET "dueAt" = $1 WHERE id = $2', [at, refused.taskId])
+        expect((await as(anna, 'GET', '/portal/supplier-documents')).requested.find((row: Json) => row.taskId === refused.taskId).dueOn, zone).toBe('2026-11-05')
+      }
+    }
+    await h.db.admin.query(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = $1`, [order.companyId])
     const again = await sendDocument(anna, pdf('cr vi 2231'), { category: 'TEST_REPORT', taskId: refused.taskId, lots: ['2231'] })
     expect(again.record).toMatchObject({ type: 'PurchaseOrder', id: order.id })
     expect(await one('SELECT status, "doneById" IS NOT NULL AS done FROM "PartnerTask" WHERE id = $1', [refused.taskId])).toMatchObject({ status: 'DONE', done: true })

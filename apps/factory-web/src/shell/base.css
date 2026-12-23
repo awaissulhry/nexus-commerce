@@ -553,3 +553,11 @@ canvas.nds-pdf-canvas {
 .nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint) {
   white-space: normal;
 }
+
+/* The steps of a window on a phone: each has a third of the width, so a long name goes on a second line. */
+@media (max-width: 719px) {
+  .nds-step-label {
+    text-align: center;
+    white-space: normal;
+  }
+}

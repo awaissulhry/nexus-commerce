@@ -59,6 +59,13 @@ const SESSIONS: Record<string, SessionContext> = {
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+/** Past the guards of the database: what no command writes, to look at a later day or another money. */
+async function replica(sql: string, values: unknown[]): Promise<void> {
+  await admin('BEGIN')
+  await admin("SET LOCAL session_replication_role = 'replica'")
+  await admin(sql, values)
+  await admin('COMMIT')
+}
 const call = (session: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
 async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
@@ -128,7 +135,7 @@ describe('GET /admin/setup', () => {
       expect((await call('owner', 'PUT', '/shipping/package-rules', { companyId: company, portalOn: on })).statusCode).toBe(200)
       expect((await setup('owner')).packages).toEqual({ companies: [{ ...packages, on }] })
     }
-    expect(all.prices).toEqual({ may: true, ready: false, draft: false })
+    expect(all.prices).toEqual({ may: true, ready: false, draft: false, lone: null })
     expect(all.customers).toEqual({ may: true, count: 0 })
     expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, may: true }] })
     // The company stands in Great Britain: the Italian article does not ask its three papers there.
@@ -320,6 +327,11 @@ describe('POST /admin/setup/fill', () => {
     expect((await fill('owner', { stations: true })).made).toEqual({ ...NOTHING, stations: 5 })
     const names = (await admin(`SELECT name FROM "Station" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()
     expect(names).toEqual(seen.departments.missingStations.filter((row: Json) => row.siteCode === 'NEW').map((row: Json) => row.name).sort())
+    // One language, the company's own (here Italian), for both, before the press and after it: also where two departments share the work (Pattern and Cutting).
+    const italian = ['Controllo qualità', 'Cucitura', 'Imballaggio', 'Patchwork e stampa', 'Taglio']
+    expect(names).toEqual(italian)
+    expect(seen.departments.missingCentres.map((row: Json) => row.name).sort()).toEqual(italian)
+    expect((await admin(`SELECT name FROM "WorkCentre" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()).toEqual(italian)
     expect((await setup('owner')).departments.missingStations).toEqual([])
   })
 
@@ -384,11 +396,41 @@ describe('what only a person can make', () => {
     await admin(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind, currency) VALUES ($1, $2, 'SEED', 'Seed list', 'BASE', 'EUR')`, [list, tenant])
     await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision) VALUES ($1, $2, $3, 1)`, [version, tenant, list])
     // A list without a price in it is no price.
-    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: false })
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: false, lone: null })
     await admin(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice") VALUES ($1, $2, $3, $4, 100)`, [newId(), tenant, version, style])
-    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: true })
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: true, lone: null })
     await admin(`UPDATE "PriceListVersion" SET status = 'ACTIVE', "validFrom" = current_date, "activatedAt" = now(), "activatedById" = $2 WHERE id = $1`, [version, user])
-    expect((await setup('owner')).prices).toEqual({ may: true, ready: true, draft: false })
+    // Written for one customer, and nobody has it: no order gets this price. Given to a customer, or for everybody: ready.
+    const kindOf = (kind: string) => admin(`UPDATE "PriceList" SET kind = $2::"PriceListKind" WHERE id = $1`, [list, kind])
+    await kindOf('CUSTOMER')
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: false, lone: { id: list, name: 'Seed list' } })
+    const customer = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles, "priceListId") VALUES ($1, $2, 'SEED-CUST', 'ORGANISATION', 'Seed customer', '{CUSTOMER}', $3)`, [customer, tenant, list])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: true, draft: false, lone: null })
+    // Taken away again: that they had it once, by its Customers tab or by the terms of a company, prices nothing.
+    await admin(`UPDATE "Party" SET "priceListId" = NULL WHERE id = $1`, [customer])
+    await admin(`INSERT INTO "PartyPriceListAssignment" (id, "tenantId", "partyId", "priceListId", "validFrom", "validTo") VALUES ($1, $2, $3, $4, current_date - 9, current_date)`, [newId(), tenant, customer, list])
+    const terms = newId()
+    await admin(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "priceListId") VALUES ($1, $2, $3, $4, $5)`, [terms, tenant, customer, company, list])
+    expect((await setup('owner')).prices.ready).toBe(true)
+    await admin(`UPDATE "PartyCompanyTerms" SET "endedAt" = now(), "endedById" = $2 WHERE id = $1`, [terms, user])
+    expect((await setup('owner')).prices).toMatchObject({ ready: false, lone: { id: list } })
+    // A list for everybody that falls back to it reads its prices too.
+    const over = newId()
+    await admin(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind, currency, "baseListId") VALUES ($1, $2, 'OVER', 'Seed over', 'GROUP', 'EUR', $3)`, [over, tenant, list])
+    expect((await setup('owner')).prices.ready).toBe(false)
+    await admin(`UPDATE "Party" SET "priceListId" = $2 WHERE id = $1`, [customer, over])
+    expect((await setup('owner')).prices.ready).toBe(true)
+    await admin(`UPDATE "Party" SET "priceListId" = NULL WHERE id = $1`, [customer])
+    await kindOf('BASE')
+    // In money that no company of the factory counts in, or from a later day: no order of today reads it.
+    await replica(`UPDATE "PriceList" SET currency = 'GBP' WHERE id = $1`, [list])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: false, lone: null })
+    await replica(`UPDATE "PriceList" SET currency = 'EUR' WHERE id = $1`, [list])
+    await replica(`UPDATE "PriceListVersion" SET "validFrom" = current_date + 20 WHERE id = $1`, [version])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: true, lone: null })
+    await replica(`UPDATE "PriceListVersion" SET "validFrom" = current_date WHERE id = $1`, [version])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: true, draft: false, lone: null })
   })
 
   it('says which language of the people waits, and whether the letter has it', async () => {
