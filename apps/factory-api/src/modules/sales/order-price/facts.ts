@@ -459,9 +459,10 @@ export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, o
   const newest = asks[0] ?? null
   const ask: PriceAskRow | null = newest && { id: newest.id, status: newest.status as ApprovalStatus, lines: given.find((row) => row.approvalRequestId === newest.id)?.lines ?? [], answer: newest.answer, askedAt: newest.createdAt, answeredAt: newest.answeredAt }
   const byHand = await agreedElsewhereOf(db, record, newest?.answeredAt ?? null, sources)
-  const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? 'NOT_ASKED' : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
-  const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
   const second = record.kind === 'ORDER' ? await priceYesOpen(db, record.id) : null
+  // Asked for, but it waited for our second person and never went out: no answer is there, so nothing is invoiced as if it were.
+  const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? (row.askAfterYes && second === null ? 'NO_ANSWER' : 'NOT_ASKED') : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
+  const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
   const holds = new Map<string, PriceHold>()
   for (const line of options.holds === false ? [] : lines) {
     const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: one.own ? 'YES' : saidOf(row) })))
