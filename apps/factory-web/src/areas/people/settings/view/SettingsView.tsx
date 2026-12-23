@@ -17,7 +17,7 @@ import { exampleOf, lawHours, LIMIT_ORDER, limitHeld, limitsChanged, ROUNDING_CH
 import { AbsenceCard, CodeDialog, type AbsenceState, type CodesActions } from './AbsenceCard'
 import { ConsultantDialog, PayrollCard, ReviewCard, type PayrollActions, type PayrollState, type ReviewActions, type ReviewState } from './PayrollCard'
 import { GateDialogs, PrivacyCard, type PrivacyActions, type PrivacyState } from './PrivacyCard'
-import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
+import { PageOnly, RuleCard, useOneCard } from '../../../../lib/one-card/OneCard'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 import '../settings.css'
 
@@ -147,6 +147,7 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
   const t = useSettingsWords()
   const { can } = model
   const [help, setHelp] = useState(false)
+  const switchesOnly = useOneCard() === 'switches'
   if (!can.privacy && !can.attendance && !can.limits && !can.payroll && !can.review) return <NoPeopleAccess permission="people.privacy.view" />
   const history = `${model.prefix}/people/settings/history`
   return (
@@ -198,7 +199,7 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
         </div>
       )}
       <PageOnly>{can.attendance && <AbsenceCard model={model} {...(actions?.codes ? { actions: actions.codes } : {})} onRetry={() => actions?.onRetry?.('absence')} />}</PageOnly>
-      <RuleCard id="privacy">{can.privacy && <PrivacyCard model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}</RuleCard>
+      <RuleCard id={switchesOnly ? 'switches' : 'privacy'}>{can.privacy && <PrivacyCard model={model} switchesOnly={switchesOnly} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}</RuleCard>
       <CodeDialog model={model} {...(actions?.codes ? { actions: actions.codes } : {})} />
       <GateDialogs model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} />
       <ConsultantDialog model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />

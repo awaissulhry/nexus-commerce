@@ -49,6 +49,7 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   YES_AGAIN: 'ASK_AGAIN',
   SUPPLIER_INVOICE_YES: 'DECIDE',
   CUSTOMER_LATE: 'REMIND',
+  DATA_ASKED: 'ANSWER',
 }
 
 /** Where a row of one kind asks for different things, by what it says. */

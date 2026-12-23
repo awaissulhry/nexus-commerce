@@ -285,6 +285,7 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
  */
 export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   PRIVACY_DUTY: '/admin/privacy?company=[id]',
+  DATA_ASKED: '/admin/privacy?company=[id]&view=requests',
   // B-W2b-307 (AW2:01, AW2:02): a change order and an SMV change waiting for my approval open Changes & versions' decide
   // pop-up (B-W2b-244's `?decide=`); the SMV row's record is the version.
   CHANGE_ORDER: '/products/changes?tile=MINE_TO_APPROVE&decide=order:[id]',

@@ -20,7 +20,7 @@ import type { BusinessDate } from '../core/time'
 import type { EventType } from '../events/catalogue'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '../invoicing/permissions'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '../privacy/permissions'
-import { PRIVACY_REQUESTS_MANAGE } from '../privacy/retention/permissions'
+import { PRIVACY_REQUESTS_MANAGE, PRIVACY_REQUESTS_VIEW } from '../privacy/retention/permissions'
 import { PRODUCT_BOM_RELEASE } from '../product/bom/permissions'
 import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
@@ -160,6 +160,9 @@ export const ATTENTION_KINDS = [
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
   'CUSTOMER_LATE',
+  // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
+  // they do.
+  'DATA_ASKED',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -324,9 +327,9 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Companies with privacy duties open',
     view: PRIVACY_VIEW,
-    act: [PRIVACY_MANAGE, PRIVACY_REQUESTS_MANAGE],
+    act: [PRIVACY_MANAGE],
     decide: 'OPEN',
-    live: ['privacy.notice_published', 'privacy.dpia_stored', 'privacy.request_changed'],
+    live: ['privacy.notice_published', 'privacy.dpia_stored'],
   }),
   STYLE_COMPLIANCE: rule({
     kind: 'STYLE_COMPLIANCE',
@@ -561,6 +564,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [RECEIVABLES_REMINDERS_MANAGE],
     decide: 'OPEN',
     live: ['invoice.issued', 'payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'payment_reminder.prepared', 'payment_reminder.sent', 'payment_reminder.skipped', 'payment_reminder.cancelled', 'reminder_stop.changed'],
+  }),
+  // Work with an answer, not an alert for everybody: it stands in "Needs you" of whoever may give it (modules/insights/sources/data-asked.ts).
+  DATA_ASKED: rule({
+    kind: 'DATA_ASKED',
+    category: 'APPROVAL',
+    label: 'People who asked for their data and wait for your answer',
+    view: PRIVACY_REQUESTS_VIEW,
+    act: [PRIVACY_REQUESTS_MANAGE],
+    decide: 'OPEN',
+    live: ['privacy.request_changed'],
   }),
   // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
   // so it is theirs alone (APPROVAL), never an alert for everybody. A purchase order left alone is also for who may send it.

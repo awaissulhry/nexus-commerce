@@ -155,7 +155,7 @@
     "label": "Sees money",
     "labelOf": "What money {name} sees",
     "sees": "sees",
-    "doesNotSee": "does not see",
+    "none": "sees no money",
     "short": {
       "price": "price",
       "cost": "cost",

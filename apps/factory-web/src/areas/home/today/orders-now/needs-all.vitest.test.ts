@@ -6,7 +6,7 @@ import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
 import { mayReady } from './FactoryReady'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
-import { MINE, queueOf } from './my-queue'
+import { alertsOf, MINE, queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
 const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null, first: TodayItem[] = []): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'> => ({
@@ -28,6 +28,24 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const red = (urgentAlerts: number) => ({ ...answer([], 20), counts: { ...answer([], 20).counts, urgentAlerts } })
     expect(queueOf([red(10), red(10), answer([], 20)])).toMatchObject({ alerts: 20, urgent: 10 })
     expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain("mine.value.urgent > 0 ? <strong className=\"fw-onow-red\">, {t('orders.moreUrgent', { count: mine.value.urgent })}</strong>")
+  })
+
+  it('the list behind counts as Today does: so many for the reader, so many for everybody', () => {
+    const accident = item('ACCIDENT_REPORTED:i-1', 'ALERT')
+    expect([alertsOf(answer([], 20)), alertsOf(answer([], 20, null, [accident])), alertsOf(answer([], 0))]).toEqual([20, 19, 0])
+    expect(queueOf([answer([], 20, null, [accident])]).alerts).toBe(19)
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, catalogueFor(locale, 'home', 'office'))
+      expect([t('today.band.forYou', { count: 12 }), t('today.band.forAll', { count: 20 })], locale).toEqual(locale === 'en' ? ['12 for you', '20 for everybody'] : ['12 per te', '20 per tutti'])
+    }
+  })
+
+  it('on a phone what waits for the reader stands before the factory: the rows of the page say their order', () => {
+    const css = readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')
+    const phone = css.slice(css.indexOf('@container fw-onow (max-width: 599px)'))
+    expect(phone).toMatch(/\.fw-onow-grid2 > :first-child \{\s*order: 1;/)
+    expect(phone).toMatch(/\.fw-onow-factory \{\s*order: 2;/)
+    expect(phone).toMatch(/\.fw-onow-grid2 > :not\(:first-child\) \{\s*order: 3;/)
   })
 
   it('a yes that must be asked again is a row of who asked, never an alert for everybody', () => {

@@ -4,6 +4,7 @@ import { missingPapers } from './missing-papers'
 import { registerDuty, styleHold } from './compliance'
 import { invoiceSdi, invoiceToIssue } from './invoicing'
 import { mailToSort } from './mail'
+import { dataAsked } from './data-asked'
 import { privacyDuty } from './privacy'
 import { scanCorrection, scanRefusal, workOrderHeld } from './production'
 import { poNotConfirmed, poProposal } from './purchasing'
@@ -105,6 +106,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
   // A customer late with their money whom nobody reminds.
   CUSTOMER_LATE: customersLate,
+  DATA_ASKED: dataAsked,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.

@@ -117,7 +117,9 @@ describe('every list cell draws alone, in both languages, with no key left on sc
   })
 
   it('money sight is said in words, not colour alone (GrainChips in a cell)', () => {
-    expect(text(en.office)).toContain('does not see')
+    expect(text(en.office)).toContain('sees no money')
+    // Only what is seen is said: not five times what is not.
+    expect(text(en.office)).not.toMatch(/does not see/)
     expect(text(en.office)).toContain('margin')
     expect(text(en.roles)).toContain('Ready-made')
     expect(text(en.roles)).toContain('1 permission not in your copy')

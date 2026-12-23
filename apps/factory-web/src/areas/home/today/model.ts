@@ -232,6 +232,8 @@ export interface QueueData {
   readonly asOf: string
   readonly total: number
   readonly needYou: number
+  /** Of them, the alerts: for everybody who sees the thing, not only for the reader (as Today counts them). */
+  readonly forAll?: number
   readonly now: number
   /** The three tiles, always (0 is an answer). */
   readonly tiles: readonly QueueTile[]

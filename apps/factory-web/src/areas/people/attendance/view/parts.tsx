@@ -86,7 +86,7 @@ export function GateHeld({ gate, prefix, can }: { gate: 'closed' | 'pickSite' | 
           ? {
               action: (
                 <Button size="sm" asChild>
-                  <Link href={`${prefix}/admin/privacy`}>{t('gate.closed.open')}</Link>
+                  <Link href={`${prefix}/people/settings?card=switches`}>{t('gate.closed.open')}</Link>
                 </Button>
               ),
             }
