@@ -526,7 +526,7 @@ describe('one press', () => {
     const text = message!.text as string
     expect(text).toMatch(/Deposit paid on .*: €200\.00\./)
     // The 200.00 of its paper, 50.00 since, and 100.00 that goes onto it in some minutes.
-    expect(text).toContain('You paid €350.00 already: €490.00 is left.')
+    expect(text).toContain('In all you paid €350.00, the deposit included. Still to pay: €490.00.')
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {

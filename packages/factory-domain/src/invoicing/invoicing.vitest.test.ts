@@ -7,7 +7,7 @@ import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, stillToInvoiceOf, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
-import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, partsStillAsked, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -115,6 +115,17 @@ describe('the totals of a draft (one computation: computeVat, then minor units)'
     for (const treatment of [IT22, taxable(4), nonTaxable('N3.2', LEGAL_WORDING.INTRA_EU_SUPPLY)]) expect(treatmentOf(storedVatOf(treatment))).toEqual(treatment)
     expect(treatmentOf({ vatRatePct: '0.00', vatNature: null, vatLegalRef: null })).toBeNull()
     expect(treatmentOf({ vatRatePct: '21.00', vatNature: null, vatLegalRef: null })).toBeNull()
+  })
+})
+
+describe('the parts of an invoice still asked', () => {
+  it('what is paid comes off the first part first; a part it covers is not asked', () => {
+    const parts = [{ amount: 42_000, dueDate: '2027-01-31' }, { amount: 42_000, dueDate: '2027-02-28' }]
+    expect(partsStillAsked(parts, 0)).toEqual([{ dueDate: '2027-01-31', amountMinor: 42_000 }, { dueDate: '2027-02-28', amountMinor: 42_000 }])
+    expect(partsStillAsked(parts, 42_000)).toEqual([{ dueDate: '2027-02-28', amountMinor: 42_000 }])
+    expect(partsStillAsked(parts, 10_000)[0]).toEqual({ dueDate: '2027-01-31', amountMinor: 32_000 })
+    expect(partsStillAsked(parts, 84_000)).toEqual([])
+    expect(partsStillAsked([{ amount: 5 }], 0)).toEqual([])
   })
 })
 

@@ -481,6 +481,10 @@ function stillToPay(parts: readonly { readonly amount: MinorUnits; readonly dueD
   })
 }
 
+/** The parts of an invoice still asked once `off` of it is paid or credited, each with its day: what its paper says, as it stands now. */
+export const partsStillAsked = (parts: readonly { readonly amount: MinorUnits; readonly dueDate?: string | null | undefined }[], off: MinorUnits): { dueDate: string; amountMinor: MinorUnits }[] =>
+  stillToPay(parts.map((part) => ({ amount: part.amount, dueDate: part.dueDate ?? null })), off > 0 ? [{ day: '', amountMinor: off, takenOff: true }] : []).flatMap((part) => (part.dueDate && part.amountMinor > 0 ? [{ dueDate: part.dueDate, amountMinor: part.amountMinor }] : []))
+
 const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
 
 /** A price typed with VAT, without it: the paper names the amount of a line without VAT, so its price too (as the e-invoice does). */

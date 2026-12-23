@@ -453,17 +453,17 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
       const request = await advance(orderId(), 30000, 'NONE')
       const payment = await pay(request, 30000, 'TRN-FIRST-0030', YESTERDAY())
       // Before anything moved the mail says the same.
-      expect(await mail(first)).toEqual({ open: 20000, paid: 0, before: 20000, kept: other + 10000 })
+      expect(await mail(first)).toEqual({ open: 20000, paid: 0, before: 20000, kept: other + 10000, credited: 0 })
       // Two workers at once: it goes one time.
       await Promise.allSettled([issued(first), issued(first)])
       expect(await parts(payment)).toEqual([{ amount: 20000, on_invoice: true }, { amount: 10000, on_invoice: false }])
       expect([await openOf(first), await state(request)]).toEqual([0, { status: 'PAID', held: 10000 }])
-      expect(await mail(first)).toEqual({ open: 0, paid: 20000, before: 0, kept: other + 10000 })
+      expect(await mail(first)).toEqual({ open: 0, paid: 20000, before: 0, kept: other + 10000, credited: 0 })
       const second = await invoiceOf(50000)
-      expect(await mail(second)).toEqual({ open: 50000, paid: 0, before: 10000, kept: other })
+      expect(await mail(second)).toEqual({ open: 50000, paid: 0, before: 10000, kept: other, credited: 0 })
       await issued(second)
       expect([await openOf(second), await state(request)]).toEqual([40000, { status: 'PAID', held: 0 }])
-      expect(await mail(second)).toEqual({ open: 40000, paid: 10000, before: 0, kept: other })
+      expect(await mail(second)).toEqual({ open: 40000, paid: 10000, before: 0, kept: other, credited: 0 })
 
       // One step back: that money lies on the payment again, for the right invoice; the customer paid the deposit, so it asks for nothing.
       const [onSecond] = await admin(`SELECT id FROM "PaymentAllocation" WHERE "invoiceId" = $1 AND amount > 0`, [second])
