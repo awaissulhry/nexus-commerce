@@ -332,6 +332,19 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect(await said()).toEqual(['APPROVED', false, false])
     await drawing('Made-up, another drawing.png', Buffer.concat([PNG, Buffer.from('Made-up')]))
     expect(await said()).toEqual(['BEFORE', true, true])
+    // A newer version of that drawing: the order shows it as the current one, and "Ask again" goes out with it alone (an older one is refused).
+    const files = await admin<{ id: string; name: string }>(`SELECT id, "originalName" AS name FROM "StoredFile" WHERE "recordId" = $1 AND category = 'ARTWORK' ORDER BY "createdAt" DESC, id`, [line])
+    const old = files.find((file) => file.name === 'Made-up, another drawing.png')!.id
+    h.clock.advance(60_000)
+    await drawing('Made-up, another drawing 2.png', Buffer.concat([PNG, Buffer.from('Made-up, version 2')]))
+    const next = (await one<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" = 'Made-up, another drawing 2.png'`, [line])).id
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "seriesId" = '${old}', "versionNo" = 2 WHERE id = '${next}'; UPDATE "StoredFile" SET "supersededAt" = now() WHERE id = '${old}'; COMMIT`)
+    const shown = ((await as(owner.browser, 'GET', `/sales/orders/${orderId}`)).order.lines as { id: string; artwork: { fileId: string; current: boolean }[] }[]).find((one) => one.id === line)!.artwork
+    expect([shown.find((file) => file.fileId === old)!.current, shown.find((file) => file.fileId === next)!.current]).toEqual([false, true])
+    const ask = (fileIds: string[], status: number) => as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: 'Made-up: and now?', fileIds, send: false }, status)
+    await ask(shown.map((file) => file.fileId), 400)
+    await ask(shown.filter((file) => file.current).map((file) => file.fileId), 201)
+    expect((await sheetRow())?.news.design).toBe('WAITS')
   })
 })
 
