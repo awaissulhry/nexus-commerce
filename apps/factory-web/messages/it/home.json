@@ -687,7 +687,7 @@
       "OUTSIDE_ASKS.RECORD": "{name} ha scritto su {number} e aspetta una risposta.",
       "why.INQUIRY_WAITING.sales_inquiries_manage": "Rispondi alle richieste di questa azienda.",
       "why.INQUIRY_WAITING.assigned": "È stata affidata a te.",
-      "why.OUTSIDE_ASKS.accounting_view": "Vedi la contabilità.",
+      "why.OUTSIDE_ASKS.accounting_export": "Consegni tu i mesi al commercialista.",
       "why.OUTSIDE_ASKS.purchasing_send": "Mandi tu gli ordini a fornitori e laboratori.",
       "SHIPMENT_AT_RISK.LATE": "La spedizione {number} per {customer} doveva partire il {shipByDate} e non è partita.",
       "SHIPMENT_AT_RISK.HELD": "La spedizione {number} per {customer} deve partire entro il {shipByDate} ed è bloccata.",

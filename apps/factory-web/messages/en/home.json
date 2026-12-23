@@ -687,7 +687,7 @@
       "OUTSIDE_ASKS.RECORD": "{name} wrote about {number} and waits for an answer.",
       "why.INQUIRY_WAITING.sales_inquiries_manage": "You answer this company's inquiries.",
       "why.INQUIRY_WAITING.assigned": "It was given to you.",
-      "why.OUTSIDE_ASKS.accounting_view": "You see the accounting.",
+      "why.OUTSIDE_ASKS.accounting_export": "You hand the months over to the accountant.",
       "why.OUTSIDE_ASKS.purchasing_send": "You send our orders to suppliers and workshops.",
       "SHIPMENT_AT_RISK.LATE": "Shipment {number} for {customer} was due to leave on {shipByDate} and has not left.",
       "SHIPMENT_AT_RISK.HELD": "Shipment {number} for {customer} is due to leave by {shipByDate} and is on hold.",

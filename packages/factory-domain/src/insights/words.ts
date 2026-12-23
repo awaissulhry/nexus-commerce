@@ -378,7 +378,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
-  'why.OUTSIDE_ASKS.accounting_view': 'You see the accounting.',
+  'why.OUTSIDE_ASKS.accounting_export': 'You hand the months over to the accountant.',
   'why.OUTSIDE_ASKS.purchasing_send': 'You send our orders to suppliers and workshops.',
   'why.SHIPMENT_AT_RISK.shipping_manage': "You plan and ship this site's shipments.",
 })

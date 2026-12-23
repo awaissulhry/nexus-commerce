@@ -13,7 +13,7 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 /**
  * A question from outside that would reach nobody (thread.message_posted, INBOUND): the accountant asks on the accounting page, a supplier or a
  * workshop writes on its own page, on an order or on a job, and nobody follows that record. It rings for who answers there (factory-domain
- * threads/chat/account answersOutside: who sees the accounting; who sends purchase orders), while they may read the conversation; for a page
+ * threads/chat/account answersOutside: who hands the months over; who sends purchase orders), while they may read the conversation; for a page
  * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too.
  *
  * ONE bell until they read it: somebody with this notice of this conversation still unread gets no second one. Whoever follows the record

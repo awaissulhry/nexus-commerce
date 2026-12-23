@@ -1,4 +1,4 @@
-import { ACCOUNTING_VIEW } from '../accounting/permissions'
+import { ACCOUNTING_EXPORT } from '../accounting/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -653,7 +653,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Questions of the accountant, suppliers and workshops',
     view: THREADS_READ,
-    act: [ACCOUNTING_VIEW, PURCHASING_SEND],
+    act: [ACCOUNTING_EXPORT, PURCHASING_SEND],
     decide: 'OPEN',
     live: ['thread.message_posted'],
   }),

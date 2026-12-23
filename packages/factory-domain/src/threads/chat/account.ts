@@ -1,4 +1,4 @@
-import { ACCOUNTING_VIEW } from '../../accounting/permissions'
+import { ACCOUNTING_EXPORT, ACCOUNTING_VIEW } from '../../accounting/permissions'
 import type { Permission } from '../../core/permissions'
 import { PARTIES_VIEW } from '../../parties/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../../purchasing/permissions'
@@ -32,10 +32,13 @@ export const accountWallOf = (roles: readonly string[]): Permission | null => (a
 export const OUTSIDE_ASK_RECORDS = Object.freeze(['Party', 'PurchaseOrder', 'SubcontractOrder', 'SupplierClaim'] as const)
 export const isOutsideAskRecord = (recordType: string): boolean => (OUTSIDE_ASK_RECORDS as readonly string[]).includes(recordType)
 
-/** Who answers it; null: a customer's (the chats and Incoming have those), or a record that is not of this list. */
+/**
+ * Who answers it: the accountant, who hands the months over (who only reads the accounting reads the conversation too, and has nothing to answer); a
+ * supplier or a workshop, who sends our orders to them. Null: a customer's (the chats and Incoming have those), or a record that is not of this list.
+ */
 export function answersOutside(recordType: string, roles: readonly string[]): Permission | null {
   if (!isOutsideAskRecord(recordType)) return null
   const kind = accountKindOf(roles)
   if (recordType !== 'Party') return PURCHASING_SEND
-  return kind === 'ADVISER' ? ACCOUNTING_VIEW : kind === 'MAKER' ? PURCHASING_SEND : null
+  return kind === 'ADVISER' ? ACCOUNTING_EXPORT : kind === 'MAKER' ? PURCHASING_SEND : null
 }

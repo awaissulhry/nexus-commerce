@@ -11,7 +11,7 @@ describe("an organisation's own conversation", () => {
   })
 
   it('a question from outside has somebody who answers it; a customer’s is asked in the chats', () => {
-    expect(answersOutside('Party', ['CONSULTANT'])).toBe('accounting.view')
+    expect(answersOutside('Party', ['CONSULTANT'])).toBe('accounting.export')
     expect(answersOutside('Party', ['SUBCONTRACTOR'])).toBe('purchasing.send')
     expect(answersOutside('SubcontractOrder', ['SUBCONTRACTOR'])).toBe('purchasing.send')
     expect(answersOutside('Party', ['CUSTOMER'])).toBeNull()
