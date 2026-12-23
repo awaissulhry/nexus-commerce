@@ -1,3 +1,4 @@
+import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { Actor, Grant } from '@nexus/factory-domain/core/permissions'
@@ -80,6 +81,9 @@ const SCOPE_COLUMNS = [
 /** An entry that is no message of an order's (or its request's) conversation. */
 const NOT_ORDER_TALK = `(e."recordType" <> 'Message' OR NOT EXISTS (SELECT 1 FROM "Message" om JOIN "Thread" ot ON ot."tenantId" = om."tenantId" AND ot.id = om."threadId" WHERE om.id = e."recordId" AND ot."recordType" IN (${[...ORDER_THREAD_TYPES].map((type) => `'${type}'`).join(', ')})))`
 
+/** An entry that is no message of an adviser's own conversation (the accountant's: threads/chat/account). */
+const NOT_ADVISER_TALK = `(e."recordType" <> 'Message' OR NOT EXISTS (SELECT 1 FROM "Message" am JOIN "Thread" ah ON ah."tenantId" = am."tenantId" AND ah.id = am."threadId" JOIN "Party" ap ON ap."tenantId" = ah."tenantId" AND ap.id = ah."recordId" WHERE am.id = e."recordId" AND ah."recordType" = 'Party' AND 'CONSULTANT' = ANY (ap."roles"::text[])))`
+
 /** The entries the reader may see: OR over their grants of (view permission held AND company, site, party reached). */
 function visibleSql(actor: Actor, values: Values): string | null {
   if (actor.audience !== 'office') return null
@@ -109,7 +113,9 @@ function visibleSql(actor: Actor, values: Values): string | null {
   // The order wall (threads/order-wall): who holds no right on any order finds no word of an order's conversation, nor how many there are.
   // Who sees some orders: messageRecords asks for each hit's own order.
   const noOrders = !actor.grants.some((grant) => grant.permissions.includes(ORDERS_VIEW) || grant.permissions.includes(ORDERS_VIEW_OWN))
-  return `(${clauses.join(' OR ')})${noOrders ? ` AND ${NOT_ORDER_TALK}` : ''}`
+  // So for the accountant's: who holds no right to the accounting finds none of it, nor how many there are.
+  const noBooks = !actor.grants.some((grant) => grant.permissions.includes(ACCOUNTING_VIEW))
+  return `(${clauses.join(' OR ')})${noOrders ? ` AND ${NOT_ORDER_TALK}` : ''}${noBooks ? ` AND ${NOT_ADVISER_TALK}` : ''}`
 }
 
 /** The match of the query's words and its number, and the expressions the order reads. */

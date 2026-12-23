@@ -146,6 +146,8 @@ export function partyOnSide(roles: readonly string[], side: WaitingSide): boolea
 /** Whether a record type's conversation is on the side: by its type, or (either side) by its party's roles. */
 export function onSide(recordType: string, side: WaitingSide, partyRoles: readonly string[]): boolean {
   if (side === 'ADVISER' && recordType !== 'Party') return false
+  // An adviser's own conversation waits in its own list alone, whatever else the organisation is.
+  if (recordType === 'Party' && accountKindOf(partyRoles) === 'ADVISER') return side === 'ADVISER'
   if ((EITHER_SIDE_TYPES as readonly string[]).includes(recordType)) return partyOnSide(partyRoles, side)
   return (side === 'CUSTOMER' ? (CUSTOMER_SIDE_TYPES as readonly string[]) : (SUPPLIER_SIDE_TYPES as readonly string[])).includes(recordType)
 }

@@ -21,7 +21,7 @@ import { fanOut } from './fan-out'
 
 /**
  * A question from outside reaches somebody (platform/notifications/rules/outside-asks.ts, modules/insights/sources/outside-asks.ts): a supplier writes on
- * its own page and on an order, a workshop on its page, an inspector on a page opened by a link. On the local stack, people with live roles, the real
+ * its own page and on an order, a workshop on its page, an inspector on a page opened by a link; an adviser's stays with who sees the accounting, whatever else its firm is. On the local stack, people with live roles, the real
  * routes; the accountant's own is in modules/accounting/guest/guest.pg.vitest.test.ts, through a real portal sign-in. Made-up data only.
  */
 
@@ -34,6 +34,7 @@ const companyA = seedUuid(NS, 'company:A')
 const siteA1 = seedUuid(NS, 'site:A1')
 const [customer, supplier] = [seedUuid(NS, 'party:P1'), seedUuid(NS, 'party:P2')]
 const workshop = newId()
+const adviser = newId()
 
 const PEOPLE = { bob: newId(), sara: newId(), fia: newId() } as const
 type Person = keyof typeof PEOPLE
@@ -82,6 +83,7 @@ beforeAll(async () => {
   await seedNotifyDepth({ db: h.database, namespace: NS })
   await seedSalesIntake({ db: h.database, namespace: NS })
   await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SEED-W9', 'ORGANISATION', 'Seed Workshop Nine', '{SUBCONTRACTOR}', 'ACTIVE', now(), now())`, [workshop, T, companyA])
+  await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SEED-A9', 'ORGANISATION', 'Seed Adviser Nine', '{CONSULTANT,SUPPLIER}', 'ACTIVE', now(), now())`, [adviser, T, companyA])
   for (const [key, id] of Object.entries(PEOPLE) as [Person, string][]) {
     const [role] = await admin(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = $2`, [T, ROLE_OF[key]])
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, $3, $4, 'ACTIVE', 'en')`, [id, T, `${key}@outside-asks.example.com`, `Made-up ${key}`])
@@ -130,6 +132,41 @@ describe('a question from outside reaches who answers it', () => {
     await wrote({ type: 'Party', id: customer }, 'INBOUND')
     expect(await bells(customer)).toEqual({ bob: 0, sara: 0, fia: 0 })
     expect((await rowsOf('bob')).map((row) => row[1])).not.toContain(customer)
+  })
+
+  it('an adviser’s is for who sees the accounting: one row, and no other door says a word of it, whatever else the firm is', async () => {
+    const words = 'Made-up: the wages of quillfeather.'
+    await wrote({ type: 'Party', id: adviser }, 'INBOUND', words)
+    expect(await bells(adviser)).toEqual({ bob: 0, sara: 0, fia: 1 })
+    // What the worker writes for the search, and a file of the conversation.
+    const [message] = await admin(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [adviser])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "SearchEntry" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", title, subtitle, status, area, "viewPermission", "searchText", "everyParty", "indexedAt") VALUES ('${newId()}', '${T}', '${companyA}', '${adviser}', 'Message', '${message!.id}', 'Seed Adviser Nine', '${words}', 'INBOUND', 'home', 'threads.read', '${words.toLowerCase()}', false, now());
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "createdById", "availableAt", "createdAt", "updatedAt") VALUES ('${newId()}', '${T}', '${companyA}', '${adviser}', 'Party', '${adviser}', 'ATTACHMENT', 'quillfeather.pdf', 'application/pdf', 10, repeat('a', 64), '${newId()}', 't/${T}/c/${companyA}/2026/${newId()}', 'AVAILABLE', ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], '${PEOPLE.sara}', now(), now(), now());
+      COMMIT`)
+    const search = async (who: Person) => { const found = await ok(who, 'GET', '/search?q=quillfeather&type=Message'); return [found.results.length, found.total, found.counts.length] }
+    const status = async (who: Person, url: string) => (await app.inject({ method: 'GET', url, headers: { 'x-test-session': who } })).statusCode
+    const doors = async (who: Person) => ({
+      today: (await rowsOf(who)).filter((row) => row[1] === adviser).length,
+      chats: (await chatsOf(who)).filter((id) => id === adviser).length,
+      page: await status(who, `/threads/Party/${adviser}`),
+      papers: await status(who, `/files/documents?recordType=Party&recordId=${adviser}`),
+      search: await search(who),
+    })
+    const [open, shut] = [{ today: 1, chats: 1, page: 200, papers: 200, search: [1, 1, 1] }, { today: 0, chats: 0, page: 404, papers: 404, search: [0, 0, 0] }]
+    expect([await doors('fia'), await doors('bob'), await doors('sara')]).toEqual([open, shut, shut])
+
+    // It buys a jacket: a customer too now. Its own conversation stays where it was.
+    const roles = async (who: Person, to: string[]) => {
+      const [{ version }] = (await admin('SELECT version FROM "Party" WHERE id = $1', [adviser])) as [{ version: number }]
+      return (await app.inject({ method: 'PATCH', url: `/parties/${adviser}`, headers: { 'x-test-session': who, 'idempotency-key': `oa-roles-${++serial}-${newId()}` }, payload: { roles: to, version } })).statusCode
+    }
+    expect(await roles('sara', ['CONSULTANT', 'SUPPLIER', 'CUSTOMER'])).toBe(200)
+    expect([await doors('fia'), await doors('bob'), await doors('sara')]).toEqual([open, shut, shut])
+    // The role that keeps it is taken off by somebody who reads it already.
+    expect(await roles('sara', ['SUPPLIER', 'CUSTOMER'])).toBe(409)
+    expect(await doors('sara')).toEqual(shut)
+    expect(await roles('fia', ['SUPPLIER', 'CUSTOMER'])).toBe(200)
   })
 
   it('on a page opened by a link: who invited them hears it, while the invitation stands', async () => {

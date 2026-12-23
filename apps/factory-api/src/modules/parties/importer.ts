@@ -5,6 +5,7 @@ import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/perm
 import { changeParty, isCustomer, newParty, type PartyFields } from '@nexus/factory-domain/parties/rules'
 import { identityAt, TAX_IDENTITY_FIELDS, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import type { CommandTools } from '../../core/command'
+import { actorOf } from '../../core/context'
 import { ApiError } from '../../core/errors'
 // W2b (B-W2b-25): the commercial terms columns (load, check, write).
 import { authorizeTerms, checkTerms, termsOf, writeTermsInCommand } from '../../platform/imports/importers/parties-terms'
@@ -13,6 +14,7 @@ import type { ImportAdapter, ImportScope } from '../../platform/imports/registry
 // W2b (B-W2b-311): a supplier's kinds, status, lead time and origin columns (load, authorize, write).
 import { authorizeSupplier, firstStatusOfRow, suppliersOf, writeSupplierInCommand } from '../purchasing/suppliers-depth/import-suppliers'
 import { assertSupplierRoleKept } from '../purchasing/suppliers-depth/parties-hooks'
+import { assertAdviserRoleMayGo } from './adviser-role'
 import {
   ADDRESS_COLUMNS,
   addressFieldsOf,
@@ -76,6 +78,7 @@ async function updateRow(tools: CommandTools, recordId: string, code: string, va
 
   // W2b (B-W2b-311): a party with supplier kinds or a supplier status keeps a supplier role.
   if (change.changed.includes('roles')) await assertSupplierRoleKept(tx, recordId, next.tradeName ?? next.legalName, current.roles, next.roles)
+  if (change.changed.includes('roles')) await assertAdviserRoleMayGo(tx, actorOf(context), { id: recordId, companyId: row.companyId }, current.roles, next.roles)
   if (change.changed.length > 0) {
     const changes = Object.fromEntries(change.changed.map((field) => [field, next[field]])) as Partial<PartyFields>
     // command() bumps only the record it guards (the import job): the party's version moves here.
