@@ -1,4 +1,4 @@
-import { unwrittenWordsOf, wordsMovedTo, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
+import { ownHeadIn, ownHeadOf, unwrittenWordsOf, wordsMovedTo, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
@@ -79,9 +79,13 @@ export const leatherNameIn = (value: { readonly name: string; readonly nameI18n:
  */
 export function unwritten(words: string, line: LineWordsOf, name: string, locale: ReaderLocale): string | null {
   const parts = unwrittenWordsOf(words, line)
-  if (parts === null) return null
+  const head = ownHeadOf(words)
+  if (parts === null && head === '') return null
+  const before = ownHeadIn(head, locale)
+  // Behind our own beginning stand the words of a person: they stay.
+  if (parts === null) return `${before}${words.trim().slice(head.length)}`
   const tail = locale === 'it' ? parts.tail.replace(/ - size ([^,]+) out of the chart/, ' - taglia $1 fuori misura').replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : parts.tail
-  return parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${line.colour}${tail}` : `${name}, ${line.colour}${tail}`
+  return `${before}${parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${line.colour}` : `${name}, ${line.colour}`}${tail}`
 }
 
 interface Worded {

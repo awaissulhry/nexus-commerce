@@ -21,6 +21,7 @@ import { yoursOf } from '@nexus/factory-domain/portal/notifications/messages'
 import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from '@nexus/factory-domain/templates/mail'
 import { mailTemplateOf } from '../../templates/active'
 import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
+import { ownMailGoesTo } from '../../../modules/invoicing/presses/customer-hears'
 import { settleNotifications } from '../../notifications/store'
 import { PARTNER_RULES } from './rules'
 import { hereNoticeWaitMs } from './rules/returns'
@@ -199,6 +200,7 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
+const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
 const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
@@ -215,12 +217,16 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
       return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id)] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } /* one that failed, or was taken back, told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
     }))
+    // "Invoice and send": the paper's own mail, with its PDF, is on its way to this very address.
+    const ownPaper = PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
     let outcome: { outcome: 'SENT' | 'SKIPPED' | 'FAILED'; outboundId: string | null; detail: string | null }
     // fix-pg-2 (th-backend-g step 2): the sender's own reason first — their receipt mail is also "the record's own mail" a moment
     // ago, and the delivery log says which skip it was.
     if (row.messageKey === 'portal.request.received' && (await sentTheRequest(caller, row.record.id, row.userId))) {
       // th-backend-g step 2: the person who sent the request gets its receipt mail (modules/sales/inquiries/receipt.ts), not this notice.
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: 'the person who sent the request gets its receipt mail' }
+    } else if (ownPaper) {
+      outcome = { outcome: 'SKIPPED', outboundId: null, detail: 'the paper itself goes to this address by mail' }
     } else if (already) {
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
     } else {

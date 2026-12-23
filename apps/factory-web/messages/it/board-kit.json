@@ -1,8 +1,8 @@
 {
   "board": {
     "tray": "Non pianificati",
-    "trayEmpty": "Ogni ordine di produzione ha il suo posto",
-    "empty": "Nessun ordine di produzione in questo sito in questo periodo",
+    "trayEmpty": "Ogni ordine di lavoro ha il suo posto",
+    "empty": "Nessun ordine di lavoro in questo sito in questo periodo",
     "lanes": "Linee",
     "today": "Oggi",
     "closed": "Chiuso",
@@ -78,7 +78,7 @@
     "errorTitle": "Impossibile caricare la pianificazione",
     "errorReason": "Il server non ha risposto in tempo. Non viene disegnato nulla, così un tabellone vuoto non appare mai per errore.",
     "retry": "Riprova",
-    "opened": "Invio o un clic apre {card}: la scheda dell'ordine di produzione.",
+    "opened": "Invio o un clic apre {card}: la scheda dell'ordine di lavoro.",
     "bars": "La barra di carico da sola",
     "barOk": "Sotto capacità",
     "barFull": "Pieno",

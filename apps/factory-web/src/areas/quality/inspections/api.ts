@@ -605,7 +605,7 @@ export async function getReturn(api: ApiClient, returnId: string, signal?: Abort
 
 export interface GradeBody {
   readonly version: number
-  readonly lines: readonly { readonly lineId: string; readonly grade: (typeof RETURN_GRADES)[number]; readonly cause?: (typeof RETURN_CAUSES)[number] | null; readonly conditionNote?: string | null }[]
+  readonly lines: readonly { readonly lineId: string; readonly grade: (typeof RETURN_GRADES)[number]; readonly cause?: (typeof RETURN_CAUSES)[number] | null; readonly conditionNote?: string | null; readonly noFaultStands?: boolean }[]
 }
 
 /** `POST /sales/returns/:id/grades` (sales.returns.inspect): the return's inspection, per line. */

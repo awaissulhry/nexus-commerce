@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
+import { Banner, Card, Field, KeyValue, useNarrow } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { PageHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
@@ -321,7 +321,9 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
   const t = useT('me')
   const ds = useDsWords()
   const [code, setCode] = useState('')
-  const fields = useFields(card.fieldErrors, model.autoFocus ?? false, CODE_FIELDS)
+  // On a phone the first step comes first: the cursor would push it off the screen, but for who comes back with the code.
+  const narrow = useNarrow()
+  const fields = useFields(card.fieldErrors, (model.autoFocus ?? false) && (!narrow || card.resumed === true), CODE_FIELDS)
   // ds-controls 2026-12-19 (PR-B): the code from the app is the DS CodeInput, as at the sign-in — the sixth digit sends it, a
   // wrong code is said under the boxes and they clear for the next try (until the person types again).
   const wrongCode = card.problem === 'wrongCode'
@@ -344,8 +346,18 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
     <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={wrongCode ? null : card.problem} t={t} />
       {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
-      <p className="fw-me-step">{t('authenticator.scan')}</p>
-      <div className="fw-me-qr">
+      {/* A phone cannot scan its own screen: the link puts the key into the app there. A new phone's app that takes the old one's place may be on
+          another phone, so its code stays to be scanned. */}
+      <div className="fw-me-stack fw-me-onphone">
+        <p className="fw-me-step">{t(card.replace ? 'authenticator.openNew' : 'authenticator.open')}</p>
+        <div className="fw-me-actions">
+          <a className="nds-btn primary" href={card.otpauthUri}>
+            {t('authenticator.openApp')}
+          </a>
+        </div>
+      </div>
+      <p className={card.replace ? 'fw-me-step' : 'fw-me-step fw-me-offphone'}>{t('authenticator.scan')}</p>
+      <div className={card.replace ? 'fw-me-qr' : 'fw-me-qr fw-me-qr-key'}>
         <QrCode
           value={card.otpauthUri}
           code={groupedSecret(card.secret)}

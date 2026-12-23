@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { contradictsItself } from '@nexus/factory-domain/sales/returns/rules'
 import type { ColumnId, ReturnsActs, SheetCase, SheetRead } from '../../../lib/returns-grid'
 import type { Tone } from '../../quality/_shared/model'
 import type { StepUpState } from '../../quality/_shared/hooks'
@@ -163,13 +164,14 @@ export type RmaTab = (typeof RMA_TABS)[number]
 export const MERGED_RMA_TABS: Readonly<Record<string, RmaTab>> = Object.freeze({ activity: 'lines' })
 // ---- end B-TH-259
 
-/** The look at one line that came back, as typed; `was`: what the line said when the window opened. */
+/** The look at one line that came back, as typed; `was`: what the line said when the window opened; `sure`: "No fault found" stands beside the note. */
 export interface GradeDraft {
   readonly id: string
   readonly grade: string
   readonly cause: string
   readonly note: string
   readonly was: string
+  readonly sure?: boolean
 }
 type GradedLine = Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>
 const looked = (grade: string | null, cause: string | null, note: string | null): string => JSON.stringify([grade ?? '', cause ?? '', (note ?? '').trim()])
@@ -177,7 +179,9 @@ const looked = (grade: string | null, cause: string | null, note: string | null)
 export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '', was: looked(line.grade, line.cause, line.conditionNote) })
 /** What is sent: the lines with a grade that say something new, each with its own. */
 export const gradesOf = (lines: readonly GradeDraft[]) =>
-  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null, ...(line.sure ? { noFaultStands: true } : {}) }))
+/** The first line whose "No fault found" and note do not agree, until somebody says which is right. */
+export const unsureOf = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => !line.sure && looked(line.grade, line.cause, line.note) !== line.was && contradictsItself({ cause: line.cause, conditionNote: line.note })) ?? null
 /** A cause or a note without a grade would be lost with the press: the first such line. */
 export const withoutGrade = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => line.grade === '' && (line.cause !== '' || line.note.trim() !== '')) ?? null
 /** After a refused press: a line that somebody graded or decided since the window opened goes out of it, never written over. */
@@ -234,6 +238,8 @@ export interface RmaModel {
   readonly depth?: RmaDepthModel
   /** B-W2b-368 (XF1:03): a line's remake outcome (./outcome-remake), drawn by the container; absent or null: nothing to say. */
   readonly remakeLine?: (lineId: string, disposition: string) => ReactNode
+  /** The photos of a line, or of the whole return (null), drawn by the container (./record/LinePhotos). */
+  readonly photosOf?: (line: ReturnLine | null) => ReactNode
   /** Free rows: which garment is it? What this customer got and may send back, read when a row asks. */
   readonly which?: WhichModel
 }
@@ -350,3 +356,6 @@ export interface RepairActions extends EstimateActions {
   onShipPreview?: () => void
   onCopy?: (text: string) => void
 }
+
+/** Behind an open window: is what the server has newer than what the page read last? Its own press is in the page already. */
+export const isNewer = (server: Pick<Rma, 'version'> | null, page: Pick<Rma, 'version'> | null): boolean => server !== null && page !== null && server.version !== page.version

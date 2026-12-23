@@ -1,6 +1,7 @@
 import { orderHistory, promiseSaidOf } from '../../../../modules/sales/portal-orders/store'
 import { SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { partnerRecordWords, partnerRefsOf } from '../../tasks/partner-label'
+import { isPapersOwnMail, newsOfIssued } from '../../../../modules/invoicing/presses/customer-hears'
 import { pricesToldOf } from '../../../../modules/sales/order-price/told'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -306,9 +307,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['invoice.issued'],
     async drafts(context, raw) {
       const event = payload<{ invoiceId: string; number: string; partyId: string }>(invoicingEvents, 'invoice.issued', raw)
-      const invoice = await context.tx.invoice.findUnique({ where: { id: event.invoiceId }, select: { id: true, companyId: true, partyId: true } })
-      if (!invoice || !invoice.partyId) return []
-      return [draft({ partyId: invoice.partyId, companyId: invoice.companyId, record: { type: 'Invoice', id: invoice.id, label: event.number }, messageKey: 'portal.invoice.issued', params: {}, anchor: null }, withPrice)]
+      const news = await newsOfIssued(context.tx, event.invoiceId)
+      return news ? [draft({ partyId: news.partyId, companyId: news.companyId, record: { type: 'Invoice', id: event.invoiceId, label: event.number }, messageKey: news.messageKey, params: news.params, anchor: null }, withPrice)] : []
     },
   },
   {
@@ -400,6 +400,8 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   if (!thread?.partyId) return []
   // Deleted for everyone before it was told (an Undo, or a delete while the notice waited): there is nothing to tell.
   if (await context.tx.messageErasure.findFirst({ where: { messageId: event.messageId }, select: { id: true } })) return []
+  // The mail an invoice or a credit note went out with is the paper itself: its own news tells it (invoiceIssued), never a "new message" beside.
+  if (thread.recordType === 'Invoice' && (await isPapersOwnMail(context.tx, thread.recordId, event.messageId))) return []
   // A batch of ours (one answer to several records of the customer) is one bell item.
   return chatDrafts(context, thread, { messageKey: 'portal.message.posted', anchor: `message:${event.messageId}`, batchId: event.batchId ?? null, messageId: event.messageId })
 }

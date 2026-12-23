@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pegMaterial, type DemandPart } from '../mrp/net'
-import { coverOf, freeOf, missingOf, stockNeedOf, usefulPurchasesOf, type CoverPurchase } from './missing'
+import { coverOf, coverShares, freeOf, missingOf, shortPartsOf, stockNeedOf, usefulPurchasesOf, type CoverPurchase } from './missing'
 
 /** "Needs 9 m², there is 5.5, comes Monday": the one count of what is missing, over the plan's own sharing-out. */
 const TODAY = '2026-12-22'
@@ -102,5 +102,22 @@ describe('what stands behind a missing thing', () => {
     expect(usefulPurchasesOf(peg({ purchases: [purchase()] }), status)).toEqual([{ orderId: 'po-1', orderNumber: 'SEED-PO-0031', status: 'SENT', quantity: '3.5000', day: '2026-12-28' }])
     expect(usefulPurchasesOf(peg({ purchases: [purchase({ dueDate: '2027-01-20' })] }), status)).toMatchObject([{ quantity: '10.0000', day: '2027-01-20' }])
     expect(usefulPurchasesOf(peg({ stock: [stock('9')], purchases: [purchase()] }), status)).toEqual([])
+  })
+
+  it('goods that wait for their check are for who needs them first: only the later orders are named to buy for', () => {
+    const first = part({ key: 'a', orderId: 'so-1', dueDate: '2027-01-05' })
+    const later = part({ key: 'b', orderId: 'so-2', orderNumber: 'SEED-SO-0113', dueDate: '2027-02-10' })
+    const pegging = peg({ parts: [later, first], stock: [stock('5.5')] })
+    // The first order has 5.5 of its 9; the later one nothing.
+    const parts = shortPartsOf(pegging, facts())
+    expect(parts.map((entry) => [entry.orderId, entry.quantity]).sort()).toEqual([['so-1', '3.5000'], ['so-2', '9.0000']])
+    const turn = (waits: string, purchases: readonly CoverPurchase[] = []) => coverShares(parts, cover('12.5', purchases, waits)!).map((entry) => [entry.orderId, entry.written, entry.toBuy])
+    expect(turn('0')).toEqual([['so-1', '0.0000', '3.5000'], ['so-2', '0.0000', '9.0000']])
+    expect(turn('4')).toEqual([['so-1', '0.0000', '0.0000'], ['so-2', '0.0000', '8.5000']])
+    // What stands on an order that did not go comes next; the rest is to buy for who is last.
+    expect(turn('4', [line({ status: 'DRAFT', quantity: '6' })])).toEqual([['so-1', '0.0000', '0.0000'], ['so-2', '6.0000', '2.5000']])
+    expect(turn('2', [line({ status: 'DRAFT', quantity: '3' })])).toEqual([['so-1', '1.5000', '0.0000'], ['so-2', '1.5000', '7.5000']])
+    // The shares are the whole answer, whatever covers it.
+    for (const waits of ['0', '2', '4', '20']) expect(turn(waits).reduce((sum, [, , toBuy]) => sum + Number(toBuy), 0), waits).toBe(Number(cover('12.5', [], waits)!.toBuy))
   })
 })

@@ -239,3 +239,19 @@ textarea.fw-pret-note {
   gap: var(--nds-space-8);
   color: var(--nds-text-2);
 }
+
+/* The press that says the goods left, under the next step. */
+.fw-pret-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-8) 0 0;
+}
+@media (max-width: 719px) {
+  /* A thumb's height for the presses of a step. */
+  .fw-pret-send > :is(button, a),
+  .fw-pret-labelcard .fw-pret-buttons > :is(button, a) {
+    min-height: 44px;
+  }
+}

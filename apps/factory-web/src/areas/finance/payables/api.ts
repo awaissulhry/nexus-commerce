@@ -146,7 +146,7 @@ export const invoiceSchema = z.object({
   creditOf: z.object({ id: z.string(), number: z.string(), issueDate: z.string() }).nullable(),
   /** A credit note: the claim it settles, once somebody said which. */
   claim: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish(),
-  credits: z.array(z.object({ id: z.string(), number: z.string(), issueDate: z.string(), status: z.enum(INVOICE_STATUSES), /** What it takes off. */ amount: z.number().optional() })),
+  credits: z.array(z.object({ id: z.string(), number: z.string(), issueDate: z.string(), status: z.enum(INVOICE_STATUSES), /** What it takes off. */ amount: z.number().optional(), /** It went off in the payment of this invoice. */ wentWith: z.boolean().default(false) })),
   /** An invoice: what goes to the bank now (paid: what went), its credit notes with a yes taken off. */
   transfer: z.number().nullable().optional(),
   /** A settled credit note: with the payment of its invoice, or alone. */

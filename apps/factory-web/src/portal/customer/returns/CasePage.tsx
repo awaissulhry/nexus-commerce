@@ -8,11 +8,12 @@ import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { putToStore, readFromStore, sha256Hex } from '../../../record-panels/store'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
+import { usePortalTasks } from '../../shell/PortalShell'
 import { PortalThread } from '../../shell/thread/PortalThread'
 import { announcePhoto, cancelReturn, completePhoto, fetchComplaint, fetchReturn, instructionsHref, openCaseFile, openCreditNote, type CaseFile, type CaseType } from './api'
 import { complaintBandOf, returnBandOf } from './band'
 import { openLater, useOffline } from './hooks'
-import { cancelHeld, NS, photoProblem, photosHeld, photosLeft, refusalKey, sendPhotosHeld, tabOf, threadTypeOf, type PickedPhoto } from './model'
+import { cancelHeld, NS, photoProblem, photosHeld, photosLeft, refusalKey, sendPhotosHeld, sendTaskOf, tabOf, threadTypeOf, type PickedPhoto } from './model'
 import { Closed, readsReturns } from './ReturnsPage'
 import { CaseRecordView, type CaseDialog, type CaseRecord, type CaseRecordViewModel } from './view/CaseRecordView'
 import type { PhotoTarget } from './view/Dialogs'
@@ -53,6 +54,7 @@ function CaseContainer({ type, id }: { type: CaseType; id: string }) {
   const words = useReturnWords()
   const { t, locale } = words
   const offline = useOffline()
+  const tasks = usePortalTasks()
   const narrow = useNarrow()
   const tab = tabOf(search?.get('tab'))
   const can = (permission: string) => frame.me.permissions.includes(permission)
@@ -261,6 +263,9 @@ function CaseContainer({ type, id }: { type: CaseType; id: string }) {
 
   if (state === 'forbidden') return <Closed title={listTitle} />
 
+  // The goods wait to be sent back: the frame's ONE task list knows it, and its press and Undo are the same as on Home.
+  const send = sendTaskOf(tasks.model.groups, id)
+
   const viewDialog: CaseDialog | null = !current || !dialog
     ? null
     : dialog.kind === 'cancel'
@@ -290,6 +295,7 @@ function CaseContainer({ type, id }: { type: CaseType; id: string }) {
         creditHeld,
         readsComplaints: can('portal.complaints.view'),
         dialog: viewDialog,
+        send: send && offline ? { ...send, held: t('held.offline') } : send,
       }}
       actions={{
         onRetry: () => {
@@ -301,6 +307,8 @@ function CaseContainer({ type, id }: { type: CaseType; id: string }) {
         onDocument: openDocument,
         onCreditNote: openCredit,
         onDismissNotice: () => setNotice(null),
+        onSent: tasks.onDone,
+        onUndoSent: tasks.onUndo,
         dialog: {
           cancel: { onConfirm: confirmCancel, onClose: () => setDialog((now) => (now?.kind === 'cancel' && now.busy ? now : null)) },
           photos: {

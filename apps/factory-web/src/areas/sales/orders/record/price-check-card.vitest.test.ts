@@ -97,7 +97,7 @@ describe('F-CP-142 → F-OM-301: the section, drawn', () => {
 
   it('not equal: ONE head line, the differing line first (six columns), where our and the customer\'s price came from, the doors', () => {
     const html = draw(record(true, ready()))
-    for (const words of ['Price check', '≠ Not equal', '1 line', 'Line', 'Pieces', 'Our amount', 'Customer&#x27;s amount', 'Check', 'Difference', 'we ask more', 'Show all 3 lines', 'From the portal', 'From the customer&#x27;s PO', 'Brand Alpha PO 4471.pdf', 'typed by Ada Demo', 'Customer&#x27;s price…', 'Change our price ›', 'Without VAT, exact to the cent.']) expect(html, words).toContain(words)
+    for (const words of ['Price check', '≠ Not equal', '1 line', 'Line', 'Pieces', 'Our amount', 'Customer&#x27;s amount', 'Check', 'Difference', 'we ask more', 'Show all 3 lines', 'From the portal', 'From the customer&#x27;s order', 'Brand Alpha PO 4471.pdf', 'typed by Ada Demo', 'Customer&#x27;s price…', 'Change our price ›', 'Without VAT, exact to the cent.']) expect(html, words).toContain(words)
     // The differing line first: line 2 is drawn, line 1 (equal) waits behind "Show all 3 lines"; the Total row with all lines.
     expect(html).toContain('2 · JKT-01 Rider jacket · Navy')
     expect(html).not.toContain('1 · JKT-01 Rider jacket · Black')

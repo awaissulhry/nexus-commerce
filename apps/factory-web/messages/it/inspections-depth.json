@@ -24,7 +24,7 @@
     "plan": "Piano"
   },
   "subject": {
-    "label": "Ordine di produzione",
+    "label": "Ordine di lavoro",
     "workOrder": "{workOrder}",
     "lot": "Lotto {lot} · {item}",
     "workshop": "Merce di ritorno da un laboratorio",
@@ -252,13 +252,13 @@
       "noRight": "Il tuo ruolo non può condividere un rapporto.",
       "noVersion": "Tieni prima una versione: si condivide la copia di una versione tenuta.",
       "notShareable": "Questa spedizione non è ancora imballata (o è annullata): non può portare il rapporto.",
-      "NOT_ON_SHIPMENT": "Questa spedizione non porta capi di questo ordine di produzione.",
+      "NOT_ON_SHIPMENT": "Questa spedizione non porta capi di questo ordine di lavoro.",
       "NO_VERSION": "Nessuna versione tenuta: tienine prima una.",
       "NO_SUCH_VERSION": "Quella versione non esiste più: rileggi le versioni.",
       "NO_SHIPMENT": "Spedizione non trovata.",
-      "SHARED_PRODUCTION": "Questo ordine di produzione fa capi anche per un altro cliente: il suo rapporto non va a un solo cliente. Condividi invece il certificato di conformità di questa spedizione."
+      "SHARED_PRODUCTION": "Questo ordine di lavoro fa capi anche per un altro cliente: il suo rapporto non va a un solo cliente. Condividi invece il certificato di conformità di questa spedizione."
     },
-    "sharedProduction": "{status}: questo ordine di produzione fa capi anche per un altro cliente — va invece il suo certificato di conformità"
+    "sharedProduction": "{status}: questo ordine di lavoro fa capi anche per un altro cliente — va invece il suo certificato di conformità"
   },
   "checks": {
     "heading": "Controlli di {code} v{number}",
@@ -332,12 +332,12 @@
     "fail": "Il controllo boccia il lotto: un numero mancante o sconosciuto.",
     "open": "Non ancora fatto: trattiene un esito conforme.",
     "missing": "Mancanti: {list}",
-    "unknown": "Non di questo ordine di produzione: {list}",
+    "unknown": "Non di questo ordine di lavoro: {list}",
     "listMore_one": "{list} e altri {count}",
     "listMore_other": "{list} e altri {count}",
     "bench_one": "{count} scansione al banco (Ispezione finale).",
     "bench_other": "{count} scansioni al banco (Ispezione finale).",
-    "workOrder": "Apri i fasci dell'ordine di produzione",
+    "workOrder": "Apri i fasci dell'ordine di lavoro",
     "w1": "La checklist semplice non ha controllo seriali o lotto: un'ispezione su un piano ce l'ha."
   },
   "hold": {
@@ -543,7 +543,7 @@
       "unknown": "Non nota"
     },
     "open": {
-      "WORK_ORDER": "L'ordine di produzione non è pronto al rilascio.",
+      "WORK_ORDER": "L'ordine di lavoro non è pronto al rilascio.",
       "INSPECTION": "Non c'è un'ispezione conforme di questi capi.",
       "QUANTITY": "In questa cella non resta nulla da rilasciare.",
       "SERIALS": "I seriali dei capi non sono tutti pronti.",
@@ -751,16 +751,16 @@
         "END_OF_LINE": "Fine linea",
         "END_OF_LINEHint": "Ogni fascio quando lascia la linea."
       },
-      "workOrderHint": "L'ordine di produzione in linea.",
+      "workOrderHint": "L'ordine di lavoro in linea.",
       "bundle": "Cartellino del fascio",
       "bundleHint": "Scansionalo o scrivilo; un primo capo nomina il fascio da cui è fatto.",
       "after": "Si compila sul tablet di linea (Ispezione in linea); qui si apre la sua scheda.",
       "held": {
         "noRight": "Il tuo ruolo non può aprire controlli in linea.",
-        "noWorkOrders": "Scegliere l'ordine di produzione richiede il permesso di vedere gli ordini di lavoro."
+        "noWorkOrders": "Scegliere l'ordine di lavoro richiede il permesso di vedere gli ordini di lavoro."
       },
       "problem": {
-        "workOrder": "Scegli l'ordine di produzione o scrivi un fascio.",
+        "workOrder": "Scegli l'ordine di lavoro o scrivi un fascio.",
         "bundle": "Un primo capo nomina il fascio da cui è fatto."
       }
     },
@@ -768,9 +768,9 @@
       "heading": "Piano",
       "reading": "Leggo i piani che valgono…",
       "failed": "Non è stato possibile leggere i piani: scrivi il campione a mano o riprova.",
-      "none": "Nessun piano finale vale per questo ordine di produzione: scrivi il campione a mano.",
+      "none": "Nessun piano finale vale per questo ordine di lavoro: scrivi il campione a mano.",
       "option": "{code} v{number} · {name}",
-      "applies": "Vale per questo ordine di produzione",
+      "applies": "Vale per questo ordine di lavoro",
       "matches": "Vale anche questo",
       "other": "Un altro piano (di' perché)",
       "reason": "Perché un altro piano (obbligatorio)",

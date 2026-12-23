@@ -58,6 +58,39 @@ describe('one word for a quote in Italian: offerta (cq T)', () => {
 })
 // ---- end cq T
 
+// ---- ONE name for the order the factory works to, and ONE for the number the customer gives its order.
+describe('one name for a work order in Italian: ordine di lavoro', () => {
+  it('"ordine di produzione" stands only where the English says a production order (what is bought for production, beside a sample order)', () => {
+    const found = Object.entries(CATALOGUE.it).flatMap(([namespace, dictionary]) =>
+      Object.entries(dictionary)
+        .filter(([key, text]) => /ordin[ei] di produzione/i.test(text) && !/production orders?/i.test(CATALOGUE.en[namespace]?.[key] ?? ''))
+        .map(([key, text]) => `${namespace}:${key} = ${text}`),
+    )
+    expect(found).toEqual([])
+  })
+})
+
+describe("one name for the customer's order number", () => {
+  // "PO" is our own order to a supplier; "reference" is what a customer writes on a request, a quote, a return or a complaint.
+  const REFERENCE = /^(sales:(terms\.customerRef|list\.search)|sales-inquiries:(field|quote)\.customerRef|sales-service:.*|floor-returns-in:.*)$/
+  it("English: never the customer's PO, and a customer reference only where it is no order's", () => {
+    const found = Object.entries(CATALOGUE.en).flatMap(([namespace, dictionary]) =>
+      Object.entries(dictionary)
+        .filter(([key, text]) => (/customer(['’]s)? PO\b|\btheir (own )?PO\b/i.test(text) || /customer(['’]s)? reference/i.test(text)) && !REFERENCE.test(`${namespace}:${key}`))
+        .map(([key, text]) => `${namespace}:${key} = ${text}`),
+    )
+    expect(found).toEqual([])
+  })
+  it('Italian: "numero d\'ordine del cliente", never "PO del cliente" or "riferimento cliente"', () => {
+    const found = Object.entries(CATALOGUE.it).flatMap(([namespace, dictionary]) =>
+      Object.entries(dictionary)
+        .filter(([key, text]) => (/(?<![A-Za-z])PO del cliente/.test(text) || /riferimento cliente\b|ordine cliente \{(po|ref)\}/i.test(text)) && !REFERENCE.test(`${namespace}:${key}`))
+        .map(([key, text]) => `${namespace}:${key} = ${text}`),
+    )
+    expect(found).toEqual([])
+  })
+})
+
 // ---- video build PR-11 (fault 2, found while scripting the floor videos): ONE word for a basket in Italian — "cesto" (plural "cesti"),
 // never "cesta" / "ceste". Three lines said "Cesta": the people chip of Give to… ("Cesta di un'altra squadra"), a chat question about a
 // basket and the record kind of a portal order's reply.

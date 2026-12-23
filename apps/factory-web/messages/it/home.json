@@ -133,6 +133,7 @@
       "FINAL_INSPECTION": "Capi che aspettano il controllo finale",
       "REPAIR_TO_CHECK": "Capi riparati che aspettano il controllo di sicurezza",
       "RETURN_TO_INSPECT": "Merce resa che aspetta di essere guardata",
+      "GARMENT_ON_HOLD": "Capi finiti in quarantena",
       "YES_AGAIN": "Tue richieste da rifare"
     },
     "severity": {
@@ -814,6 +815,12 @@
       "RETURN_TO_INSPECT.HERE_one": "{customer}, reso {number}: {count} capo è arrivato e aspetta di essere guardato.",
       "RETURN_TO_INSPECT.HERE_other": "{customer}, reso {number}: {count} capi sono arrivati e aspettano di essere guardati.",
       "RETURN_TO_INSPECT.blocks": "Il cliente non riceve risposta finché qualcuno non guarda la merce.",
+      "GARMENT_ON_HOLD.WAITS_one": "{garment}: {count} capo in quarantena in {place}.",
+      "GARMENT_ON_HOLD.WAITS_other": "{garment}: {count} capi in quarantena in {place}.",
+      "GARMENT_ON_HOLD.RETURNED_one": "{garment}: {count} capo in quarantena in {place} (reso {returns}).",
+      "GARMENT_ON_HOLD.RETURNED_other": "{garment}: {count} capi in quarantena in {place} (reso {returns}).",
+      "GARMENT_ON_HOLD.blocks": "Nessuno può venderlo. Decidi tu che cosa segue: è buono e va al suo scaffale, con il tuo motivo, oppure si scarta.",
+      "why.GARMENT_ON_HOLD.quality_lots_release": "Decidi tu in questo stabilimento quando la merce bloccata è buona.",
       "why.RETURN_TO_INSPECT.sales_returns_inspect": "Guardi tu la merce resa di questo stabilimento, per questo cliente.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",

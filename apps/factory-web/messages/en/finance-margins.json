@@ -36,7 +36,7 @@
     "title": "Order margin, quote to actual",
     "hint": "Each order's margin as quoted, as estimated now, and as it ends.",
     "fileTitle": "Margins",
-    "search": "Search an order or customer reference",
+    "search": "Search an order or a customer's order number",
     "count_one": "{count} order",
     "count_other": "{count} orders",
     "more": "Show more",
@@ -68,7 +68,7 @@
     "state": "Status"
   },
   "row": {
-    "noRef": "No customer reference",
+    "noRef": "No customer's order number",
     "change": "{amount} since the quote",
     "provisional": "Provisional"
   },

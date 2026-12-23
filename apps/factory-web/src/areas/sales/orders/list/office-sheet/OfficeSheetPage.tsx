@@ -27,7 +27,7 @@ import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
 import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
-import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, pageOf, tilePressed, tilesOf } from './map'
+import { NS, OFFICE_COLUMNS, TILES, filtersOf, pageOf, tilePressed, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -154,14 +154,11 @@ function Page() {
       {model.tiles && (
         <OfficeTiles
           label={t('part.filters')}
-          // owr-s5-f1011 (plan-S2 F11 row 44; prototype office.js:24 `office|board!`): "Problems" opens the Baskets board for a reader of
-          // work orders (workorders.view, the board's own right); anyone else: its filter, as before.
-          tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null).map((tile) => {
+          tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view')).map((tile) => {
             const id = tile.id as keyof typeof TILE_LOOK
             const own = TILES.find((item) => item.id === id)
             // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
-            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
-            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, ...door }
+            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
           })}
         />
       )}

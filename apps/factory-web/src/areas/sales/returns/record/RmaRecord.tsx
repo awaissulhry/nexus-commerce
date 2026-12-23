@@ -54,7 +54,7 @@ import {
   type Words,
 } from '../model'
 import { useWhichGarment } from './use-which-garment'
-import { gradesOf, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { gradesOf, gradesStillOpen, isNewer, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -63,6 +63,7 @@ import { useRmaDepth } from '../depth/use-rma-depth'
 import { ReturnLabels } from './return-label/ReturnLabels'
 // B-W2b-368 (XF1:03): a remake as a return outcome (the unit, its revision, Make the remake order).
 import { useRemakeOutcome } from '../outcome-remake/use-remake-outcome'
+import { LinePhotos } from './LinePhotos'
 import { RmaRecordView } from './view/RmaRecordView'
 // ---- B-TH-259: the return on RecordFrame — the docked thread (Activity's tools in its "⋯"); the states before the read in the frame ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -135,6 +136,8 @@ function Container({ returnId }: { returnId: string }) {
   const depthReload = useRef<() => void>(() => undefined)
   const quiet = useRef(false)
   quiet.current = dialog !== null || close !== null || newRepair !== null || addLines !== null
+  const busyNow = useRef(false)
+  busyNow.current = dialogBusy || close?.busy === true || newRepair?.busy === true || addLines?.busy === true
   const dialogKey = useRef<string>(newIdempotencyKey())
   // A row's cell edits wait for each other, so each carries the version the previous answer gave.
   const chain = useRef<Promise<unknown>>(Promise.resolve())
@@ -150,6 +153,13 @@ function Container({ returnId }: { returnId: string }) {
       setProblem(problemKey(error))
       return null
     }
+  }, [api, returnId])
+
+  /** Is there something newer than what this page read last? While a press of one's own runs, its answer reads the page again anyway. */
+  const changedByOthers = useCallback(async () => {
+    if (busyNow.current) return
+    const next = await getReturn(api, returnId).catch(() => null)
+    if (!busyNow.current && isNewer(next, latest.current)) setChangedAt(new Date().toISOString())
   }, [api, returnId])
 
   const loadCredit = useCallback(async () => {
@@ -193,7 +203,9 @@ function Container({ returnId }: { returnId: string }) {
       if (change.type.startsWith('return.') && change.fields.returnId !== returnId) return
       if (change.type.startsWith('invoice.')) return void loadCredit()
       if (change.type.startsWith('repair.')) return void loadRepairs()
-      if (quiet.current) setChangedAt(new Date().toISOString())
+      // Behind an open window the page stays as it is, and says so when somebody ELSE changed it: never after one's own press, whose news
+      // comes some moments later, often into the next window.
+      if (quiet.current) void changedByOthers()
       else void load()
       // A credit without the goods said yes to elsewhere may leave the RMA's version as it was.
       depthReload.current()
@@ -420,7 +432,7 @@ function Container({ returnId }: { returnId: string }) {
     if (!current || !line) return
     repairKey.current = newIdempotencyKey()
     const draft = { ...BLANK_REPAIR, returnLineId: lineId }
-    const model: NewRepairModel = { draft, fromLine: { returnNumber: current.number, seq: line.seq, garment: garmentOf(line) }, customers: { items: [], problem: null }, preview: null, previewing: true, showProblems: true, busy: false, problem: null, today }
+    const model: NewRepairModel = { draft, fromLine: { returnNumber: current.number, seq: line.seq, garment: garmentOf(line) }, customers: { items: [], problem: null }, preview: null, previewing: true, showProblems: false, busy: false, problem: null, today }
     setNewRepair(model)
     const preview = await previewRepair(api, newRepairBody(draft, current.companyId)).catch(() => null)
     setNewRepair((open) => (open ? { ...open, preview, previewing: false } : open))
@@ -553,6 +565,7 @@ function Container({ returnId }: { returnId: string }) {
     depth: depth.model,
     remakeLine: remake.lineOf, // B-W2b-368
     which: which.model,
+    photosOf: (line) => <LinePhotos api={api} returnId={rma.id} lineId={line?.id ?? null} count={line ? line.photos : null} what={line ? garmentOf(line) || line.description : rma.number} />,
   }
 
   return (

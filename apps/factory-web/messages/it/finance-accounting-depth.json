@@ -219,7 +219,7 @@
     "title": "Chiudere {month} in modo definitivo?",
     "lead": "Una volta chiuso, nulla con data {month} può più cambiare.",
     "what": {
-      "nothing": "Fatture, note di credito, incassi, fatture dei fornitori, movimenti di magazzino e costi degli ordini di produzione con data {month} vengono rifiutati per tutti: li rifiuta il database stesso.",
+      "nothing": "Fatture, note di credito, incassi, fatture dei fornitori, movimenti di magazzino e costi degli ordini di lavoro con data {month} vengono rifiutati per tutti: li rifiuta il database stesso.",
       "correct": "Una correzione va poi in un mese aperto: una nota di credito o una rettifica con data successiva a {month}.",
       "lift": "Solo chi può togliere una chiusura definitiva (il titolare) può riaprirlo, con un motivo e un nuovo codice.",
       "accountant": "Chiudere non invia nulla: il commercialista ha il mese da quando è stato esportato."
@@ -311,7 +311,7 @@
     "PURCHASES_VAT": "IVA sugli acquisti"
   },
   "fix": {
-    "WorkOrder": "Ordine di produzione {number}",
+    "WorkOrder": "Ordine di lavoro {number}",
     "AccountMapping": "Mappa {number}",
     "SupplierInvoice": "Fattura fornitore {number}",
     "Refund": "Rimborso {number}",

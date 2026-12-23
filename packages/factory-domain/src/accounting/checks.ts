@@ -69,7 +69,7 @@ export const CHECK_TITLES: Readonly<Record<CheckCode, { readonly en: string; rea
   YEAR_END_SIGNED_OFF: { en: 'Year-end inventory signed off', it: 'Inventario di fine anno firmato' },
   STOCK_VALUED: { en: 'Every stock move valued', it: 'Ogni movimento di magazzino valorizzato' },
   // B-W2b-408
-  WORK_ORDERS_CLOSED: { en: 'Work orders closed', it: 'Ordini di produzione chiusi' },
+  WORK_ORDERS_CLOSED: { en: 'Work orders closed', it: 'Ordini di lavoro chiusi' },
   MAPPING_COMPLETE: { en: 'Every account mapped', it: 'Ogni conto mappato' },
   ENTRIES_BALANCE: { en: 'Journal entries balance', it: 'Le scritture quadrano' },
 })

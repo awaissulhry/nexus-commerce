@@ -51,7 +51,7 @@
         }
       },
       "price": {
-        "info": "Our price beside the customer's own price (their PO, their portal, or typed by us), line by line, without tax, to the cent. It is not a price-list check. A difference accepted by hand opens again by itself when either price changes.",
+        "info": "Our price beside the customer's own price (their order, their portal, or typed by us), line by line, without tax, to the cent. It is not a price-list check. A difference accepted by hand opens again by itself when either price changes.",
         "exact": "Without tax, exact to the cent. Difference = our price minus the customer's."
       }
     },

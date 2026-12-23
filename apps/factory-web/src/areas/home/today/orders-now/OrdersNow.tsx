@@ -17,6 +17,7 @@ import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../.
 import { readBoard, type Board } from '../../../production/baskets/api'
 import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
+import { useNarrow } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
 import { TODAY_INCLUDE } from '../model'
@@ -92,6 +93,7 @@ function Now() {
   const home = useT('home')
   const mail = useMailNow()
   const orders = session.permissions.includes('orders.view')
+  const narrow = useNarrow()
   const boardRight = readsBoard(session.permissions) // L1 (look row 0): the Baskets board's own right
   // owr-s2-18 (S2-21): the queue only for who does none of the orders' acts; everyone else gets the orders' next acts, each with its right.
   const acts = orders && doesOrderActs(session.permissions)
@@ -299,6 +301,72 @@ function Now() {
 
   const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
+  const factoryNow = orders ? (
+    <div key="factory" className="fw-onow-all">
+      <OfficeCard
+        icon={Factory}
+        tone="orange"
+        title={t('orders.factoryNow')}
+        sub={board.status === 'failed' ? t('orders.factoryPieces') : t('orders.factorySub')}
+        end={
+          board.status === 'ready' ? (
+            <Link className="nds-btn sm" href={`${prefix}/production/baskets`}>
+              <Kanban size={14} aria-hidden />
+              <span>{t('orders.openBoard')}</span>
+            </Link>
+          ) : null
+        }
+      >
+        {factory}
+      </OfficeCard>
+    </div>
+  ) : null
+  // Who does the orders' next acts reads these only, each with its right (S2-21); everyone else the rows that need the person (today's queue).
+  const needsYou = (
+    <OfficeCard key="needs" icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
+      {!settled ? (
+        <p className="fw-onow-quiet">{t('orders.reading')}</p>
+      ) : waiting === 0 && unread > 0 && !needsFailed ? (
+        <RowCards>
+          <RowCard tone="yellow" href={`${prefix}/home/notifications`} plain title={t('orders.bell', { count: unread })}>
+            <Link className="nds-btn sm" href={`${prefix}/home/notifications`}>
+              {t('orders.bellOpen')}
+            </Link>
+          </RowCard>
+        </RowCards>
+      ) : waiting === 0 ? (
+        <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
+      ) : (
+        <RowCards>
+          {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
+          {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
+          {rowsNow.map(rowOf)}
+        </RowCards>
+      )}
+      {ready ? <Behind words={[t('orders.waitsOthers', { count: others.length }), ...(redBehind > 0 ? [t('orders.moreUrgent', { count: redBehind })] : [])].join(', ')} rows={others.map(rowOf)} /> : null}
+      {ready ? <Behind words={t('orders.whenYouCan', { count: later.length })} rows={later.map(rowOf)} /> : null}
+      {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
+        <p className="fw-onow-quiet">
+          {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}
+          {mine.value.more && mine.value.alerts > 0 ? ' · ' : null}
+          {mine.value.alerts > 0 ? <Link href={`${prefix}/home/today?tile=ALERT`}>{t('orders.alerts', { count: mine.value.alerts })}{mine.value.urgent > 0 ? <strong className="fw-onow-red">, {t('orders.moreUrgent', { count: mine.value.urgent })}</strong> : null}</Link> : null}
+        </p>
+      ) : null}
+      {queued && queue.status === 'ready' && queue.value.cursor ? (
+        <div className="fw-onow-more">
+          <Button size="sm" heldReason={queue.value.more ? t('orders.reading') : null} onClick={onMore}>
+            {t('orders.showMore')}
+          </Button>
+        </div>
+      ) : null}
+    </OfficeCard>
+  )
+  const lastChanges = orders ? (
+    <OfficeCard key="last" icon={History} tone="blue" title={t('orders.lastChanges')}>
+      <LastChanges read={changes} departments={named} noNumber={sheet('part.noNumber')} />
+    </OfficeCard>
+  ) : null
+
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
       {orders &&
@@ -307,81 +375,15 @@ function Now() {
         ) : first.status === 'ready' ? (
           <OfficeTiles
             label={t('orders.tiles')}
-            tiles={todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view') /* owr-s5-f1011 (row 44): Problems → the Baskets board */).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
+            tiles={todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view'), first.value.rows).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
           />
         ) : (
           <p className="fw-onow-quiet">{t('orders.reading')}</p>
         ))}
 
-      {/* On a phone "Needs you" stands before it (orders-now.css). */}
-      {orders && (
-        <div className="fw-onow-factory">
-        <OfficeCard
-          icon={Factory}
-          tone="orange"
-          title={t('orders.factoryNow')}
-          sub={board.status === 'failed' ? t('orders.factoryPieces') : t('orders.factorySub')}
-          end={
-            board.status === 'ready' ? (
-              <Link className="nds-btn sm" href={`${prefix}/production/baskets`}>
-                <Kanban size={14} aria-hidden />
-                <span>{t('orders.openBoard')}</span>
-              </Link>
-            ) : null
-          }
-        >
-          {factory}
-        </OfficeCard>
-        </div>
-      )}
-
-      <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
-        {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
-            its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
-          {!settled ? (
-            <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : waiting === 0 && unread > 0 && !needsFailed ? (
-            <RowCards>
-              <RowCard tone="yellow" href={`${prefix}/home/notifications`} plain title={t('orders.bell', { count: unread })}>
-                <Link className="nds-btn sm" href={`${prefix}/home/notifications`}>
-                  {t('orders.bellOpen')}
-                </Link>
-              </RowCard>
-            </RowCards>
-          ) : waiting === 0 ? (
-            <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
-          ) : (
-            <RowCards>
-              {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
-              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
-              {rowsNow.map(rowOf)}
-            </RowCards>
-          )}
-          {ready ? <Behind words={[t('orders.waitsOthers', { count: others.length }), ...(redBehind > 0 ? [t('orders.moreUrgent', { count: redBehind })] : [])].join(', ')} rows={others.map(rowOf)} /> : null}
-          {ready ? <Behind words={t('orders.whenYouCan', { count: later.length })} rows={later.map(rowOf)} /> : null}
-          {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
-            <p className="fw-onow-quiet">
-              {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}
-              {mine.value.more && mine.value.alerts > 0 ? ' · ' : null}
-              {mine.value.alerts > 0 ? <Link href={`${prefix}/home/today?tile=ALERT`}>{t('orders.alerts', { count: mine.value.alerts })}{mine.value.urgent > 0 ? <strong className="fw-onow-red">, {t('orders.moreUrgent', { count: mine.value.urgent })}</strong> : null}</Link> : null}
-            </p>
-          ) : null}
-          {queued && queue.status === 'ready' && queue.value.cursor ? (
-            <div className="fw-onow-more">
-              <Button size="sm" heldReason={queue.value.more ? t('orders.reading') : null} onClick={onMore}>
-                {t('orders.showMore')}
-              </Button>
-            </div>
-          ) : null}
-        </OfficeCard>
-
-        {orders && (
-          <OfficeCard icon={History} tone="blue" title={t('orders.lastChanges')}>
-            <LastChanges read={changes} departments={named} noNumber={sheet('part.noNumber')} />
-          </OfficeCard>
-        )}
-      </div>
+      {/* The parts stand in the page in the order the eye reads them, so the Tab key and a reader's voice meet the same: on a phone what waits for
+          the reader comes right after the numbers. */}
+      <div className={orders ? 'fw-onow-parts' : 'fw-onow-one'}>{narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
       <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )

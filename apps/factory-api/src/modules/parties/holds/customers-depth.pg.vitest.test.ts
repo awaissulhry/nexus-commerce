@@ -302,7 +302,7 @@ describe('account on hold (SAL-023)', () => {
     // `body/customerRef`): the kit's warning, passed with a reason (made without it) or answered with the number.
     const missing = await no('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId }, 409)
     expect(paths(missing)).toEqual(['override/PO_NUMBER_REQUIRED'])
-    expect(missing.message).toContain("needs its purchase order number on every order with")
+    expect(missing.message).toContain("wants its own order number on every order with")
     const made = await ok('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId, customerRef: 'PO-290-77' }, 201)
     expect(made.order).toMatchObject({ customerRef: 'PO-290-77', partyId: A.p1 })
     // F-CT-S4: its order made, nothing waits.
