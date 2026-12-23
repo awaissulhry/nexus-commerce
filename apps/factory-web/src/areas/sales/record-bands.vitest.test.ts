@@ -252,7 +252,7 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
 
 // ---- owr-b-22a (brief owr-b-22 B2, B3, B4): what each Sales page keeps in its band and where every other part went --------------------
 describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts moved into the page body', () => {
-  it('quote: the flags are the first two of: the request withdrawn ("Withdrawn") · the validity of a sent quote · the revision from r2 (never "r1")', () => {
+  it('quote: the flags are the first two of: the request withdrawn ("Withdrawn") · the validity of a sent quote · the version from v2 (never "v1")', () => {
     const view = source('./quotes/record/view/QuoteRecordView.tsx')
     expect(view).toMatch(/const flags = \[\s+withdrawn \? \(/)
     expect(view).toContain('    validity !== null ? (')
@@ -260,7 +260,7 @@ describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts mov
     expect(view).toContain('    .slice(0, 2)')
     expect(view).toContain('meta: flags.length > 0 ? <>{flags}</> : undefined,')
     for (const gone of ["t('record.priceList'", 'quote.contact.name', "t('record.madeFrom'", "t('record.customerSees'", "t('record.order'"]) expect(view, gone).not.toContain(gone)
-    // a draft r1 from a request: the pill alone; the request withdrawn: its words lead the flags; an r2: "r2"
+    // a draft r1 from a request: the pill alone; the request withdrawn: its words lead the flags; a second version: "v2"
     expect(chipClassesOf(chipsOf(bandOf(page(quoteScreen, 'th-257-made-from').html)))).toHaveLength(1)
     // 22a.5 (the BASE lead): the withdrawn flag is the design's short state word; when, in the Lines summary — the quote stays 3 rows on a phone
     const withdrawnHtml = page(quoteScreen, 'th-6b-request-withdrawn').html
@@ -269,8 +269,8 @@ describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts mov
     expect(textOf(withdrawn)).not.toContain('withdrew')
     expect(textOf(withdrawnHtml.slice(withdrawnHtml.indexOf('class="fw-q-trail"')))).toContain('The customer withdrew the request on')
     expect(view).toContain("{t('record.withdrawnFlag') /* owr-b-22a (22a.5)")
-    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'versions').html)))).toContain('r2')
-    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'th-257-made-from').html)))).not.toMatch(/\br1\b/)
+    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'versions').html)))).toContain('v2')
+    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'th-257-made-from').html)))).not.toMatch(/\bv1\b/)
     // the contact and the price list are on Terms & delivery and Price & margin already
     expect(source('./quotes/record/view/TermsTab.tsx')).toContain("{ label: t('terms.contact'), value: quote.contact ?")
     expect(source('./quotes/record/view/PriceTab.tsx')).toContain("t('price.listVersion', {")
@@ -283,7 +283,7 @@ describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts mov
     expect(chips).toMatch(/Version \d+/)
     expect(chips).not.toMatch(/EUR|This company|Every company|Falls back/)
     const view = source('./pricelists/record/view/PriceListRecordView.tsx')
-    expect(view).toContain("t('list.versionShown', { version: list.shownVersion.revision })")
+    expect(view).toContain("t('list.versionShown', { revision: list.shownVersion.revision })")
     expect(view).toContain("list.draftVersionId && list.shownVersion?.status !== 'DRAFT' && (")
     expect(view).not.toContain('<KindTag')
     const prices = source('./pricelists/record/view/PricesTab.tsx')

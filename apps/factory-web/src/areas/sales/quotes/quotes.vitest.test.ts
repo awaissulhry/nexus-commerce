@@ -277,8 +277,8 @@ describe('the quote record’s tabs (B-TH-257): Lines · Price & margin · Terms
     expect(tabOf(undefined)).toBe('lines')
   })
   it('the tab words: "Revisions" for the quote’s copies, "Approval & sending" for the merged tab, in it and en', () => {
-    expect(CATALOGUE.en.sales?.['tab.versions']).toBe('Revisions')
-    expect(CATALOGUE.it.sales?.['tab.versions']).toBe('Revisioni')
+    expect(CATALOGUE.en.sales?.['tab.versions']).toBe('Versions')
+    expect(CATALOGUE.it.sales?.['tab.versions']).toBe('Versioni')
     expect(CATALOGUE.en.sales?.['tab.approval']).toBe('Approval & sending')
     expect(CATALOGUE.it.sales?.['tab.approval']).toBe('Approvazione e invio')
     for (const locale of LOCALES) for (const gone of ['tab.documents', 'tab.activity', 'record.dock', 'record.dockHint', 'record.noPanels']) expect(CATALOGUE[locale].sales?.[gone], `${locale} ${gone}`).toBeUndefined()
@@ -727,7 +727,7 @@ describe('F-CQ-102: the Quotes list — group and order terms, the chips cell, t
   })
 
   it('"r1" never; Preview PDF only with prices and in the quote\'s language; Duplicate not drawn without the right', () => {
-    expect(view).toContain('{data.revision >= 2 && <span className="fw-ql-row-sub">{t(\'record.versionChip\', { version: data.revision })}</span>}')
+    expect(view).toContain('{data.revision >= 2 && <span className="fw-ql-row-sub">{t(\'record.versionChip\', { revision: data.revision })}</span>}')
     expect(view).toContain("...(latest.current.model.grains.price ? [{ id: 'pdf'")
     expect(view).toContain("previewHref(data.id, data.language ?? 'it')")
     expect(view).not.toContain("previewHref(data.id, 'it')")

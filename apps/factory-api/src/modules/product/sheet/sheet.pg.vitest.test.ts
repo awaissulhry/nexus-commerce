@@ -154,7 +154,7 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
       expect(text).toContain('Your design')
       expect(text).not.toMatch(/\b(?:SO|RQ|INQ|QT)-\d/)
       expect(text).not.toContain(read!.facts.code)
-      expect(text).not.toMatch(/\bREVISION\b|\bRev \d/)
+      expect(text).not.toMatch(/\bVERSION\b|\bVersion \d/)
       for (const party of parties) for (const name of [party.tradeName, party.legalName]) if (name) expect(text, name).not.toContain(name)
       const words = text.replace(/no price on this page/gi, '')
       expect(words).not.toMatch(/€|\bEUR\b|price|cost|margin/i)

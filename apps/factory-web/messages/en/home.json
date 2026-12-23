@@ -328,7 +328,7 @@
     },
     "review": {
       "customer": "Customer",
-      "version": "Version",
+      "revision": "Version",
       "revisionValue": "Version {revision}",
       "value": "Value",
       "margin": "Margin",
@@ -533,7 +533,7 @@
       "why.STYLE_COMPLIANCE.compliance_declarations_manage": "You file the styles' Declarations of Conformity and leaflets.",
       "why.STYLE_COMPLIANCE.compliance_certificates_manage": "You keep the type-examination certificates.",
       "why.STYLE_COMPLIANCE.compliance_labels_manage": "You keep the garment label templates.",
-      "why.STYLE_COMPLIANCE.product_bom_release": "You release style versions.",
+      "why.STYLE_COMPLIANCE.product_bom_release": "You release the versions of a product.",
       "why.MAIL_TO_SORT.email_triage": "You sort this company's received mail.",
       "why.NCR_DECISION.quality_ncr_approve": "You approve NCR decisions at this site, and someone else decided it.",
       "why.PORTAL_ORDER_REQUEST.orders_manage": "You take this customer's orders.",
