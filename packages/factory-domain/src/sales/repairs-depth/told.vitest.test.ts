@@ -7,7 +7,7 @@ const said = (recordLabel: string, params: object, locale: 'en' | 'it' = 'en') =
 
 describe('a garment that goes back to its customer', () => {
   it('named as they name it: the style, their own number of the return; never a number of ours', () => {
-    expect(garmentToldAs({ style: 'Race suit No. 8', of: { kind: 'RETURN', seq: 4 } })).toEqual({ en: 'Race suit No. 8 (your return 4)', it: 'Race suit No. 8 (il vostro reso 4)' })
+    expect(garmentToldAs({ style: { en: 'Race suit No. 8', it: 'Tuta da gara n. 8' }, of: { kind: 'RETURN', seq: 4 } })).toEqual({ en: 'Race suit No. 8 (your return 4)', it: 'Tuta da gara n. 8 (il vostro reso 4)' })
     expect(garmentToldAs({ style: null, of: { kind: 'COMPLAINT', seq: null } })).toEqual({ en: 'Your garment', it: 'Il vostro capo' })
   })
 

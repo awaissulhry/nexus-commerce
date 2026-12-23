@@ -109,7 +109,7 @@ export const repairView = output({
   /** What the customer's page shows of the repair's texts now; `asSent`: they asked for it themselves and keep reading what they sent. */
   customerReads: output({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }),
   /** How many people of the customer hear that the garment goes back, in the portal and by e-mail; null: it went, or ended. */
-  hearsOfIt: z.number().int().nullable(),
+  hearsOfIt: z.strictObject({ people: z.number().int(), inPortal: z.number().int() }).nullable(),
   /** An alteration that a fitting asked for: what the fitting found, only for people who may read measures (`words` null: not for the reader). */
   fitting: output({ profileId: id(), fittedAt: instant(), words: z.string().nullable(), points: z.array(output({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(DOCUMENT_LANGUAGES) }).nullable(),
   createdAt: instant(),

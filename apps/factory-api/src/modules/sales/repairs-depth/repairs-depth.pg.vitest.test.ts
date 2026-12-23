@@ -493,8 +493,10 @@ describe('a repaired garment: its safety check stands on Today, and its customer
     const [ddt] = await admin<{ id: string }>('SELECT id FROM "Ddt" WHERE "tenantId" = $1 LIMIT 1', [T])
     ddtId = ddt!.id
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Ddt" SET "transportBy" = 'CARRIER', carrier = '{"name":"Made-up Courier"}' WHERE id = '${ddtId}'; END $$`)
+    // One of them reads Italian, and the product has an Italian name of its own.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "User" SET locale = 'it' WHERE email = '${people.viewer}'; UPDATE "Style" SET "nameI18n" = '{"it":"Giacca inventata","en":"Made-up jacket"}' WHERE id = (SELECT "styleId" FROM "RepairOrder" WHERE id = '${asked.id}'); DELETE FROM "StyleText" WHERE "styleId" = (SELECT "styleId" FROM "RepairOrder" WHERE id = '${asked.id}'); END $$`)
     // The office's window counted who will hear it.
-    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toBe(2)
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 2, inPortal: 2 })
     // An event whose repair came back into work before the notice was made tells nothing; so does another stage.
     await sent()
     await sent('REPAIRED')
@@ -509,6 +511,11 @@ describe('a repaired garment: its safety check stands on Today, and its customer
       expect(JSON.stringify(row)).not.toMatch(/REP-|MADE-UP/)
     }
     expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toBeNull()
+    // Each by the product's name in their own language: the notice, the mail, and their page of the repair.
+    const labelOf = (email: string) => told.find((row) => row.email === email)!.recordLabel
+    expect([labelOf(people.buyer), labelOf(people.viewer)]).toEqual([expect.stringContaining('Made-up jacket'), expect.stringContaining('Giacca inventata')])
+    expect(mails(people.viewer)[0]).toContain('Giacca inventata')
+    expect((await ok(browsers.buyer, `/portal/repairs/${asked.id}`)).repair.garment.style.name).toBe('Made-up jacket')
     // At once, one mail each, with one address: their page of the repair.
     for (const email of [people.buyer, people.viewer]) {
       const [text, ...more] = mails(email)
@@ -523,14 +530,16 @@ describe('a repaired garment: its safety check stands on Today, and its customer
     expect(JSON.stringify(bell)).toContain('on its way back to you with Made-up Courier')
   })
 
-  it('without the portal nobody hears it, and the office’s window knows', async () => {
+  it('without the portal, or without the right to read returns there, nobody hears it, and the office’s window knows which', async () => {
     await put(`stage = 'REPAIRED', "shippedAt" = NULL`)
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalSettings" SET "portalOn" = false WHERE "partyId" = '${P1}'; END $$`)
-    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toBe(0)
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 0, inPortal: 0 })
+    // The portal on, and nobody of them may read returns there: the window says that, not that nobody uses it.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalSettings" SET "portalOn" = true WHERE "partyId" = '${P1}'; UPDATE "Role" SET permissions = array_remove(permissions, 'portal.returns.view') WHERE "tenantId" = '${T}' AND key IN ('customer-buyer', 'customer-viewer'); END $$`)
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 0, inPortal: 2 })
     const before = (await news()).length
     await put(`stage = 'SHIPPED', "shippedAt" = now()`)
     await sent()
     expect((await news()).length).toBe(before)
-    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalSettings" SET "portalOn" = true WHERE "partyId" = '${P1}'; END $$`)
   })
 })

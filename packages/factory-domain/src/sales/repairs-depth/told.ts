@@ -16,12 +16,12 @@ export function repairBackWords(params: unknown, locale: 'en' | 'it'): string {
   return values.fetched === true ? `${what}, and handed over to you or your courier` : `${what}, and on its way back to you${carrier ? ` with ${carrier}` : ''}`
 }
 
-/** The garment as its customer names it: its style when they may read it, and their own number of the return or complaint it came with. Never ours. */
-export function garmentToldAs(facts: { readonly style: string | null; readonly of: { readonly kind: CustomerNumberKind; readonly seq: number | null } | null }): { readonly en: string; readonly it: string } {
+/** The garment as its customer names it: its product by the name of their language when they may read it, and their own number of the return or complaint it came with. Never ours. */
+export function garmentToldAs(facts: { readonly style: { readonly en: string; readonly it: string } | null; readonly of: { readonly kind: CustomerNumberKind; readonly seq: number | null } | null }): { readonly en: string; readonly it: string } {
   const own = facts.of ? customerNumberOf(facts.of.kind, facts.of.seq) : null
   const say = (locale: 'en' | 'it', garment: string) => {
     const words = own?.words[locale]
-    return `${facts.style?.trim() || garment}${words ? ` (${words.charAt(0).toLowerCase()}${words.slice(1)})` : ''}`
+    return `${facts.style?.[locale].trim() || garment}${words ? ` (${words.charAt(0).toLowerCase()}${words.slice(1)})` : ''}`
   }
   return { en: say('en', 'Your garment'), it: say('it', 'Il vostro capo') }
 }

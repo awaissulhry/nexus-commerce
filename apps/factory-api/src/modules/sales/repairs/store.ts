@@ -168,10 +168,11 @@ export async function peopleOf(db: Reader, ids: readonly (string | null | undefi
 
 // ---- the record -----------------------------------------------------------------------------------------------------
 
-/** The people of the customer who read their repairs in the portal: they hear that the garment goes back (platform/portal/notifications/rules/repairs.ts). */
-async function peopleWhoHear(db: Reader, context: OfficeContext, repair: Pick<RepairRow, 'companyId' | 'partyId'>): Promise<number> {
+/** The people of the customer who use the portal, and of them those who read its repairs: these hear that the garment goes back (platform/portal/notifications/rules/repairs.ts). */
+async function peopleWhoHear(db: Reader, context: OfficeContext, repair: Pick<RepairRow, 'companyId' | 'partyId'>): Promise<{ people: number; inPortal: number }> {
   const place = { companyId: repair.companyId, partyId: repair.partyId }
-  return (await partyReaders(db, context.tenantId, repair.partyId, repair.companyId, serverClock.now())).filter((reader) => can(reader.actor, PORTAL_RETURNS_VIEW, place)).length
+  const readers = await partyReaders(db, context.tenantId, repair.partyId, repair.companyId, serverClock.now())
+  return { people: readers.filter((reader) => can(reader.actor, PORTAL_RETURNS_VIEW, place)).length, inPortal: readers.length }
 }
 
 /** GET /sales/repairs/:repairId: everything the record's tabs show, read now. */

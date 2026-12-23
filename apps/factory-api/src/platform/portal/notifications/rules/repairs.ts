@@ -7,7 +7,7 @@ import { garmentWords } from '../../../../modules/sales/repairs-depth/views'
 import type { PartnerRule } from './types'
 
 /**
- * A customer hears that their garment is on its way back, at once (bell and mail, topic SHIPPED), by the garment and their own number of the return
+ * A customer hears that their garment is on its way back, at once (bell and mail, topic SHIPPED), by the garment's name in their language and their own number of the return
  * or complaint it came with, never REP-…: repaired, altered, or as it was; with the carrier the transport paper names. It has no tracking: a repair
  * goes on its own paper, not in a shipment. Handed over to them, or to their own courier: said so, nothing is "on its way".
  *
@@ -38,7 +38,8 @@ export const REPAIR_RULES: readonly PartnerRule[] = Object.freeze([
       const paper = event.ddtId ? await tx.ddt.findUnique({ where: { id: event.ddtId }, select: { transportBy: true, carrier: true } }) : null
       const carrier = paper?.transportBy === 'CARRIER' ? ((paper.carrier as { name?: unknown } | null)?.name ?? null) : null
       const done: RepairDone = repair.repairedAt === null ? 'AS_IT_WAS' : repair.kind === 'ALTERATION' ? 'ALTERED' : 'REPAIRED'
-      const labels = garmentToldAs({ style: (await garmentWords(tx, [repair], repair.partyId))(repair).style?.name ?? null, of: await madeFrom(tx, repair) })
+      const [en, it] = [(await garmentWords(tx, [repair], repair.partyId, 'en'))(repair).style, (await garmentWords(tx, [repair], repair.partyId, 'it'))(repair).style]
+      const labels = garmentToldAs({ style: en && it ? { en: en.name, it: it.name } : null, of: await madeFrom(tx, repair) })
       const place = { companyId: repair.companyId, partyId: repair.partyId }
       return [
         {

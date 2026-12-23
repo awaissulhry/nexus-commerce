@@ -347,7 +347,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + RETURN_TO_INSPECT (a customer's goods are here and nobody looked at them).
     // + DATA_ASKED (people who asked for their own data and wait for an answer).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(45)
+    // + OUTSIDE_ASKS (a supplier, a workshop or an accountant wrote and waits for an answer).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(46)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -404,6 +405,8 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
       // B-W2b-307: the approval engine's requests addressed to me (none here).
       ['APPROVAL_TASK', 0],
       ['YES_AGAIN', 0],
+      // Suppliers and workshops who wrote and wait for an answer (none here).
+      ['OUTSIDE_ASKS', 0],
     ])
     expect(answer.counts.tiles.map((tile: Json) => [tile.tile, tile.count])).toEqual([
       ['ALL', 4],

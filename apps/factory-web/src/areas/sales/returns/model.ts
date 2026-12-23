@@ -334,8 +334,8 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
 }
 
 /**
- * The return's next step, the one main button of its page: first what is here and not decided, then the replacement, the goods still expected, a
- * repair that was decided and not made, the note for goods that go back as they came, and only then the end of it.
+ * The return's next step, the one main button of its page: first everything with the goods that are here (decide, replace, repair, the note for what
+ * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
  */
 export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
 export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings'>): ReturnStep | null {
@@ -343,9 +343,9 @@ export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarning
   const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
   if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
   if (may('makeReplacement')) return 'makeReplacement'
-  if (may('receive')) return 'receive'
   if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
   if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
+  if (may('receive')) return 'receive'
   return may('close') ? 'close' : null
 }
 /** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */

@@ -11,6 +11,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { linkSessionOf, linkUnavailable, type LinkSession } from '../../../platform/links/authenticator'
 import { dropLinkDraft } from '../../../platform/links/drafts'
 import { linkCommand, useLink } from '../../../platform/links/use'
+import type { ReaderLocale } from '../../../platform/portal/product-name'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { answerByFor, type ClaimScope } from '../portal-returns/create'
 import type { OpenMode } from '../portal-returns/files'
@@ -73,13 +74,16 @@ async function repairsOfLink(db: Reader, linkId: string): Promise<Set<string>> {
   }))
 }
 
-const OPTIONS = (now: Date) => ({ seesPrices: false, mayRequest: true, mayUpload: true, preview: false, now })
+const OPTIONS = (now: Date, locale: ReaderLocale) => ({ seesPrices: false, mayRequest: true, mayUpload: true, preview: false, now, locale })
+
+/** The link's reader has no account: their company's language. */
+const languageOf = async (db: Reader, partyId: string): Promise<ReaderLocale> => ((await db.party.findUnique({ where: { id: partyId }, select: { language: true } }))?.language === 'en' ? 'en' : 'it')
 
 /** GET /link/claim/repair */
 export async function linkRepairPage(_app: FastifyInstance, request: FastifyRequest) {
   const link = claimLinkOf(request)
   const place = placeOf(link)
-  const repairs = await systemOf(request, link).withClient(async (db) => customerRepairs(db, place, await repairsOfLink(db, link.id)))
+  const repairs = await systemOf(request, link).withClient(async (db) => customerRepairs(db, place, await languageOf(db, place.partyId), await repairsOfLink(db, link.id)))
   return { offered: true, kinds: [...REPAIR_KINDS], repairs, photos: { max: DEPTH_LIMITS.photos, damage: DEPTH_LIMITS.damagePhotos } }
 }
 
@@ -133,7 +137,7 @@ export async function linkRepairRecord(app: FastifyInstance, request: FastifyReq
   const link = claimLinkOf(request)
   const row = await linkRepair(request, link, repairId)
   if (!row) throw new NotFoundError('Repair not found.')
-  return { repair: await systemOf(request, link).withClient((db) => customerRepairView(db, row, OPTIONS(appClock(app).now()))) }
+  return { repair: await systemOf(request, link).withClient(async (db) => customerRepairView(db, row, OPTIONS(appClock(app).now(), await languageOf(db, row.partyId)))) }
 }
 
 export async function linkRepairPhoto(files: FilesRuntime, request: FastifyRequest, body: RepairPhotoUpload & { readonly repairId: string }, idempotencyKey?: string) {

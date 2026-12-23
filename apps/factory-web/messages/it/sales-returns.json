@@ -860,7 +860,8 @@
     "stays": "Premi quando il capo parte. Non si può annullare: il documento prende il numero e il cliente legge «Rispedito».",
     "told_one": "{count} persona di {customer} lo sa subito, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
     "told_other": "{count} persone di {customer} lo sanno subito, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
-    "nobody": "Nessuno di {customer} usa il portale, quindi nessuno viene avvisato. Avvisali tu."
+    "nobody": "Nessuno di {customer} usa il portale, quindi nessuno viene avvisato. Avvisali tu.",
+    "nobodyReads": "Nessuno di {customer} può leggere i resi nel portale, quindi nessuno viene avvisato. Avvisali tu."
   },
   "ship": {
     "cancelled": "Annullato",

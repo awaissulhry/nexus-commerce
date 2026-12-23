@@ -148,6 +148,8 @@ describe('the dialogs’ drafts and what they send', () => {
       ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
     // What is here comes first, also while more is on its way; then the replacement, then the goods still expected.
     expect([nextReturnAct(returned(['receive'], { decided: false })), nextReturnAct(returned(['receive', 'makeReplacement'])), nextReturnAct(returned(['receive']))]).toEqual(['inspect', 'makeReplacement', 'receive'])
+    // Three asked for, two here and decided: the third may never come, so what is here is not kept behind it.
+    expect([nextReturnAct(returned(['receive'], { leaves: ['REPAIR_WITHOUT_ORDER'] })), nextReturnAct(returned(['receive'], { leaves: ['BACK_WITHOUT_DDT'] }))]).toEqual(['makeRepair', 'returnNote'])
     // Decided "Repair" and no repair made, or goods that go back without their note: not "Close" yet.
     expect([nextReturnAct(returned(['close'], { leaves: ['REPAIR_WITHOUT_ORDER', 'BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'], { leaves: ['BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['makeRepair', 'returnNote', 'close', null])
   })

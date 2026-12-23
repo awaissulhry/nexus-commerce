@@ -170,14 +170,14 @@ function ShipDialog({ model, dialog, actions }: { model: RepairModel; dialog: Ex
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('send.body')}</p>
         <Banner tone="info" title={t('send.stays')} />
-        {typeof model.repair.hearsOfIt === 'number' &&
-          (model.repair.hearsOfIt > 0 ? (
+        {model.repair.hearsOfIt &&
+          (model.repair.hearsOfIt.people > 0 ? (
             <>
-              <p className="fw-q-hint">{t('send.told', { count: model.repair.hearsOfIt, customer: model.repair.party.legalName })}</p>
+              <p className="fw-q-hint">{t('send.told', { count: model.repair.hearsOfIt.people, customer: model.repair.party.legalName })}</p>
               <MailNowLine hand="message" quiet />
             </>
           ) : (
-            <Banner tone="warning" title={t('send.nobody', { customer: model.repair.party.legalName })} />
+            <Banner tone="warning" title={t(model.repair.hearsOfIt.inPortal > 0 ? 'send.nobodyReads' : 'send.nobody', { customer: model.repair.party.legalName })} />
           ))}
         {unrepairedPpe && <Banner tone="warning" title={t('send.unrepairedPpe')} />}
         {live && <Checkbox checked={dialog.useLive} onChange={(event) => actions?.onDialog?.({ ...dialog, useLive: event.target.checked })} label={t('send.useLive', { number: live.number })} />}
