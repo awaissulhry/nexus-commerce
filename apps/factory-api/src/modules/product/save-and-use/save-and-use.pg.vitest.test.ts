@@ -534,6 +534,15 @@ describe('what the certificate covers', () => {
     expect(asked.statusCode, asked.body).toBe(409)
     expect(asked.body).toContain('CERTIFICATE_CHECK')
     expect(asked.body).toContain('label')
+    // The version has a question at another certificate too (another colour, another customer's), which covers nothing of this order: it is not asked, and its number is not read.
+    const other = newId()
+    await force(`INSERT INTO "Certificate" SELECT * FROM jsonb_populate_record(NULL::"Certificate", (SELECT to_jsonb(c) || jsonb_build_object('id', $2::text, 'number', 'MADE-UP-OTHER') FROM "Certificate" c WHERE number = $1 LIMIT 1))`, [look.certificates[0].number, other])
+    await force(`INSERT INTO "TypeChangeReview" (id, "tenantId", "styleId", "revisionId", "certificateId", changes, status) SELECT $1, "tenantId", "styleId", "revisionId", $2, changes, 'OPEN' FROM "TypeChangeReview" WHERE "revisionId" = $3 LIMIT 1`, [newId(), other, saved.version.id])
+    const again = ((await ok('manager', 'GET', `/production/orders/${waits}/print-start`)).problems as Json[]).filter((problem) => problem.code === 'CERTIFICATE_CHECK')
+    expect(again).toHaveLength(1)
+    expect(JSON.stringify(again)).not.toContain('MADE-UP-OTHER')
+    await force(`DELETE FROM "TypeChangeReview" WHERE "certificateId" = $1`, [other])
+    await force(`DELETE FROM "Certificate" WHERE id = $1`, [other])
     await print(waits)
     // Back to what the certificate covers: nothing is asked.
     const back = await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
