@@ -153,13 +153,13 @@ export const nameOf = (item: Pick<DoorItem, 'id' | 'orderIds'>): string => item.
 /** Who took these goods. */
 export const takerOf = (draft: Pick<DoorDraft, 'who' | 'takers'>, item: Pick<DoorItem, 'id' | 'orderIds'>): Taker => draft.takers[nameOf(item)] ?? draft.who
 /**
- * The goods that somebody fetches, those of one customer together: one name for each group. A name that is kept already (`kept`, by nameOf) stays with its
+ * The goods that somebody fetches, those of one customer together: one name for each group. A name and a plate that are kept already (`kept`, by nameOf) stay with their
  * own goods, so two people who came for one customer are two groups.
  */
 export function takerGroups(items: readonly DoorItem[], kept: Readonly<Record<string, Taker>>): (readonly DoorItem[])[] {
   const groups = new Map<string, DoorItem[]>()
   for (const item of items.filter((one) => one.stops.some((stop) => stop.way === 'WHO'))) {
-    const key = JSON.stringify([item.customer ?? '', kept[nameOf(item)]?.name ?? ''])
+    const key = JSON.stringify([item.customer ?? '', kept[nameOf(item)] ?? null])
     groups.set(key, [...(groups.get(key) ?? []), item])
   }
   return [...groups.values()]

@@ -167,6 +167,8 @@ describe('goods that several customers fetch, in one press', () => {
     // Another person came for the third one, and said so before.
     expect(takerGroups(items, { 'sh-3': { name: 'Seed Second Driver', plate: '' } }).map((group) => group.map((item) => item.id))).toEqual([['sh-1'], ['sh-2'], ['sh-3']])
     expect(takerGroups([items[0]!, items[2]!], {})).toHaveLength(1)
+    // The same person with two cars: each plate stays with its own goods.
+    expect(takerGroups([items[0]!, items[2]!], { 'sh-1': { name: 'Seed Driver', plate: 'AB123CD' }, 'sh-3': { name: 'Seed Driver', plate: 'EF456GH' } })).toHaveLength(2)
   })
   it('each goods have the name of their own taker, and nothing leaves while one of them is empty', () => {
     const one = { name: 'Seed Driver', plate: 'AB 123 CD' }

@@ -334,11 +334,12 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
           {lines.length > 1 ? <strong>{t('took.title')}</strong> : null}
           {groups.map((group) => {
             const several = groups.length > 1
+            const whose = [group[0]!.customer, numbers(group)].filter(Boolean).join(' · ')
             const taker = takerOf(draft, group[0]!)
             const type = (next: Taker) => setDraft(several ? { ...draft, takers: { ...draft.takers, ...Object.fromEntries(group.map((item) => [nameOf(item), next])) } } : { ...draft, who: next })
             return (
-              <div key={nameOf(group[0]!)}>
-                {several ? <span>{[group[0]!.customer, numbers(group)].filter(Boolean).join(' · ')}</span> : null}
+              <div key={nameOf(group[0]!)} className="fw-door-line" {...(several ? { role: 'group', 'aria-label': whose } : {})}>
+                {several ? <span aria-hidden>{whose}</span> : null}
                 <Field label={t('took.name')}>
                   <Input value={taker.name} maxLength={COLLECTION_LIMITS.name} autoComplete="off" onChange={(event) => type({ ...taker, name: event.target.value })} />
                 </Field>
