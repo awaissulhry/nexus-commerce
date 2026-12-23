@@ -131,6 +131,7 @@
       "SUPPLIER_INVOICE_YES": "Suppliers’ invoices waiting for your yes",
       "MAIL_STOPPED": "No mail leaves the factory",
       "FINAL_INSPECTION": "Garments that wait for their final inspection",
+      "REPAIR_TO_CHECK": "Repaired garments that wait for their safety check",
       "RETURN_TO_INSPECT": "Returned goods that wait to be looked at",
       "YES_AGAIN": "Your requests that must be asked again"
     },
@@ -819,7 +820,11 @@
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
       "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
       "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
-      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
+      "REPAIR_TO_CHECK.WAITS": "{number} is repaired and waits for its safety check ({garment}, {customer}).",
+      "REPAIR_TO_CHECK.AGAIN": "{number} was repaired again after its safety check: check it once more ({garment}, {customer}).",
+      "REPAIR_TO_CHECK.blocks": "The garment does not go back to the customer before this check is signed.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer.",
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "You sign the safety check of repaired garments."
     },
     "actions": {
       "menu": "Actions on {record}",

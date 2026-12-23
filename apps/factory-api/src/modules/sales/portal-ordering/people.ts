@@ -16,6 +16,9 @@ import { stillOpenOf, type ConfirmTyped, type StillOpen } from '@nexus/factory-d
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayText } from './store'
 import { gridFieldsOf } from './store' // s2-grid
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s2-lines-tabs
 
 /**
@@ -108,8 +111,20 @@ export const personView = (person: PersonRow, sheetOf: SheetOf) => ({
   note: person.note,
 })
 
-/** A described or made-to-measure line as the customer and the office read it (one shape; the office's sheets may be locked). */
-export function customLineView(line: LineRow & { readonly kind: CustomLineKind }, people: readonly PersonRow[], sheetLines: ReadonlySet<string>, catalogue: CustomerCatalogue, mtm: MadeToMeasure, sheetOf: SheetOf) {
+/**
+ * Who of the office reads the people of a row (name, number, size, note): a reader of measurements, and who manages the order and so writes
+ * them. Everybody else who sees the order reads how many they are.
+ */
+export const readsPeople = (actor: Actor, scope: { readonly companyId: string; readonly partyId: string }): boolean => can(actor, SALES_MEASUREMENTS_VIEW, scope) || can(actor, ORDERS_MANAGE, scope)
+
+/** A person as the others read them: that they are there, and how they are measured; nothing of who they are. */
+const countedPerson = (person: PersonRow) => ({ id: person.id, seq: person.seq, version: person.version, name: '', number: null, measureBy: person.measureBy, size: null, sheet: null, note: null })
+
+/**
+ * A described or made-to-measure line as the customer and the office read it (one shape; the office's sheets may be locked). `namesShown`: false
+ * for a person of the office who may not read the people (readsPeople): they are counted, and `peopleHidden` says so.
+ */
+export function customLineView(line: LineRow & { readonly kind: CustomLineKind }, people: readonly PersonRow[], sheetLines: ReadonlySet<string>, catalogue: CustomerCatalogue, mtm: MadeToMeasure, sheetOf: SheetOf, namesShown = true) {
   const own = people.filter((person) => person.lineId === line.id)
   const code = line.styleId ? catalogue.codes.get(line.styleId) : undefined
   const colourway = line.colourwayId ? catalogue.colourways.get(line.colourwayId) : undefined
@@ -129,11 +144,12 @@ export function customLineView(line: LineRow & { readonly kind: CustomLineKind }
     sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })),
     byPerson: line.byPerson,
     pieces: piecesOfLine(line, people),
-    people: own.map((person) => personView(person, sheetOf)),
+    people: own.map((person) => (namesShown ? personView(person, sheetOf) : countedPerson(person))),
+    peopleHidden: !namesShown && own.length > 0,
     /** By person with no one typed and a measurement sheet on the line: "People: in the attached sheet". */
     peopleInSheet: line.byPerson && own.length === 0 && sheetLines.has(line.id),
     note: line.note,
-    problems: customLineProblems(customLineFactsOf(line, people, sheetLines, catalogue, mtm)).map(problemView),
+    problems: customLineProblems(customLineFactsOf(line, people, sheetLines, catalogue, mtm)).map((problem) => ({ ...problemView(problem), ...(namesShown ? {} : { personId: null }) })),
     brandUnitPrice: ownPriceView(line), // B-CP-076
     sizing: line.sizing, // od-s s.4: null = not decided yet
     choices: choicesOf(line.choices), // od-s s.4: null = none

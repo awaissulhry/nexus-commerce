@@ -54,6 +54,8 @@ export const noticeView = output({
   decision: z.enum(NOTICE_DECISIONS),
   /** What the notice reports, per language (BCP 47). */
   words: z.record(z.string(), z.string()),
+  /** A draft whose finding began with a customer: their words belong inside, and a person reads the entry and the draft before it goes. */
+  customerSpoke: z.boolean(),
   status: z.enum(NOTICE_STATUSES),
   sentAt: instant().nullable(),
   /** The person who sent it (nothing goes to an authority by itself). */

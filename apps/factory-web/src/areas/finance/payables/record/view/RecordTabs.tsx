@@ -222,7 +222,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
                 { id: 'total', cells: [t('lines.total'), money(invoice.netTotal ?? null, invoice.currency, locale), money(invoice.vatTotal ?? null, invoice.currency, locale)] },
               ]}
             />
-            <p className="fw-fpy-muted">{t('lines.gross', { amount: money(invoice.grossTotal ?? null, invoice.currency, locale) })}</p>
+            <p className="fw-fpy-muted">{t(invoice.kind === 'CREDIT_NOTE' ? 'credit.gross' : 'lines.gross', { amount: money(invoice.grossTotal ?? null, invoice.currency, locale) })}</p>
             {typeof invoice.withholdingAmount === 'number' && <p className="fw-fpy-muted">{t('lines.withholding', { amount: money(invoice.withholdingAmount, invoice.currency, locale) })}</p>}
             {typeof invoice.stampDutyAmount === 'number' && <p className="fw-fpy-muted">{t('lines.stamp', { amount: money(invoice.stampDutyAmount, invoice.currency, locale) })}</p>}
           </div>
@@ -393,7 +393,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
               {
                 label: t('approval.state'),
                 value: (
-                  <Pill tone={invoice.status === 'APPROVED' || invoice.status === 'PAID' ? 'success' : invoice.status === 'DISPUTED' ? 'warning' : 'neutral'}>{t(`status.${invoice.status}`)}</Pill>
+                  <Pill tone={invoice.status === 'APPROVED' || invoice.status === 'PAID' ? 'success' : invoice.status === 'DISPUTED' ? 'warning' : 'neutral'}>{t(invoice.kind === 'CREDIT_NOTE' && invoice.status === 'PAID' ? 'credit.settled' : `status.${invoice.status}`)}</Pill>
                 ),
               },
               {
@@ -482,24 +482,43 @@ export function PaymentTab({ invoice, model, actions, depth }: TabProps) {
   const payHeld: Phrase | null = !model.can.pay ? { key: 'held.pay' } : actionHeld(invoice, 'pay')
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
   const installments = invoice.paymentTerms?.installments ?? []
+  const credit = invoice.kind === 'CREDIT_NOTE'
+  // What its credit notes with a yes take off (paid: took off) stands between the invoice and what goes to the bank.
+  const off = invoice.credits.filter((row) => row.status === 'APPROVED' || row.status === 'PAID')
+  const keptBack = invoice.status === 'PAID' && typeof invoice.transfer === 'number' && typeof invoice.grossTotal === 'number' ? invoice.grossTotal - (invoice.withholdingAmount ?? 0) - off.reduce((sum, row) => sum + (row.amount ?? 0), 0) - invoice.transfer : 0
+  const less = typeof invoice.transfer === 'number' && typeof invoice.grossTotal === 'number' && invoice.transfer !== invoice.grossTotal
   return (
     <div className="fw-fpy-pair">
       <div className="fw-fpy-stack">
         <Card padded>
           <div className="fw-fpy-stack">
-            <h3 className="fw-fpy-h3">{t('payment.title')}</h3>
+            <h3 className="fw-fpy-h3">{t(credit ? 'credit.title' : 'payment.title')}</h3>
+            {credit && invoice.status === 'PAID' && invoice.settled === 'ALONE' && <Banner tone="warning" title={t('credit.alone')} action={model.can.pay ? <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'unpay', reason: '' })}>{t('credit.unpay')}</Button> : undefined} />}
             <KeyValue
               columns={1}
               labelCase="sentence"
               items={[
-                { label: t('payment.due'), value: day(invoice.payment.dueDate) },
-                { label: t('payment.paidOn'), value: invoice.payment.paidOn ? day(invoice.payment.paidOn) : t('payment.notPaid') },
+                ...(credit
+                  ? [
+                      { label: t('credit.comesOff'), value: invoice.settled === 'ALONE' ? t('credit.nothing') : invoice.creditOf ? t('credit.invoice', { number: invoice.creditOf.number }) : t('credit.none') },
+                      { label: t('credit.settledOn'), value: invoice.payment.paidOn ? day(invoice.payment.paidOn) : t('credit.notYet') },
+                    ]
+                  : [
+                      { label: t('payment.due'), value: day(invoice.payment.dueDate) },
+                      { label: t('payment.paidOn'), value: invoice.payment.paidOn ? day(invoice.payment.paidOn) : t('payment.notPaid') },
+                    ]),
                 { label: t('payment.ref'), value: invoice.payment.paymentRef ?? '—' },
-                ...(model.can.cost ? [{ label: t('payment.amount'), value: money(invoice.grossTotal ?? null, invoice.currency, locale) }] : []),
+                ...(model.can.cost ? [{ label: t(credit ? 'credit.amount' : 'payment.amount'), value: money(invoice.grossTotal ?? null, invoice.currency, locale) }] : []),
+                ...(model.can.cost && !credit && less ? [...off.map((row) => ({ label: t('payment.less', { number: row.number }), value: money(-(row.amount ?? 0), invoice.currency, locale) })), ...(keptBack > 2 ? [{ label: t('payment.kept'), value: money(-keptBack, invoice.currency, locale) }] : []), { label: t(invoice.status === 'PAID' ? 'payment.went' : 'payment.goes'), value: <b>{money(invoice.transfer ?? null, invoice.currency, locale)}</b> }] : []),
               ]}
             />
             <span className="fw-fpy-inline">
-              {invoice.status !== 'PAID' && invoice.status !== 'VOIDED' && (
+              {credit && invoice.status !== 'PAID' && invoice.status !== 'VOIDED' && !invoice.creditOf && model.can.manage && (
+                <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'names', creditOfId: '' })}>
+                  {t('record.names')}
+                </Button>
+              )}
+              {!credit && invoice.status !== 'PAID' && invoice.status !== 'VOIDED' && (
                 <Button
                   size="sm"
                   variant="primary"

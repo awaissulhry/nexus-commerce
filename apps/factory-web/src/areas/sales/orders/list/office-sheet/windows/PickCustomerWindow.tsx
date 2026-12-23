@@ -58,7 +58,10 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
 
   // A new customer calls: made in their own window, then chosen here; "Start the order" is the press that makes the draft.
   const newcomer = useNewCustomer(companyId || null, {
-    made: (customer) => void readChosenCustomer(api, customer.id, new AbortController().signal).then((read) => read && setChosen(read)),
+    made: (customer) => {
+      setChosen({ state: 'reading' })
+      void readChosenCustomer(api, customer.id, new AbortController().signal).then((read) => read && setChosen(read))
+    },
     takenBack: (id) => setChosen((now) => (now.state === 'found' && now.party.id === id ? { state: 'none' } : now)),
   })
   const start = async (customer: PartyRow) => {

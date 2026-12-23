@@ -11,6 +11,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import type { TaskProblem } from '../../shared/task-api'
+import { OnlyNamed } from '../../shared/view/OnlyNamed'
 import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
@@ -362,11 +363,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {step.scanned.why === 'notFound' ? t('pick.notFound', { code: step.scanned.code }) : t('pick.notReady', { code: step.scanned.code, status: statusWord(t, step.scanned.status ?? '') })}
             </TaskLine>
           ) : null}
-          {step.onlyNamed ? (
-            <TaskLine tone="info" icon={<Lock />}>
-              {t('named.list', { count: step.onlyNamed })}
-            </TaskLine>
-          ) : null}
+          <OnlyNamed count={step.onlyNamed} />
           {step.rows.length === 0 && step.onlyNamed ? null : step.rows.length === 0 ? (
             <FloorState tone="info" icon={<ShieldCheck />} title={t('pick.empty.title')} text={t('pick.empty.body')} />
           ) : (
@@ -1049,7 +1046,7 @@ function ResultLine({ inspection, t }: { inspection: InspectionModel; t: Transla
 function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt: Translate }) {
   if (problem.kind === 'forbidden' && problem.path === 'maker') {
     return (
-      <TaskLine tone="danger" icon={<UserRoundX />} alert>
+      <TaskLine tone="danger" icon={<UserRoundX />} alert answers={problem}>
         {t('maker.made')}
       </TaskLine>
     )
@@ -1057,14 +1054,14 @@ function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt
   if (problem.kind === 'refused') {
     const own = refusalWords(t, problem.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={problem}>
         {own ? `${own.message} ${own.fix ?? ''}` : `${problem.message} ${problem.fix ?? ''}`}
       </TaskLine>
     )
   }
   const kind = problem.kind === 'stepUp' ? 'forbidden' : problem.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={problem}>
       {`${tt(`problem.${kind}.title`)}: ${tt(`problem.${kind}.body`)}`}
     </TaskLine>
   )

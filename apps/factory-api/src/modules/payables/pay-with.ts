@@ -191,3 +191,7 @@ export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, r
     said(tools, credit, null)
   }
 }
+
+/** Whether a settled credit note was settled with the payment of its invoice (the same day and words): it goes back with that payment, never alone. */
+export const settledWithInvoice = (credit: { readonly paidOn: Date | null; readonly paymentRef: string | null }, invoice: { readonly status: string; readonly paidOn: Date | null; readonly paymentRef: string | null } | null): boolean =>
+  invoice !== null && invoice.status === 'PAID' && invoice.paidOn?.getTime() === credit.paidOn?.getTime() && invoice.paymentRef === credit.paymentRef

@@ -1,3 +1,6 @@
+import { can } from '@nexus/factory-domain/core/permissions'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import { actorOf } from '../../../core/context'
 import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -29,6 +32,7 @@ import {
 import { NO_SIZE_YET_WORDS, notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { drawingProblems } from './drawing'
 import { untoldOf } from './untold'
 import { divideShared, type Divided } from './divide'
 import { stopNames } from './names'
@@ -41,7 +45,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, measuresToCome, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, measurementFilesOf, measuresToCome, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
 import { keepToMeasureInCommand } from './to-measure'
 import { unitProblems } from './units'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
@@ -143,9 +147,11 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const lineIds = lines.map((line) => line.id)
         const seqOf = new Map(lines.map((line) => [line.id, line.seq]))
         const files = await designFilesOf(tx, lines)
+        // Every page this press prints, by its kind: a measurement sheet too (alone, of a line without a design page), when this person may print it.
+        const sheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: current.companyId, partyId: current.partyId }) ? await measurementFilesOf(tx, lines) : new Map<string, unknown>()
         const printId = newId()
         await tx.orderPrint.create({
-          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.filter((line) => inParts || files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdById: context.actorId },
+          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.flatMap((line) => [...(inParts || files.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'DESIGN' }] : []), ...(sheets.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'MEASUREMENTS' }] : [])]), cards: [], createdById: context.actorId },
           select: { id: true },
         })
 
@@ -153,8 +159,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // preview reads too (owr-s3-27: printChecksInCommand).
         const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const { drafts, checks } = found
-        // A press with no window asks what the window would have said.
-        const refusals = [...found.refusals, ...yes, ...(options.kit ? await untoldOf(tx, context, current, lines) : [])]
+        // A press with no window asks what the window would have said; the approved drawing that is on no paper is asked by both.
+        const refusals = [...found.refusals, ...yes, ...(options.kit ? await untoldOf(tx, context, current, lines) : await drawingProblems(tx, current.id, lines))]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))

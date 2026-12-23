@@ -96,7 +96,7 @@ export const guestPeriodAnswer = output({
         shared: z.boolean(),
         lock: lockMark.nullable(),
         /** What is still open in it, in the words the office wrote for the accountant (open-points.ts). */
-        open: z.array(output({ code: z.enum(CHECK_CODES), count: z.number().int(), explanation: z.string(), number: z.string() })),
+        open: z.array(output({ code: z.enum(CHECK_CODES), count: z.number().int(), explanation: z.string(), number: z.string(), writtenAt: instant() })),
       }),
     ),
   }),

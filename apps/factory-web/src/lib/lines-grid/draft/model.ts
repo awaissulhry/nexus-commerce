@@ -62,6 +62,8 @@ export interface DraftGridLine {
   readonly rowsOfLine: number
   /** A line by person: whose row this is (`place`: its number in the list, the name of somebody nobody named yet). */
   readonly person: { readonly id: string; readonly name: string; readonly place: number; readonly number: string | null } | null
+  /** By person, and this reader may not read who they are: how many (one row for all of them); else null. */
+  readonly peopleHidden: number | null
   /** Made to measure, and nobody filled in yet: the people it waits for, in their places. */
   readonly unnamed: readonly string[]
   readonly seq: number
@@ -165,6 +167,7 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: line.picture?.small?.url ?? null,
       unnamed: [],
+      peopleHidden: null,
     }
     perSize(base, line.key, line.sizes.filter((entry) => entry.quantity > 0), line.pieces > 0 ? line.pieces : null)
   }
@@ -188,7 +191,7 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       material: materialChoiceOf(line.choices)?.picked ?? line.leather?.name ?? null,
       offered: style?.sizes ?? [],
       byPerson: line.byPerson,
-      peopleOpen: line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson),
+      peopleOpen: !line.peopleHidden && line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson),
       sizing: line.sizing ?? null,
       note: line.note,
       shipTo: line.shipTo,
@@ -197,9 +200,11 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       files: all.filter((file) => file.lineId === line.id),
       removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: line.picture?.small?.url ?? null,
-      unnamed: line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson) ? linesInOrder(line.people).map((person) => person.id) : [],
+      unnamed: !line.peopleHidden && line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson) ? linesInOrder(line.people).map((person) => person.id) : [],
+      peopleHidden: line.peopleHidden ? line.people.length : null,
     }
-    if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
+    if (base.peopleHidden !== null) perSize(base, line.key, [], line.pieces)
+    else if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
       linesInOrder(line.people).forEach((person, index) =>
         out.push({ ...base, id: line.people.length === 1 ? (line.key ?? line.id) : `${line.id}-${index}`, lineSize: null, rowsOfLine: line.people.length, person: { id: person.id, name: person.name, place: index + 1, number: person.number }, size: person.size, pieces: 1 }),
       )

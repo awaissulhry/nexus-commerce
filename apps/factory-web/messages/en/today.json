@@ -37,7 +37,7 @@
       "confirm": "Confirm the order",
       "print": "Print and start the work",
       "designChange": "The customer wants another design",
-      "designBefore": "The customer’s yes was for the picture before: ask again",
+      "designBefore": "The customer was asked about the picture before: ask again",
       "designWaits": "The design waits for the customer",
       "problem_one": "A problem on the floor",
       "problem_other": "{count} problems on the floor",

@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { amendmentDiff } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -145,7 +146,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const diff = amendmentDiff(ends.accepted, ends.now)
     const styleIds = [...new Set([...diff.lines, ...ends.now.lines].map((line) => line.styleId))]
     const colourwayIds = [...new Set([...diff.lines, ...ends.now.lines].map((line) => line.colourwayId))]
-    const styles = await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
+    const styles = await namedFor(client, await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }), locale)
     const colourways = await client.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })
     // The names the change above it is told with.
     const nameOf = (line: SnapshotLine): string =>

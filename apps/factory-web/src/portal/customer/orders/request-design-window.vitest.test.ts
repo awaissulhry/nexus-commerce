@@ -64,7 +64,9 @@ describe('owr-s1-r5-4: the design that waits for you on a Draft / Sent order', (
     expect(hook).toContain('if (designHeld(dialog.page, facts)) return')
     const page = read('./RequestOrderPage.tsx')
     expect(page).toContain("setNotice({ tone: 'success', text: words.t(decision === 'APPROVED' ? 'designWindow.done.APPROVED' : 'designWindow.done.REFUSED') })")
-    expect(page).toContain('...(design.open ? { onDesign: () => { setChangesOpen(false); design.open?.() } } : {}),')
+    expect(page).toContain('...(openDesign ? { onDesign: () => { setChangesOpen(false); openDesign() } } : {}),')
+    // Who may answer gets the one window of every yes (Home's: the whole file, one press, Undo); the old one says why to who may not.
+    expect(page).toContain('const openDesign = designAsk ? () => answers.open([designAsk]) : design.open')
     expect(read('./view/RequestOrderView.tsx')).toContain('{model.design ? <DesignWindow model={model.design} actions={actions?.design} /> : null}')
   })
 })

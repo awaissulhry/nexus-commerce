@@ -73,6 +73,24 @@ describe('what a design’s question was about', () => {
     expect(await moved({ picture: { id: 'first', setAt: 8 }, files: [first], asked: ['lion'] }, draft)).toBe(false)
     expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] }, draft)).toBe(true)
   })
+  it('an open question is held only when something it showed is gone: a fifth design in addition leaves it open, and the yes to it is one for before', async () => {
+    const open = { ...asked, status: 'OPEN' }
+    const drawing = (id: string, sha256: string, came: number, line: string): File => ({ id, sha256, at: came, line })
+    const four = [drawing('one', 'lion', 8, 'l1'), drawing('two', 'bear', 8, 'l2')]
+    const five = { lines: ['l1', 'l2', 'l3'], files: [...four, drawing('three', 'wolf', 12, 'l3')], asked: ['lion', 'bear'] }
+    expect([await moved(five, open), await moved(five)]).toEqual([false, true])
+    // The new one is the order's picture as well: the first ones still stand on their lines.
+    expect(await moved({ ...five, picture: { id: 'three', setAt: 12 } }, open)).toBe(false)
+    // Another drawing on a line whose drawing was asked about, also while the first one is still the order's picture.
+    const other = { lines: ['l1', 'l2'], files: [...four, drawing('new', 'wolf', 12, 'l1')], asked: ['lion', 'bear'] }
+    expect([await moved(other, open), await moved({ ...other, picture: { id: 'one', setAt: 8 } }, open)]).toEqual([true, true])
+    // On a line whose older drawing was not in the question, a new one takes nothing of it away.
+    expect(await moved({ ...other, asked: ['bear'] }, open)).toBe(false)
+    // Another picture, a newer version of it; nothing was shown with the question.
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] }, open)).toBe(true)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: [{ ...first, old: true }, { id: 'newer', sha256: 'bear', at: 12, seriesId: 'first' }], asked: ['lion'] }, open)).toBe(true)
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: [] }, open)).toBe(false)
+  })
   it('only a yes can be a yes for before; a question about something else than a design never is', async () => {
     const client = rows({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] })
     expect([...(await yesesForBefore(client, [asked]))]).toEqual(['ask'])

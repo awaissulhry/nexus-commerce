@@ -146,6 +146,9 @@ export interface RecordThreadBase {
 
 /** Why the box for the floor is held, by what the server says of the order's work. */
 const FLOOR_HELD = { NOT_STARTED: 'notStarted', OVER: 'over', RUNS: null } as const
+/** Why a file does not go with an e-mail: the chat's own words (./state.ts portalRefusal). */
+const FILE_REFUSALS: ReadonlySet<string> = new Set(['NO_SHARE_RIGHT', 'SAME_FILE_HERE', 'PICTURE_STAYS'])
+
 /** Done words over the chat ("Pinned for everyone") leave by themselves. */
 const DONE_MS = 4000
 
@@ -696,7 +699,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   )
   // Before the press: does the factory have one of these files already? Asked once for each file that is to go to the customer.
   const [fileWords, setFileWords] = useState<Readonly<Record<string, FileWord>>>({})
-  const goingIds = work.draft.mode === 'portal' && !work.draft.forFloor && !passesOn ? sendable(work.files).map((file) => file.fileId as string) : []
+  const goingIds = (work.draft.mode === 'reply' || (work.draft.mode === 'portal' && !passesOn)) && !work.draft.forFloor && partyId !== null ? sendable(work.files).map((file) => file.fileId as string) : []
   const unasked = goingIds.filter((id) => !(id in fileWords)).join(',')
   useEffect(() => {
     if (unasked === '') return
@@ -1162,7 +1165,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // B-TH-236 (B-TH-050): the message it answers or corrects goes with it.
     // F-SA-265: what the mail is about goes with it (never an office-only chip to the customer).
     const about = aboutRefOf(now.draft)
-    const body = { ...sendBody({ to: now.to, cc: now.cc, subject, body: now.draft.body, attachments: sendable(now.files).map((file) => file.fileId as string), outside }), ...linksOf(now.draft.link), ...(about ? { about } : {}) }
+    const body = { ...sendBody({ to: now.to, cc: now.cc, subject, body: now.draft.body, attachments: sendable(now.files).map((file) => file.fileId as string), outside }), ...linksOf(now.draft.link), ...(about ? { about } : {}), ...(sameFileSaid(now.draft, contextRef.current) ? { sameFileOk: true as const } : {}) }
     const outboxKey = `local-${newIdempotencyKey()}`
     const idempotencyKey = newIdempotencyKey()
     const card: CardMessage = { id: outboxKey, kind: 'ours', channel: 'EMAIL', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: now.draft.body, mentions: [], files: [], email: { to: body.to, subject, status: 'QUEUED' }, ...mineOf }
@@ -1178,11 +1181,15 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         void loadThread()
         void loadEmails()
       } catch (error) {
-        const refusal = replyRefusal(error)
-        if (refusal) {
+        // A file that may not go: said in the chat's words. One that is asked about first: the box asks it, with its own tick (no notice beside it).
+        const file = FILE_REFUSALS.has(refusalCode(error) ?? '')
+        const asked = refusalCode(error) === 'SAME_FILE_ASK'
+        const refusal = file ? portalRefusal(error) : replyRefusal(error)
+        if (refusal || asked) {
           // The person must change it: the text, files and recipients come back into the box, with why.
-          setWork((latest) => ({ ...latest, draft: snapshot.draft, files: snapshot.files, to: snapshot.to, cc: snapshot.cc, subject: snapshot.subject, followUp: snapshot.followUp, outbox: latest.outbox.filter((entry) => entry.key !== outboxKey) }))
-          setNotice({ ns: 'record-thread-send', key: refusal, tone: 'danger' })
+          if (asked) setFileWords((words) => ({ ...words, ...Object.fromEntries(body.attachments.map((id) => [id, 'ASK' as const])) }))
+          setWork((latest) => ({ ...latest, draft: asked ? { ...snapshot.draft, sameFileOk: undefined } : snapshot.draft, files: snapshot.files, to: snapshot.to, cc: snapshot.cc, subject: snapshot.subject, followUp: snapshot.followUp, outbox: latest.outbox.filter((entry) => entry.key !== outboxKey) }))
+          if (refusal && !asked) setNotice({ ns: file ? 'record-thread' : 'record-thread-send', key: refusal, tone: 'danger' })
         } else {
           setWork((latest) => ({ ...latest, outbox: latest.outbox.map((entry) => (entry.key === outboxKey ? { ...entry, state: 'failed', reason: sendReason(error) } : entry)) }))
         }

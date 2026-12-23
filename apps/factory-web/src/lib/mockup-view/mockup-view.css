@@ -130,7 +130,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain; /* where the box is not of the page's shape: smaller, never squashed */
 }
 
 /* the host's content on the paper (the portal's FRONT / BACK pair, or the line's one picture): inside the page, whole */

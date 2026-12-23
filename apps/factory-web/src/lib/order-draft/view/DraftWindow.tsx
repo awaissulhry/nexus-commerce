@@ -72,6 +72,8 @@ export interface DraftWindowModel {
   readonly side: { readonly lines: number; readonly draft: boolean; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
   /** Why Send waits (words), or null. */
   readonly sendHeld: string | null
+  /** This person fills the draft and may not send it: their press asks a colleague. The button's words, and who sends it. Absent: it sends. */
+  readonly asks?: { readonly act: string; readonly who: string } | null | undefined
   /** The value that holds Send, in its own words (the foot says it, with "Show me"); absent or null: none does. */
   readonly hold?: SendHold | null
   readonly busy: boolean
@@ -165,7 +167,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   }, [given.open, given.phase])
   const openHref = sent ? model.sent?.openHref : model.end?.openHref
   const act = editing
-      ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
+      ? { words: model.asks?.act ?? t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
       : openHref
         ? { words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />, onAct: () => actions.onOpenOrder?.() }
         : null
@@ -202,7 +204,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   ) : editing ? (
     <>
       {stillOpen}
-      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.readyToSend') : t('window.only')}</span>}
+      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? (model.asks?.who ?? t('window.readyToSend')) : t('window.only')}</span>}
     </>
   ) : null
   // The grid's own doors: a phone's foot draws "Add lines" beside Send; Still open takes you to a line's cell.

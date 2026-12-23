@@ -39,9 +39,13 @@ export const exportOf = (params: { get(name: string): string | null } | null): s
   return /^[0-9a-f-]{36}$/i.test(value) ? value : null
 }
 
-/** The period shown: the address's, else the month of the export a notice opened, else the newest handed-over month, else none. */
+/** A notice opened an export that is none of this company's: the firm's people may keep the books of another one too, and sign in to each apart. */
+export const exportElsewhere = (address: Pick<AccountantAddress, 'period'>, overview: Pick<GuestOverviewAnswer, 'months'> | null, exportId: string | null): boolean =>
+  address.period === null && exportId !== null && overview !== null && !overview.months.some((entry) => entry.exportIds.includes(exportId))
+
+/** The period shown: the address's, else the month of the export a notice opened (none, when that is another company's: never one's files for the other's), else the newest handed-over month, else none. */
 export const chosenPeriod = (address: Pick<AccountantAddress, 'period'>, overview: Pick<GuestOverviewAnswer, 'latest' | 'months'> | null, exportId: string | null = null): string | null =>
-  address.period ?? (exportId === null ? undefined : overview?.months.find((entry) => entry.exportIds.includes(exportId))?.month) ?? overview?.latest ?? null
+  address.period ?? (exportId === null ? overview?.latest : overview?.months.find((entry) => entry.exportIds.includes(exportId))?.month) ?? null
 
 export const kindOf = (period: string | null): GuestPeriodKind => parseGuestPeriod(period)?.kind ?? 'MONTH'
 

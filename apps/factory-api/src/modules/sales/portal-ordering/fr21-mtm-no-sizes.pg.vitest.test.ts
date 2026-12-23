@@ -372,11 +372,11 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
   })
 
   /** Printed with every tick the window asks: the work orders of the order's lines. */
-  async function printedWith(orderId: string): Promise<{ preview: Json; cells: { line: number; size: string; quantity: number; workOrderId: string; status: string }[] }> {
-    const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+  async function printedWith(orderId: string, by: 'sales' | 'manager' = 'sales'): Promise<{ preview: Json; cells: { line: number; size: string; quantity: number; workOrderId: string; status: string }[] }> {
+    const preview = await ok(by, 'GET', `/production/orders/${orderId}/print-start`)
     expect(preview, JSON.stringify(preview.problems)).toMatchObject({ state: 'READY', refused: false })
     const version = (await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.version
-    await ok('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}), ...(preview.overrideCodes.length > 0 ? { override: { reason: REASON, codes: preview.overrideCodes } } : {}) })
+    await ok(by, 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}), ...(preview.overrideCodes.length > 0 ? { override: { reason: REASON, codes: preview.overrideCodes } } : {}) })
     const cells = await admin<{ line: number; size: string; quantity: number; workOrderId: string; status: string }>(
       `SELECT l.seq AS line, c.size, c.quantity, c."workOrderId", w.status::text AS status FROM "SalesOrderLine" l JOIN "WorkOrderSize" c ON c."salesOrderLineId" = l.id JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE l."orderId" = $1 ORDER BY l.seq, c.size`,
       [orderId],
@@ -525,15 +525,15 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
       const answer = asked.statusCode === 200 ? asked.json() : await ok('sales', 'POST', confirmOf(draft.id), { ...body, override: { reason: REASON, codes } })
       return { orderId: answer.made.salesOrderId, warnings: (answer.made.warnings as { en: string }[]).map((words) => words.en) }
     }
-    /** Each line after the print: its size, the page of measures printed with it, and whether its baskets are cut to a body. */
-    async function floorOf(orderId: string): Promise<[string, string | null, boolean][]> {
-      await printedWith(orderId)
+    /** Each line after the print: its size, the page of measures printed with it, and for a garment cut to a body whether the floor finds its paper in the basket. */
+    async function floorOf(orderId: string, by: 'sales' | 'manager' = 'sales'): Promise<[string, string | null, 'plain' | 'paper' | 'no paper'][]> {
+      await printedWith(orderId, by)
       const rows = await admin<{ line: string; cell: string; size: string }>(`SELECT l.id AS line, c.id AS cell, c.size FROM "SalesOrderLine" l JOIN "WorkOrderSize" c ON c."salesOrderLineId" = l.id WHERE l."orderId" = $1 ORDER BY l.seq, c.size`, [orderId])
       const { pages } = await ok('measures', 'GET', `/production/orders/${orderId}/print-sheet`)
       const names = new Map((await admin<{ id: string; name: string }>(`SELECT id, "originalName" AS name FROM "StoredFile" WHERE category = 'MEASUREMENTS'`)).map((file) => [file.id, file.name.replace('.pdf', '')]))
       return database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
         const cut = await toMeasureOf(client, rows.map((row) => row.cell))
-        return rows.map((row) => [row.size, names.get((pages as Json[]).find((page) => page.kind === 'MEASUREMENTS' && page.salesOrderLineId === row.line)?.fileId) ?? null, cut.has(row.cell)])
+        return rows.map((row) => [row.size, names.get((pages as Json[]).find((page) => page.kind === 'MEASUREMENTS' && page.salesOrderLineId === row.line)?.fileId) ?? null, cut.has(row.cell) ? (cut.get(row.cell)!.paper ? 'paper' : 'no paper') : 'plain'])
       })
     }
     const inSizes = async (work: () => Promise<void>) => {
@@ -554,14 +554,28 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect(await people('sales')).toEqual([{ names: ['Made-up Anna'], count: 1 }, { names: ['Made-up Bo'], count: 1 }])
         expect(await people('manager')).toEqual([null, null])
         expect(warnings.filter((words) => words.includes('of measures'))).toEqual([])
-        expect(await floorOf(orderId)).toEqual([['50', null, false], ['MTM', 'Bo', true]])
+        expect(await floorOf(orderId)).toEqual([['50', null, 'plain'], ['MTM', 'Bo', 'paper']])
       }))
 
     it('the office types a size of ours for two riders with a sheet each: a line each, each cut to its own', () =>
       inSizes(async () => {
         const draft = await counted('MADE_TO_MEASURE', { Cleo: null, Dan: null })
         const { orderId } = await confirmed(draft, [{ lineId: draft.lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 2 }] }] }])
-        expect(await floorOf(orderId)).toEqual([['50', 'Cleo', true], ['50', 'Dan', true]])
+        expect(await floorOf(orderId)).toEqual([['50', 'Cleo', 'paper'], ['50', 'Dan', 'paper']])
+      }))
+
+    it('who prints without the right to read measures prints no sheet: the floor is told to look for it, and the print keeps only its pages', () =>
+      inSizes(async () => {
+        const draft = await counted('MADE_TO_MEASURE', { Hal: null })
+        const { orderId } = await confirmed(draft)
+        // Before the press the window says so: the line, and nothing of the file or of whose it is.
+        const kept = async (session: string) => ((await ok(session, 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).filter((problem) => problem.code === 'SHEET_KEPT_BACK')
+        const [said, ...more] = await kept('manager')
+        expect(said).toMatchObject({ class: 'WARN', params: { line: expect.any(Number) }, said: { en: expect.stringMatching(/^Line \d+ has a sheet of measures\. You may not print it\. Ask .+\.$/) } })
+        expect([more, await kept('sales')]).toEqual([[], []])
+        expect(JSON.stringify(said)).not.toMatch(/Hal/)
+        expect(await floorOf(orderId, 'manager')).toEqual([['MTM', 'Hal', 'no paper']])
+        expect(await admin(`SELECT pages FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])).toEqual([{ pages: [] }])
       }))
 
     it('two sizes for two riders with a sheet: nobody can know, so both are cut plain, the Confirm says it and the print asks', () =>
@@ -571,7 +585,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect(warnings).toContain('2 sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.')
         const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
         expect((preview.problems as Json[]).filter((problem) => problem.code === 'MEASUREMENTS').map((problem) => [problem.class, problem.params])).toEqual([['WARN', { sheets: 2 }]])
-        expect(await floorOf(orderId)).toEqual([['50', null, false], ['52', null, false]])
+        expect(await floorOf(orderId)).toEqual([['50', null, 'plain'], ['52', null, 'plain']])
       }))
 
     it('THE NET holds a work order that was prepared before the print too: prepared, the sheet laid on its line, printed: it stops', () =>
@@ -624,7 +638,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         await ok('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 201)
         await sheetOn('SalesOrderLine', again.lineId, 'Lou')
         const held = await refused('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 409)
-        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 fogli di misure')]])
+        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 schede misure')]])
       }))
 
     it('THE NET: a sheet laid on a line by hand: with several pieces, or beside another sheet, the print stops, whatever is ticked', () =>
@@ -646,7 +660,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect(await stops()).toEqual([['SEVERAL_SHEETS', 'STRUCTURE', { line: 10, count: 2 }]])
         await force(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, [second])
         expect(await stops()).toEqual([])
-        expect(await floorOf(orderId)).toEqual([['50', 'Gina', true]])
+        expect(await floorOf(orderId)).toEqual([['50', 'Gina', 'paper']])
       }))
   })
 

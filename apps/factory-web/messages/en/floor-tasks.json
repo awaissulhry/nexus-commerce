@@ -88,5 +88,7 @@
     "busy": "Working on it…",
     "pickFirst": "Pick a reason first.",
     "words": "Say why (a few words)"
-  }
+  },
+  "onlyNamed_one": "{count} order here is only for named people. Ask the team leader.",
+  "onlyNamed_other": "{count} orders here are only for named people. Ask the team leader."
 }

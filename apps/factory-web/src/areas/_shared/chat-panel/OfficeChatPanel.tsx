@@ -14,6 +14,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { ChatPanelContext, type ChatPanel as FramePanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { PanelHostContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
+import { forgetInAddress } from '../../../lib/links/forget-in-address'
 import { useOfficeSession } from '../../../lib/session/context'
 import { splitOfficePath, type OfficeSession } from '../../../lib/session/session'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -107,9 +108,7 @@ function Host({ session, prefix, reads, children }: { readonly session: OfficeSe
     const target = reads ? chatInAddress(asked) : null
     if (!target) return
     coreRef.current.openAt(target)
-    const clean = new URL(window.location.href)
-    clean.searchParams.delete(CHAT_PARAM)
-    window.history.replaceState(window.history.state, '', clean)
+    forgetInAddress([CHAT_PARAM])
   }, [asked, reads])
 
   // ── live: the count follows the thread changes (debounced 1 s) and comes back after a reconnect (and on the tab's fallback poll); the

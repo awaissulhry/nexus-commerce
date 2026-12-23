@@ -36,7 +36,7 @@
     "CHANGE_words": "“{words}”",
     "YES": "Design: {customer} ha detto sì",
     "YES_sub": "Versione {version} · {when}",
-    "BEFORE": "Design: il sì era per l’immagine precedente",
+    "BEFORE": "Design: la domanda era per l’immagine precedente",
     "BEFORE_sub": "{customer} ha detto sì {when} · l’ordine ora ha un’altra immagine",
     "again": "Chiedi di nuovo…",
     "give": "Dallo a {name}",
@@ -83,7 +83,8 @@
     "size": "{size} × {count}",
     "more_one": "e ancora {count} taglia",
     "more_other": "e ancora {count} taglie",
-    "sheet": "È arrivato {file}. Compila le righe da lì.",
+    "sheet_one": "È arrivato {files}. Compila le righe da lì.",
+    "sheet_other": "Sono arrivate {count} schede misure: {files}. Compila le righe da lì.",
     "change": "Cambia…",
     "fill": "Compila le righe…"
   },

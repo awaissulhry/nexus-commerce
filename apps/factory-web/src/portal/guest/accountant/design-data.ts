@@ -192,8 +192,8 @@ const monthsOf = (key: string): string[] => {
 /** What October still has open, in the office's words (the re-export looked at the payments again). */
 const OPEN: Readonly<Record<string, PeriodRead['period']['months'][number]['open']>> = {
   '2026-10': [
-    { code: 'SHIPMENTS_INVOICED', count: 1, explanation: 'DDT 412 di Moto Esempio: la fattura parte il 3 novembre.', number: 'EXP-2026-0012' },
-    { code: 'PAYMENTS_PLACED', count: 2, explanation: 'Due acconti senza ordine: li abbiniamo appena il cliente ci dice quale.', number: 'EXP-2026-0014' },
+    { code: 'SHIPMENTS_INVOICED', count: 1, explanation: 'DDT 412 di Moto Esempio: la fattura parte il 3 novembre.', number: 'EXP-2026-0012', writtenAt: '2026-11-05T10:20:00.000Z' },
+    { code: 'PAYMENTS_PLACED', count: 2, explanation: 'Due acconti senza ordine: li abbiniamo appena il cliente ci dice quale.', number: 'EXP-2026-0014', writtenAt: '2026-11-12T16:45:00.000Z' },
   ],
 }
 

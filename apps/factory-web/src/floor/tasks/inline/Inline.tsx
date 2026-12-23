@@ -9,6 +9,7 @@ import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { readScan } from '../../scan/scan-model'
+import { wordsIn } from '../mywork/inspections/model'
 import { AsOfMemory, codeKey } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import { floorStepUp } from '../shared/step-up'
@@ -16,7 +17,7 @@ import type { TaskProblem } from '../shared/task-api'
 import { fromScanReason } from '../reasons/model'
 import { fetchCard } from '../scans/api'
 import type { BundleCard } from '../scans/model'
-import { decideCheck, fetchCheck, fetchChecks, fetchDefects, fetchDhu, fetchRoving, openCheck, recordOrKeep, saveResults, sendBack, type CheckRecord, type LineDhu, type OpenBody, type RovingBoard, type StageDefect } from './api'
+import { decideCheck, fetchCheck, fetchChecks, fetchDefects, fetchDhu, fetchOrder, fetchRoving, openCheck, recordOrKeep, saveResults, sendBack, type CheckRecord, type LineDhu, type OpenBody, type RovingBoard, type StageDefect } from './api'
 import {
   approveHeld,
   colourHeld,
@@ -101,7 +102,7 @@ export function FloorInline() {
   const loadOpen = useCallback(async () => {
     const answer = await fetchChecks(api, { kind: 'FIRST_PIECE', status: 'OPEN' })
     if (!answer.ok) return ended(answer.problem)
-    setStep((now) => (now.kind === 'kinds' ? { ...now, open: openFirstPieces(answer.value.checks) } : now))
+    setStep((now) => (now.kind === 'kinds' ? { ...now, open: openFirstPieces(answer.value.checks), onlyNamed: answer.value.onlyNamed } : now))
   }, [api, ended])
 
   const loadDhu = useCallback(async () => {
@@ -174,6 +175,33 @@ export function FloorInline() {
 
   // ---- scans ------------------------------------------------------------------------------------------------------------------
 
+  /** The cutting, by the work order's sheet: before the first basket there is no ticket to scan. True: the page went on (or says why not). */
+  const cuttingByOrder = useCallback(
+    async (code: string): Promise<boolean> => {
+      if (!online) return false
+      setStep({ kind: 'loading', code })
+      const answer = await fetchOrder(api, code)
+      if (!answer.ok) {
+        ended(answer.problem)
+        feedback('error')
+        setStep({ kind: 'problem', problem: answer.problem, code })
+        return true
+      }
+      if (!answer.value) return false
+      const { order, closed } = answer.value
+      if (closed) {
+        feedback('error')
+        setStep({ kind: 'problem', problem: { kind: 'refused', code: '', message: wordsIn(closed, locale), fix: null }, code })
+        return true
+      }
+      feedback('success')
+      setStep({ kind: 'cutting', card: null, order, draft: cuttingDraftOf(1), defects: { state: 'loading', defects: [], asOf: null } })
+      void loadDefects('CUTTING', (defects) => setStep((step) => (step.kind === 'cutting' ? { ...step, defects } : step)))
+      return true
+    },
+    [api, online, feedback, ended, locale, loadDefects],
+  )
+
   const cardOf = useCallback(
     async (code: string, check: ScanKind): Promise<{ card: BundleCard; asOf: string | null } | null> => {
       const kept = CARDS.get(codeKey(code))
@@ -192,12 +220,13 @@ export function FloorInline() {
       ended(answer.problem)
       if (answer.problem.kind === 'offline' && kept) return { card: kept.value, asOf: kept.asOf }
       feedback('error')
+      if (answer.problem.kind === 'notFound' && check === 'CUTTING' && (await cuttingByOrder(code))) return null
       if (answer.problem.kind === 'notFound') setStep({ kind: 'scan', check, wrong: { why: 'notFound', code } })
       else if (answer.problem.kind === 'invalid') setStep({ kind: 'scan', check, wrong: { why: 'typo', code } })
       else setStep({ kind: 'problem', problem: answer.problem, code })
       return null
     },
-    [api, online, feedback, ended],
+    [api, online, feedback, ended, cuttingByOrder],
   )
 
   const onScan = useCallback(
@@ -215,9 +244,15 @@ export function FloorInline() {
         feedback('error')
         return setStep({ kind: 'scan', check, wrong: { why: read.kind, code: read.code } })
       }
-      if (read.kind === 'label' && read.type !== 'bundle') {
+      const sheet = read.kind === 'label' && read.type === 'workOrder' && check === 'CUTTING' // the work order's own label
+      if (read.kind === 'label' && read.type !== 'bundle' && !sheet) {
         feedback('error')
         return setStep({ kind: 'scan', check, wrong: { why: 'notBundle', code: read.code } })
+      }
+      if (sheet) {
+        if (await cuttingByOrder(read.code)) return
+        feedback('error')
+        return setStep({ kind: 'scan', check, wrong: { why: online ? 'notFound' : 'notOnTablet', code: read.code } })
       }
       const found = await cardOf(read.code, check)
       if (!found) return
@@ -244,7 +279,7 @@ export function FloorInline() {
       feedback('success')
       setStep({ kind: 'fpOperation', card })
     },
-    [me, store, feedback, cardOf, api, loadDefects],
+    [me, store, feedback, cardOf, cuttingByOrder, online, api, loadDefects],
   )
 
   // ---- writes -----------------------------------------------------------------------------------------------------------------
@@ -370,13 +405,13 @@ export function FloorInline() {
       setNotice(null)
       setStep({ ...now, busy: true })
       const decision = cuttingDecision(now.draft)
-      const saved = await openCheck(api, { kind: 'CUTTING', bundleCode: now.card.bundle.code, decision }, newIdempotencyKey())
+      const saved = await openCheck(api, { kind: 'CUTTING', ...(now.card ? { bundleCode: now.card.bundle.code } : { workOrderId: now.order!.id }), decision }, newIdempotencyKey())
       if (!saved.ok) {
         refused(saved.problem)
         return setStep({ ...now, busy: false })
       }
       feedback(decision.outcome === 'PASS' ? 'success' : 'warning')
-      setDone({ kind: 'cutting', code: now.card.bundle.code, pieces: decision.outcome === 'FAIL' ? decision.defectivePieces : 0, queued: null })
+      setDone({ kind: 'cutting', code: now.card?.bundle.code ?? now.order!.number, pieces: decision.outcome === 'FAIL' ? decision.defectivePieces : 0, queued: null })
       setStep({ kind: 'scan', check: 'CUTTING' })
     })
 

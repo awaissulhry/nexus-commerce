@@ -125,6 +125,10 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
 export async function lockClaims(tools: Pick<CommandTools, 'tx'>, claimIds: readonly string[]): Promise<void> {
   for (const id of [...new Set(claimIds)].sort()) await tools.tx.$queryRaw`SELECT id FROM "SupplierClaim" WHERE id = ${id}::uuid FOR UPDATE`
 }
+/** The credit notes of an invoice, taken before the claims: the order everybody takes them in (a credit note that names its claim holds its own row already). */
+const lockCredits = async (tools: Pick<CommandTools, 'tx'>, invoiceId: string): Promise<void> => {
+  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoiceId}::uuid ORDER BY id FOR UPDATE`
+}
 const claimChanged = () => new DomainError('conflict', 'This claim is not one that can be kept back from this invoice any more: look again.', [{ path: 'refusal/CLAIM_CHANGED', message: 'The claim changed meanwhile.' }])
 
 /**
@@ -133,8 +137,8 @@ const claimChanged = () => new DomainError('conflict', 'This claim is not one th
  */
 export async function takeClaimsOff(tools: CommandTools, invoice: InvoiceRow, claimIds: readonly string[], goesOut: number): Promise<{ readonly id: string; readonly number: string; readonly amount: number }[]> {
   if (claimIds.length === 0) return []
-  const ids = claimIds.filter(isUuid)
-  await lockClaims(tools, ids)
+  await lockCredits(tools, invoice.id)
+  await lockClaims(tools, claimIds.filter(isUuid))
   const beside = (await claimsBeside(tools.tx, [invoice])).get(invoice.id) ?? []
   const taken = [...new Set(claimIds)].map((id) => {
     const claim = beside.find((entry) => entry.id === id)
@@ -155,8 +159,7 @@ const keptWith = async (db: Reader, invoice: Pick<InvoiceRow, 'id' | 'companyId'
  * that the rest was paid: that was money too, and its word goes back first. Answers the credit notes to open again, whatever day they were settled on.
  */
 export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, reason: string): Promise<string[]> {
-  // The credit notes of this invoice first, then the claims: the order everybody takes them in.
-  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoice.id}::uuid ORDER BY id FOR UPDATE`
+  await lockCredits(tools, invoice.id)
   await lockClaims(tools, (await keptWith(tools.tx, invoice)).map((kept) => kept.claimId))
   const credits: string[] = []
   for (const kept of await keptWith(tools.tx, invoice)) {
@@ -205,6 +208,9 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
   await settleCreditOf(tools, credit.id, invoice.id, { paidOn: day, paymentRef: invoice.paymentRef })
   tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
 }
+
+/** Whether a settled credit note went with the payment its claim was kept back from (it may stand on another day). */
+export const settledByKept = async (db: Reader, credit: Pick<InvoiceRow, 'id' | 'claimId'>): Promise<boolean> => credit.claimId !== null && (await keptOf(db, [credit.claimId])).get(credit.claimId)?.creditId === credit.id
 
 /** Refused: this credit note belongs to the payment its claim was kept back from. */
 export async function heldByKept(db: Reader, credit: Pick<InvoiceRow, 'id' | 'number' | 'claimId' | 'kind'>): Promise<void> {

@@ -29,6 +29,7 @@ import {
   portalDraftPort,
   reorderInto,
   requestPreviewsRoute,
+  askToSend,
   sendDraft,
   SHEET_MAX_BYTES,
   templateHref,
@@ -962,7 +963,17 @@ function NewOrderContainer() {
     // owr-s2-6 (P6; plan.md wins over R5): a colleague who may not order presses a live Send — the window says who sends it, nothing goes.
     const noSend = noSendOf(now.request, orderers ?? [])
     if (noSend) {
-      setNoSendSaid(t(noSend.key, noSend.names !== undefined ? { names: noSend.names } : undefined))
+      // The same press asks them: they read it in their bell, with the door to this draft. Not told: who sends it, as before.
+      const said = t(noSend.key, noSend.names !== undefined ? { names: noSend.names } : undefined)
+      setBusy(true)
+      try {
+        const asked = await askToSend(api, now.request.id)
+        setNoSendSaid(t(asked.again ? 'draftPage.askedAlready' : 'draftPage.asked', { names: asked.names.join(', ') }))
+      } catch {
+        setNoSendSaid(said)
+      } finally {
+        setBusy(false)
+      }
       return
     }
     setBusy(true)
@@ -1147,6 +1158,9 @@ function NewOrderContainer() {
   const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: false }) : ({ key: 'held.busy' } as { key: string; count?: number })
   // What holds Send, in words: the foot says the first, each line's cell its own.
   const holding = sendHeldNow?.key === 'held.problems'
+  // Who fills a draft and may not send it: the button says what its press does, and the foot who sends it.
+  const noSendNow = record && record.request.status === 'DRAFT' ? noSendOf(record.request, orderers ?? []) : null
+  const asksColleague = noSendNow ? { act: noSendNow.names && (orderers ?? []).length <= 2 ? t('draftPage.askSend', { names: noSendNow.names }) : t('draftPage.askSendNobody'), who: t(noSendNow.key, noSendNow.names !== undefined ? { names: noSendNow.names } : undefined) } : null
   const kitOf = (of: { readonly currency: string }) => ({ t: dw.t, price: (value: string | null | undefined) => priceText(value, of.currency, locale), locale })
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
@@ -1384,6 +1398,7 @@ function NewOrderContainer() {
     },
     side: { lines: od.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
     hold: request && holding ? sendHoldOf(request, od, kitOf(request)) : null,
+    asks: asksColleague,
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),

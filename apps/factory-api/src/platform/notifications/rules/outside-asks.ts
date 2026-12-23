@@ -1,4 +1,5 @@
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { accountKindOf, answersOutside } from '@nexus/factory-domain/threads/chat/account'
@@ -16,8 +17,9 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
  * threads/chat/account answersOutside: who hands the months over; who sends purchase orders), while they may read the conversation; for a page
  * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too.
  *
- * ONE bell until they read it: somebody with this notice of this conversation still unread gets no second one. Whoever follows the record
- * hears it as a follower (rules/threads.ts), whoever muted it hears nothing.
+ * ONE bell until they read it: somebody with this notice of this conversation still open gets no second one. Read is read, wherever: who opened the
+ * conversation itself (from Today, among the chats) has read it too, and our answer settles the notice of everybody: the next question rings anew.
+ * Whoever follows the record hears it as a follower (rules/threads.ts), whoever muted it hears nothing.
  */
 
 export const OUTSIDE_ASKS_KEY = 'notifications.outsideAsks' as const
@@ -36,6 +38,21 @@ async function inviterOf(tx: CommandTx, on: { readonly type: string; readonly id
   if (shares.length === 0) return new Set()
   const contacts = new Map((await tx.partyContact.findMany({ where: { id: { in: shares.flatMap((share) => share.contactId ?? []) } }, select: { id: true, name: true } })).map((contact) => [contact.id, contact.name]))
   return new Set(shares.flatMap((share) => (share.createdById && authorNameOf({ contactName: contacts.get(share.contactId ?? '') ?? null, email: share.email }) === authorName ? [share.createdById] : [])))
+}
+
+/** The open notices of a conversation, each with whether its person has read that far in the conversation itself, whatever the bell says. */
+async function openNotices(tx: CommandTx, record: { readonly type: string; readonly id: string }, threadId: string): Promise<{ readonly id: string; readonly userId: string; readonly read: boolean }[]> {
+  const open = await tx.notification.findMany({ where: { recordType: record.type, recordId: record.id, messageKey: OUTSIDE_ASKS_KEY, readAt: null }, select: { id: true, userId: true, params: true } })
+  if (open.length === 0) return []
+  const marks = new Map((await tx.threadRead.findMany({ where: { threadId, userId: { in: open.map((notice) => notice.userId) } }, select: { userId: true, lastReadMessageId: true } })).map((mark) => [mark.userId, mark.lastReadMessageId]))
+  const toldOf = (notice: { readonly params: unknown }): string => String((notice.params as { messageId?: unknown } | null)?.messageId ?? '')
+  const ids = [...new Set([...marks.values(), ...open.map(toldOf)])].filter((id) => isUuid(id))
+  const at = new Map((await tx.message.findMany({ where: { id: { in: ids } }, select: { id: true, at: true } })).map((message) => [message.id, message.at.getTime()]))
+  return open.map((notice) => {
+    const [mark, told] = [marks.get(notice.userId), toldOf(notice)]
+    const [readTo, from] = [mark === undefined ? undefined : at.get(mark), at.get(told)]
+    return { id: notice.id, userId: notice.userId, read: readTo !== undefined && from !== undefined && (readTo > from || (readTo === from && mark! >= told)) }
+  })
 }
 
 export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
@@ -58,10 +75,8 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
       const label = await recordLabelOf(tx, record.type, record.id)
       if (!message || label === null) return []
       const people = right === null ? [...invited] : [...new Set([...invited, ...(await context.people())])]
-      const [follows, unread] = [
-        await tx.recordFollower.findMany({ where: { recordType: record.type, recordId: record.id }, select: { userId: true } }),
-        await tx.notification.findMany({ where: { recordType: record.type, recordId: record.id, messageKey: OUTSIDE_ASKS_KEY, readAt: null }, select: { userId: true } }),
-      ]
+      const follows = await tx.recordFollower.findMany({ where: { recordType: record.type, recordId: record.id }, select: { userId: true } })
+      const unread = (await openNotices(tx, record, thread.id)).filter((notice) => !notice.read)
       const told = new Set([...follows, ...unread].map((row) => row.userId).concat(message.mentionedUserIds))
       const scope = await wallScopeOf(tx, thread)
       const answers = (actor: Parameters<typeof can>[0], one: Permission | null) => one !== null && holds(actor, HOME_VIEW) && can(actor, one, scope) && can(actor, THREADS_POST, scope)
@@ -74,6 +89,13 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
         drafts.push({ userId, category: 'ASSIGNMENT', record: { ...record, label }, companyId: thread.companyId, anchor, messageKey: OUTSIDE_ASKS_KEY, params: { title: party.tradeName ?? party.legalName, messageId: payload.messageId }, actorId: null })
       }
       return drafts
+    },
+    // Our answer ends it for everybody; a next question, for who has read the one before in the conversation itself.
+    async settles(context: RuleContext, raw: unknown): Promise<string[]> {
+      const payload = payloadOf.parse(raw) as unknown as { threadId: string; recordType: string; recordId: string; direction: string }
+      if (payload.direction !== 'INBOUND' && payload.direction !== 'OUTBOUND') return []
+      const open = await openNotices(context.tx, { type: payload.recordType, id: payload.recordId }, payload.threadId)
+      return open.filter((notice) => payload.direction === 'OUTBOUND' || notice.read).map((notice) => notice.id)
     },
   },
 ])

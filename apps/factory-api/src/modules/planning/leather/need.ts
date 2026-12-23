@@ -23,7 +23,8 @@ import { heldShades, shadeRuleFor } from '../../inventory/reservations/shade'
 import { readLines, type LineRecord } from '../../product/bom/store'
 import { certificateCovering } from '../../quality/lab/store'
 import { everyPartySiteFor, officeContextOf, seesCost } from '../access'
-import { readStock, readWorkOrders, type Reader, type SiteRow } from '../store'
+import { thereAt } from '../readiness/there'
+import { readWorkOrders, type Reader, type SiteRow } from '../store'
 import { REQUIREMENT_COLUMNS, sourcesOf, type RequirementRow } from '../views'
 import type { NeedRowView, ProtectorRowView } from './contract'
 import { isLeather, isProtector, LEATHER_ITEM_COLUMNS, latestRunOf, runViewOf, siteViewOf, unitsOfItem, type LeatherItemRow } from './facts'
@@ -366,9 +367,8 @@ export async function certifiedProtectors(caller: CommandCaller, query: { readon
     const today = businessDateOf(new Date(), site.timezone)
     // Every protector the site holds in released lots (the substitutes a row names, never offers).
     const protectorItems = await db.item.findMany({ where: { OR: [{ kind: 'PROTECTOR' }, { isPpeComponent: true }] }, select: { id: true, code: true, name: true } })
-    const stock = await readStock(db, site.id, protectorItems.map((row) => row.id))
-    const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(stock.map((row) => row.lotId)) } }, select: { id: true, qualityStatus: true } })).map((row) => [row.id, row]))
-    const released = stock.filter((row) => row.lotId && lots.get(row.lotId)?.qualityStatus === 'RELEASED' && dec(row.quantity).gt(0))
+    // Good lots only: what somebody put aside, what is bad and what still waits for its check protects nobody today (../readiness/there).
+    const released = (await thereAt(db, site.id, protectorItems.map((row) => row.id))).filter((row) => !row.waits && row.lotId !== null && row.quantity.gt(0))
     const documents = await db.lotDocument.findMany({ where: { lotId: { in: unique(released.map((row) => row.lotId)) }, kind: 'PPE_CERTIFICATE', status: 'ACTIVE' }, select: { lotId: true, validTo: true } })
     const certifiedLots = new Set(documents.filter((row) => !row.validTo || dayOf(row.validTo)! >= today).map((row) => row.lotId))
     const inStock = new Set(released.map((row) => row.itemId))

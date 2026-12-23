@@ -303,6 +303,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'FINAL_INSPECTION.OPEN_one': '{number}: the final inspection is open for {count} piece ({style}).',
   'FINAL_INSPECTION.OPEN_other': '{number}: the final inspection is open for {count} pieces ({style}).',
   'FINAL_INSPECTION.blocks': 'Nothing of it is shipped before this check is signed.',
+  'REPAIR_TO_CHECK.WAITS': '{number} is repaired and waits for its safety check ({garment}, {customer}).',
+  'REPAIR_TO_CHECK.AGAIN': '{number} was repaired again after its safety check: check it once more ({garment}, {customer}).',
+  'REPAIR_TO_CHECK.blocks': 'The garment does not go back to the customer before this check is signed.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
@@ -379,6 +382,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.RETURN_TO_INSPECT.sales_returns_inspect': 'You look at returned goods at this site, for this customer.',
   'why.FINAL_INSPECTION.quality_inspections_record': 'You check garments at this site, for this customer.',
+  'why.REPAIR_TO_CHECK.sales_repairs_check': 'You sign the safety check of repaired garments.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
   'why.MACHINE_BROKEN.plant_requests_triage': 'You answer what the benches report about machines.',
@@ -779,6 +783,12 @@ export const returnToInspectWords = (facts: { readonly number: string; readonly 
 export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {
   const { open, ...base } = facts
   return { sentence: phrase(open ? 'FINAL_INSPECTION.OPEN' : 'FINAL_INSPECTION.NOT_STARTED', base), blocks: phrase('FINAL_INSPECTION.blocks') }
+}
+
+/** A repaired protective garment without a safety check made since the repair (`again`: it had one before it was repaired once more). */
+export function repairToCheckWords(facts: { readonly number: string; readonly garment: string; readonly customer: string; readonly again: boolean }): RowWords {
+  const { again, ...base } = facts
+  return { sentence: phrase(again ? 'REPAIR_TO_CHECK.AGAIN' : 'REPAIR_TO_CHECK.WAITS', base), blocks: phrase('REPAIR_TO_CHECK.blocks') }
 }
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */

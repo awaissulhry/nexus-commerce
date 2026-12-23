@@ -58,6 +58,11 @@
     "ourCode": "nostro codice {code}",
     "yourLot": "vostro lotto {lot}",
     "yourHide": "vostra pelle {hide}",
+    "before": {
+      "CREDIT": "Avevate detto: sì, una nota di credito.",
+      "REPLACEMENT": "Avevate detto: sì, merce nuova.",
+      "NO": "Avevate detto no."
+    },
     "saidAt": "Avete risposto il {at}.",
     "quote": "«{words}»",
     "missing": "Questo reclamo non c'è",
@@ -146,6 +151,7 @@
     "offline": "Nessuna connessione"
   },
   "problem": {
+    "signedOut": "La sessione è finita e la vostra risposta non è partita. Accedete di nuovo in una nuova scheda, poi premete Riprova qui",
     "lost": "Non sappiamo se la vostra risposta è partita. Riprovate: parte una volta sola",
     "answered": "Questo reclamo ha già una risposta o è cambiato. Ecco come sta ora",
     "gone": "Questo reclamo non c'è più",

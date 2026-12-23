@@ -106,7 +106,7 @@ const tables: Record<string, Record<string, object>> = {
   },
   complaint: { [id.complaintOfA]: { companyId: company, partyId: brandA } },
   user: { [id.portalPerson]: { id: id.portalPerson, partyId: brandA }, [id.officePerson]: { id: id.officePerson, partyId: null } },
-  party: { [brandA]: { companyId: null } },
+  party: { [brandA]: { companyId: null, roles: ['BRAND'] } },
   certificate: {
     [id.ownCertificate]: { companyId: company, holderPartyId: null, holderParty: null },
     [id.brandCertificate]: { companyId: null, holderPartyId: brandA, holderParty: { roles: ['CUSTOMER', 'BRAND'] } },

@@ -42,6 +42,8 @@
   },
   "mockup": {
     "alt": "The mockup of {number}",
+    "approvedTitle": "The approved design is on no line yet",
+    "approvedSub": "Attach its page to its line: only then does the page print.",
     "noneTitle": "No mockup yet",
     "noneSub": "An A4 PDF, a JPG or a PNG. It can come later.",
     "attach": "Attach a mockup"
@@ -166,6 +168,7 @@
       "words": "The design and the pattern can start."
     },
     "stopAsk": "You may not decide this. Ask a person who may.",
+    "stopAskWho": "You may not decide this. Ask {who}.",
     "size": {
       "title": "Line {line} · Which size?",
       "words": "The customer wrote “{words}”. That is not one of our sizes.",
@@ -527,7 +530,7 @@
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
       "CHANGE": "Design: the customer asks a change",
-      "BEFORE": "The yes was for the picture before"
+      "BEFORE": "The question was for the picture before"
     },
     "again": "Ask again…"
   },
@@ -936,6 +939,7 @@
       "CONFIRMED": "Confirmed",
       "PRINTED": "Printed",
       "IN_PRODUCTION": "In production",
+      "part": "{step}: {count} of {of}",
       "QUALITY": "Quality check",
       "PACKED": "Packed",
       "SHIPPED": "Shipped"
@@ -1011,7 +1015,7 @@
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
         "CHANGE": "The customer asks a change",
-        "BEFORE": "The yes was for the picture before"
+        "BEFORE": "The question was for the picture before"
       },
       "chat": "Design change: open the chat"
     },
@@ -1169,6 +1173,7 @@
       "FINANCE": "Finance",
       "QUALITY": "Quality",
       "OFFICE": "You, on this order",
+      "SALES": "Sales",
       "DECIDER": "The second person, in Approvals"
     },
     "noList": "No list of materials yet, so nobody can say what is short. Write it on the product’s page.",

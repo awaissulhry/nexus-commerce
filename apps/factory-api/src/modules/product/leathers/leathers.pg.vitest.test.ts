@@ -197,6 +197,14 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
     } finally {
       await target(effect!.targetItemId)
     }
+    // The standard leather with an effect of its own on another thing (its lining): it is still what is cut, so nothing is said.
+    const own = newId()
+    await admin(`INSERT INTO "OptionEffect" SELECT (jsonb_populate_record(e, jsonb_build_object('id', $1::text, 'valueId', $2::text, 'itemId', $3::text, 'targetItemId', (SELECT i.id::text FROM "Item" i WHERE i."tenantId" = e."tenantId" AND i.kind <> 'LEATHER' AND i.id <> $3::uuid ORDER BY i.code LIMIT 1)))).* FROM "OptionEffect" e WHERE e."itemId" = $4`, [own, view.leathers[0].valueId, lining, kangaroo])
+    try {
+      expect((await ok('maker', 'GET', leathersUrl(jacket))).notInList).toEqual([])
+    } finally {
+      await admin(`DELETE FROM "OptionEffect" WHERE id = $1`, [own])
+    }
     version = view.version
     groupId = view.groupId
     cowValue = view.leathers[0].valueId

@@ -88,7 +88,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, readsPeople, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
@@ -106,6 +106,7 @@ import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // 
 import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
 import { hiddenFilesOf } from './shown-files' // s2-request-files
 import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
 
 /**
@@ -397,7 +398,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const people = await writer.scoped((client) => readPeople(client, [row.id]))
   const styleIds = [...listed.map((line) => line.styleId), ...custom.flatMap((line) => (line.styleId ? [line.styleId] : []))]
   const { catalogue, mtm, editedBy } = await writer.inTenant(async (db) => ({
-    catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds }),
+    catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds, locale: writer.door === 'portal' ? writer.locale : null }),
     mtm: officeAdds || custom.length > 0 ? await madeToMeasureOf(db, row.companyId, row.partyId) : NO_MTM,
     editedBy: await colleagueNameOf(db, row.partyId, row.lastEditedById),
   }))
@@ -430,6 +431,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
+  // Who the people of a row are: the customer itself; in the office who may read them (readsPeople).
+  const namesShown = writer.door === 'portal' || readsPeople(writer.actor, { companyId: row.companyId, partyId: row.partyId })
   const sheetLines = sheetLinesOf(stored)
   // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
   const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
@@ -453,7 +456,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   }
   const customViews = custom.map((line) => {
     const now = customPriceNow(line)
-    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf, namesShown), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
   })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))
@@ -482,7 +485,13 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
   const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
-  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
+  const waitingDesign = readsApprovals
+    ? await writer.inTenant(async (db) => {
+        const asked = await db.approvalRequest.findMany({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true, kind: true, status: true, createdAt: true, recordType: true, recordId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+        const changed = await openAboutBefore(db, asked)
+        return asked.find((ask) => !changed.has(ask.id)) ?? null
+      })
+    : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).

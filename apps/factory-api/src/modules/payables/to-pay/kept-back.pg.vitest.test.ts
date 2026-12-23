@@ -168,6 +168,16 @@ describe('an invoice paid less a claim', () => {
     expect(await pay(invoice.id, { lessClaims: [claim] })).toMatchObject({ paid: true })
   })
 
+  it('a page that was opened before the credit note came still has the tick: refused, whatever the sum and the day of the credit note, and nothing is settled by the way', async () => {
+    for (const [gross, issueDate] of [[1_830, TODAY], [GROSS, '2026-10-01'], [109_80, '2026-10-12']] as const) {
+      await clean()
+      const [invoice, claim] = [await newInvoice(), await newClaim()]
+      const credit = await newCredit(gross, { creditOfId: invoice.id, issueDate })
+      expect(await pay(invoice.id, { lessClaims: [claim] })).toMatchObject({ paid: false, refusals: [{ code: 'CLAIM_CREDIT_HERE' }] })
+      expect([(await stands(invoice.id)).status, (await stands(credit)).status, await kept(claim)]).toEqual(['APPROVED', 'APPROVED', undefined])
+    }
+  })
+
   it('the credit note that fits is settled with that payment, whether it names the claim before its yes or after; it comes off nothing else and stops nothing', async () => {
     const [invoice, next, claim] = [await newInvoice(), await newInvoice(), await newClaim()]
     expect(await pay(invoice.id, { lessClaims: [claim] })).toMatchObject({ paid: true })
@@ -184,6 +194,7 @@ describe('an invoice paid less a claim', () => {
     await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET "matchStatus" = 'NO_PO' WHERE id = $1`, [credit])
     await ok('lucia', 'POST', `/payables/invoices/${credit}/approve`, { version: await version(credit) })
     expect(await stands(credit)).toEqual({ status: 'PAID', day: TODAY, of: invoice.id })
+    expect((await ok('franco', 'GET', `/payables/invoices/${credit}`)).invoice).toMatchObject({ settled: 'WITH_INVOICE' })
     expect([await out(invoice.id), await kept(claim)]).toEqual([invoice.amount - GROSS, undefined])
     // Not alone: with its payment, or not at all.
     expect(await back(credit)).toMatchObject({ takenBack: false, refusals: [{ code: 'KEPT_WITH_PAYMENT' }] })
@@ -261,6 +272,7 @@ describe('an invoice paid less a claim', () => {
       })
       // Its own day (12 October) and the payment's lie in the closed month: nothing is written into it.
       expect(await stands(credit)).toEqual({ status: 'PAID', day: TODAY, of: invoice.id })
+      expect((await ok('franco', 'GET', `/payables/invoices/${credit}`)).invoice).toMatchObject({ settled: 'WITH_INVOICE' })
       expect([await out(invoice.id), await kept(claim)]).toEqual([invoice.amount - GROSS, undefined])
       expect(await back(invoice.id)).toMatchObject({ takenBack: true })
       expect(await stands(credit)).toMatchObject({ status: 'APPROVED', day: null })

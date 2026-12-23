@@ -6,7 +6,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officePeopleWho } from '../../../platform/auth/who-may'
-import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { askedAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { readsCustomerWords } from '../../../platform/threads/records'
 import { priceFactsOf, priceRecordOf } from '../order-price/facts'
 import { setsPrices } from '../order-price/read'
@@ -45,7 +45,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const on = await designersOn(client, { partyId: request.partyId, requestIds: [request.id] })
     const step = designStepOf({
       needed: lines.length === 0 || lines.some((line) => mustBeDrawn(line.styleId === null ? null : (styles.get(line.styleId) ?? null))),
-      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, pictureBefore: (await yesesForBefore(client, [{ ...ask, kind: 'ARTWORK', ...at }])).size > 0 } : null,
+      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, pictureBefore: (await askedAboutBefore(client, [{ ...ask, kind: 'ARTWORK', ...at }])).size > 0 } : null,
       handedOver: handed?.createdAt ?? null,
       withDesigner: on.length > 0,
     })
