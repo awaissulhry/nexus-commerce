@@ -265,7 +265,14 @@ export const events = [
     type: 'shipment.part_taken_back',
     context: 'shipping',
     description: 'Pieces marked as sent out of our warehouse are there again: it was a mistake.',
-    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), partId: z.uuid(), pieces: z.number().int().min(1), left: z.number().int().min(0), salesOrderIds: z.array(z.uuid()).min(1), partyId: livePartyId() }),
+    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), partId: z.uuid(), pieces: z.number().int().min(1), left: z.number().int().min(0), salesOrderIds: z.array(z.uuid()).min(1), partyId: livePartyId(), /** The customer's package they had left with. */ packageId: z.uuid().nullable().optional() }),
     live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'partId', 'left', 'salesOrderIds'] },
+  }),
+  defineEvent({
+    type: 'shipment.part_arrived',
+    context: 'shipping',
+    description: 'Pieces that left our warehouse on their own arrived; `arrived` false: they did not, it was said too early.',
+    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), partId: z.uuid(), arrived: z.boolean(), salesOrderIds: z.array(z.uuid()).min(1), partyId: livePartyId() }),
+    live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'partId', 'arrived', 'salesOrderIds'] },
   }),
 ] as const

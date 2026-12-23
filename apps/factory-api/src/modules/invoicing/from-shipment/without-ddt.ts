@@ -413,7 +413,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
       // B-OP-033: the paper DDT beside the customer's POs (FatturaPA DatiDDT, the copy).
       documentRefs: refs.length > 0 || paper ? ([...refs.map((number) => ({ kind: 'PURCHASE_ORDER', number })), ...(paper ? [{ kind: PAPER_DDT_REF, number: paper.number, date: paper.date }] : [])] as Prisma.InputJsonValue) : null,
       payment: body.payment ?? null,
-      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, partyId: scope.partyId }),
+      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, orderIds, partyId: scope.partyId }),
       internalNote: blankToNull(body.internalNote),
     },
     lines,

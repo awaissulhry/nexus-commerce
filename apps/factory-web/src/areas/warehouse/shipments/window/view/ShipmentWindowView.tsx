@@ -1,5 +1,7 @@
 'use client'
 
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { OpenPoints } from '../../../leaving/view/OpenPoints'
 import { useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
@@ -51,6 +53,9 @@ export interface ShipmentWindowModel {
   readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null
   /** The orders with a payment that is due (after a 409 of warnings): "for SO-…". */
   readonly owing: readonly string[] | null
+  /** All that leaving asks about it; what is no payment stands under it. */
+  readonly asked?: readonly OrderWarningKind[]
+  readonly shipmentId?: string
   readonly noCarrier: 'before' | 'after' | null
   /** A refused step, in the Warehouse's words, and the link to the shipment's page (its DDT and papers). */
   readonly problem: { readonly key: string; readonly detail: string | null } | null
@@ -207,6 +212,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                 {t('owing.body', { orders: model.owing.join(', ') })}
               </Note>
             ) : null}
+            <OpenPoints kinds={model.asked ?? []} shipmentIds={model.shipmentId ? [model.shipmentId] : []} />
             {model.noCarrier ? (
               <Note tone="warn" icon={<Truck aria-hidden />} lead={t('noCarrier.title')}>
                 {t(model.noCarrier === 'after' ? 'noCarrier.after' : 'noCarrier.before')}

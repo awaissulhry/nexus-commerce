@@ -30,7 +30,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 import { tenantOf } from '../cells'
 import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
-import { wayOf } from '../warehouse-leg/way'
+import { forThisBorder, wayOf } from '../warehouse-leg/way'
 import { partsStand } from '../warehouse-parts/store'
 import { liveDdtOf, pdfFileIdOf } from '../ddt/store'
 import { labelFilesOf, readLabelParcels } from '../labels/store'
@@ -103,11 +103,12 @@ async function availableFiles(db: CommandTx, ids: readonly string[]): Promise<Ma
   return new Map(rows.map((row) => [row.id, row]))
 }
 
-/** The newest generated document of a kind of the shipment, with its file when available. */
-async function newestOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, kind: 'COMMERCIAL_INVOICE' | 'PROFORMA') {
+/** The newest priced paper of a kind for the border the goods cross now, with its file when available. */
+async function newestOf(db: CommandTx, shipment: ShipmentHeader, kind: 'COMMERCIAL_INVOICE' | 'PROFORMA') {
   // A customs invoice of some pieces of it carries their own number.
-  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, kind, ...(kind === 'COMMERCIAL_INVOICE' ? { number: shipment.number } : {}) }, select: { number: true, fileId: true }, orderBy: { version: 'desc' } })
-  if (!row) return null
+  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, kind, ...(kind === 'COMMERCIAL_INVOICE' ? { number: shipment.number } : {}) }, select: { createdAt: true, number: true, fileId: true }, orderBy: { version: 'desc' } })
+  // One made for another border (the way to our warehouse, or the whole box once pieces left on their own) is none.
+  if (!row || !(await forThisBorder(db, shipment))(row.createdAt)) return null
   const file = (await availableFiles(db, [row.fileId])).get(row.fileId) ?? null
   return { number: row.number, file }
 }

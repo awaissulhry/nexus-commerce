@@ -9,6 +9,7 @@ import { actorOf } from '../../core/context'
 import { paymentTermsOf } from './facts'
 // B-W2b-401 (FIN-095): self-invoices hold purchase amounts: listed only for a person who sees costs.
 import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { underpaymentsWrittenOff } from '../payments/write-offs/sums'
 import { balanceOf, filesPending, invoiceDetail, officeContextOf, officeInvoice, type InvoiceDetail } from './store'
 // N33: the filter bar above the list.
 import { INVOICE_FILTERS, invoiceDueOf, invoicePaymentOf } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -123,6 +124,7 @@ async function withMoney(client: FactoryClient, rows: readonly Prisma.InvoiceGet
           new Map((await client.paymentAllocation.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: ids } }, _sum: { amount: true } })).map((entry) => [entry.invoiceId!, entry._sum.amount ?? 0])),
           new Map((await client.invoice.groupBy({ by: ['creditOfId'], where: { creditOfId: { in: ids }, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } })).map((entry) => [entry.creditOfId!, entry._sum.grossTotal ?? 0])),
         ]
+  const writtenOff = await underpaymentsWrittenOff(client, ids)
   return rows.map((row) => {
     const paidAmount = paid.get(row.id) ?? 0
     const creditedAmount = credited.get(row.id) ?? 0
@@ -130,7 +132,7 @@ async function withMoney(client: FactoryClient, rows: readonly Prisma.InvoiceGet
       row,
       paidAmount,
       creditedAmount,
-      openAmount: balanceOf(row, paidAmount, creditedAmount).open,
+      openAmount: balanceOf(row, paidAmount, creditedAmount, 0, writtenOff.get(row.id) ?? 0).open,
       due: paymentTermsOf(row.paymentTerms)?.installments.find((installment) => typeof installment.dueDate === 'string')?.dueDate ?? null,
     }
   })

@@ -1,6 +1,7 @@
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 import { refusalOf, words, type Read, type Words } from '../queue/shared/depth'
+import { doorStopsOf } from '../../leaving/door'
 import type { DispatchAbilities } from '../pickup/dispatch'
 import type { CarrierDay, CloseOutcome, EndOfDay } from './api'
 
@@ -135,13 +136,19 @@ export interface HandOverOutcome {
 }
 
 /** A refused hand-over in words: the API's code when it names one, else what kind of refusal it was. */
-export function handOverRefusal(error: unknown): Words {
+export function handOverRefusal(error: unknown, locale: string = 'en'): Words {
   const code = refusalOf(error)
   // owr-ov-d2 (BLOCKS D43): the collection's missing parts are a warning of the override kit now (passed one by one on the
   // shipment, with a reason); the bulk hand-over names them as before.
   if (code === 'INCOMPLETE' || overrideWarningsOf(error)?.some((warning) => warning.code === 'COLLECTION_INCOMPLETE')) return words('handOver.why.collects')
   if (code === 'ON_HOLD' || code === 'QUALITY_HOLD') return words('handOver.why.held')
   if (!isApiError(error)) return words('handOver.why.failed')
+  // A rule of the country the goods go to: no answer passes it, so the server's own sentence says what is missing.
+  const rule = error.issues.find((issue) => issuePath(issue).startsWith('gate/'))?.message
+  if (rule) return words('handOver.why.rule', { what: rule })
+  // What the door asks is answered on the shipment itself (../../leaving): here it is said, with where.
+  const asks = doorStopsOf(error)
+  if (asks) return words('handOver.why.asks', { what: asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ') })
   if (error.kind === 'conflict' || error.kind === 'invalid') return words('handOver.why.notReady')
   if (error.kind === 'forbidden') return words('handOver.held.noRight')
   if (error.kind === 'not_found') return words('handOver.why.gone')

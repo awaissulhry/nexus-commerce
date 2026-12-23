@@ -289,6 +289,10 @@
         "sdiPoll": {
           "name": "Controllo stato fatture elettroniche",
           "what": "Ogni 5 minuti: si chiede lo stato delle fatture inviate allo SDI in attesa di risposta."
+        },
+        "moneySweep": {
+          "name": "Atti di denaro in ritardo",
+          "what": "Fatture e solleciti in attesa sul server, e la fattura di un acconto pagato: quello che si è perso si fa adesso, una volta."
         }
       },
       "links": {

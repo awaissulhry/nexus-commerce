@@ -1,0 +1,24 @@
+{
+  "title": "IVA 0 solo se il numero è controllato",
+  "titleWaits": "L’acconto è pagato, ma la sua IVA non è chiara",
+  "waits": "{amount} di acconto aspettano. Nessuna fattura parte da sola.",
+  "check": "Controlla il numero",
+  "checking": "Chiedo al VIES…",
+  "invoice": "Fattura l’acconto con il {rate} %",
+  "customer": "Apri i loro dati fiscali",
+  "ask": "Chiedi a chi può controllare le partite IVA o emettere fatture.",
+  "final": "Una fattura prende il suo numero per sempre: la corregge solo una nota di credito.",
+  "said": {
+    "valid": "Il numero è valido. L’IVA 0 resta.",
+    "validWaits": "Il numero è valido. L’IVA 0 resta, e l’acconto si toglie dalla fattura della merce.",
+    "invalid": "Il VIES dice che il numero non è valido.",
+    "noAnswer": "Il VIES non ha risposto. Riprova fra qualche minuto.",
+    "made": "La fattura {number} è fatta."
+  },
+  "problem": {
+    "right": "Non puoi farlo: chiedi al titolare.",
+    "setup": "Ora il numero non si può controllare: manca il collegamento al VIES o la nostra partita IVA. Guarda in Admin.",
+    "changed": "Intanto è cambiato. Guardalo di nuovo.",
+    "failed": "Non è stato possibile. Riprova."
+  }
+}

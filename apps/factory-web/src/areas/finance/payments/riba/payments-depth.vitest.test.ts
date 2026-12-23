@@ -188,8 +188,8 @@ describe('the payment proposal, the area check, dual approval, the payment batch
     expect(mondayOf('2026-11-14')).toBe('2026-11-09')
     expect(isoWeek('2026-11-09')).toBe(46)
     const rows = [
-      { invoiceId: 'a', number: 'A', supplier: { id: 's', code: 'S', name: 'S' }, issueDate: '2026-10-01', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 10000, payable: 10000, account: { id: 'x', masked: 'IT**', usable: true }, held: false, inProposal: null },
-      { invoiceId: 'b', number: 'B', supplier: { id: 's', code: 'S', name: 'S' }, issueDate: '2026-10-01', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 5000, payable: 5000, account: null, held: true, inProposal: null },
+      { invoiceId: 'a', number: 'A', supplier: { id: 's', code: 'S', name: 'S' }, issueDate: '2026-10-01', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 10000, payable: 10000, creditsOff: 0, creditsWaiting: [], covered: false, account: { id: 'x', masked: 'IT**', usable: true }, held: false, inProposal: null },
+      { invoiceId: 'b', number: 'B', supplier: { id: 's', code: 'S', name: 'S' }, issueDate: '2026-10-01', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 5000, payable: 5000, creditsOff: 0, creditsWaiting: [], covered: false, account: null, held: true, inProposal: null },
     ] as ProposalCandidate[]
     expect(defaultPicks(rows)).toEqual(['a'])
     expect(linesOf(rows, new Set(['a']), { a: '10,00' })).toEqual({ lines: [{ invoiceId: 'a', discountAmount: 1000 }], problem: null })

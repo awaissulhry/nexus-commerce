@@ -86,15 +86,18 @@ export function sendOnBody(leg: Pick<Leg, 'version'>, overrides: readonly OrderW
   return { version: leg.version, carrier: null, trackingNumber: null, ...(overrides.length > 0 ? { overrides: [...overrides] } : {}) }
 }
 
+/** What the read says is still open about it: a payment, a price that waits for a second yes, pieces without a price. */
+export const legAsks = (leg: Pick<Leg, 'paymentDue' | 'leavingAsks'>): readonly OrderWarningKind[] => leg.leavingAsks ?? (leg.paymentDue ? ['PAYMENT_DUE_AT_SHIP'] : [])
+
 /**
  * The yellow lines Send on says: the label (none yet: it goes on, the history keeps it) and the payment that is due — BEFORE the press
  * when the legs read says so (`paymentDue`, owr-s3-4), else after a 409. Each kind once.
  */
-export function sendOnLines(leg: Pick<Leg, 'label' | 'paymentDue'>, warnings: readonly OrderWarningKind[] | null): Said[] {
+export function sendOnLines(leg: Pick<Leg, 'label' | 'paymentDue' | 'leavingAsks'>, warnings: readonly OrderWarningKind[] | null): Said[] {
   const lines: Said[] = []
   if (leg.label === null) lines.push({ key: 'leg.noLabel' })
   const kinds = new Set<OrderWarningKind>(warnings ?? [])
-  if (leg.paymentDue) kinds.add('PAYMENT_DUE_AT_SHIP')
+  for (const kind of legAsks(leg)) kinds.add(kind)
   for (const kind of ORDER_WARNING_KINDS) if (kinds.has(kind)) lines.push({ key: ORDER_WARNING_WORD_KEYS[kind] })
   return lines
 }
@@ -103,9 +106,9 @@ export function sendOnLines(leg: Pick<Leg, 'label' | 'paymentDue'>, warnings: re
  * The warnings a press passes on at once: the payment that is due, only where the person READ its yellow line before pressing (the order's
  * Shipments tab, the window) — elsewhere the first press answers 409 and the window says it.
  */
-export function overridesSeen(leg: Pick<Leg, 'paymentDue'>, seen: boolean, warnings: readonly OrderWarningKind[] | null = null): OrderWarningKind[] {
+export function overridesSeen(leg: Pick<Leg, 'paymentDue' | 'leavingAsks'>, seen: boolean, warnings: readonly OrderWarningKind[] | null = null): OrderWarningKind[] {
   const kinds = new Set<OrderWarningKind>(warnings ?? [])
-  if (seen && leg.paymentDue) kinds.add('PAYMENT_DUE_AT_SHIP')
+  if (seen) for (const kind of legAsks(leg)) kinds.add(kind)
   return ORDER_WARNING_KINDS.filter((kind) => kinds.has(kind))
 }
 
@@ -155,4 +158,4 @@ export function warningsOf(error: unknown): OrderWarningKind[] | null {
 }
 
 /** The act's words: the plain act, or "… anyway" while the window shows the payment's warning (read before, or after a 409). */
-export const sendOnActKey = (leg: Pick<Leg, 'paymentDue'> | null, warnings: readonly OrderWarningKind[] | null): string => ((warnings && warnings.length > 0) || leg?.paymentDue ? 'leg.sendOn.anyway' : 'leg.sendOn.act')
+export const sendOnActKey = (leg: Pick<Leg, 'paymentDue' | 'leavingAsks'> | null, warnings: readonly OrderWarningKind[] | null): string => ((warnings && warnings.length > 0) || (leg !== null && legAsks(leg).length > 0) ? 'leg.sendOn.anyway' : 'leg.sendOn.act')

@@ -119,7 +119,7 @@ afterAll(async () => {
 const toInvoice = async (ddtId: string): Promise<Json> => (await as('GET', '/invoicing/work')).goods.rows.find((row: Json) => row.ddtId === ddtId)
 
 describe('confirmed with "price later": shipped, delivered, priced, invoiced, paid', () => {
-  it('the goods leave and arrive without a price: that is told, and stops nobody', async () => {
+  it('the goods leave and arrive without a price: it is asked once where they leave, without a sum, and stops nobody', async () => {
     const shipment = money.shipping.draftShipmentId
     const [, second, third] = money.shipping.quality.serialIds
     const codes = Object.fromEntries((await admin<{ id: string; serial: string }>('SELECT id, serial FROM "GarmentSerial" WHERE id = ANY($1::uuid[])', [[second, third]])).map((row) => [row.id, row.serial]))
@@ -131,7 +131,9 @@ describe('confirmed with "price later": shipped, delivered, priced, invoiced, pa
       await warehouse('PATCH', `/shipping/packing/${shipment}/parcels/${parcelId}`, { grossWeightKg: '1.85' })
     }
     await warehouse('POST', `/shipping/packing/${shipment}/pack`, {})
-    S.ddt = (await warehouse('POST', `/shipping/shipments/${shipment}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 201)).ddt
+    const asked = await warehouse('POST', `/shipping/shipments/${shipment}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 409)
+    expect(asked.error.issues).toEqual([{ path: 'warning/PRICE_TO_FOLLOW', message: expect.not.stringMatching(/\d/) }])
+    S.ddt = (await warehouse('POST', `/shipping/shipments/${shipment}/ddt`, { ship: true, carrier: { name: 'Seed Express' }, overrides: ['PRICE_TO_FOLLOW'] }, 201)).ddt
     await warehouse('POST', `/shipping/shipments/${shipment}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
     await follow(S.order)
     expect((await orderNow(S.order)).status).toBe('DELIVERED')
@@ -150,7 +152,7 @@ describe('confirmed with "price later": shipped, delivered, priced, invoiced, pa
     await undo('shipped', 'SHIP_UNDO')
     await followEvent(shipment)
     expect(['READY', 'IN_PRODUCTION', 'CONFIRMED']).toContain((await orderNow(S.order)).status)
-    await warehouse('POST', `/shipping/shipments/${shipment}/ship`, {})
+    await warehouse('POST', `/shipping/shipments/${shipment}/ship`, { overrides: ['PRICE_TO_FOLLOW'] })
     await warehouse('POST', `/shipping/shipments/${shipment}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
     await follow(S.order)
     expect((await orderNow(S.order)).status).toBe('DELIVERED')

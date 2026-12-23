@@ -15,6 +15,7 @@ import { listExpected } from '../receiving/read'
 import { inbox } from '../tasks/floor'
 import { materialCalls } from './calls'
 import type { PARTS } from './contract'
+import { customerGoodsRows } from './customer-goods'
 import { giveList } from './give'
 
 /**
@@ -59,6 +60,7 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
     return {
       rows: due.map((order) => ({ id: order.id, number: order.number, supplier: order.supplier.name, due: order.due, late: order.due !== null && order.due < today, things: order.openLines, startedBefore: order.receivedBefore })),
       later: orders.length - due.length,
+      ...(await customerGoodsRows(caller, context)),
     }
   })
   const comesBack = await part('comesBack', may(SALES_RETURNS_RECEIVE), () => caller.withClient((db) => db.returnAuthorisation.count({ where: { siteId: context.siteId, status: { in: [...RECEIVING_STATUSES] } } })))

@@ -35,6 +35,9 @@ describe('the transfers', () => {
   it('another account, another currency, or no account on record is a transfer of its own', () => {
     const rows = [row('a'), row('b', { bank: bank('YY9') }), row('c', { currency: 'USD' }), row('d', { bank: null })]
     expect(transfersOf(rows, ['a', 'b', 'c', 'd'])).toHaveLength(4)
+    // A country without IBANs: two numbers are two accounts.
+    const number = (accountNumber: string) => ({ accountHolder: 'Seed Company B', iban: null, accountNumber, bic: null, bankName: null })
+    expect(transfersOf([row('n1', { bank: number('0101') }), row('n2', { bank: number('0101') }), row('n3', { bank: number('0202') })], ['n1', 'n2', 'n3']).map((transfer) => transfer.rows.length)).toEqual([2, 1])
   })
   it('only what is ticked and still owed', () => {
     expect(transfersOf([row('a'), row('b', { told })], ['b'])).toEqual([])

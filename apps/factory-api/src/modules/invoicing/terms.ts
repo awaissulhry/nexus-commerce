@@ -70,10 +70,18 @@ export async function sourceTyped(db: Reader, companyId: string, payment: Paymen
   return source
 }
 
-/** The library terms an invoice takes: the order's (when it bills one order that names them), else the customer's. */
-export async function orderTermsSource(db: Reader, of: { readonly salesOrderId: string | null; readonly partyId: string }): Promise<TermsSource | null> {
-  const order = of.salesOrderId && isUuid(of.salesOrderId) ? await db.salesOrder.findUnique({ where: { id: of.salesOrderId }, select: { paymentTermsId: true } }) : null
-  if (order?.paymentTermsId) return { kind: 'TERMS', termsId: order.paymentTermsId }
+/** The library terms each of these orders is paid by: its own, else the customer's; '' where neither names any. */
+export async function termsOfOrders(db: Reader, orderIds: readonly string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(orderIds.filter((id) => isUuid(id)))]
+  const rows = ids.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, paymentTermsId: true, party: { select: { paymentTermsId: true } } } })
+  return new Map(rows.map((row) => [row.id, row.paymentTermsId ?? row.party.paymentTermsId ?? '']))
+}
+
+/** The library terms an invoice takes: its orders' (when they all have the same), else the customer's. */
+export async function orderTermsSource(db: Reader, of: { readonly salesOrderId: string | null; readonly orderIds?: readonly string[]; readonly partyId: string }): Promise<TermsSource | null> {
+  const terms = new Set((await termsOfOrders(db, of.orderIds ?? (of.salesOrderId ? [of.salesOrderId] : []))).values())
+  const [only] = terms
+  if (terms.size === 1 && only) return { kind: 'TERMS', termsId: only }
   const party = await db.party.findUnique({ where: { id: of.partyId }, select: { paymentTermsId: true } })
   return party?.paymentTermsId ? { kind: 'TERMS', termsId: party.paymentTermsId } : null
 }

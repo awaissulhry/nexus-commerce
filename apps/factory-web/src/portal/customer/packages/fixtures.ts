@@ -8,6 +8,7 @@ export const SHOP = { from: 'OWN_CUSTOMER', name: 'Seed Moto Shop', lines: '12 H
 
 export const row = (id: string, what: Piece, state: PieceRow['state'], quantity: number, more: Partial<PieceRow> = {}): PieceRow => ({ salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, state, quantity, readyOn: state === 'SOON' ? '2026-12-28' : null, inPackage: null, ...more })
 
+const boxShare = (id: string, what: Piece, quantity: number, free = quantity, asked: PiecesRead['boxes'][number]['shares'][number]['asked'] = []) => ({ salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, quantity, free, asked })
 export const PIECES: PiecesRead = {
   asOf: '2026-12-22T09:00:00.000Z',
   rows: [
@@ -18,8 +19,8 @@ export const PIECES: PiecesRead = {
     row('gloves', piece('Team gloves', 'S', 14), 'IN_PACKAGE', 6, { inPackage: { id: 'pack-3', seq: 3 } }),
   ],
   boxes: [
-    { shipmentId: 'box-1', placeName: 'Seed warehouse', placeCity: 'Seedport', since: '2026-12-10T09:00:00.000Z', pieces: 30, shares: [{ piece: piece('Team T-shirt', 'M', 14), quantity: 30 }], inPackage: null },
-    { shipmentId: 'box-2', placeName: 'Seed warehouse', placeCity: 'Seedport', since: '2026-12-11T09:00:00.000Z', pieces: 3, shares: [{ piece: piece('Race suit 4', null, 14), quantity: 1 }, { piece: piece('Club jacket', 'M', 16), quantity: 2 }], inPackage: null },
+    { shipmentId: 'box-1', placeName: 'Seed warehouse', placeCity: 'Seedport', since: '2026-12-10T09:00:00.000Z', pieces: 30, whole: true, shares: [boxShare('tee', piece('Team T-shirt', 'M', 14), 30)], inPackage: null },
+    { shipmentId: 'box-2', placeName: 'Seed warehouse', placeCity: 'Seedport', since: '2026-12-11T09:00:00.000Z', pieces: 3, whole: true, shares: [boxShare('suit4', piece('Race suit 4', null, 14), 1), boxShare('clubM', piece('Club jacket', 'M', 16), 2)], inPackage: null },
   ],
   couriers: ['Seed Express'],
   last: { to: { ...SHOP, from: 'TYPED', name: 'Seed Racing workshop', lines: '1 Pit Lane' }, courier: { kind: 'COURIER', name: 'Seed Express' } },
@@ -27,7 +28,7 @@ export const PIECES: PiecesRead = {
   maySend: true,
 }
 
-const line = (id: string, what: Piece, quantity: number, more: Partial<PackLine> = {}): PackLine => ({ id, place: 'FACTORY', boxId: null, salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, quantity, ready: quantity, readyOn: null, answer: 'KEEP', goes: quantity, waits: 0, waitUntil: null, instead: null, ways: [], ...more })
+const line = (id: string, what: Piece, quantity: number, more: Partial<PackLine> = {}): PackLine => ({ id, place: 'FACTORY', boxId: null, boxPieces: false, salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, quantity, ready: quantity, readyOn: null, answer: 'KEEP', goes: quantity, waits: 0, waitUntil: null, instead: null, ways: [], ...more })
 const jackets = { piece: piece('Club jacket', 'L', 16), quantity: 4 }
 const WAYS: Way[] = [
   { id: 'hoodie', answer: 'REPLACED', instead: jackets, waitUntil: null, pieces: 4, goesNow: 7, leavesOn: '2026-12-22' },

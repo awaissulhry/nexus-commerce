@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { leavingStands, undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -16,6 +17,8 @@ import { readDocuments } from './read'
  *                                       contacts their link (link.ts, once per address: a repeated event sends nothing); when no
  *                                       mail can carry it, a task for who marked them handed over (by-hand.ts)
  *   ddt.issued, a replacement           attach again: the new DDT's copy joins the link the party already has
+ *   shipment.forwarded, .part_sent      goods leave OUR warehouse, whole or some pieces: attach again, without a mail. A wrong paper that was
+ *                                       taken back while they lay there went off them; the right one is put on now, on the link they have
  *
  * The DDT's PDF is stored right after its issuing command commits, so the job may find it missing: it throws and the
  * queue tries again, and on its last try it attaches what is there (the DoC never waits for the DDT). A party with no
@@ -30,6 +33,9 @@ const ATTEMPTS = 8
 const statusChanged = shippingEvents.find((event) => event.type === 'shipment.status_changed')!.payload
 const ddtIssued = shippingEvents.find((event) => event.type === 'ddt.issued')!.payload
 
+/** Goods that leave our own warehouse: only which shipment it is. */
+const leftOurs = z.object({ shipmentId: z.uuid() })
+
 /** The DDT's PDF is not stored yet: the job tries again. */
 export class DdtPdfPending extends Error {
   override name = 'DdtPdfPending'
@@ -41,7 +47,7 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
   return defineHandler({
     name: SHIP_DOCUMENTS_HANDLER,
     queue: 'mail-sends', // it visits the mail service itself
-    events: ['shipment.status_changed', 'ddt.issued'],
+    events: ['shipment.status_changed', 'ddt.issued', 'shipment.forwarded', 'shipment.part_sent'],
     attempts: ATTEMPTS,
     delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
@@ -54,6 +60,9 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
         if (payload.from === 'DELIVERED' || payload.from === 'RETURNED') return
         shipmentId = payload.shipmentId
         send = true
+      } else if (event.type !== 'ddt.issued') {
+        shipmentId = leftOurs.parse(event.payload).shipmentId
+        send = false
       } else {
         const payload = ddtIssued.parse(event.payload)
         if (!payload.replacement) return
