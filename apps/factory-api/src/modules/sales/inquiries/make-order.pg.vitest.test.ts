@@ -157,7 +157,7 @@ describe('B-TH-025 / owr-s2-ov1c Make order from a request: the draft order', ()
     // A file of the request whose bytes never reached the store: said in the answer, never a reason to fail the draft.
     const sample = (await one(`SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND status = 'AVAILABLE' ORDER BY "createdAt" LIMIT 1`, [T])).id
     await admin(
-      `INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'recordType', 'Inquiry', 'recordId', $2::uuid, 'storageKey', $3::text, 'originalName', 'Made-up team sketch.pdf', 'partyId', NULL, 'visibility', '{OFFICE}', 'seriesId', NULL, 'versionNo', 1, 'sourceFileId', NULL, 'category', NULL))).*
+      `INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'recordType', 'Inquiry', 'recordId', $2::uuid, 'floorSiteId', NULL, 'storageKey', $3::text, 'originalName', 'Made-up team sketch.pdf', 'partyId', NULL, 'visibility', '{OFFICE}', 'seriesId', NULL, 'versionNo', 1, 'sourceFileId', NULL, 'category', NULL))).*
        FROM "StoredFile" f WHERE f.id = $4`,
       [newId(), inquiry.id, `t/${T}/made-up/${run}/sketch`, sample],
     )
