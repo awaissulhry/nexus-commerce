@@ -223,6 +223,7 @@
   },
   "row": {
     "credit": "{whole} meno la nota di credito {number} ({amount})",
+    "creditOther": "la nota di credito {number} è in {currency}: non si toglie da questa fattura",
     "creditPlain": "si toglie la nota di credito {number}",
     "creditWaits": "la nota di credito {number} non ha ancora il sì",
     "creditWaitsOf": "la nota di credito {number} ({amount}) non ha ancora il sì",

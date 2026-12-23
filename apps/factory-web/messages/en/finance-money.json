@@ -223,6 +223,7 @@
   },
   "row": {
     "credit": "{whole} less credit note {number} ({amount})",
+    "creditOther": "credit note {number} is in {currency}: it does not come off this invoice",
     "creditPlain": "credit note {number} comes off",
     "creditWaits": "credit note {number} has no yes yet",
     "creditWaitsOf": "credit note {number} ({amount}) has no yes yet",

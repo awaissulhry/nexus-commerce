@@ -459,6 +459,23 @@ describe('to pay: what waits, several paid with one press, a wrong "paid" taken 
     expect(await both()).toEqual([{ number: 'GS-7', status: 'APPROVED', on: null }, { number: 'RE-PAY-7', status: 'PAID', on: TODAY }])
   })
 
+  it('a credit note in another currency comes off nothing: it is not linked, and one linked before stops the payment', async () => {
+    const bill = await typed('RE-PAY-8', 20_000)
+    const note = (creditOfId: string | null) => ({ companyId: A.company, partyId: FOREIGN, source: 'MANUAL', kind: 'CREDIT_NOTE', creditOfId, number: 'GS-8', currency: 'PKR', issueDate: TODAY, dueDate: TODAY, lines: [{ description: 'Gutschrift GS-8', quantity: '1', unitPrice: '150.00', netAmount: 15_000, vatRatePct: '0', vatNature: 'N2.1' }] })
+    const typing = await refused('clerk', 'POST', '/payables/invoices', note(bill.id), 400)
+    expect(JSON.stringify(typing)).toContain('RE-PAY-8 is in EUR and this credit note in PKR')
+    const { invoice } = await ok('clerk', 'POST', '/payables/invoices', note(null), 201)
+    await refused('clerk', 'PATCH', url(invoice.id), { version: invoice.version, creditOfId: bill.id }, 400)
+    // From before this rule.
+    await admin(`UPDATE "SupplierInvoice" SET "creditOfId" = $2, status = 'APPROVED', "approvedAt" = now(), "approvedById" = $3 WHERE id = $1`, [invoice.id, bill.id, APPROVER])
+    const yes = (await ok('approver', 'POST', url(bill.id, '/approve'), { version: bill.version })).invoice
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ amount: 20_000, transfer: 20_000, creditNotes: [{ number: 'GS-8', currency: 'PKR', hasYes: false }] })
+    const pay = (more: Json = {}) => ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id: bill.id, version: yes.version }], paidOn: TODAY, ...more })
+    expect(await pay()).toMatchObject({ paid: 0, results: [{ refusals: [{ code: 'CREDIT_NOTE_WAITS', message: expect.stringContaining('PKR') }] }] })
+    expect(await pay({ whole: true })).toMatchObject({ paid: 1 })
+    expect(await admin(`SELECT status::text AS status FROM "SupplierInvoice" WHERE id = $1`, [invoice.id])).toEqual([{ status: 'APPROVED' }])
+  })
+
   it('a large one needs two people: the first yes is said', async () => {
     await ok('approver', 'POST', url(large.id, '/approve'), { version: large.version })
     expect(rowOf(await listed('approver'), large.id)).toMatchObject({ state: 'SECOND_YES', part: 'LOOK', yes: { id: APPROVER } })
