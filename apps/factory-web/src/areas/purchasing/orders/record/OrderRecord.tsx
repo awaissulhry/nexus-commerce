@@ -64,8 +64,8 @@ import { copyableLines, DEPTH } from '../depth/model'
 import { DEPTH_PREFIX, useOrderDepth } from '../depth/use-order-depth'
 // ---- B-TH-263: the docked thread on the PO (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/purchasing/orders/<id>` (SCR-059): loads the order (purchasing.view; prices only with the cost grain),
@@ -146,7 +146,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [override, setOverride] = useState<{ warnings: OverrideWarning[]; outside: boolean; change?: true } | null>(null)
   const [preview, setPreview] = useState<{ src: Uint8Array | null; problem: string | null }>({ src: null, problem: null })
   const sendKey = useRef<string | null>(null)
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
 
   // fx-10 (end check): the page never goes back to an older version of its order (olderRead). A live re-read that left
   // before a write and answered after it put the order as it was back (GitHub run 44446419997, the browser flow's 08-buy:
@@ -364,7 +364,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
             result: sendResult,
             canSend: can.poSend,
             recordHref,
-            timeZone: TIME_ZONE,
+            timeZone: pageTimeZone(),
             preview: { src: preview.src, problem: preview.problem, openHref: can.cost && check.status === 'ready' ? previewHref(orderId, check.value.language) : null },
             depthWords: (key) => sayDepth(key),
           },
@@ -705,7 +705,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     busy,
     dialog,
     dialogProblem,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     today,
     depth: depthPart.model,
   }

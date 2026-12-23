@@ -1,4 +1,4 @@
-import { isApiError, issuePath, namesAnotherAccount } from '../../../lib/api/errors'
+import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
@@ -26,6 +26,7 @@ import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/l
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The Finance screens' pure rules (SCR-080 invoices, SCR-081 the invoice record, SCR-082 payments, SCR-083 settings): what
@@ -95,7 +96,7 @@ export function abilitiesOf(permissions: readonly string[]): FinanceAbilities {
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** A business day (YYYY-MM-DD) as an instant at noon UTC, so it formats as the same day in Rome. */
@@ -458,15 +459,16 @@ const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix
   'words/account': { key: 'check.ACCOUNT_ON_PAPER', fix: 'paper' },
   'look/account': { key: 'check.ACCOUNT_IN_LOOK', fix: 'paper' },
   'terms/account': { key: 'check.ACCOUNT_IN_TERMS', fix: 'terms' },
+  'documentRefs/account': { key: 'check.ACCOUNT_IN_ORDER', fix: 'text' },
 }
 /** The missing fields a refusal names, as problems the page can lead to; empty: it names none. */
 export const namedProblems = (error: unknown): { code: string; path: string; message: string }[] =>
-  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: '' })).filter((problem) => NAMED_CHECKS[problem.path] !== undefined) : []
+  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: issue.message ?? '' })).filter((problem) => NAMED_CHECKS[problem.path] !== undefined) : []
 
 /** A failed check as words and where to fix it (never the API's English). */
-export function checkOf(problem: { code: string; path: string }): { key: string; fix: CheckFix } {
+export function checkOf(problem: { code: string; path: string; message?: string }): { key: string; fix: CheckFix; params?: { account: string } } {
   const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site').replace(/^override\/NO_TAX_NUMBER$/, 'party/taxIdentity/vatNumber')]
-  if (named) return named
+  if (named) return problem.path.endsWith('/account') ? { ...named, params: { account: accountSaid(problem.message) } } : named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path
   let fix: CheckFix = 'none'
@@ -794,7 +796,7 @@ export function writeProblem(error: unknown): WriteProblem {
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
     const named = namedProblems(error)[0]
-    if (named) return { key: checkOf(named).key, reload: false }
+    if (named) return { key: checkOf(named).key, params: checkOf(named).params, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
     if (paths.includes('sdi/WENT_ANOTHER_WAY')) return { key: 'problem.write.sdiAnotherWay', reload: true }

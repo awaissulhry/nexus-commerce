@@ -47,6 +47,7 @@ import { idsTermOf, orderProductionColumns, waitingUsWhere } from './production-
 import { ORDER_PHASES, phaseCountsOf, type OrderPhase } from '@nexus/factory-domain/production-brand/stages'
 import { phaseWhere } from './production-columns'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules' // B-CL-005
+import { depositOpenFor, hearsAnyWaits, hearsWaitsOf } from './money-waits'
 import { floorLateWhere, floorSaysOf, lateWhere, orderLateOf, type FloorSays } from './late'
 import { asDay, dayOf, dayOrNull, LEFT } from './store'
 import { officeWaitsReader, orderWaitsOf, waitingForTheYes, waitingForTheYesWhere, waitsOfKind } from './waits' // next round 2026-12-18 (B5, saysPaid)
@@ -150,9 +151,6 @@ export interface ListQuery extends ListFilters {
 
 /** `open=true` and the board's `open`: the orders not shipped yet, by the facts (as Late). */
 const openWhere: Prisma.SalesOrderWhereInput = { status: { in: [...OPEN_STATUSES] } }
-// B-W2a-F2: the deposit's requests only (a before-shipping step's own request is the balance, not the deposit).
-// B-CL-006: exported for the customers list's per-customer counts (./customer-work): the one definition of an open deposit.
-export const depositOpenWhere: Prisma.SalesOrderWhereInput = { depositRequired: true, depositRequests: { some: { status: 'OPEN', ...ORDER_DEPOSIT_ONLY } } }
 
 // ── B-TH-057 (ORD-G07): the search reads the number, the customer PO, the customer (name, trade name, code), a line's style
 // code and the label on the garment (a brand's name or code) — a label only of a party the reader's orders.view reaches, as
@@ -186,7 +184,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
       filters.companyId ? { companyId: filters.companyId } : {},
       filters.partyId ? { partyId: filters.partyId } : {},
       filters.late === 'true' ? lateWhere(today, floor) : {},
-      filters.deposit === 'OPEN' ? depositOpenWhere : {},
+      filters.deposit === 'OPEN' ? depositOpenFor(actorOf(context)) : {},
       // B-W2b-323 `reaccept`: read in viewWhere (./waits.ts waitingForTheYesWhere — the page's own ACCEPT rows, next round 2026-12-18 B5).
       filters.promiseFrom ? { promiseDate: { gte: asDay(filters.promiseFrom) } } : {},
       filters.promiseTo ? { promiseDate: { lte: asDay(filters.promiseTo) } } : {},
@@ -509,7 +507,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           stepByHand: ((hand) => (hand ? { step: hand } : null))(handStepOf(row.status, standing.get(row.id))), // N16: the step shown, set by hand
           // B-CW-012: + an EXTRA deposit still open on an order that needs none (money to collect, never a production gate: the
           // state stays NOT_NEEDED). A due day only, never an amount.
-          deposit: { state, dueDate: open ? dayOf(open.dueDate) : null, extraOpenDue: !row.depositRequired && open ? dayOf(open.dueDate) : null },
+          // Null: this person does not hear that an order waits for money (./money-waits).
+          deposit: hearsWaitsOf(actorOf(context), row) ? { state, dueDate: open ? dayOf(open.dueDate) : null, extraOpenDue: !row.depositRequired && open ? dayOf(open.dueDate) : null } : null,
           // B-CW-011: a change waits for the customer's new yes (the `reaccept` term's own rule: next round 2026-12-18 B5, waitingForTheYes).
           reaccept: reaccepting.has(row.id),
           lineCount: count?._count._all ?? 0,
@@ -568,7 +567,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const countOf = (status: SalesOrderStatus) => shown[status] ?? 0
     const open = await client.salesOrder.count({ where: { AND: [base, openWhere] } }) // N16: no longer the sum of the open states (those are shown steps)
     const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today, await floorSaysOf(client))] } })
-    const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
+    const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenFor(actorOf(context))] } })
     // B-W2b-323; next round 2026-12-18 (B5): the orders whose page has an ACCEPT row (base already holds the `reaccept` term when asked).
     const reaccept = await client.salesOrder.count({ where: { AND: [base, await waitingForTheYesWhere(client, base)] } })
     // ── B-CW-003: the seven phases' counts (the counts by status above + ONE count of the started orders, through the one rule
@@ -600,7 +599,8 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
       notSent: { waitsForYes: oursToSay },
       lanes: [...BOARD_LANES],
-      tiles: TILES.map((key) => ({ key, ...counts[key] })),
+      // Who hears of no open deposit gets no count of them, not even 0.
+      tiles: TILES.filter((key) => key !== 'waitingForDeposit' || hearsAnyWaits(actorOf(context))).map((key) => ({ key, ...counts[key] })),
       open, // N16
       saysPaid, // owr-s2-32 step 3b
       asOf: toUtcIso(serverClock.now()),

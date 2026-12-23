@@ -1,6 +1,5 @@
-import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import type { Order } from '../../api'
-import { depositStateOf, linesNotInProduction, type OrderAbilities, type Phrase } from '../../model'
+import { depositStateOf, hearsMoneyOf, linesNotInProduction, type OrderAbilities, type Phrase } from '../../model'
 import { askedOutsideTerms } from '../../model' // F-OM-fx5w (N1): an extra deposit open on an order that needs none
 import { readyToShipOf } from '../../model' // F-OS-102 (L9): Create shipment… is due when something is ready now
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-104: the tab links keep the dock's scope (F-OP-210)
@@ -175,7 +174,7 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
           : []),
     // The deposit, but not while it is open: an open deposit is its waiting row ("The deposit is open", P rec.js:519 — one place per
     // fact). owr-s2-f15dep: "Not asked" is said here (the deposit strip that said it is gone). F-OM-104 (P0-B11): the door is Money › Payments.
-    ...(hearsMoneyWaits(can) && DEPOSIT_SAID.has(deposit.state) ? [{ kind: 'deposit' as const, state: deposit.state as 'NOT_NEEDED' | 'PAID' | 'WAIVED' | 'MISSING', href: tab('money', 'payments'), ...(extra ? { extraDue: extra.dueDate } : {}) }] : []),
+    ...(hearsMoneyOf(can, order) && DEPOSIT_SAID.has(deposit.state) ? [{ kind: 'deposit' as const, state: deposit.state as 'NOT_NEEDED' | 'PAID' | 'WAIVED' | 'MISSING', href: tab('money', 'payments'), ...(extra ? { extraDue: extra.dueDate } : {}) }] : []),
     ...input.sameQuote.map((other) => ({ kind: 'sameQuote' as const, number: other.number, href: `${prefix}/sales/orders/${other.id}` })),
   ]
   return { rows, none, quiet }

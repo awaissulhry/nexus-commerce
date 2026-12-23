@@ -171,6 +171,8 @@ export const stepDone = (steps: readonly QualityStep[], code: string): QualitySt
 export type Dock =
   /** Nothing to do here (ready to ship, another worker's basket, a lock). */
   | { readonly kind: 'none' }
+  /** This phone sent it on with no network: the act is kept, and nothing is left to press here. */
+  | { readonly kind: 'kept'; readonly name: string }
   /** A hold refuses the scan (pick B): why, and "Ask your team leader" instead of Start. */
   | { readonly kind: 'hold'; readonly hold: NonNullable<BasketRead['hold']>['kind']; readonly words: string }
   /**
@@ -197,6 +199,8 @@ export type Dock =
       readonly main: 'done' | 'passed' | 'packed' | 'release'
       /** `release` that signs the check only: a paper is missing, or another person releases it. The button then says "Passed". */
       readonly waits?: boolean
+      /** The step was done before, and the basket was taken back to it by hand: the dock says so, for there is no Start. */
+      readonly again?: boolean
       readonly pause: boolean
       readonly held: boolean
       readonly back: BasketStep | null
@@ -268,7 +272,7 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     // Start takes it over, factory-domain production/terminal/rules takeOverOf); anyone else, a leader of another team too, no Start
     // there (the server refuses them OPEN_BY_OTHER: no dead button). Pause and Done do not stand on paused work; the leader's row stays.
     if (view.work.state === 'PAUSED' && !view.work.mine) return view.can.takeOver === true ? { kind: 'start' } : { kind: 'none' }
-    return view.can.start ? { kind: 'start' } : { kind: 'none' }
+    return view.can.start ? { kind: 'start' } : doneBeforeDockOf(view)
   }
   if (!view.can.done) return { kind: 'none' }
   const atQuality = atQualityOf(view)
@@ -288,6 +292,15 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     ...(signs && !releasesToo(view.check, labelReason) ? { waits: true } : {}),
     ...(passes && back ? { notGood: true } : {}),
   }
+}
+
+/**
+ * Taken back by hand to a step that was done before ("Take it here", "Moved by mistake"): it is not started again, for its count stands, and its Done
+ * sends it on (the server's second Done). At Quality its check decides, and at packing its points.
+ */
+function doneBeforeDockOf(view: BasketView): Dock {
+  if (view.work.state !== 'WAITING' || !view.can.done || view.next.operationId === null || atQualityOf(view)) return { kind: 'none' }
+  return { kind: 'working', main: 'done', pause: false, held: false, back: null, again: true }
 }
 
 /**

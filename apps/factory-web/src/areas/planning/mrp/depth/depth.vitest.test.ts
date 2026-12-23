@@ -69,9 +69,9 @@ describe('To make: a planned order, said from the row', () => {
 describe('action messages in our words', () => {
   it('names the record and what to do from the action, days and quantities', () => {
     expect(messageRecord(MESSAGES[0]!)).toEqual({ key: 'msg.rec.poLine', params: { number: 'PO-2026-0003', line: '10' } })
-    expect(messageWhat(MESSAGES[0]!)).toEqual({ key: 'msg.EXPEDITE', params: { from: '2026-11-20', to: '2026-11-14' } })
-    expect(messageWhat(MESSAGES[1]!)).toEqual({ key: 'msg.CANCEL_plain' })
-    expect(messageWhat(MESSAGES[2]!)).toEqual({ key: 'msg.INCREASE', params: { from: '8.0000', to: '10.0000', unit: 'PCS' } })
+    expect(messageWhat(MESSAGES[0]!, 'en')).toEqual({ key: 'msg.EXPEDITE', params: { from: '2026-11-20', to: '2026-11-14' } })
+    expect(messageWhat(MESSAGES[1]!, 'en')).toEqual({ key: 'msg.CANCEL_plain' })
+    expect(messageWhat(MESSAGES[2]!, 'en')).toEqual({ key: 'msg.INCREASE', params: { from: '8.0000', to: '10.0000', unit: 'pcs' } })
   })
 
   it('opens the purchase order of a PO line, the Why of a firm planned order, nothing for a planned order', () => {

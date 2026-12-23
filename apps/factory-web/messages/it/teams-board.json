@@ -18,7 +18,7 @@
   },
   "column": {
     "none": "Ancora senza squadra",
-    "noneHint": "Ogni operaio vede questi cesti.",
+    "noneHint": "Ogni operaio vede questi cesti, ma non quelli di un ordine riservato.",
     "leader": "Capo: {name}",
     "noLeader": "Ancora nessun capo",
     "people_one": "{count} persona",
@@ -121,6 +121,7 @@
   "notice": {
     "saved": "Le squadre sono salvate.",
     "noTeam": "L'ordine ora non ha una squadra. Ogni operaio vede i suoi cesti.",
+    "noTeamNamed": "L'ordine ora non ha una squadra. I suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "dismiss": "Chiudi"
   },
   "common": {

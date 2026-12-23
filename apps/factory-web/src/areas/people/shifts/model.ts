@@ -4,6 +4,7 @@ import { OVERTIME_REQUEST_FILTERS, ROSTER_FILTERS } from '@nexus/factory-domain/
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { CellWrite, FooterDay, LimitWarning, OvertimeInCell, OvertimeListed, OvertimeRequest, PlanPreview, Ref, Roster, RosterCell, RosterRow, RosterValue, ShiftChoice, ShiftSet, ShiftWindow } from './api'
+import { dateOfDay as localDate, dayOfDate as dayOfInstant } from '../../../lib/i18n/picker-day'
 
 /**
  * The pure rules of People › Shifts (B-W2b-60; MES-218, MES-222; design people.shifts): what this person may do (from the
@@ -164,13 +165,7 @@ export function movedRange(address: Pick<ShiftsAddress, 'span'>, range: DayRange
 
 /** Calendar dates are written as they are: never moved by a time zone. */
 export const dayInstant = (date: string): string => `${date}T12:00:00Z`
-export const dayOfInstant = (date: Date): string => {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-export const localDate = (date: string): Date => new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)))
+export { localDate, dayOfInstant }
 
 /** The date picker's preset: the week of today, or some days later. */
 export function weekFrom(today: string, days: number): { start: Date; end: Date } {

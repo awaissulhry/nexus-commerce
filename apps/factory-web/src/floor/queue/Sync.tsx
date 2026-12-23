@@ -11,6 +11,7 @@ import { isLow, minutesOff, remainingOf, storageWord, type QueueItem } from './m
 import type { QueueSnapshot } from './queue'
 import type { UpdateStep } from './update'
 import { SyncView, type RefusedRowModel, type SyncAction, type SyncViewModel } from './view/SyncView'
+import { pageDayOf } from '../../lib/i18n/clock'
 
 /**
  * The live SCR-023 (`/floor/sync`): the queue of this tablet for the person signed in, read from the tablet (works
@@ -18,7 +19,7 @@ import { SyncView, type RefusedRowModel, type SyncAction, type SyncViewModel } f
  * a refused row opens as a step screen; Discard asks first and needs the network.
  */
 
-const today = (instant: string, now: Date) => new Date(instant).toDateString() === now.toDateString()
+const today = (instant: string, now: Date) => pageDayOf(instant) === pageDayOf(now)
 const summaryOfItem = (item: QueueItem) => (isFloorSyncKind(item.kind) ? summaryOf(item.kind, item.payload) : {})
 
 /** The view's model from the queue (exported for the tests). */

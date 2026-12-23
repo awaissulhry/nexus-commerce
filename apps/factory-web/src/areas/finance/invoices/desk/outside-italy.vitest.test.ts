@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { checkOf, namedProblems, writeProblem } from '../../_shared/model'
 import { workSchema } from './api'
-import { fixLink, isStop, saidBefore, termsMissing } from './model'
+import { fixLink, isStop, pressProblemOf, saidBefore, termsMissing } from './model'
+import { checkWordsOf } from '../monthly-run/model'
 import { problemKey as adminProblem } from '../../../admin/shared/model'
 import { writeProblem as salesProblem } from '../../../sales/quotes/problems'
 import { termsWriteProblem } from '../../settings/terms/model'
@@ -39,6 +40,11 @@ describe('what an invoice still needs', () => {
     expect(isStop({ code: 'WORDS_ACCOUNT' })).toBe(true)
     expect(fixLink('paper', { ...to, draft })?.href).toBe(`${draft}#paper`)
     expect(fixLink('text', { ...to, draft })?.href).toBe(draft)
+    // The screen says which number it is, from the list, the page and the answer of the press.
+    const found = { code: 'WORDS_ACCOUNT', path: 'lines/account', message: "Another bank account (DE89370400440532013000) stands in the words of its lines: an invoice asks to pay to the company's own." }
+    const said = { account: 'DE89 3704 0044 0532 0130 00' }
+    expect([checkOf(found).params, pressProblemOf(found).params, checkWordsOf([found, found])]).toEqual([said, said, [{ key: 'check.ACCOUNT_IN_LINES', params: said }]])
+    expect(writeProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [found]))).toMatchObject({ key: 'check.ACCOUNT_IN_LINES', params: said })
     const typed = new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/name/account', message: 'x' }])
     expect([writeProblem(typed).key, termsWriteProblem(typed, false).key, salesProblem(typed).key, adminProblem(typed)]).toEqual(['problem.write.account', 'terms.problem.account', 'problem.write.account', 'problem.account'])
   })

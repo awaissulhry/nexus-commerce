@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import Link from 'next/link'
 import { Info } from 'lucide-react'
 import { Banner, Card, DetailPopover, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -113,7 +114,7 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
     ? [{ id: 'ready', ok: true, words: t('checks.allPass', { number: checks.numberPreview ?? '—' }) }]
     : checks.problems.map((problem, index) => {
         const words = checkOf(problem)
-        return { id: `${problem.code}-${index}`, ok: false, words: t(words.key), fix: fixLink(words.fix) }
+        return { id: `${problem.code}-${index}`, ok: false, words: t(words.key, words.params), fix: fixLink(words.fix) }
       })
   return (
     <Card padded className="fw-fin-card">
@@ -191,7 +192,7 @@ function LinesCard({ invoice, model, actions }: { invoice: Invoice; model: Invoi
               )}
             </span>
           </span>,
-          `${decimal(line.quantity, locale)}${line.uom ? ` ${line.uom}` : ''}`,
+          `${decimal(line.quantity, locale)}${line.uom ? ` ${unitShort(line.uom, locale)}` : ''}`,
           ...(price ? [unitPrice(line.unitPrice, invoice.currency, locale), line.discountPct ? `${decimal(line.discountPct, locale)} %` : '—', money(line.netAmount, invoice.currency, locale)] : []),
           <VatCell key="v" line={line} invoice={invoice} />,
         ],

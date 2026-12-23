@@ -41,8 +41,8 @@ import {
   type ReturnDraft,
 } from '../model'
 import { ClaimsListView } from './view/ClaimsListView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/purchasing/claims` (SCR-131): the saved view (`?view=`, or the API's own `?status=`), the filter
@@ -327,7 +327,7 @@ function Container() {
     [rows.items, can.cost, t, locale],
   )
 
-  const model: ClaimsListModel = { prefix, can, view, filters, filter: CLAIMS_BAR.term(here), chips: { receipt: receiptLabel }, rows, counts, countsProblem, asOf, live, updates, notice, ret, timeZone: TIME_ZONE }
+  const model: ClaimsListModel = { prefix, can, view, filters, filter: CLAIMS_BAR.term(here), chips: { receipt: receiptLabel }, rows, counts, countsProblem, asOf, live, updates, notice, ret, timeZone: pageTimeZone() }
 
   return (
     <ClaimsListView

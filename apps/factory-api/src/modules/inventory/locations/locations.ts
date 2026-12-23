@@ -3,11 +3,14 @@ import { ConflictError, DomainError, InvalidStateError, NotFoundError, Validatio
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { areaOf, type TreePlace } from '@nexus/factory-domain/inventory/locations-depth/areas'
+import { subtreeIds } from '@nexus/factory-domain/inventory/locations-depth/tree'
 import { archiveProblems, locationProblems, locationTree, normalizeLocationCode, wouldCycle, type LocationKind } from '@nexus/factory-domain/inventory/locations/rules'
 import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_LOCATIONS_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { kindChangeProblems, workshopLocationProblems } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 // B-W2b-289 (SCM-177, SCM-181): the kinds' rules (a customer's place and its party, where a kind sits, a retype), the block.
 import { customerPlaceProblems, placementProblems, retypeProblems } from '@nexus/factory-domain/inventory/locations-depth/kinds'
+import { protectiveGarments } from '../locations-depth/good-garments'
 import { blockViewOf } from '../locations-depth/places'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -244,7 +247,7 @@ export async function updateLocation(caller: CommandCaller, locationId: string, 
         const retype = retypeProblems(before.kind, input.kind, { hasParent: before.parentId !== null, children: await tx.location.count({ where: { parentId: locationId, status: 'ACTIVE' } }) })
         if (retype.length > 0) throw new ValidationError(retype[0]!.message, atBody(retype))
       }
-      await keepsItsHold(tx, before, input.kind)
+      if (input.kind !== undefined && input.kind !== before.kind) await keepsItsGoods(tx, before, { kind: input.kind })
       const row = await tx.location.update({ where: { id: locationId }, data: { name, kind: input.kind ?? before.kind }, select: LOCATION_SELECT })
       audit({ recordType: 'Location', recordId: locationId, companyId: site.companyId, siteId: site.id, before: audited(before), after: audited(row) })
       locationChanged(emit, row, 'EDITED')
@@ -263,6 +266,7 @@ export async function moveLocation(caller: CommandCaller, locationId: string, in
     { name: 'inventory.locations.move', idempotencyKey, input: { locationId, ...input }, record: { type: 'Location', id: locationId, expectedVersion: input.version } },
     async ({ tx, audit, emit }) => {
       await checkParent(tx, site, input.parentId, locationId, before.kind)
+      await keepsItsGoods(tx, before, { parentId: input.parentId })
       const row = await tx.location.update({ where: { id: locationId }, data: { parentId: input.parentId }, select: LOCATION_SELECT })
       audit({ recordType: 'Location', recordId: locationId, companyId: site.companyId, siteId: site.id, before: { parentId: before.parentId }, after: { parentId: row.parentId } })
       locationChanged(emit, row, 'MOVED')
@@ -283,14 +287,37 @@ async function holdsStock(tx: Pick<CommandTx, 'stockMove'>, locationId: string, 
 }
 
 /**
- * A hold place is the only hold of what lies there without a lot, finished garments too: made a shelf, all of it would be free at once, by nobody's word. Refused
- * while such goods lie there; every way to another kind asks it (the page, the import).
+ * A place that gets another kind, or is put into another place, changes what lies on it and on every shelf inside, by nobody's word:
+ *
+ *   on hold   a hold place (or a shelf inside one) is the only hold of what lies there without a lot, finished garments too: out of the hold,
+ *             all of it would be free at once;
+ *   good      a shelf that becomes one of the finished goods makes every garment there a good one: of a protective garment only the place tells
+ *             a used one from a new one.
+ *
+ * Refused while such goods lie there; every way of changing a place asks it (the page, the move, the import).
  */
-export async function keepsItsHold(tx: Pick<CommandTx, 'stockMove'>, place: { readonly id: string; readonly code: string; readonly kind: string }, to: string | undefined): Promise<void> {
-  if (place.kind !== 'QUARANTINE' || to === undefined || to === 'QUARANTINE') return
-  if (!(await holdsStock(tx, place.id, { lotId: null }))) return
-  const message = `${place.code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`
-  throw new DomainError('conflict', message, [{ path: 'refusal/HOLD_GOODS_THERE', message }])
+export async function keepsItsGoods(tx: Pick<CommandTx, 'stockMove' | 'location' | 'item'>, place: { readonly id: string; readonly siteId: string }, to: { readonly kind?: string | undefined; readonly parentId?: string | null | undefined }): Promise<void> {
+  const rows = await tx.location.findMany({ where: { siteId: place.siteId }, select: { id: true, code: true, kind: true, parentId: true } })
+  const now = new Map<string, TreePlace & { readonly code: string }>(rows.map((row) => [row.id, row]))
+  const current = now.get(place.id)
+  if (!current) return
+  const next = new Map(now).set(place.id, { ...current, kind: to.kind ?? current.kind, parentId: to.parentId === undefined ? current.parentId : to.parentId })
+  for (const id of subtreeIds(rows, place.id)) {
+    const [before, after] = [areaOf(id, now), areaOf(id, next)]
+    const { code } = now.get(id)!
+    if (before.hold && !after.hold && (await holdsStock(tx, id, { lotId: null }))) {
+      const message = `${code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`
+      throw new DomainError('conflict', message, [{ path: 'refusal/HOLD_GOODS_THERE', message }])
+    }
+    if (!before.finished && after.finished) {
+      const garments = await tx.stockMove.findMany({ where: { toLocationId: id, item: { is: { kind: 'FINISHED' } } }, distinct: ['itemId'], select: { itemId: true } })
+      const protective = await protectiveGarments(tx, garments.map((row) => row.itemId))
+      if (protective.size > 0 && (await holdsStock(tx, id, { itemId: { in: [...protective] } }))) {
+        const message = `Protective garments lie at ${code}: as a place of the finished goods it would make them good ones at once. They go to another place first; Quality says which are as good as new.`
+        throw new DomainError('conflict', message, [{ path: 'refusal/GARMENTS_THERE', message }])
+      }
+    }
+  }
 }
 
 /** inventory.locations.archive: only an empty location with nothing active inside it; archived for good. */

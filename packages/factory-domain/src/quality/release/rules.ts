@@ -38,6 +38,10 @@ export type ReleaseCheckCode = (typeof RELEASE_CHECKS)[number]
 export const CHECK_STATES = ['OK', 'OPEN', 'NOT_NEEDED'] as const
 export type CheckState = (typeof CHECK_STATES)[number]
 
+/** What to do about a change of the certificate that waits for its answer. */
+const ANSWER_THE_CHANGE = 'Compliance answers it on the certificate, at "Renewals": then the label is printed.'
+const CERTIFY_THE_CHANGE = 'Compliance adds a certificate that covers this version: then the label is printed.'
+
 export interface ReleaseCheck {
   readonly code: ReleaseCheckCode
   readonly state: CheckState
@@ -52,6 +56,8 @@ export interface ReleaseCheck {
    * (RELEASE_WITHOUT_PASSED_INSPECTION, RELEASE_OVER_CELL); absent: a stop as before (or one releaseStops knows: D13, D15).
    */
   readonly override?: string
+  /** The label's check says the same (a change of the certificate waits for its answer): one thing to wait for, not two. */
+  readonly saidByLabel?: true
 }
 
 export const SECOND_PERSON_REASONS = ['OVERRIDE', 'CUSTOMER', 'ALWAYS'] as const
@@ -199,7 +205,12 @@ export interface ReleaseFacts {
   readonly serials: { readonly named: number; readonly problems: readonly string[]; readonly available: number }
   /** BATCH: the cell's printed labels (reprints apart); SERIAL: the named serials whose label is printed. */
   readonly labels: { readonly printed: number }
-  readonly certificate: { readonly allowed: boolean; readonly words: string }
+  readonly certificate: {
+    readonly allowed: boolean
+    readonly words: string
+    /** It covers the garment, and what the version changes of it waits for an answer: no label is printed before (compliance/type-changes). Null, absent: nothing waits. */
+    readonly waits?: { readonly en: string; readonly it: string; /** The answer was no. */ readonly refused?: boolean } | null
+  }
   /** The compliance step's blockers of shipping (DoC, leaflet), in its words; empty: on file (or not PPE). */
   readonly documents: readonly { readonly code: string; readonly message: string; /** The languages it is not on file in; none named: in no language. */ readonly languages?: readonly string[] }[]
   readonly lotsOnHold: readonly LotOnHold[]
@@ -283,36 +294,45 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
     checks.push(ok('QUANTITY', `${asked} of the ${room} garment(s) of ${facts.cell.label} that can be released.`))
   }
 
+  // What the version changes of its certificate waits for an answer: no label is printed before, and a garment with its own number gets it with its label.
+  const change = facts.certificate.allowed ? (facts.certificate.waits ?? null) : null
+  const answer = change?.refused ? CERTIFY_THE_CHANGE : ANSWER_THE_CHANGE
+  const unnumbered = facts.tracking === 'SERIAL' && asked === null && facts.serials.available === 0 && room > 0
   if (facts.tracking === 'SERIAL') {
     const wanted = asked ?? Math.min(room, facts.serials.available)
     if (facts.serials.problems.length > 0) checks.push(open('SERIALS', facts.serials.problems.join(' '), 'Scan or pick the serials of these garments again.'))
     else if (asked !== null && facts.serials.named !== asked) checks.push(open('SERIALS', `Name exactly ${asked} serial(s) of ${facts.cell.label}: ${facts.serials.named} named.`, 'Name one serial per garment released.'))
-    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, 'Print the garment labels first.'))
+    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, change && unnumbered ? answer : 'Print the garment labels first.'))
     else checks.push(ok('SERIALS', `${asked === null ? facts.serials.available : wanted} serial(s) of ${facts.cell.label} ready.`))
   } else {
     checks.push(notNeeded('SERIALS', 'The style traces its garments by batch: no serial is named.'))
   }
 
-  if (facts.tracking === 'BATCH') {
-    const need = facts.cell.netReleased + (asked ?? 1)
-    checks.push(
-      facts.labels.printed >= need
+  const need = facts.cell.netReleased + (asked ?? 1)
+  const labels =
+    facts.tracking === 'BATCH'
+      ? facts.labels.printed >= need
         ? ok('LABELS', `${facts.labels.printed} garment label(s) printed for ${facts.cell.label}; ${facts.cell.netReleased} released.`)
         : open(
             'LABELS',
             `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed.`,
             'Print the garment labels first.',
-          ),
-    )
-  } else {
-    checks.push(
-      asked !== null && facts.labels.printed < facts.serials.named
+          )
+      : asked !== null && facts.labels.printed < facts.serials.named
         ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, 'Print the garment labels first.')
-        : ok('LABELS', 'Each serial has its garment label printed.'),
-    )
-  }
+        : ok('LABELS', 'Each serial has its garment label printed.')
+  // The label is missing because it may not be printed: that is the reason, here and at the certificate, before anybody presses. A garment whose label is
+  // printed already stands as before.
+  const waits = labels.state === 'OPEN' || unnumbered ? change : null
+  checks.push(waits ? open('LABELS', waits.en, answer) : labels)
 
-  checks.push(facts.certificate.allowed ? ok('CERTIFICATE', facts.certificate.words) : open('CERTIFICATE', facts.certificate.words, 'Ask the compliance lead: the certificate must cover this colourway and size today.'))
+  checks.push(
+    waits
+      ? { ...open('CERTIFICATE', waits.en, answer), saidByLabel: true }
+      : facts.certificate.allowed
+        ? ok('CERTIFICATE', facts.certificate.words)
+        : open('CERTIFICATE', facts.certificate.words, 'Ask the compliance lead: the certificate must cover this colourway and size today.'),
+  )
   checks.push(
     facts.documents.length === 0
       ? ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).')
@@ -452,12 +472,12 @@ export function releaseStops(
 
 /** The 409's issues of a refused release: `checks/<CODE>` with the words, then its fix. */
 export function releaseRefusalIssues(checks: readonly ReleaseCheck[]): Issue[] {
-  return openChecks(checks).flatMap((check) => [{ path: `checks/${check.code}`, message: check.message, ...(check.messageIt ? { words: { en: check.message, it: check.messageIt } } : {}) }, { path: `checks/${check.code}/fix`, message: check.fix ?? '' }])
+  return openChecks(checks).filter((check) => !check.saidByLabel).flatMap((check) => [{ path: `checks/${check.code}`, message: check.message, ...(check.messageIt ? { words: { en: check.message, it: check.messageIt } } : {}) }, { path: `checks/${check.code}/fix`, message: check.fix ?? '' }])
 }
 
 /** "Release · 2 checks open" / "Ready to release". */
 export function releaseSummary(checks: readonly ReleaseCheck[]): string {
-  const count = openChecks(checks).length
+  const count = openChecks(checks).filter((check) => !check.saidByLabel).length
   return count === 0 ? 'Ready to release' : `Release · ${count} check${count === 1 ? '' : 's'} open`
 }
 

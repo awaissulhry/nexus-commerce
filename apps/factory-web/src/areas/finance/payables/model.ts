@@ -1,4 +1,5 @@
 // N33: the filter bar.
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { payableTileTerm } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -166,15 +167,15 @@ export interface MappingWords {
 }
 
 /** The Combobox's options: the supplier's PO lines and subcontract orders the line may bill, then "a service", "a charge". */
-export function mappingOptions(candidates: Candidates | null, line: Pick<InvoiceLine, 'kind' | 'purchaseOrderLine' | 'subcontractOrder'>, words: MappingWords): MappingOption[] {
+export function mappingOptions(candidates: Candidates | null, line: Pick<InvoiceLine, 'kind' | 'purchaseOrderLine' | 'subcontractOrder'>, words: MappingWords, locale: string): MappingOption[] {
   const options: MappingOption[] = []
   for (const entry of candidates?.purchaseOrderLines ?? [])
-    options.push({ value: `pol:${entry.id}`, label: words.poLine(entry.orderNumber, entry.seq, `${entry.item.code} ${entry.item.name}`, `${entry.quantity} ${entry.uom}`) })
+    options.push({ value: `pol:${entry.id}`, label: words.poLine(entry.orderNumber, entry.seq, `${entry.item.code} ${entry.item.name}`, `${entry.quantity} ${unitShort(entry.uom, locale)}`) })
   for (const entry of candidates?.subcontractOrders ?? []) options.push({ value: `sco:${entry.id}`, label: words.subcontract(entry.number) })
   // The line's own mapping stays offered while the candidates are read (or when the order is no longer open to bill).
   if (line.purchaseOrderLine && !options.some((option) => option.value === `pol:${line.purchaseOrderLine!.id}`)) {
     const own = line.purchaseOrderLine
-    options.unshift({ value: `pol:${own.id}`, label: words.poLine(own.orderNumber, own.seq, `${own.item.code} ${own.item.name}`, `${own.quantity} ${own.uom}`) })
+    options.unshift({ value: `pol:${own.id}`, label: words.poLine(own.orderNumber, own.seq, `${own.item.code} ${own.item.name}`, `${own.quantity} ${unitShort(own.uom, locale)}`) })
   }
   if (line.subcontractOrder && !options.some((option) => option.value === `sco:${line.subcontractOrder!.id}`))
     options.unshift({ value: `sco:${line.subcontractOrder.id}`, label: words.subcontract(line.subcontractOrder.number) })

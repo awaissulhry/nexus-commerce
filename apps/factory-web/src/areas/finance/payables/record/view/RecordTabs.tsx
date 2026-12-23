@@ -70,8 +70,8 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         subcontract: (order) => t('lines.optionSubcontract', { order }),
         service: t('lines.optionService'),
         charge: t('lines.optionCharge'),
-      }),
-    [model.candidates, t],
+      }, locale),
+    [model.candidates, t, locale],
   )
 
   const columns = useMemo<ColDef<InvoiceLine>[]>(() => {
@@ -509,7 +509,7 @@ export function PaymentTab({ invoice, model, actions, depth }: TabProps) {
                     ]),
                 { label: t('payment.ref'), value: invoice.payment.paymentRef ?? '—' },
                 ...(model.can.cost ? [{ label: t(credit ? 'credit.amount' : 'payment.amount'), value: money(invoice.grossTotal ?? null, invoice.currency, locale) }] : []),
-                ...(model.can.cost && !credit && less ? [...off.map((row) => ({ label: t('payment.less', { number: row.number }), value: money(-(row.amount ?? 0), invoice.currency, locale) })), ...(keptBack > 2 ? [{ label: t('payment.kept'), value: money(-keptBack, invoice.currency, locale) }] : []), { label: t(invoice.status === 'PAID' ? 'payment.went' : 'payment.goes'), value: <b>{money(invoice.transfer ?? null, invoice.currency, locale)}</b> }] : []),
+                ...(model.can.cost && !credit && less ? [...off.map((row) => ({ label: t('payment.less', { number: row.number }), value: money(-(row.amount ?? 0), invoice.currency, locale) })), ...(Math.abs(keptBack) > 2 ? [{ label: t(keptBack > 0 ? 'payment.kept' : 'payment.gaveMore'), value: money(-keptBack, invoice.currency, locale) }] : []), { label: t(invoice.status === 'PAID' ? 'payment.went' : 'payment.goes'), value: <b>{money(invoice.transfer ?? null, invoice.currency, locale)}</b> }] : []),
               ]}
             />
             <span className="fw-fpy-inline">

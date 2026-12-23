@@ -6,7 +6,7 @@ import { PACK_CONTENTS, PACK_LINK_DAYS_MAX, packRequestProblems, retentionState,
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
 import { linkPasswordProblem } from '@nexus/factory-domain/links/password'
@@ -384,7 +384,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   const facts = await request.withClient(async (db) => ({
     party: await db.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, language: true } }),
     contact: body.contactId ? await db.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, email: true, status: true, language: true } }) : null,
-    company: await db.company.findUnique({ where: { id: pack.companyId }, select: { legalName: true, tradeName: true } }),
+    company: await db.company.findUnique({ where: { id: pack.companyId }, select: { legalName: true, tradeName: true, timezone: true } }),
     user: await db.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }),
   }))
   if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== pack.companyId)) throw new ValidationError('The party is not one of this company.', [{ path: 'body/partyId', message: 'Choose a party of this company (or of every company).' }])
@@ -417,7 +417,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
         audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: pack.companyId, after: { purpose: 'DOCUMENT_VIEW', recordType: 'StoredFile', recordId: fileIds[0], partyId, contactId: body.contactId ?? null, email: to, files: fileIds, password: true, expiresAt: toUtcIso(expiresAt), maxUses, evidencePackId: packId } })
         audit({ recordType: 'EvidencePack', recordId: packId, companyId: pack.companyId, after: { shared: linkId, partyId, email: to, expiresAt: toUtcIso(expiresAt) } })
         packEvent(tools, { id: pack.id, number: pack.number, technicalFileId: pack.technicalFileId!, companyId: pack.companyId, status: 'BUILT' }, 'SHARED', contentsOf(pack.contents).length)
-        const mail = linkFilesMail({ locale, companyName, secure: false, fileNames, expiresAt, uses: maxUses, password: true, renewal: false, message: body.message ?? null }, '')
+        const mail = linkFilesMail({ locale, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, companyName, secure: false, fileNames, expiresAt, uses: maxUses, password: true, renewal: false, message: body.message ?? null }, '')
         const outboundId = body.send ? await queueLinkMail(tools, { companyId: pack.companyId, linkId, to, locale, subject: mail.subject, template: LINK_MAIL_TEMPLATES.files, sender }) : null
         return { outboundId }
       },
@@ -428,7 +428,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   if (replayed) return { ...answer, linkId, url: null, delivery: null }
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { ...answer, linkId, url, delivery: null }
-  const text = linkFilesMail({ locale, companyName, secure: false, fileNames, expiresAt, uses: maxUses, password: true, renewal: false, message: body.message ?? null }, url).body
+  const text = linkFilesMail({ locale, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, companyName, secure: false, fileNames, expiresAt, uses: maxUses, password: true, renewal: false, message: body.message ?? null }, url).body
   const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { ...answer, linkId, url: null, delivery }
 }

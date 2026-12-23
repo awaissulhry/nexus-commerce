@@ -18,7 +18,7 @@ const legalBlock = z.object({ name: z.string(), lines: z.array(z.string()) })
 export const portalMeSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), displayName: z.string(), locale: z.string(), partnerKind: z.string().nullable(), accessUntil: z.string().nullable(), /** "Confirm it's you" may ask for the password. */ hasPassword: z.boolean().optional() }),
   party: z.object({ id: z.string(), name: z.string(), code: z.string(), kinds: z.array(z.string()) }),
-  company: z.object({ id: z.string(), code: z.string(), name: z.string(), legal: z.object({ it: legalBlock, en: legalBlock }) }),
+  company: z.object({ id: z.string(), code: z.string(), name: z.string(), timeZone: z.string().optional(), legal: z.object({ it: legalBlock, en: legalBlock }) }),
   session: z.object({ id: z.string(), createdAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), stepUpUntil: z.string().nullable(), /** "Keep me signed in" on this device. */ kept: z.boolean().optional() }),
   preview: z.boolean(),
   terms: z.object({ noticeId: z.string(), label: z.string(), acknowledged: z.boolean() }).nullable(),

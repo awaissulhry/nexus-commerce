@@ -8,10 +8,11 @@ import { CANCELLED_ACTIONS, DEFECTS, DISPOSITIONS, HOLD_REASONS, OPERATIONS, PEO
 import { checksSay, factsOfRecord, ncrCan, type RecordTab } from '../model'
 import type { CloseDialogModel } from '../view/CloseNcrDialog'
 import type { EscalateModel } from '../view/EscalateDialog'
-import { choicesOf, draftOf, EMPTY_CARRY, EMPTY_HOLD, NEW_ACTION, NEW_CONCESSION, NO_CHOICES, NO_COST, stockLinesOf, TIME_ZONE, type CostModel, type Loaded, type NcrRecordModel, type ProblemDraft, type RecordChoices, type RecordDialog } from './view-model'
+import { choicesOf, draftOf, EMPTY_CARRY, EMPTY_HOLD, NEW_ACTION, NEW_CONCESSION, NO_CHOICES, NO_COST, stockLinesOf, type CostModel, type Loaded, type NcrRecordModel, type ProblemDraft, type RecordChoices, type RecordDialog } from './view-model'
 import { NcrRecordView } from './view/NcrRecordView'
 // B-TH-266: the NCR's docked thread (made-up; the page mounts the office's OfficeRecordThread docked) — internal, notes only.
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-145 — the NCR record (Quality › Nonconformances › an NCR) with made-up data only (NCR-DEMO-…, Demo people, made-up
@@ -209,7 +210,7 @@ function record(role: RoleKey, tab: RecordTab, value: NcrRecord | null, over: Pa
       can: ncrCan(PERMISSIONS[role]),
       tab,
       loaded,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       now: NOW,
       live: 'live',
       people: PEOPLE.map((person) => ({ ...person, me: person.id === me })),
@@ -252,7 +253,7 @@ function RecordDesign({ model }: { model: RecordCase }) {
     thread,
     actions: {
       onDialog: setDialog,
-      onDraft: (patch) => value && setDraft((now) => ({ ...(now ?? draftOf(value.ncr, TIME_ZONE)), ...patch })),
+      onDraft: (patch) => value && setDraft((now) => ({ ...(now ?? draftOf(value.ncr, DEFAULT_TIME_ZONE)), ...patch })),
       onDiscard: () => setDraft(null),
       onClose: () => value && setClose({ ...closeDialog(''), ncrId: value.ncr.id, number: value.ncr.number, checks: checksSay(value.closing.checks, factsOfRecord(value), 'CLOSED'), ready: value.closing.ready }),
       close: { onNote: (note) => setClose((now) => (now ? { ...now, note } : now)), onCancel: () => setClose(null), onSubmit: () => setStepUp({ open: true, busy: false, sentence: 'close.stepUp', problem: null }) },
@@ -270,7 +271,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
   view: RecordDesign,
   cases: [
     { id: 'problem', label: 'Problem & evidence: a contained NCR, its aside (Stepper, what Decided still needs, the countdown, the PPE register)', model: record('owner', 'problem', RECORD), note: 'The zone picker stands in for the design\'s GarmentZoneMap (new).' },
-    { id: 'problem-editing', label: 'Problem & evidence editing: two changes, the EditModeBar (⌘S)', model: record('owner', 'problem', RECORD, { draft: { ...draftOf(RECORD.ncr, TIME_ZONE), title: 'Seam opens at the left armour pocket', quantitySuspect: '16' } }) },
+    { id: 'problem-editing', label: 'Problem & evidence editing: two changes, the EditModeBar (⌘S)', model: record('owner', 'problem', RECORD, { draft: { ...draftOf(RECORD.ncr, DEFAULT_TIME_ZONE), title: 'Seam opens at the left armour pocket', quantitySuspect: '16' } }) },
     { id: 'problem-read-only', label: 'Problem & evidence after Decided: read-only, said why', model: record('owner', 'problem', RECORD_READY) },
     { id: 'containment', label: 'Containment: two actions done, a hold placed with the NCR', model: record('owner', 'containment', RECORD) },
     { id: 'disposition', label: 'Disposition: 28 of 40 decided; a rework carried out, a scrap waiting approval', model: record('owner', 'disposition', RECORD) },
@@ -325,7 +326,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'escalated', label: 'Escalated: the CAPA in the aside and Linked records; the cause named; report versions kept', model: record('owner', 'linked', ESCALATED) },
     { id: 'escalated-problem', label: 'Escalated: Problem & evidence with its cause and its CAPA', model: record('owner', 'problem', ESCALATED) },
     { id: 'capa-elsewhere', label: 'Escalated to a CAPA the reader may not see: said so, Escalate held', model: record('production', 'problem', ELSEWHERE) },
-    { id: 'cause-editing', label: 'Problem & evidence editing: the cause picked from the cause list', model: record('owner', 'problem', RECORD, { draft: { ...draftOf(RECORD.ncr, TIME_ZONE), causeCodeId: uid('5395', 2) } }) },
+    { id: 'cause-editing', label: 'Problem & evidence editing: the cause picked from the cause list', model: record('owner', 'problem', RECORD, { draft: { ...draftOf(RECORD.ncr, DEFAULT_TIME_ZONE), causeCodeId: uid('5395', 2) } }) },
     { id: 'rework-scrap', label: 'Create rework order with "Scrap them all": garments still in work scrapped through the rework (plan default)', model: record('production', 'disposition', GARMENT_SCRAP, { dialog: { kind: 'rework', decisionId: GARMENT_SCRAP.decisions[2]!.id, operationId: OPERATIONS[1]!.id, description: 'Burnt panel: scrap.', scrapAll: true, busy: false, notice: null } }) },
     { id: 'report-kept', label: 'A report version kept (the receipt)', model: record('owner', 'linked', ESCALATED, { notice: { say: { key: 'report.kept', params: { version: 2 } }, tone: 'success' } }) },
   ],

@@ -1,3 +1,4 @@
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { LEAD_RECORD_FILTERS, LEATHER_RECORD_FILTERS, MARGIN_RECORD_FILTERS, OTIF_RECORD_FILTERS, SUPPLY_RECORD_FILTERS, WIP_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { listFilter, type ListFilter } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -429,7 +430,7 @@ export function drillView(answer: DrillAnswer, t: Translate, locale: Locale): Dr
           align: ['left', 'left', 'right', 'right', 'right', 'right'],
           rows: (data.cover?.rows ?? []).map((row, i) => ({
             id: `v${i}`,
-            cells: [`${name(row.item)}${row.colour ? ` · ${row.colour.name}` : ''}`, name(row.site), `${dec(row.onHand, 2)} ${row.uom}`, `${dec(row.perDay, 2)} ${row.uom}`, days(row.coverDays), row.oldestLotDays === null ? dash : days(row.oldestLotDays)],
+            cells: [`${name(row.item)}${row.colour ? ` · ${row.colour.name}` : ''}`, name(row.site), `${dec(row.onHand, 2)} ${unitShort(row.uom, locale)}`, `${dec(row.perDay, 2)} ${unitShort(row.uom, locale)}`, days(row.coverDays), row.oldestLotDays === null ? dash : days(row.oldestLotDays)],
           })),
           empty: data.cover ? t('records.noCover') : t('records.coverHidden'),
         },

@@ -9,6 +9,7 @@ import type { HeldActions, HeldModel } from './held/use-held-receipt'
 // N33: the filter bars above the two lists.
 import { RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { instantOfInput } from '../../../lib/i18n/moment'
 
 /**
  * Receipts (SCR-063) and receiving against a purchase order with its lots and hides one by one (SCR-061/062) — the
@@ -280,11 +281,7 @@ const text = (value: string): string | undefined => (value.trim() ? value.trim()
 
 /** Local "yyyy-mm-ddThh:mm" in a zone → the instant (the API takes UTC); empty → none (the API takes now). */
 export function instantOf(local: string, timeZone: string): string | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return undefined
-  const asUtc = new Date(`${local}:00Z`)
-  const zoned = new Date(asUtc.toLocaleString('en-US', { timeZone }))
-  const utc = new Date(asUtc.toLocaleString('en-US', { timeZone: 'UTC' }))
-  return new Date(asUtc.getTime() - (zoned.getTime() - utc.getTime())).toISOString()
+  return instantOfInput(local, timeZone) ?? undefined
 }
 
 /** The body the API takes for the form as it stands (included lines only; empty fields left out). */

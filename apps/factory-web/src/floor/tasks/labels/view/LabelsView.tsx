@@ -447,6 +447,12 @@ function OrderStrip({ order, t }: { order: OrderModel; t: Translate }) {
 
 function PrinterLine({ choice, t, send }: { choice: PrinterChoice; t: Translate; send: (action: LabelsAction) => void }) {
   if (choice.kind === 'none') return <HeldLine text={choice.others > 0 ? t('printer.noneFits') : t('printer.none')} />
+  if (choice.kind === 'pdf')
+    return (
+      <TaskLine tone="info" icon={<Printer />}>
+        {t('printer.asPdf')}
+      </TaskLine>
+    )
   if (choice.kind === 'one')
     return (
       <TaskLine tone="info" icon={<Printer />}>

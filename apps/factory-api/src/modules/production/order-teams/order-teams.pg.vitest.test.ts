@@ -129,6 +129,12 @@ describe('an order’s teams (GET, PUT)', () => {
     const orderId = await anotherOrder()
     const empty = await teamsOf(orderId)
     expect(empty).toMatchObject({ orderId, version: 1, printed: false, mode: 'NONE', rows: [], may: { give: true, ask: true } })
+    // A restricted order without a team is not open to every worker: the answer says so, and the page's sentence follows it.
+    expect((await teamsOf(orderId)).restricted).toBe(false)
+    const restrict = (on: boolean) => admin(`UPDATE "SalesOrder" SET "floorRestricted" = $2, "floorRestrictedAt" = CASE WHEN $2 THEN now() END WHERE id = $1`, [orderId, on])
+    await restrict(true)
+    expect(await teamsOf(orderId)).toMatchObject({ rows: [], restricted: true })
+    await restrict(false)
     const one = await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: 1, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] })
     expect(one).toMatchObject({ mode: 'ONE', version: 2, rows: [{ team: { id: people.teamIds.a, people: 3 }, inCharge: true, basketShare: null, givenBy: 'USER' }] })
     expect(one.rows[0].team.leader).toMatchObject({ employeeId: people.employeeIds.e2 })

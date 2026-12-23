@@ -40,6 +40,8 @@ import {
 // ---- B-TH-275
 import { caseThreadHref, RECORD_TABS } from './model'
 import { returnBandOf, complaintBandOf } from './band'
+import type { ReturnRecord } from './api'
+import { goodsAwayOf } from './model'
 import { returnWords } from './design-data'
 import { repairBandOf } from './repair/band'
 import { REPAIR_THREAD_TYPE, repairTabOf } from './repair/model'
@@ -154,7 +156,15 @@ describe('where it is', () => {
       ['OUTCOME', 'todo'],
     ])
     expect(steps[0]!.label).toBe('Asked')
-    expect(steps[0]!.date).not.toBeNull()
+    // The goods are still at the customer's, or on their way, whatever we ask meanwhile: never "back with us" before they are.
+    const third = (record: ReturnRecord) => returnSteps(record.progress.milestones, t, at, goodsAwayOf(record))[2]!.label
+    const approved = returnRecord('AUTHORISED')
+    expect(third({ ...approved, progress: { ...approved.progress, instructions: true } })).toBe('Send it back')
+    const asked = { forYou: true, code: 'ANSWER_US', words: { en: 'x', it: 'x' } }
+    expect(third({ ...approved, next: asked, progress: { ...approved.progress, instructions: true, saidSent: true } })).toBe('On its way to us')
+    // Here already (also when the day of the arrival is not known), or no goods are expected.
+    expect(third({ ...approved, status: 'RECEIVED' })).toBe('Back with us')
+    expect(third({ ...approved, progress: { ...approved.progress, instructions: false } })).toBe('Back with us')
   })
 
   it('a complaint: received, being investigated, answered, closed (answered skipped when closed without a letter)', () => {

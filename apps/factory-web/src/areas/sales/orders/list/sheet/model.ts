@@ -40,7 +40,7 @@ export const linesDoor = (prefix: string, row: OrderRow, promise = false): Door 
 
 /** Deposit → its deposit invoice (invoices.view); "Not needed" and a deposit without an invoice open nothing. */
 export function depositDoor(prefix: string, row: OrderRow, can: Pick<OrderAbilities, 'viewInvoices'>): Door {
-  if (row.deposit.state === 'NOT_NEEDED') return null
+  if (row.deposit === null || row.deposit.state === 'NOT_NEEDED') return null
   if (row.doors.depositInvoice) return { href: `${prefix}/finance/invoices/${seg(row.doors.depositInvoice.id)}`, tip: { key: 'door.deposit', params: { number: row.number } } }
   return can.viewInvoices ? null : { held: { key: 'held.invoices' } }
 }

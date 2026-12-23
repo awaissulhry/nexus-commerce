@@ -92,7 +92,7 @@ const free = async (table: string, sql: string, values: unknown[]) => {
 const setInvoice = (id: string, status: string) => free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = $2::"SupplierInvoiceStatus", "approvedAt" = CASE WHEN $2 = 'APPROVED' THEN now() END, "approvedById" = CASE WHEN $2 = 'APPROVED' THEN $3::uuid END WHERE id = $1`, [id, status, people.lucia])
 /** What a line of the bank of this sum is beside the invoice: it fits, or the word it needs first. */
 const askedOf = (amount: number): Promise<string | undefined> =>
-  h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, accounting.supplierInvoiceId, { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
+  h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, [accounting.supplierInvoiceId], { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
 const TODAY = new Date().toISOString().slice(0, 10)
 const pay = async (over: Json = {}) => (await ok('franco', 'POST', '/payables/invoices/pay', { items: [{ id: accounting.supplierInvoiceId, version: await version(accounting.supplierInvoiceId), ...over }], paidOn: TODAY, bankOther: true })).results[0] as Json
 /** 18.90 of the seeded claim, with 22 % VAT. */
@@ -133,9 +133,9 @@ describe('a claim of broken goods beside the full invoice', () => {
       [accounting.supplierInvoiceId, credit, NET, GROSS, people.lucia],
     )
     const read = await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)
-    expect(read).toEqual({ beside: [], may: true, kept: [], mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true, kept: null }] })
+    expect(read).toEqual({ beside: [], may: true, kept: [], mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true, saidNo: false, kept: null }], tied: null, ask: { claims: [{ id: sourcing.claimId, number: 'SEED-CLM-0001' }], who: expect.any(Array) } })
     // Who may not say it reads the claim and has no press; without the right to purchasing they read none.
-    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [], kept: [] })
+    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [], kept: [], tied: null, ask: { claims: [{ id: sourcing.claimId, number: 'SEED-CLM-0001' }], who: expect.any(Array) } })
     const settled = await ok('franco', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: sourcing.claimId })
     expect(settled).toMatchObject({ claimClosed: true, claim: { status: 'CLOSED' }, invoice: { status: 'APPROVED' } })
     await ring()

@@ -159,7 +159,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
   const stop = lacksLabel ? await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: 'BATCH', printer: null, certificateSaid: !before.certificate.allowed }) : null
   const held = stop !== null && !labelMayWait(stop.wait) ? stop.refusal : null
-  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { code: check.code, state: check.state, message: held.message, fix: held.fix } : check)) : before.checks
+  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { code: check.code, state: check.state, message: held.message, ...(before.facts.certificate.waits && check.messageIt ? { messageIt: check.messageIt } : {}), fix: held.fix } : check)) : before.checks
   const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
   const split = releaseStops(checks, may(before.facts.tracking))
   if (split.stops.length > 0) {

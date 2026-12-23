@@ -8,7 +8,7 @@ import { ticketLines } from '@nexus/factory-domain/production/cutorders/tickets'
 import { useDsWords } from '../../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../../lib/print-page/PrintPageState'
-import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { CutOrderRecord, LayView } from '../../api'
 import { decimalText, layLength, layShade, lineGarments, liveLays, ORDERS_NAMESPACE, orderMaterial, ticketFacts, ticketLayout } from '../../model'
@@ -16,6 +16,7 @@ import { OrdersMessages } from '../../view/parts'
 import '../../../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
+import { usePrintedWhen } from '../../../../../../lib/session/printed-when'
 
 /** SCR-238-sheet — the lay sheet and cut ticket on paper (design tab:ct-tab-sheet, "paper at the cutting table"). */
 export interface LaySheetModel {
@@ -57,6 +58,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
   const t = useT(ORDERS_NAMESPACE)
   const ds = useDsWords()
   const locale = useLocale()
+  const printed = usePrintedWhen()
   const language: 'it' | 'en' = locale === 'en' ? 'en' : 'it'
   const record = model.record
   const back = { href: record ? `${model.prefix}/production/cutting/orders/${record.cutOrder.id}` : `${model.prefix}/production/cutting`, label: t('sheet.back') }
@@ -83,7 +85,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
     <PrintView
       title={t('sheet.titleOf', { number: order.number })}
       meta={[model.company ?? '', `${t(`kind.${order.kind}`)} · ${orderMaterial(order)} · ${order.material.item.name}`, order.dueDate ? t('record.due', { date: formatDate(`${order.dueDate}T12:00:00Z`, place) }) : t('sheet.noDue')].filter(Boolean)}
-      printedAt={formatDateTime(model.at, place)}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={model.layId ? [{ label: t('sheet.lay'), value: lays[0] ? t('lays.layOf', { seq: lays[0].seq, of: liveLays(record).length }) : '—' }] : null}
       back={back}

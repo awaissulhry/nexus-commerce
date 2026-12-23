@@ -15,7 +15,6 @@ import { stockCan, type StockCan } from './model'
  */
 
 export const PREFIX = '/w/DEMO'
-export const TIME_ZONE = 'Europe/Rome'
 export const COMPANY = DEMO_COMPANIES[0].id
 export const uid = (block: string, n: number) => `0190f0e2-${block.padStart(4, '0').slice(-4)}-7000-8000-${String(n).padStart(12, '0')}`
 export const at = (day: number, hour = 9, minute = 0, month = 10) => new Date(Date.UTC(2026, month - 1, day, hour, minute)).toISOString()

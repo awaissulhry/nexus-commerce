@@ -3,7 +3,7 @@ import { ValidationError } from '../core/errors'
 import { composeDocument, documentProblems, pageLabel } from './compose'
 import { DDT_PARTY_WORDS_PER_REASON, ddtPartyHeading, DOCUMENT_WORDS } from './i18n'
 import type { CompanyLegal, DdtReason, DocumentInput } from './model'
-import { DOCUMENT_TYPES, paperLanguageOf, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
+import { attachClock, clockOf, DOCUMENT_TYPES, paperLanguageOf, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
 
 /*
  * Every company, person, tax number and address here is FAKE (as in the FatturaPA fixtures): the Partita IVA uses
@@ -157,8 +157,8 @@ describe('the DDT (DPR 472/1996)', () => {
     ])
     expect(document.table.columns.map((column) => column.label)).toEqual(['Codice', 'Descrizione dei beni (natura e qualità)', 'Q.tà', 'U.M.'])
     expect(document.table.rows).toEqual([
-      ['JKT-01', 'Giacca in pelle bovina nera, taglia 50', '2', 'PCS'],
-      ['GLV-02', 'Guanti in pelle, marrone, taglia L', '10', 'PAIR'],
+      ['JKT-01', 'Giacca in pelle bovina nera, taglia 50', '2', 'pz'],
+      ['GLV-02', 'Guanti in pelle, marrone, taglia L', '10', 'paia'],
     ])
     expect(document.totals).toEqual([])
     expect(document.signatures).toEqual(['Firma del conducente', 'Firma del vettore', 'Firma del destinatario'])
@@ -187,6 +187,11 @@ describe('the DDT (DPR 472/1996)', () => {
     // Summer time: 2026-07-01 08:00 UTC is 10:00 in Rome.
     const summer = ddt({ transport: { ...ddt().transport!, startAt: '2026-07-01T08:00:00Z' } })
     expect(factsOf(composeDocument(summer))['Inizio trasporto (data e ora)']).toBe('01/07/2026 10:00')
+    // A company in Lahore: its own clock, and nothing of it in the company's data (no fingerprint and no kept copy changes by it).
+    const lahore = attachClock({ ...COMPANY }, 'Asia/Karachi')
+    expect(factsOf(composeDocument({ ...summer, company: lahore }))['Inizio trasporto (data e ora)']).toBe('01/07/2026 13:00')
+    expect(JSON.stringify(lahore)).toBe(JSON.stringify(COMPANY))
+    expect([clockOf(lahore), clockOf(COMPANY), clockOf({ ...lahore })]).toEqual(['Asia/Karachi', 'Europe/Rome', 'Europe/Rome'])
     const other = ddt({ transport: { ...ddt().transport!, reason: 'OTHER', reasonText: 'Mostra campionario' } })
     expect(factsOf(composeDocument(other))['Causale del trasporto']).toBe('Mostra campionario')
     const work = ddt({ transport: { ...ddt().transport!, reason: 'WORK_ON_ACCOUNT', reasonText: 'cucitura' } })
@@ -258,8 +263,8 @@ describe('the invoice copy', () => {
     const document = composeDocument(invoice())
     expect(document.table.columns.map((column) => column.key)).toEqual(['code', 'description', 'quantity', 'uom', 'unitPrice', 'discount', 'vat', 'amount'])
     expect(document.table.rows).toEqual([
-      ['JKT-01', 'Giacca in pelle', '2', 'PCS', '250,00', '', '22%', '€ 500,00'],
-      ['', 'Riparazione', '1', 'PCS', '40,50', '10%', '22%', '€ 36,45'],
+      ['JKT-01', 'Giacca in pelle', '2', 'pz', '250,00', '', '22%', '€ 500,00'],
+      ['', 'Riparazione', '1', 'pz', '40,50', '10%', '22%', '€ 36,45'],
     ])
     expect(document.totals).toEqual([
       { label: 'Imponibile', value: '€ 536,45', strong: false },
@@ -285,7 +290,7 @@ describe('the invoice copy', () => {
         totals: { netMinor: 50000, vat: [{ rate: '0', nature: 'N3.2', taxableMinor: 50000, vatMinor: 0 }], grossMinor: 50000, depositMinor: 15000, dueMinor: 35000 },
       }),
     )
-    expect(document.table.rows[0]).toEqual(['', 'Jackets', '2', 'PCS', '250.00', '', 'N3.2', '€500.00'])
+    expect(document.table.rows[0]).toEqual(['', 'Jackets', '2', 'pcs', '250.00', '', 'N3.2', '€500.00'])
     expect(document.totals.map((row) => [row.label, row.value])).toEqual([
       ['Net amount', '€500.00'],
       ['No VAT (N3.2)', '€0.00'],
@@ -427,7 +432,7 @@ describe('quote and purchase order', () => {
     })
     expect(order.title).toBe('Purchase order')
     expect(order.blocks.map((block) => block.heading)).toEqual(['Supplier', 'Deliver to'])
-    expect(order.table.rows[0]).toEqual(['VAC-14', 'Cowhide 1.4 mm', '120.5', 'M2', '18.125', '15 Nov 2026', '€2,184.06'])
+    expect(order.table.rows[0]).toEqual(['VAC-14', 'Cowhide 1.4 mm', '120.5', 'm²', '18.125', '15 Nov 2026', '€2,184.06'])
     expect(order.notices).toEqual(['Please quote this order number on your delivery note and invoice.'])
   })
 })
@@ -455,7 +460,7 @@ describe('the packing list (B-W1-46, LOG-039)', () => {
     expect(composed.title).toBe('Distinta colli')
     expect(composed.layout).toBe('PACKING_LIST/1')
     expect(composed.table.columns.map((column) => column.key)).toEqual(['parcel', 'code', 'goods', 'quantity', 'uom'])
-    expect(composed.table.rows[1]).toEqual(['2', 'JKT-01', 'Giacca in pelle, nero, taglia 52', '1', 'PCS'])
+    expect(composed.table.rows[1]).toEqual(['2', 'JKT-01', 'Giacca in pelle, nero, taglia 52', '1', 'pz'])
     expect(composed.facts).toEqual([
       { label: 'Ns. ordine', value: 'SO-2026-00003' },
       { label: 'Numero colli', value: '2' },

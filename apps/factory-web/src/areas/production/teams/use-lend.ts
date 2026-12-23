@@ -5,10 +5,11 @@ import type { ApiClient } from '../../../lib/api/client'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { createLoan, endLoan, listLoans, listTeams, removeLoan, type Team } from '../../people/_shared/api'
-import { TIME_ZONE, todayIn, zonedInstant } from '../../people/_shared/model'
+import { todayIn, zonedInstant } from '../../people/_shared/model'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import { lendBodyOf, lendDraftOf, lendHeldOf, lendMaxDayOf, lendProblemOf, lendTeamsOf, peopleByTeamOf, type LendDraft, type LendUntil, type Words } from './model'
 import type { LendWindowActions, LendWindowModel } from './view/LendWindow'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * owb-ss-lm3e — "Lend {name}" as ONE hook for its two doors: a person chip of the Teams page and the person profile's band (People ›
@@ -55,7 +56,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
   const [state, setState] = useState<LendState>(CLOSED)
   const latest = useRef(options)
   latest.current = options
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
   const board = options.board ?? state.board
   const teams = options.teams ?? state.teams
   const people = useMemo(() => peopleByTeamOf(teams ? [...teams] : null), [teams])
@@ -96,7 +97,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
       return
     }
     const startsAt = new Date(Math.ceil(Date.now() / 900_000) * 900_000).toISOString()
-    const body = lendBodyOf(draft, lineId, today, startsAt, (day) => zonedInstant(day, '23:59', TIME_ZONE))
+    const body = lendBodyOf(draft, lineId, today, startsAt, (day) => zonedInstant(day, '23:59', pageTimeZone()))
     if (!body) return
     setState((current) => ({ ...current, draft, busy: true, problem: null, held: null }))
     const running = state.running
@@ -104,7 +105,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
       .then((loan) => {
         const team = board?.teams.find((each) => each.id === draft.toTeamId)
         setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams }))
-        latest.current.onDone({ key: 'lend.done', params: { name: draft.name, team: team?.name ?? '', date: formatDate(loan.endsAt, { locale: latest.current.locale, timeZone: TIME_ZONE }) } })
+        latest.current.onDone({ key: 'lend.done', params: { name: draft.name, team: team?.name ?? '', date: formatDate(loan.endsAt, { locale: latest.current.locale, timeZone: pageTimeZone() }) } })
       })
       .catch((error: unknown) => setState((current) => ({ ...current, busy: false, problem: lendProblemOf(error) })))
   }
@@ -132,7 +133,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
       open: draft !== null,
       draft,
       homeName,
-      running: state.running ? { to: state.running.to, until: formatDate(state.running.endsAt, { locale: options.locale, timeZone: TIME_ZONE }) } : null,
+      running: state.running ? { to: state.running.to, until: formatDate(state.running.endsAt, { locale: options.locale, timeZone: pageTimeZone() }) } : null,
       teams: draft ? lendTeamsOf(draft, board).map((team) => ({ ...team, inWork: inWorkOf.get(team.id) ?? null })) : [],
       today,
       maxDay: lendMaxDayOf(today),

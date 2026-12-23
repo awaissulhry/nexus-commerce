@@ -30,7 +30,8 @@
     "helped": "Sì, aiutata",
     "notYet": "No, non ancora",
     "takeIt": "Lo prendo io",
-    "answered": "Risposto"
+    "answered": "Risposto",
+    "away": "Non sono in fabbrica"
   },
   "youCome": "Chi chiama legge: stai arrivando.",
   "youHere": "Chi chiama legge: sei qui.",
@@ -119,7 +120,11 @@
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
     "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza.",
     "shout": "Chiama aiuto a voce adesso e chiama il {number}.",
-    "shoutAmbulance": "Chiama aiuto a voce adesso e chiama l’ambulanza."
+    "shoutAmbulance": "Chiama aiuto a voce adesso e chiama l’ambulanza.",
+    "nobodyHere": "Qui nessuno ha questa chiamata sul telefono. Chiama aiuto a voce adesso e chiama il {number}.",
+    "nobodyHereAmbulance": "Qui nessuno ha questa chiamata sul telefono. Chiama aiuto a voce adesso e chiama l’ambulanza.",
+    "home_one": "Inviata anche a {count} telefono di chi ha finito il turno.",
+    "home_other": "Inviata anche a {count} telefoni di chi ha finito il turno."
   },
   "otherCall": "Un’altra chiamata: {place}, {ago}. Forse è la stessa persona.",
   "same": {
@@ -138,5 +143,6 @@
     "againBefore": "Non è giusto: chiama di nuovo per il primo posto",
     "offline": "Nessuna rete: dillo quando torna la rete. Le due chiamate restano.",
     "busy": "Un momento."
-  }
+  },
+  "youAway": "Questa chiamata non suona più su questo telefono. Il tuo allarme resta acceso."
 }

@@ -151,13 +151,14 @@ function Ways({ draft, form, actions }: { draft: PickupDraft; form: PickupForm; 
   )
 }
 
-function ReadyField({ draft, form, error, actions }: { draft: PickupDraft; form: PickupForm; error: string | undefined; actions?: PickupDialogActions }) {
+/** When the carrier may come: read and typed on the clock of the site it comes to. */
+export function ReadyField({ draft, form, error, actions }: { draft: PickupDraft; form: PickupForm; error: string | undefined; actions?: PickupDialogActions }) {
   const t = useT(DISPATCH_NS)
   const locale = useLocale()
   const wall = readyOnSite(form, draft.site.timeZone)
   return (
     <Field label={t('pickup.readyAt')} hint={wall ? t('pickup.readyHint', { day: formatDate(dayInstant(wall.day), { locale }), time: wall.time, site: draft.site.code }) : undefined} error={error} required>
-      <DateTimeField value={form.readyAt} onChange={(value) => actions?.onForm?.({ readyAt: value })} min={new Date(Date.now() - PICKUP_MAX.pastSkewMs).toISOString()} stepMinutes={30} locale={INTL_LOCALE[locale]} ariaLabel={t('pickup.readyAt')} />
+      <DateTimeField value={form.readyAt} onChange={(value) => actions?.onForm?.({ readyAt: value })} min={new Date(Date.now() - PICKUP_MAX.pastSkewMs).toISOString()} stepMinutes={30} locale={INTL_LOCALE[locale]} ariaLabel={t('pickup.readyAt')} timeZone={draft.site.timeZone} />
     </Field>
   )
 }

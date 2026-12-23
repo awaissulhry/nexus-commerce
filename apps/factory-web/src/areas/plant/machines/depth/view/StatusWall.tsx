@@ -6,7 +6,7 @@ import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, FilterChip, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { labelOf, TIME_ZONE } from '../../../_shared/model'
+import { labelOf } from '../../../_shared/model'
 import { LiveLine, useWords, type Loaded } from '../../../_shared/parts'
 import type { LiveState } from '../../../_shared/hooks'
 import type { WallAnswer } from '../api'
@@ -14,6 +14,7 @@ import { WALL_FILTERS, wallTilesOf, type WallFilter } from '../model'
 import { useDepthWords, useSay } from '../parts'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * StatusWall — the area part of design plant.machines sec:wall and tab:wall (QHS-167): every machine in use as a tile, one
@@ -106,13 +107,13 @@ export function StatusWall({
                           data-status={tile.locked ? 'LOCKED' : tile.status}
                           href={`${prefix}/plant/machines/${encodeURIComponent(tile.id)}`}
                           {...(newTab ? { target: '_blank' } : {})}
-                          aria-label={t('wall.tileLabel', { machine: tile.assetNumber, status: tile.locked ? plant('machineStatus.LOCKED') : plant(`machineStatus.${tile.status}`), since: formatDateTime(tile.statusSince, { locale, timeZone: TIME_ZONE }) })}
+                          aria-label={t('wall.tileLabel', { machine: tile.assetNumber, status: tile.locked ? plant('machineStatus.LOCKED') : plant(`machineStatus.${tile.status}`), since: formatDateTime(tile.statusSince, { locale, timeZone: pageTimeZone() }) })}
                         >
                           <span className="fw-md-tile-asset">{tile.assetNumber}</span>
                           <span className="fw-md-tile-status">
                             {tile.locked ? <Lock size={12} aria-hidden /> : null} {tile.locked ? plant('machineStatus.LOCKED') : plant(`machineStatus.${tile.status}`)}
                           </span>
-                          <span className="fw-md-tile-since">{plant('machine.since', { time: formatDateTime(tile.statusSince, { locale, timeZone: TIME_ZONE }) })}</span>
+                          <span className="fw-md-tile-since">{plant('machine.since', { time: formatDateTime(tile.statusSince, { locale, timeZone: pageTimeZone() }) })}</span>
                           <span className="fw-md-tile-type">{[labelOf(tile.class, locale), tile.station?.code].filter(Boolean).join(' · ')}</span>
                         </Link>
                       </li>

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { useT } from '../../../../lib/i18n/provider'
 import { samplePdf } from '../../../_shared/document-send/sample-pdf'
-import { at, canOf, COLOURS, inShell, MATERIALS, PREFIX, ROLES, TIME_ZONE, uid, type Role } from '../../../_shared/buying/fixtures'
+import { at, canOf, COLOURS, inShell, MATERIALS, PREFIX, ROLES, uid, type Role } from '../../../_shared/buying/fixtures'
 import { part, PART_LOADING } from '../../../_shared/buying/model'
 import type { PoStatus, PurchaseOrder, SendCheckAnswer } from '../api'
 import { answerOf, BLOCKED_DRAFT, leatherLine, order, protectorLine, RECEIPTS, withoutPrices } from '../demo/fixtures'
@@ -16,6 +16,7 @@ import { approvalOf, chaseModel, chaseOf, complianceOf, depthModel, depthOf, dep
 import { DEPTH, kindDraftOf, scheduleDraftOf, type OrderDepthModel } from '../depth/model'
 // ---- B-TH-263: the PO's docked thread in the design cases (RecordFrame beside every tab; the order's own supplier, made-up) ----
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-059 — the PO studio (design purchasing.orders "Record: Purchase order", with the shared send dialog SCR-037) with
@@ -58,7 +59,7 @@ function recordCase(role: Role, status: PoStatus, over: Partial<OrderRecordModel
       busy: false,
       dialog: null,
       dialogProblem: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       today: '2026-10-29',
       ...over,
     },
@@ -95,7 +96,7 @@ function RecordDesignInner({ model }: { model: RecordCase }) {
             result: model.send.result ?? null,
             canSend: model.send.canSend ?? model.record.can.poSend,
             recordHref: `${PREFIX}/purchasing/orders/${value.id}`,
-            timeZone: TIME_ZONE,
+            timeZone: DEFAULT_TIME_ZONE,
             preview: !model.record.can.cost
               ? { src: null, openHref: null, problem: t('po.send.previewNeedsCost') }
               : model.send.previewProblem

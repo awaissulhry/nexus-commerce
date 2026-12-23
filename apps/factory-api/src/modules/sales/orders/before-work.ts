@@ -37,7 +37,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const lines = await readLines(client, [request.id])
     const styleIds = [...new Set(lines.flatMap((line) => (line.styleId === null ? [] : [line.styleId])))]
     const styles = new Map((styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, status: true, brandPartyId: true } }) : []).map((row) => [row.id, row]))
-    const asks = await client.approvalRequest.findMany({ where: { ...at, kind: 'ARTWORK', status: { not: 'WITHDRAWN' } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, createdAt: true, answeredAt: true, answer: true } })
+    const asks = await client.approvalRequest.findMany({ where: { ...at, kind: 'ARTWORK', status: { not: 'WITHDRAWN' } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, createdAt: true, answeredAt: true, answer: true, reversedAt: true } })
     const passes = await client.designerPass.findMany({ where: { ...at, state: { in: ['WAITS', 'SENT'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, kind: true, state: true, userId: true, approvalRequestId: true, createdAt: true } })
     const ask = asks[0] ?? null
     const handed = passes.find((pass) => pass.kind === 'DESIGN' && pass.state === 'WAITS') ?? null
@@ -45,7 +45,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const on = await designersOn(client, { partyId: request.partyId, requestIds: [request.id] })
     const step = designStepOf({
       needed: lines.length === 0 || lines.some((line) => mustBeDrawn(line.styleId === null ? null : (styles.get(line.styleId) ?? null))),
-      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, pictureBefore: (await askedAboutBefore(client, [{ ...ask, kind: 'ARTWORK', ...at }])).size > 0 } : null,
+      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, back: ask.reversedAt !== null, pictureBefore: (await askedAboutBefore(client, [{ ...ask, kind: 'ARTWORK', ...at }])).size > 0 } : null,
       handedOver: handed?.createdAt ?? null,
       withDesigner: on.length > 0,
     })
@@ -54,7 +54,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const named = (id: string | null) => (id !== null && people.has(id) ? { id, name: people.get(id)! } : null)
     // Whose it is now: the one who handed it over, or was handed the change; else whoever was given it last.
     const designer = named(step === 'OFFICE' ? handed!.userId : (passedOn?.userId ?? on[0]?.userId ?? null))
-    const since = step === 'OFFICE' ? handed!.createdAt : step === 'CUSTOMER' ? ask!.createdAt : step === 'YES' || step === 'BEFORE' || step === 'CHANGE' ? (ask!.answeredAt ?? ask!.createdAt) : step === 'DESIGNER' ? (passedOn?.createdAt ?? on[0]?.since ?? null) : null
+    const since = step === 'OFFICE' ? handed!.createdAt : step === 'CUSTOMER' ? ask!.createdAt : step === 'YES' || step === 'BEFORE' || step === 'BACK' || step === 'CHANGE' ? (ask!.reversedAt ?? ask!.answeredAt ?? ask!.createdAt) : step === 'DESIGNER' ? (passedOn?.createdAt ?? on[0]?.since ?? null) : null
     const usual = await usualDayFor(client, request, now)
     return {
       design: {

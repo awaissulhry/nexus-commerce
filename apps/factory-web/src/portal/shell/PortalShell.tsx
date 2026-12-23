@@ -105,6 +105,7 @@ import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 import { DoorMark } from '../../lib/door-mark/DoorMark'
 import { personToneOf } from '../../lib/people-picture/model'
+import { setPageTimeZone } from '../../lib/i18n/clock'
 
 /**
  * The live portal frame (B-W2b-173): the signed-in partner (from the layout) → the frame's view model, and everything the
@@ -171,6 +172,8 @@ export function PortalShell(props: PortalShellProps) {
 }
 
 function PortalShellInside({ me, branding, children }: PortalShellProps) {
+  // Before anything under it draws: the clock of the company the partner works with, as on its papers.
+  setPageTimeZone(me.company.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()

@@ -295,7 +295,7 @@ export function datesOf(input: OverviewInput): DatesCard | null {
   // The next deposit an open order waits for (the open orders' own read: orders.view).
   const deposits = can.orders ? input.money.orders : null
   if (deposits && deposits.items === null && !deposits.problem) reading = true
-  const deposit = deposits?.items ? earliestKeptOf('deposits', deposits.more !== true, deposits.items, (order) => (order.deposit.state === 'OPEN' ? order.deposit.dueDate : null)) : null
+  const deposit = deposits?.items ? earliestKeptOf('deposits', deposits.more !== true, deposits.items, (order) => (order.deposit?.state === 'OPEN' ? order.deposit.dueDate : null)) : null
   if (deposit) put({ key: 'deposit', label: ov('dates.deposit'), parts: [{ say: named(deposit.item.number, deposit.at), door: href(depositDoor(prefix, id, can.moneyTab)) }], tag: dayTagOf(deposit.at, today) }, deposit.at)
 
   // The next sample round due (the glance sends them earliest due first; withheld without the samples right).

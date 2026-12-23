@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { EmptyState, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
@@ -126,7 +127,7 @@ function YieldBody({ report, model }: { report: CutYield; model: YieldPanelModel
                 : t('yield.tile.leatherUnits')
               : unit.yieldPct === null
                 ? t('tile.yieldUnknown')
-                : t('yield.tile.leatherHint', { planned: pct(unit.plannedPct), variance: signedPct(unit.variancePct, locale), count: unit.hides, area: q(unit.used), uom: unit.uom }),
+                : t('yield.tile.leatherHint', { planned: pct(unit.plannedPct), variance: signedPct(unit.variancePct, locale), count: unit.hides, area: q(unit.used), uom: unitShort(unit.uom, locale) }),
             ...(unit && belowPlan(unit.variancePct) ? { accent: 'var(--nds-warning)' } : {}),
           },
         ]}
@@ -135,7 +136,7 @@ function YieldBody({ report, model }: { report: CutYield; model: YieldPanelModel
       {report.leather.units.length > 1 && (
         <ul className="fw-yr-units" aria-label={t('board.unitsLabel')}>
           {report.leather.units.map((row) => (
-            <li key={row.uom}>{t('board.unitRow', { uom: row.uom, count: row.hides, area: q(row.used), yield: pct(row.yieldPct), variance: signedPct(row.variancePct, locale) })}</li>
+            <li key={row.uom}>{t('board.unitRow', { uom: unitShort(row.uom, locale), count: row.hides, area: q(row.used), yield: pct(row.yieldPct), variance: signedPct(row.variancePct, locale) })}</li>
           ))}
         </ul>
       )}
@@ -167,7 +168,7 @@ function YieldBody({ report, model }: { report: CutYield; model: YieldPanelModel
                 cells: [
                   row.supplier?.name ?? t('yield.noSupplier'),
                   t('yield.lotsHides', { lots: row.lots, hides: row.hides }),
-                  `${q(row.used)} ${row.uom}`,
+                  `${q(row.used)} ${unitShort(row.uom, locale)}`,
                   <YieldCell key="y" yieldPct={row.yieldPct} variancePct={row.variancePct} />,
                   pct(row.plannedPct),
                 ],
@@ -203,7 +204,7 @@ function YieldBody({ report, model }: { report: CutYield; model: YieldPanelModel
                     </span>,
                     row.supplier?.name ?? t('yield.noSupplier'),
                     String(row.hides),
-                    `${q(row.used)} ${row.uom}`,
+                    `${q(row.used)} ${unitShort(row.uom, locale)}`,
                     <YieldCell key="y" yieldPct={row.yieldPct} variancePct={row.variancePct} />,
                     pct(row.plannedPct),
                   ],

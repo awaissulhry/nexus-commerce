@@ -1,6 +1,8 @@
 import { SHARE_DAYS, SHARE_NOTE_MAX, SHARE_RECORD_TYPES, sharePermissionsOf, type SharePermission } from '@nexus/factory-domain/shares/rules'
 import { isApiError, issuePath } from '../../lib/api/errors'
 import type { InviteAnswer, OfficeShare, RecordShares } from './api'
+import { pageDayOf } from '../../lib/i18n/clock'
+import { momentAt } from '../../lib/i18n/moment'
 
 /**
  * Who outside is invited to a record (B-W2b-200; B-TH-280: the docked thread's Share door and Partners window; COL-061, COL-062; design shell.panels "the record's followers and external
@@ -69,24 +71,16 @@ export interface SharesPanelActions {
   onDismissNotice?: () => void
 }
 
-/** YYYY-MM-DD of a moment, in the browser's zone (the DateField's day). */
-export function dayOf(at: number): string {
-  const day = new Date(at)
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
-}
+/** YYYY-MM-DD of a moment on the page's clock (the DateField's day). */
+export const dayOf = (at: number): string => pageDayOf(at)
 
 /** The default last day: 30 days from today. */
 export const defaultUntil = (now: number): string => dayOf(now + SHARE_DAYS.default * DAY_MS)
 /** The latest last day the picker offers (its end stays within the 180 days the API allows). */
 export const latestUntil = (now: number): string => dayOf(now + (SHARE_DAYS.max - 1) * DAY_MS)
 
-/** The invitation's end: 23:59 of its last day, in the browser's zone, as an ISO instant. */
-export function expiresAtOf(until: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) return null
-  const [year, month, day] = until.split('-').map(Number) as [number, number, number]
-  const end = new Date(year, month - 1, day, 23, 59, 0, 0)
-  return Number.isNaN(end.getTime()) ? null : end.toISOString()
-}
+/** The invitation's end: 23:59 of its last day, on the page's clock, as an ISO instant. */
+export const expiresAtOf = (until: string): string | null => momentAt(until, '23:59')?.toISOString() ?? null
 
 export function newInviteDraft(data: Pick<RecordShares, 'contacts'>, now: number): InviteDraft {
   const first = data.contacts[0]

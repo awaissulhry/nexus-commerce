@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksForReport, calledOffByAnother, historyWords, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, readsCallHealth, takenBackWithHelp, WORDS_WRITTEN } from './hurt-calls'
+import { saidMistake, asksForReport, calledOffByAnother, historyWords, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, readsCallHealth, takenBackWithHelp, WORDS_WRITTEN } from './hurt-calls'
 
 const called = new Date('2026-12-01T08:00:00Z')
 const hours = (count: number) => new Date(called.getTime() + count * 3_600_000)
@@ -37,6 +37,12 @@ describe('the report of a call for a person who is hurt', () => {
     expect(asksForReport({ ...back, callerId: null, closedById: null })).toBe(true)
     // Still open: nothing yet.
     expect([asksForReport({ ...solved, status: 'SENT', helped: true }), asksForReport({ ...solved, status: 'SENT', calledTwice: true })]).toEqual([false, false])
+  })
+
+  it('a mistake of who called, as far as anybody can tell, is asked about first; what somebody else said, two calls, or one that is over asks for the report', () => {
+    const back = { status: 'CANCELLED', lapsed: false, callerId: 'a', closedById: 'a', helped: true, calledTwice: false }
+    expect([saidMistake(back), saidMistake({ ...back, callerId: null, closedById: null, helped: false })]).toEqual([true, true])
+    for (const other of [{ helped: false }, { closedById: 'b' }, { callerId: null, closedById: 'b' }, { calledTwice: true }, { callerId: null, calledTwice: true }, { lapsed: true }, { status: 'SOLVED' }]) expect(saidMistake({ ...back, ...other }), JSON.stringify(other)).toBe(false)
   })
 
   it('waits until a report names it or somebody says why not', () => {

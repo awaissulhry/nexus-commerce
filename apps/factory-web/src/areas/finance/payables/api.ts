@@ -365,8 +365,8 @@ export const disputeInvoice = (api: ApiClient, invoiceId: string, version: numbe
 export const reopenInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string | null, key?: string) =>
   write(api, 'POST', at(invoiceId, '/reopen'), { version, ...(reason ? { reason } : {}) }, key)
 export const voidInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string, key?: string) => write(api, 'POST', at(invoiceId, '/void'), { version, reason }, key)
-export const payInvoice = (api: ApiClient, invoiceId: string, version: number, paidOn: string, paymentRef: string, key?: string, /** A credit note: the supplier sent its money back. */ moneyBack = false) =>
-  write(api, 'POST', at(invoiceId, '/pay'), { version, paidOn, paymentRef, ...(moneyBack ? { moneyBack } : {}) }, key)
+export const payInvoice = (api: ApiClient, invoiceId: string, version: number, paidOn: string, paymentRef: string, key?: string, /** A credit note: the supplier sent its money back. */ moneyBack = false, /** All of it: no credit note comes off. */ whole = false) =>
+  write(api, 'POST', at(invoiceId, '/pay'), { version, paidOn, paymentRef, ...(moneyBack ? { moneyBack } : {}), ...(whole ? { whole } : {}) }, key)
 
 /** POST …/send-to-buyer: an internal note on the invoice's thread naming each line outside the tolerance. */
 export async function sendToBuyer(

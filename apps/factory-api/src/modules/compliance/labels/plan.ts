@@ -15,6 +15,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { chosenRevision, readDocuments, readMaker, REVISION_SELECT, styleCompliance } from '../../product/compliance/read'
 import { stockHolds } from '../../production/serials/facts'
 import { readLabelPrinters } from '../../production/serials/store'
+import { printersCanBeAdded } from '../../../platform/print/service'
 import { labelMeasuresOf } from '../certificates/gate'
 import { countryOf } from '../gates/facts'
 import { revisionLines } from '../textile-rules/facts'
@@ -171,7 +172,8 @@ async function printerAsks(client: Reader, style: StyleRow, question: LabelQuest
   const asks: LabelAsk[] = []
   for (const site of sites) {
     const printers = await readLabelPrinters(client, site.id)
-    if (printers.some((printer) => stockHolds(printer, size))) continue
+    // Where no printer can be added, every label is a PDF: nobody is sent to look for a printer.
+    if (printers.some((printer) => stockHolds(printer, size)) || (printers.length === 0 && !printersCanBeAdded())) continue
     const why = printers.length > 0 ? printerTooSmall(printers, label).why : undefined
     asks.push(why?.printer && why.label ? { kind: 'PRINTER_TOO_SMALL', siteId: site.id, site: site.name, printer: { ...why.printer }, label: { ...why.label } } : { kind: 'NO_PRINTER', siteId: site.id, site: site.name })
   }

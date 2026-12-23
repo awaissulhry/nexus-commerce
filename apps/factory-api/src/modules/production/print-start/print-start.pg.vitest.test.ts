@@ -485,6 +485,33 @@ describe('what "Start the rest" never starts, and what it asks although it has n
     expect(audit.after.overridden.codes).toContain('DESIGN_WAITS')
   })
 
+  it('a sheet of measures that stays out, for who presses may not read measures: asked with a tick, by the line and who may; no file and no name', async () => {
+    const { late, rest } = await withLateLine('SO-REST-SHEET')
+    // One garment, and its person's sheet on the line.
+    await force(`DELETE FROM "SalesOrderLineSize" s WHERE s."lineId" = $1 AND s.id <> (SELECT min(id::text)::uuid FROM "SalesOrderLineSize" WHERE "lineId" = $1)`, [late.id])
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = 1 WHERE "lineId" = $1`, [late.id])
+    await force(`UPDATE "SalesOrderLine" SET quantity = 1 WHERE id = $1`, [late.id])
+    const sheet = newId()
+    await force(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "updatedAt")
+       SELECT $1, l."tenantId", l."companyId", 'SalesOrderLine', l.id, 'DOCUMENT', 'MEASUREMENTS', 'made-up-sheet-of-ada.pdf', 'application/pdf', 4000, repeat('a', 64), (SELECT id FROM "IntegrationAccount" WHERE "tenantId" = l."tenantId" AND provider = 'R2' ORDER BY id LIMIT 1), $3, 'AVAILABLE', '{OFFICE,PARTNER}', l."partyId", now(), now() FROM "SalesOrderLine" l WHERE l.id = $2`,
+      [sheet, late.id, `made-up/${sheet}`],
+    )
+    SESSIONS['no-measures'] = office([grant(fromTemplate('sales').filter((permission) => permission !== 'sales.measurements.view'))])
+    const issues = (await refused('no-measures', 'POST', rest, {}, 409)).issues as Json[]
+    const kept = issues.filter((issue) => issue.path === 'override/SHEET_KEPT_BACK')
+    const [line] = await admin<{ seq: number }>(`SELECT seq FROM "SalesOrderLine" WHERE id = $1`, [late.id])
+    expect(kept).toHaveLength(1)
+    expect(kept[0]!.words).toEqual({ en: expect.stringMatching(new RegExp(`^Line ${line!.seq} has a sheet of measures\\. You may not print it\\. Ask .+\\.$`)), it: expect.stringMatching(new RegExp(`^La riga ${line!.seq} ha una scheda misure\\.`)) })
+    expect(JSON.stringify(issues)).not.toMatch(new RegExp(`made-up-sheet-of-ada|${sheet}`))
+    // Who reads measures prints it with this press: nothing to say.
+    expect((await asked(rest)).map((issue) => issue.path)).not.toContain('override/SHEET_KEPT_BACK')
+    const done = await ok('no-measures', 'POST', rest, { override: { reason: 'Test: they want it now', codes: issues.map((issue) => String(issue.path).replace('override/', '')) } })
+    const [print] = await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [done.printId])
+    expect(print!.pages.filter((page) => page.kind === 'MEASUREMENTS')).toEqual([])
+    expect(await madeOf(late.id)).toBe(1)
+  })
+
   it('the customer’s own words for a leather are compared after the Confirm too: in the window of the print, and at "Make the rest"', async () => {
     const { id, late, rest, pieces } = await withLateLine('SO-REST-WORDS')
     const says = (words: string) => force(`UPDATE "SalesOrderLine" SET "materialText" = $2 WHERE id = $1`, [late.id, words])
@@ -846,6 +873,25 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const read = await printOf(order)
     expect(read.drawing.files).toEqual([named('b', second!)])
     expect(codesOf(read)).not.toContain('DESIGN_NO')
+  })
+
+  it('a yes that the office took back is no yes: nothing of it prints, and each door asks with a tick', async () => {
+    const { order, companyId } = await orderWithPicture('SO-PICTURE-BACK', 'COMPANY')
+    await designAsk({ id: order, order, companyId }, 'APPROVED', ['a'])
+    expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
+    await force(`UPDATE "ApprovalRequest" SET "reversedAt" = now(), "reversedById" = $2, "reverseReason" = 'Test: they never saw it' WHERE "recordId" = $1`, [order, newId()])
+    const read = await printOf(order)
+    expect(read).toMatchObject({ drawing: null, designWaits: false, designBefore: false })
+    expect(read.overrideCodes).toContain('DESIGN_NO')
+    expect((read.problems as Json[]).find((problem) => problem.code === 'DESIGN_NO')!.said).toEqual({ en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' })
+    const no = await refused('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL }, 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toContain('problem/DESIGN_NO')
+    expect(await workOrdersOf(order)).toEqual([])
+    // Asked again, and a new yes: nothing is asked any more.
+    await designAsk({ id: order, order, companyId }, 'APPROVED', ['b'])
+    expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
+    // Out of the way: later cases count what every open order needs.
+    await force(`UPDATE "SalesOrder" SET status = 'CANCELLED' WHERE id = $1`, [order])
   })
 
   it('a yes to the proof of ONE line says nothing about the picture of the order', async () => {

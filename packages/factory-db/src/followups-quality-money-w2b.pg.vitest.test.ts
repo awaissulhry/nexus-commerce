@@ -495,7 +495,7 @@ describe('payables follow-ups', () => {
     await expect(admin(`DELETE FROM "SupplierInvoiceFile" WHERE id = $1::uuid`, [followups.supplierInvoiceFileId])).rejects.toThrow(/never deleted/)
   })
 
-  it('a supplier’s credit note names the claim it settles once, even when PAID; never an invoice, never a voided one', async () => {
+  it('a supplier’s credit note names the claim it settles, even when PAID, and never two in one step; never an invoice, never a voided one', async () => {
     const claim = { claimId: sourcing.claimId, claimSiteId: A.siteA }
     await expect(run(office(), `UPDATE "SupplierInvoice" SET "claimId" = $2::uuid, "claimSiteId" = $3::uuid WHERE id = $1::uuid`, accounting.supplierInvoiceId, claim.claimId, claim.claimSiteId)).rejects.toThrow(/only a supplier''s credit note|only a supplier's credit note/)
     await expect(insert(office(), 'SupplierInvoice', supplierInvoiceRow({ kind: 'CREDIT_NOTE', claimId: claim.claimId }))).rejects.toThrow(/with the claim''s site|with the claim's site/)
@@ -505,7 +505,10 @@ describe('payables follow-ups', () => {
     expect(await run(office(randomUUID()), `UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2::uuid WHERE id = $1::uuid`, note, randomUUID())).toBe(1)
     expect(await run(office(), `UPDATE "SupplierInvoice" SET status = 'PAID', "paidOn" = '${seedDay('2026-11-25')}', "paymentRef" = $2 WHERE id = $1::uuid`, note, `PAY-${tag()}`)).toBe(1)
     expect(await run(office(), `UPDATE "SupplierInvoice" SET "claimId" = $2::uuid, "claimSiteId" = $3::uuid WHERE id = $1::uuid`, note, claim.claimId, claim.claimSiteId)).toBe(1)
-    await expect(run(office(), `UPDATE "SupplierInvoice" SET "claimId" = NULL, "claimSiteId" = NULL WHERE id = $1::uuid`, note)).rejects.toThrow(/named once/)
+    await expect(run(office(), `UPDATE "SupplierInvoice" SET "claimId" = $2::uuid WHERE id = $1::uuid`, note, randomUUID())).rejects.toThrow(/taken off before another is named/)
+    // A wrong one is taken off, and said again.
+    expect(await run(office(), `UPDATE "SupplierInvoice" SET "claimId" = NULL, "claimSiteId" = NULL WHERE id = $1::uuid`, note)).toBe(1)
+    expect(await run(office(), `UPDATE "SupplierInvoice" SET "claimId" = $2::uuid, "claimSiteId" = $3::uuid WHERE id = $1::uuid`, note, claim.claimId, claim.claimSiteId)).toBe(1)
     await expect(run(office(), `UPDATE "SupplierInvoice" SET "paymentRef" = 'X' WHERE id = $1::uuid`, note)).rejects.toThrow(/never changes/)
     const voided = randomUUID()
     expect(await insert(office(), 'SupplierInvoice', supplierInvoiceRow({ id: voided, kind: 'CREDIT_NOTE' }))).toBe(1)

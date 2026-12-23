@@ -1,9 +1,10 @@
 import { createElement, Fragment } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canOf, inShell, PREFIX, SITE, SITE_SOUTH, SUPPLIERS, TIME_ZONE, uid, type Role } from '../../../_shared/buying/fixtures'
+import { canOf, inShell, PREFIX, SITE, SITE_SOUTH, SUPPLIERS, uid, type Role } from '../../../_shared/buying/fixtures'
 import type { InboundBoardData, InboundCard } from './api'
 import type { InboundModel } from './model'
 import { InboundBoardView, InboundMenu } from './view/InboundBoardView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-063-inbound — Warehouse › Receipts, the inbound board (B-W2b-182; SCM-110; design warehouse.receipts sec:rc-inbound and
@@ -138,7 +139,7 @@ export interface InboundCase {
 }
 
 function inboundCase(role: Role, over: Partial<InboundModel> = {}): InboundCase {
-  return { role, model: { prefix: PREFIX, on: true, board: { status: 'ready', value: data() }, today: TODAY, canReceive: canOf(role).receive, timeZone: TIME_ZONE, noting: null, ...over } }
+  return { role, model: { prefix: PREFIX, on: true, board: { status: 'ready', value: data() }, today: TODAY, canReceive: canOf(role).receive, timeZone: DEFAULT_TIME_ZONE, noting: null, ...over } }
 }
 
 function InboundDesign({ model }: { model: InboundCase }) {

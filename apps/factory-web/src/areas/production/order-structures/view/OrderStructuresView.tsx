@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Route, Search, SlidersVertical, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
+import { formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
@@ -21,6 +21,7 @@ import { departmentToneClass, type Department } from '../../../../lib/department
 import '../../../products/styles/routing/route/route.css'
 import type { ChangesRead, RuleRow, RulesRead, StructureChange, StructureRow } from '../api'
 import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, routeWordsOf, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../order-structures.css'
 
 /**
@@ -585,7 +586,7 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
 
 /** A change's time as the prototype writes it ("26/11 08:00"), in the site's zone. */
 export const changeTimeOf = (at: string, locale: Locale): string =>
-  `${new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, day: '2-digit', month: '2-digit' }).format(new Date(at))} ${formatTime(at, { locale })}`
+  `${new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: pageTimeZone(), day: '2-digit', month: '2-digit' }).format(new Date(at))} ${formatTime(at, { locale })}`
 
 /** Who changed it: an office person by name; the system; else "Someone" (a face without a name). */
 const whoOf = (t: T, change: StructureChange): string => (change.who.face === 'SYSTEM' ? t('changes.system') : (change.who.name ?? t('changes.someone')))

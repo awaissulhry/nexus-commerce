@@ -379,7 +379,7 @@ function MessageList({ model, actions, prefix, timeZone, onWhy }: { model: Depth
       const material = typeof data.facts.material === 'string' && data.record.type === 'PurchaseOrderLine' ? data.facts.material : null
       return (
         <span className="fw-mrd-cell">
-          <span className="fw-mrd-ellipsis">{say(messageWhat(data))}</span>
+          <span className="fw-mrd-ellipsis">{say(messageWhat(data, locale))}</span>
           <span className="fw-mrd-sub">{material ? t('msg.material', { material }) : ''}</span>
         </span>
       )

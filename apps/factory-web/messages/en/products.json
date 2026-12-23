@@ -46,6 +46,7 @@
       "CATEGORY_II": "Yes — Category II PPE",
       "CATEGORY_III": "Category III — mortal or irreversible risks"
     },
+    "becomes": "From then on every piece of it counts as protective, also the ones already made. It needs its certificate, its declaration and its instructions: what is missing stands under Compliance.",
     "why": {
       "NOT_PPE": "Fashion garment: no certificate, no declaration of conformity.",
       "CATEGORY_I": "Self-certified; rider garments and gloves are not Category I.",
@@ -166,6 +167,7 @@
       "state": "Its state no longer allows this: it was read again.",
       "blocked": "The release was refused: the check below says what to fix.",
       "codeTaken": "This code is already used by another record: choose another.",
+      "protection": "Pieces of it are made, sold or ordered as protective. Only a person who keeps the declarations of conformity can say that it is not protective any more.",
       "invalid": "The server refused a value: check the marked fields.",
       "stepUp": "Confirm it is you (authenticator code) and do it again.",
       "signed_out": "Your session ended: sign in again. Nothing was saved.",
@@ -542,6 +544,11 @@
       "BLOCKED": "Some switched-on colour and size combinations are not covered by a valid certificate",
       "OK": "Every switched-on colour and size covered by a valid certificate",
       "NOT_REQUIRED": "Every switched-on colour and size covered by a valid certificate: not required"
+    },
+    "CERTIFICATE_CHECK": {
+      "BLOCKED": "The certificate has no yes for what this version changes",
+      "OK": "What this version changes of its certificate is checked",
+      "NOT_REQUIRED": "What this version changes of its certificate: not required"
     },
     "DECLARATION_OF_CONFORMITY": {
       "BLOCKED": "The signed declaration of conformity of the version is missing",

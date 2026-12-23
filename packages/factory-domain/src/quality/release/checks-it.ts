@@ -47,9 +47,9 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
       : quantity !== null
         ? `Serve un numero di serie per ogni capo. Capi: ${quantity}; numeri scelti: ${serials.named}.`
         : `${cell.label}: nessun numero di serie è pronto.`,
-  LABELS: ({ tracking, cell, labels, serials, quantity }) =>
-    tracking === 'SERIAL' ? `Capi senza etichetta stampata: ${serials.named - labels.printed}.` : `${cell.label}: manca l’etichetta di ${Math.max(1, cell.netReleased + (quantity ?? 1) - labels.printed)} ${cell.netReleased + (quantity ?? 1) - labels.printed > 1 ? 'capi' : 'capo'}.`,
-  CERTIFICATE: ({ cell }) => `Nessun certificato valido copre ${cell.label} oggi.`,
+  LABELS: ({ tracking, cell, labels, serials, quantity, certificate }) =>
+    certificate.allowed && certificate.waits ? certificate.waits.it : tracking === 'SERIAL' ? `Capi senza etichetta stampata: ${serials.named - labels.printed}.` : `${cell.label}: manca l’etichetta di ${Math.max(1, cell.netReleased + (quantity ?? 1) - labels.printed)} ${cell.netReleased + (quantity ?? 1) - labels.printed > 1 ? 'capi' : 'capo'}.`,
+  CERTIFICATE: ({ cell, certificate }) => (certificate.allowed && certificate.waits ? certificate.waits.it : `Nessun certificato valido copre ${cell.label} oggi.`),
   DOCUMENTS: ({ documents }) => papersInItalian(documents),
   LOTS: ({ lotsOnHold }) => `Materiale fermo: ${lotsOnHold.filter(lotHolds).map((lot) => `${lot.code} ${lot.crViStatus === 'FAIL' ? 'non ha superato la prova del cromo VI' : (LOT_STATES[lot.qualityStatus] ?? 'non deciso')}`).join('; ')}.`,
   MAKER: () => 'Hai lavorato su questo ordine: lo rilascia un altro ispettore.',

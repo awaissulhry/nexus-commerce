@@ -3,6 +3,7 @@ import { nextGroup } from '@nexus/factory-domain/product/routing/parallel'
 import { ROUTING_BLOCKERS, ROUTING_ISSUE_CODES } from '@nexus/factory-domain/product/routing/rules'
 import type { BomView, CostCell, CostSheetView, MissingInput, RoutingStep, RoutingView, StyleComplianceView, StyleRow, StyleView } from './api'
 import { formatMoney } from '../../../lib/i18n/format'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The Styles list and the Style studio's rules, pure (SCR-040 … SCR-045): who may do what (permissions and money
@@ -648,5 +649,5 @@ export function documentFileProblem(file: { name: string; type: string; size: nu
 
 /** Today in Europe/Rome as YYYY-MM-DD (a business date). */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }

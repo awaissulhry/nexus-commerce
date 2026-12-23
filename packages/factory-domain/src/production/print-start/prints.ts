@@ -99,10 +99,19 @@ export interface PrintRow {
   readonly cards: readonly { readonly bundleId: string }[]
 }
 
-/** The print number of a page: 1 (the FIRST print) + the AGAIN rows naming it, of the same kind (pass the rows up to the print shown). */
+/** Whether a print kept what each page of it was (its design, its sheet of measures); one with a page from before the kinds says nothing of it. No page: it had none. */
+export const keepsKinds = (print: { readonly pages: readonly { readonly kind?: PrintPageRef['kind'] }[] }): boolean => print.pages.every((page) => page.kind !== undefined)
+
+/**
+ * The print number of a page: 1 (the FIRST print) + the AGAIN rows naming it, of the same kind (pass the rows up to the print shown). A sheet of
+ * measures that no first print had (who pressed may not read it) has its first print with "Print again".
+ */
 export function pagePrintNo(rows: readonly PrintRow[], page: PrintPageRef): number {
   const kind = pageKindOf(page)
-  return 1 + rows.filter((row) => row.kind === 'AGAIN' && row.pages.some((entry) => entry.salesOrderLineId === page.salesOrderLineId && entry.page === page.page && pageKindOf(entry) === kind)).length
+  const firsts = rows.filter((row) => row.kind === 'FIRST')
+  const stayedOut = kind === 'MEASUREMENTS' && firsts.length > 0 && firsts.every(keepsKinds) && !firsts.some((row) => row.pages.some((entry) => entry.salesOrderLineId === page.salesOrderLineId && pageKindOf(entry) === kind))
+  const again = rows.filter((row) => row.kind === 'AGAIN' && row.pages.some((entry) => entry.salesOrderLineId === page.salesOrderLineId && entry.page === page.page && pageKindOf(entry) === kind)).length
+  return stayedOut ? Math.max(1, again) : 1 + again
 }
 
 /** The print number of a basket card: 1 (made and printed at the FIRST print) + the AGAIN rows naming it. */

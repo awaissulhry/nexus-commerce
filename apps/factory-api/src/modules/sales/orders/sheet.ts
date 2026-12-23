@@ -493,7 +493,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const of = new Map<string, OrderFacts>()
   const lines = new Map<string, SheetLineView[]>()
   const firstStyle = new Map<string, string>()
-  const design = new Map<string, 'WAITS' | 'APPROVED' | 'BEFORE' | 'CHANGE'>()
+  const design = new Map<string, 'WAITS' | 'APPROVED' | 'BEFORE' | 'BACK' | 'CHANGE'>()
   const remakeOf = new Map<string, { id: string; number: string }>()
   const printAgain = new Set<string>()
   const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their order's customer
@@ -606,14 +606,14 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const designRecords = await orderDesignRecords(client, ids, { lines: lineRows })
   const approvals = await client.approvalRequest.findMany({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: designRecords.where },
-    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
+    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true, reversedAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   const asked = new Map<string, (typeof approvals)[number]>()
   for (const approval of approvals) {
     const orderId = designRecords.orderOf(approval)
     if (!orderId || design.has(orderId)) continue
-    const state = approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
+    const state = approval.reversedAt !== null ? 'BACK' : approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
     if (state) design.set(orderId, state)
     if (state === 'APPROVED' || state === 'WAITS') asked.set(orderId, approval)
   }

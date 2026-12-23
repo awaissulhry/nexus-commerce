@@ -160,9 +160,9 @@ describe('a line’s mapping', () => {
     expect(mappingInputOf('kind:GOODS')).toBeNull()
     expect(mappingInputOf('')).toBeNull()
     const words = { poLine: (o: string, s: number) => `${o}/${s}`, subcontract: (o: string) => o, service: 'S', charge: 'C' }
-    expect(mappingOptions(CANDIDATES, DETAIL_0420.lines[0]!, words).map((option) => option.label)).toEqual(['PO-2026-0101/10', 'PO-2026-0101/20', 'S', 'C'])
+    expect(mappingOptions(CANDIDATES, DETAIL_0420.lines[0]!, words, 'en').map((option) => option.label)).toEqual(['PO-2026-0101/10', 'PO-2026-0101/20', 'S', 'C'])
     // The line's own order stays offered while the candidates are not read.
-    expect(mappingOptions(null, line, words)[0]!.value).toBe(`pol:${line.purchaseOrderLine!.id}`)
+    expect(mappingOptions(null, line, words, 'en')[0]!.value).toBe(`pol:${line.purchaseOrderLine!.id}`)
     expect(unmappedLines(DETAIL_0420)).toBe(1)
     expect(unmappedLines(DETAIL_0412)).toBe(0)
   })

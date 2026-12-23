@@ -1,0 +1,11 @@
+.fw-clkn {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-8) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-clkn > svg {
+  flex: none;
+}

@@ -148,6 +148,7 @@
     "offRoute": "Fuori dal suo percorso"
   },
   "dock": {
+    "doneBefore": "Questa fase era già fatta. Fatto manda avanti il cesto.",
     "label": "Il prossimo passo",
     "start": "Inizia",
     "inspect": "Controlla: Collaudo finale",

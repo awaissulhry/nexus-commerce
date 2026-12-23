@@ -665,4 +665,35 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     // The database holds the same rule for every login.
     await expect(admin(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])).rejects.toThrow(/no longer changes \(Q31\)/)
   })
+
+  it('a product with pieces out there stops being protective only by who keeps the declarations, with a reason that is kept; before the first piece it is an edit', async () => {
+    const numbered = SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>
+    const session = (permissions: Permission[]): SessionContext => ({ ...numbered, grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] }) as SessionContext
+    SESSIONS.editor = session([VIEW, MANAGE, 'product.styles.editRule.override'])
+    SESSIONS.declarer = session([VIEW, MANAGE, 'product.styles.editRule.override', 'compliance.declarations.manage'])
+    const paths = (error: Json): string[] => (error.issues as Json[]).map((issue) => issue.path)
+    const [{ id }] = (await admin(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-03'`, [numbered.tenantId])) as [{ id: string }]
+    const now = async () => (await ok('declarer', 'GET', `/product/styles/${id}`)).style
+    const style = await now()
+    expect(style.ppeCategory).not.toBe('NOT_PPE')
+    const none = { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409))).toContain('check/PROTECTION_GOES')
+    const asked = await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409)
+    expect(paths(asked)).toContain('override/PROTECTION_GOES')
+    const codes = paths(asked).map((path) => path.replace('override/', ''))
+    // The other stops passed, this one not: it is asked still.
+    if (codes.length > 1) expect(paths(await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none, override: { reason: 'Made-up reason, long enough.', codes: codes.filter((code) => code !== 'PROTECTION_GOES') } }, 409))).toContain('override/PROTECTION_GOES')
+    const gone = (await ok('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none, override: { reason: 'It was entered wrongly: it has no protectors (made-up).', codes } })).style
+    expect(gone.ppeCategory).toBe('NOT_PPE')
+    const [kept] = await admin(`SELECT to_jsonb(a) AS row FROM "AuditLog" a WHERE "recordId" = $1 AND "recordType" = 'Style' ORDER BY "at" DESC, id DESC LIMIT 1`, [id])
+    expect(kept!.row).toMatchObject({ before: { ppeCategory: style.ppeCategory }, after: { ppeCategory: 'NOT_PPE' } })
+    expect(JSON.stringify(kept!.row)).toContain('It was entered wrongly')
+    // Back again: this stop never asks.
+    const back = await call('editor', 'PATCH', `/product/styles/${id}`, { version: gone.version, ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass })
+    expect(back.body).not.toContain('PROTECTION_GOES')
+    // A product nobody made or ordered yet.
+    const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [numbered.tenantId])
+    const fresh = (await ok('editor', 'POST', '/product/styles', { code: 'PPE-NEW-01', name: 'New jacket (made up)', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' }, 201)).style
+    expect((await ok('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none })).style.ppeCategory).toBe('NOT_PPE')
+  })
 })

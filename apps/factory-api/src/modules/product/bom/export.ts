@@ -15,6 +15,7 @@ import { FONT, printableText, useFonts } from '../../../platform/documents/fonts
 import { readColourways, readLines, readMaterials, readRevisionFor, type LineRecord } from './store'
 import { readsLibrary } from '../materials/pick'
 import { contextOf } from '../materials/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The BOM export (feature PRD-090; design style.bom.lines "Export XLSX / PDF"): one revision's BOM, any status (a
@@ -83,12 +84,14 @@ export async function bomExportFile(caller: CommandCaller, styleId: string, revi
   })
   const base = `bom-${style.code}-rev${revision.revision}`
   if (format === 'pdf') {
+    const context = contextOf(caller)
     const paper = bomPaper({
       style: { code: style.code, name: style.name },
       revision: { revision: revision.revision, status: revision.status },
       sizes: style.sizes,
       lines: lines.map((line) => ({ ...line, materialName: [...materials.values()].find((material) => material.code === line.material)?.name ?? '' })),
       printedAt: serverClock.now(),
+      timeZone: await caller.withClient((client) => companyZone(client, style.companyId ?? ('companyId' in context ? context.companyId : null))),
       language,
     })
     return { fileName: paper.fileName, contentType: 'application/pdf', body: await renderBomPaper(paper) }

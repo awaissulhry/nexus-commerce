@@ -77,7 +77,7 @@ describe('every cell is a door (a real address: ⌘-click opens a new tab)', () 
     expect(shippedDoor(P, { ...row(7), doors: { ...row(7).doors, deliveryNotes: null } })).toEqual({ held: { key: 'held.shipping' } })
   })
   it('Deposit: its invoice; "Not needed" opens nothing; without invoices.view the reason', () => {
-    const withInvoice = LIST_ROWS.find((entry) => entry.doors.depositInvoice && entry.deposit.state !== 'NOT_NEEDED')!
+    const withInvoice = LIST_ROWS.find((entry) => entry.doors.depositInvoice && entry.deposit && entry.deposit.state !== 'NOT_NEEDED')!
     expect(depositDoor(P, withInvoice, sales)).toMatchObject({ href: `${P}/finance/invoices/${withInvoice.doors.depositInvoice!.id}` })
     expect(depositDoor(P, row(2), sales)).toBeNull()
     expect(depositDoor(P, { ...withInvoice, doors: { ...withInvoice.doors, depositInvoice: null } }, manager)).toEqual({ held: { key: 'held.invoices' } })

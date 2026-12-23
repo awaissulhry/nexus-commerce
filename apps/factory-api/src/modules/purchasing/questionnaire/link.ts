@@ -5,7 +5,7 @@ import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissio
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { linkState, linkTerms } from '@nexus/factory-domain/links/purposes'
@@ -287,7 +287,7 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
   const read = await system.withClient(async (client) => ({
     version: await currentVersion(client, link.companyId),
     party: await client.party.findUnique({ where: { id: link.partyId }, select: { code: true, legalName: true, tradeName: true, language: true } }),
-    company: await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } }),
+    company: await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } }),
   }))
   if (!read.version || !read.party) throw linkUnavailable()
   if (read.version.id !== body.questionnaireId) throw new ConflictError('The questionnaire changed meanwhile: read it again (your answers are kept where the questions are the same).')
@@ -355,7 +355,7 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
     subTierSites,
     signedName,
     signedRole,
-    sentWords: formatInZone(submittedAt, locale),
+    sentWords: formatInZone(submittedAt, locale, read.company?.timezone || BUSINESS_TIME_ZONE),
     sentAt: answer.submittedAt,
     viaLink: true,
     fileNames,

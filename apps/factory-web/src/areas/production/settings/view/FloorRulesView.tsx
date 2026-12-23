@@ -19,6 +19,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
 import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
 import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../floor-rules.css'
 
 export interface Part<T> {
@@ -507,7 +508,7 @@ function LegalBasisNote({ detail }: { detail: RulesDetail }) {
         <p className="fw-fr-sub">{t(detail.inItaly ? 'fr.law.body' : 'fr.law.letterBody')}</p>
         <p className="fw-fr-sub">
           {basis
-            ? t('fr.law.recorded', { ...basisParts(t, basis, locale), when: formatDateTime(basis.recordedAt, { locale, timeZone: 'Europe/Rome' }) })
+            ? t('fr.law.recorded', { ...basisParts(t, basis, locale), when: formatDateTime(basis.recordedAt, { locale, timeZone: pageTimeZone() }) })
             : t(detail.inItaly ? 'fr.law.none' : 'fr.basis.noLetter')}
         </p>
       </div>

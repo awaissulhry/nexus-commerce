@@ -197,6 +197,8 @@ export interface WorkCan {
   readonly partners: boolean
   /** F-CP-141: the price grain (money.price): the Not equal view, its count and the Money tab's line; absent / false: none of them. */
   readonly price?: boolean
+  /** Hears that an order waits for money (hearsMoneyWaits): the deposit's tile; false: none. */
+  readonly hearsWaits?: boolean
 }
 
 export function tilesShown(can: WorkCan): StripTile[] {
@@ -204,6 +206,7 @@ export function tilesShown(can: WorkCan): StripTile[] {
     if (tile === 'requests') return can.orders || can.workorders
     if (tile === 'replies' || tile === 'tasks') return can.threads
     if (tile === 'customer') return can.orders || can.workorders || can.partners
+    if (tile === 'deposit') return can.orders && can.hearsWaits !== false
     return can.orders
   })
 }

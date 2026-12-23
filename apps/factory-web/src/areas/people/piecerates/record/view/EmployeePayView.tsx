@@ -7,11 +7,11 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { EmployeePublications, EmployeeStatements, Statement } from '../../api'
 import { dayText, minutesText, moneyText, monthText, rateText, type Words } from '../../model'
 import type { Read } from '../../view-model'
 import { PieceMessages, ReadBlock, said, usePieceWords } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 export interface EmployeePayModel {
   prefix: string
@@ -149,7 +149,7 @@ function Tab({ model, actions }: { model: EmployeePayModel; actions?: EmployeePa
                       columns={[t('pay.sheet'), t('rates.published'), t('pay.read')]}
                       rows={value.publications.map((row) => ({
                         id: row.id,
-                        cells: [`${row.table.code} · v${row.versionNo}`, formatDateTime(row.publishedAt, { locale, timeZone: TIME_ZONE }), row.read ? `${formatDateTime(row.read.at, { locale, timeZone: TIME_ZONE })} · ${row.read.device ?? t(`ack.${row.read.channel}`)}` : t('ack.notYet')],
+                        cells: [`${row.table.code} · v${row.versionNo}`, formatDateTime(row.publishedAt, { locale, timeZone: pageTimeZone() }), row.read ? `${formatDateTime(row.read.at, { locale, timeZone: pageTimeZone() })} · ${row.read.device ?? t(`ack.${row.read.channel}`)}` : t('ack.notYet')],
                       }))}
                     />
                   )

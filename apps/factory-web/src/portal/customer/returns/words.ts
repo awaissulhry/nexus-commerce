@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS, type Translate } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The words of Returns & claims (`portal-returns`) and the page's writers of days and times (Europe/Rome). */
 export interface ReturnWords {
@@ -27,9 +28,9 @@ export function returnWordsFor(t: Translate, locale: Locale): ReturnWords {
     t,
     locale,
     day: dayWriter(locale),
-    date: (iso: string) => formatDate(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
-    at: (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
-    time: (iso: string) => formatTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    date: (iso: string) => formatDate(iso, { locale, timeZone: pageTimeZone() }),
+    at: (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
+    time: (iso: string) => formatTime(iso, { locale, timeZone: pageTimeZone() }),
   }
 }
 

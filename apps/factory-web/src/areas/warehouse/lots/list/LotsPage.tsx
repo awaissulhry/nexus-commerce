@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { listLocations, listLots, type LotCounts, type LotRow } from '../../../_shared/stock/api'
-import { csvOf, readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
+import { csvOf, readProblem, stockCan } from '../../../_shared/stock/model'
 import { exactLot, LOT_CSV_COLUMNS, lotQuery, lotViewOf, type LotsAddress, type LotsListModel, type SiteChoice } from '../model'
 import { termOfAddress } from '../../../../list-frame/filters/model' // N33
 import { LotsMessages, useWords } from '../shared/parts'
@@ -18,6 +18,7 @@ import { LotsListView } from './view/LotsListView'
 import { factsOf, listLotsDepth, type DepthCounts, type DepthFacts } from '../depth/api'
 import { DEPTH_NAMESPACE, depthViewQuery, isDepthView } from '../depth/model'
 import { useT } from '../../../../lib/i18n/provider'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/lots` (SCR-201): the view (`?view=`, or the API's own `?onHold=true` `?quality=` `?crVi=`), the
@@ -217,7 +218,7 @@ function LotsContainer() {
   const release = useRelease(api, (count) => t('lt.rel.phraseWord', { count }), () => void load())
   const find = useTraceFind(api, prefix)
 
-  const model: LotsListModel = { prefix, can, view, q, sites, siteId, f, rows, counts, asOf, live, updates, timeZone: TIME_ZONE, daily, release: release.model, find: find.model, depth: { facts, counts: depthCounts } }
+  const model: LotsListModel = { prefix, can, view, q, sites, siteId, f, rows, counts, asOf, live, updates, timeZone: pageTimeZone(), daily, release: release.model, find: find.model, depth: { facts, counts: depthCounts } }
 
   return (
     <LotsListView

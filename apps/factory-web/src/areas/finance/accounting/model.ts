@@ -23,6 +23,7 @@ import {
   type PeriodLock,
   type Periods,
 } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Close › Accounting export (SCR-156): the pure rules — who may do what (read: accounting.view; a batch:
@@ -78,7 +79,7 @@ export const monthWords = (month: string, locale: Locale): string => monthLabel(
 
 /** Today in Rome, YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** The month `delta` months from this one (`2026-01`, −1 → `2025-12`). */

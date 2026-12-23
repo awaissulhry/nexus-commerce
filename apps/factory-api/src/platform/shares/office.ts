@@ -3,7 +3,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { inviteMail, recordLabelOf, SHARE_MAIL_TEMPLATES } from '@nexus/factory-domain/shares/mail'
 import { PARTNERS_SHARES_MANAGE, PARTNERS_SHARES_VIEW } from '@nexus/factory-domain/shares/permissions'
@@ -194,7 +194,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
     // ---- end B-TH-069
     const contact = body.contactId && isUuid(body.contactId) ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId: scope.partyId!, status: 'ACTIVE' }, select: { id: true, name: true, email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: scope.partyId! }, select: { language: true } })
-    const company = await client.company.findUnique({ where: { id: scope.companyId! }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: scope.companyId! }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { adapter, scope, record, contact, party, company, user }
   })
@@ -219,7 +219,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
   const label = recordLabelOf(body.recordType, facts.record.reference, locale)
-  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, note }
+  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, note }
 
   const { result, replayed } = await command(request, { name: 'partners.shares.invite', idempotencyKey, input: { ...body, shareId } }, async (tools) => {
     const { tx, now: at } = tools

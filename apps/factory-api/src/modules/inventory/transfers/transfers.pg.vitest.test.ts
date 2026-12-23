@@ -440,3 +440,39 @@ describe('what a customer gave', () => {
     expect(added.lines).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: theirs }), quantity: '4' })])
   })
 })
+
+describe('a protective garment that travels between two plants', () => {
+  it('lies among the good garments there only when it left the good ones here; else it goes to another place, or Quality says so', async () => {
+    const [jacket, good, shelf, goodThere] = [newId(), newId(), newId(), newId()] as [string, string, string, string]
+    // Its product cannot be read here: it counts as protective.
+    await f.admin('SET session_replication_role = replica')
+    try {
+      await f.admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'TEST-JKT', 'name', 'Test jacket', 'kind', 'FINISHED', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'consumptionUom', 'PCS', 'variantId', $2::text))).* FROM "Item" i WHERE i.id = $3`, [jacket, newId(), ids.protector])
+    } finally {
+      await f.admin('SET session_replication_role = DEFAULT')
+    }
+    for (const [id, siteId, code, kind] of [[good, ids.siteA1, 'A1-FG-T', 'FINISHED_GOODS'], [shelf, ids.siteA1, 'A1-SECOND-T', 'BIN'], [goodThere, ids.siteA2, 'A2-FG-T', 'FINISHED_GOODS']])
+      await f.admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, $5, $5, $6::"LocationKind")`, [id, ids.tenantA, ids.companyA, siteId, code, kind])
+    await f.admin('SET session_replication_role = replica')
+    try {
+      for (const place of [good, shelf])
+        await f.admin(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $2::text, 'idempotencyKey', $2::text, 'itemId', $3::text, 'toLocationId', $4::text, 'quantity', '3', 'baseQuantity', '3'))).* FROM "StockMove" m WHERE m."itemId" = $1 AND m.reason = 'ADJUSTMENT' AND m."toLocationId" IS NOT NULL LIMIT 1`, [ids.protector, newId(), jacket, place])
+    } finally {
+      await f.admin('SET session_replication_role = DEFAULT')
+    }
+    const send = async (fromLocationId: string) => {
+      let sent = (await ok(call('sender', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteA2, fromLocationId, toLocationId: goodThere }), 201)).transfer
+      sent = (await ok(call('sender', 'POST', `/inventory/transfer-orders/${sent.id}/lines`, { version: sent.version, itemId: jacket, quantity: '1' }), 201)).transfer
+      return (await ok(call('sender', 'POST', `/inventory/transfer-orders/${sent.id}/ship`, { version: sent.version, transportBy: 'CARRIER', carrierName: 'Corriere Inventato', packages: 1, grossWeightKg: '1' }))).transfer as Json
+    }
+    const receive = (sent: Json, toLocationId = goodThere) => call('sender', 'POST', `/inventory/transfer-orders/${sent.id}/receive`, { version: sent.version, lines: [{ lineId: sent.lines[0].id, quantity: '1', toLocationId }] })
+    await ok(receive(await send(good)))
+    expect(await balance(goodThere, jacket)).toBe(1)
+    const second = await send(shelf)
+    const no = await refused(receive(second), 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toEqual(['warehouse/GOOD_GARMENTS'])
+    expect(await balance(goodThere, jacket)).toBe(1)
+    await ok(receive(second, ids.storeA2))
+    expect([await balance(goodThere, jacket), await balance(ids.storeA2, jacket)]).toEqual([1, 1])
+  })
+})

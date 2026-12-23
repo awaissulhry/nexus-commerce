@@ -10,11 +10,11 @@ import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { Loaded } from '../../../_shared/parts'
 import type { ExportFile, ExportRecord } from '../../api'
 import { fileHeld, fileOf, monthWords, type FileKind, type PayrollCan, type Words } from '../../model'
 import { LayoutWarning, PAYROLL_NAMESPACES, SectionLoading, usePayrollWords, useSaid } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-159-file — a file's new tab: its view model. */
 export interface ExportFileModel {
@@ -84,7 +84,7 @@ function Page({ model, onRetry, onDownload }: { model: ExportFileModel; onRetry?
             }
           />
           {model.problem && <Banner tone="danger" title={said(model.problem)} />}
-          <DocumentSeal title={file.name} version={`v${record.revision}`} sha256={file.sha256} sealedAt={record.exportedAt ? formatDateTime(record.exportedAt, { locale, timeZone: TIME_ZONE }) : '—'} timestampSource={t('file.clock')} {...(record.madeBy?.name ? { sealedBy: record.madeBy.name } : {})} labels={ds.documentSeal} />
+          <DocumentSeal title={file.name} version={`v${record.revision}`} sha256={file.sha256} sealedAt={record.exportedAt ? formatDateTime(record.exportedAt, { locale, timeZone: pageTimeZone() }) : '—'} timestampSource={t('file.clock')} {...(record.madeBy?.name ? { sealedBy: record.madeBy.name } : {})} labels={ds.documentSeal} />
           <p className="fw-pp-hint">{t('file.recorded')}</p>
           <p className="fw-pp-hint">{t('file.byCode')}</p>
         </Card>

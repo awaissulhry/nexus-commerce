@@ -83,7 +83,7 @@ export function InvoicePanel({
           const link = linkOf(words.fix)
           return (
             <li key={`${entry.code}|${entry.path}|${index}`}>
-              {f(words.key)}{' '}
+              {f(words.key, words.params)}{' '}
               {link && (
                 <a className="fw-fin-link" href={link.href}>
                   {t(link.key)}

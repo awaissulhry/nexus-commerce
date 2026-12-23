@@ -237,6 +237,8 @@ describe('F-SA-276: the waiting strip (F-CW-101: the band\'s six chips — the s
   })
   it('a tile without its right is left out (no empty "0" tile)', () => {
     expect(tilesShown({ orders: true, workorders: false, threads: false, partners: false })).toEqual(['requests', 'late', 'deposit', 'customer'])
+    // Who does not hear that an order waits for money gets no tile of it.
+    expect(tilesShown({ orders: true, workorders: false, threads: false, partners: false, hearsWaits: false })).not.toContain('deposit')
     expect(tilesShown({ orders: false, workorders: false, threads: true, partners: false })).toEqual(['replies', 'tasks'])
     expect(STRIP_GROUPS).toEqual({ us: ['requests', 'replies', 'late'], them: ['deposit', 'customer'], tasks: ['tasks'] })
   })

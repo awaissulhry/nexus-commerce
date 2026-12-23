@@ -8,13 +8,13 @@ import { Combobox, DateField, DetailModal, Modal, ReviewChangesModal, Textarea }
 import { formatDateTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../_shared/model'
 import type { Publication, VersionDetail } from '../api'
 import { CHANGE_REASONS } from '@nexus/factory-domain/people/piecerates/rates'
 import { ackRows, actionHeld, dayText, minutesText, pieceOfDraft, rateText, reasonHeld, versionHeld } from '../model'
 import type { PieceActions, PieceDialog, PieceModel } from '../view-model'
 import { said, usePieceWords, type PieceWords } from './parts'
 import { StatePill } from './RatesSection'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /** Who read it: each worker, when, how; names inside this one record only (composed: the DS has no AckTracker yet). */
@@ -36,7 +36,7 @@ export function AckTracker({ detail, prefix, t, locale }: { detail: VersionDetai
           ) : (
             row.name
           ),
-          row.read ? formatDateTime(row.read.at, { locale, timeZone: TIME_ZONE }) : t('ack.notYet'),
+          row.read ? formatDateTime(row.read.at, { locale, timeZone: pageTimeZone() }) : t('ack.notYet'),
           row.read ? t(`ack.${row.read.channel}`) : '—',
         ],
       }))}

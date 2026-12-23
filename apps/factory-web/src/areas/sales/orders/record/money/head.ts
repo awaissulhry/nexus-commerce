@@ -40,7 +40,7 @@ export const liveDepositsOf = (order: Pick<Order, 'chain'>): DepositRequest[] =>
  * An open deposit request that is an EXTRA deposit (a priced change's, L8): the plan read names its change, or another deposit of the
  * order is paid or waived already. F-OM-fx5w (N1): or the order needs no deposit (its terms ask none: any deposit asked is extra).
  */
-export function isExtraDeposit(order: Pick<Order, 'chain'> & { readonly depositRequired?: boolean }, request: Pick<DepositRequest, 'id'>, schedule: Pick<Schedule, 'requests'> | null): boolean {
+export function isExtraDeposit(order: Pick<Order, 'chain'> & { readonly depositRequired?: boolean | null }, request: Pick<DepositRequest, 'id'>, schedule: Pick<Schedule, 'requests'> | null): boolean {
   if (schedule?.requests?.find((entry) => entry.id === request.id)?.fromChange) return true
   if (order.depositRequired === false) return true // F-OM-fx5w (N1)
   return liveDepositsOf(order).some((other) => other.id !== request.id && (other.status === 'PAID' || other.status === 'WAIVED'))

@@ -4,12 +4,11 @@ import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { VisitListPrintModel } from '../../view-model'
 import '../../health.css'
 import { HEALTH_NAMESPACES, NoHealthAccess, useWhen, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 export type { VisitListPrintModel } from '../../view-model'
 
@@ -29,7 +28,7 @@ export function VisitListPrintView({ model }: { model: VisitListPrintModel }) {
 function Print({ model }: { model: VisitListPrintModel }) {
   const t = useWords()
   const ds = useDsWords()
-  const locale = useLocale()
+  const printed = usePrintedWhen()
   const when = useWhen()
   const rows = model.list.rows
   const waiting = model.canView && !rows && !model.list.problem
@@ -39,7 +38,7 @@ function Print({ model }: { model: VisitListPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company, model.site ?? t('print.allSites')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[{ label: t('print.which'), value: model.chosen > 0 ? t('print.chosen', { count: model.chosen }) : t('print.allOpen') }]}
       printHeld={waiting ? t('common.stillLoading') : null}

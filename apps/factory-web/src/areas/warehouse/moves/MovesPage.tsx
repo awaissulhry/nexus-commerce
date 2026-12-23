@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../_shared/reasons/api'
 import { ledgerCounts, ledgerMove, listLocations, reverseMove, reversePicked, stockOverview, type LedgerCounts, type LedgerRow, type MoveDetail } from '../../_shared/stock/api'
-import { csvOf, isWorkOrderMove, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
+import { csvOf, isWorkOrderMove, readProblem, stockCan } from '../../_shared/stock/model'
 import { StockMessages } from '../../_shared/stock/parts'
 import { stayLong } from '../../_shared/stay-long'
 import { useAdjust } from '../stock/adjust/useAdjust'
@@ -24,6 +24,7 @@ import { MovesView } from './view/MovesView'
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
 import { DEPTH_NAMESPACE } from '../stock/depth/model'
 import { wallOf } from '../stock/daily/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 const PAGE = 500
 
@@ -110,12 +111,12 @@ function MovesContainer() {
     if (explainsFigure(address)) {
       setExplain({ status: 'loading' })
       // B-W2b-327: the balance bridge over the address's period (by the days the moves happened, or count on in the books).
-      whyFigure(api, { siteId: address.site!, itemId: address.item!, itemColourId: address.colour, lotId: address.lot, hideId: address.hide, locationId: address.location }, { from: periodStartOf(address, new Date(), TIME_ZONE), basis: address.by === 'posting' ? 'POSTING' : 'ENTRY' })
+      whyFigure(api, { siteId: address.site!, itemId: address.item!, itemColourId: address.colour, lotId: address.lot, hideId: address.hide, locationId: address.location }, { from: periodStartOf(address, new Date(), pageTimeZone()), basis: address.by === 'posting' ? 'POSTING' : 'ENTRY' })
         .then((value) => id === readId.current && setExplain({ status: 'ready', value }))
         .catch((error: unknown) => id === readId.current && setExplain({ status: 'error', problem: readProblem(error) }))
     } else setExplain(null)
     try {
-      const page = await readPostedLedger(api, ledgerQueryOf(address, new Date(), null, PAGE, TIME_ZONE))
+      const page = await readPostedLedger(api, ledgerQueryOf(address, new Date(), null, PAGE, pageTimeZone()))
       if (id !== readId.current) return
       setRows(page.moves)
       setCursor(page.nextCursor)
@@ -144,7 +145,7 @@ function MovesContainer() {
     setLoadingMore(true)
     const id = readId.current
     try {
-      const page = await readPostedLedger(api, ledgerQueryOf(address, new Date(), cursor, PAGE, TIME_ZONE))
+      const page = await readPostedLedger(api, ledgerQueryOf(address, new Date(), cursor, PAGE, pageTimeZone()))
       if (id !== readId.current) return
       setRows((current) => [...(current ?? []), ...page.moves.filter((row) => !current?.some((seen) => seen.id === row.id))])
       setCursor(page.nextCursor)
@@ -199,7 +200,7 @@ function MovesContainer() {
     {
       companyId: session.company?.id ?? null,
       approvers: session.permissions.includes('approvals.view'),
-      today: wallOf(Date.now(), TIME_ZONE).day,
+      today: wallOf(Date.now(), SERVER_DAY_ZONE).day,
       onWaiting: (asked) => {
         setWaitingNotice(asked)
         loadWaiting()
@@ -305,7 +306,7 @@ function MovesContainer() {
 
   const exportRows = useCallback(
     (picked: LedgerRow[]) => {
-      const place = { locale, timeZone: TIME_ZONE }
+      const place = { locale, timeZone: pageTimeZone() }
       const side = (value: LedgerRow['from']) => (value.location ? value.location.code : s(`side.${value.kind}`))
       const header = ['when', 'recorded', 'reason', 'material', 'colour', 'lot', 'hide', 'from', 'to', 'quantity', 'unit', 'baseQuantity', 'delta', 'document', 'reference', 'note', 'postedBy', 'reversalOf', 'reversedBy', ...(can.cost ? ['method', 'value', 'currency'] : [])].map((column) => t(`mv.csv.${column}`))
       const csvRows = picked.map((row) => [
@@ -351,7 +352,7 @@ function MovesContainer() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     notice,
     detail,
     reverse,

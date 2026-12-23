@@ -49,7 +49,9 @@
     "held": "L'ordine di lavoro è fermo. Prima lo sblocca la qualità.",
     "offline": "Nessuna rete. Riprova quando torna.",
     "failed": "L'ufficio non ha risposto. Riprova.",
-    "forbidden": "Il tuo ruolo non lo fa. Chiedi a chi rilascia i capi."
+    "forbidden": "Il tuo ruolo non lo fa. Chiedi a chi rilascia i capi.",
+    "pdf_one": "{count} etichetta è pronta in PDF.",
+    "pdf_other": "{count} etichette sono pronte in PDF."
   },
   "wait": {
     "NO_TEMPLATE": "Il prodotto non ha ancora un'etichetta. La crea l'ufficio.",
@@ -67,5 +69,9 @@
     "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
     "RULE": "La ferma una regola. L'ufficio vede quale.",
     "NOT_PRINTABLE": "Non si può stampare. Dillo all'ufficio."
+  },
+  "file": {
+    "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "again": "Stampa il PDF"
   }
 }

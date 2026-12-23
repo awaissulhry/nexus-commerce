@@ -75,8 +75,8 @@ export interface BasketHomeViewModel {
   readonly chain?: HomeChain | null
   /** A badge scanned here did not open this phone. */
   readonly badgeRefused?: boolean
-  /** The worker notice holds the scans (the scan field says so, as Home's does). */
-  readonly scanHeld?: boolean
+  /** The worker notice holds the scans: why, in words (the scan field says so, as Home's does); null: nothing holds them. */
+  readonly scanHeld?: string | null
   /**
    * owr-s5-4 (R6 D8; design § 3 "a hand scanner on a PC or tablet … 'types' the number"): a tablet keeps its scan field in the phone's
    * frame (its hand scanner types into it); a PHONE has the big "Scan a basket" button.
@@ -148,7 +148,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
                 {fw('homePage.goOn')}
               </FloorButton>
             ) : (
-              <FloorButton size="lg" variant="primary" block className={`fw-bk-dept-fill ${toneOf(mine, model.locale)}`} icon={<Play />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'startNext', code: mine.code })}>
+              <FloorButton size="lg" variant="primary" block className={`fw-bk-dept-fill ${toneOf(mine, model.locale)}`} icon={<Play />} heldReason={model.scanHeld ?? null} onClick={() => onAction({ type: 'startNext', code: mine.code })}>
                 {fw(mine.state === 'PAUSED' ? 'homePage.goOn' : 'dock.start')}
               </FloorButton>
             )}
@@ -169,21 +169,21 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           />
         ) : null}
         {phone && !model.scanField ? (
-          <FloorButton size="lg" variant={model.pickFirst ? 'secondary' : 'primary'} className={`${model.pickFirst ? 'fw-scanbtn-second' : 'fw-scanbtn'} ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
+          <FloorButton size="lg" variant={model.pickFirst ? 'secondary' : 'primary'} className={`${model.pickFirst ? 'fw-scanbtn-second' : 'fw-scanbtn'} ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ?? null} onClick={() => onAction({ type: 'scanPage' })}>
             {fw('homePage.scan')}
           </FloorButton>
         ) : (
           <ScanInput
             label={tb('homePage.scan')}
-            hint={model.scanHeld ? t('tile.held.notice') : tb('homePage.scanHint')}
+            hint={model.scanHeld ?? tb('homePage.scanHint')}
             scannedLabel={(code) => t('scan.read', { code })}
             keyboardLabel={t('scan.type')}
-            disabled={model.scanHeld}
+            disabled={Boolean(model.scanHeld)}
             camera={camera ? { scanner: camera, startLabel: t('scan.camera.start'), stopLabel: t('scan.camera.stop'), errorLabel: t('scan.camera.error') } : undefined}
             onScan={(code) => onAction({ type: 'scan', code })}
           />
         )}
-        {phone && !model.scanField && model.scanHeld ? <p className="fw-floor-muted">{t('tile.held.notice')}</p> : null}
+        {phone && !model.scanField && model.scanHeld ? <p className="fw-floor-muted">{model.scanHeld}</p> : null}
         {model.badgeRefused ? (
           <p role="alert" className="fw-floor-notice" data-tone="danger">
             <span className="fw-floor-inline-icon" aria-hidden="true">

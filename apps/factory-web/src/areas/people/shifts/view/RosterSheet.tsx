@@ -29,12 +29,12 @@ import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../../list-frame/model'
-import { TIME_ZONE } from '../../_shared/model'
 import type { RosterCell, RosterDay, ShiftChoice } from '../api'
 import { cellId, cellsOfRange, choiceText, dayShort, OPTION_DEFAULT, OPTION_OFF, optionOf, paperCell, type CellRef, type LineRow, type PersonRow, type SheetRow, type TeamRow } from '../model'
 import type { Mark, ShiftsActions, ShiftsModel } from '../view-model'
 import { useShiftWords } from './parts'
 import { FootCell, ShiftCell } from './ShiftCell'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The roster (design people.shifts sec:roster): the DS sheet, people grouped line › team, a column per day. The grid edits
@@ -357,7 +357,7 @@ export function RosterSheet({ model, actions, days, onHelp, onCells }: { model: 
         count={cellCount > 1 ? t('sheet.cellsSelected', { count: cellCount }) : t('sheet.count', { people, days: model.dates.length })}
         right={
           <>
-            {model.save.kind !== 'idle' && <SaveStatus state={model.save} size="sm" {...(model.canRetry && actions ? { onRetry: actions.onRetrySave } : {})} formatTime={(iso) => formatTime(iso, { locale, timeZone: TIME_ZONE })} labels={ds.saveStatus} />}
+            {model.save.kind !== 'idle' && <SaveStatus state={model.save} size="sm" {...(model.canRetry && actions ? { onRetry: actions.onRetrySave } : {})} formatTime={(iso) => formatTime(iso, { locale, timeZone: pageTimeZone() })} labels={ds.saveStatus} />}
             <Button size="sm" variant="quiet" aria-label={t('sheet.undo')} onClick={() => actions?.onUndo()} heldReason={model.canUndo ? null : t('held.nothingToUndo')}>
               <Undo2 size={14} aria-hidden />
             </Button>

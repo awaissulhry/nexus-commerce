@@ -10,10 +10,10 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { CloseMonth, LulOpened } from '../../api'
 import { monthWords, type AttendanceCan } from '../../model'
 import { AttendanceMessages, GateHeld, useAttendanceWords } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-157-lul — one view model, nothing fetched. */
 export interface LulModel {
@@ -76,7 +76,7 @@ function Lul({ model, onRetry, onCsv }: { model: LulModel; onRetry?: (() => void
         <div className="fw-at-lul">
           <PdfViewer src={model.src} title={title} fileName={opened.fileName} labels={pdfViewerLabels(shell)} height="min(80vh, 1000px)" />
           <div className="fw-pp-stack tight">
-            <DocumentSeal title={title} version="v1" sha256={opened.sha256} sealedAt={month?.closedAt ? formatDateTime(month.closedAt, { locale, timeZone: TIME_ZONE }) : '—'} timestampSource={t('close.sealClock')} labels={ds.documentSeal} />
+            <DocumentSeal title={title} version="v1" sha256={opened.sha256} sealedAt={month?.closedAt ? formatDateTime(month.closedAt, { locale, timeZone: pageTimeZone() }) : '—'} timestampSource={t('close.sealClock')} labels={ds.documentSeal} />
             <Card padded>
               <b>{t('close.toConfirmTitle')}</b>
               <p className="fw-pp-hint">{t('close.toConfirmNote')}</p>

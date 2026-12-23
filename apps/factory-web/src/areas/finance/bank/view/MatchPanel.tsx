@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayInstant, knownName, money } from '../../_shared/model'
 import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { WRITE_OFF_REASONS, type BankLine, type BankMatch, type WriteOffReason } from '../api'
-import { acceptHeld, besideOf, chooseHeld, CONFIDENCE_TONE, asidesOf, invoiceHref, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
+import { acceptHeld, besideOf, numbersOf, chooseHeld, CONFIDENCE_TONE, asidesOf, invoiceHref, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
 import type { BankModel } from './BankView'
 
 export interface WriteOffDraft {
@@ -238,7 +238,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
               </div>
             )}
             {beside && !line.accepted && (
-              <Banner tone="warning" title={t(`beside.${beside}`, { number: picked?.supplierInvoice?.number ?? '—' })}>
+              <Banner tone="warning" title={t(`beside.${beside}`, { count: Math.max(1, picked?.supplierInvoices.length ?? 1), number: numbersOf(picked) })}>
                 <Checkbox checked={state.allTheSame} onChange={(event) => actions?.onAllTheSame?.(event.target.checked)} label={t('beside.same')} />
               </Banner>
             )}
@@ -256,9 +256,9 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                     <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
                   </Button>
                 )}
-                {line.direction === 'IN' && (
+                {(line.direction === 'IN' || !chooseWords) && (
                   <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
-                    <Scissors size={14} aria-hidden /> {t('panel.choose')}
+                    <Scissors size={14} aria-hidden /> {t(line.direction === 'IN' ? 'panel.choose' : 'panel.chooseInvoices')}
                   </Button>
                 )}
                 {can.match &&
@@ -279,14 +279,16 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
 function ItemsList({ match, model, currency }: { match: BankMatch; model: BankModel; currency: string }) {
   const t = useT('finance-bank')
   const locale = useLocale()
-  if (match.supplierInvoiceId) {
+  if (match.supplierInvoices.length > 0) {
     return (
       <ul className="fw-bank-items">
-        <li>
-          <Link className="fw-bank-link" href={supplierInvoiceHref(model.prefix, match.supplierInvoiceId)}>
-            {t('panel.supplierInvoice', { number: match.supplierInvoice?.number ?? '—' })}
-          </Link>
-        </li>
+        {match.supplierInvoices.map((invoice) => (
+          <li key={invoice.id}>
+            <Link className="fw-bank-link" href={supplierInvoiceHref(model.prefix, invoice.id)}>
+              {t('panel.supplierInvoice', { number: invoice.number })}
+            </Link>
+          </li>
+        ))}
       </ul>
     )
   }

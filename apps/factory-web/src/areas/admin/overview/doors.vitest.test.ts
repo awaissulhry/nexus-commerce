@@ -59,7 +59,7 @@ const PAGES: Readonly<Record<string, () => Promise<ComponentType>>> = {
 }
 
 const ok = <T,>(value: T): Read<T> => ({ state: 'ok', value })
-const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }) }
+const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), printing: ok(true), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }) }
 /** Every window the list opens for a factory that has nothing, or no company yet, or a company without a site. */
 const doors = [
   ...new Set(

@@ -142,6 +142,9 @@ export const MAX_TILES = 6
 
 export type TileHeld = 'notice' | 'coming' | null
 
+/** Why scans that name the worker are held (words of `floor`): the notice in force is not read yet, or none is in force: then there is nothing to read. */
+export const noticeHeldKey = (notice: { readonly due: boolean }): 'tile.held.notice' | 'tile.held.noNotice' => (notice.due ? 'tile.held.notice' : 'tile.held.noNotice')
+
 export interface HomeTile {
   readonly key: TileKey
   readonly held: TileHeld

@@ -11,11 +11,12 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { NoPeopleAccess, useWords } from '../../../_shared/parts'
 import type { Authorisation, EmployeeLevel, EmployeeSkills, SkillLevel } from '../../api'
-import { className, isTrainee, SKILL_LEVELS, SKILLS_NAMESPACES, TIME_ZONE, type SkillsCan } from '../../model'
+import { className, isTrainee, SKILL_LEVELS, SKILLS_NAMESPACES, type SkillsCan } from '../../model'
 import type { SkillDialogActions } from '../../use-skill-dialogs'
 import { LevelMark, MachineMark } from '../../view/cells'
 import { SkillDialogs, useSkillWords, type SkillDialogsModel } from '../../view/SkillDialogs'
 import type { SkillNotice } from '../../view/SkillsView'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../skills.css'
 
 export interface EmployeeSkillsModel {
@@ -56,7 +57,7 @@ function Tab({ model, actions }: { model: EmployeeSkillsModel; actions?: Employe
   const t = useSkillWords()
   const people = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const value = model.loaded.status === 'ready' ? model.loaded.value : null
   const day = (text: string | null) => (text ? formatDate(`${text}T12:00:00Z`, place) : '—')
   const rows = useMemo<Row[]>(() => (value ? [...value.levels.map((level): Row => ({ id: level.id, kind: 'level', level })), ...value.authorisations.map((authorisation): Row => ({ id: authorisation.id, kind: 'machine', authorisation }))] : []), [value])

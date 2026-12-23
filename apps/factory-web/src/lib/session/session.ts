@@ -22,6 +22,8 @@ export interface CompanyRef {
   name: string
   /** The country its papers are made in (factory-domain tax/abroad); absent: not answered. */
   country?: string
+  /** Its clock (IANA): every time its pages show or take is on it (lib/i18n/clock); absent: not answered. */
+  timeZone?: string
 }
 
 /** Whether a company outside Italy sells here: its pages ask none of the Italian things of a customer. Not known: in Italy. */

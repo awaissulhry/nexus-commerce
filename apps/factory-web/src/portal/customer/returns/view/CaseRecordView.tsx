@@ -9,7 +9,7 @@ import { Button } from '@nexus/ui/primitives'
 import { sizeOnPaper } from '@nexus/factory-domain/product/styles/to-measure'
 import { FileRow, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { CaseFile, CaseDocument, ComplaintRecord, ReturnRecord } from '../api'
-import { complaintSteps, disciplineSteps, lineBySeq, returnSteps, viaKey, type RecordTab } from '../model'
+import { complaintSteps, disciplineSteps, lineBySeq, goodsAwayOf, returnSteps, viaKey, type RecordTab } from '../model'
 import { useReturnWords } from '../words'
 // ---- B-TH-275: the case docks its conversation (the portal record frame, B-TH-273): no Messages tab, no Ask modal.
 import type { TaskRowState } from '../../../shell/view/TasksView'
@@ -265,7 +265,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
           {t('status.where')}
         </h2>
         <Card padded className="fw-pret-where">
-          <MilestoneTracker steps={returnSteps(progress.milestones, t, at)} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
+          <MilestoneTracker steps={returnSteps(progress.milestones, t, at, goodsAwayOf(record))} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
           <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} send={record.status === 'AUTHORISED' ? model.send : null} onSent={actions?.onSent} onUndoSent={actions?.onUndoSent} />
           {progress.decision ? (
             <p className="fw-pret-decision">

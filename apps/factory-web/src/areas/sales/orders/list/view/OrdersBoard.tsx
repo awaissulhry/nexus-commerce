@@ -316,7 +316,7 @@ function BoardCard({ row, model, actions, newMessages, onPicture }: { row: Order
           <Link className="fw-so-link fw-so-card-link" href={href}>
             {row.number}
           </Link>
-          <Pill tone={depositTone(row.deposit.state, row.deposit.dueDate, model.today)}>{t(`board.deposit.${row.deposit.state}`)}</Pill>
+          {row.deposit && <Pill tone={depositTone(row.deposit.state, row.deposit.dueDate, model.today)}>{t(`board.deposit.${row.deposit.state}`)}</Pill>}
         </div>
         <span className="fw-so-card-customer">{row.partyName || '—'}</span>
         {labelWords && <span className="fw-so-card-label">{labelWords}</span>}

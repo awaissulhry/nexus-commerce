@@ -10,7 +10,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { whatYouSee } from '../_shared/api'
-import { csvText, TIME_ZONE, todayIn } from '../_shared/model'
+import { csvText, todayIn } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import { dayShort, datesOf, movedRange, rangeOf, REQUESTS_BAR, ROSTER_BAR, rosterCsvRows, shiftsAddressOf, shiftsAddressText, shiftsCan, type ShiftsAddress, type Words } from './model'
 import { useShiftDialogs } from './use-dialogs'
@@ -19,6 +19,7 @@ import { useRoster } from './use-roster'
 import type { ShiftsActions, ShiftsModel } from './view-model'
 import { ShiftsView } from './view/ShiftsView'
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 readsLists('shifts')
 
@@ -39,7 +40,7 @@ export function ShiftsPage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => shiftsCan(session.permissions), [session.permissions])
   const address = useMemo(() => shiftsAddressOf(params), [params])
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
   const range = useMemo(() => rangeOf(address, today), [address, today])
   const siteId = scope.siteId
 

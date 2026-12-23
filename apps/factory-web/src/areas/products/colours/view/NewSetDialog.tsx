@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { refusedField } from '../../library/model'
 import { activeIn, newSetHeldKey, suggestedCode } from '../model'
 import type { ColoursActions, ColoursViewModel, NewSetModel } from '../view-model'
+import { serverYear } from '../../../../lib/i18n/clock'
 
 /**
  * New branding set (SCR-118, the band's and the section's "New branding set", the brands notice): the customer or brand it
@@ -82,7 +83,7 @@ export function NewSetDialog({ form, model, actions }: { form: NewSetModel; mode
             value={draft.brand?.id ?? ''}
             onChange={(event) => {
               const brand = results?.find((row) => row.id === event.target.value) ?? null
-              set({ brand, replace: false, ...(brand && !draft.code.trim() ? { code: suggestedCode(brand, new Date().getFullYear()) } : {}), ...(brand && !draft.name.trim() ? { name: brand.name } : {}) })
+              set({ brand, replace: false, ...(brand && !draft.code.trim() ? { code: suggestedCode(brand, serverYear()) } : {}), ...(brand && !draft.name.trim() ? { name: brand.name } : {}) })
             }}
           >
             <option value="">{results === null ? t('newSet.searching') : results.length === 0 ? t('newSet.noBrands') : t('newSet.pick')}</option>

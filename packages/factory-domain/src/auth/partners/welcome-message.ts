@@ -1,3 +1,5 @@
+import { BUSINESS_TIME_ZONE } from '../../core/time'
+
 /**
  * The few words an office person sends with the link of a first visit (WhatsApp, a message of their own): in the invited PERSON's
  * language, not the office's. Pure. The link stands on its own line, so a phone makes it a link; the words say it works once, until
@@ -14,6 +16,8 @@ export interface WelcomeMessage {
   readonly factory: string
   readonly link: string
   readonly expiresAt: Date
+  /** The clock its day is written on: the company's. */
+  readonly timeZone?: string | undefined
   /** They used the portal before: the link sets a new password, it is no first visit. */
   readonly again?: boolean | undefined
   /** With `again`: a person without a password; the link signs them in and lives 15 minutes. */
@@ -23,10 +27,10 @@ export interface WelcomeMessage {
 /** The first word of a name ("Paolo Prova" → "Paolo"); the name itself when it is one word. */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? ''
 
-const dayOf = (at: Date, locale: 'it' | 'en'): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }).format(at)
+const dayOf = (at: Date, locale: 'it' | 'en', timeZone: string = BUSINESS_TIME_ZONE): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone }).format(at)
 
 export function welcomeMessage(input: WelcomeMessage): string {
-  const until = dayOf(input.expiresAt, input.locale)
+  const until = dayOf(input.expiresAt, input.locale, input.timeZone)
   const name = firstName(input.name)
   const from = firstName(input.from)
   if (input.signIn) {
