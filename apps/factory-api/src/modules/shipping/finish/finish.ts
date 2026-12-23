@@ -14,8 +14,8 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
-import { labelsDue, readBench } from '../cartons/store'
-import { labelWords, printMarks } from '../cartons/marks'
+import { labelPrints, labelsDue, readBench } from '../cartons/store'
+import { labelsSoFar, printMarks } from '../cartons/marks'
 import { floorUnreleasedReason, type PackCallers } from '../cells'
 import { recordInCommand } from '../collection/collection'
 import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '../ddt/ddt'
@@ -202,12 +202,16 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   const shipment = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
   // A press that is sent again may answer from before this was kept.
   const byHand = done.byHand ?? []
-  const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' }).filter((box) => !byHand.includes(box.id))
-  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
-  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts. A label
-  // that says something else by now (the customer's own order number came later) comes again: nobody asked about that one.
-  const words = due.length > 0 || context.audience !== 'office' ? null : await labelWords(callers, shipment, before)
-  const there = words !== null && before.parcels.every((box) => byHand.includes(box.id) || words.get(box.id) === 'SAID' || (done.left && words.get(box.id) === 'OPEN'))
+  const asked = { status: shipment.status, office: context.audience === 'office' }
+  const known = asked.office ? await labelsSoFar(callers, shipment, before) : null
+  const plain = labelsDue(before, asked).filter((box) => !byHand.includes(box.id))
+  // A label that says something else by now, and nobody made due (a product was renamed): this press brings the new one too.
+  const other = before.parcels.filter((box) => known?.get(box.id)?.word === 'OTHER' && !byHand.includes(box.id) && !plain.includes(box) && labelPrints(before, box, asked))
+  const due = [...plain, ...other]
+  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length + other.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
+  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts.
+  const there = known !== null && due.length === 0 && before.parcels.every((box) => byHand.includes(box.id) || known.get(box.id)?.word === 'SAID' || (done.left && known.get(box.id)?.word === 'OPEN'))
+  const over = due.filter((box) => known?.get(box.id)?.had).map((box) => box.cartonNumber ?? box.seq)
   const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
   // The printing moved the version: the answer has the one a next act sends.
   const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
@@ -215,7 +219,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   return {
     shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
     boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
-    labels: { due: due.length > 0, there, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [] },
+    labels: { due: due.length > 0, there, over, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [] },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
     waits: done.waits,

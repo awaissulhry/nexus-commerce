@@ -129,6 +129,7 @@
     "opened": "{number} is packed. Now print its paper and its label.",
     "openedNote": "{number} is packed. Its label comes out of the label printer. Now print the delivery note.",
     "openedNoteOn": "{number} is packed. Its label came out of the label printer already. Is it on the box? Now print the delivery note.",
+    "over": "The new label goes over the old one: box {boxes}.",
     "notOpened": "{number} is packed. Its papers did not open.",
     "print": "Print",
     "printFailed": "The papers can not be printed now. Try again in a minute: the row's menu, “Paper and label again (PDF)”.",

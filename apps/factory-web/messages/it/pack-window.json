@@ -129,6 +129,7 @@
     "opened": "{number} è imballata. Ora stampa il documento e l'etichetta.",
     "openedNote": "{number} è imballata. L'etichetta esce dalla stampante delle etichette. Ora stampa il documento di trasporto.",
     "openedNoteOn": "{number} è imballata. L'etichetta è già uscita dalla stampante delle etichette. È sulla scatola? Ora stampa il documento di trasporto.",
+    "over": "La nuova etichetta va sopra quella vecchia: scatola {boxes}.",
     "notOpened": "{number} è imballata. I documenti non si sono aperti.",
     "print": "Stampa",
     "printFailed": "Ora i documenti non si possono stampare. Riprova tra un minuto: menu della riga, “Di nuovo documento ed etichetta (PDF)”.",

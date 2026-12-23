@@ -233,6 +233,9 @@ export const printsNext = (papers: string): boolean => STILL_TO_PRINT.includes(p
 /** The label printer took every box label with this press, or said "printed" of each before it: the PDF does not hold them a second time, or a box gets two. */
 export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.note.id !== null) && done.every(({ labels }) => (labels.due ? labels.printed : labels.there === true))
 
+/** The boxes whose new label goes over an old one, in the words of the message; null: none. */
+export const overSaid = (done: readonly Pick<Finished, 'labels'>[]): string | null => done.flatMap((entry) => entry.labels.over ?? []).join(', ') || null
+
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
   const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))

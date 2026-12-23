@@ -257,18 +257,43 @@ describe('three boxes, three labels', () => {
     }
     const labels = async (id: string, more: Json = {}) => {
       const answer = await w.ok('warehouse', 'POST', `/shipping/packing/${id}/finish`, { transport: { kind: 'OUR_DRIVER' }, ...more })
-      return { left: answer.left, due: answer.labels.due, there: answer.labels.there }
+      return [answer.left ? 'left' : 'here', ...(['due', 'there'] as const).filter((word) => answer.labels[word]), ...answer.labels.over.map((box: number) => `over the old one on box ${box}`)]
     }
-    expect(await labels((await pack(false)).id)).toEqual({ left: false, due: false, there: false })
-    expect(await labels((await pack(true)).id)).toEqual({ left: false, due: false, there: true })
-    // The customer's own order number was typed after the print: it stands on the label, and makes no label due.
+    expect(await labels((await pack(false)).id)).toEqual(['here'])
+    expect(await labels((await pack(true)).id)).toEqual(['here', 'there'])
+    // Printed again with a reason: a copy of the same label, and the printer called it printed.
+    const copied = await pack(true)
+    const [first] = await w.admin<Json>(`SELECT j.id FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1`, [copied.id])
+    await w.ok('warehouse', 'POST', `/shipping/shipments/${copied.id}/label-jobs/reprint`, { jobIds: [first!.id], reason: 'The first one tore.' }, 201)
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "reprintOfId" = $1`, [first!.id])
+    expect(await labels(copied.id)).toEqual(['here', 'there'])
+    // Something on the label is another word by now, and nothing made it due: the press brings the new one, here and with goods that leave.
     const later = [await pack(true), await pack(true)] as const
     await w.force(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-NEW' WHERE id = ANY ($1::uuid[])`, [later.map((box) => box.orderId)])
-    expect(await labels(later[0].id)).toEqual({ left: false, due: false, there: false })
+    expect(await labels(later[0].id)).toEqual(['here', 'due', 'over the old one on box 1'])
     const leaves = { leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] } }
-    expect(await labels(later[1].id, leaves)).toEqual({ left: true, due: false, there: false })
+    expect(await labels(later[1].id, leaves)).toEqual(['left', 'due', 'over the old one on box 1'])
     // It left with a label nobody called printed: the door asked, and somebody answered.
-    expect(await labels((await pack(false)).id, { ...leaves, override: { ...leaves.override, codes: [...leaves.override.codes, 'BOX_LABEL_NOT_OUT'] } })).toEqual({ left: true, due: false, there: true })
+    expect(await labels((await pack(false)).id, { ...leaves, override: { ...leaves.override, codes: [...leaves.override.codes, 'BOX_LABEL_NOT_OUT'] } })).toEqual(['left', 'there'])
+  })
+
+  it('the office types the customer’s own order number after the print: the label is due again, for the packer and at the door', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    await close('pia', box.id, id, '1.5')
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" = $1`, [id])
+    const due = async () => (await boxOf('pia', box.id)).box.labelsDue.length
+    expect(await due()).toBe(0)
+    const change = async (body: Json) => {
+      const [now] = await w.admin<Json>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.orderId])
+      return w.ok('sales', 'POST', `/sales/orders/${order.orderId}/amendments`, { version: now!.version, reason: 'The customer sent their number.', ...body }, 201)
+    }
+    await change({ customerRef: 'SEED-PO-AFTER' })
+    expect(await due()).toBe(1)
+    const answer = await w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/finish`, { transport: { kind: 'OUR_DRIVER' } })
+    expect(answer.labels).toMatchObject({ due: true, there: false, over: [1] })
+    expect((await labels(id)).at(-1)).toContain('SEED-PO-AFTER')
   })
 
   it('one box says "1 of 1"', { timeout: SLOW }, async () => {

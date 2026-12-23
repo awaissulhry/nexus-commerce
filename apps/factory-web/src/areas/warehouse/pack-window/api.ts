@@ -46,7 +46,7 @@ export const finishedSchema = z.object({
   shipment: ref,
   boxes: z.array(z.object({ parcelId: z.string(), seq: z.number(), of: z.number() })),
   /** `there`: each box has its label already, by the printer's word or by what was said at the door; `boxIds`: the boxes whose label it sent (both absent on an older server). */
-  labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), boxIds: z.array(z.string()).optional() }),
+  labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), /** The boxes whose new label goes over an old one. */ over: z.array(z.number()).optional(), boxIds: z.array(z.string()).optional() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
   waits: z.object({ asked: z.boolean() }).nullable().optional(),
