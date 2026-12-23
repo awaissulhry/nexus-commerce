@@ -1,7 +1,7 @@
 import type { ToPayPart, ToPayState } from '@nexus/factory-domain/payables/to-pay/rules'
 import { TO_PAY_PARTS } from '@nexus/factory-domain/payables/to-pay/rules'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import type { PaidAnswer, PaidRow, ToPay, ToPayRow } from './api'
+import type { PaidAnswer, PaidRow, ToPay, ToPayRow, KeptRow } from './api'
 
 /** What we must pay (pure): the parts of the list, what may be ticked, the sums of what is ticked, the words for the bank's page. */
 
@@ -15,8 +15,29 @@ export const partsOf = (rows: readonly ToPayRow[]): Part[] => TO_PAY_PARTS.map((
 
 /** Only what has its yes is paid: the rest is looked at first. What stands in an approved list of the week is paid there. */
 export const payable = (row: Pick<ToPayRow, 'state' | 'inList'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true
-/** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole. */
-export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer'>, whole = false): number | undefined => (whole ? row.amount : row.transfer)
+/**
+ * The claims that can be kept back from these rows now, by row: each claim from the first row that has it, never from two, and only while something is
+ * left to pay.
+ */
+export function keepsOf(rows: readonly Pick<ToPayRow, 'id' | 'claims' | 'amount' | 'transfer'>[], whole = false): ReadonlyMap<string, ToPayRow['claims']> {
+  const keeps = new Map<string, ToPayRow['claims']>()
+  const used = new Set<string>()
+  for (const row of rows) {
+    const out = whole ? row.amount : row.transfer
+    const own = row.claims.filter((claim) => claim.keep && typeof claim.gross === 'number' && !used.has(claim.id))
+    if (out === undefined || own.length === 0 || own.reduce((sum, claim) => sum + claim.gross!, 0) >= out) continue
+    keeps.set(row.id, own)
+    for (const claim of own) used.add(claim.id)
+  }
+  return keeps
+}
+/** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole; less the claims that are kept back. */
+export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer'>, whole = false, kept: ToPayRow['claims'] = []): number | undefined => {
+  const out = whole ? row.amount : row.transfer
+  return out === undefined ? out : out - kept.reduce((sum, claim) => sum + (claim.gross ?? 0), 0)
+}
+/** Kept back and to look at now; the others only wait for their credit note. */
+export const keptAsks = (row: Pick<KeptRow, 'state'>): boolean => row.state !== 'WAITS'
 /** Why an invoice is not paid less its credit notes just like that: one has no yes yet, or they are more than the invoice. */
 export const creditsAsk = (row: Pick<ToPayRow, 'creditNotes' | 'amount'>): 'CREDIT_NOTE_WAITS' | 'CREDITS_OVER' | null =>
   row.creditNotes.some((credit) => !credit.hasYes) ? 'CREDIT_NOTE_WAITS' : row.amount !== undefined && row.creditNotes.reduce((sum, credit) => sum + (credit.amount ?? 0), 0) > row.amount ? 'CREDITS_OVER' : null
@@ -65,7 +86,7 @@ export function refusalCode(error: unknown): string {
 }
 
 /** The codes the page has its own words for. */
-const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'CLAIM_CHANGED', 'CLAIM_CREDIT_HERE', 'CLAIMS_OVER', 'REST_DONE', 'KEPT_WITH_PAYMENT', 'KEPT_CHANGED', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

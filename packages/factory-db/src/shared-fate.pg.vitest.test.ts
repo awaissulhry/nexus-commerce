@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { seed, type CoreSeed } from '../seed/_core'
 import { openFactoryDatabase, scopedClients, type FactoryClient, type FactoryDatabase, type FactoryScope } from './client'
 import type { Prisma } from './generated/prisma/client'
@@ -165,6 +165,23 @@ describe('the connections all scopes share', () => {
     expect(problems.length).toBeGreaterThan(0)
     expect(problems.length).toBeLessThanOrEqual(3)
     expect(problems[0]).toMatchObject({ kind: 'inside_transaction', message: expect.stringContaining('second connection') as string, stack: expect.stringContaining('shared-fate') as string })
+  }, 30_000)
+
+  it('a process that brings no log of its own writes the same word on standard error: one search finds it in every process', async () => {
+    const lines: string[] = []
+    const written = vi.spyOn(console, 'error').mockImplementation((line: string) => void lines.push(line))
+    const innerLane = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 2 })
+    const few = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 2 })
+    const live = scopedClients(few, 8, { insideTransaction: 'report', innerLane })
+    try {
+      await live.withScope(office(a), (client) => client.$transaction(async () => live.withScope(office(b), (other) => other.tenant.count())))
+    } finally {
+      written.mockRestore()
+      await live.close()
+      await Promise.all([few.end(), innerLane.end()])
+    }
+    expect(lines).not.toEqual([])
+    for (const line of lines) expect(line.split('\n')[0]).toMatch(/^factory-db: inside_transaction: .*second connection/)
   }, 30_000)
 
   it('on a live server a third one is served as well, and reported: there a customer is never the one who finds the mistake', async () => {

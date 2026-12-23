@@ -10,7 +10,7 @@ import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
 import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
-import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { creditsAsk, actOf, asksOldList, bankWords, keepsOf, keptAsks, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -106,6 +106,21 @@ describe('"We must pay"', () => {
     expect(creditsWaiting([{ creditNotes: [{ id: 'c', number: 'NC-1', hasYes: false }] }])).toBe(true)
     expect(nothingThisWeek({ rows: ROWS })).toBe(false)
     expect(nothingThisWeek({ rows: ROWS.slice(5) })).toBe(true)
+  })
+  it('a claim of broken goods is kept back from one of the ticked rows, once, and only while something is left to pay', () => {
+    const claim = (over: Partial<(typeof ROWS)[number]['claims'][number]> = {}) => ({ id: 'c', number: 'CLM-1', status: 'ACCEPTED' as const, net: 5_000, gross: 6_100, keep: true, creditHere: null, ...over })
+    const row = (id: string, over: object = {}) => ({ id, amount: 41_000, transfer: 41_000, claims: [claim()], ...over })
+    const keeps = (rows: ReturnType<typeof row>[], whole = false) => [...keepsOf(rows, whole)].map(([id, claims]) => [id, claims.map((entry) => entry.id)])
+    expect(keeps([row('a'), row('b')])).toEqual([['a', ['c']]])
+    expect(keeps([row('a'), row('b', { claims: [claim(), claim({ id: 'd' })] })])).toEqual([['a', ['c']], ['b', ['d']]])
+    // The first is too small for it: then the next one has it.
+    expect(keeps([row('a', { transfer: 6_100 }), row('b')])).toEqual([['b', ['c']]])
+    expect(keeps([row('a', { transfer: 6_100 })], true)).toEqual([['a', ['c']]])
+    // Their yes is missing, a credit note is here that names no claim, two VAT rates, or a reader without costs: nothing is offered.
+    for (const claims of [[claim({ status: 'SENT', keep: false })], [claim({ keep: false, creditHere: { id: 'n', number: 'NC-1' } })], [claim({ gross: null })], [claim({ gross: undefined })]]) expect(keeps([row('a', { claims })])).toEqual([])
+    expect(keeps([row('a', { transfer: undefined })])).toEqual([])
+    expect([goesOut(row('a')), goesOut(row('a'), false, [claim()]), goesOut(row('a', { transfer: 36_000 }), false, [claim()])]).toEqual([41_000, 34_900, 29_900])
+    expect((['WAITS', 'CREDIT_WAITS', 'NO_CREDIT', 'REST', 'MORE'] as const).filter((state) => !keptAsks({ state }))).toEqual(['WAITS'])
   })
   it('one act for each row; the one who typed it in never says yes', () => {
     const acts = (approve: boolean) => ROWS.map((row) => actOf(row, { approve }))

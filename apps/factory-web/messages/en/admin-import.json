@@ -265,7 +265,7 @@
       },
       "sales_orders": {
         "name": "Sales orders",
-        "fills": "Orders taken outside Nexus: one order per order reference, its lines by style, colour and size, with quantity, price, the customer’s PO, dates, season and priority."
+        "fills": "Orders taken outside Nexus: one order per order reference, its lines by style, colour and size, with quantity, price, the customer’s order number, dates, season and priority."
       },
       "sales_priceLists": {
         "name": "Price lists",

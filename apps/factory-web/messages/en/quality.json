@@ -522,8 +522,12 @@
         "nothingReceived": "Nothing of this return was received yet: it is inspected once it arrives.",
         "grade": "Grade every line received.",
         "note": "A condition note is at most 1000 characters.",
-        "refused": "The inspection of the return was not recorded"
-      }
+        "refused": "The inspection of the return was not recorded",
+        "which": "Say which is right: the cause or your words."
+      },
+      "which": "You chose “No fault found” and wrote of a fault: which is right?",
+      "noFaultStands": "No fault: my words stay",
+      "otherCause": "There is a fault: choose the cause"
     },
     "due": "Due by",
     "dueHint": "Optional: by when it should be inspected. The bench list says it.",

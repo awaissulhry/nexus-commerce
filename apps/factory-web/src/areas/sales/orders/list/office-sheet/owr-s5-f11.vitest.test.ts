@@ -11,8 +11,8 @@ import { targetOf } from '../../../../../lib/orders-sheet/rows'
 import { ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/view/SheetCells'
 import { todayTilesOf } from '../../../../home/today/orders-now/model'
 import { NO_NEWS, TILES as TILE_COUNTS, readLine, readRow } from './fixtures'
-import { sheetLineSchema } from './api'
-import { LATE_ASK, TILES, boardHrefOf, newsChipsOf, sheetOrderOf, tilePressed, tileTermOf, tilesOf } from './map'
+import { sheetLineSchema, type SheetRowRead } from './api'
+import { LATE_ASK, PROBLEM_ASK, TILES, asksProblems, newsChipsOf, problemsOf, sheetOrderOf, tilePressed, tileTermOf, tilesOf } from './map'
 import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // video fix PR-1 (O1)
 import { dayPasses, readTerm, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1)
 
@@ -93,36 +93,65 @@ describe('row 43 — "n new" and "With the designer" open the order’s chat', (
   })
 })
 
-describe('row 44 — the "Problems" tile opens the Baskets board for a reader of work orders (the sheet and Today)', () => {
-  it('the sheet’s tiles: only "Problems" takes the board, and only when the board is given', () => {
-    expect(TILES.filter((tile) => tile.board).map((tile) => tile.id)).toEqual(['problems'])
-    expect(boardHrefOf(PREFIX)).toBe('/w/demo/production/baskets')
-    const withBoard = tilesOf(TILE_COUNTS, t, noop, boardHrefOf(PREFIX))
-    expect(withBoard.map((tile) => tile.href ?? null)).toEqual([null, null, null, '/w/demo/production/baskets', null, null])
-    expect(tilesOf(TILE_COUNTS, t, noop).every((tile) => tile.href === undefined)).toBe(true)
-    const page = read('./OfficeSheetPage.tsx')
-    expect(page).toContain("tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null)")
+describe('the "Problems" tile opens the orders it counted (the sheet and Today)', () => {
+  const picksOf = (seesWork: boolean) => {
+    const picks: unknown[] = []
+    for (const tile of tilesOf(TILE_COUNTS, t, (filter, bar) => picks.push(bar ? [filter, bar] : [filter]), seesWork)) tile.onPick()
+    return picks
+  }
+
+  it('the sheet: All with `problem:yes` for who sees the work; anyone else (their number is 0) the tab, never a filter they are refused', () => {
+    expect(picksOf(true)).toEqual([['incoming'], ['confirmed'], ['production'], ['all', PROBLEM_ASK], ['all', LATE_ASK], ['ready']])
+    expect(picksOf(false)[3]).toEqual(['production'])
+    expect(readTerm(ORDER_SHEET_FILTERS, tileTermOf('', PROBLEM_ASK), () => true).asks.get('problem')).toEqual({ kind: 'choice', values: ['yes'] })
+    expect(read('./OfficeSheetPage.tsx')).toContain("tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view'))")
   })
 
-  it('Today: the same — "Problems" to the board for a reader of work orders, every other tile (and anyone else) its filter', () => {
+  it('a list of problems says them first on each row: a question of the work, or a basket the floor called about', () => {
+    const base = readRow({ life: 'IN_PRODUCTION', lines: [readLine(1), readLine(2)] })
+    const asked = { ...base, news: { ...base.news, problems: 1 } }
+    const called = { ...base, news: { ...base.news, problems: 0 }, lines: base.lines.map((line, at) => ({ ...line, place: at === 0 ? { departmentNo: 2, problem: true } : null })) }
+    for (const row of [asked, called]) {
+      expect(problemsOf(row)).toBe(1)
+      expect(newsChipsOf(row, PREFIX, t, undefined, true)[0]).toMatchObject({ tone: 'danger', words: '1 problem', door: { kind: 'page', target: `page:/w/demo/sales/orders/${row.id}?tab=production` } })
+      expect(newsChipsOf(row, PREFIX, t).filter((chip) => chip.words === '1 problem')).toHaveLength(1)
+    }
+    expect([asksProblems('problem:yes'), asksProblems('customer:0190f0e2-6666-7000-8000-000000000001;problem:yes'), asksProblems(''), asksProblems('promised:late')]).toEqual([true, true, false, false])
+    const problems = TILES.find((tile) => tile.id === 'problems')!
+    expect([tilePressed(problems, 'all', 'problem:yes'), tilePressed(problems, 'all', ''), tilePressed(problems, 'all', 'promised:late')]).toEqual([true, false, false])
+    expect(read('./use-office-sheet.ts')).toContain('asksProblems(')
+  })
+
+  it('Today: one problem opens itself, more of them their list', () => {
+    const base = readRow({ life: 'IN_PRODUCTION', lines: [readLine(1), readLine(2)] })
+    const row = { ...base, news: { ...base.news, problems: 1 } }
+    const doorOf = (problems: number, rows: readonly SheetRowRead[], seesWork = true) => todayTilesOf({ ...TILE_COUNTS, problems }, PREFIX, seesWork, rows).find((tile) => tile.id === 'problems')!.href
+    expect(doorOf(1, [base, row].map((entry, at) => (at === 0 ? { ...entry, news: { ...entry.news, problems: 0 } } : entry)))).toBe(`/w/demo/sales/orders/${row.id}?tab=production`)
+    expect(doorOf(2, [row])).toBe('/w/demo/sales/orders?f=problem%3Ayes')
+    // Not among the orders Today has read: the list finds it.
+    expect(doorOf(1, [])).toBe('/w/demo/sales/orders?f=problem%3Ayes')
+    expect(doorOf(1, [row], false)).toBe('/w/demo/sales/orders?life=production')
+  })
+
+  it('Today: the same doors', () => {
     expect(todayTilesOf(TILE_COUNTS, PREFIX, true).map((tile) => [tile.id, tile.href])).toEqual([
       ['incoming', '/w/demo/sales/orders?life=incoming'],
       ['waitingForPrint', '/w/demo/sales/orders?life=confirmed'],
       ['inProduction', '/w/demo/sales/orders?life=production'],
-      ['problems', '/w/demo/production/baskets'],
-      ['late', '/w/demo/sales/orders?f=promised%3Alate'], // video fix PR-1 (O1)
+      ['problems', '/w/demo/sales/orders?f=problem%3Ayes'],
+      ['late', '/w/demo/sales/orders?f=promised%3Alate'],
       ['readyToShip', '/w/demo/sales/orders?life=ready'],
     ])
     expect(todayTilesOf(TILE_COUNTS, PREFIX).find((tile) => tile.id === 'problems')!.href).toBe('/w/demo/sales/orders?life=production')
-    expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view')")
+    expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view'), first.value.rows)")
   })
 })
 
 // Video fix PR-1 (O1; the Owner's yes 2026-12-20): "Late" = every open order past its promise — All + the filter bar's promised:late.
 describe('O1 — the "Late" tile opens the late orders (the sheet and Today), no longer "In production"', () => {
-  it('Late is All with its own field of the bar; no other tile carries one', () => {
+  it('Late is All with its own field of the bar, as Problems is', () => {
     expect(TILES.find((tile) => tile.id === 'late')).toEqual({ id: 'late', tone: 'danger', filter: 'all', bar: LATE_ASK })
-    expect(TILES.filter((tile) => tile.bar).map((tile) => tile.id)).toEqual(['late'])
+    expect(TILES.filter((tile) => tile.bar).map((tile) => tile.id)).toEqual(['problems', 'late'])
     expect(tileTermOf('', LATE_ASK)).toBe('promised:late')
   })
 

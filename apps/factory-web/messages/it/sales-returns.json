@@ -3,8 +3,8 @@
     "cancel": "Annulla il reso…",
     "close": "Chiudi…",
     "receive": "Ricevi la merce",
-    "authorise": "Autorizza",
-    "reject": "Rifiuta…"
+    "authorise": "Di’ di sì",
+    "reject": "Di’ di no…"
   },
   "cancel": {
     "body": "Prima che arrivi la merce un reso si può annullare. Dopo non cambia più.",
@@ -171,8 +171,8 @@
     "credit": "Accredito (netto)",
     "creditNoGrain": "L’accredito lo fissa un ruolo con il permesso prezzi.",
     "creditOf": "Accredito della riga {seq}",
-    "disposition": "Esito",
-    "dispositionOf": "Esito della riga {seq}",
+    "disposition": "Che cosa ne facciamo",
+    "dispositionOf": "Che cosa facciamo della riga {seq}",
     "held": {
       "other": "Non per questa riga.",
       "place": "Lo stabilimento non ha un’ubicazione così.",
@@ -185,7 +185,7 @@
     "outcome": "Dove va la merce",
     "outcomeOf": "Dove va la merce della riga {seq}",
     "pick": "Scegli…",
-    "pickFirst": "Prima scegli un esito su una riga.",
+    "pickFirst": "Prima di’ su una riga che cosa ne facciamo.",
     "problem": {
       "creditNumber": "Riga {seq}: l’accredito non è un importo.",
       "creditOver": "Riga {seq}: l’accredito supera il valore di quanto è tornato.",
@@ -194,7 +194,6 @@
       "which": "Riga {seq}: di’ prima quale capo è. Poi può andare a magazzino o essere accreditata.",
       "place": "Riga {seq}: di’ in quale posto va la merce.",
       "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crealo in Magazzino › Ubicazioni, o decidi in un altro modo.",
-      "look": "Riga {seq}: un capo di protezione. Valutalo «Nessun difetto», o di’ perché torna a magazzino.",
       "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
@@ -211,7 +210,8 @@
       "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
-    "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambia la valutazione in «Nessun difetto», o di’ qui perché: le parole restano."
+    "none": "Decidi",
+    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si scarta. Fino ad allora nessuno può venderlo."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -249,8 +249,8 @@
     "shippedWarning": "Rispedito con DDT {number}: comunica per iscritto al cliente che il DPI è tornato non riparato e non controllato.",
     "workOrder": "Ordine di lavoro di riparazione {number} creato: rilascialo in Produzione.",
     "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
-    "authorised": "{number} è autorizzato.",
-    "rejected": "{number} è rifiutato.",
+    "authorised": "Hai detto di sì a {number}.",
+    "rejected": "Hai detto di no a {number}.",
     "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve."
   },
   "effect": {
@@ -315,13 +315,18 @@
     "oneForAll": "{count} pezzi, una valutazione per tutti.",
     "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
     "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra.",
-    "causeAsked": "Un capo di protezione: di’ che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato."
+    "causeAsked": "Un capo di protezione: di’ che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato.",
+    "submitNone": "Valuta",
+    "which": "Hai scelto «Nessun difetto» e hai scritto di un difetto: che cosa è giusto?",
+    "noFaultStands": "Nessun difetto: le mie parole restano",
+    "otherCause": "C’è un difetto: scelgo la causa",
+    "whichFirst": "Riga {seq}: di’ che cosa è giusto, la causa o le tue parole."
   },
   "held": {
-    "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
-    "authoriseFirst": "Prima autorizza o rifiuta il reso.",
+    "rejectInstead": "Di’ di no con «Di’ di no…»: il cliente legge il perché.",
+    "authoriseFirst": "Prima di’ di sì o di no al reso.",
     "cancelRepaired": "Riparata: il capo torna al cliente (rispediscilo).",
-    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di produzione).",
+    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di lavoro).",
     "checkAfterRepair": "Il controllo di sicurezza si fa dopo la riparazione.",
     "closeInstead": "La merce è arrivata: chiudi il reso invece di annullarlo.",
     "completeWorkOrder": "Prima completa l’ordine di lavoro {number}: la riparazione è finita quando lo è il suo ordine.",
@@ -409,7 +414,7 @@
     "grade1": "Valutazione",
     "grade_one": "Valuta {count} riga",
     "grade_other": "Valuta {count} righe",
-    "intro": "Valuta cosa è tornato, poi dai a ogni riga un esito: fissa accredito, magazzino ed eventuale nuovo lavoro in un passo.",
+    "intro": "Valuta cosa è tornato, poi di’ per ogni riga che cosa ne facciamo: fissa accredito, magazzino ed eventuale nuovo lavoro in un passo.",
     "line": "Riga {seq}",
     "makeRepair": "Crea ordine di riparazione",
     "notGraded": "Non ancora valutato",
@@ -967,13 +972,13 @@
     "toInspect": "Ricevuti — da controllare",
     "unknown": "Conteggio non riuscito",
     "waiting": "In attesa della merce",
-    "asked": "Chiesti dal cliente — da autorizzare",
+    "asked": "Chiesti dal cliente: di’ di sì o di no",
     "notEqual": "Importi diversi — da concordare"
   },
   "tileHint": {
     "toInspect": "Merce arrivata e non ancora valutata",
     "waiting": "Resi e riparazioni la cui merce non è ancora arrivata",
-    "asked": "Chiesti da un cliente e non ancora autorizzati",
+    "asked": "Chiesti da un cliente, e nessuno ha ancora detto sì o no",
     "notEqual": "Pratiche in cui l’importo del marchio e quello della fabbrica non coincidono"
   },
   "track": {
@@ -1069,15 +1074,15 @@
     "blindPrice": "Cambia un prezzo che non vedi: lo fa chi vede i prezzi."
   },
   "authorise": {
-    "title": "Autorizza il reso {number}",
+    "title": "Di’ di sì al reso {number}",
     "body": "Il cliente lo sa subito, nel suo portale e per e-mail: che cosa rispedire, dove ed entro quando. Non ha il portale? Allora scrivigli tu.",
-    "submit": "Autorizza"
+    "submit": "Di’ di sì"
   },
   "reject": {
-    "title": "Rifiuta il reso {number}",
+    "title": "Di’ di no al reso {number}",
     "body": "Il reso si chiude come rifiutato. Il cliente lo sa subito e legge il tuo motivo. Non ha il portale? Allora scrivigli tu.",
     "reason": "Perché (il cliente lo legge)",
-    "submit": "Rifiuta il reso"
+    "submit": "Di’ di no"
   },
   "bar": {
     "due": "Merce attesa entro",
@@ -1153,5 +1158,20 @@
     "noted": "chi ha fatto la prova ha annotato qualcosa qui",
     "untaken": "Di quello che non usi la scheda dice solo: «Qui chi ha fatto la prova ha annotato qualcosa. Chiedi all’ufficio prima di tagliare.»",
     "tooLong": "Al massimo {count} caratteri: accorcia."
+  },
+  "photos": {
+    "of": "Foto di {what}",
+    "whole": "Foto di tutto il reso:",
+    "alt": "Foto {at} di {count}: {what}",
+    "open": "{photo}. Ingrandisci",
+    "number": "Foto {at}",
+    "reading": "La foto si sta caricando…",
+    "notShown": "Questa foto non si può mostrare qui. Aprila nell’elenco dei resi.",
+    "failed": "Le foto non si sono lette.",
+    "whose": {
+      "CUSTOMER": "Del cliente, {day}",
+      "FACTORY": "Nostra, {day}"
+    },
+    "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
   }
 }

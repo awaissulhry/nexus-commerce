@@ -786,7 +786,7 @@
       "source": "Provenienza",
       "wanted": "Richiesta per",
       "quantity": "Quantità",
-      "po": "Il loro ordine",
+      "po": "Il loro numero d’ordine",
       "shipTo": "Consegna a",
       "hiddenByBrand": "Nascosto dal cliente",
       "shipToWaiting": "Aggiunto nel portale: non ancora controllato",
@@ -922,8 +922,8 @@
     }
   },
   "kindFacts": {
-    "catalogue_one": "{lines} riga · il loro ordine {ref}",
-    "catalogue_other": "{lines} righe · il loro ordine {ref}",
+    "catalogue_one": "{lines} riga · loro numero {ref}",
+    "catalogue_other": "{lines} righe · loro numero {ref}",
     "change": {
       "CHANGE": "Modifica {order}",
       "CANCEL": "Annulla {order}",

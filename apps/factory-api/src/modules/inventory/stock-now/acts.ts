@@ -149,7 +149,7 @@ function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActCont
     partBack: facts.partBack.has(first.id),
     signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
     second: facts.counts.get(first.id)?.second ?? null,
-    offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, itemKind: move.item.kind, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
+    offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
     mayReverse: context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, first),
     ownNow: isOwnNow(context, moves, now) && right !== undefined && mayAt(context, right, first),
   })
@@ -366,7 +366,7 @@ async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: s
     posted.push(...(await postMoves(
       tools,
       some.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
-      { key: `${base}:${part}`, issuePath: () => 'body', holdSaid: own },
+      { key: `${base}:${part}`, issuePath: () => 'body', holdSaid: own, byHand: true },
     )))
   }
   const first = moves[0]!

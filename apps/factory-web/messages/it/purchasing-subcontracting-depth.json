@@ -196,8 +196,8 @@
     },
     "booked_one": "Registrato: il magazzino segue con {count} movimento.",
     "booked_other": "Registrato: il magazzino segue con {count} movimenti.",
-    "bookedWaiting_one": "Registrato: il magazzino segue con {count} movimento; il costo dell’ordine di produzione attende (altra valuta).",
-    "bookedWaiting_other": "Registrato: il magazzino segue con {count} movimenti; il costo dell’ordine di produzione attende (altra valuta).",
+    "bookedWaiting_one": "Registrato: il magazzino segue con {count} movimento; il costo dell’ordine di lavoro attende (altra valuta).",
+    "bookedWaiting_other": "Registrato: il magazzino segue con {count} movimenti; il costo dell’ordine di lavoro attende (altra valuta).",
     "lock": {
       "label": "Perché va nel mese bloccato",
       "hint": "L’amministrazione ha bloccato questo mese contabile: la registrazione entra solo con un motivo, conservato con essa nel registro delle attività. Un mese chiuso definitivamente non accetta nulla."
@@ -207,13 +207,13 @@
     "intro": "Il compenso per i capi più materiale e trasporto, imputati a {workOrder}.",
     "loading": "Lettura del costo…",
     "slow": "Ancora in lettura del costo…",
-    "failed": "Impossibile caricare il costo sull’ordine di produzione",
+    "failed": "Impossibile caricare il costo sull’ordine di lavoro",
     "noGrain": "Prezzi e importi richiedono il permesso sui costi: sono mostrati i capi, non quanto costano.",
     "empty": {
       "title": "Ancora nessun costo",
-      "body": "Si registra al rientro della merce: il compenso di ogni capo rientrato buono va sull’ordine di produzione."
+      "body": "Si registra al rientro della merce: il compenso di ogni capo rientrato buono va sull’ordine di lavoro."
     },
-    "bridge": "Costo sull’ordine di produzione",
+    "bridge": "Costo sull’ordine di lavoro",
     "rung": {
       "earnedFee": "Compenso per i capi rientrati buoni",
       "feeAtWorkshopPrice": "Compenso al prezzo del terzista",
@@ -248,7 +248,7 @@
       "price": "Prezzo",
       "amount": "Importo",
       "receipt": "Con",
-      "onWorkOrder": "Sull’ordine di produzione",
+      "onWorkOrder": "Sull’ordine di lavoro",
       "why": "Perché",
       "actions": "Azioni",
       "posted": "Registrato",
@@ -352,9 +352,9 @@
       }
     },
     "done": {
-      "booked": "Registrato: {kind} sul costo dell’ordine di produzione.",
-      "reversed": "Stornato: il costo dell’ordine di produzione segue.",
-      "waiting": "Registrato sull’ordine; il costo dell’ordine di produzione attende (altra valuta)."
+      "booked": "Registrato: {kind} sul costo dell’ordine di lavoro.",
+      "reversed": "Stornato: il costo dell’ordine di lavoro segue.",
+      "waiting": "Registrato sull’ordine; il costo dell’ordine di lavoro attende (altra valuta)."
     }
   },
   "ageing": {
@@ -371,7 +371,7 @@
     "tableLabel": "Lavorazioni rientrate con materiale ancora aperto",
     "count_one": "{count} lavorazione",
     "count_other": "{count} lavorazioni",
-    "search": "Cerca ordine, terzista o ordine di produzione",
+    "search": "Cerca ordine, terzista o ordine di lavoro",
     "export_one": "Esporta {count} lavorazione (CSV)",
     "export_other": "Esporta {count} lavorazioni (CSV)",
     "failed": "Impossibile caricare i saldi aperti",

@@ -11,6 +11,7 @@ import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/thread
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { currentPictures } from '../../../modules/sales/orders/floor-picture'
 import { designersAmong } from '../chat/known-people'
 import { onlyOffice } from '../designer-wall'
 import { orderWallHolds } from '../order-wall'
@@ -85,6 +86,7 @@ async function viewsOf(client: Client, context: OfficeContext, rows: readonly Ro
   const asked = new Map((sentIds.length > 0 ? await client.approvalRequest.findMany({ where: { id: { in: sentIds } }, select: { id: true, version: true, status: true, typedName: true, answeredAt: true } }) : []).map((row) => [row.id, row]))
   const actor = actorOf(context)
   const maySend = place.mayPass && can(actor, ORDERS_MANAGE, place.scope) && can(actor, PARTNERS_APPROVALS_ASK, place.scope)
+  const newest = await currentPictures(client, rows.flatMap((row) => (row.kind === 'DESIGN' && row.state === 'WAITS' ? row.attachmentFileIds.slice(0, 1) : [])))
   const order = place.mayPass && rows.some((row) => row.kind === 'DESIGN' && row.state === 'WAITS') ? await orderFactsOf(client, { type: rows[0]!.recordType as OrderType, id: rows[0]!.recordId }) : null
   return rows.map((row) => {
     const kind = row.kind as DesignerPassKind
@@ -109,7 +111,7 @@ async function viewsOf(client: Client, context: OfficeContext, rows: readonly Ro
       messageId: row.messageId,
       sentMessageId: row.sentMessageId,
       change: change ? { requestId: change.id, status: change.status, words: change.answer } : null,
-      design: order && kind === 'DESIGN' && state === 'WAITS' ? { ...order, fileId: row.attachmentFileIds[0] ?? order.fileId } : null,
+      design: order && kind === 'DESIGN' && state === 'WAITS' ? { ...order, fileId: newest.get(row.attachmentFileIds[0] ?? '') ?? row.attachmentFileIds[0] ?? order.fileId } : null,
       approval: request ? { requestId: request.id, version: request.version, status: told ? request.status : 'OPEN', by: office ? request.typedName : null, at: told && request.answeredAt ? toUtcIso(request.answeredAt) : null, takeBack: maySend && request.status === 'OPEN' } : null,
       at: toUtcIso(row.createdAt),
       moved: movedAt && !waits ? { at: toUtcIso(movedAt), by: by ? (names.get(by) ?? null) : null, words: row.movedWords, stopped: state === 'DECLINED' && row.movedActId !== null } : null,
@@ -428,20 +430,27 @@ export async function designWaits(tools: CommandTools, input: { readonly at: Pla
   return id
 }
 
+/** A designer may put a newer version in the place of a file they handed over: that one is looked at, and that one goes to the customer. */
+async function newestOf(client: Client, fileIds: readonly string[]): Promise<string[]> {
+  const newest = await currentPictures(client, fileIds)
+  return [...new Set(fileIds.map((id) => newest.get(id) ?? id))]
+}
+
 /**
  * What a designer handed to the office for this order and nobody sent on or declined yet: the files of the newest one, and the customer's language.
  * This is what the office looks at next, never the order's own picture, which may be the drawing the customer refused. Null: none waits.
  */
 export async function handedOverDesign(client: Client, at: Place): Promise<{ readonly fileIds: string[]; readonly language: 'it' | 'en' } | null> {
   const row = await client.designerPass.findFirst({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...(await linkedTo(client, at))], kind: 'DESIGN', state: 'WAITS' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { attachmentFileIds: true } })
-  return row && row.attachmentFileIds.length > 0 ? { fileIds: [...row.attachmentFileIds], language: (await orderFactsOf(client, at)).language } : null
+  return row && row.attachmentFileIds.length > 0 ? { fileIds: await newestOf(client, row.attachmentFileIds), language: (await orderFactsOf(client, at)).language } : null
 }
 
 /** Of these orders and sent orders, the drawing a designer handed over last and the office has not sent on: what its card sends, not the order's own picture. */
 export async function handedOverFiles(client: Client, recordIds: readonly string[]): Promise<Map<string, string>> {
   if (recordIds.length === 0) return new Map()
   const rows = await client.designerPass.findMany({ where: { kind: 'DESIGN', state: 'WAITS', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { recordId: true, attachmentFileIds: true } })
-  return new Map(rows.flatMap((row) => (row.attachmentFileIds[0] ? [[row.recordId, row.attachmentFileIds[0]] as const] : [])))
+  const newest = await currentPictures(client, rows.flatMap((row) => row.attachmentFileIds.slice(0, 1)))
+  return new Map(rows.flatMap((row) => (row.attachmentFileIds[0] ? [[row.recordId, newest.get(row.attachmentFileIds[0]) ?? row.attachmentFileIds[0]] as const] : [])))
 }
 
 /** The designs that went with these questions: when a press takes the questions back to ask again, they are what the new one takes the place of. */
@@ -459,13 +468,14 @@ export async function designSent(tools: CommandTools, at: Place, requestId: stri
   const files: string[] = []
   const wentOf = new Set<string>()
   for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PASS })) {
-    // The newest first: once a design of this person went, the ones they handed over before it are over too.
-    if (row.attachmentFileIds.some((id) => asked.includes(id))) wentOf.add(row.userId)
+    // The newest first: once a design of this person went, the ones they handed over before it are over too. A newer version of its file is the same design.
+    const own = [...new Set([...row.attachmentFileIds, ...(await newestOf(tools.tx, row.attachmentFileIds))])]
+    if (own.some((id) => asked.includes(id))) wentOf.add(row.userId)
     else if (!wentOf.has(row.userId) && !takenBack.includes(row.id) && row.attachmentFileIds.length > 0) continue
     const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
     if (moved.count === 0) continue
     designers.push(row.userId)
-    files.push(...row.attachmentFileIds)
+    files.push(...own)
     tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
   }
   return { designers, files }

@@ -23,6 +23,6 @@ describe('the order stops a person passes with a reason', () => {
   it('says what going on does: an archived customer is made active again; the shipment and the invoice ask again', () => {
     expect(ORDER_STOP_WORDS.party('Rossi Srl', 'ARCHIVED')).toBe('Rossi Srl is archived: no order is taken from it until it is active again. Going on makes it active again.')
     expect(ORDER_STOP_WORDS.shipToFollows).toBe("The order's delivery address is still to follow: choose one of the customer's addresses.")
-    expect(ORDER_STOP_WORDS.poToFollow('SO-7')).toBe("Order SO-7: the customer's PO number is still to follow.")
+    expect(ORDER_STOP_WORDS.poToFollow('SO-7')).toBe("Order SO-7: the customer's order number is still to follow.")
   })
 })

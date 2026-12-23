@@ -99,7 +99,7 @@
       "tooMany": "Al massimo {max} alla volta.",
       "text": "Scrivi almeno {min} caratteri.",
       "long": "Al massimo {max} caratteri.",
-      "field": "Scrivi il numero d’ordine di {number}."
+      "field": "Scrivi il numero d’ordine del cliente di {number}."
     },
     "portalOne_one": "{count} ordine dal portale si decide uno alla volta (menu Azioni sulla riga): ognuno chiede una data promessa, i prezzi e una mappa delle righe.",
     "portalOne_other": "{count} ordini dal portale si decidono uno alla volta (menu Azioni su ogni riga): ognuno chiede una data promessa, i prezzi e una mappa delle righe.",

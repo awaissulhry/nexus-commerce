@@ -47,7 +47,12 @@ export interface RowMoney {
   readonly diff: number | null
   readonly agreed: number | null
   readonly aboveValue: boolean
+  /** What our credit notes that are out give back for the row (net); null or absent: none is out. */
+  readonly credited?: number | null
+  readonly creditNote?: string | null
 }
+/** The factory's amount as it is read: the one it named, else what its credit note gave back. */
+export const factoryOf = (money: Pick<RowMoney, 'factory' | 'credited'>): number | null => money.factory ?? money.credited ?? null
 
 export interface SheetPhoto {
   readonly id: string
@@ -234,6 +239,8 @@ export function sameOf(money: RowMoney | null): Same {
   if (money.match === 'EQUAL') return { kind: 'same' }
   if (money.match === 'AGREED') return { kind: 'agreed' }
   if (money.match === 'NOT_EQUAL') return { kind: 'differs', diff: money.diff ?? 0, rows: 1, of: 1 }
+  // The credit note is out and nobody named an amount before: nothing waits to be the same.
+  if (money.factory === null && (money.credited ?? null) !== null) return { kind: 'none' }
   if (money.brand === null && money.factory === null) return { kind: 'none' }
   return { kind: money.brand === null ? 'noBrand' : 'noFactory' }
 }
@@ -255,13 +262,13 @@ export interface MoneySum {
 
 /** The two amount sums of some rows; null when none has an amount or the rows are in different currencies (never added up). */
 export function sumOf(lines: readonly Pick<SheetLine, 'money'>[]): MoneySum | null {
-  const held = lines.flatMap((line) => (line.money !== null && (line.money.brand !== null || line.money.factory !== null) ? [line.money] : []))
+  const held = lines.flatMap((line) => (line.money !== null && (line.money.brand !== null || factoryOf(line.money) !== null) ? [line.money] : []))
   if (held.length === 0 || new Set(held.map((money) => money.currency)).size > 1) return null
   const add = (values: readonly (number | null)[]): number | null => {
     const given = values.filter((value): value is number => value !== null)
     return given.length === 0 ? null : given.reduce((total, value) => total + value, 0)
   }
-  return { currency: held[0]!.currency, brand: add(held.map((money) => money.brand)), factory: add(held.map((money) => money.factory)) }
+  return { currency: held[0]!.currency, brand: add(held.map((money) => money.brand)), factory: add(held.map(factoryOf)) }
 }
 
 export const piecesOf = (lines: readonly Pick<SheetLine, 'pieces'>[]): number => lines.reduce((total, line) => total + line.pieces, 0)
@@ -297,6 +304,8 @@ export interface ListedPhoto {
   readonly url: string | null
   readonly removed: { readonly at: string; readonly by: { readonly side: 'CUSTOMER' | 'FACTORY'; readonly name: string } } | null
   readonly held: Held
+  /** The office: whose photo it is, who sent it, and when. */
+  readonly from?: { readonly side: 'CUSTOMER' | 'FACTORY'; readonly name: string; readonly at: string } | undefined
 }
 /** A photo that went up: `waits`: it is checked for viruses first and shows after that. */
 export type PhotoAdded = { readonly ok: true; readonly id: string; readonly waits: boolean } | { readonly ok: false; readonly words: Words }

@@ -43,6 +43,7 @@ import {
   ruleProblems,
   workOrderWords,
   type NewDraft,
+  lineUnsure,
   type ReturnDraft,
   type ReverseDraft,
   type RuleDraft, withTick } from '../model'
@@ -462,7 +463,7 @@ function ReturnPanel({ returns, record, draft, prefix, onPick, onDraft }: { retu
   const t = useT('quality')
   const options = (returns?.value ?? []).map((entry) => ({ value: entry.id, label: `${entry.number} · ${entry.party?.legalName ?? ''}`, note: t('new.return.received', { received: entry.receivedUnits, units: entry.units, site: entry.site?.code ?? '' }) }))
   const lines = record?.value?.lines.filter((line) => line.receivedQuantity > 0) ?? []
-  const setLine = (lineId: string, change: Partial<{ grade: string; cause: string; note: string }>) =>
+  const setLine = (lineId: string, change: Partial<ReturnDraft['lines'][string]>) =>
     onDraft({ ...draft, lines: { ...draft.lines, [lineId]: { ...(draft.lines[lineId] ?? { grade: '', cause: '', note: '' }), ...change } } })
   return (
     <>
@@ -504,7 +505,7 @@ function ReturnPanel({ returns, record, draft, prefix, onPick, onDraft }: { retu
                     </Select>
                   </Field>
                   <Field label={t('new.return.cause')}>
-                    <Select size="sm" value={value.cause} onChange={(event) => setLine(line.id, { cause: event.target.value })}>
+                    <Select size="sm" value={value.cause} onChange={(event) => setLine(line.id, { cause: event.target.value, sure: false })}>
                       <option value="">{t('new.return.causeNone')}</option>
                       {RETURN_CAUSES.map((cause) => (
                         <option key={cause} value={cause}>
@@ -514,9 +515,22 @@ function ReturnPanel({ returns, record, draft, prefix, onPick, onDraft }: { retu
                     </Select>
                   </Field>
                   <Field label={t('new.return.note')}>
-                    <Input size="sm" value={value.note} onChange={(event) => setLine(line.id, { note: event.target.value })} />
+                    <Input size="sm" value={value.note} onChange={(event) => setLine(line.id, { note: event.target.value, sure: false })} />
                   </Field>
                 </div>
+                {lineUnsure(value) && (
+                  <div className="fw-q-stack" role="group" aria-label={t('new.return.which')}>
+                    <strong aria-live="polite">{t('new.return.which')}</strong>
+                    <span className="fw-q-actions">
+                      <Button size="sm" onClick={() => setLine(line.id, { sure: true })}>
+                        {t('new.return.noFaultStands')}
+                      </Button>
+                      <Button size="sm" onClick={() => setLine(line.id, { cause: '' })}>
+                        {t('new.return.otherCause')}
+                      </Button>
+                    </span>
+                  </div>
+                )}
               </li>
             )
           })}

@@ -37,8 +37,8 @@
     "loading": "Ancora in caricamento…",
     "issue": {
       "state": "Solo una bozza va al terzista; questo ordine è {status}.",
-      "noOperation": "L’ordine non ha ancora lavorazioni: aggiungi cosa fa il terzista dal ciclo dell’ordine di produzione.",
-      "workOrder": "L’ordine di produzione {number} non è rilasciato né in corso: ora non si manda lavoro fuori."
+      "noOperation": "L’ordine non ha ancora lavorazioni: aggiungi cosa fa il terzista dal ciclo dell’ordine di lavoro.",
+      "workOrder": "L’ordine di lavoro {number} non è rilasciato né in corso: ora non si manda lavoro fuori."
     },
     "reopen": {
       "state": "Solo un ordine inviato al terzista torna in bozza; questo è {status}."
@@ -53,7 +53,7 @@
     "send": {
       "draft": "Il kit parte quando l’ordine è inviato al terzista: prima invialo.",
       "state": "Non parte più nulla: l’ordine è {status}.",
-      "workOrder": "L’ordine di produzione {number} non è rilasciato né in corso: ora non parte nulla.",
+      "workOrder": "L’ordine di lavoro {number} non è rilasciato né in corso: ora non parte nulla.",
       "nothing": "Tutto il previsto è partito: non restano righe di kit né capi da inviare."
     },
     "receive": {
@@ -145,7 +145,7 @@
     "viewLabel": "Righe",
     "viewing": "Vista: {view}.",
     "tableLabel": "Ordini ai terzisti",
-    "search": "Cerca numero, terzista o ordine di produzione",
+    "search": "Cerca numero, terzista o ordine di lavoro",
     "ordered": "ordinati {count}",
     "sentBack": "{sent} inviati · {back} rientrati",
     "atWorkshop": "{count} presso il terzista",
@@ -163,7 +163,7 @@
     "failed": "Impossibile caricare gli ordini ai terzisti",
     "empty": {
       "title": "Nessun ordine ai terzisti",
-      "body": "Manda a un terzista le lavorazioni esterne di un ordine di produzione (cucitura, ricamo, tasche protezioni, finitura): l’ordine raccoglie kit, DDT e rientri."
+      "body": "Manda a un terzista le lavorazioni esterne di un ordine di lavoro (cucitura, ricamo, tasche protezioni, finitura): l’ordine raccoglie kit, DDT e rientri."
     },
     "noMatch": {
       "title": "Nessun ordine corrisponde",
@@ -175,7 +175,7 @@
     "number": "Numero",
     "workshop": "Terzista",
     "service": "Lavorazione",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "pieces": "Capi inviati / rientrati",
     "kit": "Kit",
     "back": "Rientro previsto",
@@ -191,7 +191,7 @@
     "number": "Numero",
     "status": "Stato",
     "workshop": "Terzista",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "style": "Modello",
     "services": "Lavorazioni",
     "ordered": "Capi ordinati",
@@ -245,10 +245,10 @@
   },
   "new": {
     "title": "Nuovo ordine al terzista",
-    "workOrder": "Ordine di produzione",
-    "workOrderHint": "Ordini di produzione rilasciati o in corso; quelli con lavorazioni esterne nel ciclo le indicano.",
+    "workOrder": "Ordine di lavoro",
+    "workOrderHint": "Ordini di lavoro rilasciati o in corso; quelli con lavorazioni esterne nel ciclo le indicano.",
     "workOrderSearch": "Numero o modello",
-    "noWorkOrder": "Nessun ordine di produzione rilasciato o in corso corrisponde.",
+    "noWorkOrder": "Nessun ordine di lavoro rilasciato o in corso corrisponde.",
     "workOrderLine": "{style} · {garments} · {site}",
     "outsideSteps_one": "{count} lavorazione esterna",
     "outsideSteps_other": "{count} lavorazioni esterne",
@@ -257,7 +257,7 @@
     "liveOrders_other": "{count} ordini aperti",
     "change": "Cambia",
     "operations": "Lavorazioni del terzista",
-    "operationsHint": "Sceglile dal ciclo dell’ordine di produzione; ciascuna invia i capi non già su un ordine aperto.",
+    "operationsHint": "Sceglile dal ciclo dell’ordine di lavoro; ciascuna invia i capi non già su un ordine aperto.",
     "operationLine": "{seq} · {code} {name}",
     "outsideBy": "Esterna presso {workshop} · {days}",
     "inHouse": "In casa nel ciclo",
@@ -280,28 +280,28 @@
     "returnDate": "Data di rientro",
     "returnDateHint": "Vuota: i giorni di transito del ciclo da oggi, saltando i giorni di chiusura del terzista.",
     "returnDateEmpty": "Dal ciclo",
-    "planKit": "Prepara il kit dai materiali dell’ordine di produzione",
+    "planKit": "Prepara il kit dai materiali dell’ordine di lavoro",
     "planKitHint": "La pelle gestita a pelli va tagliata, in pacchi: non è una riga di kit.",
     "note": "Nota per il terzista",
     "create": "Crea bozza",
     "held": {
-      "workOrder": "Scegli prima un ordine di produzione.",
+      "workOrder": "Scegli prima un ordine di lavoro.",
       "operations": "Scegli almeno una lavorazione.",
       "workshop": "Scegli il terzista: le lavorazioni scelte non ne indicano uno.",
       "pieces": "Ogni lavorazione invia da 1 capo fino ai capi ancora liberi."
     },
     "number": "Il numero viene dalla serie quando si crea la bozza.",
     "after": "La bozza si apre su Lavorazioni e quantità: capi per taglia e compenso si salvano cella per cella.",
-    "loading": "Lettura del ciclo dell’ordine di produzione…",
+    "loading": "Lettura del ciclo dell’ordine di lavoro…",
     "refused": {
       "location": "{workshop} non ha un’ubicazione attiva nello stabilimento dell’ordine: creane una in Magazzino › Ubicazioni.",
       "pieces": "Alcuni capi sono già su un altro ordine aperto: riduci i capi e riprova.",
-      "workOrder": "L’ordine di produzione non è più rilasciato né in corso.",
+      "workOrder": "L’ordine di lavoro non è più rilasciato né in corso.",
       "workshop": "Il terzista non è un subfornitore attivo di questa società.",
       "notQualified": "{workshop} non è qualificato per questa lavorazione: qualificalo prima in Documenti e qualifica del fornitore.",
       "durc": "{workshop} non ha un DURC valido in archivio (D.Lgs. 276/2003 art. 29): chiedilo prima al laboratorio."
     },
     "toLocations": "Apri Ubicazioni",
-    "ordersOf": "Già fuori per questo ordine di produzione: {orders}"
+    "ordersOf": "Già fuori per questo ordine di lavoro: {orders}"
   }
 }
