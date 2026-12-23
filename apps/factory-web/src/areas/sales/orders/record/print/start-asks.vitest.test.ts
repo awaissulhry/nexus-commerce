@@ -55,11 +55,12 @@ describe('the print window names what is missing', () => {
     expect(startHeldOf({ may: true, preview: asked, answers: { ticks: { DRAWING: true }, words: '' }, busy: false })).toBeNull()
     expect(startBodyOf(asked, { ticks: { DRAWING: true }, words: '' }).override).toMatchObject({ codes: ['DRAWING_NOT_PRINTED'], ticked: ['DRAWING_NOT_PRINTED'] })
     const text = textOf(drawn({ preview: asked }))
-    for (const words of ['The approved drawing does not print by itself', 'seed-drawing-2.pdf', 'Print the drawing', 'Start anyway']) expect(text, words).toContain(words)
+    for (const words of ['The approved drawing does not print by itself', 'seed-drawing-2.pdf', 'Choose the pages…', 'Print the drawing', 'Start anyway']) expect(text, words).toContain(words)
     expect(textOf(drawn({ preview: asked }, 'it'))).toContain('Stampa il disegno')
     // Who may not open the order's files gets no button that fails; the tick stays.
     const shut = textOf(drawn({ preview: { ...asked, drawing: { ...drawing, files: [{ ...drawing.files[0]!, name: null }] } } }))
     expect(shut).not.toContain('Print the drawing')
+    expect(shut).not.toContain('Choose the pages')
     expect(shut).toContain('Start anyway')
     const after = textOf(drawn({ preview: { ...preview, drawing: { ...drawing, printedAt: '2027-03-01T08:00:00.000Z' } } }))
     expect(after).toContain('The approved drawing was printed')

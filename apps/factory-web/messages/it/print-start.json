@@ -12,7 +12,7 @@
     "nothing": "Prima scegli una pagina per un prodotto.",
     "without_one": "{names} non ha una pagina: parte senza averla sulla carta.",
     "without_other": "{count} prodotti non hanno una pagina: {names}. Partono senza averla sulla carta.",
-    "open": "Quale pagina è di quale prodotto?…"
+    "open": "Scegli le pagine…"
   },
   "start": {
     "title": "Stampa e avvia il lavoro",

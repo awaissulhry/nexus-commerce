@@ -12,7 +12,7 @@
     "nothing": "Choose a page for a product first.",
     "without_one": "{names} has no page: it starts without one on paper.",
     "without_other": "{count} products have no page: {names}. They start without one on paper.",
-    "open": "Which page is which product?…"
+    "open": "Choose the pages…"
   },
   "start": {
     "title": "Print and start the work",

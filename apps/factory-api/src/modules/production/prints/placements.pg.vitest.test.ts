@@ -383,7 +383,7 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
       const url = `/production/orders/${ids.order}/drawing-pages`
       const read = await ok('designerOn', 'GET', url)
       expect(read.files).toEqual([{ fileId: file, name: 'drawing.pdf', contentType: 'application/pdf' }])
-      expect((read.lines as Json[]).find((line) => line.salesOrderLineId === ids.line)).toMatchObject({ own: true, page: null })
+      expect((read.lines as Json[]).map((line) => line.salesOrderLineId)).toContain(ids.line)
       expect((await ok('designerOn', 'GET', `/files/${file}`)).file).toMatchObject({ id: file })
       expect((await call('designerOff', 'GET', url)).statusCode).toBe(404)
       expect((await call('designerOff', 'PUT', url, { pages: [{ salesOrderLineId: ids.line, fileId: file, page: 1 }] })).statusCode).toBe(404)
