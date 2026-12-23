@@ -47,8 +47,8 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (closed && calls.length === 0) return <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
   const departments = (hurt.state?.departments ?? []).flatMap((look) => deptOf(look, locale) ?? [])
   const named = (hurt.state?.departments ?? []).map((look) => ({ name: look.name, shortName: look.shortName ?? look.name, nameI18n: look.nameI18n ?? null }))
-  // In the first minute a second tap is the same person's.
-  const another = calls.some((call) => call.minutes > 0 || call.comers.length > 0)
+  // "Call again" rings the open ones, so the way to call for somebody else stands beside it from the first moment (it rests for the second tap).
+  const another = calls.length > 0
   if (below && calls.length === 0 && !hurt.failed) {
     return (
       <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>

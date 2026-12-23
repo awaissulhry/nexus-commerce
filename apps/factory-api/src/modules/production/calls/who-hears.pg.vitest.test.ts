@@ -695,7 +695,8 @@ describe('a person hurt is never answered by an old call, and never silent while
   const elsewhereOf = async () => (await admin<{ id: string; names: string[] }>(`SELECT id, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant]))[0]!
   const pickHere = (departmentId: string) => ok('caller', 'POST', '/floor/session/department', { departmentId })
   const hurtCards = async (who: Who): Promise<any[]> => (await ok(who, 'GET', '/production/calls/for-me')).calls.filter((row: Json) => row.hurt)
-  const pressAgain = (session = 'caller') => ok(session, 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
+  /** The red button once more; `again`: "Call again" on the card of the open call. */
+  const pressAgain = (session = 'caller', says: { readonly again?: true } = {}) => ok(session, 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId(), ...says })
   const hurtCalls = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "tenantId" = $1 AND "perPerson"`, [A.tenant]))[0]!.n
 
   // ---- a new press or a new place closes no call: who presses is often not who is hurt -------------------------------------------
@@ -853,7 +854,46 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect((await hurtCards('red')).map((row) => row.id).sort()).toEqual([one.id, two.id].sort())
   })
 
-  it('several calls of one person, and a press from a place nobody knows: all of them ring, none is closed', async () => {
+  it('they called at a tablet, found somebody else, and their phone knows no place, or only the department of that tablet: a call of its own at once, and only they say that it is the same person', async () => {
+    const [own] = await admin<{ id: string; names: string[] }>(
+      `SELECT d.id, ARRAY[d.name, d."nameI18n"->>'en', d."nameI18n"->>'it'] AS names FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND d."workCentreKind" = (SELECT c.kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s.id = $2)`,
+      [A.tenant, A.sew1],
+    )
+    for (const department of [null, own!]) {
+      await fresh()
+      const first = await send('tablet', SAFETY_CODE)
+      await ok('line', 'POST', `/production/calls/${first.id}/on-the-way`, {})
+      await moment(first.id)
+      if (department) await pickHere(department.id)
+      const second = await pressAgain()
+      expect(second).toMatchObject({ existing: false })
+      // Nobody reads the first place for the second person, and nobody who comes to the first one is sent away.
+      const place = (await stands(second.call.id)).place
+      if (department) expect(department.names).toContain(place)
+      else expect(place).toBeNull()
+      for (const who of ['line', 'red', 'green'] as const) expect((await hurtCards(who)).map((row) => row.id).sort(), who).toEqual([first.id, second.call.id].sort())
+      expect([await stands(first.id), await rings(first.id)]).toEqual([expect.objectContaining(OPEN_STILL), []])
+      // "Yes, the same person": the call that says the station stays, and rings.
+      await ok('caller', 'POST', `/production/calls/station/${second.call.id}/same`, { earlierId: first.id, answer: 'STILL_THERE' })
+      expect((await hurtCards('red')).map((row) => row.id)).toEqual([first.id])
+      expect(await rings(first.id)).toEqual(['PRESSED'])
+    }
+    await signOut('caller')
+    await signIn('caller')
+  })
+
+  it('on a phone that never knew a place the same press rings the same call; two phones that know nothing are two calls', async () => {
+    await fresh()
+    const first = await send('caller', SAFETY_CODE)
+    await moment(first.id)
+    expect(await pressAgain()).toMatchObject({ existing: true, call: { id: first.id } })
+    // Said on its card: from then on the call has a place, and a press that knows none is not surely there.
+    await ok('caller', 'POST', `/production/calls/station/${first.id}/details`, { departmentId: (await elsewhereOf()).id })
+    expect(await pressAgain()).toMatchObject({ existing: false })
+    expect(await stands(first.id)).toMatchObject(OPEN_STILL)
+  })
+
+  it('several calls of one person, and "Call again" from a place nobody knows: all of them ring, none is closed', async () => {
     const there = await elsewhereOf()
     await fresh()
     const first = await send('tablet', SAFETY_CODE)
@@ -864,7 +904,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     await signOut('caller')
     await signIn('caller')
     for (const id of [first.id, second.id]) await age(id, 1)
-    expect(await pressAgain()).toMatchObject({ existing: true })
+    expect(await pressAgain('caller', { again: true })).toMatchObject({ existing: true })
     for (const id of [first.id, second.id]) expect([await stands(id), await rings(id)], id).toEqual([expect.objectContaining(OPEN_STILL), ['PRESSED']])
   })
 
@@ -1081,7 +1121,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     }
   })
 
-  it('a department picked before the press at a tablet says nothing sure: pressed again on that phone, everybody still reads the station, and both; at the tablet again only the station', async () => {
+  it('a department picked before the press at a tablet says nothing sure: "Call again" on that phone, everybody still reads the station, and both; at the tablet again only the station', async () => {
     const there = await elsewhereOf()
     await signOut('caller')
     await signIn('caller')
@@ -1092,7 +1132,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     const sent = await send('tablet', SAFETY_CODE)
     await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await age(sent.id, 1)
-    const again = await pressAgain()
+    const again = await pressAgain('caller', { again: true })
     expect(again).toMatchObject({ existing: true, call: { id: sent.id, station: { code: 'SEW-01' }, saidPlace: null, comers: [{ by: { name: 'Seed Line' } }] } })
     expect(await rings(sent.id)).toEqual(['PRESSED'])
     const both = (words: string) => {
@@ -1156,7 +1196,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect(await admin(`SELECT count(*)::int AS n FROM "FloorRefusedAction" WHERE "deviceId" = $1`, [P.green.phone])).toEqual([{ n: 0 }])
   })
 
-  it('called at a tablet, and pressed again on a phone that says the department of that tablet: nothing new of the place, so the same call stays there, and rings again', async () => {
+  it('called at a tablet, and "Call again" on a phone that says the department of that tablet: nothing new of the place, so the same call stays there, and rings again', async () => {
     const [own] = await admin<{ id: string }>(
       `SELECT d.id FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND d."workCentreKind" = (SELECT c.kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s.id = $2)`,
       [A.tenant, A.sew1],
@@ -1166,7 +1206,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await ok('caller', 'POST', '/floor/session/department', { departmentId: own!.id })
     await age(sent.id, 1)
-    const again = await ok('caller', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
+    const again = await pressAgain('caller', { again: true })
     expect(again).toMatchObject({ existing: true, call: { id: sent.id, station: { code: 'SEW-01' }, saidPlace: null, comers: [{ by: { name: 'Seed Line' } }] } })
     expect(await rings(sent.id)).toEqual(['PRESSED'])
     await signOut('caller')

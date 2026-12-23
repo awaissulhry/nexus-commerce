@@ -180,3 +180,10 @@
 .fw-call-same > p {
   margin: 0;
 }
+/* The one question of the window: read from an arm's length. */
+.fw-call-asks {
+  margin: 0;
+  font-size: calc(var(--nds-density-font-body) * 1.35);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+}

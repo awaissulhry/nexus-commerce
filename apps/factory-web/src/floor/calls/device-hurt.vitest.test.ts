@@ -87,9 +87,8 @@ describe('a person is hurt and nobody is signed in', () => {
 
   it('another person hurt at the same tablet has a call of their own, and never reads the first one as theirs', () => {
     const own = 'Another person is hurt: call for them too'
-    // In the first minute a second tap is the same person's.
-    expect(draw({ state: state({ calls: [call()] }) })).not.toContain(own)
-    for (const first of [call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
+    // "Call again" rings the call that is open, so this button stands beside it from the first moment.
+    for (const first of [call(), call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
     // A moment after a call went out a press would be taken for its second tap: the button waits and says why.
     expect(draw({ state: state({ calls: [call({ minutes: 1 })] }), rests: true })).toMatch(/aria-disabled="true"[^>]*aria-description="One moment[^]*One moment: the last call has only just gone out\./)
     const two = draw({ state: state({ calls: [call({ minutes: 6, comers: [{ minutes: 5, here: true }] }), call({ id: 'd', minutes: 1, heard: false })] }) })

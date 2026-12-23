@@ -193,7 +193,6 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
     case 'open': {
       // Nobody knows where the hurt person is: that is asked at once, before who has the call; and nobody has it: what to do now stands before the question.
       const ask = help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null
-      const rang = model.same?.question?.rang ? <SamePerson model={model.same} online={model.online ?? true} /> : null
       const nobody = ask !== null && heardLineOf({ status: help.status, heard: help.heard ?? null })?.tone === 'danger'
       return (
         <div className="fw-in-help" role="status">
@@ -202,16 +201,15 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           </p>
           {help.notOver ? <p className="fw-in-emergency-line" role="alert">{tc('calledAgain')}</p> : null}
           {nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null}
-          {/* The press of now rang a call of another place: that is asked first, or the helpers run past whoever is hurt here. */}
-          {rang}
           {ask}
+          {/* An open call of before: first a window over everything, "is it the same person?", or the helpers run past whoever is hurt here. */}
+          {model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
           {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
-          {rang === null && model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
