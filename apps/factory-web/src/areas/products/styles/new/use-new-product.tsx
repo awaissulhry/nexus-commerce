@@ -58,6 +58,9 @@ export function useNewProduct(host: {
   const [tried, setTried] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [round, setRound] = useState(0)
+  /** What an empty product is made with (the kinds, the size lists) could not be read: the window says it, and the next press reads it again. */
+  const [unread, setUnread] = useState(false)
+  const [again, setAgain] = useState(0)
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
   /** The first product of a factory: there is none to be like, so the window starts on the empty one, until the person picks a way. */
   const picked = useRef(false)
@@ -104,7 +107,7 @@ export function useNewProduct(host: {
     let live = true
     listTypes(api, companyId)
       .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType }))) : undefined))
-      .catch(() => undefined)
+      .catch(() => (live ? setUnread(true) : undefined))
     if (mayBrands)
       listBrands(api)
         .then((rows) => (live ? setBrands(rows) : undefined))
@@ -112,18 +115,18 @@ export function useNewProduct(host: {
     return () => {
       live = false
     }
-  }, [api, companyId, isOpen, mayBrands, types])
+  }, [again, api, companyId, isOpen, mayBrands, types])
 
   useEffect(() => {
     if (form?.way !== 'EMPTY' || scales !== null) return
     let live = true
     listScales(api, host.companyId)
       .then((rows) => (live ? setScales(rows) : undefined))
-      .catch(() => (live ? setProblem(t('problem.read')) : undefined))
+      .catch(() => (live ? setUnread(true) : undefined))
     return () => {
       live = false
     }
-  }, [api, form?.way, host.companyId, scales, t])
+  }, [again, api, form?.way, host.companyId, scales])
 
   const open = useCallback((start: { readonly way?: Way; readonly designId?: string | null } = {}) => {
     picked.current = start.way !== undefined
@@ -133,6 +136,7 @@ export function useNewProduct(host: {
     setChoosing(false)
     setTried(false)
     setProblem(null)
+    setUnread(false)
   }, [])
   const close = () => {
     setForm(null)
@@ -140,6 +144,9 @@ export function useNewProduct(host: {
   }
 
   const held = form ? heldOf(form, offer, { kinds: kinds.length, scales: scales?.length ?? null }) : null
+
+  /** EMPTY without its lists: while they come, the button shows that it works, so no press is lost. */
+  const listsMissing = form?.way === 'EMPTY' && (scales === null || types === null)
 
   /** The one try's key: the same body sent again is the same act. */
   const keyFor = (body: unknown): string => {
@@ -168,7 +175,11 @@ export function useNewProduct(host: {
 
   const make = async (): Promise<void> => {
     if (!form || busy) return
-    if (held || (form.way === 'EMPTY' && (!scales || types === null))) {
+    if (listsMissing && unread) {
+      setUnread(false)
+      setAgain((current) => current + 1)
+    }
+    if (held || listsMissing) {
       setTried(true)
       return
     }
@@ -214,7 +225,7 @@ export function useNewProduct(host: {
     open,
     window: form ? (
       <NewProductWindow
-        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : 'NAME', tried, problem }}
+        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
         actions={{
           onForm: (next) => {
             setForm(next)
