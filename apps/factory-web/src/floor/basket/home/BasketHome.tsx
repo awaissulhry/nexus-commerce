@@ -172,6 +172,8 @@ export function BasketHome() {
         undoStore.put(me.worker.id, { kind: 'release', releaseId: action.row.releaseId, bundleId: action.row.bundleId, code: action.row.code })
         return onFrame({ type: 'undo' })
       default:
+        // On a phone the window is the head's own, on every page.
+        if (phone && action.type === 'pickOpen') return phoneHead.openPick()
         return pick.act(action)
     }
   }
@@ -181,6 +183,7 @@ export function BasketHome() {
       model={{
         frame,
         pick: pick.model,
+        pickFirst: phone && !lineId && load.state === 'ready' && head.known && !current && !head.warehouse && !head.allDepartments,
         state: load.state,
         lists,
         savedHere: kept?.savedHere ?? null,

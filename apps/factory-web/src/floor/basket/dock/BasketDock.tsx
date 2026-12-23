@@ -57,6 +57,8 @@ export interface BasketDockModel {
   readonly busy: boolean
   /** A refusal or a failure, in words. */
   readonly problem: string | null
+  /** This person paused it: Start says "Go on", as their list does. */
+  readonly again?: boolean
   /** owb-fl-lm6: a short message after a tap (Passed before the check is complete); null: none now. */
   readonly said?: string | null
   /** owr-s5-4: the station's Operation screen is one tap away (a tablet at a production station with the Operation tile). */
@@ -141,6 +143,20 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       )
       if (!model.inspects) note = { words: tb('dock.waitsInspection') }
       break
+    case 'empty':
+      note = { words: tb('dock.noGoodPiece'), tone: 'warning' }
+      two = dock.pause
+      row = (
+        <>
+          {dock.pause ? (
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
+              {fw('dock.pause')}
+            </FloorButton>
+          ) : null}
+          {ask}
+        </>
+      )
+      break
     case 'onHold': {
       // owr-s5-43 step 1 (look F5; P/fplus.js floorDock on a held order): the acts P draws there, HELD in the floor's words
       // (refused.ON_HOLD: "This basket is on hold. Keep it aside and ask your team leader.") — on screen in the note, and on each held
@@ -204,7 +220,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
         <>
           {operation}
           <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
-            {fw('dock.start')}
+            {fw(model.again ? 'homePage.goOn' : 'dock.start')}
           </FloorButton>
         </>
       )

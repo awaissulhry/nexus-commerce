@@ -2,7 +2,7 @@
 
 import { CheckPinLine } from '../../check/CheckPinLine'
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, MapPin, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { HelpsTeamLine } from '../../HelpsTeamLine'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
@@ -59,6 +59,8 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
 export interface BasketHomeViewModel {
   readonly frame: FrameModel
   readonly pick: DepartmentPickModel
+  /** A phone whose person said nowhere where they stand: that is asked first, and nothing of a department is shown. */
+  readonly pickFirst?: boolean
   readonly state: 'loading' | 'ready' | 'offline' | 'unavailable'
   readonly lists: HomeLists | null
   /** Fix round 21 Dec (FR-5, R3 #12): the baskets whose own act is still kept on this phone — their card carries "Saved here". */
@@ -131,6 +133,11 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
       <div className="fw-bk-stack fw-home">
         {model.flash ? <FlashLine flash={model.flash} /> : null}
+        {model.pickFirst ? (
+          <FloorButton size="lg" variant="primary" block icon={<MapPin />} onClick={() => onAction({ type: 'pickOpen' })}>
+            {fw('homePage.pickFirst')}
+          </FloorButton>
+        ) : null}
         {mine ? (
           <section className="fw-bk-mine" aria-label={tb('homePage.mine')}>
             <BasketCard row={mine} locale={model.locale} now={model.readAt} newDesign={changed.has(mine.bundleId)} savedHere={model.savedHere?.has(mine.bundleId) ?? false} rtl={rtl} onOpen={() => onAction({ type: 'open', code: mine.code })} />
@@ -140,7 +147,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
               </FloorButton>
             ) : (
               <FloorButton size="lg" variant="primary" block className={`fw-bk-dept-fill ${toneOf(mine, model.locale)}`} icon={<Play />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'startNext', code: mine.code })}>
-                {fw('dock.start')}
+                {fw(mine.state === 'PAUSED' ? 'homePage.goOn' : 'dock.start')}
               </FloorButton>
             )}
           </section>
@@ -160,7 +167,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           />
         ) : null}
         {phone && !model.scanField ? (
-          <FloorButton size="lg" variant="primary" className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
+          <FloorButton size="lg" variant={model.pickFirst ? 'secondary' : 'primary'} className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
             {fw('homePage.scan')}
           </FloorButton>
         ) : (
@@ -183,7 +190,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
-        {model.boxesWait ? <BoxesWait boxes={model.boxesWait} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(shipmentId) => onAction({ type: 'openBox', row: { shipmentId } })} onAll={() => onAction({ type: 'allBoxes' })} /> : null}
+        {model.boxesWait && !model.pickFirst ? <BoxesWait boxes={model.boxesWait} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(shipmentId) => onAction({ type: 'openBox', row: { shipmentId } })} onAll={() => onAction({ type: 'allBoxes' })} /> : null}
         {model.boxes ? <BoxesPart boxes={model.boxes} tone={department?.tone ?? null} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(row) => onAction({ type: 'openBox', row })} /> : null}
         {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}
         {lists && others(lists.given).length > 0 ? (
@@ -198,7 +205,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
-        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam || lists.onlyNamed || lists.helpsTeam ? (
+        {(!lists?.toCheck && !model.pickFirst) || (lists && lists.here.length > 0) || lists?.otherTeam || lists?.onlyNamed || lists?.helpsTeam ? (
           <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={hereCount} tone={department?.tone ?? null}>
             {lists?.helpsTeam ? <HelpsTeamLine team={lists.helpsTeam} held={model.frame.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'stopHelping' })} /> : null}
             <HereBody model={model} rows={hereRows} mine={mine !== null} changed={changed} rtl={rtl} onAction={onAction} />

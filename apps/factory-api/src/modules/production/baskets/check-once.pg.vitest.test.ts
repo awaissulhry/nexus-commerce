@@ -2082,6 +2082,8 @@ describe('ten garments: one bad at the second step, back to the first, one more 
     const sewn = await scan('sew1', 20, 8)
     expect(sewn.json(), sewn.body).toMatchObject({ scan: null, moved: true })
     expect(await page()).toMatchObject({ place: { operationId: opOf('round', 30) }, basket: { atStep: 8 } })
+    // The list says the number that the page says.
+    expect(((await as(bench, 'GET', '/production/baskets/home')).here as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ pieces: 8 })
     await tickAll(basket)
     // The team leader carried it by hand meanwhile, so the inspector says that they made none of it.
     expect(await pressBench(basket, { notMakerStatement: true })).toMatchObject({ released: true })
