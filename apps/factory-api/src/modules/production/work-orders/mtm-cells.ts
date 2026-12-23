@@ -1,4 +1,5 @@
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { toMeasureSize } from '@nexus/factory-domain/product/styles/to-measure'
 import type { ReleaseCheck } from '@nexus/factory-domain/production/work-orders/release'
 import { styleRefusal } from '../../sales/fittings/store'
 import type { CellRow, Header, LineRow, Reader } from './store'
@@ -29,9 +30,9 @@ import type { CellRow, Header, LineRow, Reader } from './store'
  * …_production_guards triggers), a made-to-measure order line always names its profile.
  */
 
-/** A unit's order line as one piece of its base size (none without a base size); any other line: its own size rows. */
+/** A unit's order line as one piece: of the size its pattern starts from, else "to measure" (its product has no sizes); any other line: its own size rows. */
 export function unitSizes(line: { readonly kind: string; readonly baseSize: string | null }): { size: string; quantity: number }[] {
-  return line.kind === 'MADE_TO_MEASURE' && line.baseSize ? [{ size: line.baseSize, quantity: 1 }] : []
+  return line.kind === 'MADE_TO_MEASURE' ? [{ size: toMeasureSize(line.baseSize), quantity: 1 }] : []
 }
 
 const lineWords = (line: Pick<LineRow, 'orderNumber' | 'seq'>): string => `${line.orderNumber} line ${line.seq}`
@@ -53,10 +54,6 @@ export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: read
   // owr-ov-bmig (BLOCKS B4): the print makes a unit with no profile all the same (its measures in the order's files): its release
   // check names it, a MEASUREMENTS warning passed with a reason (the cell and release guards read the same code).
   if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile revision.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile revision.` }])
-  if (unit.sizes.length === 0) {
-    const message = `${lineWords(unit)} is a made-to-measure unit with no base size: the size its pattern is graded from is set on the unit before it is made.`
-    throw new ValidationError(message, [{ path: 'body/lines/0/salesOrderLineId', message }])
-  }
   return unit
 }
 

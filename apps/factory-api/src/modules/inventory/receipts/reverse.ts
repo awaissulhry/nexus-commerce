@@ -16,6 +16,7 @@ import { blockersOf, reachesSupplier, receiptDetail } from './read'
 // B-W2b-182: a reversed receipt's ship notice waits for the goods again.
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
+import { lockOrder, sayAllInCommand } from './customer'
 import { recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 import { untoldGoesToo } from './untold'
 
@@ -60,6 +61,15 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
   return result
 }
 
+/** The customer's order a customer's own goods came for (its audit row alone names it), its row locked before any stock, as the receipt does. */
+async function orderItCameFor(tools: CommandTools, receiptId: string) {
+  const [came] = await tools.tx.auditLog.findMany({ where: { recordType: 'GoodsReceipt', recordId: receiptId, action: 'inventory.receiveFromCustomer' }, select: { after: true }, take: 1 })
+  const orderId = (came?.after as { orderId?: unknown } | null)?.orderId
+  if (typeof orderId !== 'string') return null
+  await lockOrder(tools, orderId)
+  return tools.tx.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, companyId: true, partyId: true } })
+}
+
 /**
  * The reversal inside the caller's command, which holds the receipt's row (its version bump) and asked the right to reverse: used by the
  * record's "Reverse" and by "Take back" of a delivery (modules/inventory/deliveries), which also takes back what the press made beside it.
@@ -76,6 +86,7 @@ export async function reverseReceiptInCommand(
   const receipt = (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }))!
   if (receipt.status !== 'POSTED') throw new InvalidStateError(STATE_WORDS[receipt.status])
   const order = receipt.purchaseOrderId ? await lockOrderForReceipt(tools, receipt.purchaseOrderId) : null
+  const cameFor = receipt.purchaseOrderId ? null : await orderItCameFor(tools, receipt.id)
 
   // Untouched? Under the stock locks of what it brought, every other move of its lots and hides.
   const moves = await readReceiptMoves(tx, receipt.id)
@@ -142,6 +153,8 @@ export async function reverseReceiptInCommand(
   // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
   const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
   if (kind === 'CUSTOMER_SUPPLIED') {
+    // "That is all" was said of what lay here then, so of what it brought for its order it ends with it.
+    if (cameFor) await sayAllInCommand(tools, cameFor, false, moves)
     const counted = await recountInCommand(tools, receipt.supplierId)
     for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId } })
   }

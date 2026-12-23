@@ -173,7 +173,7 @@
     "count_one": "{count} grafica",
     "count_other": "{count} grafiche",
     "says_one": "{customer} riceve questa grafica e dice sì, o chiede una modifica.",
-    "says_other": "{customer} riceve queste {count} grafiche in un’unica domanda e dice sì, o chiede una modifica.",
+    "says_other": "{customer} riceve queste {count} grafiche in una sola domanda: un sì, o una modifica che chiede, vale per tutte.",
     "send": "Invia a {customer}",
     "sendInstead": "Invia al suo posto",
     "replaces": "{customer} non ha ancora risposto all’ultima grafica. Questa prende il suo posto.",
@@ -185,7 +185,10 @@
     "reading": "Lettura della grafica…",
     "none": "Non c’è ancora un’immagine della grafica.",
     "failed": "La grafica non si legge. Chiudi e riprova.",
-    "link": "Nessuna e-mail è partita. Passa questo link a {customer}."
+    "link": "Nessuna e-mail è partita. Passa questo link a {customer}.",
+    "again": "Ha già detto sì a una grafica di questo ordine il {day}. Questa domanda le chiede tutte di nuovo.",
+    "leftOut_one": "{count} grafica resta fuori: una domanda ne contiene {max}.",
+    "leftOut_other": "{count} grafiche restano fuori: una domanda ne contiene {max}."
   },
   "people": {
     "title": "Persone della fabbrica per {customer}",

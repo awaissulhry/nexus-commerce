@@ -45,6 +45,8 @@ export const callSchema = z.object({
   note: z.string().nullable(),
   /** A closed call for a person hurt: its words, its answer and who called are for the safety people. */
   healthHidden: z.boolean().optional(),
+  /** This reader may open them; the opening is recorded. */
+  healthOpens: z.boolean().optional(),
   /** B-W2b-81 (MES-137): what a material call asks. */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),

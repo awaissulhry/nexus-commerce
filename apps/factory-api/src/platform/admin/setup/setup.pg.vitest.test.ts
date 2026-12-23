@@ -59,8 +59,8 @@ const SESSIONS: Record<string, SessionContext> = {
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
-const call = (session: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
-async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+const call = (session: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
@@ -253,6 +253,12 @@ describe('POST /admin/setup/fill', () => {
     const sizes = await admin<{ code: string; m: unknown; usual: boolean }>('SELECT s.code, s."bodyMeasures" AS m, l."usualMeasures" AS usual FROM "Size" s JOIN "SizeScale" l ON l.id = s."scaleId" ORDER BY l.code, s.seq')
     expect(sizes).toHaveLength(14)
     for (const size of sizes) expect(size).toEqual({ code: size.code, m: usualMeasuresOf(size.code), usual: true })
+    // So the lists are there, and the point is not done: each waits for a look, until somebody says that its measures are right.
+    const lists = await admin<{ id: string; name: string }>('SELECT id, name FROM "SizeScale" ORDER BY code')
+    expect(after.sizes.look).toEqual(lists)
+    const { scale } = await ok('owner', 'GET', `/product/size-scales/${lists[0]!.id}`)
+    await ok('owner', 'PATCH', `/product/size-scales/${lists[0]!.id}`, { version: scale.version, usualMeasures: 'ARE_RIGHT' })
+    expect((await setup('owner')).sizes.look).toEqual(lists.slice(1))
     expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 }, cartons: { companies: [{ boxes: 3, missing: [] }] } })
   })
 

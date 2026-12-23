@@ -10,6 +10,7 @@
   "sum": "In all, without VAT",
   "listed": "Our price before: {price}",
   "agreed": "agreed before",
+  "fromList": "from the price list",
   "ask": {
     "title": "{customer} must say yes",
     "words": "They get the price on their Home, with Yes and No. The order goes on meanwhile.",
@@ -22,6 +23,10 @@
   },
   "tooHigh": "{customer} finds the price too high",
   "waits": "{customer} has not answered the last price yet. A new price asks again.",
+  "second": {
+    "WAITS": "A second person of ours is asked about this price first. {customer} is asked after their yes.",
+    "NO": "A second person of ours said no to this price: type another one."
+  },
   "waitsFor": {
     "TOO_HIGH": "The invoice waits: {customer} did not say yes to this price.",
     "NO_ANSWER": "The invoice waits: {customer} did not say yes to this price.",
@@ -68,7 +73,9 @@
     "saved": "The price of {number} is set.",
     "undone": "The price of {number} is as it was.",
     "kept": "The agreed price of the year was not kept. Type it on the page Prices.",
-    "answered": "The customer has answered already: set a new price."
+    "answered": "The customer has answered already: set a new price.",
+    "asksAfter": "The price of {number} is set. A second person is asked first, then the customer.",
+    "second": "The price of {number} is set. A second person is asked."
   },
   "card": {
     "LEFT": "The goods left without a price: nothing can be invoiced",

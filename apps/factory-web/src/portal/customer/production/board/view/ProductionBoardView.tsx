@@ -12,15 +12,18 @@ import { HealthPill } from '../../../../../lib/production/view/HealthPill'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import type { BrandStageCode, ProductionBoard, ProductionRow } from '../../api'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { healthInputOf, rowHref, rowName, stylesText } from '../../model'
 import { useProductionPageWords } from '../../words'
+import type { CountedOrder } from '../whole'
 import { holdChipsOf, lanesOf, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
 import '../../../../../lib/department/department.css'
 import '../../../../../lib/dept-solid/dept-solid.css'
 import '../board.css'
 
 /**
- * "Where it is" on the customer's Orders page: one lane for "Not started", one for each of the factory's fixed departments (any other
+ * "Where it is" on the customer's Orders page: a lane for the orders sent and not confirmed yet (while there is
+ * one), one for "Not started", one for each of the factory's fixed departments (any other
  * only while it holds pieces of this customer), and "Ready to send" (level Status: the five plain stages). A card is one order in one lane:
  * its small picture, its number, its subject, its pieces here, what is late, urgent or on hold, and the same menu as everywhere. The card
  * opens the order. The lanes share the page's width; where they do not fit they scroll inside the board. In a narrow room (a phone): one
@@ -35,6 +38,9 @@ export interface ProductionBoardModel {
   readonly pictures: ReadPictures | null
   /** What the customer called the order; null: its products say it. */
   readonly subjectOf?: (row: ProductionRow) => string | null
+  /** The orders sent and not confirmed yet (a lane of their own), and all the factory's answer does not have (../whole.ts). */
+  readonly sent?: ReadonlySet<string>
+  readonly others?: ReadonlyMap<string, CountedOrder>
   /** Where what is ready is sent from (the packages page); null: not switched on. */
   readonly packagesHref?: string | null
 }
@@ -58,9 +64,9 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
   const { ref, value: narrow } = useRoomWidth(isNarrowRoom, false)
   const [picked, setPicked] = useState<string | null>(null)
   const { board } = model
-  const lanes = board ? lanesOf(board, locale, t, tb) : []
+  const lanes = board ? lanesOf(board, locale, t, tb, model.sent) : []
   const lane = pickedLane(lanes, picked)
-  const unplaced = board ? unplacedOf(board) : { notStarted: [], elsewhere: [] }
+  const unplaced = board ? unplacedOf(board, model.sent) : { notStarted: [], elsewhere: [] }
   const card = (one: BoardCard) => <OrderCard key={one.row.id} card={one} model={model} actions={actions} menuOf={menuOf} row={narrow} />
 
   return (
@@ -150,7 +156,7 @@ function OrderLink({ row, className, model, actions, children }: { row: Producti
   return (
     <a
       className={className}
-      href={rowHref(model.prefix, row)}
+      href={model.others?.get(row.id)?.href ?? rowHref(model.prefix, row)}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !actions?.onOpen) return
         event.preventDefault()
@@ -176,15 +182,18 @@ function SendPackage({ lane, href, words }: { lane: BoardLane; href: string | nu
 
 function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCard; model: ProductionBoardModel; actions?: ProductionBoardActions; menuOf?: (row: ProductionRow, name: string) => ReactNode; row: boolean }) {
   const { t, locale } = useProductionPageWords()
+  const tb = useT('portal-order-acts')
   const { row } = card
   const name = row.yourNumber ? row.yourNumber.words[locale] : rowName(row, locale, t)
-  const about = model.subjectOf?.(row) ?? stylesText(row, t)
+  const other = model.others?.get(row.id)
+  const about = model.subjectOf?.(row) ?? (other ? '' : stylesText(row, t))
+  const day = model.sent?.has(row.id) ? other?.day : null
   const urgent = urgentChipOf(row, model.board?.urgencyOn ?? false, locale)
   const holds = holdChipsOf(row, locale)
   const late = row.health !== null && row.health.code !== 'ON_TRACK'
   return (
     <article className={asRow ? 'fw-pboard-card is-row' : 'fw-pboard-card'}>
-      <RecordPicture source="customerOrder" recordId={row.id} number={name} size={asRow ? 'phone' : 'line'} read={model.pictures} />
+      <RecordPicture source={other?.picture?.source ?? 'customerOrder'} recordId={other?.picture?.id ?? row.id} number={name} size={asRow ? 'phone' : 'line'} read={model.pictures} />
       <span className="fw-pboard-words">
         {/* the whole card opens the order: this link is stretched over it, the menu stands above it */}
         <OrderLink row={row} className="fw-pboard-open" model={model} actions={actions}>
@@ -199,8 +208,9 @@ function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCa
       </span>
       {menuOf ? <span className="fw-pboard-menu">{menuOf(row, name)}</span> : null}
       {/* what needs a look; an order that is on time says nothing */}
-      {late || urgent || holds.length > 0 ? (
+      {late || urgent || holds.length > 0 || day ? (
         <span className="fw-pboard-chips">
+          {day ? <small>{tb('board.sentOn', { date: formatDate(day, { locale }) })}</small> : null}
           {late && row.health ? <HealthPill face="customer" {...healthInputOf({ ...row.health, reason: null })} /> : null}
           {urgent ? <Pill tone="warning">{urgent}</Pill> : null}
           {holds.map((words) => (

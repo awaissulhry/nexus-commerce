@@ -344,6 +344,7 @@
   "leavers": {
     "afterLastDay": "After the last day",
     "cancel": "Cancel leaving",
+    "done": "{done} of {count} done",
     "ended": "today",
     "endsIn": "in {left}",
     "failed": "Couldn't read the leavers",

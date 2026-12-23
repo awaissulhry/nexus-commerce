@@ -36,7 +36,7 @@
     "vat": "VAT",
     "vatRate": "VAT {rate}",
     "vatNature": "VAT not charged ({nature})",
-    "vatLater": "VAT is added later"
+    "vatLater": "VAT comes with the invoice"
   },
   "pdf": {
     "title": "The quote document",
@@ -83,7 +83,7 @@
     "title": "Accept quote {number} version {revision}",
     "summary": "You accept quote {number} version {revision}: {total}.",
     "summaryDeposit": "You accept quote {number} version {revision}: {total}, with a deposit of {deposit}.",
-    "vatLater": "This total is without VAT: VAT is added later, on the invoice.",
+    "vatLater": "This total is without VAT: VAT comes with the invoice.",
     "legal": "By typing your name you accept this quote from {seller} and its terms (version {version}).",
     "retention": "We keep your name, the time, the document code and the terms version as proof of the acceptance.",
     "ackTerms": "I have read and accept the terms and conditions (version {version}).",
@@ -112,6 +112,7 @@
     "stepConfirm": "We confirm the order within one working day."
   },
   "deposit": {
+    "account": "Account number",
     "title": "Deposit by bank transfer",
     "holder": "Beneficiary",
     "iban": "IBAN",

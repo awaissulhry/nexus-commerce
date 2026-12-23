@@ -24,8 +24,8 @@ export interface LabelLine {
   readonly kind?: string
   /** A fee line's kind (the order read); null on goods. */
   readonly feeKind?: string | null
-  readonly style?: { readonly productType?: ProductType | null } | null
-  readonly product?: { readonly productType?: ProductType | null } | null
+  readonly style?: { readonly productType?: ProductType | null; readonly name?: string | null } | null
+  readonly product?: { readonly productType?: ProductType | null; readonly name?: string | null } | null
 }
 
 /** Each line's label by its id. */
@@ -57,7 +57,9 @@ export function lineLabelsOf(lines: readonly LabelLine[], products: Translate): 
   const goods = lines.filter((line) => !isFee(line)).sort((a, b) => a.seq - b.seq)
   goods.forEach((line, index) => {
     const kind = line.style?.productType ?? line.product?.productType ?? null
-    if (kind) out.set(line.id, `${kindWordOf(kind, products)} ${index + 1}`)
+    // A product of no kind of ours (a T-shirt, a knee slider) is called by its own name: "Other 1" says nothing.
+    const name = kind === 'OTHER' ? (line.style?.name ?? line.product?.name ?? '').trim() : ''
+    if (kind) out.set(line.id, `${name || kindWordOf(kind, products)} ${index + 1}`)
   })
   return out
 }

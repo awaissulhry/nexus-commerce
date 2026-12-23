@@ -309,7 +309,7 @@
     "style_not_made_to_measure": "Ufficio prodotto: abilita il su misura sul modello, o ordina una taglia standard.",
     "made_to_measure_not_allowed": "Conformità: chiedi all’organismo notificato di coprire il su misura, o ordina una taglia standard.",
     "body_measures_missing": "Ufficio prodotto: aggiungi le misure corporee alla scala taglie.",
-    "body_measures_not_looked_at": "Ufficio prodotto: guarda le misure del corpo in Prodotti › Taglie, e di' che sono giuste o cambiale.",
+    "body_measures_not_looked_at": "Ufficio prodotto: guarda le misure del corpo in Prodotti › Impostazione prodotti, sotto Taglie, e di' che sono giuste o cambiale.",
     "measurement_missing": "Vendite: prendi la misura che manca.",
     "measurement_invalid": "Vendite: correggi la misura.",
     "measurement_outside": "Conformità: chiedi all’organismo notificato per la taglia, o fai una taglia standard."
@@ -731,15 +731,15 @@
     },
     "changes": {
       "title": "Modifiche al tipo approvato",
-      "intro": "Modifiche di pelle esterna, spessore, modello di protezione, cuciture o fodera di un modello coperto dopo l'esame del tipo di questo certificato (Reg. (UE) 2016/425 Allegato V 7.2). La nuova revisione non stampa l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
-      "heldBanner_one": "{count} revisione non stampa l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
-      "heldBanner_other": "{count} revisioni non stampano l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
+      "intro": "Modifiche di pelle esterna, spessore, modello di protezione, cuciture o fodera di un modello coperto dopo l'esame del tipo di questo certificato (Reg. (UE) 2016/425 Allegato V 7.2). La nuova versione non stampa l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
+      "heldBanner_one": "{count} versione non stampa l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
+      "heldBanner_other": "{count} versioni non stampano l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
       "count_one": "{count} modifica",
       "count_other": "{count} modifiche",
       "failed": "Non è stato possibile leggere le modifiche",
       "empty": "Nessuna modifica dal rilascio",
-      "emptyBody": "Qui compare una revisione rilasciata di un modello coperto che cambia il tipo approvato.",
-      "revision": "Revisione {revision} (confrontata con la {compared})",
+      "emptyBody": "Qui compare una versione rilasciata di un modello coperto che cambia il tipo approvato.",
+      "revision": "Versione {revision} (confrontata con la {compared})",
       "to": "diventa",
       "more_one": "+ {count} altra modifica",
       "more_other": "+ {count} altre modifiche",
@@ -749,16 +749,16 @@
       "noFile": "Nessun file di risposta",
       "files_one": "{count} file",
       "files_other": "{count} file",
-      "menu": "Azioni per {code} revisione {revision}",
+      "menu": "Azioni per {code} versione {revision}",
       "col": {
-        "revision": "Revisione del modello",
+        "revision": "Versione del modello",
         "change": "Cosa è cambiato",
         "needed": "Organismo notificato",
         "status": "Stato",
         "file": "File di risposta",
         "actions": "Azioni"
       },
-      "revisionOnly": "Revisione {revision} (il confronto non è registrato)"
+      "revisionOnly": "Versione {revision} (il confronto non è registrato)"
     },
     "needed": {
       "OPEN": "Da decidere: comunicarla o non necessaria",
@@ -789,21 +789,21 @@
       "none": "Niente da fare"
     },
     "notify": {
-      "title": "{code} revisione {revision}: comunica all'organismo notificato",
+      "title": "{code} versione {revision}: comunica all'organismo notificato",
       "what": "Registra che l'organismo notificato {body} è stato informato di questa modifica al tipo approvato di {number}. Si scrive qui: da qui non si invia nulla.",
       "note": "Come è stato informato",
       "nothingSent": "Da qui non si invia nulla all'organismo notificato. L'etichetta con la classe resta bloccata finché non è registrata la sua risposta.",
       "confirm": "Registra come comunicata"
     },
     "notNeeded": {
-      "title": "{code} revisione {revision}: non necessaria",
+      "title": "{code} versione {revision}: non necessaria",
       "what": "La modifica non tocca ciò che l'esame del tipo di {number} ha coperto: l'organismo notificato non viene informato e l'etichetta con la classe si stampa di nuovo.",
       "reason": "Perché",
       "reasonHint": "Conservato con il fascicolo tecnico; l'organismo notificato può chiederlo.",
       "confirm": "Decidi: non necessaria"
     },
     "answer": {
-      "title": "{code} revisione {revision}: la risposta dell'organismo notificato",
+      "title": "{code} versione {revision}: la risposta dell'organismo notificato",
       "what": "Registra la risposta dell'organismo notificato {body} su questa modifica a {number}, con la sua lettera.",
       "decision": "La risposta",
       "APPROVED": "Approvata",
@@ -842,7 +842,7 @@
     },
     "csv": {
       "style": "Modello",
-      "revision": "Revisione",
+      "revision": "Versione",
       "compared": "Confrontata con",
       "kind": "Cosa",
       "before": "Prima",
@@ -853,7 +853,7 @@
     },
     "answerMeans": {
       "APPROVED": "La modifica è un'integrazione al certificato: l'etichetta con la classe si stampa di nuovo.",
-      "REFUSED": "La revisione modificata richiede un nuovo esame del tipo: la sua etichetta con la classe resta bloccata."
+      "REFUSED": "La versione modificata richiede un nuovo esame del tipo: la sua etichetta con la classe resta bloccata."
     }
   }
 }

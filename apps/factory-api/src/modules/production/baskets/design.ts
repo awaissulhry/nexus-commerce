@@ -14,7 +14,7 @@ import { centimetresOf, designFileOk, designImageOf, type DesignImageRow } from 
 import { basketPlacesOf } from './board-store'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { toMeasureOf } from './to-measure'
-import { givenToday } from '../dispatch/gives'
+import { giveDays, givenToday } from '../dispatch/gives'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
 
@@ -114,10 +114,11 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
   const toMeasure = (await systemView(caller).withClient((db: Reader) => toMeasureOf(db, [card.bundle.workOrderSizeId]))).get(card.bundle.workOrderSizeId) ?? null
   if (line.restricted && !holds(actor, FLOOR_LEAD)) {
+    const days = await giveDays(caller, floor.siteId, serverClock.now())
     const given = await caller.withClient(async (db: Reader) => {
       // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
       const operationId = (await basketPlacesOf(db, [bundleId])).get(bundleId)?.operationId ?? null
-      return givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId, now: serverClock.now() })
+      return givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId, days })
     })
     if (!given) throw new ForbiddenError(DESIGN_NEED_TO_KNOW_WORDS)
   }

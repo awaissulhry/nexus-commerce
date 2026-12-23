@@ -171,7 +171,7 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
     severity: 'LOST_DAYS',
     status: 'OPEN',
     reportedVia: 'FLOOR',
-    reporter: { kind: 'WORKER', name: null, hidden: true, device: { id: uid('7609', 1), name: 'Tablet taglio' } },
+    reporter: { kind: 'WORKER', name: null, hidden: true, ownPhone: false, device: { id: uid('7609', 1), name: 'Tablet taglio' } },
     seen: { at: days(-1.55), by: 'Anna Esempio' },
     closed: null,
     cancelled: null,
@@ -192,7 +192,7 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
 }
 
 export const PEOPLE: IncidentPerson[] = [
-  { id: uid('7612', 1), involvement: 'INJURED', employee: { id: uid('7613', 1), name: 'Luca Demo' }, outsideName: null, bodyParts: ['HAND', 'FINGER'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, filings: 1, version: 2 },
+  { id: uid('7612', 1), involvement: 'INJURED', employee: { id: uid('7613', 1), name: 'Luca Demo' }, outsideName: null, colleague: false, bodyParts: ['HAND', 'FINGER'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, filings: 1, version: 2 },
 ]
 
 export const FILINGS: InailFiling[] = [

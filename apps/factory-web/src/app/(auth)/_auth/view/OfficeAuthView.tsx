@@ -199,7 +199,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
   // A wrong code from the app is said under the six boxes, which clear (design shell.signin `code`); every other refusal above the form.
   const wrongCode = screen.kind === 'code' && !screen.recovery && model.problem === 'wrongCode'
   const problem = model.problem && !wrongCode ? (
-    <Banner tone={model.problem === 'rateLimited' ? 'warning' : 'danger'}>{t(`problem.${model.problem}`)}</Banner>
+    <Banner tone={model.problem === 'rateLimited' || model.problem === 'houseFull' ? 'warning' : 'danger'}>{t(`problem.${model.problem}`)}</Banner>
   ) : null
 
   switch (screen.kind) {

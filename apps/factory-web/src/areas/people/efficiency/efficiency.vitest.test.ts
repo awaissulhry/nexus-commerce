@@ -289,6 +289,14 @@ describe('every design case draws in both languages with no key left on screen',
     })
   }
 
+  it('all sites: one box asks which, with a button for each site, never an empty box for each panel', () => {
+    const item = efficiencyScreen.cases.find((entry) => entry.id === 'all-sites')!
+    const html = render(efficiencyScreen as unknown as DesignScreen<unknown>, item.model, 'en')
+    expect(html.split('Which site?').length - 1).toBe(1)
+    expect(html).not.toContain('Choose a site in the top bar')
+    for (const site of (item.model as { scope: { sites: readonly { name: string }[] } }).scope.sites) expect(html).toMatch(new RegExp(`<button[^>]*>(?:<span[^>]*>)?${site.name}`))
+  })
+
   it('no person appears outside one person\'s dialog, and the print names nobody', () => {
     for (const item of efficiencyScreen.cases) {
       const html = render(efficiencyScreen as unknown as DesignScreen<unknown>, item.model, 'en')

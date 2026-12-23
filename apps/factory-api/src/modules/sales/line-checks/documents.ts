@@ -92,7 +92,7 @@ export async function orderDocumentOf(db: Reader, order: { readonly id: string; 
   const kept = order.quoteVersionId ? ((await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { priceListVersionId: true } }))?.priceListVersionId ?? null) : null
   let priceListId = await listOfVersion(db, kept)
   if (priceListId === null) {
-    const party = await quotePartyOf(db, order.partyId, businessDate(now), now)
+    const party = await quotePartyOf(db, order.partyId, businessDate(now), now, order.companyId)
     if (party) priceListId = (await chainForQuote(db, { companyId: order.companyId }, { currency: order.currency, priceListVersionId: null }, party, now)).lists[0]?.id ?? null
   }
   // B-W2b-294: the customer, the delivery country (the order's address as accepted) and the sizes.

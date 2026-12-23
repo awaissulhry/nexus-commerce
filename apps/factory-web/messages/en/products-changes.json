@@ -47,8 +47,8 @@
     "changeRequests": "Change requests",
     "noRequests": "It carries no request.",
     "redline": "Redlines",
-    "openDraft": "Open draft revision {revision}",
-    "startDraft": "Start the draft revision",
+    "openDraft": "Open draft version {revision}",
+    "startDraft": "Start the draft version",
     "noteHeld": "The description changes only while it is a draft",
     "lines": "Change lines",
     "line": {
@@ -63,7 +63,7 @@
         "BomLine": "Material line",
         "RouteStep": "Route step",
         "Style": "Product",
-        "StyleRevision": "Revision",
+        "StyleRevision": "Version",
         "MeasurementSpecValue": "Measurement"
       },
       "fields": {
@@ -77,12 +77,12 @@
     },
     "submit": "Submit for approval",
     "decide": "Approve…",
-    "release": "Release revision {revision}",
+    "release": "Use version {revision}",
     "sendBack": "Send back to draft",
     "sendBackMenu": "Send back to draft…",
-    "sendBackWarn": "Change order {number} waits for approval or is approved: its draft revision is frozen. Sent back to draft, the draft changes again; the decisions so far are cleared and its approvers decide again after Submit.",
-    "releaseNow": "Release revision {revision} now",
-    "releaseNowMenu": "Release revision {revision} now…"
+    "sendBackWarn": "Change order {number} waits for approval or is approved: its draft version is frozen. Sent back to draft, the draft changes again; the decisions so far are cleared and its approvers decide again after Submit.",
+    "releaseNow": "Use version {revision} now",
+    "releaseNowMenu": "Use version {revision} now…"
   },
   "smv": {
     "PROPOSED": "Waiting for approval",
@@ -132,11 +132,11 @@
     "DRAFT": "Draft",
     "RELEASED": "Released",
     "OBSOLETE": "Obsolete",
-    "label": "Revision {revision}",
-    "move": "Revision {from} → {to}",
-    "noDraft": "From revision {from} (no draft yet)",
+    "label": "Version {revision}",
+    "move": "Version {from} → {to}",
+    "noDraft": "From version {from} (no draft yet)",
     "asItIs": "The product as it is",
-    "option": "Revision {revision} ({status})",
+    "option": "Version {revision} ({status})",
     "none": "Not started yet"
   },
   "disposition": {
@@ -152,7 +152,7 @@
     "WORK_ORDER": "Work order"
   },
   "section": {
-    "revision": "Revision",
+    "revision": "Version",
     "bom": "Bill of materials",
     "routing": "Routing and minutes",
     "measurements": "Measurement spec",
@@ -246,7 +246,7 @@
     "hint": {
       "TO_TRIAGE": "Change requests not decided yet, most urgent first.",
       "MINE_TO_APPROVE": "Change orders and SMV changes you are asked to decide.",
-      "TO_RELEASE": "Approved change orders whose revision is not released yet.",
+      "TO_RELEASE": "Approved change orders whose version is not released yet.",
       "RELEASED_THIS_MONTH": "Change orders released since the first of the month."
     },
     "MINE_TO_APPROVE": "Waiting for my approval",
@@ -264,7 +264,7 @@
     "more_other": "{count} more notices"
   },
   "list": {
-    "intro": "Change requests from the office, the floor, customers, sample rounds and suppliers; change orders that carry them to a new revision; the SMV changes waiting from Operations.",
+    "intro": "Change requests from the office, the floor, customers, sample rounds and suppliers; change orders that carry them to a new version; the SMV changes waiting from Operations.",
     "new": "New change request",
     "newOrder": "New change order",
     "more": "More actions",
@@ -276,7 +276,7 @@
     "emptyBody": "No change requests: raise the first one when a product should change.",
     "noMatch": "No rows match these filters",
     "noMatchBody": "Clear the filters or try another search.",
-    "foot": "A change order is approved by someone other than its author; releasing it releases the new revision and makes the old one obsolete.",
+    "foot": "A change order is approved by someone other than its author; releasing it releases the new version and makes the old one obsolete.",
     "approveOne": "Approve…",
     "rejectOne": "Reject…",
     "pickOne": "Pick one change to decide it",
@@ -302,7 +302,7 @@
     "priority": "Priority",
     "more": "Actions",
     "style": "Product",
-    "revision": "Revision",
+    "revision": "Version",
     "released": "Released by, when",
     "changed": "What changed",
     "change": "Change"
@@ -349,8 +349,8 @@
     "noOrder": "Released without a change order",
     "failed": "Couldn't load released versions",
     "empty": "No released versions yet",
-    "emptyBody": "A product revision appears here once it is released.",
-    "foot": "Product revisions released, newest first; the change order that released each, when there is one."
+    "emptyBody": "A product version appears here once it is released.",
+    "foot": "Product versions released, newest first; the change order that released each, when there is one."
   },
   "held": {
     "offline": "Offline — this waits until the connection is back",
@@ -396,8 +396,8 @@
     "styleSearch": "Search products",
     "pickStyle": "Pick a product",
     "noStyles": "No product matches",
-    "revision": "Revision it is about",
-    "revisionHint": "The product as it is unless a revision is named.",
+    "revision": "Version it is about",
+    "revisionHint": "The product as it is unless a version is named.",
     "source": "Asked by",
     "customer": "Customer",
     "supplier": "Supplier",
@@ -427,9 +427,9 @@
   "newOrder": {
     "title": "New change order",
     "submit": "Write change order",
-    "from": "From the released revision",
-    "fromHint": "The change order starts from the product’s released revision.",
-    "effectHint": "When the new revision takes effect.",
+    "from": "From the released version",
+    "fromHint": "The change order starts from the product’s released version.",
+    "effectHint": "When the new version takes effect.",
     "requests": "Requests it carries",
     "requestsHint": "Open, in review or accepted requests of the product in no other live change order; an open one goes into review.",
     "noRequests": "No request of this product is free to carry",
@@ -458,11 +458,11 @@
     }
   },
   "redline": {
-    "none": "No draft revision yet: start it from the released revision, make the change there, and the redline shows it.",
+    "none": "No draft version yet: start it from the released version, make the change there, and the redline shows it.",
     "failed": "Couldn't read the redline",
     "reading": "Reading the redline…",
-    "rev": "Rev {revision}",
-    "same": "Revision {to} holds the same spec as revision {from} so far.",
+    "rev": "Version {revision}",
+    "same": "Version {to} holds the same spec as version {from} so far.",
     "differs": "{section}: {added} added, {removed} removed, {changed} changed",
     "unchanged": "Unchanged: {parts}"
   },
@@ -470,15 +470,15 @@
     "nothingMade": "Nothing made yet",
     "made": "{cut} bundles cut ({cutPieces} pieces), {worked} worked ({workedPieces} pieces)",
     "driftFailed": "Couldn't read the open quotes and orders",
-    "noDrift": "No open quote or order is on an older revision.",
+    "noDrift": "No open quote or order is on an older version.",
     "held": "Not in your role: {kinds}",
-    "revisionMove": "Revision {from}, now {to}",
+    "revisionMove": "Version {from}, now {to}",
     "same": "The same spec",
     "col": {
       "record": "Record",
       "line": "Line",
       "pieces": "Pieces",
-      "revision": "Revision",
+      "revision": "Version",
       "differs": "What differs"
     },
     "workOrders": "Work in progress",
@@ -486,12 +486,12 @@
     "noWorkOrders": "No open work order of this product.",
     "notAssessed": "Not assessed yet",
     "dispositionOf": "What happens to {number}",
-    "drift": "Open quotes and orders on older revisions",
+    "drift": "Open quotes and orders on older versions",
     "requestNone": "Nothing open uses the affected products: the request names no work order.",
     "workOrder": "Work order",
     "alreadyMade": "Already made",
     "requestHint": "The change order that carries it says what happens to each work in progress.",
-    "intro": "What each open work order of the product does when the change is released, and the quotes and orders still on an older revision."
+    "intro": "What each open work order of the product does when the change is released, and the quotes and orders still on an older version."
   },
   "smvSource": {
     "TIME_STUDY": "Time study",
@@ -511,7 +511,7 @@
     "author": "Written by",
     "changeOrder": "Change order",
     "description": "Description",
-    "descriptionHint": "What the draft revision changes, part by part (\"Use as change note\" writes it from the redline).",
+    "descriptionHint": "What the draft version changes, part by part (\"Use as change note\" writes it from the redline).",
     "effect": "Takes effect",
     "effectiveDate": "From the day",
     "title": "What should change",
@@ -519,7 +519,7 @@
     "priority": "Priority",
     "partyId": "Customer or supplier",
     "sampleRoundId": "Sample round",
-    "revisionId": "Revision",
+    "revisionId": "Version",
     "styleId": "Product",
     "companyId": "Company",
     "requestIds": "Requests",
@@ -562,8 +562,8 @@
     "saved": "Saved",
     "submitted": "Sent for approval: the approvers are told",
     "cancelled": "{number} cancelled",
-    "released": "{number} released: revision {revision} is in force",
-    "draftStarted": "Draft revision {revision} started: make the change there",
+    "released": "{number} released: version {revision} is in force",
+    "draftStarted": "Draft version {revision} started: make the change there",
     "wipSaved": "Work in progress saved",
     "approversSaved": "Approvers saved",
     "requestsSaved": "Requests saved",
@@ -596,11 +596,11 @@
     "tooMany": "At most {max} approvers"
   },
   "affected": {
-    "old": "Old revision",
-    "new": "New revision",
+    "old": "Old version",
+    "new": "New version",
     "releasedAt": "Released on",
-    "choiceLater": "Open orders keep the revision they were made on.",
-    "requestHint": "The change order that carries it names the new revision."
+    "choiceLater": "Open orders keep the version they were made on.",
+    "requestHint": "The change order that carries it names the new version."
   },
   "photos": {
     "none": "No photos yet.",
@@ -615,17 +615,17 @@
   },
   "dialog": {
     "cancelTitle": "Cancel {number}?",
-    "cancelBody": "Its draft revision stays a draft; the requests it carries can go into another change order.",
+    "cancelBody": "Its draft version stays a draft; the requests it carries can go into another change order.",
     "cancelWhy": "Why",
     "cancelSubmit": "Cancel change order",
-    "releaseTitle": "Release revision {revision}?",
-    "releaseBody": "Revision {to} becomes the released one and revision {from} obsolete, through the release check; the requests it carries are done.",
+    "releaseTitle": "Use version {revision}?",
+    "releaseBody": "Version {to} becomes the released one and version {from} obsolete, through the release check; the requests it carries are done.",
     "releaseSubmit": "Release",
-    "startTitle": "Start the draft revision",
-    "startBody": "A copy of revision {from} becomes the draft that holds this change; edit its BOM, spec and routing in the Product studio.",
+    "startTitle": "Start the draft version",
+    "startBody": "A copy of version {from} becomes the draft that holds this change; edit its BOM, spec and routing in the Product studio.",
     "startSubmit": "Start draft",
     "changeNote": "Change note",
-    "changeNoteHint": "What the revision changes (kept with the revision)."
+    "changeNoteHint": "What the version changes (kept with the version)."
   },
   "problem": {
     "unavailable": "The factory server did not answer. Try again in a moment.",
@@ -640,16 +640,16 @@
     "stepUp": "Confirm it is you first."
   },
   "refusal": {
-    "REQUEST_DECIDED": "This request is decided: what, why and the revision no longer change.",
+    "REQUEST_DECIDED": "This request is decided: what, why and the version no longer change.",
     "REQUEST_MOVE": "This request cannot move that way now.",
     "REASON_NEEDED": "Say why: whoever wrote or raised it reads the reason.",
     "REQUEST_NOT_LINKABLE": "A request is carried only if it is of the same product, not rejected or done, and in no other live change order.",
     "ORDER_NOT_DRAFT": "What the change order changes was fixed when it was submitted.",
     "ORDER_MOVE": "The change order is not in a state that allows this.",
-    "NO_RELEASED_REVISION": "The product has no released revision: a change order starts from one.",
-    "REVISION_NOT_DRAFT": "The proposed revision is no longer a draft.",
-    "DRAFT_EXISTS": "The product already has a draft revision: use it, or finish it first.",
-    "NO_DRAFT_REVISION": "Start the draft revision first, make the change there, then submit.",
+    "NO_RELEASED_REVISION": "The product has no released version: a change order starts from one.",
+    "REVISION_NOT_DRAFT": "The proposed version is no longer a draft.",
+    "DRAFT_EXISTS": "The product already has a draft version: use it, or finish it first.",
+    "NO_DRAFT_REVISION": "Start the draft version first, make the change there, then submit.",
     "NO_APPROVER": "Name at least one required approver other than the author.",
     "OWN_APPROVAL": "The author cannot approve their own change order (four eyes).",
     "SELF_NAMED": "Nobody names themselves an approver: someone else names who decides it (four eyes).",
@@ -658,7 +658,7 @@
     "APPROVER_CANNOT": "That person’s role does not approve change orders for this company.",
     "NOT_APPROVER": "You are not an approver of this change order.",
     "ALREADY_DECIDED": "You already decided it: a decision is given once.",
-    "NOT_APPROVED": "Its revision is released once the change order is approved.",
+    "NOT_APPROVED": "Its version is released once the change order is approved.",
     "NOT_YET_EFFECTIVE": "It takes effect on a later day: release it on that day.",
     "EFFECT_DATE": "Say the day it takes effect (only with \"From a date\").",
     "WORK_ORDER_NOT_OPEN": "That work order is not open: nothing of it is in progress.",
@@ -666,10 +666,10 @@
     "CANCEL_REASON": "Say why it is cancelled.",
     "RELEASE_HOLDS": "Releasing it holds work orders: you need the right to hold work orders over each of them.",
     "EDIT_BLOCKED": "The product’s lifecycle state does not allow this change.",
-    "NEEDS_NEW_REVISION": "Start a new revision to change it.",
+    "NEEDS_NEW_REVISION": "Start a new version to change it.",
     "NEEDS_CHANGE_ORDER": "This product changes only through a change order.",
-    "DRAFT_UNDER_CHANGE_ORDER": "The draft revision is held by a change order waiting for approval: it is frozen until decided.",
-    "REVISION_LOCKED": "The revision is released and locked: it does not change.",
+    "DRAFT_UNDER_CHANGE_ORDER": "The draft version is held by a change order waiting for approval: it is frozen until decided.",
+    "REVISION_LOCKED": "The version is released and locked: it does not change.",
     "other": "The factory refused it."
   },
   "style": {

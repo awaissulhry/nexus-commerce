@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { Check, CircleDashed, ExternalLink, SkipForward } from 'lucide-react'
-import { Card, EmptyState, Stepper } from '@nexus/ui/components'
+import { Card, EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -74,8 +74,6 @@ export function LeaverCard({
   const locale = useLocale()
   const place = { locale, timeZone }
   const steps = [...leaver.steps].sort((a, b) => a.seq - b.seq)
-  const firstOpen = steps.findIndex((step) => step.status === 'OPEN')
-  const current = firstOpen === -1 ? steps.length : firstOpen
   const days = daysUntil(today, leaver.lastWorkingDay)
   const lastDay = formatDate(`${leaver.lastWorkingDay}T12:00:00Z`, place)
   const cancellable = days >= 0
@@ -102,7 +100,7 @@ export function LeaverCard({
             <Tag tone="neutral">{t('leavers.afterLastDay')}</Tag>
           )}
         </p>
-        <Stepper steps={steps.map((step) => ({ key: step.id, label: t(`step.${step.kind}`) }))} current={current} />
+        <p className="fw-pp-sub">{t('leavers.done', { done: steps.filter((step) => step.status !== 'OPEN').length, count: steps.length })}</p>
         <ul className="fw-pp-steps" aria-label={t('leavers.steps')}>
           {steps.map((step) => (
             <StepLine key={step.id} t={t} step={step} href={stepHref(prefix, step, where)} place={place} can={can} onDone={() => actions?.onStepDone?.(leaver, step)} onSkip={() => actions?.onStepSkip?.(leaver, step)} />

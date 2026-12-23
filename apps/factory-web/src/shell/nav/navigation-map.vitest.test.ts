@@ -25,6 +25,7 @@ import { LINK_TASK_RULES, LINK_TASKS, linkKinds, linkTaskOf } from '../../links/
 import { matchPages } from '../palette/palette-model'
 import { FLOOR, FLOOR_NO_TILE, FRAME, LINKS, LINKS_NO_TOKEN, OFFICE, type TreePage } from './approved-tree'
 import { FRAME_PAGES, OFFICE_NAV, OFFICE_PAGES, firstOfficePage, officeAreaDeclarations, officeNavFor, palettePages, translateNav } from './office-nav'
+import { PAGE_READS } from './page-reads'
 import { builtRowsOnly, DECLARED_PAGES } from './office-nav' // owb- (base settle 7)
 import { officeRedirects, RENAMED_PAGES, renamedAddress } from './renamed'
 
@@ -245,7 +246,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/production/baskets': 'workorders.view', // GET /production/baskets/board (owb-fl4, fl9)
       '/production/chains': 'workorders.view', // GET /production/chains (owb-fl4, fl9)
       '/production/teams': 'workorders.view', // GET /production/teams/board (owb-ss7)
-      '/production/order-structures': 'workorders.view', // GET /production/order-structures (owb-ss8)
+      '/production/order-structures': 'production.structures.manage', // GET /production/order-structures (owb-ss8; or .rules: alsoOpens)
       '/production/settings': 'production.settings.view', // GET /production/settings
       '/quality/check': 'quality.inspections.view', // GET /production/baskets/checks
       '/quality/inspections': 'quality.inspections.view', // GET /quality/inspections
@@ -326,6 +327,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/admin/privacy': 'privacy.view', // GET /privacy/overview
     }
     expect(Object.fromEntries(rows(OFFICE_NAV).map((row) => [row.href, row.permission]))).toEqual(PAGE_PERMISSION)
+    // What each page reads first: the API's test asks the server for every role (menu-opens.pg).
+    expect(Object.keys(PAGE_READS).sort()).toEqual([...new Set(rows(OFFICE_NAV).map((row) => row.href!))].sort())
     const declared = new Set<string>(FACTORY_PERMISSIONS.assignable.map((definition) => definition.name))
     for (const permission of Object.values(PAGE_PERMISSION)) expect(declared.has(permission), permission).toBe(true)
   })

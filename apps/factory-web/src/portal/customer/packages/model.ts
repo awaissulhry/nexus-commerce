@@ -60,9 +60,12 @@ export function ordersName(t: Translate, orders: readonly PackageOrder[]): strin
   const names = orders.map((order) => (order.seq === null ? (order.ref ?? '—') : String(order.seq)))
   return t('orders', { list: `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)!}` })
 }
-/** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone never read the same. */
-export const pieceName = (t: Translate, piece: Pick<Piece, 'name' | 'colour' | 'size'>): string => [piece.name, piece.colour, piece.size ?? t('made')].filter((part) => part !== '').join(' · ')
-export const pieceUnder = (t: Translate, piece: Pick<Piece, 'colour' | 'size'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : t('made')].filter((part) => part !== '').join(' · ')
+type NamedPiece = Pick<Piece, 'name' | 'colour' | 'size' | 'person'>
+/** Made to measure: for whom, when the customer said it. */
+const madeWords = (t: Translate, piece: Pick<Piece, 'person'>): string => (piece.person ? t('madeFor', { person: piece.person }) : t('made'))
+/** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone, or in their person, never read the same. */
+export const pieceName = (t: Translate, piece: NamedPiece): string => [piece.name, piece.colour, piece.size ?? madeWords(t, piece)].filter((part) => part !== '').join(' · ')
+export const pieceUnder = (t: Translate, piece: Omit<NamedPiece, 'name'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : madeWords(t, piece)].filter((part) => part !== '').join(' · ')
 
 /** The sentence of a refusal this page knows, in the reader's language; null: another one. */
 export function refusalSaid(error: unknown, locale: Locale): string | null {
@@ -147,6 +150,8 @@ export interface ListAsk {
 }
 export interface ShownList {
   readonly factory: readonly PieceRow[]
+  /** In a package already, or being packed: nothing to tick. */
+  readonly taken: readonly PieceRow[]
   readonly soon: readonly PieceRow[]
   /** Not ready, and nobody can name the day (none is promised, or the promised one is over). */
   readonly late: readonly PieceRow[]
@@ -169,19 +174,31 @@ export function shownList(read: Pick<PiecesRead, 'rows' | 'boxes'>, ask: ListAsk
   const coming = rows.filter((row) => row.state === 'SOON')
   const soon = coming.filter((row) => row.readyOn !== null)
   const late = coming.filter((row) => row.readyOn === null)
-  const factory = rows.filter((row) => row.state !== 'SOON').sort((a, b) => Number(a.state !== 'READY') - Number(b.state !== 'READY'))
-  const ready = factory.filter((row) => row.state === 'READY').length
+  const factory = rows.filter((row) => row.state === 'READY')
+  const ready = factory.length
   const counts = { ALL: ready + coming.length + boxes.length, READY: ready, WAREHOUSE: boxes.length, SOON: coming.length }
   const keeps = (filter: Filter) => ask.filter === 'ALL' || ask.filter === filter
   const places = keeps('WAREHOUSE') ? [...new Set(boxes.map((box) => box.placeCity ?? box.placeName))] : []
   const shown: Omit<ShownList, 'shown'> = {
     factory: keeps('READY') ? factory : [],
+    taken: ask.filter === 'ALL' ? rows.filter((row) => row.state === 'IN_PACKAGE' || row.state === 'PACKING') : [],
     soon: keeps('SOON') ? soon : [],
     late: keeps('SOON') ? late : [],
     warehouses: places.map((place) => ({ place, boxes: boxes.filter((box) => (box.placeCity ?? box.placeName) === place) })),
     counts,
   }
-  return { ...shown, shown: shown.factory.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+  return { ...shown, shown: shown.factory.length + shown.taken.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+}
+
+/**
+ * Which folded groups stand open: what is not ready yet when it is asked for, when a piece of it is ticked, or when nothing else can be ticked;
+ * what cannot be ticked at all only when it is searched for, or stands alone.
+ */
+export function openGroups(list: ShownList, ask: Pick<ListAsk, 'query' | 'filter'>, draft: Pick<Draft, 'picks'>): { readonly notReady: boolean; readonly taken: boolean } {
+  const searched = ask.query.trim() !== ''
+  const now = list.factory.length + list.warehouses.length
+  const waiting = [...list.soon, ...list.late]
+  return { notReady: searched || ask.filter === 'SOON' || now === 0 || waiting.some((row) => (draft.picks[rowKey(row)] ?? 0) > 0), taken: searched || now + waiting.length === 0 }
 }
 
 /** Why a box can not be ticked; null: it can. A box goes on whole, so one that is wanted only in part is not offered for that part. */
@@ -338,11 +355,13 @@ export function invoiceNote(t: Translate, pack: Pick<Pack, 'lines'>, chosen: Rea
   return { sent: list(swapped.map((entry) => entry.sent)), later: list(swapped.map((entry) => entry.later)) }
 }
 
-/** The pictures of a row: each product once, with how many pieces of it. */
+/** What tells two pieces apart in a row of small pictures: two suits of one product with two designs stay two. */
+export const lookOf = (piece: Pick<Piece, 'name' | 'colour' | 'picture'>): string => `${piece.name}|${piece.colour}|${piece.picture?.url ?? ''}`
+/** The pictures of a row: each look once, with how many pieces of it. */
 export function pictureSet(shares: readonly Share[], max = 3): { readonly shown: readonly Share[]; readonly more: number } {
   const byName = new Map<string, Share>()
   for (const share of shares) {
-    const key = `${share.piece.name}|${share.piece.colour}`
+    const key = lookOf(share.piece)
     byName.set(key, { piece: share.piece, quantity: (byName.get(key)?.quantity ?? 0) + share.quantity })
   }
   const all = [...byName.values()]

@@ -67,6 +67,8 @@ export type AuthProblem =
   | 'wrongCode'
   | 'suspended'
   | 'rateLimited'
+  /** The number of the whole network is used up: many people at once, not this person's doing. */
+  | 'houseFull'
   | 'unavailable'
   | 'passwordRefused'
   /** Glitch hunt B30: the API refused a new password that holds the person's name or email (its own rule, its own words). */
@@ -77,6 +79,9 @@ export type AuthProblem =
   | 'noCompany'
   | 'invalid'
 
+/** A 429: too many tries of this person, or everybody of the house together (the API's issue `limit/HOUSE`). */
+export const tooMany = (error: ApiError): 'rateLimited' | 'houseFull' => (error.issues.some((issue) => issuePath(issue) === 'limit/HOUSE') ? 'houseFull' : 'rateLimited')
+
 /** Why a sign-in failed, without telling which part was wrong (`stage`: the password form or the code form). */
 export function signInProblem(error: ApiError, stage: 'password' | 'code'): AuthProblem {
   switch (error.kind) {
@@ -86,7 +91,7 @@ export function signInProblem(error: ApiError, stage: 'password' | 'code'): Auth
       // 403 after a right password: the account is suspended. (A missing CSRF cookie is re-asked before each try.)
       return 'suspended'
     case 'rate_limited':
-      return 'rateLimited'
+      return tooMany(error)
     case 'invalid':
       return 'invalid'
     default:
@@ -108,7 +113,7 @@ export function newPasswordProblem(error: ApiError): AuthProblem | 'link-invalid
   if (password) return password.message === API_PASSWORD_NAME_RULE ? 'passwordName' : 'passwordRefused'
   if (error.kind === 'invalid' && error.issues.some((issue) => /(^|[./])code$/.test(issuePath(issue)))) return 'officeCode'
   if (error.kind === 'invalid') return 'invalid'
-  if (error.kind === 'rate_limited') return 'rateLimited'
+  if (error.kind === 'rate_limited') return tooMany(error)
   return 'unavailable'
 }
 
@@ -121,9 +126,9 @@ const PASSING: ReadonlySet<ApiError['kind']> = new Set(['unavailable', 'internal
  * used, expired, withdrawn or unknown, or another refusal it would give again — is a link that opens nothing, in its own
  * words.
  */
-export function invitationReadProblem(error: ApiError): 'link-invalid' | 'rateLimited' | 'unavailable' {
+export function invitationReadProblem(error: ApiError): 'link-invalid' | 'rateLimited' | 'houseFull' | 'unavailable' {
   if (!PASSING.has(error.kind)) return 'link-invalid'
-  return error.kind === 'rate_limited' ? 'rateLimited' : 'unavailable'
+  return error.kind === 'rate_limited' ? tooMany(error) : 'unavailable'
 }
 
 /** The office addresses a sign-in may return to: a company's pages, a tech pack, the box a label's QR names. */

@@ -58,4 +58,7 @@ const lateAnswer = output({
   ),
   replayed: z.boolean(),
 })
+/** Who told "will be late" takes it back, while the office has not answered (./late.ts takeLateBack). */
+export const lateTakeBackContract = defineContract({ params: input({ id: id() }), response: { 200: output({ late: output({ id: id(), state: z.literal('TAKEN_BACK') }), replayed: z.boolean() }) } })
+
 export const lateContract = defineContract({ body: lateBody, response: { 201: lateAnswer, 200: lateAnswer } })

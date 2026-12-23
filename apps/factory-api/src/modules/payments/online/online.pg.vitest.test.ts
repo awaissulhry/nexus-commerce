@@ -77,12 +77,12 @@ const linkGet = (token: string, url: string) => h.app.inject({ method: 'GET', ur
 const linkPost = (token: string, url: string, payload: object) => h.app.inject({ method: 'POST', url, headers: { [LINK_HEADER]: token, 'idempotency-key': key() }, payload })
 const confirm = (clientSecret: string, scenario: string) => h.app.inject({ method: 'POST', url: '/payment-fake/confirm', payload: { clientSecret, scenario } })
 
-async function partnerPerson(email: string, roleKey: string): Promise<string> {
+async function partnerPerson(email: string, roleKey: string, partyId: string = A.P1): Promise<string> {
   const userId = newId()
   await inTenant(async (client) => {
-    await client.user.create({ data: { id: userId, email, displayName: email.split('@')[0]!.replace('.', ' '), locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId: A.P1, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    await client.user.create({ data: { id: userId, email, displayName: email.split('@')[0]!.replace('.', ' '), locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
     const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: A.tenant, key: roleKey } }, select: { id: true } })
-    await client.roleAssignment.create({ data: { id: newId(), userId, roleId: role.id, allCompanies: true, partyIds: [A.P1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
   })
   return userId
 }
@@ -153,6 +153,111 @@ afterAll(async () => {
   useAbuseGuard(undefined)
   usePortalOptions({})
   await h?.close()
+})
+
+describe('"I paid it": told, taken back, answered', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let finance: Browser
+  let buyer: Browser
+  let stranger: Browser
+  const send = (browser: Browser, url: string, body: object, idempotencyKey: string = key()) => browser.post(url, body, { headers: { 'idempotency-key': idempotencyKey } })
+  const rowOf = async (browser: Browser): Promise<Json> => (((await browser.get('/portal/payments/open-items')).body.invoices as Json[]) ?? []).find((row) => row.invoiceId === A.FT1)!
+  const notices = () => admin<{ id: string; state: string; invoiceId: string | null; amount: number }>(`SELECT id::text AS id, state::text AS state, "invoiceId"::text AS "invoiceId", amount FROM "PaymentNotice" WHERE "invoiceId" = $1 ORDER BY "createdAt", id`, [A.FT1])
+
+  beforeAll(async () => {
+    freshGuard(h)
+    const other = id('party:P3')
+    // The seed's invoice names no order: here it is of the customer's own SO-0002 (a notice stands on an order).
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Invoice" SET "salesOrderId" = '${A.SO2}' WHERE id = '${A.FT1}'; UPDATE "SalesOrder" SET "customerSeq" = coalesce("customerSeq", 2) WHERE id = '${A.SO2}'; COMMIT`)
+    await inTenant(async (client) => {
+      await client.portalSettings.upsert({ where: { id: other }, create: { id: other, partyId: other, portalOn: true }, update: { portalOn: true }, select: { id: true } })
+    })
+    await partnerPerson('flora.finance@brand-one.example', 'customer-finance')
+    await partnerPerson('boris.buyer@brand-one.example', 'customer-buyer')
+    await partnerPerson('sven.stranger@brand-three.example', 'customer-finance', other)
+    finance = await signedIn('flora.finance@brand-one.example')
+    buyer = await signedIn('boris.buyer@brand-one.example')
+    stranger = await signedIn('sven.stranger@brand-three.example')
+  }, 120_000)
+
+  it('the open paper says where to pay it: the account, what to write, the own order; nothing was told', async () => {
+    const row = await rowOf(finance)
+    expect(row).toMatchObject({ told: null, mayTell: true, reference: expect.stringContaining('FT-2026-00001') })
+    expect(row.bank === null || (typeof row.bank.iban === 'string' && typeof row.bank.accountHolder === 'string')).toBe(true)
+    expect(JSON.stringify(row.orders)).not.toContain('SO-0')
+  })
+
+  it('told once for all that is open; a second press, also of a colleague, is refused; the same press again is the same one', async () => {
+    const { open } = await rowOf(finance)
+    const once = key()
+    const told = await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] }, once)
+    expect(told.status, JSON.stringify(told.body)).toBe(201)
+    expect((await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] }, once)).body).toEqual(told.body)
+    expect(await notices()).toEqual([{ id: told.body.noticeIds[0], state: 'OPEN', invoiceId: A.FT1, amount: open }])
+    expect(await rowOf(finance)).toMatchObject({ open, told: { noticeId: told.body.noticeIds[0], mayTakeBack: true }, mayTell: false })
+    expect((await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] })).status).toBe(409)
+  })
+
+  it('walls: a person who does not read what is owed cannot tell or take back an invoice; the other customer finds nothing', async () => {
+    const [notice] = await notices()
+    expect((await send(buyer, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] })).status).toBe(404)
+    expect((await send(buyer, '/portal/payments/notices/take-back', { noticeIds: [notice!.id] })).status).toBe(404)
+    expect((await send(stranger, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] })).status).toBe(404)
+    expect((await send(stranger, '/portal/payments/notices/take-back', { noticeIds: [notice!.id] })).status).toBe(404)
+    expect((((await stranger.get('/portal/payments/open-items')).body.invoices as Json[]) ?? []).map((row) => row.invoiceId)).not.toContain(A.FT1)
+    expect((await notices())[0]!.state).toBe('OPEN')
+  })
+
+  it('taken back it is owed again, pressed twice too; the history says the customer’s own person', async () => {
+    const [notice] = await notices()
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [notice!.id] })).body).toEqual({ takenBack: [notice!.id] })
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [notice!.id] })).status).toBe(200)
+    expect(await rowOf(finance)).toMatchObject({ told: null, mayTell: true })
+    expect(await admin(`SELECT audience::text AS audience FROM "AuditLog" WHERE action = 'portalPayments.takePaidBack' AND after->>'noticeId' = $1`, [notice!.id])).toEqual([{ audience: 'PARTNER' }])
+    expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'payment_notice.taken_back' AND payload->>'noticeId' = $1`, [notice!.id])).toEqual([{ n: 1 }])
+  })
+
+  it('answered by the factory it is not taken back any more; what is still open is owed again', async () => {
+    const told = await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }] })
+    const noticeId = told.body.noticeIds[0] as string
+    await inTenant((client) => client.paymentNotice.update({ where: { id: noticeId }, data: { state: 'DISMISSED', answeredAt: h.clock.now(), answeredById: clerkId, version: { increment: 1 } }, select: { id: true } }))
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [noticeId] })).status).toBe(409)
+    expect(await rowOf(finance)).toMatchObject({ told: null, mayTell: true })
+    // A day to come is no day of a payment; the same paper twice is one paper.
+    expect((await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }], paidOn: '2099-01-01' })).status).toBe(400)
+    expect((await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }, { invoiceId: A.FT1 }] })).status).toBe(400)
+  })
+
+  it('told of the order as a whole: said of its invoice only when it pays all of it; the same is not told twice, from whichever page', async () => {
+    const { open } = await rowOf(finance)
+    const url = `/portal/sales-orders/${A.SO2}/payment-notices`
+    const paidOn = businessDate(h.clock.now())
+    const { stillToPay } = (await finance.get(`/portal/sales-orders/${A.SO2}/money`)).body.totals as { stillToPay: number }
+    expect(stillToPay).toBeGreaterThanOrEqual(open)
+    const part = await send(finance, url, { stepId: null, amount: 1, paidOn })
+    expect(part.status, JSON.stringify(part.body)).toBeLessThan(300)
+    expect(await rowOf(finance), 'a part of the order hides no invoice').toMatchObject({ open, told: null, mayTell: true })
+    expect((await send(finance, url, { stepId: null, amount: 1, paidOn })).status).toBe(409)
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [part.body.id] })).status).toBe(200)
+    const all = await send(finance, url, { stepId: null, amount: open, paidOn })
+    expect(all.status, JSON.stringify(all.body)).toBeLessThan(300)
+    expect(await rowOf(finance)).toMatchObject({ told: { noticeId: all.body.id, mayTakeBack: true }, mayTell: false })
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [all.body.id] })).status).toBe(200)
+    // Two people at the same moment, on the two pages: one of them tells it.
+    const both = await Promise.all([send(finance, url, { stepId: null, amount: open, paidOn }), send(finance, url, { stepId: null, amount: open, paidOn })])
+    expect(both.map((answer) => answer.status >= 300).sort()).toEqual([false, true])
+    const kept = both.find((answer) => answer.status < 300)!
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [kept.body.id] })).status).toBe(200)
+  })
+
+  it('the database: "I paid" names an issued invoice, never a draft', async () => {
+    const [draft] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Invoice" WHERE "tenantId" = $1 AND "buyerPartyId" = $2 AND "issuedAt" IS NULL LIMIT 1`, [A.tenant, A.P1])
+    const invoiceId = draft?.id ?? newId()
+    await expect(inTenant(async (client) => {
+      const [notice] = await notices()
+      const { salesOrderId, companyId } = await client.paymentNotice.findUniqueOrThrow({ where: { id: notice!.id }, select: { salesOrderId: true, companyId: true } })
+      await client.paymentNotice.create({ data: { id: newId(), companyId, partyId: A.P1, salesOrderId, invoiceId, amount: 100, currency: 'EUR', paidOn: h.clock.now(), createdById: ids.finance }, select: { id: true } })
+    })).rejects.toThrow()
+  })
 })
 
 describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

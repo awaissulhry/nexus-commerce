@@ -8,7 +8,8 @@ import { mayReady } from './FactoryReady'
 import { queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
-const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts'> => ({
+const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null, first: TodayItem[] = []): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'> => ({
+  first,
   items,
   nextCursor,
   counts: { total: items.length, now: 0, tiles: [{ tile: 'ALERT', count: alerts, complete: true }], byKind: [] },
@@ -19,7 +20,14 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const mine = queueOf([answer([item('a', 'APPROVAL'), item('x', 'ALERT')], 4), answer([item('t', 'TASK'), item('a', 'APPROVAL')], 4), answer([item('m', 'MENTION')], 0, 'next')])
     expect(mine.items.map((row) => row.key)).toEqual(['a', 't', 'm'])
     expect([mine.alerts, mine.more]).toEqual([4, true])
-    expect(queueOf([answer([])])).toEqual({ items: [], more: false, alerts: 0 })
+    expect(queueOf([answer([])])).toEqual({ items: [], first: new Set(), more: false, alerts: 0 })
+  })
+
+  it('where a person was hurt is a row before everything, and no alert that is counted a second time', () => {
+    const accident = item('ACCIDENT_REPORTED:i-1', 'ALERT')
+    const mine = queueOf([answer([item('a', 'APPROVAL')], 4, null, [accident]), answer([item('t', 'TASK')], 4, null, [accident])])
+    expect(mine.items.map((row) => row.key)).toEqual(['ACCIDENT_REPORTED:i-1', 'a', 't'])
+    expect([[...mine.first], mine.alerts]).toEqual([['ACCIDENT_REPORTED:i-1'], 3])
   })
 
   it('a missing thing opens the place where it is solved', () => {

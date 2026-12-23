@@ -96,6 +96,18 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
   const own = model.step.kind === 'pin' ? (model.own ?? null) : null
   const send = (action: SignInAction) => onAction?.(action)
   const { step } = model
+  // Somebody is known and types a PIN: the pad has the screen, and what is read afterwards stands under it.
+  const pad = step.kind === 'pin' || step.kind === 'change'
+
+  const signedOut =
+    model.signedOut && (step.kind === 'badge' || own) && !model.switchingFrom ? (
+      <p role="status" className="fw-floor-notice" data-tone="info">
+        <span className="fw-floor-inline-icon" aria-hidden="true">
+          <Info />
+        </span>
+        {t(`signIn.signedOut.${model.signedOut}`)}
+      </p>
+    ) : null
 
   let body: ReactNode
   switch (step.kind) {
@@ -172,33 +184,38 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
     case 'pin':
       body = (
         <div className="fw-pinstep">
-          <div className="fw-pinstep-say">
-            {own ? (
-              <span className="fw-floor-hero" aria-hidden="true">
-                <span className="fw-floor-initials">{operatorInitials(own)}</span>
-              </span>
-            ) : null}
-            <h1 className={own ? 'fw-pinstep-name fw-floor-center-text' : 'fw-floor-section-title fw-floor-center-text'}>{own ? phone('hello.title', { name: own }) : model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h1>
-            <p className="fw-floor-lead fw-floor-center-text">
-              {own ? phone('hello.body') : model.switchingFrom ? t('signIn.switch.body', { name: model.switchingFrom }) : model.crewStep === 'switch' && step.forName ? t('signIn.crew.switchBody', { name: step.forName }) : step.forName ? t('signIn.pin.forName', { name: step.forName }) : t('signIn.pin.forBadge')}
-            </p>
-          </div>
-          <div className="fw-pinstep-pad">
-            <PinPad
-              key="sign-in"
-              label={t('signIn.pin.label')}
-              hideLabel
-              enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}
-              clearLabel={t('signIn.pin.clear')}
-              backLabel={t('signIn.pin.backspace')}
-              busy={model.busy || Boolean(model.anyway)}
-              message={model.problem ? t(`signIn.problem.${model.problem}`) : undefined}
-              messageTone="danger"
-              autoFocus
-              onSubmit={(pin) => send({ type: 'pin', pin })}
-            />
+          <div className="fw-pinstep-first">
+            <div className="fw-pinstep-say">
+              {own ? (
+                <span className="fw-floor-hero" aria-hidden="true">
+                  <span className="fw-floor-initials">{operatorInitials(own)}</span>
+                </span>
+              ) : null}
+              <h1 className={own ? 'fw-pinstep-name fw-floor-center-text' : 'fw-floor-section-title fw-floor-center-text'}>{own ? phone('hello.title', { name: own }) : model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h1>
+              <p className="fw-floor-lead fw-floor-center-text">
+                {own ? phone('hello.body') : model.switchingFrom ? t('signIn.switch.body', { name: model.switchingFrom }) : model.crewStep === 'switch' && step.forName ? t('signIn.crew.switchBody', { name: step.forName }) : step.forName ? t('signIn.pin.forName', { name: step.forName }) : t('signIn.pin.forBadge')}
+              </p>
+            </div>
+            <div className="fw-pinstep-pad">
+              <PinPad
+                key="sign-in"
+                label={t('signIn.pin.label')}
+                hideLabel
+                enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}
+                clearLabel={t('signIn.pin.clear')}
+                backLabel={t('signIn.pin.backspace')}
+                busy={model.busy || Boolean(model.anyway)}
+                message={model.problem ? t(model.problem === 'wrong' ? 'signIn.pin.wrong' : `signIn.problem.${model.problem}`) : undefined}
+                messageTone="danger"
+                autoFocus
+                onSubmit={(pin) => send({ type: 'pin', pin })}
+              />
+            </div>
           </div>
           <div className="fw-pinstep-more">
+            {/* Said short over the keys; why, and who helps, here. */}
+            {model.problem === 'wrong' ? <p className="fw-floor-center-text">{t('signIn.problem.wrong')}</p> : null}
+            {signedOut}
             {model.switchingFrom ? null : <p className="fw-floor-center-text">{t('signIn.pin.none')}</p>}
             <div className="fw-floor-row-actions">
               {own ? null : model.switchingFrom ? (
@@ -221,25 +238,27 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
     case 'change':
       body = (
         <div className="fw-pinstep">
-          <div className="fw-pinstep-say">
-            {step.first?.name ? <p className="fw-pinstep-name" dir="auto">{step.first.name}</p> : null}
-            <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
-            <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
-          </div>
-          <div className="fw-pinstep-pad">
-            <PinPad
-              key={`change-${step.stage}`}
-              label={t(`signIn.change.${step.stage}`)}
-              hideLabel
-              enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}
-              clearLabel={t('signIn.pin.clear')}
-              backLabel={t('signIn.pin.backspace')}
-              busy={model.busy}
-              message={model.changeProblem ? t(`signIn.change.problem.${model.changeProblem}`) : undefined}
-              messageTone="danger"
-              autoFocus
-              onSubmit={(pin) => send({ type: 'change', pin })}
-            />
+          <div className="fw-pinstep-first">
+            <div className="fw-pinstep-say">
+              {step.first?.name ? <p className="fw-pinstep-name" dir="auto">{step.first.name}</p> : null}
+              <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
+              <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
+            </div>
+            <div className="fw-pinstep-pad">
+              <PinPad
+                key={`change-${step.stage}`}
+                label={t(`signIn.change.${step.stage}`)}
+                hideLabel
+                enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}
+                clearLabel={t('signIn.pin.clear')}
+                backLabel={t('signIn.pin.backspace')}
+                busy={model.busy}
+                message={model.changeProblem ? t(`signIn.change.problem.${model.changeProblem}`) : undefined}
+                messageTone="danger"
+                autoFocus
+                onSubmit={(pin) => send({ type: 'change', pin })}
+              />
+            </div>
           </div>
           <div className="fw-pinstep-more">
             {step.first?.name ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.first.notYou')}</p> : null}
@@ -264,18 +283,13 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
         </span>
         {t(`signIn.problem.${model.problem}`)}
       </p>
-    ) : model.signedOut && (step.kind === 'badge' || own) && !model.switchingFrom ? (
-      <p role="status" className="fw-floor-notice" data-tone="info">
-        <span className="fw-floor-inline-icon" aria-hidden="true">
-          <Info />
-        </span>
-        {t(`signIn.signedOut.${model.signedOut}`)}
-      </p>
-    ) : null
+    ) : pad ? null : (
+      signedOut
+    )
 
   return (
     <FloorFrameView
-      frame={model.frame}
+      frame={pad ? { ...model.frame, pad } : model.frame}
       onFrame={onFrame}
       actions={
         step.kind === 'names' ? (

@@ -21,6 +21,7 @@ import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
+import { basketNameOfCode } from './name'
 import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
 import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
@@ -233,7 +234,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       let decision: MoveDecision = moveDecision(kind, facts, aim.to)
       // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
       if (!decision.ok && decision.stay === 'PACK_FIRST' && leads) {
-        packFirst.push(row.code)
+        packFirst.push(basketNameOfCode(row.code))
         if (!packFirstPassed) continue
         decision = { ok: true, from: now.place.operationId, to: null }
       }

@@ -2,7 +2,8 @@ import type { BusinessDate } from '../../core/time'
 import { formatDate, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { DiscrepancyReport, ReportCompany, ReportSupplier } from '../../inventory/receipts/report'
-import { UNITS, type Uom } from '../../product/units/units'
+import type { Uom } from '../../product/units/units'
+import { uomText } from '../document'
 import type { ClaimFoundAt, ClaimKind, ClaimRemedy } from './rules'
 
 /**
@@ -138,7 +139,7 @@ export function claimLetter(input: ClaimLetterInput): DiscrepancyReport {
       seq: String(line.seq),
       material: join([`${line.code} ${line.name}`.trim(), line.colour, line.lot ? `${w.lot} ${line.lot}` : null, line.hide ? `${w.hide} ${line.hide}` : null]),
       kind: line.reason?.trim() ? line.reason.trim() : reason,
-      quantity: `${formatQuantity(line.quantity, input.language)} ${UNITS[line.uom].symbol}`,
+      quantity: `${formatQuantity(line.quantity, input.language)} ${uomText(line.uom, input.language)}`,
       note: join([line.note, line.discrepancySeq !== null ? w.discrepancy(line.discrepancySeq) : null]),
     }))
   const supplierLines = [input.supplier.name, input.supplier.address, input.supplier.vatNumber ? `${w.vat} ${input.supplier.vatNumber}` : null].filter((part): part is string => part !== null && part !== '')

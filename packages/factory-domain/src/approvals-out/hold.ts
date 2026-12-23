@@ -46,13 +46,35 @@ export function undoShownUntil(hold: { readonly state: HoldState; readonly final
   return until.getTime() > now.getTime() ? until : null
 }
 
+/** How many whole seconds the page still shows Undo for it, counted by the server: the customer's clock is never asked. Null: no longer. */
+export function undoSecondsOf(hold: { readonly state: HoldState; readonly finalAt: Date }, now: Date): number | null {
+  const until = undoShownUntil(hold, now)
+  return until === null ? null : Math.max(1, Math.round((until.getTime() - now.getTime()) / 1000))
+}
+
+/** Why a kept answer could not become the answer: the person reads it in the bell. */
+export const HOLD_LOST = ['WITHDRAWN', 'CHANGED', 'ANSWERED', 'NO_RIGHT'] as const
+export type HoldLost = (typeof HOLD_LOST)[number]
+/** From what the request is now: taken back by the factory; answered by somebody else first; else it changed since it was read. */
+export function holdLostOf(request: { readonly status: string } | null, mayStill: boolean): HoldLost {
+  if (request === null || request.status === 'WITHDRAWN' || request.status === 'EXPIRED') return 'WITHDRAWN'
+  if (request.status !== 'OPEN') return 'ANSWERED'
+  return mayStill ? 'CHANGED' : 'NO_RIGHT'
+}
+
 export const isDecision = (value: unknown): value is ApprovalDecision => (APPROVAL_DECISIONS as readonly unknown[]).includes(value)
 
 export const HOLD_REFUSALS = Object.freeze({
   /** Another answer to the same request waits already (a second tab, a colleague). */
   WAITS_ALREADY: Object.freeze({ it: 'C’è già una risposta: potete annullarla per qualche secondo.', en: 'There is an answer already. You can undo it for some seconds.' }),
+  /** A colleague's answer: its own person takes it back, or the customer's admin. `{name}`: who gave it. */
+  NOT_YOURS: Object.freeze({ it: 'È la risposta di {name}: può annullarla {name} o il vostro amministratore.', en: 'This is the answer of {name}: {name} or your admin can undo it.' }),
+  /** The factory wants to decide for the customer in the same seconds. */
+  ANSWERING: Object.freeze({ it: 'Il cliente sta rispondendo adesso. Riprovate tra qualche secondo.', en: 'The customer is answering just now. Try again in some seconds.' }),
   /** Too late: it is the answer now. */
   FINAL: Object.freeze({ it: 'La fabbrica ha già ricevuto la risposta. Scrivetele in chat, se volete cambiarla.', en: 'The factory has your answer already. Write to it in the chat to change it.' }),
+  /** Another file stands in the question than the one on the screen: nobody said yes to it. */
+  FILES_CHANGED: Object.freeze({ it: 'L’immagine è cambiata mentre guardavate. Guardatela di nuovo, poi rispondete.', en: 'The picture changed while you looked. Look at it again, then answer.' }),
   /** The law asks for a typed name: its own window. */
   OWN_WINDOW: Object.freeze({ it: 'Per questa richiesta serve la vostra firma: apritela.', en: 'This one needs your signature. Open it.' }),
 })

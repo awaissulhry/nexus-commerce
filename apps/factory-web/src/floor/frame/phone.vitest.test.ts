@@ -110,6 +110,14 @@ describe('the head and the bar drawn', () => {
       expect(at('saved'), path).toMatch(/NOT SENT YET[^]*Call 1122\. Call out loud\.[^]*the page itself/)
       expect(at(null), path).not.toContain('NOT SENT YET')
     }
+    // One word for the device on one screen: under the call and in the line at the foot.
+    const on = (device: 'phone' | 'tablet' | undefined) => {
+      const model = { ...signedInFrame('tile.baskets'), online: false, device, calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: 'saved' as const } }
+      return renderToString(createElement(I18nProvider, { ...words, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-calls', 'floor-tasks', 'floor-offline']) }, createElement(FloorFrameView, { frame: model }, 'job')))
+    }
+    for (const [device, said] of [['phone', 'this phone'], ['tablet', 'this tablet'], [undefined, 'this device']] as const) {
+      expect(on(device).match(/aved on this \w+/g), said).toEqual([`aved on ${said}`, `aved on ${said}`])
+    }
   })
 
   for (const locale of LOCALES) {

@@ -146,6 +146,10 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-GB29 (G221): a pre-production gate marked done, or started before, to its owner ({record}: the order's number).
   'notifications.planning.gatePassed': { en: 'A gate you own on order {record} was marked done', it: 'Un gate di cui sei responsabile sull’ordine {record} è stato segnato come fatto' },
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
+  // The customer answered to the piece that was made first (modules/production/one-first/notices.ts): to who made it and who prints the rest
+  // ({record}: the order's number).
+  'notifications.production.firstYes': { en: 'The customer said yes to the first piece of order {record}: make the rest', it: 'Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto' },
+  'notifications.production.firstChange': { en: 'The customer wants a change on the first piece of order {record}', it: 'Il cliente vuole un cambio sul primo pezzo dell’ordine {record}' },
   // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
   // missing, or to who may release it as the second person ({record}: the basket's code).
   'notifications.quality.releaseDeclaration': { en: 'Basket {record} passed its check. The EU declaration is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto' },
@@ -153,6 +157,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.quality.releaseBothPapers': { en: 'Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket', it: 'Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto' },
   'notifications.quality.releaseCertificate': { en: 'Basket {record} passed its check. The certificate is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releasePaper': { en: 'Basket {record} passed its check. A paper is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto' },
+  // A stock count ({title}: its place or material) waits for its second person, or for somebody who may correct the stock.
+  'notifications.counts.second': { en: '{actor} asks you for the second yes: count {record} of {title}', it: '{actor} ti chiede il secondo sì: conteggio {record} di {title}' },
+  'notifications.counts.apply': { en: '{actor} counted {title}. Look at count {record} and write it into the stock', it: '{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza' },
+  'notifications.counts.approved': { en: '{actor} said yes to count {record} of {title}: write it into the stock', it: '{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.

@@ -129,7 +129,7 @@
     "title": "Scarica a perdita",
     "titleHides_one": "Rottama {count} pelle",
     "titleHides_other": "Rottama {count} pelli",
-    "intro": "La merce esce dallo stabilimento per sempre, con il suo motivo. Il registro tiene il movimento; un lotto o un materiale senza tracciatura si può rimettere stornando il movimento in Movimenti.",
+    "intro": "La merce esce dallo stabilimento per sempre, con il suo motivo. Il registro tiene il movimento; un lotto o un materiale senza tracciatura si può rimettere stornando il movimento in Storia.",
     "introHides": "Ogni pelle esce intera dalla giacenza e diventa rottamata: è definitivo, una pelle rottamata non si storna.",
     "what": "{material} · {place}: {quantity} {unit} in giacenza",
     "quantity": "Quantità ({unit})",
@@ -190,7 +190,7 @@
       "note": "Questo motivo richiede una nota: scrivi cosa è successo.",
       "long": "La nota supera i 500 caratteri.",
       "noRight": "Il tuo ruolo non può scaricare merce a perdita.",
-      "noKey": "Apri Movimenti da una cifra di giacenza (un materiale in un posto) per scaricarla qui.",
+      "noKey": "Apri Storia da una cifra di giacenza (un materiale in un posto) per scaricarla qui.",
       "pastDate": "Le giacenze a una data passata non si modificano.",
       "consumed": "Una pelle esaurita o rottamata non ha più nulla da rottamare.",
       "severity": "Indica la gravità del problema: la NC la richiede."

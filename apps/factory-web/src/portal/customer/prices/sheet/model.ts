@@ -57,6 +57,3 @@ export function portalActsOf(permissions: readonly string[], preview: boolean): 
   // owr-s4-35: the DRAFT row's "+" — a draft keeper, never in a preview (S2's portal add=1 door's rule).
   return { send: order, confirm: false, withdraw: order, askCancel: permissions.includes('portal.salesOrders.ask') && !preview, deleteDraft: keepsDrafts, addToDraft: keepsDrafts }
 }
-
-/** The ghost button "Agreed prices 2027" (owr-s4-3's page in the same portal). */
-export const AGREED_PATH = '/agreed-prices'

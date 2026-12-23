@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AddressRead } from '@nexus/factory-domain/parties/address-approval'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { COUNTER_STATES } from '@nexus/factory-domain/sales/change-requests/counter'
 import { ORDER_REQUEST_KINDS, REQUEST_STATUSES } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -89,13 +90,17 @@ export const brandRequestSchema = z.object({
   orderId: z.string(),
   orderNumber: z.string(),
   customerRef: z.string().nullable(),
+  /** The delivery addresses the customer added that an Accept is the yes to. */
+  newAddresses: z.array(z.object({ id: z.string(), version: z.number().int(), words: z.string() })).optional(),
   kind: z.enum(ORDER_REQUEST_KINDS),
   status: z.enum(REQUEST_STATUSES),
   askedAt: z.string(),
   cells: z.array(cellSchema),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
-  shipTo: z.object({ id: z.string(), label: z.string() }).nullable(),
+  shipTo: z.object({ id: z.string().nullable(), label: z.string() }).nullable(),
+  /** Another address for the order: the pieces that have left already, to the old one. */
+  leftAlready: z.number().int().optional(),
   reasonCode: z.string().nullable(),
   reasonWords: words.nullable(),
   /** The customer's own words. */
@@ -249,6 +254,8 @@ export interface AcceptBody {
   readonly extraOutcome?: ExtraOutcome | null
   /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (Sales' accept). */
   readonly override?: OverrideInput
+  /** The new delivery addresses the window showed, each at the version it showed. */
+  readonly addressesRead?: readonly AddressRead[]
 }
 
 const answerOrNull = (answer: string | null): string | null => (answer && answer.trim() ? answer.trim() : null)
@@ -262,7 +269,7 @@ export async function acceptProduction(api: ApiClient, requestId: string, body: 
 /** Sales' accept (CHANGE, CANCEL, SPLIT_SHIPMENT): the amendment, the cancel or close-short, ship what is ready. */
 export function acceptSales(api: ApiClient, requestId: string, body: AcceptBody, idempotencyKey: string = newIdempotencyKey()): Promise<SalesAccept> {
   // F-SA-241: the extra pieces' outcome goes only when one is chosen (an accept that leaves none sends nothing).
-  const sent = { version: body.version, answer: answerOrNull(body.answer), ...(body.reason ? { reason: body.reason } : {}), ...(body.extraOutcome ? { extraOutcome: body.extraOutcome } : {}), ...(body.override ? { override: body.override } : {}) }
+  const sent = { version: body.version, answer: answerOrNull(body.answer), ...(body.reason ? { reason: body.reason } : {}), ...(body.extraOutcome ? { extraOutcome: body.extraOutcome } : {}), ...(body.override ? { override: body.override } : {}), ...(body.addressesRead && body.addressesRead.length > 0 ? { addressesRead: body.addressesRead } : {}) }
   return api.post(`/sales/change-requests/${encodeURIComponent(requestId)}/accept`, { body: sent, schema: salesAcceptSchema, idempotencyKey })
 }
 

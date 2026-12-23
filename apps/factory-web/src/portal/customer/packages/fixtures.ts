@@ -3,7 +3,7 @@ import type { Pack, PackLine, PackagesRead, Piece, PieceRow, PiecesRead, Way } f
 /** Made-up packages for the tests and the design review: a shop, a rider, a workshop; no real name, address or price. */
 
 const ORDER = { 14: { id: 'order-14', seq: 14, ref: null }, 15: { id: 'order-15', seq: 15, ref: null }, 16: { id: 'order-16', seq: 16, ref: 'SEED-PO-16' } } as const
-export const piece = (name: string, size: string | null, order: keyof typeof ORDER, colour = 'Black'): Piece => ({ order: ORDER[order], name, colour, size, picture: null })
+export const piece = (name: string, size: string | null, order: keyof typeof ORDER, colour = 'Black'): Piece => ({ order: ORDER[order], name, colour, size, person: null, picture: null })
 export const SHOP = { from: 'OWN_CUSTOMER', name: 'Seed Moto Shop', lines: '12 Harbour Road', postcode: '10001', city: 'Seedtown', country: 'IT', phone: null } as const
 
 export const row = (id: string, what: Piece, state: PieceRow['state'], quantity: number, more: Partial<PieceRow> = {}): PieceRow => ({ salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, state, quantity, readyOn: state === 'SOON' ? '2026-12-28' : null, inPackage: null, ...more })
@@ -47,7 +47,7 @@ export const pack = (more: Partial<Pack> = {}): Pack => ({
   to: SHOP,
   courier: { kind: 'COURIER', name: 'Seed Express' },
   labelSent: false,
-  transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' },
+  transport: { payer: 'CUSTOMER', decided: true, price: 2400, currency: 'EUR' },
   wantedOn: null,
   leavesOn: '2026-12-22',
   whenNotReady: 'ASK',
@@ -75,7 +75,7 @@ export const agreed = (more: Partial<Pack> = {}): Pack => {
 
 export const LIST: PackagesRead = {
   asOf: '2026-12-22T09:00:00.000Z',
-  packages: [pack(), agreed({ id: 'pack-5', seq: 5, stage: 'ON_THE_WAY', place: 3, may: { change: false, takeBack: false, answer: false, stop: false, sendAgain: false }, shipments: [{ shipmentId: 'sh-1', stage: 'ON_THE_WAY', place: 'FACTORY', carrierName: 'Seed Express', tracking: [{ number: 'SEED-0001', url: 'https://track.example/SEED-0001' }], expectedOn: '2026-12-24T10:00:00.000Z', leftAt: '2026-12-22T10:00:00.000Z', arrivedAt: null, pieces: 7, boxes: null }] })],
+  packages: [pack(), agreed({ id: 'pack-5', seq: 5, stage: 'ON_THE_WAY', place: 3, may: { change: false, takeBack: false, answer: false, stop: false, sendAgain: false }, shipments: [{ shipmentId: 'sh-1', stage: 'ON_THE_WAY', place: 'FACTORY', carrierName: 'Seed Express', tracking: [{ number: 'SEED-0001', url: 'https://track.example/SEED-0001' }], expectedOn: '2026-12-24T10:00:00.000Z', packedAt: '2026-12-22T08:00:00.000Z', leftAt: '2026-12-22T10:00:00.000Z', arrivedAt: null, pieces: 7, boxes: null }] })],
   sent: [{ shipmentId: 'sh-9', stage: 'ON_THE_WAY', orders: [ORDER[14]], to: { name: 'Seed Racing workshop', city: 'Seedtown' }, viaWarehouse: null, carrierName: 'Seed Express', tracking: [{ number: 'SEED-0002', url: null }], expectedOn: null, leftAt: '2026-12-21T10:00:00.000Z', arrivedAt: null, pieces: 40, shares: [{ piece: piece('Club jacket', 'M', 14), quantity: 40 }] }],
   counts: { ready: 5, mine: 3, yourYes: 1 },
   maySend: true,

@@ -146,7 +146,7 @@ function LookCardView({ card, model, page, actions }: { card: LookCard; model: L
         ) : (
           page.may.manage &&
           ready && (
-            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} onClick={() => actions?.onUse?.(ready)}>
+            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} aria-label={t('card.named', { act: t('use'), look: name })} onClick={() => actions?.onUse?.(ready)}>
               {t('use')}
             </Button>
           )
@@ -154,7 +154,7 @@ function LookCardView({ card, model, page, actions }: { card: LookCard; model: L
       </div>
       {page.may.manage && (
         <span className="fw-lk-card-acts">
-          <Button size="sm" variant="link" inline disabled={model.busy !== null} onClick={() => actions?.onChange?.(inUse ? { from: inUse.id } : { ready: ready! })}>
+          <Button size="sm" variant="link" inline disabled={model.busy !== null} aria-label={t('card.named', { act: t('change'), look: name })} onClick={() => actions?.onChange?.(inUse ? { from: inUse.id } : { ready: ready! })}>
             {t('change')}
           </Button>
           {inUse && ready && !everywhere && (
@@ -362,7 +362,9 @@ function Logo({ model, page, actions }: { model: LooksModel; page: LooksPage; ac
 function Bank({ model, actions }: { model: LooksModel; actions?: LooksActions }) {
   const t = useT('admin-looks')
   if (model.bank.status === 'hidden') return null
-  const iban = model.bank.status === 'ready' ? (model.bank.details.bank?.iban ?? null) : null
+  const kept = model.bank.status === 'ready' ? model.bank.details.bank : null
+  // An account of a bank without IBANs is named by its number.
+  const iban = kept?.iban ? ibanWords(kept.iban) : (kept?.accountNumber ?? null)
   return (
     <div>
       <span className="fw-lk-label">{t('every.bank')}</span>
@@ -372,10 +374,10 @@ function Bank({ model, actions }: { model: LooksModel; actions?: LooksActions })
         <span className="fw-adm-hint">{t('every.bankFailed')}</span>
       ) : model.mayBank ? (
         <button type="button" className="fw-lk-field" disabled={model.busy !== null} onClick={() => actions?.onAskBank?.()}>
-          {iban ? ibanWords(iban) : t('every.bankAdd')}
+          {iban ?? t('every.bankAdd')}
         </button>
       ) : (
-        <span className="fw-lk-field still">{iban ? ibanWords(iban) : t('every.bankNone')}</span>
+        <span className="fw-lk-field still">{iban ?? t('every.bankNone')}</span>
       )}
       {model.bank.status === 'ready' && !iban && <p className="fw-adm-hint">{t('every.bankMissing')}</p>}
     </div>

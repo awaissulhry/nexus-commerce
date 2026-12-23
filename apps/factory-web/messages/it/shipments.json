@@ -424,7 +424,8 @@
       "ok_one": "{count} collo imballato",
       "ok_other": "{count} colli imballati",
       "open_one": "{count} cosa ancora da imballare",
-      "open_other": "{count} cose ancora da imballare"
+      "open_other": "{count} cose ancora da imballare",
+      "ready": "È tutto dentro. La spedizione non è ancora segnata come imballata."
     },
     "ddt": {
       "name": "DDT emesso",

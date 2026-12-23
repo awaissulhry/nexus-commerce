@@ -53,7 +53,7 @@ export function useDesignWindow(input: { readonly api: ApiClient; readonly reque
     if (decision === 'REFUSED' && dialog.step === 'look') return setDialog({ ...dialog, step: 'change', problem: null })
     const problem = designWindowProblem(dialog.step, decision, dialog.words, dialog.name, MAX_ANSWER)
     if (problem) return setDialog({ ...dialog, problem })
-    const body = { decision, answer: dialog.words.trim() || null, typedName: dialog.name.trim(), version: dialog.page.request.version }
+    const body = { decision, answer: dialog.words.trim() || null, typedName: dialog.name.trim(), version: dialog.page.request.version, files: dialog.page.files.map((file) => file.id) }
     setDialog({ ...dialog, busy: true, problem: null })
     answerApproval(api, dialog.page.request.id, body, keyFor(body))
       .then(() => {

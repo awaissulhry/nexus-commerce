@@ -16,6 +16,8 @@ import { RESTORE_DRILL_RULES } from '../../timers/restore-drill'
 // B-W2b-35: a help call to the type's responder team (ALERT to its office members, or to the site's team leaders).
 import { CALL_RULES } from '../../../modules/production/calls/notices'
 import { DESIGNER_ASK_RULES } from '../../../modules/production/calls/designer-asks'
+// The customer's answer to the piece that was made first: to who prints the rest.
+import { FIRST_PIECE_RULES } from '../../../modules/production/one-first/notices'
 // B-W2b-42: a working-time limit alert to the roles the limit names.
 import { LIMIT_RULES } from '../../../modules/people/limits/notices'
 // B-W2b-96: a machine request routed to a team or technician, and escalated to a person.
@@ -25,6 +27,8 @@ import { QUALITY_ALERT_RULES } from '../../../modules/quality/rules/notices'
 // B-W2b-125: a new incident report to the safety roles; an INAIL filing's reminders before and at its 48-hour deadline.
 import { INCIDENT_RULES } from '../../../modules/safety/incidents/notices'
 import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
+// A stock count waits for its second person, or for who may correct the stock.
+import { COUNT_NOTICE_RULES } from '../../../modules/inventory/counts/notices'
 // B-W2b-177: a document of a record stops being valid soon (SYSTEM to the record's owner and followers).
 import { EXPIRY_RULES } from '../../files/expiry/notices'
 // B-W2b-F17: the holder of a dead link with no renewer asked for a new one (SYSTEM to the person who made the link).
@@ -92,6 +96,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...CALL_RULES,
   // A worker's question to the designer (ALERT to the designers on the order; nobody on it: to who may put one on it).
   ...DESIGNER_ASK_RULES,
+  ...FIRST_PIECE_RULES,
   // B-W2b-42: a working-time limit alert (ALERT to the roles the limit names).
   ...LIMIT_RULES,
   // B-W2b-96: a machine request routed (ASSIGNMENT to the team's or technician's office accounts), escalated (ALERT).
@@ -102,6 +107,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...INCIDENT_RULES,
   // quality.release_waits (ASSIGNMENT to who keeps the missing paper, or may release a checked basket as the second person).
   ...RELEASE_WAIT_RULES,
+  // inventory.count_changed, submitted (APPROVAL to who may say the second yes, or apply it); settled when it is answered.
+  ...COUNT_NOTICE_RULES,
   // B-W2b-177: a document expires within 30, then 7 days (SYSTEM to who added it and the record's followers).
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).

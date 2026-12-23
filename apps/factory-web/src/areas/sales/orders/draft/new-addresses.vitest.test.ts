@@ -20,7 +20,7 @@ const refusal = (...issues: { path: string; message: string }[]) => new ApiError
 const opened: ConfirmState = { promise: '2099-03-01', noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] }
 const town = { id: 'a-1', version: 1, words: 'Made-up team, Made-up road 7, 12345 Made-up Town, IT' }
 const harbour = { id: 'a-2', version: 1, words: 'Made-up team, Made-up road 7, 12345 Made-up Harbour, IT' }
-const look = (...newAddresses: (typeof town)[]) => ({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses, held: null, ahead: [] })
+const look = (...newAddresses: (typeof town)[]) => ({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses, lineAddresses: [], held: null, ahead: [] })
 
 describe('the yes to a new delivery address', () => {
   it('the look did not come: the press names nothing and is asked; the address stands above the button, and the second press is its yes', () => {

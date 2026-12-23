@@ -40,6 +40,8 @@ export type AskRowInput = Omit<GridRowInput, 'lineId' | 'lineSize' | 'brandUnitP
 export interface LineAskRules {
   readonly sizes: readonly string[]
   readonly colours: readonly { readonly id: string; readonly name: string }[]
+  /** The sizes that are fixed, each with which part and why. */
+  readonly fixed?: Readonly<Record<string, Words>>
 }
 export type AskRefusal = LocalRefusal | { readonly cell: string; readonly words: Words; /** It only waits for the row's next cell. */ readonly waits?: boolean }
 
@@ -69,6 +71,7 @@ export function askRefusalOf(cells: RowCells, row: OrderGridLine | null, rows: r
   if (cells.size) {
     if (size === null) return { cell: 'size', key: 'order.sizeStays' }
     if (rows.some((other) => other.id !== row.id && other.lineId === row.lineId && (other.asked.size ?? other.size) === size)) return { cell: 'size', words: gridRowWords('SIZE_TWICE', size) }
+    if (size !== row.size && rules?.fixed?.[size]) return { cell: 'size', words: rules.fixed[size] }
     if (rules && size !== row.size && !rules.sizes.includes(size)) return { cell: 'size', key: 'order.sizeNotMade', params: { size } }
   }
   if (cells.pieces) {

@@ -421,7 +421,7 @@
   },
   "spec": {
     "title": "Scheda misure",
-    "intro": "Punti di misura × taglie della revisione {revision}, sviluppate dalla taglia base.",
+    "intro": "Punti di misura × taglie della versione {revision}, sviluppate dalla taglia base.",
     "loading": "Lettura della scheda misure…",
     "failed": "Impossibile caricare la scheda misure",
     "add": "Aggiungi punti",
@@ -478,18 +478,18 @@
       "remove_other": "Togli {count}"
     },
     "frozen": {
-      "released": "La revisione {revision} è rilasciata e congelata: la sua scheda è in sola lettura.",
-      "obsolete": "La revisione {revision} è obsoleta e congelata: la sua scheda è in sola lettura."
+      "released": "La versione {revision} è rilasciata e congelata: la sua scheda è in sola lettura.",
+      "obsolete": "La versione {revision} è obsoleta e congelata: la sua scheda è in sola lettura."
     },
     "held": {
       "archived": "Il prodotto è archiviato: la sua scheda non cambia.",
-      "frozen": "Questa revisione è congelata: la scheda cambia solo in una nuova revisione.",
+      "frozen": "Questa versione è congelata: la scheda cambia solo in una nuova versione.",
       "approved": "La scheda è approvata: riaprila per cambiarla.",
       "archivedSpec": "Questa scheda è archiviata: non cambia più.",
       "noManage": "Per cambiare la scheda serve il permesso di modificare una distinta base in bozza (il ruolo di chi sviluppa il prodotto).",
       "rule": "La regola di modifica del prodotto blocca i cambi in questo stato del ciclo di vita (Impostazioni prodotto).",
-      "noRange": "Il prodotto non ha ancora una gamma taglie: impostala prima in Panoramica e varianti.",
-      "noRelease": "Per approvare o riaprire serve il permesso di rilasciare una revisione.",
+      "noRange": "Il prodotto non ha ancora taglie: prima sceglile qui sopra.",
+      "noRelease": "Per approvare o riaprire serve il permesso di rilasciare una versione.",
       "notDraft": "Si approva solo una scheda in bozza.",
       "noPoints": "Prima aggiungi i punti.",
       "missing_one": "Manca ancora {count} valore.",
@@ -505,8 +505,8 @@
     "offline_one": "Offline: {count} valore aspetta su questa pagina e parte quando torna la connessione.",
     "offline_other": "Offline: {count} valori aspettano su questa pagina e partono quando torna la connessione.",
     "empty": {
-      "body": "Avvia la scheda della revisione {revision}: la taglia base e la regola di sviluppo, o una copia di una scheda precedente.",
-      "held": "Questa revisione non ha una scheda misure.",
+      "body": "Avvia la scheda della versione {revision}: la taglia base e la regola di sviluppo, o una copia di una scheda precedente.",
+      "held": "Questa versione non ha una scheda misure.",
       "points": "Aggiungi i punti in cui si misura questo prodotto, ciascuno col suo valore nella taglia base.",
       "frozen": "Questa scheda non ha punti."
     },
@@ -539,11 +539,11 @@
       "tolerance": "Scrivi una tolleranza di 0 o più, con al massimo 2 decimali."
     },
     "start": {
-      "title": "Avvia la scheda misure della revisione {revision}",
+      "title": "Avvia la scheda misure della versione {revision}",
       "intro": "Scrivi i valori della taglia base; una regola di sviluppo riempie le altre taglie.",
       "from": "Parti da",
       "blank": "Vuota",
-      "copy": "Una copia di una scheda precedente di questa revisione",
+      "copy": "Una copia di una scheda precedente di questa versione",
       "copyOf": "Copia di",
       "archivedSpec": "Scheda con base {base}, avviata il {date}",
       "go": "Avvia",
@@ -669,18 +669,18 @@
         "reason": "Prima scrivi il perché."
       },
       "approve": {
-        "title": "Approva la scheda misure della revisione {revision}",
+        "title": "Approva la scheda misure della versione {revision}",
         "body": "{points} punto/i × {sizes} taglia/e, nessuno mancante. Una volta approvata, il collaudo finale misura su di essa e cambia solo dopo essere riaperta.",
         "go": "Approva"
       },
       "reopen": {
-        "title": "Riapri la scheda misure della revisione {revision}",
+        "title": "Riapri la scheda misure della versione {revision}",
         "body": "La sua approvazione si toglie; il collaudo finale non misura più su di essa finché non è approvata di nuovo.",
         "go": "Riapri"
       },
       "archive": {
-        "title": "Archivia la scheda misure della revisione {revision}",
-        "body": "Si tiene, in sola lettura; poi si può avviare una nuova scheda di questa revisione (anche come sua copia).",
+        "title": "Archivia la scheda misure della versione {revision}",
+        "body": "Si tiene, in sola lettura; poi si può avviare una nuova scheda di questa versione (anche come sua copia).",
         "go": "Archivia"
       }
     },

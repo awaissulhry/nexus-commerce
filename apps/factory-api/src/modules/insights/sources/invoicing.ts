@@ -22,10 +22,10 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
   const scope = scopeWhere(viewer.actor, INVOICES_VIEW, { company: 'companyId', party: 'buyerPartyId' }) as Prisma.InvoiceWhereInput
   return caller.withClient(async (db) => {
     const found = await db.invoice.findMany({
-      where: { AND: [scope, { status: { not: 'DRAFT' } }, { OR: [{ status: { in: ['REJECTED', 'ERROR', 'NOT_DELIVERABLE'] } }, { xmlFileId: null }, { pdfFileId: null }] }] },
+      where: { AND: [scope, { status: { not: 'DRAFT' } }, { OR: [{ status: { in: ['REJECTED', 'ERROR', 'NOT_DELIVERABLE'] } }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }, { pdfFileId: null }] }] }, // only an Italian invoice has an e-invoice file
       orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }],
       take: SOURCE_LIMIT + 1,
-      select: { id: true, number: true, companyId: true, buyerPartyId: true, status: true, issuedAt: true, updatedAt: true, createdAt: true, currency: true, netTotal: true, xmlFileId: true, pdfFileId: true },
+      select: { id: true, number: true, companyId: true, buyerPartyId: true, status: true, issuedAt: true, updatedAt: true, createdAt: true, currency: true, netTotal: true, seller: true, xmlFileId: true, pdfFileId: true },
     })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const names = await partyNames(db, rows.map((row) => row.buyerPartyId))
@@ -99,6 +99,7 @@ export const invoiceToIssue: Source = async ({ caller }) => {
   // ---- B-W2b-GB02 (G148): each shipment that left without a DDT and is not invoiced (its immediate invoice: 12 days).
   for (const customer of queue.customers) {
     for (const shipment of customer.shipments) {
+      if (shipment.deadline === null) continue // outside Italy: no last day; its row on Today is "Shipped, not invoiced"
       candidates.push({
         kind: 'INVOICE_TO_ISSUE',
         state: shipment.deadline.state,

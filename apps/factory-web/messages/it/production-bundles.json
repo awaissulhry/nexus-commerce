@@ -44,7 +44,7 @@
     "capped": "Più fasci di quanti una lettura ne segua: le caselle contano i più recenti. Scegli uno stabilimento nella barra in alto."
   },
   "place": {
-    "line": "Linea · {seq} {code}",
+    "line": "Linea · {name}",
     "lineAny": "In linea",
     "subcontractor": "Terzista · {number}",
     "subcontractorAny": "Dal terzista",
@@ -54,7 +54,7 @@
     "waiting": "In attesa della prima fase",
     "finished": "Finito",
     "void": "Annullato",
-    "next": "Prossima: {seq} {code}"
+    "next": "Prossima: {name}"
   },
   "stuck": {
     "for": "{hours} h senza scansione (limite {limit} h)"

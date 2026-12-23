@@ -8,7 +8,7 @@ import type { CommandTools } from '../../../core/command'
  * judgement of the person who presses, who holds compliance.certificates.manage (the caller asks); the note and the audit say whose product it
  * was taken from. A certificate that takes no more coverage (expired, withdrawn) covers nothing new.
  */
-export async function coverAsInCommand(tools: CommandTools, input: { readonly from: { readonly id: string; readonly code: string }; readonly to: { readonly id: string; readonly companyId: string | null; readonly sizes: readonly string[] }; readonly colourwayMap: ReadonlyMap<string, string> }): Promise<string[]> {
+export async function coverAsInCommand(tools: CommandTools, input: { readonly from: { readonly id: string; readonly code: string; readonly brandPartyId: string | null }; readonly to: { readonly id: string; readonly companyId: string | null; readonly brandPartyId: string | null; readonly sizes: readonly string[] }; readonly colourwayMap: ReadonlyMap<string, string> }): Promise<string[]> {
   const { tx, now } = tools
   const rows = await tx.certificateCoverage.findMany({ where: { styleId: input.from.id, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { certificateId: true, colourwayIds: true, sizes: true, allowsMadeToMeasure: true } })
   const covered: string[] = []
@@ -22,7 +22,7 @@ export async function coverAsInCommand(tools: CommandTools, input: { readonly fr
     // It names some colours or some sizes, and the new product has none of them: it does not cover it.
     if ((row.colourwayIds.length > 0 && colourwayIds.length === 0) || (row.sizes.length > 0 && sizes.length === 0)) continue
     const id = newId()
-    const data = { styleId: input.to.id, colourwayIds, sizes, allowsMadeToMeasure: row.allowsMadeToMeasure, note: `Same cut, same leather as ${input.from.code}.` }
+    const data = { styleId: input.to.id, colourwayIds, sizes, allowsMadeToMeasure: row.allowsMadeToMeasure, note: input.from.brandPartyId !== null && input.from.brandPartyId !== input.to.brandPartyId ? 'Same cut, same leather as another product of ours.' : `Same cut, same leather as ${input.from.code}.` }
     await tx.certificateCoverage.create({ data: { id, certificateId: certificate.id, ...data, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null }, select: { id: true } })
     tools.audit({ recordType: 'CertificateCoverage', recordId: id, companyId: certificate.companyId, after: { certificateId: certificate.id, ...data, status: 'ACTIVE', likeStyleId: input.from.id } })
     tools.audit({ recordType: 'Certificate', recordId: certificate.id, companyId: certificate.companyId, after: { coverageAdded: id, ...data } })

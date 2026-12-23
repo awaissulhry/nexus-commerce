@@ -99,7 +99,7 @@
     "net": "Net",
     "gross": "Total",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "margin": "Margin",
     "marginValue": "{pct} (floor {floor})",
     "discountLimit": "Discount limit",
@@ -293,7 +293,9 @@
       "firstPart": "The first part’s date",
       "date": "Wanted by",
       "shipTo": "Ship to",
-      "sample": "Sample round"
+      "sample": "Sample round",
+      "leftAlready_one": "{count} piece has left already, to the old address",
+      "leftAlready_other": "{count} pieces have left already, to the old address"
     },
     "sample": {
       "PRE_PRODUCTION": "Pre-production sample",

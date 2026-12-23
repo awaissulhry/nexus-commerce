@@ -64,6 +64,8 @@ export const companySchema = z.object({
   locale: z.string(),
   fiscalYearStartMonth: z.number(),
   documentFooter: z.string().nullable(),
+  /** A company outside Italy: the tax rate of a sale inside its own country. */
+  homeTaxRatePct: z.string().nullable().optional(),
   status: masterStatus,
   invoicing: z.object({ ready: z.boolean(), issues: z.array(z.object({ path: z.string(), message: z.string() })) }),
   version: z.number(),

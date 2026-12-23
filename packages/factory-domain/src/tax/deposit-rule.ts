@@ -42,6 +42,8 @@ export function depositDocumentFor(
   supply: SupplyKind = 'GOODS',
   config: TaxRulesConfig = DEFAULT_TAX_RULES_CONFIG,
 ): DepositDocumentDecision {
+  // Whether a deposit needs an invoice of its own is the law of the seller's country: none is made until its adviser says so.
+  if (customer.abroad) return decide(null, 'COMPANY_OUTSIDE_ITALY', 'A company outside Italy: the invoice of the goods carries the whole price, and the deposit counts as paid on it.')
   switch (customer.taxMode) {
     case 'IT_B2B':
       return decide('TD02', 'DEPOSIT_INVOICE_IT', 'Italian business: the deposit is invoiced on the day it is paid.')

@@ -6,7 +6,7 @@ import {
   BODY_PARTS,
   INAIL_RULE,
   INCIDENT_KINDS,
-  INCIDENT_LIMITS,
+  INCIDENT_LIMITS, UNNAMED_COLLEAGUE,
   INCIDENT_REFUSALS,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -186,7 +186,7 @@ export function deadlineTone(countdown: { late: boolean; under24h: boolean } | n
 export const FILING_TONE: Readonly<Record<FilingState, Tone>> = Object.freeze({ NOT_NEEDED: 'neutral', WAITING_CERTIFICATE: 'info', DUE: 'warning', OVERDUE: 'danger', FILED: 'success' })
 export const STATUS_TONE: Readonly<Record<IncidentStatus, Tone>> = Object.freeze({ OPEN: 'warning', CLOSED: 'success', CANCELLED: 'neutral' })
 export const KIND_TONE: Readonly<Record<IncidentKind, Tone>> = Object.freeze({ INJURY: 'danger', NEAR_MISS: 'warning', HAZARD: 'info' })
-export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger' })
+export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger', FATAL: 'danger' })
 
 // ---- where it happened ------------------------------------------------------------------------------------------------------
 
@@ -269,7 +269,7 @@ export function filingHeld(record: IncidentRecord): string | null {
 
 export interface PersonDraft {
   readonly key: string
-  readonly who: 'EMPLOYEE' | 'OUTSIDE'
+  readonly who: 'EMPLOYEE' | 'COLLEAGUE' | 'OUTSIDE'
   readonly employeeId: string | null
   readonly employeeName: string | null
   readonly outsideName: string
@@ -299,9 +299,10 @@ export interface ReportDraft {
 
 export const newReportDraft = (now: string): ReportDraft => ({ kind: null, what: '', occurredAt: now, stationId: null, machineId: null, place: '', immediateAction: '', people: [] })
 
-export const newPersonDraft = (key: string, kind: IncidentKind | null): PersonDraft => ({
+/** `canPick`: this reader has the staff list; else a colleague is written by hand. */
+export const newPersonDraft = (key: string, kind: IncidentKind | null, canPick = true): PersonDraft => ({
   key,
-  who: 'EMPLOYEE',
+  who: canPick ? 'EMPLOYEE' : 'COLLEAGUE',
   employeeId: null,
   employeeName: null,
   outsideName: '',
@@ -345,7 +346,7 @@ export function personBody(person: PersonDraft): PersonBody {
   const injured = person.involvement === 'INJURED'
   return {
     involvement: person.involvement,
-    ...(person.who === 'EMPLOYEE' && person.employeeId ? { employeeId: person.employeeId } : { outsideName: person.outsideName.trim() }),
+    ...(person.who === 'EMPLOYEE' && person.employeeId ? { employeeId: person.employeeId } : person.who === 'COLLEAGUE' ? { outsideName: person.outsideName.trim() || UNNAMED_COLLEAGUE, colleague: true } : { outsideName: person.outsideName.trim() }),
     ...(injured ? { bodyParts: [...person.bodyParts], bodySide: person.bodyParts.length > 0 ? person.bodySide : null, nature: person.nature, firstAidGiven: person.firstAidGiven, sentToHospital: person.sentToHospital } : {}),
   }
 }
@@ -494,8 +495,9 @@ export interface FilingDraft {
   readonly fatal: boolean
 }
 
-export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[]): FilingDraft {
-  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal: false }
+/** `fatal`: the accident is fatal, or a life is in danger, so a new report is that one until the person says otherwise. */
+export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false): FilingDraft {
+  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
   return {
     filingId: filing.id,
     personId: filing.personId,
@@ -520,6 +522,28 @@ export function filingTypeFor(absence: string): 'STATISTICAL' | 'INSURANCE' | nu
   if (count >= INAIL_RULE.statisticalFromDays) return 'STATISTICAL'
   return null
 }
+
+// ---- "Say who it was" ----------------------------------------------------------------------------------------------------------
+
+export type WhoSaid = { readonly employee: { readonly id: string; readonly name: string } } | { readonly outsideName: string; readonly colleague: boolean }
+
+/** The first person who was hurt and has no staff record: INAIL's report cannot name them yet. */
+export const firstWithoutRecord = (people: readonly IncidentPerson[]): IncidentPerson | null => people.find((person) => person.involvement === 'INJURED' && person.employee === null) ?? null
+
+/** The whole person as the API takes them: who they are changes, the injury stays as it was read. */
+export function whoBody(person: IncidentPerson, said: WhoSaid, version: number): PersonBody & { readonly version: number } {
+  const injured = person.involvement === 'INJURED'
+  return {
+    version,
+    involvement: person.involvement,
+    ...('employee' in said ? { employeeId: said.employee.id } : { outsideName: said.outsideName, colleague: said.colleague }),
+    ...(injured ? { bodyParts: [...person.bodyParts], bodySide: person.bodySide, nature: person.nature, firstAidGiven: person.firstAidGiven, sentToHospital: person.sentToHospital } : {}),
+  }
+}
+
+/** The person after it was said, as the record would show them read again. */
+export const saidWho = (person: IncidentPerson, said: WhoSaid, version: number): IncidentPerson =>
+  'employee' in said ? { ...person, employee: said.employee, outsideName: null, colleague: false, version } : { ...person, employee: null, outsideName: said.outsideName, colleague: said.colleague, version }
 
 /** The injured people of the company a filing is for (FILING_NOT_EMPLOYEE otherwise). */
 export const filingPeople = (people: readonly IncidentPerson[]): IncidentPerson[] => people.filter((person) => person.involvement === 'INJURED' && person.employee !== null)
@@ -671,4 +695,5 @@ export function incidentOfChange(change: { readonly type: string; readonly field
 
 // ---- people in words (only what a protected read handed the page) ----------------------------------------------------------
 
-export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName'>): string => person.employee?.name ?? person.outsideName ?? ''
+export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName' | 'colleague'>, t: (key: string) => string): string =>
+  person.employee?.name ?? (person.colleague && person.outsideName === UNNAMED_COLLEAGUE ? t('person.unnamed') : person.outsideName) ?? ''

@@ -71,6 +71,7 @@ const LIVE_EVENTS: readonly string[] = Object.freeze([
   'brand_production.stage_reached',
   'brand_production.health_changed',
   'production.basket_late_told',
+  'production.basket_late_changed',
   'brand_production.hold_changed',
   'brand_production.urgency_changed',
   'brand_production.supervisor_changed',

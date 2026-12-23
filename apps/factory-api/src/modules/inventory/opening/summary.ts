@@ -5,7 +5,7 @@ import { lotStateWords } from '@nexus/factory-domain/inventory/receipts/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
-import { seesCost, siteFor, stockContextOf } from '../ledger/access'
+import { assertWholeAnywhere, assertWholeWarehouse, placeOf, seesCost, siteFor, stockContextOf } from '../ledger/access'
 import type { WAITING } from './contract'
 
 /**
@@ -13,7 +13,8 @@ import type { WAITING } from './contract'
  * put in (less their reversals) per material and colour, in two numbers for leather ("37 hides · 412.5 m²"), the opening
  * lots with their state in words and why each one waits (its chromium VI result, a failed result to reject, a PPE
  * component's documents, or only the release by a quality person who did not import it: B-W1-34), the lines no cost
- * valued, the value (the cost grain) and the company's opening-stock imports. inventory.stock.view over the site.
+ * valued, the value (the cost grain) and the company's opening-stock imports. inventory.stock.view over the site, for every customer: it is the stock of
+ * all of them, as the stock itself (ledger/access).
  */
 
 type Waiting = (typeof WAITING)[number]
@@ -24,7 +25,9 @@ const valueOf = (amount: number | null, currency: string | null) => asMoney('cos
 
 export async function openingSummary(caller: CommandCaller, siteId: string) {
   const context = stockContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW)
   const site = await siteFor(caller, siteId, INVENTORY_STOCK_VIEW)
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site))
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const moves = await client.stockMove.findMany({

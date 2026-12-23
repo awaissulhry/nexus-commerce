@@ -6,7 +6,8 @@ import { NS } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalNotEqual, readPortalPrices, runPortalPricesAct } from './api'
-import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref, PORTAL_PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
+import { AGREED_PATH } from '../band'
+import { mayTakeOf, portalActsOf, portalOrderHref, PORTAL_PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices: Bianca (Buyer) types her own prices and takes the factory price; Fiona (Finance)
@@ -171,10 +172,12 @@ describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s
     expect(ordersPage).toContain("const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit') && !frame.me.preview")
   })
 
-  it('Delete the draft: DELETE /portal/order-requests/:id at the draft’s own version (S2’s call), one draft', async () => {
-    const { api, calls } = recording({ discarded: true })
+  it('Delete the draft: at once, with some seconds to bring it back, at the draft’s own version (the call of the Orders page); one draft', async () => {
+    const { api, calls } = recording({ results: [{ id: 'req-21', ok: true, words: null }] })
     expect(await runPortalPricesAct(api, { kind: 'deleteDraft', order: draft })).toBe(1)
-    expect(calls).toEqual([{ method: 'DELETE', path: '/portal/order-requests/req-21', body: undefined, query: { version: 4 } }])
+    expect(calls).toEqual([expect.objectContaining({ method: 'POST', path: '/portal/order-requests/discard', body: { items: [{ id: 'req-21', version: 4 }] } })])
+    // The server says no (somebody changed it): nothing was deleted, and the sheet reads again.
+    await expect(runPortalPricesAct(recording({ results: [{ id: 'req-21', ok: false, words: null }] }).api, { kind: 'deleteDraft', order: draft })).rejects.toThrow()
   })
 
   it('never a sent request nor an order (no call made)', async () => {
@@ -185,14 +188,16 @@ describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s
   })
 
   it('the call is imported, never copied; no DELETE written here', () => {
-    expect(source).toContain("import { changeLine, discardDraft } from '../../neworder/api'")
-    expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
+    expect(source).toContain("import { changeLine, holdDiscards } from '../../neworder/api'")
     expect(source).not.toContain("'DELETE'")
   })
 
   it('after the delete the sheet reads again (the row goes, the counts follow); a held delete reads nothing new', () => {
     const page = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/const count = await runPortalPricesAct\(api, act\)\n\s+load\(false\)\n\s+return \{ ok: true, count \}/)
+    expect(page).toMatch(/const count = await runPortalPricesAct\(api, act\)\n\s+load\(false\)\n/)
+    // The page says it with its Undo, the sheet says it no second time.
+    expect(page).toContain('return { ok: true, count, said: true }')
+    expect(page).toContain('deletesAtOnce')
   })
 })
 
@@ -203,7 +208,7 @@ describe('owr-s4-f7 the Prices page acts in place with S2\'s mechanics', () => {
   it('the page hands the sheet its in-place acts and loads S2\'s words and "Review and send"', () => {
     expect(page).toContain('onRowAct={rowActs.onRowAct}')
     expect(page).toContain('{rowActs.parts}')
-    expect(page).toContain("namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS, 'order-life']}") // N33 F1: + the bar's state words
+    expect(page).toContain("namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life']}") // N33 F1: + the bar's state words
   })
   it('Send… opens "Review and send"; Withdraw asks first, then withdraws; Ask to cancel opens the order\'s Ask window at Cancel', () => {
     expect(hook).toContain("if (act === 'send') void openReview(order)")

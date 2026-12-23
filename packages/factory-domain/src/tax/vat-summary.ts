@@ -66,7 +66,7 @@ export interface VatComputation {
 }
 
 function rateOf(treatment: VatTreatment): Decimal {
-  return treatment.kind === 'TAXABLE' ? new Dec(treatment.rate) : ZERO
+  return treatment.kind === 'NON_TAXABLE' ? ZERO : new Dec(treatment.rate)
 }
 
 function discountFactor(discountPercent: Decimal | undefined): Decimal {
@@ -118,6 +118,7 @@ function computeLine(line: AmountLine, basis: PriceBasis): ComputedAmountLine {
 }
 
 function compareTreatments(a: VatTreatment, b: VatTreatment): number {
+  if (a.kind === 'ABROAD' && b.kind === 'ABROAD' && a.rate !== b.rate) return new Dec(b.rate).comparedTo(new Dec(a.rate))
   if (a.kind !== b.kind) return a.kind === 'TAXABLE' ? -1 : 1
   if (a.kind === 'TAXABLE' && b.kind === 'TAXABLE') {
     if (a.rate !== b.rate) return b.rate - a.rate

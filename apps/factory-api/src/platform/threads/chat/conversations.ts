@@ -45,8 +45,8 @@ import { contextOf } from '../threads'
 import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PORTAL_CHAT_GROUPS_MANAGE } from '@nexus/factory-domain/threads/chat/permissions'
-import { namesForCustomer } from '../../files/chat-names'
-import { walledForOutside } from '../../files/content-wall'
+import { plainFloorNames, walledForOutside } from '../../files/content-wall'
+import { shownNamesFor } from '../../files/shown-names'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
 import type { PartnerReader } from '../../search/partner/view'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
@@ -127,12 +127,12 @@ export interface ChatRowReader {
   readonly actor: Actor
   /** The portal: the factory's company name (General's title, its picture's letters). */
   readonly companyName: string | null
-  /** The portal person's language (a file the office sent is named in it); the office reads the uploaded names. */
-  readonly locale?: string | null
   /** The portal: which of these factory messages' writers it may read by name (the face rule); the office: unused. */
   shownFactory(messageIds: readonly string[]): Promise<ReadonlySet<string>>
   /** The portal: which of these messages the reader posted (their posts' audit rows); the office reads the author id. */
   mine(rows: readonly { readonly id: string; readonly authorKind: string; readonly channel: string }[]): Promise<ReadonlySet<string>>
+  /** The portal: what our files among these are called outside (files/shown-names.ts); the office reads the uploaded names. */
+  shownNames(fileIds: readonly string[]): Promise<ReadonlyMap<string, { readonly shown: string }>>
   /** The portal: the files of these ids whose content is another customer's (fix-wall-1): never named, never counted. */
   walled(fileIds: readonly string[]): Promise<ReadonlySet<string>>
   /** owr-s1-c4b, the portal: the people of the page's quiet lines by THE face rule (a hidden face: no name), read in the tenant's scope. */
@@ -650,7 +650,9 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const lastFileIds = unique(lastRows.flatMap((row) => row.attachmentFileIds))
   const keptRows = lastFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: lastFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true, durationSeconds: true } })
   // Session 5 N23 (the brand wall): the portal reads a floor person's file of a chat with the brand by its plain name.
-  const fileRows = office ? keptRows : await namesForCustomer(client, keptRows, reader.locale ?? null)
+  // What the office sent: by its shown name (a last line carries no file's id, so no gate finds it later).
+  const shownNames = office ? new Map<string, { readonly shown: string }>() : await reader.shownNames(lastFileIds)
+  const fileRows = office ? keptRows : (await plainFloorNames(client, keptRows)).map((file) => ({ ...file, originalName: shownNames.get(file.id)?.shown ?? file.originalName }))
   const walled = office ? new Set<string>() : await reader.walled(lastFileIds)
   const sees = seesPrices(reader.actor)
   const files = new Map(
@@ -682,7 +684,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
     const lineId = quietLineIdOf(row)
     return {
       key: event.key,
-      args: portalQuietArgs(event.args), // never a person's id (the actor is dropped by feedEventOf, whom here)
+      args: portalQuietArgs(event.args, event.key), // never a person's id (the actor is dropped by feedEventOf, whom here)
       count: 1,
       who: whoFace && !whoFace.hidden && whoFace.name ? { name: whoFace.name, you: whoFace.you } : null,
       ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (quietPeople.get(whomId) ?? { name: null, you: false, hidden: true }) : null } : {}),
@@ -800,6 +802,7 @@ export function officeRowReader(context: OfficeContext): ChatRowReader {
     shownFactory: async () => new Set<string>(),
     mine: async () => new Set<string>(),
     walled: async () => new Set<string>(),
+    shownNames: async () => new Map<string, { readonly shown: string }>(),
     // owr-s1-c4b: the office's list reads its people and lines in its own scope (conversationRowsOf); these are the portal's.
     quietPeople: async () => new Map(),
     quietLines: async () => new Map(),
@@ -1034,10 +1037,10 @@ export function portalRowReader(request: FastifyRequest, caller: PartnerCaller, 
     partyId: caller.context.partyId,
     actor: caller.actor,
     companyName: caller.session.company.name,
-    locale: caller.session.person.locale,
     shownFactory: (messageIds) => (messageIds.length === 0 ? Promise.resolve(new Set<string>()) : reader.inTenant((db) => shownFactoryAuthors(db, caller.context.partyId, messageIds))),
     mine: (rows) => minePosts(request, caller, rows),
     walled: (fileIds) => (fileIds.length === 0 ? Promise.resolve(new Set<string>()) : walledForOutside(request as unknown as CommandCaller, fileIds)),
+    shownNames: (fileIds) => shownNamesFor(request, fileIds),
     // owr-s1-c4b: THE face rule for the quiet lines' people, and their lines' words — in the tenant's scope, after the partner's own read.
     quietPeople: async (userIds) =>
       userIds.length === 0

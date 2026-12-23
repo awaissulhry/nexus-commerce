@@ -115,8 +115,8 @@ describe('the tiles and the views', () => {
 
 describe('where a bundle is', () => {
   it('says each place in words, with the next operation', () => {
-    expect(placeWords(ROWS[0]!)).toEqual({ key: 'place.line', params: { seq: 20, code: 'SCHIENA' } })
-    expect(nextWords(ROWS[0]!)).toEqual({ key: 'place.next', params: { seq: 30, code: 'MANICHE' } })
+    expect(placeWords(ROWS[0]!)).toEqual({ key: 'place.line', params: { name: 'Assemblaggio schiena' } })
+    expect(nextWords(ROWS[0]!)).toEqual({ key: 'place.next', params: { name: 'Montaggio maniche' } })
     expect(placeWords(ROWS[2]!).key).toBe('place.cutting')
     expect(placeWords(ROWS[3]!).key).toBe('place.hold')
     expect(placeWords(ROWS[4]!).key).toBe('place.rework')

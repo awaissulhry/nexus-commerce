@@ -50,7 +50,7 @@ export interface BeforeWorkProps {
 export function BeforeWorkCard(props: BeforeWorkProps) {
   const { requestId, customer, version, pieces, onChanged } = props
   const api = useOfficeApi()
-  const { permissions } = useOfficeSession()
+  const { permissions, user } = useOfficeSession()
   const locale = useLocale()
   const w = useBeforeWords()
   const flow = useFlowWords()
@@ -84,6 +84,7 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
   const when = (at: string) => formatDayTime(at, { locale })
   const lines = workLinesOf({
     customer,
+    me: user.id,
     before,
     price,
     pieces,

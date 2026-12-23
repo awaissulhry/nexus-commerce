@@ -21,6 +21,9 @@ export const PORTAL_CODE = Object.freeze({
   ttlMs: 15 * 60_000,
   /** Wrong codes typed before the code dies (the database's limit). */
   maxTries: 5,
+  /** Codes typed for one e-mail in 24 hours, over all its codes; beyond it the link of the mail signs in. */
+  triesADay: 30,
+  dayMs: 24 * 60 * 60_000,
   /** A new code is made at most this often per person and purpose (the page's "Send a new code in 0:42"). */
   resendAfterMs: 60_000,
   /** Dead codes are kept this long after they expired, then the purge job deletes them. */
@@ -94,5 +97,6 @@ export const PORTAL_CODE_WORDS = Object.freeze({
   wrong: (left: number) => (left === 1 ? 'That code does not match. 1 try left.' : `That code does not match. ${left} tries left.`),
   triedOut: 'Too many tries. Ask for a new code.',
   expired: 'This code has expired. We can send a new one.',
+  useLink: 'Too many codes typed today. Open the link in the newest e-mail. If it no longer works, ask for a new one.',
   linkDead: 'This sign-in link no longer works.',
 })

@@ -3,6 +3,11 @@ import { CUSTOMER } from './01-customer'
 import { STYLE } from './02-style'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
+import { words } from './_harness/words'
+
+const SHIP = words('shipments')
+const PACK = words('pack-window')
+const LEFT = words('leaving')
 
 export default defineStage({
   proves: 'released goods only; 2 parcels; DDT; carrier label (fake Sendcloud); tracking delivered; DoC by link',
@@ -23,7 +28,7 @@ export default defineStage({
     })
     flow.state.shipment = shipment
 
-    await flow.step('two cartons, weighed and measured; sizes 50 and 52 in carton 1, 54 in carton 2; packed', async () => {
+    await flow.step('two cartons, weighed and measured; sizes 50 and 52 in carton 1, 54 in carton 2', async () => {
       await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=lines`)
       for (const [weight, size] of [['7.5', '60'], ['3.5', '40']] as const) {
         await press(page.getByRole('button', { name: 'Add carton' }).first())
@@ -42,22 +47,34 @@ export default defineStage({
         await expect(page.getByRole('combobox', { name: `Carton for ${STYLE.code} size ${size}` }).locator('option:checked')).toHaveText(`Carton ${carton} of 2`)
       }
       expect((await flow.read(page, `/shipping/shipments/${shipment.id}`)).shipment.packingProblems).toEqual([])
-      await answerOf(page, 'POST', /\/pack$/, () => press(page.getByRole('button', { name: 'Mark packed' }).first()))
-      await expect(page.getByText('Marked packed.').first()).toBeVisible()
-      await flow.shot(page, 'packed')
+      await flow.shot(page, 'cartons')
     })
 
-    const ddt = await flow.step('the DDT: checked (draft with the SAMPLE banner), then issued with its number', async () => {
-      await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)
-      await expect(page.getByText(/^Every field is there: issuing takes number /).first()).toBeVisible({ timeout: 60_000 })
-      await press(page.getByRole('button', { name: /^Issue delivery note/ }).first())
+    // One window ends the packing: where it goes, the boxes with their weight, who brings it. One press packs it, issues the delivery note with
+    // the next number and makes the labels (it was three pages: "Mark packed", the note's check, "Issue DDT").
+    const ddt = await flow.step('Pack…: the two boxes stand in the window as they were filled; one press packs it and issues the delivery note', async () => {
+      await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=lines`)
+      await press(page.getByRole('button', { name: SHIP('step.packWindow'), exact: true }).first())
       const form = dialog(page)
-      const issued = await answerOf(page, 'POST', /^\/shipping\/shipments\/[0-9a-f-]+\/ddt$/, () => press(form.getByRole('button', { name: /^Issue delivery note / })))
-      await expect(page.getByText('Delivery note issued.').first()).toBeVisible()
-      await flow.shot(page, 'ddt-issued')
-      return { id: issued.ddt.id as string, number: issued.ddt.number as string }
+      await expect(form.getByText('Via del Deposito 9').first(), 'the customer’s warehouse, not its office').toBeVisible()
+      for (const [box, weight] of [[1, '7.5'], [2, '3.5']] as const) await expect(form.getByRole('textbox', { name: PACK('boxes.weightOf', { box }), exact: true })).toHaveValue(weight)
+      await flow.shot(page, 'pack-window')
+      const made = await answerOf(page, 'POST', /^\/shipping\/packing\/[0-9a-f-]+\/finish$/, () => press(form.getByRole('button', { name: PACK('act.both'), exact: true })))
+      expect(made.shipment.status).toBe('PACKED')
+      expect(made.boxes.length, 'two boxes, each with its label').toBe(2)
+      expect(made.note).toMatchObject({ state: 'MADE' })
+      // Without a printer the paper and the labels open as one PDF, to print; the page says so once they are open.
+      await expect(page.getByText(PACK('done.opened', { number: shipment.number })).first()).toBeVisible({ timeout: 60_000 })
+      await flow.shot(page, 'packed')
+      return { id: made.note.id as string, number: made.note.number as string }
     })
     flow.state.ddt = ddt
+
+    await flow.step('the Documents tab shows the delivery note with its number', async () => {
+      await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)
+      await expect(page.getByText(ddt.number).first()).toBeVisible({ timeout: 60_000 })
+      await flow.shot(page, 'ddt-issued')
+    })
 
     const tracking = await flow.step('two carrier labels through the company’s Sendcloud account (FAKE): tracking numbers', async () => {
       await warehouse.go(`/warehouse/shipments/${shipment.id}`)
@@ -74,9 +91,9 @@ export default defineStage({
     const mails = await flow.step('handed over: the goods left; the worker attaches the DoC and leaflet and mails the customer the documents link', async () => {
       const before = await flow.mailsTo(CUSTOMER.orders.email)
       await warehouse.go(`/warehouse/shipments/${shipment.id}`)
-      await press(page.getByRole('button', { name: 'Mark handed over' }).first())
-      await answerOf(page, 'POST', /\/ship$/, () => press(dialog(page).getByRole('button', { name: 'Mark handed over' })))
-      await expect(page.getByText('Handed over: the goods left.').first()).toBeVisible()
+      // "It left" is one press; its message carries Undo, and the customer hears it once that time is over.
+      await answerOf(page, 'POST', /\/ship$/, () => press(page.getByRole('button', { name: SHIP('step.left'), exact: true }).first()))
+      await expect(page.getByText(LEFT('done.left', { count: 1, numbers: shipment.number })).first()).toBeVisible()
       await flow.settle()
       await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)
       await expect(page.getByText('Everything on file is attached for the customer').first()).toBeVisible()

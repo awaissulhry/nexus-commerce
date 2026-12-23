@@ -1,5 +1,7 @@
 'use client'
 
+import { addressesNow, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { addressesNamed, unreadAddressesOf } from '../../../sales/orders/draft/new-addresses'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
@@ -141,6 +143,8 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const [dialog, setDialog] = useState<RequestDialog | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [unread, setUnread] = useState<readonly AddressShown[]>([])
+  useEffect(() => setUnread([]), [openId])
   // owr-ov-b4 (BLOCKS B49): Accept asked why (the override kit's 409) — "Do it anyway…" over the window.
   const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
   // owr-s3-asks (N14 item 10): refusing what the customer already agreed puts their yes back first: a fresh code, asked when the API wants it.
@@ -201,6 +205,13 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     hostRef.current.onAnswered({ id: openId ?? '', notice, then: others })
   }
   const failed = (error: unknown) => {
+    // A new delivery address nobody read, or one that changed since: it stands above Accept now, and the next press is the yes to it.
+    const named = unreadAddressesOf(error)
+    if (named.length > 0) {
+      setUnread(named)
+      void read()
+      return
+    }
     const found = answerProblem(error)
     setProblem(found.key)
     if (found.reload) {
@@ -274,7 +285,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const acceptInSales = async (about: BrandRequest, sent: { readonly reason?: string; readonly extraOutcome: ExtraOutcome | null; readonly override?: OverrideInput | undefined }) => {
     const told = tellsNow(currentTell(), words)
     // F-SA-241: the extra pieces' outcome chosen in the window goes with the Accept (B-SA-042); Stop now runs right after it.
-    const accepted = await acceptSales(api, about.id, { version: about.version, answer: words, ...(sent.reason ? { reason: sent.reason } : {}), extraOutcome: sent.extraOutcome, ...(sent.override ? { override: sent.override } : {}) })
+    const accepted = await acceptSales(api, about.id, { version: about.version, answer: words, ...(sent.reason ? { reason: sent.reason } : {}), extraOutcome: sent.extraOutcome, ...(sent.override ? { override: sent.override } : {}), ...addressesNamed(addressesNow(about.newAddresses ?? [], unread)) })
     setAnyway(null)
     const notice: RequestNotice = { key: 'notice.requestAccepted', tone: 'success', request: noticeFactsOf(about), lines: doneWordsOf(accepted) }
     const then = about.batch && about.batch.waiting > 1 && about.batchId ? about.batchId : null
@@ -493,6 +504,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     words,
     dialog,
     problem,
+    unread,
     anyway, // owr-ov-b4 (B49)
     stepUp: codeAsk.stepUp.open ? codeAsk.stepUp : null, // owr-s3-asks
     orderHrefs: orderHrefsOf(request ? [request] : batch?.value.status === 'ready' ? batch.value.value : [], host.orderHref),

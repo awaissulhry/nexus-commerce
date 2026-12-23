@@ -1,3 +1,4 @@
+import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
@@ -81,18 +82,79 @@ export async function orderRuleOf(db: Reader, input: { readonly companyId: strin
 
 /**
  * THE SECOND PERSON'S YES TO A PRICE THAT CAME LATER: the order went on meanwhile, so what it still lacks is asked where the work starts and where
- * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused.
- * Null: nobody was asked, or the yes is there.
+ * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused,
+ * and the sum of today would be asked again. Null: nobody was asked, the yes is there, or who decides has set the price of today themselves.
+ * The question is about the whole they saw: a part that was split off since asks it with the order it came from (`priceWholeOf`).
  */
 export async function priceYesOpen(db: Reader, orderId: string): Promise<'WAITS' | 'NO' | null> {
-  const task = await db.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true } })
+  const task = await priceTaskOf(db, orderId)
   if (!task || task.status === 'APPROVED') return null
-  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { status: true, companyId: true } })
   if (!order || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED') return null
-  if (task.status === 'REJECTED') return 'NO'
   if (task.status === 'PENDING') return 'WAITS'
-  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await orderShapeOf(db, order), requesterId: null, actorId: null }, serverClock.now())
-  return rule.waits ? 'WAITS' : null
+  const by = task.status === 'REJECTED' ? await changedSince(db, task) : task.withdrawnById
+  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await wholeShapeOf(db, task.recordId), requesterId: by, actorId: by }, serverClock.now())
+  if (!rule.waits || (by !== null && rule.approver === null)) return null
+  return task.status === 'REJECTED' ? 'NO' : 'WAITS'
+}
+
+const SPLITS_FOLLOWED = 10
+export interface PriceTask {
+  readonly status: string
+  /** The order it was asked on: this one, or the one it was split from since. */
+  readonly recordId: string
+  readonly withdrawnById: string | null
+  readonly decidedAt: Date | null
+  readonly preview: unknown
+}
+/** The newest request for this order's yes: its own, else that of the order it was split from, as it stood at the split. */
+export async function priceTaskOf(db: Reader, orderId: string): Promise<PriceTask | null> {
+  let id = orderId
+  let until: Date | undefined
+  for (let step = 0; step <= SPLITS_FOLLOWED; step += 1) {
+    const first = await db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], select: { requestedAt: true } })
+    // Asked before the split: the question, and what became of it since, is about this part too.
+    if (first && (until === undefined || first.requestedAt <= until)) {
+      return db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, recordId: true, withdrawnById: true, decidedAt: true, preview: true } })
+    }
+    const split: { readonly at: Date; readonly after: unknown } | null = await db.auditLog.findFirst({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: id }, select: { at: true, after: true } })
+    const from = ((split?.after ?? {}) as { readonly splitFrom?: unknown }).splitFrom
+    if (!split || typeof from !== 'string') return null
+    until = split.at
+    id = from
+  }
+  return null
+}
+const ON_ORDER = { kind: 'SALES_ORDER', recordType: 'SalesOrder' } as const
+
+/** What a yes to this order's price is about: the order, and every part split off it (or off such a part) since that yes was first asked. */
+export async function priceWholeOf(db: Reader, orderId: string): Promise<string[]> {
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true } })
+  const first = order ? await db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: orderId }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], select: { requestedAt: true } }) : null
+  if (!order || !first) return [orderId]
+  const later = await db.salesOrder.findMany({ where: { companyId: order.companyId, partyId: order.partyId, createdAt: { gte: first.requestedAt }, id: { not: orderId } }, select: { id: true } })
+  const splits = later.length === 0 ? [] : await db.auditLog.findMany({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: { in: later.map((row) => row.id) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
+  const whole = [orderId]
+  // Oldest first: a part of a part comes after it.
+  for (const split of splits) if (whole.includes(String((split.after as { readonly splitFrom?: unknown } | null)?.splitFrom))) whole.push(split.recordId)
+  return whole
+}
+
+/** The facts of that whole, as the rules for a second person read them. */
+export async function wholeShapeOf(db: Reader, orderId: string): Promise<OrderShape> {
+  const rows = await db.salesOrder.findMany({ where: { id: { in: await priceWholeOf(db, orderId) } }, select: { id: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  const own = rows.find((row) => row.id === orderId)
+  if (!own) throw new NotFoundError('Sales order not found.')
+  const shape = await orderShapeOf(db, own)
+  const parts = await Promise.all(rows.filter((row) => row.id !== orderId).map((row) => orderShapeOf(db, row)))
+  return { ...shape, netAmount: rows.reduce((sum, row) => sum + row.netAmount, 0), lines: [...shape.lines, ...parts.flatMap((part) => part.lines)] }
+}
+
+/** Who changed the order last since a no: the one who said it, and then set the price themselves, is not asked about it. */
+async function changedSince(db: Reader, task: PriceTask): Promise<string | null> {
+  if (task.decidedAt === null) return null
+  const change = await db.salesOrderAmendment.findFirst({ where: { orderId: { in: await priceWholeOf(db, task.recordId) }, createdAt: { gt: task.decidedAt } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdById: true } })
+  return change?.createdById ?? null
 }
 
 /** A rule on the money of an order that has no price yet: who is asked once the price is there. Null: no such rule. */

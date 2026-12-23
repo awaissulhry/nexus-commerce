@@ -31,7 +31,8 @@ export interface SheetLifeKeeps {
 const NOT_WITHDRAWN: readonly SalesOrderStatus[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CLOSED', 'DELIVERED']
 
 export const SHEET_LIFE_KEEPS: Readonly<Record<SheetLife, SheetLifeKeeps>> = Object.freeze({
-  all: { requests: ['SENT'], orders: NOT_WITHDRAWN, split: null },
+  // All is all: a draft too (it stood only under its own tab, and a new list said "All 0" beside "Drafts 1"); what was withdrawn only on ask.
+  all: { requests: ['DRAFT', 'SENT'], orders: NOT_WITHDRAWN, split: null },
   drafts: { requests: ['DRAFT'], orders: [], split: null },
   // Incoming = the life word SENT: a Sent request, and an order that waits for the office's yes (orderLifeOf WAITS_FOR_APPROVAL).
   incoming: { requests: ['SENT'], orders: ['PENDING_APPROVAL'], split: null },

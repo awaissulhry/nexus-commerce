@@ -302,7 +302,7 @@ export function countsOf(lines: readonly AnsweredLine[]): AnswerCounts {
 
 /** One line of the answer in words (the buyer's note, the decline's reasons). */
 export function lineAnswerText(line: AnsweredLine): string {
-  const unit = uomText(line.asked.uom)
+  const unit = uomText(line.asked.uom, 'en')
   const asked = `${plain(line.asked.quantity)} ${unit} by ${line.asked.needDate}`
   const head = `Line ${line.seq}`
   const why = line.reason ? ` Reason: ${line.reason}` : ''

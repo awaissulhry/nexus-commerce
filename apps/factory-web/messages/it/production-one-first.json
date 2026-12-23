@@ -1,12 +1,13 @@
 {
   "title": "Fanne uno prima",
-  "line": "{order}: si fa un pezzo. Il resto aspetta il sì del cliente.",
+  "line": "{order}: si fa un pezzo. Il resto del suo prodotto in questo colore aspetta il sì del cliente.",
   "which": "Di quale riga?",
   "size": "In quale taglia?",
   "pieces_one": "{count} pezzo da fare",
   "pieces_other": "{count} pezzi da fare",
   "then_one": "Dopo il sì del cliente, un tocco fa l’altro pezzo.",
   "then_other": "Dopo il sì del cliente, un tocco fa gli altri {count} pezzi.",
+  "others": "Gli altri prodotti e colori dell’ordine non aspettano: “Stampa e avvia il lavoro” li fa partire.",
   "make": "Fanne uno e stampa",
   "rest": "Fai il resto",
   "reading": "Stiamo leggendo l’ordine.",
@@ -17,5 +18,21 @@
   "lost": "Nessuna risposta. Premi di nuovo: non si fa mai due volte.",
   "said": {
     "made": "{order}: prima si fa un pezzo in taglia {size}."
+  },
+  "newer": "Qualcuno ha cambiato questo ordine nel frattempo. Guardalo, poi premi di nuovo.",
+  "another": {
+    "title": "Fanne un altro prima",
+    "old": "Che cosa succede al pezzo che c’è?",
+    "OUT": "Non è per il cliente",
+    "COUNTS": "È uno dell’ordine",
+    "line": {
+      "OUT": "Il suo lavoro si chiude, e il nuovo prende il suo posto.",
+      "COUNTS": "Il cliente lo riceve con gli altri."
+    },
+    "counts": {
+      "WITH_CUSTOMER": "Il pezzo che c’è è imballato o dal cliente: è uno dell’ordine.",
+      "WORK_OVER": "Il lavoro del pezzo che c’è è chiuso: è uno dell’ordine."
+    },
+    "noUndo": "Non si può annullare."
   }
 }

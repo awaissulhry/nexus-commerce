@@ -209,3 +209,46 @@
     flex-basis: 100%;
   }
 }
+
+/* What the factory asks about a picture, on its card: at most three lines (big shows it all). */
+.fw-pans-asks {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* What a colleague who sees prices answers: one line each, with "Ask …". */
+.fw-pans-colleagues {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-pans-colleagues > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.fw-pans-colleagues > li > span {
+  display: grid;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.fw-pans-colleagues small {
+  color: var(--nds-text-2);
+}
+@media (max-width: 719px) {
+  .fw-pans-colleagues .nds-btn {
+    min-height: 44px;
+  }
+}

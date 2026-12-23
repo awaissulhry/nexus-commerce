@@ -24,13 +24,13 @@ const BRAND_A = '0190a000-0000-7000-8000-0000000000e1'
 const BRAND_B = '0190a000-0000-7000-8000-0000000000e2'
 
 // owr-s5-ov-c4 (BLOCKS.md C41): + the quality inspector's send back (the team leader is told), the same contract.
-const TYPES = ['production.basket_flag_changed', 'production.basket_late_told', 'production.basket_sent_back', 'production.design_on_floor_changed'] as const
+const TYPES = ['production.basket_flag_changed', 'production.basket_late_told', 'production.basket_late_changed', 'production.basket_sent_back', 'production.design_on_floor_changed'] as const
 const definitionOf = (type: (typeof TYPES)[number]) => EVENT_CATALOGUE.get(type, 1)
 
 const FLAG = { workOrderId: WO, partyId: BRAND_A, bundleIds: [B1, B2], kind: 'FIRST', on: true }
 const LATE = { workOrderId: WO, partyId: BRAND_A, warningId: WARNING, bundleId: null, bundleIds: [B1, B2] }
 const SENT_BACK = { workOrderId: WO, partyId: BRAND_A, groupId: WARNING, bundleIds: [B1] }
-const PAYLOAD: Record<(typeof TYPES)[number], Record<string, unknown>> = { 'production.basket_flag_changed': FLAG, 'production.basket_late_told': LATE, 'production.basket_sent_back': SENT_BACK, 'production.design_on_floor_changed': { workOrderId: WO, partyId: BRAND_A } }
+const PAYLOAD: Record<(typeof TYPES)[number], Record<string, unknown>> = { 'production.basket_flag_changed': FLAG, 'production.basket_late_told': LATE, 'production.basket_late_changed': { workOrderId: WO, partyId: BRAND_A, warningId: WARNING, bundleId: B1 }, 'production.basket_sent_back': SENT_BACK, 'production.design_on_floor_changed': { workOrderId: WO, partyId: BRAND_A } }
 
 /** Keys that would name a person, a device, a reason or a customer in words: never on these events. */
 const NOT_ON_A_FLOOR_EVENT = ['workerId', 'employeeId', 'deviceId', 'userId', 'actorId', 'reason', 'days', 'name', 'customerCode', 'code', 'words']

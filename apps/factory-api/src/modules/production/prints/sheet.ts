@@ -60,7 +60,9 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // The print numbers count the prints up to the one shown (the current sheet: all of them).
     const upTo = asked ? prints.slice(0, prints.indexOf(asked) + 1) : prints
 
-    const lines = (await goodsLinesOf(db, order.id)).filter((line) => !piece || line.id === piece.salesOrderLineId)
+    // An order that started in parts (../one-first): each of its first prints is the paper of the lines it started.
+    const part = asked?.kind === 'FIRST' && prints.filter((row) => row.kind === 'FIRST').length > 1 ? new Set(asked.pages.map((page) => page.salesOrderLineId)) : null
+    const lines = (await goodsLinesOf(db, order.id)).filter((line) => (piece ? line.id === piece.salesOrderLineId : part === null || part.has(line.id)))
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const files = await designFilesOf(db, lines)
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()

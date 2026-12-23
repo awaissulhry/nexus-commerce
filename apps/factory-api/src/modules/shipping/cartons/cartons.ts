@@ -43,7 +43,7 @@ export async function getShipmentCartons(callers: PackCallers, shipmentId: strin
   const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId, SHIPPING_VIEW, SHIPPING_VIEW)
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
-  return caller.withClient((client) => benchView(client, shipment, pdfPrinted))
+  return caller.withClient((client) => benchView(client, shipment, pdfPrinted, { placed: true }))
 }
 
 /** shipping.pack: one scanned garment, or a whole basket by its card, out of the carton. */

@@ -63,7 +63,7 @@ export const act = (over: Partial<Act> = {}): Act => ({
   back: { way: 'PRESS' },
   ...over,
 })
-export const countAct = (over: Partial<Act> = {}): Act => act({ id: 'mv-9', kind: 'COUNTED', things: [{ name: 'Puller', colour: 'Red', uom: 'PCS', quantity: '-6.0000', hides: null }], orders: [], workOrders: [], count: { id: 'sc-1', number: 'SEED-SC-0001', place: 'A3' }, ...over })
+export const countAct = (over: Partial<Act> = {}): Act => act({ id: 'mv-9', kind: 'COUNTED', things: [{ name: 'Puller', colour: 'Red', uom: 'PCS', quantity: '-6.0000', hides: null }], orders: [], workOrders: [], count: { id: 'sc-1', number: 'SEED-SC-0001', place: 'A3', countedBy: ['Seed Walter'] }, ...over })
 
 export const stockItem = (over: Partial<StockItem> = {}): StockItem => ({
   asOf: '2026-12-22T09:00:00.000Z',

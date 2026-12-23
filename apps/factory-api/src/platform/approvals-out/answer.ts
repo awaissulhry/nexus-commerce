@@ -4,7 +4,7 @@ import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLoca
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -26,13 +26,14 @@ import { commandOn } from '../portal/tasks/clock'
 import { closeTasksInCommand } from '../portal/tasks/store'
 // B-PR-29: the customer's named approver answers its production approvals.
 import { approverVerdict } from './approver'
+import { colleaguesWhoMay } from './ask-colleague'
 import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { refuseWhileHeld, waitingHoldOf } from './hold'
 import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
-import { localeOf, lockRequest, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
+import { filesOf, localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { grainPermission, heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -71,6 +72,8 @@ export interface AnswerBody {
   readonly typedName: string
   readonly markup?: MarkupDraft | null | undefined
   readonly version?: number | undefined
+  /** The request's files that were on the screen when the person answered: another picture by now, and nobody said yes to it (left out: not asked). */
+  readonly files?: readonly string[] | undefined
 }
 
 export interface Answerer {
@@ -109,6 +112,8 @@ export const groundOf = (app: FastifyInstance, request: FastifyRequest, who: Pic
   link: who.via === 'LINK' ? request : null,
 })
 
+const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => new Set(seen).size === now.length && now.every((id) => seen.includes(id))
+
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await ground.caller.withClient((client) => readPartner(client, requestId))
@@ -141,15 +146,31 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
     }
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
-  return { row, kind, system, markupFile }
+  const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
+  if (body.files !== undefined && !sameFiles(body.files, files)) {
+    // A page never shows a file that may not reach them (files/content-wall): it is not asked for either.
+    const walled = await walledForOutside(ground.caller, files)
+    if (!sameFiles(body.files, files.filter((id) => !walled.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+  }
+  return { row, kind, system, markupFile, files }
+}
+
+/** The answer that waited: which one, and when the person pressed (that is the time of the answer, whenever the worker comes). */
+export interface HeldAnswer {
+  readonly holdId: string
+  readonly pressedAt: Date
 }
 
 /** The answer itself, in the session's own command (the link's, or the portal person's). */
-async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: Answerer, prepared: Awaited<ReturnType<typeof prepare>>, body: AnswerBody) {
+async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: Answerer, prepared: Awaited<ReturnType<typeof prepare>>, body: AnswerBody, held: HeldAnswer | null = null) {
   const { row, kind } = prepared
   const current = await lockRequest(tools.tx, row.id, who.via === 'PORTAL' ? body.version : undefined)
   const again = answerHeld({ status: current.status as ApprovalStatus, dueAt: current.dueAt, answeredAt: current.answeredAt, withdrawnAt: current.withdrawnAt }, who.locale)
   if (again) throw new InvalidStateError(again)
+  // Behind the request's lock, at every door: an answer that waits its seconds is alone (./hold.ts).
+  await refuseWhileHeld(tools.tx, row.id, who.locale, held?.holdId ?? null)
+  // The time of the press; never before the question itself (two machines' clocks may differ by a moment).
+  const answeredAt = held ? new Date(Math.max(held.pressedAt.getTime(), current.createdAt.getTime())) : tools.now
   const link = ground.link ? linkSessionOf(ground.link) : null
   if (link && ground.link) await useLink(tools, ground.link, { action: body.decision === 'REFUSED' ? 'refuse' : 'approve', typedName: body.typedName })
   const typedName = typedNameOf(body)
@@ -161,7 +182,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
       answer: words,
       typedName,
       markupFileId: prepared.markupFile?.id ?? null,
-      answeredAt: tools.now,
+      answeredAt,
       answeredByUserId: who.userId,
       answeredViaLinkId: link?.id ?? null,
       answerRequestId: tools.context.requestId,
@@ -172,7 +193,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
     },
   })
   if (count !== 1) throw new InvalidStateError('This request is answered already.')
-  const answered = { ...refOf(current), status: body.decision, answer: words, typedName, answeredAt: tools.now }
+  const answered = { ...refOf(current), status: body.decision, answer: words, typedName, answeredAt }
   const adapter = adapterOf(kind, row.recordType)
   if (adapter?.onAnswered) await adapter.onAnswered(tools, answered)
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: row.id, sourceKey: sourceKeyOf(row.id), status: 'DONE', doneById: who.userId })
@@ -183,7 +204,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
     companyId: row.companyId,
     before: { status: 'OPEN' },
     // owr-ov-a7 (BLOCKS A50): an answer after the due day is taken, and said late here (the office reads it as `late`).
-    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt: tools.now }) ? { late: true } : {}) },
+    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, files: prepared.files, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt }) ? { late: true } : {}) },
   })
   tools.emit({ type: 'approval_request.answered', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, kind, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId, status: body.decision, via: who.via, markedUp: prepared.markupFile !== null } })
   return null
@@ -200,14 +221,15 @@ async function markupFirst(app: FastifyInstance, who: Answerer, prepared: Awaite
 
 /**
  * An answer that waited its seconds (./hold-give.ts), given as the portal person who pressed: the same checks, the same command and the same
- * answer as one that goes at once. `still` runs first inside the answer's own transaction: it stops an answer that was taken back.
+ * answer as one that goes at once, with the time of the press. `still` runs first inside the answer's own transaction: it stops an answer that
+ * was taken back.
  */
-export async function giveWaited(ground: AnswerGround, person: { readonly tenantId: string; readonly partyId: string; readonly userId: string }, requestId: string, body: AnswerBody, idempotencyKey: string, still: (tools: CommandTools) => Promise<void>): Promise<void> {
+export async function giveWaited(ground: AnswerGround, person: { readonly tenantId: string; readonly partyId: string; readonly userId: string }, requestId: string, body: AnswerBody, idempotencyKey: string, held: HeldAnswer, still: (tools: CommandTools) => Promise<void>): Promise<void> {
   const who: Answerer = { via: 'PORTAL', ...person, locale: 'it' }
   const prepared = await prepare(ground, who, requestId, body)
   await runCommand(ground.caller, { name: 'approvalsOut.answer', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     await still(tools)
-    return answerInCommand(tools, ground, who, prepared, body)
+    return answerInCommand(tools, ground, who, prepared, body, held)
   }, { ...COMMAND_SETTINGS, clock: ground.clock })
 }
 
@@ -215,6 +237,8 @@ async function answer(app: FastifyInstance, request: FastifyRequest, who: Answer
   const ground = groundOf(app, request, who)
   const prepared = await prepare(ground, who, requestId, body)
   const idempotencyKey = idempotencyKeyFrom(request)
+  // Before the marks are written; the answer asks again behind the lock.
+  await request.withClient((client) => refuseWhileHeld(client, requestId, who.locale))
   if (body.markup && prepared.markupFile) await markupFirst(app, who, prepared, body.markup, idempotencyKey)
   await run((tools) => answerInCommand(tools, ground, who, prepared, body))
   const settled = await settleRequest(prepared.system, requestId, clockOf(app), who.locale)
@@ -262,6 +286,9 @@ export interface ChatAnswer {
   readonly finalAt: Date
 }
 
+/** The open requests of a customer that are looked through for one chat. */
+const OPEN_MAX = 500
+
 /**
  * The open questions whose answer belongs into this record's chat, the first due first, and the reader's own answers to them that can still be taken
  * back. One with an answer that waits is not asked again. The reader's own walls: the customer's (row-level security), the page's rights.
@@ -269,22 +296,26 @@ export interface ChatAnswer {
 export async function questionsOfChat(request: FastifyRequest, chat: { readonly type: string; readonly id: string }, now: Date): Promise<{ questions: ChatQuestion[]; answered: ChatAnswer[] }> {
   const who = portalWho(request)
   const system = systemCallerOf(request)(who.tenantId)
-  const { ids, holds } = await request.withClient(async (client) => ({
-    ids: await client.approvalRequest.findMany({ where: { companyId: who.companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 100, select: { id: true } }),
+  const { rows, holds } = await request.withClient(async (client) => ({
+    rows: await readOpenOfCompany(client, who.companyId, OPEN_MAX),
     holds: await client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true, heldById: true, finalAt: true } }),
   }))
   const held = new Map(holds.map((hold) => [hold.requestId, hold] as const))
+  // Which of them stand in this chat: one scope for all of them (a customer can have hundreds open; most are of other chats).
+  const here = await system.withClient(async (client) => {
+    const out: PartnerRow[] = []
+    for (const row of rows) {
+      const kind = row.kind as ApprovalKind
+      const record = await adapterOf(kind, row.recordType)?.read(client, row.recordId, kind, { partyId: row.partyId, now })
+      if (record?.thread && record.partyId === row.partyId && record.thread.type === chat.type && record.thread.id === chat.id) out.push(row)
+    }
+    return out
+  })
   const questions: ChatQuestion[] = []
   const answered: ChatAnswer[] = []
-  for (const { id } of ids) {
-    const hold = held.get(id)
+  for (const row of here) {
+    const hold = held.get(row.id)
     if (hold && hold.heldById !== who.userId) continue // a colleague's: only they take it back
-    const row = await request.withClient((client) => readPartner(client, id))
-    if (!row) continue
-    const kind = row.kind as ApprovalKind
-    const adapter = adapterOf(kind, row.recordType)
-    const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
-    if (!record?.thread || record.partyId !== row.partyId || record.thread.type !== chat.type || record.thread.id !== chat.id) continue
     if (hold) {
       answered.push({ holdId: hold.id, decision: hold.decision as ApprovalDecision, finalAt: hold.finalAt })
       continue
@@ -424,6 +455,8 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
   // An answer that still waits its seconds (./hold.ts): the page says so, and offers its Undo.
   const holds = new Map(state === 'OPEN' ? (await request.withClient((client) => client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true } }))).map((hold) => [hold.requestId, { holdId: hold.id, decision: hold.decision as ApprovalDecision }] as const) : [])
   const mayApprove = !who.preview && can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })
+  // The names of who may answer a question with an amount, read once when one is listed.
+  let colleagues: string[] | undefined
   for (const row of shown) {
     const page = await partnerPage(system, row, who.locale, now)
     // B-PR-29: an open production approval another colleague answers reads "Waiting for <name>" (F-PR-14).
@@ -433,7 +466,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
-    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, order: await orderOfApproval(request, system, row, now) })
+    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: await orderOfApproval(request, system, row, now) })
   }
   // A shared file whose content is another customer's (an old copy) is never listed.
   const walled = await walledForOutside(request, items.flatMap((item) => item.files.map((file) => file.id)))
@@ -479,7 +512,6 @@ export async function answerInPortal(app: FastifyInstance, request: FastifyReque
   const row = await portalRow(request, requestId)
   if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.')
   if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError('Your access lets you read this request, not answer it: ask your admin for the right to approve.')
-  await refuseWhileHeld(request, requestId, who.locale)
   return answer(app, request, who, requestId, body, (work) => commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: idempotencyKeyFrom(request), input: { requestId, ...body } }, work))
 }
 
@@ -494,6 +526,7 @@ export async function answerInPortal(app: FastifyInstance, request: FastifyReque
 export interface ManyItem {
   readonly requestId: string
   readonly version: number
+  readonly files?: readonly string[] | undefined
 }
 
 /** What became of one request of the batch. */
@@ -551,12 +584,11 @@ export async function answerManyInPortal(
       continue
     }
     const key = manyKeyOf(idempotencyKey, userId, row.id)
-    const body: AnswerBody = { decision: 'APPROVED', typedName: input.typedName, version: item.version }
+    const body: AnswerBody = { decision: 'APPROVED', typedName: input.typedName, version: item.version, files: item.files }
     // A retry of the same batch: this request's answer ran already (its receipt); nothing runs twice.
     const replayed = key !== undefined && (await answeredBefore(request, key, userId))
     if (!replayed) {
       try {
-        await refuseWhileHeld(request, row.id, who.locale)
         const ground = groundOf(app, request, who)
         const prepared = await prepare(ground, who, row.id, body)
         await commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: key, input: { requestId: row.id, ...body } }, (tools) => answerInCommand(tools, ground, who, prepared, body))

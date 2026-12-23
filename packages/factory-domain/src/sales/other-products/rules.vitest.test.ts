@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NEW_DESIGN_KINDS } from '../../product/portal-designs/rules'
 import { STYLE_CODE } from '../../product/styles/rules'
 import { COLOURWAY_CODE } from '../../product/styles/colourways'
-import { brandLetters, closeProducts, colourCode, colourOfWords, kindOfGarment, newProductFacts, newProductKey, OTHER_PRODUCT_KINDS, productCode, productWordsKey, sizeOnLine, sizesOnLine, wordsAlike } from './rules'
+import { brandLetters, closeProducts, colourCode, colourOfWords, kindOfGarment, newProductFacts, newProductKey, OTHER_PRODUCT_KINDS, productCode, productWordsKey, sizeOnLine, sizesOnLine, wordsAlike, hasNoLeather } from './rules'
 
 describe('an Other row at Confirm: the new product', () => {
   it('keeps a protective kind PPE category II (the certificate stop at print stays); goods are not PPE', () => {
@@ -85,5 +85,13 @@ describe('a size in words', () => {
     expect(sizesOnLine([{ size: '54 long', quantity: 2 }, { size: '54', quantity: 1 }, { size: '50', quantity: 1 }], facts)).toEqual({ sizes: [{ size: '54', quantity: 3 }, { size: '50', quantity: 1 }], words: '54 long × 2, 54 × 1, 50 × 1', said: [{ words: '54 long', size: '54' }] })
     expect(sizesOnLine([{ size: '52', quantity: 4 }], facts)).toEqual({ sizes: [{ size: '52', quantity: 4 }], words: null, said: [] })
     expect(sizesOnLine([], facts)).toEqual({ sizes: [], words: null, said: [] })
+  })
+})
+
+describe('a piece that has no leather', () => {
+  it('is known by its words in both languages, or by the kind picked; anything else may have some', () => {
+    for (const words of ['Team T-shirt, black', 'tshirts for the paddock', 'Hoodie with the big logo', 'Maglietta nera', 'felpe della squadra', 'Hang tags', 'Etichette', 'Polo shirt']) expect(hasNoLeather(words), words).toBe(true)
+    for (const words of ['Race suit, one piece', 'Jacket like the last one', 'Gloves', 'Leather cap', 'Cappellino in pelle', 'Steel captain jacket', '', null]) expect(hasNoLeather(words), String(words)).toBe(false)
+    expect([hasNoLeather('Black, with our logo', 'T-shirt'), hasNoLeather('Black, with our logo', 'tee'), hasNoLeather('Black, with our logo', 'Jacket')]).toEqual([true, true, false])
   })
 })

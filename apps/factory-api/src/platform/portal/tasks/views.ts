@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { KIND_RULES, taskAnchor, taskArea, taskWords, type PortalLocale, type TaskSide, type Words } from '@nexus/factory-domain/portal/tasks/kinds'
@@ -70,6 +71,7 @@ export function partnerTaskView(
     detail: label?.detail ? { it: label.detail.it, en: label.detail.en } : null,
     // owr-s3-22: the approval's kind of a task that answers one of this party's approvals (partnerTaskLabelsOf); absent otherwise.
     ...(label?.approval ? { approval: label.approval } : {}),
+    ...depositOf(row.sourceKey),
     // B-W2b-F17: the area as the person's partner kind has it (a supplier's approvals on Home), as the badges count it.
     area: taskArea(row.kind, facts.partnerKind, row.sourceKey),
     mine: row.assigneeId === facts.personId,
@@ -78,4 +80,10 @@ export function partnerTaskView(
     canMarkDone: !facts.preview && row.status === 'OPEN' && source?.partnerDone === true,
     canUndo: !facts.preview && row.status === 'DONE' && row.doneById === facts.personId && row.closedAt !== null && now.getTime() - row.closedAt.getTime() <= UNDO_WINDOW_MS,
   }
+}
+
+/** The deposit a task was opened for (`DepositRequest:<id>`). */
+const depositOf = (sourceKey: string): { readonly depositRequestId?: string } => {
+  const [source, id] = sourceKey.split(':')
+  return source === 'DepositRequest' && isUuid(id) ? { depositRequestId: id } : {}
 }

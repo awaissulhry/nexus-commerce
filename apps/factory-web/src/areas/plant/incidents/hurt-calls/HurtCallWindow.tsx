@@ -38,7 +38,7 @@ export function OpenedCallsView({ opened, problem, onFile }: { opened: OpenedSta
               columns={1}
               labelCase="sentence"
               items={[
-                { label: t('hurtCall.who'), value: call.caller ?? t('hurtCall.nobodySignedIn') },
+                { label: t('hurtCall.who'), value: call.caller ?? t('hurtCall.namesNobody') },
                 { label: t('hurtCall.words'), value: call.words ?? '—' },
                 { label: t('hurtCall.answer'), value: call.answer ?? '—' },
                 ...(call.files.length === 0

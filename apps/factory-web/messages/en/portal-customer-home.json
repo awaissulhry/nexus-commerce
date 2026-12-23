@@ -147,7 +147,7 @@
     "net": "Net value",
     "gross": "Total with VAT",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "netMoved": "The value of the order changed: your earlier acceptance no longer covers it.",
     "noPrices": "Prices are not part of your access.",
     "decision": "Your decision",

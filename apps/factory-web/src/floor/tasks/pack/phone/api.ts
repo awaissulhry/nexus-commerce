@@ -23,7 +23,7 @@ export type Person = z.infer<typeof personSchema>
 
 export const BOX_WAYS = ['COURIER', 'DRIVER', 'COLLECTS'] as const
 export const PAPERS_MISSING = ['DECLARATION', 'LEAFLET'] as const
-const paperSchema = z.object({ missing: z.array(z.enum(PAPERS_MISSING)), who: personSchema.nullable() })
+const paperSchema = z.object({ missing: z.array(z.enum(PAPERS_MISSING)), who: personSchema.nullable(), /** Who has the task to make it. */ asked: z.string().nullable() })
 export type Paper = z.infer<typeof paperSchema>
 
 const packerSchema = z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: instant })
@@ -43,6 +43,8 @@ const row = {
   boxes: z.number(),
   waits: z.object({ quantity: z.number(), until: z.string().nullable() }).nullable(),
   hold: z.string().nullable(),
+  /** Its closed boxes whose label is not printed, or not good any more. */
+  labelsDue: z.array(z.number()),
   packer: packerSchema.nullable(),
   paper: paperSchema.nullable(),
   contents: z.array(pieceSchema),

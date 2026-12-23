@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { colourCodeFromName } from '@nexus/factory-domain/product/styles/code'
 import Link from 'next/link'
 import { CircleAlert, CircleCheck, CircleX } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
@@ -233,19 +234,21 @@ function ReasonDialog({ kind, style, model, onClose, onRun }: { kind: 'abandon' 
 function ColourwayDialog({ style, model, actions, colourwayId, onClose }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; colourwayId: string | null; onClose: () => void }) {
   const t = useT('products')
   const current = colourwayId ? style.colourways.find((entry) => entry.id === colourwayId) ?? null : null
-  const [code, setCode] = useState(current?.code ?? '')
+  const [typed, setCode] = useState<string | null>(current?.code ?? null)
   const [name, setName] = useState(current?.name ?? '')
+  // A new colour: its code follows its name until somebody types another one.
+  const code = typed ?? colourCodeFromName(name, style.colourways.map((entry) => entry.code))
   const [colourId, setColourId] = useState<string | null>(current?.colour?.id ?? null)
   const [description, setDescription] = useState(current?.description ?? '')
   const colours = model.libraries.colours
   const chosen = colours?.find((colour) => colour.id === colourId) ?? (current?.colour && current.colour.id === colourId ? current.colour : null)
   const codeTaken = style.colourways.some((entry) => entry.id !== colourwayId && entry.code === code.trim().toUpperCase())
-  const held = !COLOURWAY_CODE.test(code.trim().toUpperCase())
-    ? t('colourway.held.code')
-    : codeTaken
-      ? t('colourway.held.taken', { code: code.trim().toUpperCase() })
-      : name.trim() === ''
-        ? t('colourway.held.name')
+  const held = name.trim() === ''
+    ? t('colourway.held.name')
+    : !COLOURWAY_CODE.test(code.trim().toUpperCase())
+      ? t('colourway.held.code')
+      : codeTaken
+        ? t('colourway.held.taken', { code: code.trim().toUpperCase() })
         : model.busy
           ? t('held.busy')
           : null
@@ -272,11 +275,11 @@ function ColourwayDialog({ style, model, actions, colourwayId, onClose }: { styl
     >
       <div className="fw-st-dialog" onKeyDown={submitKeys(run)}>
         <div className="fw-st-form-grid">
-          <Field label={t('colourway.code')} required hint={current?.inUse ? t('colourway.codeInUse') : t('colourway.codeHint')}>
-            {current?.inUse ? <p className="fw-st-static">{current.code}</p> : <Input value={code} maxLength={12} autoFocus onChange={(event) => setCode(event.target.value.toUpperCase())} />}
-          </Field>
           <Field label={t('colourway.name')} required>
-            <Input value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+            <Input value={name} maxLength={120} autoFocus onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <Field label={t('colourway.code')} required hint={current?.inUse ? t('colourway.codeInUse') : t('colourway.codeHint')}>
+            {current?.inUse ? <p className="fw-st-static">{current.code}</p> : <Input value={code} maxLength={12} onChange={(event) => setCode(event.target.value.toUpperCase())} />}
           </Field>
         </div>
         <Field label={t('colourway.colour')} hint={colours ? t('colourway.colourHint') : t('colourway.colourNone')}>

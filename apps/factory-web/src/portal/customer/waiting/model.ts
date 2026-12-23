@@ -135,7 +135,7 @@ export function waitingRowsOf(input: WaitingInput): WaitingRow[] {
     })
   const payHref = `${input.prefix}/documents?group=FINANCE`
   const orderOfDeposit = new Map((input.payments?.deposits ?? []).map((deposit) => [deposit.depositRequestId, deposit.orderId ?? null]))
-  for (const pay of payRowsOf(input.payments)) {
+  for (const pay of payRowsOf(input.payments).filter((row) => !row.told) /* "I paid it" was said: it waits for the factory */) {
     const kind = pay.target.kind === 'deposit' ? 'PAY_DEPOSIT' : 'PAY_INVOICE'
     const at = `${pay.dueDate.slice(0, 10)}T16:00:00Z`
     rows.push({
@@ -178,6 +178,8 @@ export interface PendingAnswer {
   readonly answer: string | null
   readonly typedName: string
   readonly version: number
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  readonly files: readonly string[]
   /** When it goes (epoch ms). */
   readonly sendAt: number
 }

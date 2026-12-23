@@ -181,6 +181,13 @@ export const recordTabOf = (value: string | null | undefined): RecordTab => {
 /** The tab whose body is a wide grid (the counted lines): the docked thread takes one third under 1600 px (PL1, R-18). */
 export const isWideTab = (tab: RecordTab): boolean => tab === 'lines' || tab === 'differences'
 
+/** Where a count opens when its address names no tab: what differs, once it waits for a yes or to be written. */
+export const firstTabOf = (status: CountRecord['status'] | undefined): RecordTab => (status === 'SUBMITTED' || status === 'APPROVED' ? 'differences' : 'lines')
+
+/** The one who may say yes may write it too: one press does both. */
+export const yesWrites = (record: Pick<CountRecord, 'status' | 'approvalRequired' | 'actions'>, can: Pick<CountsCan, 'apply'>): boolean =>
+  record.status === 'SUBMITTED' && record.approvalRequired === true && record.actions.approve.allowed && can.apply
+
 /** The band's one primary step for this count now (or none). */
 export type NextStep = 'start' | 'submit' | 'approve' | 'apply' | 'signOff' | null
 export function nextStep(count: Pick<CountRecord, 'status' | 'kind' | 'approvalRequired'>): NextStep {
@@ -267,6 +274,14 @@ export function approvalState(record: CountRecord): 'notNeeded' | 'notYet' | 'wa
   if (record.status === 'SUBMITTED') return record.approvalRequired ? 'waiting' : 'notNeeded'
   if (record.rejectedAt && record.status === 'COUNTING') return 'sentBack'
   return 'notYet'
+}
+
+/** The reasons as a line offers them: "Not found" first where something is missing, last where there is more than on paper. */
+export function reasonsFor<Reason extends { readonly code: string }>(reasons: readonly Reason[], differences: readonly (string | null)[]): Reason[] {
+  const missing = differences.length > 0 && differences.every((difference) => difference !== null && Number(difference) < 0)
+  const notFound = reasons.filter((reason) => reason.code === 'NOT_FOUND')
+  const others = reasons.filter((reason) => reason.code !== 'NOT_FOUND')
+  return missing ? [...notFound, ...others] : [...others, ...notFound]
 }
 
 // ---- the lines -------------------------------------------------------------------------------------------------------------

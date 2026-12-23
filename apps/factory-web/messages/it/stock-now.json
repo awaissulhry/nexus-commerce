@@ -1,5 +1,5 @@
 {
-  "title": "Magazzino",
+  "title": "Giacenze",
   "close": "Chiudi",
   "open": "Apri",
   "again": "Riprova",
@@ -97,6 +97,7 @@
     "moreRows": "Ci sono più ordini aperti di quanti ne mostri una pagina. Scrivi un fornitore o un numero per trovarne uno.",
     "saidAll": "È tutto, detto il {day}",
     "saidAllBy": "È tutto, detto da {name} il {day}",
+    "saidOfRest": "Per il resto: {said}",
     "nothingMore": "non arriva altro",
     "moreComes": "Arriva ancora qualcosa"
   },
@@ -265,6 +266,7 @@
     "press": "Annulla la consegna",
     "what": "La merce esce dal magazzino e l’ordine {number} la aspetta di nuovo.",
     "whatNoOrder": "La merce esce dal magazzino.",
+    "others": "Quello che è arrivato per i loro altri ordini resta a quegli ordini.",
     "badGoes": "Se ne va anche la consegna non buona di cui nessuno li ha avvisati.",
     "told": "{from} sa già di {number}.",
     "toldOpen": "Resta. Chiudila nella sua pagina.",
@@ -319,11 +321,16 @@
     "done": "A magazzino per {customer}: {number}.",
     "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova.",
     "thatIsAll": "È tutto: per questo ordine non arriva altro",
+    "over": "È arrivato più di quanto serve a questo ordine. Il resto va all’ordine di {customer} che aspetta da più tempo.",
     "sayAll": "È tutto, si va avanti",
     "saidAll": "{customer} non manda altro per l’ordine {number}. Ora nessuno lo aspetta.",
     "doneAll": "In giacenza per {customer}: {number}. Per questo ordine non arriva altro.",
     "moreComes": "Deve ancora arrivare per l’ordine {number}.",
-    "moreProblem": "Non è stato possibile cambiarlo. Guarda l’elenco e riprova."
+    "moreProblem": "Non è stato possibile cambiarlo. Guarda l’elenco e riprova.",
+    "stillAsked": "Di questo non è arrivato niente: {things}. Resta chiesto al cliente.",
+    "nothingCame": "Non ne è ancora arrivato niente, quindi resta chiesto. Se il cliente non lo manda mai, cambia chi lo dà nella lista materiali dell’ordine.",
+    "saidAllBut": "Annotato per l’ordine {number}. Deve ancora arrivare: {things}.",
+    "doneAllBut": "In giacenza per {customer}: {number}. Deve ancora arrivare: {things}."
   },
   "uom": {
     "PCS": "pz",
@@ -664,7 +671,9 @@
     "LEFT": "partito con un collo",
     "FROM_CUSTOMER": "tornato da un cliente",
     "BETWEEN_PLANTS": "tra due sedi",
-    "START": "c’era dall’inizio"
+    "START": "c’era dall’inizio",
+    "countedAndWritten": "contato da {counted}, scritto da {by}",
+    "countedBy": "contato da {counted}"
   },
   "history": {
     "find": "Materiale, posto, lotto, nota…",

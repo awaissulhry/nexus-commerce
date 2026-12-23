@@ -77,6 +77,7 @@ import type { SentMail } from './port'
 import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
 import { isOldMail, notTrueAnyMore, writtenForIn } from './mailbox/still-true'
+import { shownNamesIn } from '../files/shown-names'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -197,6 +198,15 @@ export type SendingIdentity = Prisma.EmailIdentityGetPayload<{ select: typeof ID
 export async function companyMailReady(db: FactoryClient | CommandTx, companyId: string): Promise<boolean> {
   const identity = await db.emailIdentity.findFirst({ where: { companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   return identity !== null && identityReady(identity)
+}
+
+/**
+ * Whether the app's own news can go out from the company now (it left, where it is, it did not leave): they take the NOTIFICATION address and,
+ * when that one is missing or not ready, the CONVERSATION one. Either is enough.
+ */
+export async function companyNewsReady(db: FactoryClient | CommandTx, companyId: string): Promise<boolean> {
+  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind: 'NOTIFICATION', isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return (identity !== null && identityReady(identity)) || companyMailReady(db, companyId)
 }
 
 /**
@@ -867,6 +877,19 @@ async function customerSeqOf(client: FactoryClient, recordType: string, id: stri
   return row?.customerSeq ?? null
 }
 
+/** No two files of one mail go by the same name. */
+function oneEach(names: readonly string[]): string[] {
+  const used = new Set<string>()
+  return names.map((name) => {
+    const dot = name.lastIndexOf('.')
+    const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+    let out = name
+    for (let n = 2; used.has(out); n += 1) out = `${stem} (${n})${end}`
+    used.add(out)
+    return out
+  })
+}
+
 /**
  * The files a record mail attaches, with their bytes and the names they go by (factory-domain email/attached.ts: a photo without its place and
  * camera, always from the file itself; a neutral name, but for our own papers): each still AVAILABLE, of the thread's record and shared with its
@@ -902,11 +925,14 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   if (keeps) throw new PhotoKeepsPlace(`attachment ${keeps.id} is a photo or a film that cannot be cleaned of its place`)
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
-  const { papers, customerSeq } = await caller.withClient(async (client) => ({
+  const { papers, customerSeq, shown } = await caller.withClient(async (client) => ({
+    // A customer reads ours by the name its portal says, a maker a customer's by our product (files/shown-names); every other one is neutral.
+    shown: await shownNamesIn(client, fileIds, { partyId: thread.partyId!, locale }),
     papers: new Set((await client.generatedDocument.findMany({ where: { fileId: { in: files.map((file) => file.id) } }, select: { fileId: true } })).map((paper) => paper.fileId)),
     customerSeq: await customerSeqOf(client, thread.recordType, thread.recordId),
   }))
-  const names = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })
+  const neutral = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })
+  const names = oneEach(files.map((file, index) => shown.get(file.id)?.shown ?? neutral[index]!))
   const attached: MimeAttachment[] = []
   for (const [index, file] of files.entries()) {
     const stored = await runtime.files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)

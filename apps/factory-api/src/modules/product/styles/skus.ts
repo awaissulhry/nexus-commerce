@@ -104,6 +104,28 @@ export function emitSkus(tools: CommandTools, style: MatrixStyle, applied: Appli
   })
 }
 
+/**
+ * A product goes into use for the first time and nobody made its SKUs: each colour and size it is released for gets one, so it can be
+ * ordered at once. A person who made some of them chose which; then nothing is added. A SKU that cannot be made (its code is taken) never
+ * holds the release: the order that names it asks, as before.
+ */
+export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, revisionId: string): Promise<void> {
+  const { tx } = tools
+  if ((await tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  const { sizes } = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: { sizes: true } })
+  const scope = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } })
+  const colourways = await tx.colourway.findMany({ where: { styleId: style.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
+  const whole = generatePlan(style.code, offerOf(sizes, colourways), [])
+  const plan = { ...whole, create: whole.create.filter((cell) => (scope.releasedColourwayIds.length === 0 || scope.releasedColourwayIds.includes(cell.colourwayId)) && (scope.releasedSizes.length === 0 || scope.releasedSizes.includes(cell.size))) }
+  try {
+    await checkNewSkus(tx, plan)
+  } catch (error) {
+    if (error instanceof ConflictError || error instanceof ValidationError) return
+    throw error
+  }
+  emitSkus(tools, style, await applyMatrixPlan(tools, style, plan))
+}
+
 function openStyle(status: string): void {
   if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its SKUs.')
 }
@@ -146,7 +168,7 @@ export async function generateSkus(caller: CommandCaller, styleId: string, body:
     if (applied.created.length === 0) tools.audit({ recordType: 'Style', recordId: styleId, companyId: locked.companyId, after: { skus: { created: [] } } })
     emitSkus(tools, style, applied)
     const codes = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
-    return { dryRun: false, skus: describe(applied.created, codes), style: await styleViewInTx(tx, styleId) }
+    return { dryRun: false, skus: describe(applied.created, codes), style: await styleViewInTx(tools, styleId) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Another SKU was made at the same time: load the style and generate again.')
     throw error
@@ -207,7 +229,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
     tools.audit({ recordType: 'Variant', recordId: skuId, companyId: locked.companyId, before: { sku: current.sku, ...shape(current) }, after: { sku: current.sku, ...shape({ gtin: gtin === undefined ? current.gtin : gtin, status: move ?? current.status }) } })
     const style = { id: styleId, code: locked.code, companyId: locked.companyId }
     emitSkus(tools, style, { created: [], archived: move === 'ARCHIVED' ? 1 : 0, restored: move === 'ACTIVE' ? 1 : 0 }, gtin !== undefined ? 1 : 0)
-    return styleViewInTx(tx, styleId)
+    return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('This GTIN is on another SKU already.')
     throw error

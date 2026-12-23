@@ -6,6 +6,7 @@ import { depthRuleWords, SELF_INVOICE_RULE } from '@nexus/factory-domain/invoici
 import { INVOICES_TAX_SWITCH } from '@nexus/factory-domain/invoicing/tax-codes/permissions'
 import { INVOICES_TEST_MODE_MANAGE } from '@nexus/factory-domain/invoicing/test-mode/permissions'
 import { goLiveProblems, goLiveWords, SIMULATED_OUTCOME_WORDS, SIMULATED_OUTCOMES, TEST_REF_PREFIX, testModeState, type SimulatedOutcome } from '@nexus/factory-domain/invoicing/test-mode/test-mode'
+import { companiesAbroad } from '../abroad'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import type { SdiRuntime } from '../sdi/runtime'
@@ -62,8 +63,11 @@ async function companyView(db: Reader, runtime: Pick<SdiRuntime, 'liveProviderRe
  */
 export async function companyTestModes(db: Reader, scope: Prisma.CompanyWhereInput) {
   const companies = await db.company.findMany({ where: scope, select: { id: true, code: true, legalName: true }, orderBy: { code: 'asc' } })
+  // A company outside Italy makes no e-invoice: there is nothing to set or to say.
+  const abroad = await companiesAbroad(db, companies.map((company) => company.id))
   const rows = []
   for (const company of companies) {
+    if (abroad.has(company.id)) continue
     const settings = await readSettings(db, company.id)
     rows.push({ company, settings, testMode: settings.testMode })
   }

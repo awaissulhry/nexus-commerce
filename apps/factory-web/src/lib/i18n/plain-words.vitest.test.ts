@@ -12,11 +12,11 @@ const FORBIDDEN: ReadonlyArray<{ readonly what: string; readonly pattern: RegExp
   { what: 'a help desk nobody has', pattern: /Nexus support|(?:supporto|assistenza) Nexus/i },
   { what: 'a page or a part that is only promised', pattern: /comes? (?:in|with) a later|in a later (?:step|wave|version|job|release)\b(?! of)|\bcomes? (?:later|soon)\b(?=\.?$)|not built yet|is not here yet \(|un'ondata successiva|una versione successiva\.?$|\barriv(?:a|erà|eranno|ano) (?:più avanti|presto)\.?$/i },
 ]
-/** What comes later here is the goods, the sizes or a file of an order, never a part of the app. */
+/** What comes later here is the goods, the sizes, a file of an order or a paper somebody signs, never a part of the app. */
 const TRUE_LATER = new Set([
   'file-asks:waits.sizesLater', 'portal-order-page:filesTab.waiting.sizesLater', 'office-packages:way.WITHOUT_text', 'orders-sheet:part.comeLater',
   'floor-issue:pad.onHandOnly', 'order-draft:review.open_one', 'order-draft:review.open_other', 'order-record-flow:mockup.noneSub', 'portal-orders:look.mock.noneHint',
-  'planning-exceptions:s.MOVE_LATER', 'portal-packages:page.invoice', 'office-packages:portal.invoice',
+  'planning-exceptions:s.MOVE_LATER', 'leaving:took.reason', 'portal-packages:page.invoice', 'office-packages:portal.invoice',
 ])
 
 describe('the words of the app', () => {

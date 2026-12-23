@@ -63,7 +63,7 @@ import { designScreen as recordScreen } from './record/fixtures'
 import { designScreen as worksheetScreen } from './worksheet/fixtures'
 // F-SA-222: Orders | Riders.
 import { createTranslator } from '../../../lib/i18n/messages'
-import { NS, ordersGateOf, riderOrdersHref, ridersAddressText, ROW_VIEWS, segmentHref, segmentOf } from './model'
+import { NS, readProblem, ordersGateOf, riderOrdersHref, ridersAddressText, ROW_VIEWS, segmentHref, segmentOf } from './model'
 import { boardNarrowOf, doorAddress, laneQuery, listAddress, profileFromAddress, rowsQuery } from '../orders/model'
 
 const words = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['sales-mtm']!
@@ -436,3 +436,11 @@ describe('the Made-to-measure page: Orders | Riders, every old address opens Rid
   })
 })
 // ---- end F-SA-222
+
+describe('a check that cannot be made says what is missing', () => {
+  it('no measurement template: the words name it and where it is chosen, never "our side"', () => {
+    const refused = new ApiError('conflict', 409, 'invalid_state', 'Style SEED-1 has no measurement template.')
+    expect(readProblem(refused)).toBe('problem.noTemplate')
+    for (const locale of LOCALES) expect(JSON.stringify(CATALOGUE[locale]['sales-mtm'])).toContain('noTemplate')
+  })
+})

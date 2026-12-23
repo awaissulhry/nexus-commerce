@@ -35,11 +35,12 @@ import {
   type OfficePieces,
   type PackageRules,
 } from './api'
-import { addPiece, allPacked, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
+import { addPiece, allPacked, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, payerOf, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
 import { NewPackageWindow, type Customer, type Known } from './view/NewPackageWindow'
 import { PackageCard, type CardActions } from './view/PackageCard'
 import { PackagesOff } from './view/PackagesOff'
 import { ChangeWindow, NoWindow, OtherPieceWindow, TakeBackWindow } from './view/windows'
+import type { PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import { useOfficeWords } from './words'
 import './packages.css'
 
@@ -96,6 +97,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const [todo, setTodo] = useState<Todo>({ state: 'reading' })
   const [asked, setAsked] = useState<OfficePackage | null>(null)
   const [choices, setChoices] = useState<Readonly<Record<string, Choices>>>({})
+  const [payers, setPayers] = useState<Readonly<Record<string, PayerChoice>>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<Window | null>(null)
   const [other, setOther] = useState<{ readonly id: string; readonly line: OfficeLine } | null>(null)
@@ -189,6 +191,10 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   }
   const named = (key: string) => (after: OfficePackage) => t(key, { name: packName(t, after), customer: after.party.name })
   const own = (of: OfficePackage): Choices => choices[of.id] ?? {}
+  const paying = (of: OfficePackage): { readonly payer?: PayerChoice } => {
+    const payer = payerOf(of, payers[of.id])
+    return payer ? { payer } : {}
+  }
   const choose = (of: OfficePackage, next: Choices) => setChoices((now) => ({ ...now, [of.id]: next }))
   const show = (window: Window) => {
     setProblem(null)
@@ -200,8 +206,9 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
     fetchFull(api, id).then((value) => setFull({ id, value, failed: false }), () => setFull({ id, value: null, failed: true }))
   }
   const actions: CardActions = {
-    onYes: (of) => void act(of, () => sayYes(api, of, linesOf(of, own(of))), named('done.yes')),
-    onSend: (of) => void act(of, () => sendChange(api, of, { lines: linesOf(of, own(of)) }), named('done.change')),
+    onYes: (of) => void act(of, () => sayYes(api, of, linesOf(of, own(of)), payerOf(of, payers[of.id])), named('done.yes')),
+    onSend: (of) => void act(of, () => sendChange(api, of, { lines: linesOf(of, own(of)), ...paying(of) }), named('done.change')),
+    onPayer: (of, payer) => setPayers((now) => ({ ...now, [of.id]: payer })),
     onChange: (of) => (readFull(of.id), show({ kind: 'change', id: of.id })),
     onNo: (of) => show({ kind: 'no', id: of.id }),
     onOther: (of, line) => (readFull(of.id), setOther({ id: of.id, line })),
@@ -265,7 +272,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {

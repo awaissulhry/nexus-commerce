@@ -346,6 +346,7 @@ button.fw-md-tile-face:focus-visible,
 }
 .fw-md-who .fw-md-fixed {
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }

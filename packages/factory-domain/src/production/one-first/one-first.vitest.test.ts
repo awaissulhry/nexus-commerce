@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nowRowOf, type NowFacts } from '../now/rows'
-import { FIRST_REFUSALS, firstRefusal, firstStepOf } from './rules'
+import { FIRST_REFUSALS, firstRefusal, firstStepOf, linesToStart, type StartLine } from './rules'
 
 const facts = { status: 'CONFIRMED', startable: ['CONFIRMED', 'IN_PRODUCTION'], printed: false, live: false, open: 12, openHere: 4 }
 
@@ -13,6 +13,24 @@ describe('one piece first', () => {
     expect(firstRefusal({ ...facts, openHere: 0 })).toBe('NOTHING_OPEN')
     expect(firstRefusal({ ...facts, open: 1, openHere: 1 })).toBe('ONLY_ONE')
     for (const words of Object.values(FIRST_REFUSALS)) expect(words.en !== words.it && words.en.length > 0 && words.it.length > 0).toBe(true)
+  })
+
+  it('speaks for its own product and colour: the others start, and its yes starts only what waited for it', () => {
+    const line = (id: string, thing: string, open = true): StartLine => ({ id, thing, open })
+    const lines = [line('black-1', 'suit|black'), line('black-2', 'suit|black'), line('red', 'suit|red'), line('trousers', 'trousers|black')]
+    const facts = { lines, together: [], asked: new Set(['suit|black']), waits: new Set(['suit|black']), printed: false }
+    expect(linesToStart(facts)).toEqual({ starts: ['red', 'trousers'], left: ['black-1', 'black-2'], ask: [] })
+    // Started without them: later only the rest of the first piece is left, with its question until the customer said yes.
+    expect(linesToStart({ ...facts, printed: true })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: ['black-1', 'black-2'] })
+    expect(linesToStart({ ...facts, printed: true, waits: new Set() })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: [] })
+    // Two first pieces, one yes: the red one goes on waiting for its own.
+    expect(linesToStart({ ...facts, asked: new Set(['suit|black', 'suit|red']), waits: new Set(['suit|red']) })).toEqual({ starts: ['black-1', 'black-2', 'trousers'], left: ['red'], ask: [] })
+    // Without the yes, on purpose: all of it, and the press asks why.
+    expect(linesToStart({ ...facts, anyway: true })).toEqual({ starts: ['black-1', 'black-2', 'red', 'trousers'], left: [], ask: ['black-1', 'black-2'] })
+    // Nothing else to start: the press asks.
+    expect(linesToStart({ ...facts, lines: lines.map((one) => ({ ...one, open: one.thing === 'suit|black' })) })).toMatchObject({ left: [], ask: ['black-1', 'black-2'] })
+    // One work order was prepared for both colours: they wait together.
+    expect(linesToStart({ ...facts, together: [['black-1', 'red']] })).toEqual({ starts: ['trousers'], left: ['black-1', 'black-2', 'red'], ask: [] })
   })
 
   it('where it stands: on the floor, waiting for the answer, answered; gone when the rest is started or it was taken back', () => {

@@ -39,7 +39,7 @@
     "more": "Show 50 more",
     "batch": "Batch {batch}",
     "noBatch": "No batch yet",
-    "rev": "Rev {revision}",
+    "rev": "Version {revision}",
     "daysLate_one": "{count} day late",
     "daysLate_other": "{count} days late",
     "progressLabel": "Progress of {number}: {figure}",
@@ -232,12 +232,12 @@
     "open_other": "{count} checks open",
     "overrideHint": "Only material is short: the planner may release with a reason (the floor then waits for the stock).",
     "anywayHint": "These checks can be passed: Release asks why you go on anyway, and the history keeps the reason.",
-    "notFrozen": "Not frozen yet: the release freezes the revision, the operations and the planned materials.",
+    "notFrozen": "Not frozen yet: the release freezes the version, the operations and the planned materials.",
     "frozen": "Frozen spec",
     "frozenAt": "Frozen {when}",
-    "revision": "Style revision",
-    "revisionValue": "Rev {revision}",
-    "noRevision": "No revision chosen",
+    "revision": "Style version",
+    "revisionValue": "Version {revision}",
+    "noRevision": "No version chosen",
     "batch": "Batch number",
     "batchHint": "Given at the release; it never changes.",
     "operations": "Routing",
@@ -273,7 +273,7 @@
   },
   "check": {
     "name": {
-      "REVISION": "Style revision",
+      "REVISION": "Style version",
       "LABEL_TEMPLATE": "Garment label",
       "CERTIFICATE": "Certificate",
       "WORK_CENTRES": "Work centres",
@@ -285,13 +285,13 @@
       "HOLDS": "Holds"
     },
     "REVISION": {
-      "OK": "Rev {revision} is released; the release freezes it.",
-      "none": "No released revision of the style is chosen.",
-      "notReleased": "Rev {revision} is not released: a work order is released only with a released revision."
+      "OK": "Version {revision} is released; the release freezes it.",
+      "none": "No released version of the style is chosen.",
+      "notReleased": "Version {revision} is not released: a work order is released only with a released version."
     },
     "LABEL_TEMPLATE": {
       "OK": "Garment label {label} is active.",
-      "none": "The revision names no garment label: set one in Compliance › Labels & marking.",
+      "none": "The version names no garment label: set one in Compliance › Labels & marking.",
       "notActive": "Garment label {label} is not active: the release needs it active."
     },
     "CERTIFICATE": {
@@ -303,17 +303,17 @@
     "WORK_CENTRES": {
       "OK": "Every operation has an active work centre at {site}.",
       "BLOCKED": "Site {site} lacks a work centre for some operations.",
-      "noSteps": "The routing has no operation the floor could scan (no released revision with a routing)."
+      "noSteps": "The routing has no operation the floor could scan (no released version with a routing)."
     },
-    "noRevision": "Follows the style revision: choose a released one first.",
+    "noRevision": "Follows the style version: choose a released one first.",
     "BOM": {
       "OK": "The BOM covers every size and colourway.",
-      "BLOCKED": "The BOM does not cover every size and colourway: a new revision is needed."
+      "BLOCKED": "The BOM does not cover every size and colourway: a new version is needed."
     },
     "CELLS": {
       "OK": "{cells} size cells to make.",
       "BLOCKED": "Some sizes are not in the style any more.",
-      "scope": "Some cells wait for a later release of the style's revision.",
+      "scope": "Some cells wait for a later release of the style's version.",
       "unit": "The made-to-measure unit is not ready to make yet."
     },
     "MATERIAL": {
@@ -335,7 +335,7 @@
     "certificate": "{cell}: no valid certificate covers it today",
     "bom": "{cell}: the BOM does not cover it",
     "size": "{cell}: the size is not in the style any more",
-    "scope": "{cell}: not released yet — release more of the revision (Products › Products › Versions & changes), or take it out of the work order",
+    "scope": "{cell}: not released yet — release more of the version (Products › Products › Versions), or take it out of the work order",
     "measures": "{cell}: the rider's measures wait for the factory review (Sales › Made-to-measure: the production manager confirms them)",
     "mtm": "{cell}: made-to-measure has stopped for its measurement template (Products › Product set-up › Sizes › Measurement templates)",
     "material": {
@@ -707,7 +707,7 @@
   },
   "release": {
     "title": "Release {number}",
-    "body": "The spec is frozen at Rev {revision}; a batch number is given and never changes; the floor can start.",
+    "body": "The spec is frozen at Version {revision}; a batch number is given and never changes; the floor can start.",
     "reachCells_one": "{count} size cell, {pieces} pieces",
     "reachCells_other": "{count} size cells, {pieces} pieces",
     "reachOps_one": "{count} operation frozen",

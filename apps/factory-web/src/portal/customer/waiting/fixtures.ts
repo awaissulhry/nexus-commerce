@@ -27,13 +27,13 @@ const id = (n: number) => `b2b2b2b2-0000-4000-8000-${String(700 + n).padStart(12
 const STYLE = BRAND_BETA.numbers.style
 
 function approval(n: number, kind: WaitingApproval['kind'], words: { en: string; it: string }, over: Partial<WaitingApproval> = {}): WaitingApproval {
-  return { id: id(n), kind, words, question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, files: [], ...over }
+  return { id: id(n), kind, words, question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, colleagues: [], files: [], ...over }
 }
 
 // The record's label as the API sends it (a style its code and name; an order the customer's own number: F-PR-16).
 const FABRIC = approval(1, 'FABRIC', say(`${STYLE} Rider jacket`, `${STYLE} Rider jacket`), { dueAt: '2026-11-18T15:00:00Z' })
 const SAMPLE = approval(2, 'SAMPLE', say(`${STYLE} · round 2`, `${STYLE} · giro 2`), { waitingFor: BRAND_BETA.portalPerson.name })
-const COUNTER = approval(3, 'COUNTER_OFFER', say('#3 · counter-offer', '#3 · controproposta'), { waitingForBuyer: true })
+const COUNTER = approval(3, 'COUNTER_OFFER', say('#3 · counter-offer', '#3 · controproposta'), { waitingForBuyer: true, colleagues: [BRAND_BETA.portalPerson.name] })
 const REPROMISE = approval(4, 'REPROMISE', say('#4', '#4'), { dueAt: '2026-11-16T16:00:00Z' })
 
 // Who asked (the frame's task list): a person of the factory who wrote the request.
@@ -43,7 +43,7 @@ function payments(): OpenItemsRead {
   return {
     asOf: AS_OF,
     invoices: [],
-    deposits: [{ depositRequestId: id(9), orderNumber: BRAND_BETA.customerRef, quoteDocument: null, dueDate: '2026-11-15', daysLate: 3, total: 120000, open: 120000, currency: 'EUR', payment: null, canPay: true }],
+    deposits: [{ depositRequestId: id(9), orderNumber: BRAND_BETA.customerRef, quoteDocument: null, dueDate: '2026-11-15', daysLate: 3, total: 120000, open: 120000, currency: 'EUR', payment: null, canPay: true, orders: [], bank: null, reference: '', told: null, mayTell: true }],
     byCurrency: [],
     counts: { invoices: 0, overdue: 0, deposits: 1 },
     card: { available: true, methods: ['CARD'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },

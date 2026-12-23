@@ -66,7 +66,7 @@ describe('VAT summary per treatment', () => {
       { treatment: IT22, quantity: d('1'), unitPrice: d('10.01') },
     ]
     const result = computeVat(lines, 'NET')
-    expect(result.summary.map((row) => [row.treatment.kind === 'TAXABLE' ? row.treatment.rate : row.treatment.natura, row.taxable.toFixed(2), row.vat.toFixed(2)])).toEqual([
+    expect(result.summary.map((row) => [row.treatment.kind === 'NON_TAXABLE' ? row.treatment.natura : row.treatment.rate, row.taxable.toFixed(2), row.vat.toFixed(2)])).toEqual([
       [22, '20.02', '4.40'], // 4.4044 on the row total, not 2 x 2.20
       [10, '9.99', '1.00'],
       ['N3.2', '50.00', '0.00'],

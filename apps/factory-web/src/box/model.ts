@@ -1,3 +1,4 @@
+import type { BrandingTokens } from '@nexus/ui/tokens/branding'
 import type { Box, BoxAct, BoxDoor, Boxes, OfficeBox, PortalBox } from '../lib/box-receipt/api'
 import { rowAct, type BoxFailure } from '../lib/box-receipt/model'
 import { portalAddress, type PortalAddress } from '../portal/signin/model'
@@ -11,6 +12,9 @@ export interface BoxPageData {
   readonly number: string
   readonly seq: number
   readonly boxes: Boxes
+  /** The portal: whose it is, as its pages are drawn, and the order whose picture stands beside the box. */
+  readonly brand: BrandingTokens | null
+  readonly orderId: string | null
   /** The whole shipment: the portal order's Shipments tab, or the office's shipment record. */
   readonly shipmentHref: string
   /** The office: the company it writes in, and the same number in another company of the group. */
@@ -48,12 +52,16 @@ export const officeBoxData = (code: string, read: OfficeBox): BoxPageData => ({
   seq: read.seq,
   boxes: read.boxes,
   shipmentHref: `/w/${encodeURIComponent(read.company.code)}/warehouse/shipments/${encodeURIComponent(read.boxes.shipmentId)}?tab=carrier`,
+  brand: null,
+  orderId: null,
   company: read.company.code,
   alsoIn: read.alsoIn.map((company) => ({ name: company.name, href: boxHref(code, company.id) })),
   scanned: false,
 })
 
-export const portalBoxData = (code: string, read: PortalBox, party: string, scanned = false): BoxPageData => ({
+export const portalBoxData = (code: string, read: PortalBox, party: string, scanned = false, brand: BrandingTokens | null = null): BoxPageData => ({
+  brand,
+  orderId: read.orderId,
   door: 'portal',
   code,
   number: read.number,

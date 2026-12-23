@@ -898,6 +898,8 @@
     "validFromHint": "Il primo giorno in cui vale",
     "validFromToday": "Lascia vuoto: vale da oggi",
     "taxCountry": "Paese fiscale",
+    "taxNumberPlain": "Numero fiscale",
+    "taxNumberPlainHint": "Sta sulla fattura. Serve a un’azienda; a una persona privata no.",
     "taxMode": "Regime fiscale",
     "vatNumber": "Partita IVA",
     "foreignTaxId": "Codice fiscale estero",

@@ -193,7 +193,7 @@ export function codeForTreatment(inForce: readonly TaxCodeFacts[], treatment: Va
   const fitting = inForce
     .filter((code) => {
       const own = treatmentOfCode(code)
-      if (own === null) return false
+      if (own === null || own.kind === 'ABROAD' || treatment.kind === 'ABROAD') return false
       if (treatment.kind === 'TAXABLE') return own.kind === 'TAXABLE' && own.rate === treatment.rate
       return own.kind === 'NON_TAXABLE' && own.natura === treatment.natura
     })
@@ -208,6 +208,7 @@ export function codeForTreatment(inForce: readonly TaxCodeFacts[], treatment: Va
 
 /** A line's VAT in words: "22 %", "N3.2 (non imponibili - cessioni intracomunitarie)". */
 export function treatmentWords(treatment: VatTreatment): string {
+  if (treatment.kind === 'ABROAD') return `${treatment.rate} % (${treatment.reason})`
   return treatment.kind === 'TAXABLE' ? `${treatment.rate} %` : `${treatment.natura} (${NATURA_DESCRIPTIONS[treatment.natura as NaturaCode]})`
 }
 

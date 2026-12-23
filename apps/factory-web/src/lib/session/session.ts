@@ -20,7 +20,12 @@ export interface CompanyRef {
   /** Unique in the tenant; the Office address `/w/<code>/…` uses it. */
   code: string
   name: string
+  /** The country its papers are made in (factory-domain tax/abroad); absent: not answered. */
+  country?: string
 }
+
+/** Whether a company outside Italy sells here: its pages ask none of the Italian things of a customer. Not known: in Italy. */
+export const sellsAbroad = (company: Pick<CompanyRef, 'country'> | null | undefined): boolean => (company?.country ?? 'IT') !== 'IT'
 
 export interface SiteRef {
   id: string

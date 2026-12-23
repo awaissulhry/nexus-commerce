@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { addLineBody, updateLineBody } from '@nexus/factory-domain/product/bom/contracts'
 import { MAX_BOM_LINES } from '@nexus/factory-domain/product/bom/rules'
+import { routeStepInput } from '@nexus/factory-domain/product/routing/contracts'
 import { MAX_ROUTING_STEPS } from '@nexus/factory-domain/product/routing/rules'
+import { OPEN_CODES } from '@nexus/factory-domain/product/new-product/open'
 import { STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { TITLE_MAX } from '@nexus/factory-domain/tasks/rules'
 
@@ -18,8 +20,8 @@ export const saveBody = input({
   /** The version on the person's screen, and its count of changes: the one in use, or a started one. */
   revisionId: id(),
   version: z.number().int().min(1),
-  /** The whole route, in order: a step that stays by its id, a new one by its department; left out: the route stays. */
-  route: z.array(input({ stepId: id().optional(), departmentId: id() })).max(MAX_ROUTING_STEPS).optional(),
+  /** The whole route, in order: a step that stays by its id, a new one by its department (with the minutes of the ready route it came from); left out: the route stays. */
+  route: z.array(routeStepInput).max(MAX_ROUTING_STEPS).optional(),
   /** The materials that change, come in and go out; left out: they stay. */
   materials: input({
     change: rows(updateLineBody.omit({ version: true }).extend({ lineId: id() })).optional(),
@@ -78,7 +80,14 @@ const style = input({ styleId: id() })
 
 export const saveContract = defineContract({ params: style, body: saveBody, response: { 200: saved } })
 
-export const againBody = input({ checkAsk, note: note.optional(), override: overrideField().optional() })
+/** Orders put on a version of the product that is, or was, in use; the same with their old version is its Undo. */
+export const takeContract = defineContract({
+  params: style,
+  body: input({ versionId: id(), orders: z.array(id()).min(1).max(ORDERS_MAX) }),
+  response: { 200: output({ /** Each with the version it had. */ moved: z.array(output({ id: id(), number: z.string(), from: id() })), stayed: z.array(stayed) }) },
+})
+
+export const againBody = input({ /** The Undo of a save: the version it takes back. Somebody saved after it: refused, in words. */ instead: id().optional(), checkAsk, note: note.optional(), override: overrideField().optional() })
 export type AgainBody = z.output<typeof againBody>
 export const againContract = defineContract({ params: input({ styleId: id(), revisionId: id() }), body: againBody, response: { 200: saved } })
 
@@ -91,6 +100,10 @@ export const lookContract = defineContract({
       /** Every order that waits: `takes` by the rule and the person's ticks; `mayTick`: their tick changes it. */
       orders: z.array(output({ id: id(), number: z.string(), version: z.number().int(), yesTo: z.number().int().nullable(), why: z.enum(STAY_WHYS).nullable(), takes: z.boolean(), mayTick: z.boolean() })),
       certificates,
+      /** What stays empty when it goes into use, though nothing stops for it: said before the press, so the tick is the person's own. */
+      empty: z.array(z.enum(OPEN_CODES)),
+      /** What the press would stop at, in its own words. `asks`: a person who may goes on with a reason; else it has to be repaired first. */
+      stops: z.array(output({ words: z.string(), asks: z.boolean() })),
       /** Who does the check of a certificate, by name; null: nobody, or nothing to check. */
       checker: z.string().nullable(),
     }),
@@ -107,6 +120,8 @@ export const whoContract = defineContract({
       inWork: orders,
       /** Orders with pieces of it still to print: they take the version in use. */
       next: orders,
+      /** Orders with pieces still to print that stand on an older version: which, why they would stay, and whether a person may take them along. */
+      older: z.array(output({ id: id(), number: z.string(), version: z.number().int(), yesTo: z.number().int().nullable(), why: z.enum(STAY_WHYS).nullable(), mayTake: z.boolean() })),
       may: output({
         /** The person may put a version into use. */
         use: z.boolean(),

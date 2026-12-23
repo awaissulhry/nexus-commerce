@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandBoardOf, laneOrderOf, type BoardBasket, type BoardOrder } from './board'
+import { brandBoardOf, laneOrderOf, type BoardBasket, type BoardOrder, placeForCustomer } from './board'
 import { BRAND_STAGES } from './stages'
 
 /** N20: the customer's board, pure (made-up ids). */
@@ -75,5 +75,15 @@ describe('laneOrderOf', () => {
     expect(shape(board)).toEqual([['design', [['a', 2]]], ['pattern', []], ['cutting', []], ['patch', []], ['stitching', [['a', 3]]], ['quality', []], ['packing', []], ['READY', []]])
     // at Status nothing changes: no department at all
     expect(brandBoardOf({ level: 'STATUS', orders: [order], baskets: [], always }).lanes.map((lane) => lane.key)).toEqual([...BRAND_STAGES])
+  })
+})
+
+describe('ready to send, for the customer', () => {
+  const done = { ready: true, onHold: false, waitsRelease: false, qualityDone: true, departmentId: null, route: ['stitching', 'quality', 'packing'] } as const
+  it('released by quality and held by nobody; else it stands in the last department of its way', () => {
+    expect(placeForCustomer(done)).toEqual({ ready: true, departmentId: null })
+    expect(placeForCustomer({ ...done, qualityDone: null })).toEqual({ ready: true, departmentId: null })
+    for (const over of [{ onHold: true }, { waitsRelease: true }, { qualityDone: false }]) expect(placeForCustomer({ ...done, ...over }), JSON.stringify(over)).toEqual({ ready: false, departmentId: 'packing' })
+    expect(placeForCustomer({ ...done, ready: false, departmentId: 'quality' })).toEqual({ ready: false, departmentId: 'quality' })
   })
 })

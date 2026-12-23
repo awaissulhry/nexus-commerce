@@ -61,6 +61,8 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'partner_task.due_moved': tasks([]),
   // B-W2b-F14: taken, handed to a colleague or back to everyone (the "Mine" filter reads again).
   'partner_task.assigned': tasks(['assigned']),
+  // An answer that waited its seconds and could not be given: the page reads what waits again at once (the bell says why).
+  'approval_request.answer_not_taken': { permission: PORTAL_HOME_VIEW, party: 'partyId', fields: ['requestId', 'partyId'] },
   'partner_notification.created': { permission: PORTAL_HOME_VIEW, party: 'partyId', fields: ['partyId', 'count'] },
   // B-W2b-176: a workshop's jobs (its answer, our answer to a proposed date, the kit, progress, send-backs): the cards update.
   ...Object.fromEntries(
@@ -136,6 +138,9 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   // ── box labels (2026-12-22): a box received or taken back, or the carrier's news, on a shipment of the customer's own orders: its
   // Shipments tab reads again. No field at all (never the shipment's number, the status, or how many), the party from the payload.
   'shipment.tracking_recorded': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: [] },
+  // A package of the customer moved (our yes, a change, a no, a piece that joined it): its pages of packages read again at once, before the
+  // bell's words come. No field at all (never the act, or who), the party from the payload.
+  'package.moved': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: [] },
   // ── end box labels
 })
 

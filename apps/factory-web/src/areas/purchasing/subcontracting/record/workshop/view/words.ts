@@ -10,6 +10,12 @@ export function useWords() {
   return { t, sayWords: (value: Words) => say(t, value) }
 }
 
+/** A unit as a person reads it, never its code (the order's own words). */
+export const useUnitWords = () => {
+  const t = useT('subcontract-order')
+  return (uom: string) => t(`uom.${uom}`)
+}
+
 /** A scrap reason's words: ours for the standard codes, else the code as given. */
 export function useScrapWords() {
   const { t } = useWords()

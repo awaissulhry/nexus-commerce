@@ -201,7 +201,7 @@ describe('a claim for credit from a receipt discrepancy (SCM-134; the goods stay
     expect(mail).toMatchObject({ status: 'QUEUED', to: ['orders.p2@example.com'], recordType: 'SupplierClaim', recordId: claim.id })
     const [message] = await admin<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SupplierClaim' AND t."recordId" = $1`, [claim.id])
     expect(message!.bodyText).toContain('SEED-LOT-LEA-01')
-    expect(message!.bodyText).toContain('6 FT2')
+    expect(message!.bodyText).toContain('6 ft²')
     expect(message!.bodyText).not.toMatch(/EUR|€|\d+,\d{2}/)
     // The claim's thread is the record's Activity (records.ts: its company, site and supplier).
     const thread = await ok('buyer', 'GET', `/threads/SupplierClaim/${claim.id}`)

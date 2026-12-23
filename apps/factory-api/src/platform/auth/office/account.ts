@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
+import { countryOfCompany } from '@nexus/factory-domain/tax/abroad'
 import { isLocked } from '@nexus/factory-domain/auth/lockout/lockout'
 import { hashPassword, passwordProblems, verifyPassword } from '@nexus/factory-domain/auth/password/password'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -61,11 +62,13 @@ function freshCodeOrThrow(auth: OfficeAuth, session: ReturnType<typeof officeSes
   if (until === null || until.getTime() <= auth.clock.now().getTime()) throw new StepUpRequiredError()
 }
 
-const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true } as const
-const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null }) => ({
+const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true, country: true, address: true } as const
+const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null; country: string; address: unknown }) => ({
   id: company.id,
   code: company.code,
   name: company.tradeName ?? company.legalName,
+  /** The country its papers are made in: what the pages ask of a customer follows it. */
+  country: countryOfCompany({ country: company.country, address: company.address as { country?: string | null } | null }),
 })
 
 /** The active companies a person's live roles reach (any role: two-factor not yet proved still lists them). */

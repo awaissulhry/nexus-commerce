@@ -110,10 +110,14 @@ export function quietFileOf(row: Pick<FeedRow, 'eventKey' | 'eventArgs'>): { rea
   return { fileId: typeof value === 'string' && isUuid(value) ? value : null }
 }
 
-/** owr-s1-2: a quiet line's arguments as the PORTAL reads them — without `whom` (a person's id never reaches the portal). */
-export function portalQuietArgs(args: Readonly<Record<string, string | number>>): Record<string, string | number> {
+/**
+ * owr-s1-2: a quiet line's arguments as the PORTAL reads them — without `whom` (a person's id never reaches the portal). `line`: the line's key; a file
+ * the FACTORY renamed says no name, neither the one before (often the reason it was renamed) nor the new one: the list of files says what it is called.
+ */
+export function portalQuietArgs(args: Readonly<Record<string, string | number>>, line: string | null = null): Record<string, string | number> {
+  const renamed = line === 'quiet.fileRenamed' && args.by !== 'CUSTOMER'
   const out: Record<string, string | number> = {}
-  for (const [key, value] of Object.entries(args)) if (key !== QUIET_WHOM_ARG) out[key] = value
+  for (const [key, value] of Object.entries(args)) if (key !== QUIET_WHOM_ARG && !(renamed && (key === 'from' || key === 'to'))) out[key] = value
   return out
 }
 

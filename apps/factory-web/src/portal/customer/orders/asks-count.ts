@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { countedRows, oneNumberOf, waitCountsOf, type WaitDoors } from '../../../lib/order-waits/model' // next round B1: oneNumberOf
 import type { OrderWait, OrderWaits } from '../../../lib/order-waits/schema'
 import type { RequestRowModel } from './overview/model'
@@ -14,11 +15,12 @@ export interface AsksWaits {
   readonly doors: WaitDoors
   /** The approvals of this person that open in one window: one row for all of them. */
   readonly together?: YesTogether | null
+  readonly colleagues?: ReactNode
   /** What closes before a door opens (the window). */
   readonly onGo?: () => void
 }
 /** What the page's header counts; null: an older read without it (the card counts its own rows). */
-export const waitsOf = (page: Partial<Pick<PortalOrderPageModel, 'waits'>> | null | undefined): AsksWaits | null => (page?.waits?.rows ? { rows: page.waits.rows, doors: page.waits.doors, together: page.waits.together ?? null } : null)
+export const waitsOf = (page: Partial<Pick<PortalOrderPageModel, 'waits'>> | null | undefined): AsksWaits | null => (page?.waits?.rows ? { rows: page.waits.rows, doors: page.waits.doors, together: page.waits.together ?? null, colleagues: page.waits.colleagues ?? null } : null)
 /**
  * "Open" of Where it is now. Next round 2026-12-18 (B1, Owner Q3 = A): the order's ONE number, as the office's — what waits for you, else
  * what waits on the factory (oneNumberOf), never both sides added: always one of the two numbers the header shows.

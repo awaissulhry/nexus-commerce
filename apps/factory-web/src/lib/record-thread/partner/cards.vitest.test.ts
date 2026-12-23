@@ -86,7 +86,7 @@ describe('the cards of the customer’s chat', () => {
     const thread = readFileSync(new URL('../../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
     expect(thread).toContain('fetchChatCards(frame.api, type, id, signal).then(')
     // The portal's one way to answer: the same window, the same Undo on the server; a typed name keeps its own page.
-    expect(thread).toContain("sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null }))")
+    expect(thread).toContain("sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null, files: request.files }))")
     expect(thread).toContain('return windows.open(asks, asks.find((ask) => ask.files.some((file) => file.id === pictureId))?.id ?? null)')
     // The pictures as that window reads them, never the chat's small previews (a design's file has none).
     expect(thread).toContain('for (const card of cards) for (const file of card.pictures) askFiles.want(file)')

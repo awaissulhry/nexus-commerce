@@ -8,8 +8,9 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { editCompany, getCompany, type Company, type Site } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
-import { companyPatch, companyTabOf, type CompanyDraft } from './model'
 import { PutAway, useOpenAgain } from '../new-company/PutAway'
+import { companyPatch, companyTabOf, countryStopOf, crossingOf, type CompanyDraft, type Crossing } from './model'
+import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { CompanyRecordView } from './view/CompanyRecordView'
 // ---- B-TH-269: the docked thread on the company (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
@@ -39,6 +40,8 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [away, setAway] = useState(false)
+  const [crossing, setCrossing] = useState<Crossing | null>(null)
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
 
   const load = useCallback(async () => {
     // gh-b-12: without companies.view the record says so at once and asks nothing (the read answered 403).
@@ -85,10 +88,16 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
     setBusy(true)
     setNotice(null)
     try {
-      setCompany(await editCompany(api, companyId, body))
+      setCompany(await guard('stepUp.sentence.country', () => editCompany(api, companyId, body)))
       setNotice({ key: done, tone: 'success' })
       return true
     } catch (error) {
+      if (isStepUpCancelled(error)) return false
+      const stop = countryStopOf(error)
+      if (stop) {
+        setNotice({ key: stop, tone: 'warning' })
+        return false
+      }
       setNotice(problemNotice(error))
       if (isApiError(error) && error.kind === 'conflict') void load()
       return false
@@ -115,12 +124,29 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
           can: { manageCompanies: held.has('companies.manage'), viewSites: held.has('sites.view'), manageSites: held.has('sites.manage'), viewCalendars, manageCalendars: held.has('calendars.manage') },
           busy,
           notice,
+          crossing: crossing?.way ?? null,
+          stepUp,
           personId: session.user.id, // B-TH-269
         }}
         thread={thread}
         calendars={company && tab === 'calendars' ? <CompanyCalendarsTab company={company} sites={sites.items ?? []} prefix={prefix} canManage={held.has('calendars.manage')} /> : null}
         actions={{
-          onSave: (before: CompanyDraft, after: CompanyDraft, fields) => (company ? save(companyPatch(before, after, fields, company.version), 'company.saved') : Promise.resolve(false)),
+          onSave: async (before: CompanyDraft, after: CompanyDraft, fields) => {
+            if (!company) return false
+            const body = companyPatch(before, after, fields, company.version)
+            const way = crossingOf(company, body)
+            if (!way) return save(body, 'company.saved')
+            // Another law makes its invoices from then on: asked once, then with a fresh code.
+            setCrossing({ way, body })
+            return false
+          },
+          onCross: async (yes: boolean) => {
+            const asked = crossing
+            setCrossing(null)
+            return yes && asked ? save({ ...asked.body, countryConfirmed: true }, 'company.saved') : false
+          },
+          onStepUp: submitStepUp,
+          onStepUpClose: cancelStepUp,
           onPutAway: () => setAway(true),
           onOpenAgain: () => void reopen(),
           onNewSite: () => router.push(`${adminHref(prefix, '/companies')}?new=site&company=${encodeURIComponent(companyId)}`),

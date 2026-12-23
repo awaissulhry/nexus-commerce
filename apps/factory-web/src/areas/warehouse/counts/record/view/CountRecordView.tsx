@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, ClipboardList, FileX, Play, Send, ShieldCheck, ShieldOff, Stamp } from 'lucide-react'
+import { CheckCheck, ClipboardList, FileX, Play, Send, ShieldCheck, ShieldOff, Stamp, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { rightRef } from '../../../../../lib/i18n/rights'
-import { heldPhrase, isWideTab, nextStep, RECORD_TABS, type RecordTab } from '../../model'
+import { firstTabOf, heldPhrase, isWideTab, nextStep, RECORD_TABS, yesWrites, type RecordTab } from '../../model'
 import { CountsMessages, say, scopeText, StatusPill, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel } from '../../view-model'
 // ---- B-TH-264: the count on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
@@ -78,7 +78,7 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
 
   const tabs: TabItem[] = RECORD_TABS.map((tab: RecordTab) => ({
     id: tab,
-    href: tab === 'lines' ? base : `${base}?tab=${tab}`,
+    href: tab === 'lines' && firstTabOf(value?.status) === 'lines' ? base : `${base}?tab=${tab}`,
     label: t(`tab.${tab}`),
     count: !value || value.status === 'DRAFT' ? null : tab === 'lines' ? value.summary.lines : tab === 'differences' ? value.summary.differing : null,
   }))
@@ -103,12 +103,13 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
           onClick={() => {
             if (step === 'start') actions?.onStart?.()
             else if (step === 'submit') actions?.onSubmit?.()
+            else if (step === 'approve' && yesWrites(value, model.can)) actions?.onYes?.()
             else if (step === 'approve') actions?.onDialog?.({ kind: 'approve', note: '' })
             else if (step === 'apply') actions?.onDialog?.({ kind: 'apply' })
             else actions?.onDialog?.({ kind: 'signOff', phrase: '', language: locale === 'en' ? 'en' : 'it' })
           }}
         >
-          {model.busy && !model.dialog ? <Spinner size={12} /> : STEP_ICON[step]} {step === 'apply' ? t('step.apply', { count: differing }) : t(`step.${step}`)}
+          {model.busy && !model.dialog ? <Spinner size={12} /> : STEP_ICON[step]} {step === 'apply' ? t('step.apply', { count: differing }) : t(step === 'approve' && yesWrites(value, model.can) ? 'step.yes' : `step.${step}`)}
         </Button>
       )
     const papers = value.status !== 'DRAFT' && value.status !== 'CANCELLED'
@@ -117,7 +118,16 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
     const valuedOpen = value.kind === 'YEAR_END' && ['SUBMITTED', 'APPROVED', 'APPLIED'].includes(value.status) && model.can.cost
     // owr-b-6a (plan § 3 D12, R6): the band's ONE main is the step; Count sheets (a paper the counters take to the shelves) was a menu
     // beside it — its two lines are now the TOP lines of the ⋯, with the same words.
-    primary = stepButton
+    // Why it waits, in words beside it: a grey button alone is read only by who points at it.
+    primary =
+      stepHeld && stepButton ? (
+        <span className="fw-cn-step">
+          <span className="fw-cn-why">{stepHeld}</span>
+          {stepButton}
+        </span>
+      ) : (
+        stepButton
+      )
     more = [
       ...(papers
         ? [
@@ -228,7 +238,11 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
               tone={model.notice.tone}
               title={say(t, model.notice.words) ?? ''}
               action={
-                actions?.onDismissNotice ? (
+                model.notice.undo && actions?.onUndoWritten ? (
+                  <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onUndoWritten?.(model.notice!.undo!)}>
+                    <Undo2 size={14} aria-hidden /> {t('step.undo')}
+                  </Button>
+                ) : actions?.onDismissNotice ? (
                   <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
                     {t('stock:common.close')}
                   </Button>

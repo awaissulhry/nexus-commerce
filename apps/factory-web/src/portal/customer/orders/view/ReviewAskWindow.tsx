@@ -5,6 +5,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { usePageWords } from '../page-words'
+import { AskImpact, type AskImpactModel } from './AskImpact'
 import './review-ask.css'
 
 /**
@@ -31,6 +32,8 @@ export interface ReviewAskModel {
   /** The customer has a change waiting already: this one joins it, in the server's words. */
   readonly adds: string | null
   readonly note: string
+  /** A part that is fixed or has a price, and why; null: none. */
+  readonly impact?: AskImpactModel | null
   /** Why "Ask the factory" waits (words: a preview, offline), or null. */
   readonly held: string | null
   readonly busy: boolean
@@ -41,6 +44,7 @@ export interface ReviewAskModel {
 export interface ReviewAskActions {
   readonly onWhy: (text: string) => void
   readonly onSend: () => void
+  readonly onRetryImpact?: () => void
   /** Cancel, Esc, the X: the window closes, the asks stay in the table. */
   readonly onClose: () => void
   /** Discard: the asks go, the lines read as ordered. */
@@ -77,7 +81,7 @@ export function ReviewAskWindow({ model, actions }: { model: ReviewAskModel; act
 }
 
 /** The window's body (exported for the tests: a window draws nothing on the server). */
-export function ReviewAskBody({ model, actions }: { model: ReviewAskModel; actions: Pick<ReviewAskActions, 'onWhy'> }) {
+export function ReviewAskBody({ model, actions }: { model: ReviewAskModel; actions: Pick<ReviewAskActions, 'onWhy' | 'onRetryImpact'> }) {
   const page = usePageWords()
   return (
     <div className="fw-prv">
@@ -112,6 +116,7 @@ export function ReviewAskBody({ model, actions }: { model: ReviewAskModel; actio
           ))}
         </tbody>
       </table>
+      {model.impact ? <AskImpact model={model.impact} onRetry={actions.onRetryImpact} /> : null}
       {model.adds ? <Banner tone="info">{model.adds}</Banner> : null}
       {model.why !== null ? (
         <Field label={page('review.why')}>

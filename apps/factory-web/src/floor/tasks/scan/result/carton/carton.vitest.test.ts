@@ -19,6 +19,9 @@ describe("a carton's marks code", () => {
 describe("the carton's card", () => {
   it('reads the state: a carrier label, open, closed with its marks current, marks never printed, or to print again', () => {
     expect(cartonState({ closed: true, labelled: true, marksCurrent: true, marksPrintedBefore: true })).toBe('labelled')
+    // A courier's label says nothing of ours.
+    expect(cartonState({ closed: true, labelled: true, marksCurrent: false, marksPrintedBefore: false })).toBe('marksFirst')
+    expect(cartonState({ closed: true, labelled: true, marksCurrent: false, marksPrintedBefore: true })).toBe('marksDue')
     expect(cartonState({ closed: false, labelled: false, marksCurrent: false, marksPrintedBefore: false })).toBe('open')
     expect(cartonState({ closed: true, labelled: false, marksCurrent: true, marksPrintedBefore: true })).toBe('closed')
     expect(cartonState({ closed: true, labelled: false, marksCurrent: false, marksPrintedBefore: true })).toBe('marksDue')

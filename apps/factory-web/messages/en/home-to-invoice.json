@@ -1,0 +1,5 @@
+{
+  "row": "Shipped, not invoiced: {order} · {amount}",
+  "left": "{customer} · left on {day}",
+  "draft": "{customer} · left on {day} · a draft waits"
+}

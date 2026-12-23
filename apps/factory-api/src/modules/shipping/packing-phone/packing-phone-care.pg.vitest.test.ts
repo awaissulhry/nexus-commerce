@@ -6,6 +6,7 @@ import { processFiles, useFiles } from '../../../platform/files/service'
 import { smallKeyOf } from '../../../platform/files/thumbs/small'
 import { makeStrippedCopy } from '../../../platform/files/thumbs/strip-copy'
 import { systemContext } from '../../../platform/outbox/system'
+import { dispatchJob } from '../../../platform/print/jobs'
 import { purgeBoxPhotosOf } from './photo-term'
 import { packingWorld, sha256, type Json, type World } from './testing/world'
 
@@ -339,6 +340,131 @@ describe('the label says what the printer said, and a full box that waits for it
     expect(await seen('pia')).toBeNull()
   })
 
+  describe('one box, one label', () => {
+    interface Job {
+      readonly id: string
+      readonly status: string
+      readonly lastError: string | null
+      readonly version: number
+    }
+    const jobsOf = (boxId: string) => w.admin<Job>(`SELECT id, status::text AS status, "lastError", version FROM "PrintJob" WHERE "recordId" = $1 ORDER BY "createdAt", id`, [boxId])
+    const states = async (boxId: string) => (await jobsOf(boxId)).map((job) => job.status)
+    const again = (shipmentId: string, boxId: string) => w.ok('pia', 'POST', `/floor/packing/${shipmentId}/boxes/${boxId}/open-again`, {})
+    const full = async () => {
+      const order = await w.order(1)
+      const box = await w.shipment(order, 1)
+      const boxId: string = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId
+      return { box, boxId }
+    }
+
+    it('the printer is off: opened again, the waiting label is taken back for good, and nobody is told to throw one away', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId, '3.2')
+      const opened = await again(box.id, boxId)
+      const [old] = await jobsOf(boxId)
+      expect(old).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^Taken back/) })
+      expect(opened.bench.cartons[0]).toMatchObject({ closed: false, marksPrintedBefore: false, oldLabelMayCome: false })
+      const retried = await w.call('warehouse', 'POST', `/print/jobs/${old!.id}/retry`, { version: old!.version })
+      expect(retried.status, retried.text).toBe(409)
+      await close('pia', box.id, boxId, '2.4')
+      expect(await states(boxId)).toEqual(['FAILED', 'QUEUED'])
+      // Printed once more, and then as a PDF: what still waits never comes out beside it.
+      await w.ok('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/print`, { parcelIds: [boxId] }, 201)
+      expect(await states(boxId)).toEqual(['FAILED', 'FAILED', 'QUEUED'])
+      expect((await w.call('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/pdf`, { parcelIds: [boxId] })).status).toBe(200)
+      expect(await states(boxId)).toEqual(['FAILED', 'FAILED', 'FAILED'])
+      expect((await boxOf('omar', box.id)).bench.cartons[0]).toMatchObject({ marksCurrent: true, marksJob: null })
+    })
+
+    it('one the printer has already can not be called back: the page is told that it may still come out', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      await w.force(`UPDATE "PrintJob" SET status = 'SENT', "sentAt" = now(), "relayJobId" = 'relay-1' WHERE "recordId" = $1`, [boxId])
+      expect((await again(box.id, boxId)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: true })
+      expect(await states(boxId)).toEqual(['SENT'])
+      await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "printedAt" = now() WHERE "recordId" = $1`, [boxId])
+      expect((await boxOf('omar', box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: false })
+    })
+
+    it("the courier's label is another label: it says nothing of ours, and stays at the printer", { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      const [ours] = await jobsOf(boxId)
+      const courier = newId()
+      await w.force(
+        `INSERT INTO "PrintJob" (id, "tenantId", "companyId", "siteId", "printerId", "recordType", "recordId", "payloadKind", "labelKind", "scanId", zpl, copies, status, "createdAt", "updatedAt")
+         SELECT $1, "tenantId", "companyId", "siteId", "printerId", "recordType", "recordId", "payloadKind", "labelKind", 'SEED-TRACK-1', zpl, 1, 'PRINTED', now() + interval '1 minute', now() FROM "PrintJob" WHERE id = $2`,
+        [courier, ours!.id],
+      )
+      expect((await boxOf('omar', box.id)).bench.cartons[0].marksJob).toMatchObject({ id: ours!.id, status: 'QUEUED' })
+      await w.force(`UPDATE "PrintJob" SET status = 'QUEUED' WHERE id = $1`, [courier])
+      await again(box.id, boxId)
+      const after = new Map((await jobsOf(boxId)).map((job) => [job.id, job.status]))
+      expect([after.get(ours!.id), after.get(courier)]).toEqual(['FAILED', 'QUEUED'])
+    })
+
+    const dueIn = async (shipmentId: string) => (await w.ok('omar', 'GET', '/floor/packing')).packed.find((row: Json) => row.shipmentId === shipmentId).labelsDue
+    it('a label that never came is red in the list: failed, or a minute in a printer that is off', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      const job = (set: string) => w.force(`UPDATE "PrintJob" SET ${set} WHERE "recordId" = $1`, [boxId])
+      expect(await dueIn(box.id)).toEqual([])
+      await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = "marksPrintedAt" - interval '3 minutes' WHERE id = $1`, [boxId])
+      await job(`"createdAt" = "createdAt" - interval '2 minutes'`)
+      expect(await dueIn(box.id)).toEqual([1])
+      await job(`status = 'SENT', "sentAt" = now()`)
+      expect(await dueIn(box.id)).toEqual([])
+      await job(`status = 'FAILED', "failedAt" = now(), "lastError" = 'The printer is off.'`)
+      expect(await dueIn(box.id)).toEqual([1])
+      expect((await w.call('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/pdf`, { parcelIds: [boxId] })).status).toBe(200)
+      expect(await dueIn(box.id)).toEqual([])
+    })
+
+    it('taken back while the worker hands it over: it never comes back to life; what the relay has may still come', { timeout: SLOW }, async () => {
+      const handOver = (jobId: string, submit: () => Promise<{ relayJobId: string }>) =>
+        dispatchJob({ relays: { relayFor: () => ({ kind: 'FAKE', submit }) } as never, files: (() => undefined) as never }, callerFor(w.h.database, systemContext(w.ids.tenant, 'dispatch-test')), jobId)
+      const lost = await full()
+      await close('pia', lost.box.id, lost.boxId, '3.2')
+      const [first] = await jobsOf(lost.boxId)
+      expect(await handOver(first!.id, async () => (await again(lost.box.id, lost.boxId), Promise.reject(new Error('The relay is down.'))))).toBe('skipped')
+      expect((await jobsOf(lost.boxId))[0]).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^Taken back/) })
+      expect((await boxOf('pia', lost.box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: false, oldLabelMayCome: false })
+
+      const had = await full()
+      await close('pia', had.box.id, had.boxId, '3.2')
+      const [second] = await jobsOf(had.boxId)
+      expect(await handOver(second!.id, async () => (await again(had.box.id, had.boxId), { relayJobId: 'relay-had-it' }))).toBe('skipped')
+      expect((await jobsOf(had.boxId))[0]).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^Taken back/) })
+      expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: true })
+      // Closed with another weight: two come out, and the page says so.
+      await close('pia', had.box.id, had.boxId, '2.4')
+      expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ closed: true, oldLabelMayCome: true })
+    })
+
+    it('two labels are said only when they differ, and a press that is sent again later takes nothing newer', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId, '3')
+      await w.force(`UPDATE "PrintJob" SET status = 'SENT', "sentAt" = now(), "relayJobId" = 'relay-2' WHERE "recordId" = $1`, [boxId])
+      await w.ok('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/print`, { parcelIds: [boxId] }, 201)
+      expect((await boxOf('pia', box.id)).bench.cartons[0]).toMatchObject({ marksCurrent: true, oldLabelMayCome: false })
+
+      const open = () => w.call('pia', 'POST', `/floor/packing/${box.id}/boxes/${boxId}/open-again`, {}, 'open-again-once')
+      expect((await open()).status).toBe(200)
+      await close('pia', box.id, boxId, '2.4')
+      await open()
+      expect((await states(boxId)).at(-1)).toBe('QUEUED')
+    })
+
+    it('how old a job is comes from the server, never from the clock of a phone', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = "marksPrintedAt" - interval '1 hour' WHERE id = $1`, [boxId])
+      await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '10 minutes' WHERE "recordId" = $1`, [boxId])
+      const { ageMs } = (await boxOf('omar', box.id)).bench.cartons[0].marksJob
+      expect(ageMs).toBeGreaterThanOrEqual(600_000)
+    })
+  })
+
   it('nothing is left to do for a packer there: the boxes that need hands come first, also when it is mine', { timeout: SLOW }, async () => {
     const [full, begun] = [await w.order(1), await w.order(2)]
     const [waits, hands] = [await w.shipment(full, 1), await w.shipment(begun, 2)]
@@ -347,12 +473,18 @@ describe('the label says what the printer said, and a full box that waits for it
       const list = (await w.ok('pia', 'GET', '/floor/packing')).toPack.map((row: Json) => row.shipmentId) as string[]
       return [list.indexOf(waits.id), list.indexOf(hands.id)] as const
     }
+    const leaves = (day: string) => w.force(`UPDATE "SalesOrderLine" SET "promiseDate" = ${day} WHERE id = ANY($1::uuid[])`, [[full.lineId, begun.lineId]])
+    await leaves('current_date + 3')
     const [before, other] = await places()
     expect(before).toBeLessThan(other)
     await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $2 WHERE "styleId" = $1`, [w.ids.style, begun.workOrder.id])
     try {
       const [last, first] = await places()
       expect(first).toBeLessThan(last)
+      // It leaves today: it does not sink, somebody has to ask for its paper now.
+      await leaves('current_date')
+      const [today, next] = await places()
+      expect(today).toBeLessThan(next)
     } finally {
       await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $1 WHERE "styleId" = $2`, [w.ids.style, begun.workOrder.id])
     }

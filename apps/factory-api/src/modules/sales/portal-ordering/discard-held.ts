@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { holdWaitMs } from '@nexus/factory-domain/approvals-out/hold'
+import { HOLD_CAP_MS, holdWaitMs } from '@nexus/factory-domain/approvals-out/hold'
 import { events } from '@nexus/factory-domain/portal-ordering/events'
 import { ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DISCARD_WORDS, discardAtOf } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { serverClock, type Clock } from '../../../core/time'
+import { untilDue } from '../../../platform/approvals-out/hold-give'
 import { processFiles } from '../../../platform/files/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { commandOn } from '../../../platform/portal/tasks/clock'
@@ -90,9 +91,22 @@ export async function finishDiscard(system: CommandCaller, requestId: string, cl
 }
 
 const held = events.find((event) => event.type === 'portal_order_request.discard_held')!.payload
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** The worker's handler (background.ts); with its own draft it takes any other whose time is long over (a job the queue lost). */
+/** The sweep's part (the approvals' clock, every ten minutes): the drafts whose time is long over and that no job deleted. How many went. */
+export async function finishLateDiscards(system: CommandCaller, clock: Clock, onError: (error: unknown, requestId: string) => void): Promise<number> {
+  const late = await system.withClient((client) => client.portalOrderRequest.findMany({ where: { status: 'DRAFT', discardAt: { lt: new Date(clock.now().getTime() - HOLD_CAP_MS) } }, orderBy: [{ discardAt: 'asc' }, { id: 'asc' }], select: { id: true }, take: 200 }))
+  let gone = 0
+  for (const row of late) {
+    try {
+      if (await finishDiscard(system, row.id, clock)) gone += 1
+    } catch (error) {
+      onError(error, row.id)
+    }
+  }
+  return gone
+}
+
+/** The worker's handler (background.ts). */
 export function discardHeldHandler(options: { readonly clock?: Clock } = {}): EventHandler {
   const clock = options.clock ?? serverClock
   const discardAtOfEvent = (payload: unknown): unknown => (payload as { readonly discardAt?: unknown } | null)?.discardAt
@@ -102,11 +116,8 @@ export function discardHeldHandler(options: { readonly clock?: Clock } = {}): Ev
     delayMs: (event, now) => holdWaitMs(discardAtOfEvent(event.payload), now),
     async handle(event, tools) {
       const { requestId, discardAt } = held.parse(event.payload) as { readonly requestId: string; readonly discardAt: string }
-      const left = holdWaitMs(discardAt, clock.now())
-      if (left > 0) await sleep(left)
+      await untilDue(discardAt, clock)
       await finishDiscard(tools.caller, requestId, clock)
-      const late = await tools.caller.withClient((client) => client.portalOrderRequest.findMany({ where: { status: 'DRAFT', discardAt: { lt: new Date(clock.now().getTime() - 5 * 60_000) } }, select: { id: true }, take: 20 }))
-      for (const row of late) await finishDiscard(tools.caller, row.id, clock)
     },
   })
 }

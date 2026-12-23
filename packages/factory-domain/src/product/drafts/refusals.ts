@@ -28,8 +28,8 @@ export type DraftEditRefusal = (typeof DRAFT_EDIT_REFUSAL_CODES)[number]
 /** DRAFT_ONLY is a 409 (the state of the revision), the other two a 403 (not this person's to do). */
 export const DRAFT_EDIT_REFUSALS: Readonly<Record<DraftEditRefusal, { readonly en: string; readonly it: string }>> = Object.freeze({
   DRAFT_ONLY: {
-    en: 'A designer changes a draft only: this revision is released. Start a new revision first.',
-    it: 'Il designer cambia solo una bozza: questa revisione è rilasciata. Avvia prima una nuova revisione.',
+    en: 'A designer changes a draft only: this version is released. Start a new version first.',
+    it: 'Il designer cambia solo una bozza: questa versione è rilasciata. Avvia prima una nuova versione.',
   },
   SKUS_NOT_HERE: {
     en: 'The SKUs are made by the person who keeps the products: make the product without them.',

@@ -113,7 +113,8 @@ export function createAbuseGuard(options: AbuseGuardOptions): AbuseGuard {
       }
       const proof = input.proof
       if (proof) {
-        const outcome = verifyProof(options.key, proof, { policy, subject: networkSubject(request), minBits: verdict.bits, now: clock.now() })
+        // A challenge is as hard as the traffic asked when it was given; solved, it counts until it ends.
+        const outcome = verifyProof(options.key, proof, { policy, subject: networkSubject(request), minBits: rules.bits, now: clock.now() })
         if (outcome.ok && (await options.store.claimOnce(name(policy, 'p', outcome.salt), POW.ttlMs + 60_000))) return
       }
       request.log.info({ policy, bits: verdict.bits, proof: proof ? 'refused' : 'none' }, 'public route held: a challenge is needed')

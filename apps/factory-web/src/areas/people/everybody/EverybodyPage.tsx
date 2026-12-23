@@ -283,7 +283,11 @@ function Container() {
           setDialog(null)
           print(made.badges, made.pins, draft.locale, () => {
             tell(made.pins)
-            undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made.people, false, undoKey))
+            undoOf(t('said.added', { count: made.people.length }), async (undoKey) => {
+              await takeBackAdded(api, made.people, false, undoKey)
+              // The PINs that are told go with the people: a window that still showed them would tell a dead one.
+              setDialogState((open) => (open?.kind === 'officePin' ? null : open))
+            })
           })
         })
       }
