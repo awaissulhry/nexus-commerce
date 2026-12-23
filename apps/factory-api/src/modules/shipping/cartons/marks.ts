@@ -16,7 +16,7 @@ import { readPrinter } from '../../../platform/print/printers'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
-import { takeBackLabels } from './label-jobs'
+import { labelsMade, labelWord, takeBackLabels, type LabelWord } from './label-jobs'
 import { markLogoBytes } from './logos'
 import { boxSignInOf } from './sign-in'
 import { newLabelsOf } from '../warehouse-leg/new-labels'
@@ -197,6 +197,15 @@ export interface PrintMarksBody {
   readonly copies?: number | undefined
   /** Another box follows although every piece on the shipment is in (a piece of the customer's package joins later): no count on the label. */
   readonly more?: boolean | undefined
+}
+
+/** What became of the last label of each box, against what it would say if it were made now (./label-jobs labelWord). */
+export async function labelWords(callers: { caller: CommandCaller; system: (tenantId: string) => CommandCaller }, shipment: ShipmentHeader, bench: Bench): Promise<ReadonlyMap<string, LabelWord>> {
+  const reader = readerOf(callers.caller, callers.system)
+  const way = await reader.withClient((client) => wayOf(client, shipment))
+  const marked = await marksOf(reader, shipment, bench, bench.parcels, way)
+  const made = await reader.withClient((client) => labelsMade(client, shipment, bench.parcels.map((box) => box.id)))
+  return new Map(marked.map(({ parcelId, marks }) => [parcelId, labelWord(made.get(parcelId) ?? [], { mark: saysOf(marks), of: marks.box.count })] as const))
 }
 
 /** shipping.pack + print.labels: the cartons' marks as ZPL on a label printer of the shipment's site. */

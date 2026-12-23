@@ -55,6 +55,8 @@ export interface LabelMade {
   readonly says: { readonly mark: string; readonly of: number | null } | null
   /** What was sent to the printer: compared only where a mark is missing. */
   readonly zpl: string | null
+  /** Made as a PDF: no printer said anything of it. */
+  readonly pdf?: boolean
 }
 /** The same mark; "Box 1" and "Box 1 of 3" are the same label, "of 2" and "of 3" are not. */
 const sameLabel = (a: LabelMade, b: LabelMade): boolean =>
@@ -75,14 +77,25 @@ export function oldLabelIsOn(labels: readonly LabelMade[]): boolean {
   return false
 }
 
-/** The boxes that may carry an old label while their new one is not on paper: by all their prints and PDFs. */
-export async function boxesWithOldLabel(db: CommandTx, shipment: { readonly id: string; readonly number: string }, boxIds: readonly string[]): Promise<ReadonlySet<string>> {
-  if (boxIds.length === 0) return new Set()
+/**
+ * The last label of a box against what it would say now. SAID: it says the same, and the printer called it printed: no paper brings it a second time.
+ * OTHER: something on it changed that makes no label due by itself, as the customer's own order number typed later. OPEN: nobody can say.
+ */
+export type LabelWord = 'SAID' | 'OTHER' | 'OPEN'
+export function labelWord(labels: readonly LabelMade[], now: NonNullable<LabelMade['says']>): LabelWord {
+  const [newest] = [...labels].sort((a, b) => b.at.getTime() - a.at.getTime())
+  if (!newest?.says) return 'OPEN'
+  if (!sameLabel(newest, { ...newest, says: now })) return 'OTHER'
+  return newest.out === 'YES' && newest.pdf !== true ? 'SAID' : 'OPEN'
+}
+
+/** Every label of these boxes, printed or made as a PDF. */
+export async function labelsMade(db: CommandTx, shipment: { readonly id: string; readonly number: string }, boxIds: readonly string[]): Promise<ReadonlyMap<string, readonly LabelMade[]>> {
+  if (boxIds.length === 0) return new Map()
   const jobs = ownLabelJobs(
     await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { id: true, recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, sentAt: true } }),
     shipment.number,
   )
-  if (jobs.length === 0) return new Set()
   const acts = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] } }, select: { action: true, at: true, after: true } })
   const made = acts.flatMap((act) => {
     const after = act.after as { readonly cartons?: readonly { readonly parcelId: string; readonly says?: string; readonly of?: number | null }[]; readonly jobs?: readonly string[] } | null
@@ -94,9 +107,15 @@ export async function boxesWithOldLabel(db: CommandTx, shipment: { readonly id: 
   const zpl = new Map(unmarked.size === 0 ? [] : (await db.printJob.findMany({ where: { id: { in: jobs.filter((job) => unmarked.has(job.recordId)).map((job) => job.id) } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl] as const))
   const labelsOf = (boxId: string): LabelMade[] => [
     ...jobs.filter((job) => job.recordId === boxId).map((job) => ({ at: job.createdAt, out: job.status === 'PRINTED' ? ('YES' as const) : mayComeOut(job) ? ('MAYBE' as const) : ('NO' as const), says: saysOf.get(job.id) ?? null, zpl: zpl.get(job.id) ?? null })),
-    ...made.filter((one) => one.pdf && one.parcelId === boxId).map((one) => ({ at: one.at, out: 'YES' as const, says: one.says, zpl: null })),
+    ...made.filter((one) => one.pdf && one.parcelId === boxId).map((one) => ({ at: one.at, out: 'YES' as const, says: one.says, zpl: null, pdf: true })),
   ]
-  return new Set(boxIds.filter((id) => oldLabelIsOn(labelsOf(id))))
+  return new Map(boxIds.map((id) => [id, labelsOf(id)] as const))
+}
+
+/** The boxes that may carry an old label while their new one is not on paper: by all their prints and PDFs. */
+export async function boxesWithOldLabel(db: CommandTx, shipment: { readonly id: string; readonly number: string }, boxIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const made = await labelsMade(db, shipment, boxIds)
+  return new Set(boxIds.filter((id) => oldLabelIsOn(made.get(id)!)))
 }
 
 /** Each printed box's own prints. */
@@ -108,17 +127,6 @@ export async function boxesWithoutPaper<Box extends { readonly id: string; reado
   const printed = boxes.filter((box) => box.marksPrintedAt !== null)
   const jobs = await printsOf(db, shipmentNumber, printed.map((box) => box.id))
   return printed.filter((box) => notOnPaper(jobs, box, now))
-}
-
-/** The printer said "printed" of the label the box carries now. Made as a PDF since, or sent with no answer yet: nobody said it. */
-export function saidPrinted(jobs: readonly PrintedJob[], box: { readonly id: string; readonly marksPrintedAt: Date | null }): boolean {
-  const [newest] = jobs.filter((job) => job.recordId === box.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-  return box.marksPrintedAt !== null && newest !== undefined && newest.status === 'PRINTED' && newest.createdAt >= box.marksPrintedAt
-}
-/** Every one of these boxes has its label from the printer already: no paper brings it a second one. */
-export async function labelsSaidPrinted(db: CommandTx, shipmentNumber: string, boxes: readonly { readonly id: string; readonly marksPrintedAt: Date | null }[]): Promise<boolean> {
-  const jobs = await printsOf(db, shipmentNumber, boxes.map((box) => box.id))
-  return boxes.length > 0 && boxes.every((box) => saidPrinted(jobs, box))
 }
 
 /** What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out. */

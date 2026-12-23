@@ -81,12 +81,15 @@ export function draftOf(facts: PackFacts, locale: 'en' | 'it'): PackDraft {
   }
 }
 
+/** The boxes, their weights and what is in them are the ones that were read before. */
+export const sameBoxes = (before: Pick<PackFacts, 'boxes'>, now: Pick<PackFacts, 'boxes'>): boolean => JSON.stringify(before.boxes) === JSON.stringify(now.boxes)
+
 /**
  * The window reads again while it is open (a paper was asked for): what was typed stays. Only when the boxes are others than the ones it was typed
  * for (the phone opened one again, or packed them) are they taken as they are now: an old weight never goes over the phone's.
  */
 export function draftKept(draft: PackDraft, before: Pick<PackFacts, 'boxes'> | null, now: PackFacts, locale: 'en' | 'it'): PackDraft {
-  if (before === null || JSON.stringify(before.boxes) === JSON.stringify(now.boxes)) return draft
+  if (before === null || sameBoxes(before, now)) return draft
   const { boxes, serials } = draftOf(now, locale)
   return { ...draft, boxes, serials }
 }
