@@ -46,7 +46,7 @@
     },
     "NOT_CHECKED": {
       "message": "{code} non è ancora controllato.",
-      "fix": "Riportalo alla Qualità. Si imballa dopo il controllo."
+      "fix": "Portalo prima alla Qualità. Si imballa dopo il controllo."
     },
     "PREVIOUS_NOT_REPORTED": {
       "message": "L'operazione precedente non è ancora segnalata.",

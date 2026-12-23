@@ -6,6 +6,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { eventFor } from '@nexus/factory-domain/events/define'
 import {
   customerMessageOf,
+  forCustomer,
   DECISION_ACTIONS,
   messageLanguageOf,
   PROPOSE_ACTION,
@@ -44,6 +45,7 @@ import { askCustomerInCommand, customerAnswersOf, withdrawOlderInCommand, type C
 import { repromiseAsksOf, REPROMISE_SKIP_WORDS } from '@nexus/factory-domain/production-brand/accept'
 import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import {
+  customerLineOf,
   customerOf,
   keepLineFor,
   makingSiteOf, // B-PR-27b
@@ -125,6 +127,17 @@ async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, as
   return refused
 }
 
+/** The words of a new date, with the order and the product as their customer names them. */
+const wordsFor = (line: KeepLine, language: 'it' | 'en', sizes: readonly ProposalSize[], reasonCode: string) =>
+  customerMessageOf({ ...customerLineOf(line, language), language, sizes, reasonCode })
+
+/** A proposal's words as the customer gets them: one that waited since before, or was typed, may still hold the factory's number. */
+const toCustomer = (line: KeepLine, message: ProposalRecord['message']): ProposalRecord['message'] => ({
+  language: message.language,
+  subject: forCustomer(message.subject, line.order.number, line.order),
+  body: forCustomer(message.body, line.order.number, line.order),
+})
+
 function proposalView(proposal: ProposalRecord, context: OfficeContext, line: KeepLine, today: BusinessDate, names: ReadonlyMap<string, string>, /* B-PR-28 */ customer: CustomerAnswerView | null = null, /* gh-s4 PL-6 */ mailReady = true) {
   const person = (id: string | null | undefined) => (id && names.has(id) ? { id, name: names.get(id)! } : null)
   const actor = actorOf(context)
@@ -141,7 +154,7 @@ function proposalView(proposal: ProposalRecord, context: OfficeContext, line: Ke
     sizes: proposal.sizes,
     reasonCode: proposal.reasonCode,
     reason: proposal.reason,
-    message: proposal.message,
+    message: toCustomer(line, proposal.message),
     recipients: proposal.recipients,
     proposedAt: toUtcIso(proposal.proposedAt),
     proposedBy: person(proposal.proposedById),
@@ -196,7 +209,7 @@ export async function repromiseDraft(caller: CommandCaller, orderLineId: string)
       reasons: reasonChoices(),
       reasonCode: sizes.length > 0 ? reasonCode : null,
       language,
-      message: sizes.length > 0 ? { language, ...customerMessageOf({ language, orderNumber: line.order.number, customerRef: line.order.customerRef, lineSeq: line.seq, style: line.style, colourway: line.colourway, sizes, reasonCode }) } : null,
+      message: sizes.length > 0 ? { language, ...wordsFor(line, language, sizes, reasonCode) } : null,
       recipients: recipients.to,
       waiting: waiting ? proposalView(waiting, context, line, today, names, null, await companyMailReady(db, line.companyId)) : null,
       may: { propose: mayPromiseAt(context, PLANNING_PROMISE_MANAGE, site) && waiting === null && (KEEP_ORDER_STATUSES as readonly string[]).includes(line.order.status) },
@@ -304,7 +317,7 @@ export async function proposalChecks(db: Reader, found: { readonly context: Offi
   if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
   const recipients = await recipientsOf(db, { partyId: line.partyId, quoteVersionId: line.order.quoteVersionId, language: line.order.language })
   const language = messageLanguageOf(recipients.language)
-  const composed = customerMessageOf({ language, orderNumber: line.order.number, customerRef: line.order.customerRef, lineSeq: line.seq, style: line.style, colourway: line.colourway, sizes: proposed, reasonCode: body.reasonCode })
+  const composed = wordsFor(line, language, proposed, body.reasonCode)
   const plan = await db.planVersion.findFirst({ where: { siteId: site.id, kind: 'WORKING' }, select: { id: true } })
   return {
     context,
@@ -618,12 +631,13 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
     // The message to the customer, on the order's thread (a person sends it now).
     let outboundId: string | null = null
     if (body.tell && sender) {
+      const { subject, body: text } = toCustomer(line, { language: fresh.message.language, subject: body.subject?.trim() || fresh.message.subject, body: body.body?.trim() || fresh.message.body })
       const sent = await sendEmail(tools, {
         record: { type: 'SalesOrder', id: line.orderId },
         sender: { userId: sender.id, name: sender.displayName, email: sender.email },
         to,
-        subject: body.subject?.trim() || fresh.message.subject,
-        body: body.body?.trim() || fresh.message.body,
+        subject,
+        body: text,
         locale: fresh.message.language,
       })
       outboundId = sent.outbound.id

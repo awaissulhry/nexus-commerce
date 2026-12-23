@@ -515,10 +515,14 @@ export function FloorOperation() {
     return { expected, body: { ...reportPayload(card, operation.id, counts, expected, componentLines(asked, work.lots, garmentsOn(counts, expected))), ...kindReasonFor(step) } }
   }
 
-  /** The report stands: the receipt, the next scan. */
-  const reported = (step: CountsStep, ids: { clientEventId: string; scanId: string | null }, at: string) => {
+  /**
+   * The report stands: the receipt, the next scan. `run`: the scan it was pressed on; the next ticket read while it was being saved has its card
+   * open already, and that card stays.
+   */
+  const reported = (step: CountsStep, ids: { clientEventId: string; scanId: string | null }, at: string, run: number = lookRun.current) => {
     const { card, operation, counts } = step
     const expected = operation.expected ?? card.bundle.quantity
+    const overtaken = run !== lookRun.current
     prior.current.set(ids.clientEventId, card)
     CARDS.keep(codeKey(card.bundle.code), afterReport(card, operation.id, counts, expected, new Date(at)))
     WORK.forget(workKey(card.bundle.code, operation.id))
@@ -531,7 +535,7 @@ export function FloorOperation() {
       scrap: counts.scrap,
       rework: counts.rework,
       at,
-      scannedAfter: false,
+      scannedAfter: overtaken,
       undoEventId: null,
       askEventId: null,
       scanId: ids.scanId,
@@ -542,6 +546,7 @@ export function FloorOperation() {
     const rest = parked.current
     parked.current = []
     if (rest.length > 0) return setStep({ kind: 'stack', rows: rest, size: null, line: { key: 'reportedAlone', params: { code: card.bundle.code }, tone: 'success' } })
+    if (overtaken) return
     setReceipt(true)
     setStep({ kind: 'scan' })
   }
@@ -562,6 +567,7 @@ export function FloorOperation() {
       return setAnyway({ kind: 'otherKind', act: 'done', from: step, warnings: otherKindWarnings(t) })
     }
     acting.current = true
+    const run = lookRun.current
     setStep({ ...step, busy: true })
     try {
       // Other counts than all good are checked for what they are (F3: the all-good tap makes no call).
@@ -575,7 +581,7 @@ export function FloorOperation() {
         return setStep({ kind: 'guard', from: { ...step, busy: false }, lines: held, target: 'report' })
       }
       const item = await queue.enqueue('production.scan.report', body)
-      reported(step, { clientEventId: item.clientEventId, scanId: null }, item.occurredAt)
+      reported(step, { clientEventId: item.clientEventId, scanId: null }, item.occurredAt, run)
     } catch {
       feedback('error')
       setStep({ kind: 'problem', problem: { kind: 'unavailable' }, code: card.bundle.code })
@@ -693,6 +699,7 @@ export function FloorOperation() {
 
   /** Pieces so far, or a hand back: the stretch closes, the next person may start it. */
   const closeStretch = async (from: CountsStep, route: 'partial' | 'handBack', extra: Readonly<Record<string, unknown>>, line: Omit<DoneLine, 'ticks'>) => {
+    const run = lookRun.current
     const sent = await timed(from, route, extra)
     if (!sent) return
     WORK.forget(workKey(from.card.bundle.code, from.operation.id))
@@ -701,7 +708,7 @@ export function FloorOperation() {
     setDone({ ...line, queued: sent.queuedId })
     setReceipt(false)
     feedback('success')
-    setStep({ kind: 'scan' })
+    if (run === lookRun.current) setStep({ kind: 'scan' })
   }
 
   // ---- the team leader's override: online, the server checks the PIN ------------------------------------------------------------

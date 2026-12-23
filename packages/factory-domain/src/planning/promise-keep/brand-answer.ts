@@ -1,6 +1,6 @@
 import type { ApprovalLocale, ApprovalStatus, Words } from '../../approvals-out/kinds'
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } from '../promise/rules'
-import { longDay, type ProposalSize } from './repromise'
+import { longDay, type ProposalSize, orderWordsOf, productWordsOf, referenceWordsOf, type CustomerLine } from './repromise'
 
 /**
  * B-PR-28 (production plan §3 "Brand alone: accept or refuse a new date", plain rule "A brand's 'no' to a new date does not
@@ -38,15 +38,12 @@ export interface RepromiseAsked {
   readonly reasonCode: string
 }
 
-export interface RepromiseFacts {
-  readonly orderNumber: string
-  readonly customerRef: string | null
-  readonly lineSeq: number
-  readonly style: { readonly code: string; readonly name: string }
-  readonly colourway: { readonly code: string; readonly name: string } | null
+export interface RepromiseFacts extends CustomerLine {
   readonly sizes: readonly ProposalSize[]
   readonly reasonCode: string
 }
+
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 const reasonOf = (code: string, locale: ApprovalLocale): string => PROMISE_REASON_WORDS[(PROMISE_REASON_CODES as readonly string[]).includes(code) ? (code as PromiseReasonCode) : 'PLANNING'][locale]
 
@@ -62,14 +59,13 @@ export const DATE_STANDS_WORDS: Words = Object.freeze({
 
 /**
  * The question of the REPROMISE request (every reader of the customer's approvals reads it; at most 4000 characters): the
- * order and its reference, the line, each size from → to, the reason in its curated words, and that the date stands.
+ * order as they name it and their reference, the product by name, each size from → to, the reason in its curated words, and that the date stands.
  */
 export function repromiseQuestion(facts: RepromiseFacts, locale: ApprovalLocale): string {
   const it = locale === 'it'
-  const ref = facts.customerRef ? (it ? ` (vostro riferimento ${facts.customerRef})` : ` (your reference ${facts.customerRef})`) : ''
-  const what = `${facts.style.code} ${facts.style.name}${facts.colourway ? ` ${facts.colourway.code}` : ''}`
   const sizes = facts.sizes.map((entry) => `${sizeLabel(entry.size, locale)}: ${fromTo(entry, locale)}`).join('; ')
-  const head = it ? `Nuova data per l'ordine ${facts.orderNumber}${ref}, riga ${facts.lineSeq} – ${what}: ${sizes}.` : `New date for order ${facts.orderNumber}${ref}, line ${facts.lineSeq} – ${what}: ${sizes}.`
+  const what = `${orderWordsOf(facts, locale)}${referenceWordsOf(facts, locale)}, ${productWordsOf(facts, locale)}: ${sizes}.`
+  const head = it ? `Nuova data per il ${what}` : `New date for ${what}`
   const reason = it ? `Motivo: ${reasonOf(facts.reasonCode, locale)}.` : `Reason: ${reasonOf(facts.reasonCode, locale)}.`
   return `${head} ${reason} ${DATE_STANDS_WORDS[locale]}`.slice(0, 4000)
 }
@@ -78,8 +74,8 @@ export function repromiseQuestion(facts: RepromiseFacts, locale: ApprovalLocale)
 export function repromiseFactsOf(facts: RepromiseFacts, locale: ApprovalLocale): { label: string; value: string }[] {
   const it = locale === 'it'
   return [
-    { label: it ? 'Ordine' : 'Order', value: `${facts.orderNumber}${facts.customerRef ? ` · ${facts.customerRef}` : ''}` },
-    { label: it ? 'Riga' : 'Line', value: `${facts.lineSeq} · ${facts.style.code} ${facts.style.name}${facts.colourway ? ` ${facts.colourway.code}` : ''}` },
+    { label: it ? 'Ordine' : 'Order', value: [capital(orderWordsOf(facts, locale)), facts.customerSeq === null ? null : facts.customerRef?.trim() || null].filter(Boolean).join(' · ') },
+    { label: it ? 'Prodotto' : 'Product', value: productWordsOf(facts, locale) },
     ...facts.sizes.map((entry) => ({ label: sizeLabel(entry.size, locale), value: fromTo(entry, locale) })),
     { label: it ? 'Motivo' : 'Reason', value: reasonOf(facts.reasonCode, locale) },
     { label: it ? 'Attenzione' : 'Please note', value: DATE_STANDS_WORDS[locale] },
