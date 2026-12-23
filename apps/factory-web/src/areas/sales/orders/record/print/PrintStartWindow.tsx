@@ -243,7 +243,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
 
   // Started: the print sheet of the new print over the page; closing it closes the window (owr-s3-fin2, row 48: and says where it starts).
   words.current = () => {
-    said({ orderId, departments: startsAt, cards: preview?.basketsAtPrint === true })
+    said({ orderId, printId: printId ?? undefined, departments: startsAt, cards: preview?.basketsAtPrint === true })
     sayTeam()
   }
   if (printId)

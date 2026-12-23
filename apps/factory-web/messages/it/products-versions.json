@@ -6,7 +6,7 @@
   },
   "ver": {
     "title": "Versioni",
-    "intro": "Ogni versione di distinta, ciclo, scheda misure ed etichetta. Una versione rilasciata è bloccata: una modifica è una nuova versione.",
+    "intro": "Ogni versione di lista dei materiali, percorso, scheda misure ed etichetta. Una versione rilasciata è bloccata: una modifica è una nuova versione.",
     "failed": "Impossibile leggere le versioni",
     "option": "Versione {revision} · {status}",
     "rev": "Versione {revision}",
@@ -21,7 +21,7 @@
   },
   "cmp": {
     "title": "Confronta versioni",
-    "intro": "Cosa è cambiato tra due versioni, parte per parte: distinta, ciclo e minuti, scheda misure, protezioni, pezzi del cartamodello ed etichetta.",
+    "intro": "Cosa è cambiato tra due versioni, parte per parte: lista dei materiali, percorso e minuti, scheda misure, protezioni, pezzi del cartamodello ed etichetta.",
     "open": "Confronta versioni…",
     "openWide": "Apri in grande"
   },
@@ -101,8 +101,8 @@
     "open": "Bloccano il rilascio: {blockers} · avvisi: {warnings}"
   },
   "gateItem": {
-    "BOM": "Distinta completa",
-    "ROUTING": "Ciclo di lavoro",
+    "BOM": "Materiali completi",
+    "ROUTING": "Percorso",
     "SMV": "Minuti approvati",
     "MATERIALS": "Materiali approvati",
     "PRICES": "Materiali con prezzo",
@@ -266,7 +266,7 @@
       "noRevision": "{number} non ha una versione.",
       "same": "Nulla è cambiato: il prodotto in vigore è ancora la versione {revision}.",
       "nothing": "Nessuna parte differisce.",
-      "noBomRight": "Il dettaglio riga per riga richiede il permesso di leggere la distinta.",
+      "noBomRight": "Il dettaglio riga per riga richiede il permesso di leggere la lista dei materiali.",
       "orders": "Righe di preventivo o d'ordine su un'altra versione"
     },
     "change": {

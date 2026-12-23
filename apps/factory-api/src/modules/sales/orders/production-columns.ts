@@ -15,6 +15,7 @@ import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { brandProductionKey, orderSupervisorMarksOf } from '../../production/supervisor/resolver'
 import { readBackorders } from '../../shipping/shipments/backorder' // B-CW-013
 import { shownCountsByParty, shownCountsOf, shownStepWhere } from './step-read' // N16: the step shown (the ONE read)
+import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-withheld'
 import { dayOf, type Reader } from './store'
 
 /**
@@ -56,8 +57,7 @@ import { dayOf, type Reader } from './store'
  * with a customer request still OPEN: the customer's Work tab's view "Waiting on us". The term `ids=` (≤ 50, comma separated) re-reads only the rows in view (a live re-read).
  */
 
-/** The parts of the production columns a reader without workorders.view over the order does not get (null, named here). */
-export const PRODUCTION_WITHHELD = ['supervisorMark', 'openIssues'] as const
+export { IDS_TERM_MAX, PRODUCTION_WITHHELD }
 export type ProductionWithheld = (typeof PRODUCTION_WITHHELD)[number]
 
 export interface ProductionColumns {
@@ -163,8 +163,6 @@ export async function phaseCountsByParty(client: Reader, where: Prisma.SalesOrde
 }
 // ── end B-CW-002 / B-CW-003 ──
 
-/** The most rows `ids=` re-reads at once. */
-export const IDS_TERM_MAX = 50
 
 /** The order ids of the `ids=` term (each once), or a 400 in words. */
 export function idsTermOf(text: string): string[] {

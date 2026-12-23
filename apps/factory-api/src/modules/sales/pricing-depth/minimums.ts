@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -9,7 +10,7 @@ import { minimumProblems, type MinimumAction, type MinimumChange, type MinimumPe
 import { StaleVersionError, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { optionalStyleWall, styleBrandWhere } from '../../product/styles/store'
-import { assertMayChangeList, mayOnList, priceListWall } from '../pricelists/store'
+import { assertMayChangeList, keepsEveryList, mayOnList, priceListWall, seesPriceList, whyNotChange } from '../pricelists/store'
 import { officeContextOf } from '../quotes/store'
 import { invalid, MINIMUM_COLUMNS, minimumViewsOf, type MinimumRecord } from './store'
 
@@ -26,6 +27,8 @@ import { invalid, MINIMUM_COLUMNS, minimumViewsOf, type MinimumRecord } from './
  *   archive           switches a rule off (kept); reactivate switches it on again; delete removes it
  *   op-fx10           the brand wall: a rule of a customer's private-label style is that customer's — a person limited to other
  *                     customers neither lists nor finds it, and names that style as an unknown one (the production unit: all)
+ *   the list          a rule of a price list the person does not see is not there either; who is kept to some customers changes the rules
+ *                     of the lists they change and of their customers' own styles, never one that counts for everybody
  */
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
@@ -38,6 +41,24 @@ export interface MinimumsQuery {
   readonly priceListId?: string | undefined
   readonly styleId?: string | undefined
   readonly status?: 'ACTIVE' | 'ARCHIVED' | 'ALL' | undefined
+}
+
+/**
+ * The caller may change a rule of this company, list and style, else 403: a rule of a list they change, of their customers' own styles, else over
+ * every customer. A list they do not see is refused in the command, as an unknown one (`subjectIssues`).
+ */
+async function assertMayChangeRule(caller: CommandCaller, rule: { readonly companyId: string | null; readonly priceListId: string | null; readonly styleId: string | null }): Promise<void> {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  assertMayChangeList(context, PRICE_LISTS_MANAGE, rule.companyId)
+  if (keepsEveryList(actor, rule.companyId)) return
+  const { priceListId, styleId } = rule
+  const refused = await caller.withClient(async (client): Promise<string | null> => {
+    if (priceListId !== null) return !isUuid(priceListId) || !(await seesPriceList(client, actor, priceListId)) ? null : whyNotChange(client, actor, priceListId)
+    const brand = styleId !== null && isUuid(styleId) ? (await client.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } }))?.brandPartyId : null
+    return brand && can(actor, PRICE_LISTS_MANAGE, { ...(rule.companyId === null ? {} : { companyId: rule.companyId }), partyId: brand }) ? null : EVERY_PARTY_WORDS.en
+  })
+  if (refused) throw new ForbiddenError(refused)
 }
 
 /** GET /sales/minimums: the rules the caller may see (pricelists.view over their company). */
@@ -141,7 +162,7 @@ const blank = (value: string | null | undefined): string | null => (value === un
 export async function createMinimum(caller: CommandCaller, body: MinimumBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
+  await assertMayChangeRule(caller, { companyId, priceListId: body.priceListId ?? null, styleId: body.styleId ?? null })
   const problems = minimumProblems(body)
   if (problems.length > 0) throw invalid(problems, 'The minimum order quantity is not valid.')
   const { result } = await command(caller, { name: 'minimums.create', idempotencyKey, input: body }, async (tools) => {
@@ -189,7 +210,8 @@ export type MinimumEdit = { readonly version: number } & Partial<Pick<MinimumBod
 /** PATCH /sales/minimums/:ruleId: its count, action, surcharge, note or price list (its company and subject are fixed). */
 export async function updateMinimum(caller: CommandCaller, ruleId: string, body: MinimumEdit, idempotencyKey?: string) {
   const seen = await readMinimumFor(caller, ruleId)
-  assertMayChangeList(officeContextOf(caller), PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChangeRule(caller, seen)
+  if (body.priceListId !== undefined && body.priceListId !== seen.priceListId) await assertMayChangeRule(caller, { ...seen, priceListId: body.priceListId })
   const { result } = await command(caller, { name: 'minimums.update', idempotencyKey, input: { ruleId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await claim(tx, ruleId, body.version)
@@ -223,7 +245,7 @@ export async function updateMinimum(caller: CommandCaller, ruleId: string, body:
 /** POST /sales/minimums/:ruleId/archive | reactivate */
 export async function moveMinimum(caller: CommandCaller, ruleId: string, move: 'archive' | 'reactivate', body: { readonly version: number }, idempotencyKey?: string) {
   const seen = await readMinimumFor(caller, ruleId)
-  assertMayChangeList(officeContextOf(caller), PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChangeRule(caller, seen)
   const { result } = await command(caller, { name: `minimums.${move}`, idempotencyKey, input: { ruleId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await claim(tx, ruleId, body.version)
@@ -241,7 +263,7 @@ export async function moveMinimum(caller: CommandCaller, ruleId: string, move: '
 /** DELETE /sales/minimums/:ruleId?version= */
 export async function deleteMinimum(caller: CommandCaller, ruleId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const seen = await readMinimumFor(caller, ruleId)
-  assertMayChangeList(officeContextOf(caller), PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChangeRule(caller, seen)
   const { result } = await command(caller, { name: 'minimums.delete', idempotencyKey, input: { ruleId, ...query } }, async (tools) => {
     const { tx } = tools
     const row = await claim(tx, ruleId, query.version)

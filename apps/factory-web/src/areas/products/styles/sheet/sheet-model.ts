@@ -36,8 +36,8 @@ export interface SheetInput {
   gallery: StylePicturesView | null
   /**
    * owr-s4-14b → owr-s4-15b (look SP-4 / SP-7 / C4): the main material by name as the PDF names it — the leathers read's `mainMaterial`
-   * (the ONE rule, factory-domain sheet/paper mainMaterialNamesOf); empty or null: none known (the row then says "Not chosen yet", or
-   * "Fabric" for a product that is not protective, as the PDF).
+   * (the ONE rule, factory-domain sheet/paper mainMaterialNamesOf); empty or null: none known (the row then says "Not chosen yet",
+   * as the PDF).
    */
   materials: readonly string[] | null
   /** The factory that makes it, for the foot (areas/products/styles/maker factoryNameOf — the PDF's company); null: none known. */

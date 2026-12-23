@@ -1,4 +1,5 @@
 import { countryOf } from '../../compliance/gates/facts'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -201,11 +202,8 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
         continue
       }
       if (line.kind === 'MADE_TO_MEASURE') {
-        const size = line.baseSize ?? line.style.baseSize
-        if (!size) {
-          skipped.push({ lineId: line.id, seq: line.seq, why: 'A made-to-measure line without a base size cannot be planned.' })
-          continue
-        }
+        // As an order's line (./order-lines): the size its pattern starts from, of a product without sizes "to measure".
+        const size = line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
         asks.push({ key: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes: [{ size, quantity: 1 }], ...unitOfLine(line), wantedDate: wanted, optionValueIds: options.get(line.id) ?? [] })
         continue
       }

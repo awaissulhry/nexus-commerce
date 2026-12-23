@@ -18,8 +18,8 @@ export const missingPapers: Source = async ({ caller }) => {
       record: { type: 'Style', id: wait.style.id, label: wait.style.code },
       scope: wait.place,
       ...paperMissingWords({ papers: wait.papers, style: `${wait.style.code} ${wait.style.name}`, box: wait.boxes[0] ?? null, moreBoxes: Math.max(0, wait.boxes.length - 1), baskets: `${codes.slice(0, NAMED).join(', ')}${codes.length > NAMED ? ` + ${codes.length - NAMED}` : ''}` }),
-      // A packed box has a day: its row stands before the ones that have none.
-      due: wait.boxes.flatMap((box) => box.leaves ?? []).sort()[0] ?? null,
+      // The day of the box that is named: its row stands before the ones that have none.
+      due: wait.boxes[0]?.leaves ?? null,
       since: wait.since,
       act: [wait.right],
       // A paper of each kind is its own row of the product; one that waits longer is not a new one.

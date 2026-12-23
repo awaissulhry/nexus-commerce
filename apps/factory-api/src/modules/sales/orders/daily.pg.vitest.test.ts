@@ -92,6 +92,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   floor: () => ({ audience: 'floor', tenantId: T, actorId: newId(), siteId: idIn('site:A1'), deviceId: newId(), grants: [{ permissions: ['floor.work', ...SALES], companies: [companyA], sites: [idIn('site:A1')], parties: 'all' }] }),
   // B-OL-033: the style search for an order — a person who reads orders and styles (every customer, and one limited to P3).
   styles: office(['orders.view', 'product.styles.view']),
+  stylesP1: () => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['orders.view', 'product.styles.view'], companies: 'all', sites: 'all', parties: [P1] }] }),
   stylesP3: () => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['orders.view', 'product.styles.view'], companies: 'all', sites: 'all', parties: [P3] }] }),
 }
 
@@ -554,6 +555,18 @@ describe('B-OL-033: the style search for an order — our collection and this cu
     const hidden = await refused('stylesP3', 'GET', `/product/styles?forOrder=${manual.id}`, undefined, 404)
     const unknown = await refused('stylesP3', 'GET', `/product/styles?forOrder=${newId()}`, undefined, 404)
     expect(hidden.message).toBe(unknown.message)
+    // P1 rides for the team P3: the team's product is P1's order's to take, also for who has P1 and not the team; in that order alone.
+    const found = async (url: string) => ((await ok('stylesP1', 'GET', `/product/styles?status=ALL&limit=200&${url}`)).styles as Json[]).map((row) => row.id)
+    expect(await found(`forOrder=${manual.id}`)).toEqual(expect.arrayContaining([JKT01, own.style]))
+    expect(await found(`forOrder=${manual.id}`)).not.toContain(ofP3.style)
+    const [party] = await admin<{ teamPartyId: string | null }>('SELECT "teamPartyId" FROM "Party" WHERE id = $1', [P1])
+    await planted([{ sql: 'UPDATE "Party" SET "teamPartyId" = $2 WHERE id = $1', values: [P1, P3] }])
+    try {
+      expect(await found(`forOrder=${manual.id}`)).toEqual(expect.arrayContaining([JKT01, own.style, ofP3.style]))
+      expect(await found('q=T-OL033')).toEqual([own.style])
+    } finally {
+      await planted([{ sql: 'UPDATE "Party" SET "teamPartyId" = $2 WHERE id = $1', values: [P1, party!.teamPartyId] }])
+    }
   })
 })
 // ── end B-OL-033 ──

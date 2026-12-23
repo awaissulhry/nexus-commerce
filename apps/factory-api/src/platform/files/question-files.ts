@@ -21,7 +21,7 @@ export function questionFileOnlyNarrows(before: { readonly recordType: string; r
 }
 
 /**
- * A question that is taken back takes its files with it, in the same command; so does one that is over, when the office says so or asks anew after a no.
+ * A question that is taken back takes its files with it, in the same command; so does one that is over, when the office says so, or a design when its next one is asked after a no.
  * They are the office's again, and the customer opens none of them any more
  * (the wrong picture may be another customer's). They stay for the office and its history. A deleted one opens for nobody and changes no more.
  */

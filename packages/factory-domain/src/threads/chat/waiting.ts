@@ -87,17 +87,34 @@ export const isOwnNewFile = (file: OwnFile, writerId: string, now: Date): boolea
   file.seriesId === null &&
   !file.onAMessage
 
-/**
- * A file with the same content that lies in the factory already. It holds the new one back, whatever its name is now: a priced paper or a measurement sheet
- * that is taken down, renamed and put into the box is still that paper, also when somebody at the customer may open it. Any other one holds nothing when this
- * customer has it already, or when it is the writer's own plain upload that went nowhere yet (the same photo put into the box twice).
- */
+/** A file with the same content that lies in the factory already. */
 export interface TwinFile extends OwnFile {
+  /** A body's measures or a photo of a person's body. */
   readonly measures: boolean
+  /** One of our own people in the office put it here (never a customer, a mail or the floor). */
+  readonly byOffice: boolean
+  /** The same person put it into a chat or a note a moment after it came: it was that message's own photo or file. */
+  readonly forAMessage: boolean
+  /** It is the picture of an order. */
+  readonly ordersPicture: boolean
+  /** Its content is another customer's (platform/files/content-wall). */
+  readonly walled: boolean
   readonly withThisCustomer: boolean
 }
-export const twinHolds = (twin: TwinFile, writerId: string): boolean =>
-  twin.priced || twin.measures || (!twin.withThisCustomer && !isOwnNewFile(twin, writerId, twin.createdAt))
+
+/** What our own people put into a chat, a note or the box as their own photo or file: it belongs to nobody, so it holds nothing back. */
+const isOurOwnUpload = (twin: TwinFile, writerId: string): boolean =>
+  twin.byOffice && !twin.measures && !twin.ordersPicture && isOwnNewFile({ ...twin, onAMessage: false }, twin.createdById ?? '', twin.createdAt) && (twin.forAMessage || (twin.createdById === writerId && !twin.onAMessage))
+
+/**
+ * Whether what lies here already holds a new file back, whatever its name is now: a priced paper, a body's measures, or what came from a customer or stands
+ * on a customer's record as theirs, taken down, renamed and put into the box, is still that. It holds nothing when it is our own people's photo (a note
+ * first, one notice to five customers), or when this customer has it already — but never a paper with prices or measures: everybody there reads the chat.
+ */
+export function contentIsHeld(twins: readonly TwinFile[], writerId: string): boolean {
+  const counted = twins.filter((twin) => !isOurOwnUpload(twin, writerId))
+  return counted.some((twin) => twin.priced || twin.measures || twin.walled) || (counted.length > 0 && !counted.some((twin) => twin.withThisCustomer))
+}
 
 /** The switch and the file together. */
 export const mayOwnFileGo = (file: OwnFile, writerId: string, now: Date): boolean => CHAT_SWITCHES.writerSendsOwnFiles && isOwnNewFile(file, writerId, now)

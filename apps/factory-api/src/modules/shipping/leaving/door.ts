@@ -7,6 +7,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { labelsOwedOn } from '../../production/serials/owed'
+import { boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { lawPapersChecks } from '../documents/law'
 import type { ShipmentHeader } from '../store'
@@ -57,14 +58,23 @@ export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces
  * The boxes whose printed label is not true any more: printed on a printer or as a PDF, and due again since. Out of our own warehouse the label
  * says that warehouse: every box needs a new one (../warehouse-leg/new-labels).
  */
-async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean): Promise<{ seq: number; printedBefore: boolean }[]> {
-  const due = onward ? ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good) : labelsDue(await readBench(tx, shipment.id), { status: shipment.status, office: true })
+async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean, now: Date): Promise<{ seq: number; printedBefore: boolean; neverCame: boolean }[]> {
+  if (onward) return printedBefore(tx, shipment, ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good))
+  const bench = await readBench(tx, shipment.id)
+  const due = labelsDue(bench, { status: shipment.status, office: true })
+  // Printed, true, and still not on paper: the printer is off, or it failed.
+  const never = (await boxesWithoutPaper(tx, shipment.number, bench.parcels, now)).filter((box) => !due.some((entry) => entry.id === box.id))
+  return [...(await printedBefore(tx, shipment, due)), ...never.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: true, neverCame: true }))]
+}
+
+/** Which of these boxes had a label once: on a printer, or as a PDF. */
+async function printedBefore(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, due: readonly { readonly id: string; readonly seq: number; readonly cartonNumber: number | null; readonly marksPrintedAt: Date | null }[]): Promise<{ seq: number; printedBefore: boolean; neverCame: boolean }[]> {
   if (due.length === 0) return []
   const jobs = await tx.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: due.map((box) => box.id) }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true, scanId: true, labelKind: true } })
   const pdfs = await tx.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.marksPdf' }, select: { after: true } })
   // A courier's label is a print of the box too, and no label of ours.
   const printed = new Set([...jobs.filter((job) => labelJobKind(job, shipment.number) === 'MARKS').map((job) => job.recordId), ...pdfs.flatMap((row) => ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).map((carton) => carton.parcelId))])
-  return due.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: box.marksPrintedAt !== null || printed.has(box.id) }))
+  return due.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: box.marksPrintedAt !== null || printed.has(box.id), neverCame: false }))
 }
 
 /**
@@ -80,7 +90,7 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   const { owed, toLook } = await labelsOwedAtDoor(tx, shipment.id, door.pieces)
   const labels = labelsOwedCheck(owed, toLook)
-  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined)) : null
+  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined, tools.now)) : null
   const stops = inDoorOrder([
     ...(await lawPapersChecks(tx, shipment.id, { ...door.law, styleIds })),
     ...(labels ? [labels] : []),

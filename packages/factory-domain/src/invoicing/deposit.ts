@@ -109,6 +109,8 @@ export interface GoodsInvoiced {
   readonly open: readonly MinorUnits[]
   /** What of the order no invoice asks for yet, VAT included: a deposit's own invoice can only be taken off that. */
   readonly stillToInvoice: MinorUnits
+  /** The same before the deposits' own invoices come off: more than 0 means that goods are still to come. */
+  readonly left?: MinorUnits
   /** One of them was refused by the tax office: it is not paid, and takes no money until it goes again. */
   readonly refused?: boolean
 }

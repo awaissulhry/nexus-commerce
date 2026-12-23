@@ -33,7 +33,7 @@ export interface PaperWait {
   readonly place: { readonly companyId: string; readonly siteId: string; readonly partyId: string | null }
   /** The baskets, the one that waits longest first. */
   readonly baskets: readonly { readonly id: string; readonly code: string }[]
-  /** The packed boxes that can not leave without it (../../shipping/papers-needed/boxes-waiting.ts), the oldest first. */
+  /** The packed boxes that can not leave without it (../../shipping/papers-needed/boxes-waiting.ts), the one that leaves first is the first. */
   readonly boxes: readonly { readonly id: string; readonly number: string; readonly customer: string; readonly pieces: number; readonly leaves: BusinessDate | null }[]
   readonly since: Date
   /** Whose work it is. */

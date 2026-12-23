@@ -17,7 +17,7 @@ import { SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-
 // B-SA-012: why a waiting order waits.
 import { WAIT_WORDS, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { CUSTOMER_URGENCIES } from './customer-urgency'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-011
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-SA-011
 // B-SA-070: the production columns of a row (the customer's Work tab).
 import { BRAND_HEALTHS } from '@nexus/factory-domain/production-brand/health'
 import { BRAND_STAGES } from '@nexus/factory-domain/production-brand/stages'
@@ -25,7 +25,7 @@ import { ORDER_PHASES } from '@nexus/factory-domain/production-brand/stages' // 
 import { CUSTOMER_URGENCY_STATES } from '@nexus/factory-domain/production-brand/urgency-state' // B-CW-010
 import { SUPERVISOR_MARKS } from '@nexus/factory-domain/production-brand/supervisor'
 import { WAITING_ON } from '@nexus/factory-domain/production-brand/waiting'
-import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-columns'
+import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-withheld'
 import { APPROVAL_TASK_KINDS } from '@nexus/factory-domain/approvals/rules' // B-OP-020
 // B-OP-023: how a shipment travels and why its tracking number may not be typed.
 import { OWN_TRANSPORT_REFUSALS } from '@nexus/factory-domain/shipping/own-transport/rules'

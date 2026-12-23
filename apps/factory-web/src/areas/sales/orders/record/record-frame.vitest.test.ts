@@ -613,7 +613,8 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     // F-OC-201 (W2): the customer's new yes is asked by the ONE helper on the revision (never on the order).
     expect(source('./revised-order-ask.ts')).toContain('askApproval(')
     const money = source('./use-money-acts.ts')
-    for (const call of ['sendDepositLink(', 'recordDepositPayment(', 'sendToSdi(', 'useScheduleSteps(']) expect(money, call).toContain(call)
+    for (const call of ['sendDepositLink(', 'sendToSdi(', 'useScheduleSteps(']) expect(money, call).toContain(call)
+    expect(source('./OrderRecord.tsx')).toContain('useCameIn({') // money that came in: Finance's one window
     expect(source('./use-production-acts.ts')).toContain('useBrandHealth(')
     expect(source('./use-overview-acts.ts')).toContain('onOpenLine: setOverviewLine')
     // F-OS-101 (L5): the deliveries READ (each row's Dates cell). owb-of-lm16 (pin moved): the Parcels (n) fold's cartons read went with
@@ -1004,7 +1005,7 @@ describe('Z02 cleanups — the waiting call reads the open yeses only; no date r
 
   it('a live change reads the order under the credit\'s Check again dialog (nothing typed in it), as under the deposit\'s and Before → after', () => {
     const container = readFileSync(new URL('./OrderRecord.tsx', import.meta.url), 'utf8')
-    expect(container).toContain("open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck'")
+    expect(container).toContain("open.kind !== 'depositLink' && open.kind !== 'compare' && open.kind !== 'creditCheck'")
     // Ask for a yes… keeps the typed-work guard (its note is typed).
     expect(container).not.toContain("open.kind !== 'creditAsk'")
   })

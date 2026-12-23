@@ -183,7 +183,7 @@ export function customsDescription(goods: string, customs: { readonly hsCode: st
  * how a deposit request's proforma names its order and its quote — the order as its customer names it (its PO, else its own "#12",
  * sales/customer-numbers customerOrderRefOf, with the order's date), the quote by its own number and version ("#3 v2",
  * sales/quotes/document customerPaperNumber); never the office's SO-… or QT-…: the input holds no office number. The same names
- * go into its line ("Acconto sull'ordine #12"). The proforma prints no bank reference (the deposit page keeps the office's there).
+ * go into its line ("Acconto sull'ordine #12"). Under "How to pay" it asks for the same words as the deposit's page.
  */
 export function prepaymentNames(input: {
   readonly order: { readonly customerRef: string | null; readonly customerSeq: number | null; readonly orderDate: BusinessDate } | null

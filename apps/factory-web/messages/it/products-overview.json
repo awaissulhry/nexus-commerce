@@ -35,7 +35,6 @@
     "ceClassStandard": "Classe CE {class} · {standard}",
     "noClass": "Ancora nessuna classe",
     "noProtection": "Non ancora scelta",
-    "fabric": "Tessuto",
     "noMaterial": "Non ancora scelto"
   },
   "overview": {
@@ -181,8 +180,8 @@
     "marked": "Taglie (la taglia base è segnata)"
   },
   "mat": {
-    "lock": "La versione {revision} è rilasciata: la sua distinta è bloccata.",
-    "lockCost": "La versione {revision} è rilasciata: la sua distinta è bloccata. Un costo può cambiare in ogni momento."
+    "lock": "La versione {revision} è rilasciata: la sua lista dei materiali è bloccata.",
+    "lockCost": "La versione {revision} è rilasciata: la sua lista dei materiali è bloccata. Un costo può cambiare in ogni momento."
   },
   "more": {
     "title": "Altro",
@@ -316,7 +315,7 @@
         "REVISION_STARTED": "Versione",
         "REVISION_RELEASED": "Versione",
         "DRAFT_DROPPED": "Versione",
-        "MATERIALS": "Distinta materiali cambiata",
+        "MATERIALS": "Lista dei materiali cambiata",
         "LEATHERS": "Materiali tra cui scegliere",
         "ROUTE": "Percorso cambiato",
         "PROTECTORS": "Protezione cambiata",

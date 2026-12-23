@@ -11,6 +11,8 @@ type Row = Record<string, unknown>
 const STYLES = [{ id: 'range', code: 'JKT-01', brandPartyId: null }, { id: 'theirs', code: 'PL-09', brandPartyId: 'A' }]
 const COLOURS = [{ id: 'blk', code: 'BLK', styleId: 'range', brandPartyId: null }, { id: 'teal', code: 'ALPHA001', styleId: 'range', brandPartyId: 'A' }, { id: 'own', code: 'RED', styleId: 'theirs', brandPartyId: null }]
 const PARTIES = [{ id: 'A', teamPartyId: null, priceListId: 'listA' }, { id: 'B', teamPartyId: null, priceListId: 'listB' }, { id: 'C', teamPartyId: null, priceListId: 'listB' }, { id: 'rider', teamPartyId: 'A', priceListId: null }]
+const LISTS: { id: string; kind: string; baseListId: string | null }[] = [{ id: 'listA', kind: 'CUSTOMER', baseListId: null }, { id: 'listB', kind: 'GROUP', baseListId: null }]
+const TERMS: Record<string, string> = {}
 type Where = { readonly id?: { readonly in: readonly string[] }; readonly brandPartyId?: unknown }
 const named = (rows: readonly Row[], where: Where) => rows.filter((row) => (!where.id || where.id.in.includes(row.id as string)) && (where.brandPartyId === undefined || row.brandPartyId !== null))
 const db = {
@@ -18,7 +20,12 @@ const db = {
   colourway: { findMany: async ({ where }: { where: Where }) => named(COLOURS, where).map((row) => ({ ...row, style: STYLES.find((style) => style.id === row.styleId) })) },
   party: {
     findUnique: async ({ where }: { where: { id: string } }) => PARTIES.find((party) => party.id === where.id) ?? null,
-    findMany: async ({ where }: { where: { priceListId: string } }) => PARTIES.filter((party) => party.priceListId === where.priceListId),
+    // Who has one of these lists: by name, or (TERMS) by the terms of one company.
+    findMany: async ({ where: { OR } }: { where: { OR: readonly [{ priceListId: { in: readonly string[] } }] } }) => PARTIES.filter((party) => OR[0].priceListId.in.includes(party.priceListId ?? '') || OR[0].priceListId.in.includes(TERMS[party.id] ?? '')),
+  },
+  priceList: {
+    findUnique: async ({ where }: { where: { id: string } }) => LISTS.find((list) => list.id === where.id) ?? null,
+    findMany: async ({ where }: { where: { baseListId: { in: readonly string[] }; id: { notIn: readonly string[] } } }) => LISTS.filter((list) => where.baseListId.in.includes(list.baseListId ?? '') && !where.id.notIn.includes(list.id)),
   },
 } as never
 const run = (partyId: string | null, ...lines: [styleId: string, colourwayId: string][]) =>
@@ -50,6 +57,22 @@ describe('the price list PDF, one for every customer it is mailed to', () => {
     expect(await ids('listA')).toEqual(['e1', 'e2', 'e3', 'e4'])
     expect(await ids('listB')).toEqual(['e1', 'e2'])
     expect(await ids('list of nobody')).toEqual(['e1', 'e2'])
+  })
+  it('never in the list of the house, nor when somebody else has it by the terms of a company or through a list that falls back to it, nor in a mail to another customer', async () => {
+    const plain = ['e1', 'e2']
+    const to = async (goesTo: string) => (await printableEntries(db, 'listA', entries, [], goesTo)).entries.map((entry) => entry.id)
+    expect([await to('A'), await to('B')]).toEqual([['e1', 'e2', 'e3', 'e4'], plain])
+    TERMS.B = 'listA'
+    expect([await ids('listA'), await to('A')]).toEqual([plain, plain])
+    delete TERMS.B
+    // B is priced from a list that falls back to A's.
+    LISTS[1]!.baseListId = 'listA'
+    expect(await ids('listA')).toEqual(plain)
+    LISTS[1]!.baseListId = null
+    LISTS[0]!.kind = 'BASE'
+    expect(await ids('listA')).toEqual(plain)
+    LISTS[0]!.kind = 'CUSTOMER'
+    expect(await ids('listA')).toEqual(['e1', 'e2', 'e3', 'e4'])
   })
   it('says which prices and products are not printed: their quantity prices and size surcharges go too', async () => {
     const left = await printableEntries(db, 'listB', entries)

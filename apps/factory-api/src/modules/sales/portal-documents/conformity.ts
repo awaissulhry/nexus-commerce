@@ -53,7 +53,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
     const orders = await readOrders(client, [...new Set([...shipments.map((row) => row.salesOrderId), ...orderLines.map((line) => line.orderId)])])
     return { shipments, lines, orderLines, orders }
   })
-  const documents = visibleEntries(library).filter((entry) => entry.group === 'CONFORMITY' && entry.replacedById === null)
+  const documents = visibleEntries(library).filter((entry) => entry.group === 'CONFORMITY' && entry.replacedById === null && entry.notValidSince === null)
   const citedIds = [...new Set(documents.flatMap((entry) => (entry.compliance?.certificateId ? [entry.compliance.certificateId] : [])))]
   const styleOfLine = new Map(own.orderLines.map((line) => [line.id, line.styleId]))
   const orderOfLine = new Map(own.orderLines.map((line) => [line.id, line.orderId])) // B-OP-044
