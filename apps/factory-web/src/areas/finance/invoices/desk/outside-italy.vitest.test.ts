@@ -40,8 +40,8 @@ describe('what an invoice still needs', () => {
 
 describe('goods that wait for their invoice', () => {
   it('are read without a last day: a company outside Italy has none', () => {
-    const row = { key: 'ddt|1', ddtId: '1', shipmentId: null, salesOrderId: null, companyId: 'c', party: { id: 'p', name: 'Seed Racing' }, orders: [], pieces: '2', what: null, leftOn: '2026-12-22', amount: 350000, currency: 'EUR', noPrice: false, until: null, daysLeft: null, monthly: false }
-    const work = { asOf: '2026-12-22', goods: { count: 1, rows: [row] }, refused: null, notSent: null, said: null, late: null, remindersOn: [], drafts: null }
+    const row = { key: 'ddt|1', ddtId: '1', shipmentId: null, salesOrderId: null, companyId: 'c', party: { id: 'p', name: 'Seed Racing' }, orders: [], pieces: '2', what: null, leftOn: '2026-12-22', terms: 'EXW', amount: 350000, currency: 'EUR', noPrice: false, until: null, daysLeft: null, monthly: false }
+    const work = { asOf: '2026-12-22', goods: { count: 1, rows: [row] }, vat: null, refused: null, notSent: null, said: null, late: null, remindersOn: [], drafts: null }
     expect(workSchema.safeParse(work).success).toBe(true)
   })
 })
