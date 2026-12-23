@@ -23,7 +23,7 @@ import { events as emailEvents } from '@nexus/factory-domain/email/events' // B-
 // B-TH-068: a project's news to its members only; a member added is told.
 import { events as projectEvents } from '@nexus/factory-domain/projects/events'
 import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions'
-import { readsPortalClaims } from '@nexus/factory-domain/purchasing/claims/portal'
+import { portalClaimStateOf, readsPortalClaims } from '@nexus/factory-domain/purchasing/claims/portal'
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
@@ -429,8 +429,13 @@ async function chatDrafts(
   // Only a record the customer opens in its portal (its partner view: the account itself): a company-less thread of a record with
   // no portal page (a rider's measurements) stays news for the office alone.
   if (!thread.companyId && !partnerViewOf(thread.recordType)) return []
-  // The mail a claim went out with is the claim itself: its own news and its request tell it (claimSent, ./tasks), never a "new message" beside.
-  if (thread.recordType === 'SupplierClaim' && news.messageId !== null && (await context.tx.partnerTask.findFirst({ where: { recordType: 'SupplierClaim', recordId: thread.recordId, sourceKey: { endsWith: `:${news.messageId}` } }, select: { id: true } }))) return []
+  if (thread.recordType === 'SupplierClaim') {
+    // A draft or a cancelled claim does not exist for the supplier (factory-domain purchasing/claims/portal): what we write on it opens nothing there.
+    const claim = await context.tx.supplierClaim.findUnique({ where: { id: thread.recordId }, select: { status: true } })
+    if (!claim || portalClaimStateOf(claim.status) === null) return []
+    // The mail a claim went out with is the claim itself: its own news and its request tell it (claimSent, modules/purchasing/claims/tasks), never a "new message" beside.
+    if (news.messageId !== null && (await context.tx.partnerTask.findFirst({ where: { recordType: 'SupplierClaim', recordId: thread.recordId, sourceKey: { endsWith: `:${news.messageId}` } }, select: { id: true } }))) return []
+  }
   const companies = thread.companyId ? [thread.companyId] : (await context.tx.company.findMany({ orderBy: { id: 'asc' }, take: MAX_COMPANIES, select: { id: true } })).map((row) => row.id)
   const threadScope = { companyId: thread.companyId, partyId }
   // ── B-TH-068 (threads plan TH-5, PROJ-G06; wall W06): a project's news reaches only its MEMBERS — the portal people of its outside
