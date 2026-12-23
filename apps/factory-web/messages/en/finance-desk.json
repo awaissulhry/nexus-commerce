@@ -110,6 +110,10 @@
     "more": "Ask for more…",
     "moreLine": "A second paper for what was forgotten",
     "noPaper": "The paper comes when the invoice names its customer’s address.",
+    "normalDone": "It is a normal invoice now. It goes late: tell your adviser.",
+    "normalNow": "Make a normal invoice of today",
+    "normalSplit_one": "A normal invoice is for one delivery: {count} more draft was made. They go late: tell your adviser.",
+    "normalSplit_other": "A normal invoice is for one delivery: {count} more drafts were made. They go late: tell your adviser.",
     "none": "none",
     "notGone": "It did not go",
     "off": {

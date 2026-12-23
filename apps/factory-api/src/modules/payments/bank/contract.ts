@@ -4,7 +4,7 @@ import { CSV_ENCODINGS } from '@nexus/factory-domain/imports/job'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS } from '@nexus/factory-domain/payments/bank-formats/statement'
-import { LINE_VERDICTS } from '@nexus/factory-domain/payments/bank/import'
+import { BANK_LINE_ASIDES, LINE_VERDICTS } from '@nexus/factory-domain/payments/bank/import'
 import { MATCH_CONFIDENCES, MATCH_REASONS } from '@nexus/factory-domain/payments/matching/match'
 import { WRITE_OFF_KINDS, WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -57,7 +57,8 @@ export const lineViewSchema = output({
   referenceText: z.string().nullable(),
   counterpartyName: z.string().nullable(),
   counterpartyIban: z.string().nullable(),
-  state: z.enum(['TO_MATCH', 'MATCHED']),
+  state: z.enum(['TO_MATCH', 'MATCHED', 'ASIDE']),
+  aside: output({ as: z.enum(BANK_LINE_ASIDES), at: instant(), by: z.string().nullable() }).nullable(),
   ageDays: z.number().int(),
   accepted: matchViewSchema.nullable(),
   suggestions: z.array(matchViewSchema),
@@ -65,6 +66,12 @@ export const lineViewSchema = output({
 })
 
 const companyQuery = input({ companyId: id() })
+
+/** Lines that match nothing of ours are put away; `as` null: they are to match again. All or none. */
+export const putAwayContract = defineContract({
+  body: input({ companyId: id(), lineIds: z.array(id()).min(1).max(50), as: z.enum(BANK_LINE_ASIDES).nullable() }),
+  response: { 200: output({ companyId: id(), lineIds: z.array(id()), as: z.enum(BANK_LINE_ASIDES).nullable() }) },
+})
 
 export const listAccountsContract = defineContract({
   querystring: companyQuery,

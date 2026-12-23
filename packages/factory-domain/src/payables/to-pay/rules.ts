@@ -47,6 +47,12 @@ export function toPayPartOf(state: ToPayState, dueDate: BusinessDate | null, wee
   return dueDate === null || dueDate <= weekEnds ? 'WEEK' : 'LATER'
 }
 
+/**
+ * How a movement of the bank fits an open invoice it seems to have paid: what is transferred for it (its credit notes off), the whole invoice
+ * (they stay open), or neither (null: a person looks at the two).
+ */
+export const bankFits = (paid: number, invoice: { readonly transfer: number; readonly whole: number }): 'TRANSFER' | 'WHOLE' | null => (paid === invoice.transfer ? 'TRANSFER' : paid === invoice.whole ? 'WHOLE' : null)
+
 /** The order of a part: the day it is to pay first, one without a day last, then its number. */
 export const byDueDay = (a: { readonly dueDate: string | null; readonly number: string }, b: { readonly dueDate: string | null; readonly number: string }): number =>
   a.dueDate === b.dueDate ? a.number.localeCompare(b.number, 'en') : a.dueDate === null ? 1 : b.dueDate === null ? -1 : a.dueDate < b.dueDate ? -1 : 1

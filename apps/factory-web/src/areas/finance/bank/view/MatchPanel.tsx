@@ -8,8 +8,9 @@ import { Button, Checkbox, Input, Pill, Radio, Select, Spinner, Tag } from '@nex
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayInstant, knownName, money } from '../../_shared/model'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { WRITE_OFF_REASONS, type BankLine, type BankMatch, type WriteOffReason } from '../api'
-import { acceptHeld, chooseHeld, CONFIDENCE_TONE, invoiceHref, LEAVE_HELD, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
+import { acceptHeld, chooseHeld, CONFIDENCE_TONE, asidesOf, invoiceHref, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
 import type { BankModel } from './BankView'
 
 export interface WriteOffDraft {
@@ -41,6 +42,8 @@ export interface MatchActions {
   onAccept?: () => void
   onChoose?: () => void
   onReverse?: () => void
+  /** Put away (a cost of the bank, or no invoice of ours); null: back to match. */
+  onPutAway?: (as: BankLineAside | null) => void
   onStep?: (by: 1 | -1) => void
 }
 
@@ -50,7 +53,7 @@ export interface MatchActions {
  * amount (price grain), reference text, the bank's reference, the payer and its account (masked) — and its suggestions, each
  * with the customer, the invoices or deposit requests it pays (and what is open on each), High · Medium · Low and the reasons
  * in words, and what accepting would leave (a small difference that may be written off within the tolerance). Accept the
- * chosen one (Enter), Choose another / Split (s), Leave unmatched (held: no column says a line is set aside yet); a matched
+ * chosen one (Enter), Choose another / Split (s), put it away (a cost of the bank, or no invoice of ours); a matched
  * line shows its acceptance, its payment (a real link: ⌘-click opens the Payment record in a new tab) and Take back. J / K
  * step through the list's lines while the panel has the focus.
  */
@@ -170,6 +173,19 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
             )}
             {line.accepted ? (
               <Accepted line={line} match={line.accepted} model={model} reverseHeld={reverseWords ? phrase(reverseWords) : null} onReverse={() => actions?.onReverse?.()} />
+            ) : line.aside ? (
+              <div className="fw-bank-stack">
+                <span className="fw-bank-inline">
+                  <Pill tone="neutral">{t('aside.away')}</Pill>
+                  <b>{t(`aside.is.${line.aside.as}`)}</b>
+                </span>
+                <p className="fw-bank-muted">{t(line.aside.by ? 'aside.byOn' : 'aside.on', { name: line.aside.by ?? '', date: formatDate(line.aside.at, { locale }) })}</p>
+                <span>
+                  <Button size="sm" heldReason={!can.match ? t('held.match') : state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(null)}>
+                    <Undo2 size={14} aria-hidden /> {t('aside.back')}
+                  </Button>
+                </span>
+              </div>
             ) : line.suggestions.length === 0 ? (
               <EmptyState title={t('panel.noSuggestion.title')} description={t(line.direction === 'IN' ? 'panel.noSuggestion.bodyIn' : 'panel.noSuggestion.bodyOut')} />
             ) : (
@@ -224,17 +240,22 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
               </div>
             )}
             {state.problems && state.problems.length > 0 && <Banner tone="danger" title={state.problems.map(phrase).join(' ')} />}
-            {!line.accepted && (
+            {!line.accepted && !line.aside && (
               <div className="fw-bank-actions">
                 <Button size="sm" variant="primary" heldReason={acceptHeldWords} aria-keyshortcuts="Enter" onClick={() => actions?.onAccept?.()}>
                   <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
                 </Button>
-                <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
-                  <Scissors size={14} aria-hidden /> {t('panel.choose')}
-                </Button>
-                <Button size="sm" variant="quiet" heldReason={phrase(LEAVE_HELD)}>
-                  {t('panel.leave')}
-                </Button>
+                {line.direction === 'IN' && (
+                  <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
+                    <Scissors size={14} aria-hidden /> {t('panel.choose')}
+                  </Button>
+                )}
+                {can.match &&
+                  asidesOf([line]).map((as) => (
+                    <Button key={as} size="sm" variant="quiet" heldReason={state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(as)}>
+                      {t(`aside.as.${as}`)}
+                    </Button>
+                  ))}
               </div>
             )}
           </>

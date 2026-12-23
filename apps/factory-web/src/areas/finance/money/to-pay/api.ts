@@ -30,9 +30,11 @@ const rowSchema = z.object({
   creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), currency: z.string().optional(), hasYes: z.boolean(), named: z.boolean().optional() })),
   /** What is transferred now: the amount less the credit notes with a yes. */
   transfer: z.number().optional(),
+  /** The bank has a payment for it already: is it this one? */
+  bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), may: z.boolean() }).nullable().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
-const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), words: z.string().nullable() })
+const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), /** A line of the bank says so. */ byBank: z.boolean().optional(), words: z.string().nullable() })
 export type PaidRow = z.infer<typeof paidSchema>
 export const toPaySchema = z.object({ rows: z.array(rowSchema), paid: z.array(paidSchema), credits: z.number(), weekEnds: z.string(), nextDue: z.string().nullable(), more: z.boolean(), readAt: z.string() })
 export type ToPay = z.infer<typeof toPaySchema>
@@ -46,12 +48,18 @@ export interface PayItem {
 const result = { id: z.string(), status: z.string().nullable(), version: z.number().nullable(), refusals: z.array(z.object({ code: z.string(), message: z.string() })) }
 const paidAnswer = z.object({ results: z.array(z.object({ ...result, paid: z.boolean() })), paid: z.number(), refused: z.number() })
 export type PaidAnswer = z.infer<typeof paidAnswer>
-export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
+export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
   api.post('/payables/invoices/pay', { body, schema: paidAnswer, idempotencyKey: key })
+
+/** "Yes, it is this one": the bank's line and the invoice it paid; the day and the words are the bank's. */
+export async function payFromBank(api: ApiClient, invoice: PayItem, matchId: string, lockReason: string, key: string): Promise<{ id: string; version: number }> {
+  const body = { version: invoice.version, matchId, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }
+  return (await api.post(`/payables/invoices/${encodeURIComponent(invoice.id)}/pay-from-bank`, { body, schema: z.object({ invoice: z.object({ id: z.string(), version: z.number() }) }), idempotencyKey: key })).invoice
+}
 
 const backAnswer = z.object({ results: z.array(z.object({ ...result, takenBack: z.boolean() })), takenBack: z.number(), refused: z.number() })
 export type BackAnswer = z.infer<typeof backAnswer>
-export const takeBackPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly reason: string; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<BackAnswer> =>
+export const takeBackPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly reason: string; /** The bank's line that says so goes back too. */ readonly bankLine?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<BackAnswer> =>
   api.post('/payables/invoices/take-back', { body, schema: backAnswer, idempotencyKey: key })
 
 /** A supplier's whole account number (its own right, a fresh code, and who looked is written down). */

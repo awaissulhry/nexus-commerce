@@ -360,10 +360,14 @@ export const payContract = defineContract({
     paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(),
     /** Paid as it is although a credit note for it is open. */
     whole: z.boolean().optional(),
+    /** The bank has a payment for it already, and this is another one. */
+    bankOther: z.boolean().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: one,
 })
+/** "It is this one": the movement of the bank and the invoice it paid, the day from the bank. */
+export const payFromBankContract = defineContract({ params: invoiceParams, body: input({ version: version(), matchId: id(), periodLockOverride: periodLockOverride.optional() }), response: one })
 export const acceptContract = defineContract({ params: matchParams, body: input({ version: version(), note: reason() }), response: one })
 
 export const bulkApproveContract = defineContract({

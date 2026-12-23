@@ -30,6 +30,8 @@ export const manifest = defineManifest({
   'POST /payables/invoices/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/withdraw-approval': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  // The bank's line it is accepted with asks payments.bank.match too, inside the command.
+  'POST /payables/invoices/:invoiceId/pay-from-bank': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   // To pay (./to-pay): what waits, for whom and why; several paid with one press, and a wrong "paid" taken back.
   'GET /payables/to-pay': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },

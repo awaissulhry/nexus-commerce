@@ -106,6 +106,7 @@ async function openLine(tools: CommandTools, lineId: string): Promise<LineRow> {
   await lockMatching(tools.tx, tools.context, line.companyId)
   const live = await tools.tx.bankMatch.findFirst({ where: { bankLineId: line.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
   if (live) throw new ConflictError('This bank line is matched already: take that acceptance back first.')
+  if (line.asides.length > 0) throw new ConflictError('This bank line is put away: take it back first.')
   return line
 }
 
@@ -200,6 +201,31 @@ async function officeMatch(caller: CommandCaller, matchId: string, writeOff: Wri
   if (!found || !can(actorOf(context), 'payments.bank.view', { companyId: found.line.companyId })) throw new NotFoundError('Match not found.')
   assertMayAccept(context, found.line, { partyId: found.match.partyId, items: found.match.invoiceIds.length + found.match.depositRequestIds.length, paymentId: found.match.paymentId, supplierInvoiceId: found.match.supplierInvoiceId }, writeOff)
   return found
+}
+
+/** A movement out and the supplier invoice it paid, inside the invoice's own command: read, allowed, its row taken for this change. */
+async function moneyOutIn(tools: CommandTools, context: OfficeContext, matchId: string): Promise<{ match: MatchRow; line: LineRow }> {
+  const { tx } = tools
+  const match = isUuid(matchId) ? await tx.bankMatch.findUnique({ where: { id: matchId }, select: MATCH_COLUMNS }) : null
+  const line = match ? await tx.bankLine.findUnique({ where: { id: match.bankLineId }, select: LINE_COLUMNS }) : null
+  if (!match || !line || match.supplierInvoiceId === null || match.reversedAt !== null) throw new ConflictError('The bank line of this payment changed meanwhile: look again.')
+  assertMayAccept(context, line, { partyId: match.partyId, items: 0, paymentId: null, supplierInvoiceId: match.supplierInvoiceId }, undefined)
+  await lockMatching(tx, tools.context, line.companyId)
+  const bumped = await tx.bankMatch.updateMany({ where: { id: match.id, version: match.version }, data: { version: match.version + 1 } })
+  if (bumped.count !== 1) throw new ConflictError('The bank line of this payment changed meanwhile: look again.')
+  return { match: (await tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!, line }
+}
+
+/** "The bank paid this one": the movement out accepted with the invoice it paid. One a person accepted already stays as it is. */
+export async function acceptMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string): Promise<void> {
+  const { match } = await moneyOutIn(tools, context, matchId)
+  if (match.acceptedAt === null) await acceptInCommand(tools, match, {})
+}
+
+/** The way back of it: the movement is to match again. */
+export async function reverseMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string, reason: string): Promise<void> {
+  const { match, line } = await moneyOutIn(tools, context, matchId)
+  if (match.acceptedAt !== null) await reversedMatch(tools, match, line, reason, false)
 }
 
 /** The database's own words when a bank rule refused a write (…_bank_bridge_w2b_guards: check_violation 'bank: …'). */
@@ -369,6 +395,17 @@ export async function reverseMatch(caller: CommandCaller, matchId: string, body:
   return accepting(() => reverseInCommand(caller, match, line, body, reason, recordedPayment, idempotencyKey))
 }
 
+/** A match taken back: its row says when, by whom and why; the line is to match again. */
+async function reversedMatch(tools: CommandTools, current: MatchRow, line: LineRow, reason: string, voided: boolean): Promise<void> {
+  const { tx } = tools
+  await tx.bankMatch.update({ where: { id: current.id }, data: { reversedAt: tools.now, reversedById: actorIdOf(tools), reverseReason: reason }, select: { id: true } })
+  tools.audit({ action: 'payments.bank.reverse', recordType: 'BankMatch', recordId: current.id, companyId: line.companyId, before: { acceptedAt: current.acceptedAt!.toISOString() }, after: { reversed: true, paymentId: current.paymentId, voided }, reason })
+  tools.emit({ type: 'bank_match.reversed', subject: current.id, companyId: line.companyId, payload: { matchId: current.id, bankLineId: line.id, partyId: current.partyId, paymentId: current.paymentId, voided } })
+  // The line is to match again; other lines that named the same items may fit again.
+  const others = await linesNaming(tx, line.companyId, { invoiceIds: current.invoiceIds, depositRequestIds: current.depositRequestIds, paymentIds: current.paymentId ? [current.paymentId] : [] })
+  await refreshSuggestions(tools, line.companyId, [...new Set([line.id, ...others])])
+}
+
 async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: LineRow, body: { readonly version: number; readonly periodLockOverride?: PeriodLockOverride | undefined }, reason: string, recordedPayment: boolean, idempotencyKey?: string) {
   const { result } = await command(caller, { name: 'payments.bank.reverse', idempotencyKey, input: { matchId: match.id, ...body, reason }, record: { type: 'BankMatch', id: match.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
@@ -414,12 +451,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
       tools.emit({ type: 'payment.voided', subject: paymentId, companyId: line.companyId, payload: { paymentId, partyId: payment.partyId /* B-SA-004 */ } })
       voided = true
     }
-    await tx.bankMatch.update({ where: { id: current.id }, data: { reversedAt: tools.now, reversedById: actorIdOf(tools), reverseReason: reason }, select: { id: true } })
-    tools.audit({ action: 'payments.bank.reverse', recordType: 'BankMatch', recordId: current.id, companyId: line.companyId, before: { acceptedAt: current.acceptedAt!.toISOString() }, after: { reversed: true, paymentId: current.paymentId, voided }, reason })
-    tools.emit({ type: 'bank_match.reversed', subject: current.id, companyId: line.companyId, payload: { matchId: current.id, bankLineId: line.id, partyId: current.partyId, paymentId: current.paymentId, voided } })
-    // The line is to match again; other lines that named the same items may fit again.
-    const others = await linesNaming(tx, line.companyId, { invoiceIds: current.invoiceIds, depositRequestIds: current.depositRequestIds, paymentIds: current.paymentId ? [current.paymentId] : [] })
-    await refreshSuggestions(tools, line.companyId, [...new Set([line.id, ...others])])
+    await reversedMatch(tools, current, line, reason, voided)
     return { matchId: current.id, bankLineId: line.id, paymentId: current.paymentId, voided }
   })
   return result

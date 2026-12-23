@@ -303,3 +303,17 @@
     border-left: 0;
   }
 }
+
+/* The bank has a payment for it already: which one, and the press that says it. */
+.fw-mtp-bank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  margin-top: var(--nds-space-4);
+  color: var(--nds-text-strong);
+}
+
+.fw-mtp-bank-line svg {
+  vertical-align: -2px;
+}

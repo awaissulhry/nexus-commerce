@@ -34,12 +34,27 @@
       "open_other": "{list} sono di nuovo aperte.",
       "out": "I soldi escono dai conti. La riga resta, barrata."
     },
+    "whatBank": "Torna indietro anche il movimento della banca. È di nuovo da abbinare.",
     "whatSupplier": "È di nuovo da pagare. Il sì resta.",
     "why": "Perché",
     "whyHint": "Per esempio: cliente sbagliato, scritto due volte",
     "whyHintSupplier": "Per esempio: la banca l’ha rimandato"
   },
+  "bank": {
+    "says": "La banca ha pagato {amount} il {day}. È questa?",
+    "saysPlain": "La banca ha un pagamento per questa del {day}. È questa?",
+    "accepted": "La banca ha pagato {amount} il {day}. Qui non è ancora scritto.",
+    "acceptedPlain": "La banca l’ha pagata il {day}. Qui non è ancora scritto.",
+    "other": "La banca ha pagato {amount} il {day} e nomina questa fattura. Gli importi sono diversi.",
+    "otherPlain": "La banca ha un pagamento del {day} che nomina questa fattura. Gli importi sono diversi.",
+    "yesFirst": "Prima dille di sì.",
+    "yes": "Sì, è questa",
+    "write": "Scrivila come pagata",
+    "look": "Guarda il movimento della banca",
+    "done": "La fattura {number} è pagata, il {day}, come dice la banca."
+  },
   "bar": {
+    "bankOther": "Per una di queste la banca ha già un pagamento. Questo è un altro.",
     "clear": "Non scegliere niente",
     "copy": "Copia i dati per la banca",
     "count_one": "{count} scelta",
@@ -201,6 +216,9 @@
     "emptyNext": "La prossima è il {day}.",
     "emptyNone": "Nessuna fattura di un fornitore è aperta.",
     "no": {
+      "BANK_SAYS_PAID": "la banca ha già un pagamento per questa. Premi \"Sì, è questa\", o spunta che è un altro",
+      "BANK_AMOUNT": "la banca ha pagato un altro importo: guarda i due in Banca",
+      "BANK_LINE_CHANGED": "il movimento della banca è cambiato nel frattempo: guarda di nuovo",
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
       "CREDITS_OVER": "le sue note di credito superano la fattura: pagala per intero, oppure fatti restituire i soldi dal fornitore",

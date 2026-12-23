@@ -45,6 +45,7 @@
     "SURE": "Sure matches",
     "OLD": "Unmatched over 7 days",
     "MATCHED": "Matched",
+    "ASIDE": "Put away",
     "ALL": "All lines"
   },
   "match": {
@@ -61,6 +62,30 @@
     "chip": "Statement {name} · {from} – {to}",
     "chipReading": "Statement…",
     "clear": "Show the lines to match instead of this statement"
+  },
+  "aside": {
+    "away": "Put away",
+    "as": {
+      "BANK_COST": "It is a cost of the bank",
+      "NOT_OURS": "Not ours to match"
+    },
+    "is": {
+      "BANK_COST": "A cost of the bank",
+      "NOT_OURS": "No invoice of ours (a salary, a tax, an own transfer)"
+    },
+    "byOn": "Put away by {name} on {date}.",
+    "on": "Put away on {date}.",
+    "back": "Take it back",
+    "bulk": "Put these away…",
+    "done": {
+      "BANK_COST_one": "Put away: a cost of the bank.",
+      "BANK_COST_other": "{count} lines put away: costs of the bank.",
+      "NOT_OURS_one": "Put away: no invoice of ours.",
+      "NOT_OURS_other": "{count} lines put away: no invoices of ours."
+    },
+    "isBack_one": "The line is to match again.",
+    "isBack_other": "{count} lines are to match again.",
+    "failed": "It did not come back. Look at the line."
   },
   "col": {
     "booked": "Booked",
@@ -174,14 +199,13 @@
     "noSuggestion": {
       "title": "No suggestion for this line",
       "bodyIn": "Choose the customer and the invoices it pays.",
-      "bodyOut": "No supplier invoice matches it yet."
+      "bodyOut": "No supplier invoice matches it yet. If it is no invoice of ours, put it away here: then nobody has to look at it again."
     },
     "reversedBefore_one": "Taken back once before (from {party}: {reason}).",
     "reversedBefore_other": "Taken back {count} times before (last from {party}: {reason}).",
     "accept": "Accept",
     "acceptRecord": "Accept and record the payment",
     "choose": "Choose another or split",
-    "leave": "Leave unmatched",
     "accepted": "Match accepted.",
     "acceptedRecorded": "Match accepted: the payment is recorded and placed.",
     "openPayment": "Open the payment record",
@@ -272,7 +296,7 @@
     "chooseOut": "Money out is matched from its suggestion; a supplier invoice cannot be chosen by hand here yet.",
     "parties": "Choosing a customer needs the right to see customers.",
     "price": "Choosing the amounts needs the price grain.",
-    "leave": "A line cannot be set aside yet (bank charges, salaries): it stays to match until a step adds that.",
+    "aside": "This line is put away. Take it back first.",
     "notMatched": "This line is not matched.",
     "noLine": "Open a line first.",
     "noPick": "Choose a suggestion first.",

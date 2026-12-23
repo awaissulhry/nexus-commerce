@@ -9,6 +9,7 @@ import { Button, FilterChip, Pill, Tag } from '@nexus/ui/primitives'
 import { AsOf, Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -17,7 +18,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { StepUpState } from '../../_shared/hooks'
 import { dayInstant, money } from '../../_shared/model'
 import type { BankLine, BankStatement, LineCounts } from '../api'
-import { BANK_BAR, BANK_NAMESPACES, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
+import { BANK_BAR, BANK_NAMESPACES, asidesOf, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MAX_PUT_AWAY, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
 import { AcceptAllReview, type ReviewModel } from './AcceptAllReview'
 import { ChooseDialog, type ChooseActions, type ChooseModel } from './ChooseDialog'
 import { FiguresSection, type FiguresActions, type FiguresModel } from './FiguresSection'
@@ -75,6 +76,7 @@ export interface BankActions {
   onRefresh?: () => void
   onExport?: (rows: readonly BankLine[]) => void
   onReview?: (rows: readonly BankLine[] | null) => void
+  onPutAway?: (lines: readonly BankLine[], as: BankLineAside | null) => void
   onDismissNotice?: () => void
   match?: MatchActions
   review?: { onSave: () => void; onClose: () => void }
@@ -171,6 +173,15 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
           </span>
         )
       }
+      if (data.aside)
+        return (
+          <span className="fw-bank-cell">
+            <span className="fw-bank-inline">
+              <Pill tone="neutral">{t('aside.away')}</Pill>
+            </span>
+            <span className="fw-bank-sub">{t(`aside.is.${data.aside.as}`)}</span>
+          </span>
+        )
       const best = bestOf(data)
       if (!best) return <span className="fw-bank-sub">{data.suggestions.length > 0 ? t('lines.staleOnly') : t('lines.noSuggestion')}</span>
       return (
@@ -367,6 +378,13 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
                     <Button size="sm" variant="primary" heldReason={reviewHeld(pickedSure.length)} aria-label={t('bulk.accept', { count: pickedSure.length })} onClick={() => actions?.onReview?.(picked)}>
                       <CheckCheck size={13} aria-hidden /> <SelectionLabel>{t('bulk.accept', { count: pickedSure.length })}</SelectionLabel>
                     </Button>
+                    {can.match && picked.length <= MAX_PUT_AWAY && asidesOf(picked).length > 0 && (
+                      <Menu
+                        label={<SelectionLabel>{t('aside.bulk')}</SelectionLabel>}
+                        triggerProps={{ 'aria-label': t('aside.bulk') }}
+                        items={asidesOf(picked).map((as) => ({ id: as, label: t(`aside.as.${as}`), onSelect: () => { actions?.onPutAway?.(picked, as); setSelected([]) } }))}
+                      />
+                    )}
                     <Button size="sm" aria-label={t('bulk.export', { count: picked.length })} onClick={() => actions?.onExport?.(picked)}>
                       <Download size={13} aria-hidden /> <SelectionLabel>{t('bulk.export', { count: picked.length })}</SelectionLabel>
                     </Button>

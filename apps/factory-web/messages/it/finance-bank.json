@@ -45,6 +45,7 @@
     "SURE": "Abbinamenti sicuri",
     "OLD": "Non abbinati da oltre 7 giorni",
     "MATCHED": "Abbinati",
+    "ASIDE": "Messi da parte",
     "ALL": "Tutti i movimenti"
   },
   "match": {
@@ -61,6 +62,30 @@
     "chip": "Estratto {name} · {from} – {to}",
     "chipReading": "Estratto…",
     "clear": "Mostra i movimenti da abbinare invece di questo estratto"
+  },
+  "aside": {
+    "away": "Messo da parte",
+    "as": {
+      "BANK_COST": "È un costo della banca",
+      "NOT_OURS": "Non è nostro da abbinare"
+    },
+    "is": {
+      "BANK_COST": "Un costo della banca",
+      "NOT_OURS": "Nessuna nostra fattura (stipendio, tassa, giroconto)"
+    },
+    "byOn": "Messo da parte da {name} il {date}.",
+    "on": "Messo da parte il {date}.",
+    "back": "Riprendilo",
+    "bulk": "Metti da parte…",
+    "done": {
+      "BANK_COST_one": "Messo da parte: un costo della banca.",
+      "BANK_COST_other": "{count} movimenti messi da parte: costi della banca.",
+      "NOT_OURS_one": "Messo da parte: nessuna nostra fattura.",
+      "NOT_OURS_other": "{count} movimenti messi da parte: nessuna nostra fattura."
+    },
+    "isBack_one": "Il movimento è di nuovo da abbinare.",
+    "isBack_other": "{count} movimenti sono di nuovo da abbinare.",
+    "failed": "Non è tornato indietro. Guarda il movimento."
   },
   "col": {
     "booked": "Contabile",
@@ -174,14 +199,13 @@
     "noSuggestion": {
       "title": "Nessun suggerimento per questo movimento",
       "bodyIn": "Scegli il cliente e le fatture che paga.",
-      "bodyOut": "Nessuna fattura fornitore corrisponde ancora."
+      "bodyOut": "Nessuna fattura fornitore corrisponde ancora. Se non è una nostra fattura, mettilo da parte qui: poi nessuno deve più guardarlo."
     },
     "reversedBefore_one": "Ripreso una volta in precedenza (da {party}: {reason}).",
     "reversedBefore_other": "Ripreso {count} volte in precedenza (l'ultima da {party}: {reason}).",
     "accept": "Accetta",
     "acceptRecord": "Accetta e registra l'incasso",
     "choose": "Scegli un altro o dividi",
-    "leave": "Lascia non abbinato",
     "accepted": "Abbinamento accettato.",
     "acceptedRecorded": "Abbinamento accettato: l'incasso è registrato e collocato.",
     "openPayment": "Apri la scheda dell'incasso",
@@ -272,7 +296,7 @@
     "chooseOut": "Un'uscita si abbina dal suo suggerimento; qui non si può ancora scegliere a mano una fattura fornitore.",
     "parties": "Scegliere un cliente richiede il permesso di vedere i clienti.",
     "price": "Scegliere gli importi richiede la visibilità dei prezzi.",
-    "leave": "Un movimento non si può ancora mettere da parte (spese bancarie, stipendi): resta da abbinare finché un passo non lo aggiunge.",
+    "aside": "Questo movimento è messo da parte. Prima riprendilo.",
     "notMatched": "Questo movimento non è abbinato.",
     "noLine": "Prima apri un movimento.",
     "noPick": "Prima scegli un suggerimento.",

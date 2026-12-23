@@ -110,6 +110,10 @@
     "more": "Chiedi di più…",
     "moreLine": "Un secondo documento per quello che mancava",
     "noPaper": "Il documento arriva quando la fattura ha l’indirizzo del cliente.",
+    "normalDone": "Ora è una fattura normale. Esce in ritardo: dillo al commercialista.",
+    "normalNow": "Fai una fattura normale di oggi",
+    "normalSplit_one": "Una fattura normale è per una sola consegna: è stata fatta {count} altra bozza. Escono in ritardo: dillo al commercialista.",
+    "normalSplit_other": "Una fattura normale è per una sola consegna: sono state fatte altre {count} bozze. Escono in ritardo: dillo al commercialista.",
     "none": "nessuno",
     "notGone": "Non è partita",
     "off": {

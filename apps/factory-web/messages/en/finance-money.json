@@ -34,12 +34,27 @@
       "open_other": "{list} are open again.",
       "out": "The money goes out of the books. The line stays, crossed out."
     },
+    "whatBank": "The line of the bank goes back too. It is to match again.",
     "whatSupplier": "It is to pay again. The yes stays.",
     "why": "Why",
     "whyHint": "Like: the wrong customer, written twice",
     "whyHintSupplier": "Like: the bank sent it back"
   },
+  "bank": {
+    "says": "The bank paid {amount} on {day}. Is it this one?",
+    "saysPlain": "The bank has a payment for it of {day}. Is it this one?",
+    "accepted": "The bank paid {amount} on {day}. It is not written here yet.",
+    "acceptedPlain": "The bank paid it on {day}. It is not written here yet.",
+    "other": "The bank paid {amount} on {day} and names this invoice. The amounts differ.",
+    "otherPlain": "The bank has a payment of {day} that names this invoice. The amounts differ.",
+    "yesFirst": "Say yes to it first.",
+    "yes": "Yes, it is this one",
+    "write": "Write it as paid",
+    "look": "Look at the bank’s line",
+    "done": "Invoice {number} is paid, on {day}, as the bank says."
+  },
   "bar": {
+    "bankOther": "The bank has a payment for one of these already. This is another one.",
     "clear": "Pick nothing",
     "copy": "Copy the bank data",
     "count_one": "{count} picked",
@@ -201,6 +216,9 @@
     "emptyNext": "The next one is on {day}.",
     "emptyNone": "No invoice of a supplier is open.",
     "no": {
+      "BANK_SAYS_PAID": "the bank has a payment for it already. Press \"Yes, it is this one\", or tick that this is another one",
+      "BANK_AMOUNT": "the bank paid another amount: look at the two in Bank",
+      "BANK_LINE_CHANGED": "the bank’s line changed meanwhile: look again",
       "BANK_LINE": "the bank says it is paid: take the bank line back first",
       "CONFLICT": "it changed meanwhile: look again",
       "CREDITS_OVER": "its credit notes are more than the invoice: pay it whole, or let the supplier send the money back",

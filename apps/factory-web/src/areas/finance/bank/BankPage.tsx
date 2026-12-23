@@ -2,14 +2,18 @@
 
 import { useMemo } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useToast } from '@nexus/ui/components'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
 import { romeToday } from '../_shared/model'
 import { MoneyTop } from '../money/top/MoneyTop'
 import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, type BankAddress } from './model'
-import type { BankLine } from './api'
+import { putAway as backToMatch, type BankLine } from './api'
 import { useFigures } from './use-figures'
 import { useImport } from './use-import'
 import { useLines } from './use-lines'
@@ -39,6 +43,8 @@ function Bank() {
   const params = useSearchParams()
   const t = useT('finance-bank')
   const locale = useLocale()
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const prefix = pathname.replace(/\/finance\/bank\/?$/, '')
   const can = useMemo(() => bankCanOf(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
@@ -50,6 +56,19 @@ function Bank() {
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const importing = useImport(api, can, companyId, address.importing, () => void lines.reload(), guard)
   const figures = useFigures(api, can, companyId, address, go, today, locale)
+
+  /** Put away with one press, and the same press backwards: the lines are to match again. */
+  const putAway = async (rows: readonly BankLine[], as: BankLineAside | null) => {
+    if (!companyId || !(await lines.away(rows, as, newIdempotencyKey()))) return
+    if (as === null) return void toast(t('aside.isBack', { count: rows.length }), 'success')
+    doneWithUndo({
+      message: t(`aside.done.${as}`, { count: rows.length }),
+      undo: async (key) => void (await backToMatch(api, companyId, rows.map((row) => row.id), null, key)),
+      undone: t('aside.isBack', { count: rows.length }),
+      refusal: () => t('aside.failed'),
+      onAnswer: () => void lines.reload(),
+    })
+  }
 
   const again = useCoalesced(() => {
     void lines.loadCounts()
@@ -76,7 +95,7 @@ function Bank() {
 
   const words = {
     header: (key: string) => t(`csv.${key}`),
-    state: (line: BankLine) => t(line.state === 'MATCHED' ? 'lines.matched' : 'view.TO_MATCH'),
+    state: (line: BankLine) => t(line.state === 'MATCHED' ? 'lines.matched' : line.state === 'ASIDE' ? 'aside.away' : 'view.TO_MATCH'),
     confidence: (line: BankLine) => {
       const match = line.accepted ?? bestOf(line)
       return match ? t(`confidence.${match.confidence}`) : ''
@@ -110,6 +129,7 @@ function Bank() {
         onRefresh: () => void lines.refresh(),
         onExport: (rows) => downloadText(`${t('csv.file')}-${today}.csv`, linesCsv(rows, can.price, words)),
         onReview: (rows) => void lines.openReview(rows),
+        onPutAway: (rows, as) => void putAway(rows, as),
         onDismissNotice: () => {
           lines.setNotice(null)
           figures.setNotice(null)
@@ -121,6 +141,7 @@ function Bank() {
           onAccept: () => void lines.accept(),
           onChoose: () => lines.openChoose(),
           onReverse: () => lines.openReverse(),
+          onPutAway: (as) => lines.model.current.value && void putAway([lines.model.current.value], as),
           onStep: (by) => lines.step(by),
         },
         review: { onSave: () => void lines.saveReview(), onClose: () => lines.closeReview() },

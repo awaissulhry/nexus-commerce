@@ -53,6 +53,8 @@ export const LINE_COLUMNS = {
   counterpartyName: true,
   counterpartyIban: true,
   createdAt: true,
+  /** Put away and not taken back (at most one). */
+  asides: { where: { backAt: null }, select: { id: true, kind: true, putAwayAt: true, putAwayById: true } },
 } as const satisfies Prisma.BankLineSelect
 export type LineRow = Prisma.BankLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
@@ -161,7 +163,7 @@ export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currenc
 }
 
 /** A line with its live acceptance, its suggestions (surest first) and its earlier acceptances taken back. */
-export function lineView(line: LineRow, matches: readonly MatchRow[], context: MatchContext, today: string) {
+export function lineView(line: LineRow, matches: readonly MatchRow[], context: MatchContext, today: string, people: ReadonlyMap<string, string>) {
   const mine = matches.filter((row) => row.bankLineId === line.id)
   const accepted = mine.find(isLive) ?? null
   const suggestions = accepted ? [] : mine.filter((row) => row.acceptedAt === null).sort((a, b) => CONFIDENCE_ORDER[a.confidence] - CONFIDENCE_ORDER[b.confidence] || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
@@ -180,7 +182,9 @@ export function lineView(line: LineRow, matches: readonly MatchRow[], context: M
     referenceText: line.referenceText,
     counterpartyName: line.counterpartyName,
     counterpartyIban: line.counterpartyIban,
-    state: accepted ? ('MATCHED' as const) : ('TO_MATCH' as const),
+    state: accepted ? ('MATCHED' as const) : line.asides.length > 0 ? ('ASIDE' as const) : ('TO_MATCH' as const),
+    /** Put away: why, when and by whom. */
+    aside: line.asides[0] ? { as: line.asides[0].kind, at: toUtcIso(line.asides[0].putAwayAt), by: people.get(line.asides[0].putAwayById) ?? null } : null,
     /** Days since it was booked (Rome days). */
     ageDays: Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${booked}T00:00:00Z`)) / 86_400_000)),
     accepted: accepted ? matchView(accepted, line, context) : null,

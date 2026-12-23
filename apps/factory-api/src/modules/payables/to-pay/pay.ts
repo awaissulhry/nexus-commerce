@@ -5,6 +5,7 @@ import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import type { InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { honourPeriodLocks } from '../../accounting/period-guard'
+import { reverseMoneyOut } from '../../payments/matching/accept'
 import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
 import { putCreditsBack } from '../pay-with'
@@ -17,7 +18,8 @@ import type { DetailView } from '../views'
  * paid, so the yes of another person than the one who typed it in always stands before the money.
  *
  * Taken back (payables.pay, with why): the day and the bank's words go, the approval stays, and it is to pay again. Refused in words when
- * the day it was paid on lies in a closed month, and while a line of the bank says it is paid (that line is taken back first). In a
+ * the day it was paid on lies in a closed month, and while a line of the bank says it is paid (that line is taken back first, or with it:
+ * `bankLine`). In a
  * payment list that is paid it is taken back too: the list says what was sent, the invoice says whether the money left.
  */
 
@@ -47,20 +49,21 @@ async function each<Done extends { readonly status: InvoiceStatus; readonly vers
 }
 
 /** POST /payables/invoices/pay */
-export async function payMany(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly whole?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
+export async function payMany(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly whole?: boolean | undefined; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
   officeOf(caller)
-  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, periodLockOverride: input.periodLockOverride }, key)).invoice)
+  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, bankOther: input.bankOther, periodLockOverride: input.periodLockOverride }, key)).invoice)
   return { results: results.map(({ done, ...row }) => ({ ...row, paid: done })), paid: results.filter((row) => row.done).length, refused: results.filter((row) => !row.done).length }
 }
 
 /** payables.pay: one wrong "paid" taken back. */
-async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, key: string | undefined): Promise<DetailView> {
-  await officeInvoice(caller, item.id, PAYABLES_PAY)
+async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readonly reason: string; readonly bankLine?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, key: string | undefined): Promise<DetailView> {
+  const { context } = await officeInvoice(caller, item.id, PAYABLES_PAY)
   const { result } = await command(caller, { name: 'payables.takeBackPaid', idempotencyKey: key, input: { invoiceId: item.id, ...input }, record: { type: RECORD, id: item.id, expectedVersion: item.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, item.id)
     if (invoice.status !== 'PAID' || invoice.paidOn === null) throw new RefusedError([{ code: 'NOT_PAID', message: `Invoice ${invoice.number} is not paid: there is nothing to take back.` }])
     const line = await tools.tx.bankMatch.findFirst({ where: { supplierInvoiceId: item.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
-    if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    if (line && input.bankLine) await reverseMoneyOut(tools, context, line.id, input.reason.trim())
+    else if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
     const paidOn = dayOf(invoice.paidOn)!
     await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(paidOn)} is not taken back`, path: 'body/items', record: { type: RECORD, id: item.id } }], input.periodLockOverride)
     await putCreditsBack(tools, invoice, input.reason.trim())
@@ -73,8 +76,8 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
 }
 
 /** POST /payables/invoices/take-back */
-export async function takeBackPaid(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
+export async function takeBackPaid(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly reason: string; /** The bank line that says so goes back too: it is to match again. */ readonly bankLine?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
   officeOf(caller)
-  const results = await each(input.items, idempotencyKey, (item, key) => takeBackOne(caller, item, { reason: input.reason, periodLockOverride: input.periodLockOverride }, key))
+  const results = await each(input.items, idempotencyKey, (item, key) => takeBackOne(caller, item, { reason: input.reason, bankLine: input.bankLine, periodLockOverride: input.periodLockOverride }, key))
   return { results: results.map(({ done, ...row }) => ({ ...row, takenBack: done })), takenBack: results.filter((row) => row.done).length, refused: results.filter((row) => !row.done).length }
 }

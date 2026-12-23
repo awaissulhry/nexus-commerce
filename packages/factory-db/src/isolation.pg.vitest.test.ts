@@ -1321,6 +1321,7 @@ it('covers every classified table and every runtime role', () => {
     'Badge',
     'BankAccount',
     'BankLine',
+    'BankLineAside',
     'BankMatch',
     'BankStatement',
     'BasketFlag', // owb-fl0

@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import type { ApiClient } from '../../../lib/api/client'
 import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
-import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, refreshSuggestions, reverseMatch, type BankLine, type BankStatement, type LineCounts } from './api'
+import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type BankLine, type BankStatement, type LineCounts } from './api'
 import { BANK_BAR, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
@@ -251,6 +252,25 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     }
   }
 
+  // ---- Put away: lines that match nothing of ours, and back -------------------------------------------------------------------
+  const away = async (lines: readonly BankLine[], as: BankLineAside | null, key: string) => {
+    if (!companyId || lines.length === 0 || busy) return false
+    setBusy(true)
+    try {
+      await putAway(api, companyId, lines.map((line) => line.id), as, key)
+      setNotice(null)
+      if (lines.length === 1 && as && lines[0]!.id === current.value?.id) await afterWrite(lines[0]!.id)
+      else await reload()
+      return true
+    } catch (error) {
+      setNotice({ tone: 'danger', phrases: writeProblem(error) })
+      await reload()
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // ---- Accept all High ---------------------------------------------------------------------------------------------------
   const openReview = async (picked: readonly BankLine[] | null) => {
     if (!companyId) return
@@ -318,6 +338,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     openReverse: () => current.value?.accepted && setReverse({ line: current.value, reason: '', busy: false, problems: null, lockAsked: false, lockReason: '' }),
     setReverse,
     submitReverse,
+    away,
     openReview,
     closeReview: () => setReview(null),
     saveReview,

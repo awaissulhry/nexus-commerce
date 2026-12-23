@@ -164,6 +164,8 @@ export const L_STALE = line({
   ageDays: 9,
   suggestions: [match({ id: uid('5656', 6), partyId: PES.id, party: { code: PES.code, legalName: PES.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }], items: [{ kind: 'DEPOSIT_REQUEST', id: uid('5858', 40), number: 'SO-2026-0040', docType: null, openAmount: 0 }], stale: true })],
 })
+/** The same line put away: a cost of the bank. */
+export const L_ASIDE: BankLine = { ...L_FEES, state: 'ASIDE', aside: { as: 'BANK_COST', at: '2026-11-14T09:20:00.000Z', by: 'Lucia Demo' } }
 /** Matched: the payment recorded from it. */
 export const L_MATCHED = line({
   id: uid('5555', 5),

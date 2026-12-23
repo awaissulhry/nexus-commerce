@@ -9,10 +9,11 @@ import { ApiError } from '../../../lib/api/errors'
 import en from '../../../../messages/en/finance-bank.json'
 import itWords from '../../../../messages/it/finance-bank.json'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS, FORMAT_EXTENSIONS, IMPORT_REFUSALS, LINE_VERDICTS, MATCH_CONFIDENCES, MATCH_REASONS, NUMBER_FORMATS, STATEMENT_COLUMNS, STATEMENT_REFUSALS, WRITE_OFF_KINDS, WRITE_OFF_REASONS, WRITE_OFF_REFUSALS } from './api'
-import { F1_ANSWER, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLES, TO_MATCH } from './demo/fixtures'
+import { F1_ANSWER, L_ASIDE, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLES, TO_MATCH } from './demo/fixtures'
 import {
   acceptHeld,
   addressOf,
+  asidesOf,
   BANK_BAR,
   bankCanOf,
   bankHref,
@@ -200,6 +201,24 @@ describe('their figures as typed', () => {
     ])
     expect(draft.payments.map((entry) => entry.reference)).toEqual(['CRO 0000 5555', 'Bonifico 9 novembre'])
     expect(draft.balance).toBe('210,00')
+  })
+})
+
+describe('a line that matches nothing of ours', () => {
+  it('is put away as a cost of the bank only when the money went out; never while it is matched, or away already', () => {
+    expect(asidesOf([L_FEES])).toEqual(['BANK_COST', 'NOT_OURS'])
+    expect(asidesOf([L_FEES, L_SURE])).toEqual(['NOT_OURS'])
+    expect(asidesOf([L_FEES, L_MATCHED])).toEqual([])
+    expect(asidesOf([L_ASIDE])).toEqual([])
+    expect(asidesOf([])).toEqual([])
+    for (const as of ['BANK_COST', 'NOT_OURS']) for (const key of [`aside.as.${as}`, `aside.is.${as}`, `aside.done.${as}`]) expect(worded(key), key).toBe(true)
+  })
+
+  it('is matched with nothing meanwhile, and its list is in the address', () => {
+    expect(chooseHeld(L_ASIDE, finance)).toEqual({ key: 'held.aside' })
+    expect(worded('held.aside')).toBe(true)
+    expect(bankHref('/w', { ...EMPTY_ADDRESS, view: 'ASIDE' })).toBe('/w/finance/bank?view=ASIDE')
+    expect(addressOf(new URLSearchParams('view=ASIDE')).view).toBe('ASIDE')
   })
 })
 

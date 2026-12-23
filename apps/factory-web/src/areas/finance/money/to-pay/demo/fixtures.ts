@@ -58,6 +58,7 @@ function ToPayDesign({ model: item }: { model: Case }) {
     : null
   return inShell('/finance/payables', createElement(ToPayView, { model: modelOf({ ...item.model, pick: row?.id ?? null }), top: PAGE_TOP('pay'), side }))
 }
+const BANK_SAYS = { matchId: uid('7171', 1), lineId: uid('7272', 1), day: '2026-10-27', amount: 41000, accepted: false, fits: true, may: true }
 const two = new Set([ROWS[0]!.id, ROWS[1]!.id])
 
 export const designScreen = defineDesignScreen<Case>({
@@ -67,6 +68,8 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'list', label: 'Finance · What waits', model: { model: {} } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
+    { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
+    { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },
     { id: 'lock', label: 'Finance · The month is closed: why it goes in anyway', model: { model: { ticked: two, lock: { asked: true, reason: '' } } } },
     { id: 'refused', label: 'Finance · One of them did not go, with why', model: { model: { refused: [{ number: '771', supplier: 'Demo Zips S.n.c.', code: 'NOT_APPROVED' }] } } },
     { id: 'look', label: 'Finance · A difference beside its order', model: { model: {}, panel: { row: 2, detail: {} } } },

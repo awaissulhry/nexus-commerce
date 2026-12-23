@@ -1,15 +1,19 @@
 import type { Prisma } from '@nexus/factory-db'
+import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/money/currency/rates'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
+import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import type { InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { byDueDay, toPayPartOf, toPayStateOf } from '@nexus/factory-domain/payables/to-pay/rules'
+import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
 import { isOwnReference } from '@nexus/factory-domain/payments/payments'
 import { maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { firstYesOf } from '../approve'
@@ -17,6 +21,7 @@ import { openCreditsOf, transferOf } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
+import { bankSaysOf, type BankSays } from './bank-says'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -46,6 +51,14 @@ async function whatFor(db: Reader, ids: readonly string[]) {
   return out
 }
 
+/** What the bank says of a row; `may`: this person says that it is this one (the payment and the bank's line, both rights over the whole company). */
+function bankView(says: BankSays | undefined, context: ReturnType<typeof officeOf>, row: Pick<InvoiceRow, 'companyId'>) {
+  if (!says) return null
+  const actor = actorOf(context)
+  const may = can(actor, PAYABLES_PAY, { companyId: row.companyId }) && can(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId }) && reachesEveryParty(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId })
+  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, may }
+}
+
 export async function toPay(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeOf(caller)
   const now = serverClock.now()
@@ -64,6 +77,9 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const differences = new Map((ids.length === 0 ? [] : await db.supplierInvoiceMatch.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: ids }, withinTolerance: false, acceptedAt: null }, _sum: { differenceAmount: true } })).map((row) => [row.invoiceId, row._sum.differenceAmount ?? 0]))
     const lists = new Map((ids.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: ids }, proposal: { status: { in: ['DRAFT', 'APPROVED'] } } }, select: { supplierInvoiceId: true, proposal: { select: { id: true, weekStart: true, status: true } } } })).map((row) => [row.supplierInvoiceId, { id: row.proposal.id, weekStart: dayOf(row.proposal.weekStart)!, approved: row.proposal.status === 'APPROVED' }]))
     const creditNotes = await openCreditsOf(db, ids)
+    const bank = await bankSaysOf(db, shown, creditNotes)
+    const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
+    const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
     const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
     const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
@@ -115,13 +131,14 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             inList: lists.get(row.id) ?? null,
             creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
             transfer: asMoney('cost', transferOf(row, creditNotes.get(row.id) ?? [])),
+            bankSays: bankView(bank.get(row.id), context, row),
           },
         ]
       })
       .sort(byDueDay)
     return {
       rows,
-      paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
+      paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, byBank: byBank.has(row.id), words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
       credits,
       weekEnds,
       nextDue: rows.find((row) => row.part === 'LATER')?.dueDate ?? null,
