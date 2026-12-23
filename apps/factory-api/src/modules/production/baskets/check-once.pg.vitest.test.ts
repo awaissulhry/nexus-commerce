@@ -1180,6 +1180,21 @@ describe('who checks one basket after the other types the PIN once in ten minute
     // Their own PIN opens it again.
     expect((await pressBench(three)).garments).toBe(1)
   })
+
+  it('carried past Quality by hand, with no check: the page and Packing say so and the way back; checked, it is packed', async () => {
+    const four = BASKETS.quick[3]!
+    await leaderMoves('quick', four, 40, 'FORWARD')
+    expect((await basketRead(bench, four)).inspection).toBe('NOT_CHECKED')
+    const refused = await report('pack', 'quick', four, 40, 409)
+    expect(refused.error.issues[0]).toMatchObject({ path: 'refusal/NOT_CHECKED', message: expect.stringContaining('is not checked yet') })
+    expect(refused.error.issues[1].message).toContain('Bring it back to Quality')
+    await leaderMoves('quick', four, 30, 'BACK')
+    expect((await basketRead(bench, four)).inspection).toBeNull()
+    await tickAll(four)
+    await pressBench(four)
+    expect((await basketRead(bench, four)).inspection).toBeNull()
+    expect((await call('pack', 'GET', `/production/scans/card?code=${four.code}`)).json().hint?.code ?? null).not.toBe('NOT_CHECKED')
+  })
 })
 
 // ---- the office --------------------------------------------------------------------------------------------------------------------
@@ -2559,6 +2574,10 @@ describe('a product that is checked on a sampling plan', () => {
     expect((await kept(same)).every((row) => row.status !== 'OPEN')).toBe(true)
     // One that counted something else says what the inspection did not: a person looks at it.
     expect(await sync(other)).toMatchObject({ status: 'refused' })
+    // Another person's, while this one is signed in: it waits for them, nothing is refused and nothing is written in anybody's name.
+    const theirs = { ...event(1), workerId: A.operatorA1 }
+    expect(await sync(theirs)).toMatchObject({ status: 'waiting', result: null, refusal: { id: null, code: 'OTHER_WORKER' } })
+    expect([await kept(theirs), await reports()]).toEqual([[], [{ good: 1 }]])
   })
 })
 

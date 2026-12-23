@@ -48,6 +48,7 @@ async function companyView(db: Reader, runtime: Pick<SdiRuntime, 'liveProviderRe
     },
     goLive: { allowed: problems.length === 0, problems, words: goLiveWords(testSent) },
     sendWithinDays: settings.sendWithinDays,
+    accountantSends: settings.accountantSends,
     testSent,
     simulateOptions: SIMULATED_OUTCOMES.map((outcome) => ({ outcome, words: SIMULATED_OUTCOME_WORDS[outcome] })),
     rules: { selfInvoicesOn: settings.selfInvoicesOn, words: depthRuleWords(settings.selfInvoicesOn), rule: SELF_INVOICE_RULE },
@@ -89,10 +90,10 @@ export async function eInvoicingSettings(runtime: Pick<SdiRuntime, 'liveProvider
   })
 }
 
-type Change = { readonly testMode?: boolean | undefined; readonly simulateOutcome?: SimulatedOutcome | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined }
+type Change = { readonly testMode?: boolean | undefined; readonly simulateOutcome?: SimulatedOutcome | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined; readonly accountantSends?: boolean | undefined }
 
 /** Writes the company's row (made the first time) inside the command, audited, with its event. */
-async function writeSettings(tools: CommandTools, companyId: string, before: EInvoiceSettings, change: Change, action: 'WENT_LIVE' | 'BACK_TO_TEST' | 'SIMULATE' | 'SWITCH' | 'DAYS'): Promise<void> {
+async function writeSettings(tools: CommandTools, companyId: string, before: EInvoiceSettings, change: Change, action: 'WENT_LIVE' | 'BACK_TO_TEST' | 'SIMULATE' | 'SWITCH' | 'DAYS' | 'WHO_SENDS'): Promise<void> {
   const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
   const data: Prisma.CompanyEInvoiceSettingsUncheckedUpdateInput = {
     ...(change.testMode === false && before.testMode ? { testMode: false, liveSince: tools.now, liveSetById: actorId } : {}),
@@ -100,6 +101,8 @@ async function writeSettings(tools: CommandTools, companyId: string, before: EIn
     ...(change.simulateOutcome !== undefined ? { simulateOutcome: change.simulateOutcome } : {}),
     ...(change.selfInvoicesOn !== undefined ? { selfInvoicesOn: change.selfInvoicesOn } : {}),
     ...(change.sendWithinDays !== undefined ? { sendWithinDays: change.sendWithinDays } : {}),
+    // Taken over by the app: what was issued until now went with the accountant.
+    ...(change.accountantSends !== undefined ? { accountantSends: change.accountantSends, accountantUntil: change.accountantSends ? null : tools.now } : {}),
   }
   if (before.version === null) {
     await tools.tx.companyEInvoiceSettings.create({ data: { ...(data as Omit<Prisma.CompanyEInvoiceSettingsUncheckedCreateInput, 'id' | 'companyId'>), id: companyId, companyId, createdById: actorId }, select: { id: true } })
@@ -111,8 +114,8 @@ async function writeSettings(tools: CommandTools, companyId: string, before: EIn
     recordType: 'CompanyEInvoiceSettings',
     recordId: companyId,
     companyId,
-    before: { testMode: before.testMode, liveSince: instantOf(before.liveSince), simulateOutcome: before.simulateOutcome, selfInvoicesOn: before.selfInvoicesOn, sendWithinDays: before.sendWithinDays },
-    after: { testMode: after.testMode, liveSince: instantOf(after.liveSince), simulateOutcome: after.simulateOutcome, selfInvoicesOn: after.selfInvoicesOn, sendWithinDays: after.sendWithinDays, action },
+    before: { testMode: before.testMode, liveSince: instantOf(before.liveSince), simulateOutcome: before.simulateOutcome, selfInvoicesOn: before.selfInvoicesOn, sendWithinDays: before.sendWithinDays, accountantSends: before.accountantSends },
+    after: { testMode: after.testMode, liveSince: instantOf(after.liveSince), simulateOutcome: after.simulateOutcome, selfInvoicesOn: after.selfInvoicesOn, sendWithinDays: after.sendWithinDays, accountantSends: after.accountantSends, action },
   })
   tools.emit({ type: 'e_invoicing.settings_changed', subject: companyId, companyId, payload: { companyId, action, testMode: after.testMode, simulateOutcome: after.simulateOutcome, selfInvoicesOn: after.selfInvoicesOn } })
 }
@@ -161,8 +164,8 @@ export async function putTestMode(runtime: Pick<SdiRuntime, 'liveProviderReady'>
   return answer()
 }
 
-/** invoices.tax.switch (step-up): the step's switch (self-invoices, debit notes, the VAT time limit), OFF until the accountant confirms; and the days to the tax office. */
-export async function putDepthRules(runtime: Pick<SdiRuntime, 'liveProviderReady'>, caller: CommandCaller, companyId: string, body: { readonly version?: number | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined }, idempotencyKey: string | undefined, stepUp: () => void) {
+/** invoices.tax.switch (step-up): the step's switch (self-invoices, debit notes, the VAT time limit), OFF until the accountant confirms; the days to the tax office; and who gives the invoices in. */
+export async function putDepthRules(runtime: Pick<SdiRuntime, 'liveProviderReady'>, caller: CommandCaller, companyId: string, body: { readonly version?: number | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined; readonly accountantSends?: boolean | undefined }, idempotencyKey: string | undefined, stepUp: () => void) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_TAX_SWITCH, { companyId }, 'Company')
   stepUp()
@@ -171,11 +174,12 @@ export async function putDepthRules(runtime: Pick<SdiRuntime, 'liveProviderReady
   const answer = async () => ({ company: await caller.withClient((client) => companyView(client, runtime, company, { manage: can(actorOf(context), INVOICES_TEST_MODE_MANAGE, { companyId }), switchRules: true })) })
   const flips = body.selfInvoicesOn !== undefined && body.selfInvoicesOn !== before.selfInvoicesOn
   const days = body.sendWithinDays !== undefined && body.sendWithinDays !== before.sendWithinDays
-  if (!flips && !days) return answer()
+  const who = body.accountantSends !== undefined && body.accountantSends !== before.accountantSends
+  if (!flips && !days && !who) return answer()
   if (before.version !== null && body.version !== undefined && body.version !== before.version) throw refusedDepth('DATABASE', `The e-invoicing settings were changed meanwhile (version ${before.version}): read them again.`)
   await refusingDepth(() =>
     command(caller, { name: 'invoices.switchSelfInvoices', idempotencyKey, input: { companyId, ...body }, ...recordOf(before, companyId, body.version) }, async (tools) => {
-      await writeSettings(tools, companyId, before, { ...(flips ? { selfInvoicesOn: body.selfInvoicesOn } : {}), ...(days ? { sendWithinDays: body.sendWithinDays } : {}) }, flips ? 'SWITCH' : 'DAYS')
+      await writeSettings(tools, companyId, before, { ...(flips ? { selfInvoicesOn: body.selfInvoicesOn } : {}), ...(days ? { sendWithinDays: body.sendWithinDays } : {}), ...(who ? { accountantSends: body.accountantSends } : {}) }, flips ? 'SWITCH' : who ? 'WHO_SENDS' : 'DAYS')
       return { done: true }
     }),
   )

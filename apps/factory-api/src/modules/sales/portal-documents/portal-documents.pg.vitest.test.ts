@@ -451,6 +451,19 @@ describe('conformity per style received (SAL-087) and Home', { timeout: SLOW_TES
         like(otherFile, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'recordId', '${other}'`),
       ])
       expect(await declarations()).toEqual([[wrong.id, true, null]])
+      // The files on the order's page and every other reader give no paper that was wrong, not even with a mark they do not draw.
+      const onOrder = async () => (((await ok(browsers.quality, `/portal/sales-orders/${wrong.for.order.id}/files`)).groups as Json[]).flatMap((group) => group.files.map((file: Json) => file.id)))
+      expect(await onOrder()).not.toContain(wrong.id)
+      // Filed where it belongs, at another revision: on this shipment it was wrong, and stays so.
+      const belongs = (more: string) => replica([{ sql: `UPDATE "ComplianceDocument" d SET ${more}, "styleId" = o."styleId" FROM "ComplianceDocument" o JOIN "StoredFile" f ON f."recordId" = o.id WHERE d.id = $1 AND f.id = $2`, values: [other, copy!.sourceFileId] }])
+      await belongs('revision = o.revision + 7')
+      expect(await declarations()).toEqual([[wrong.id, true, null]])
+      // Filed as the wrong kind first: it is the leaflet of these very goods now, and is called so.
+      await belongs(`revision = o.revision, kind = 'USER_INFORMATION', language = 'fr'`)
+      expect(await declarations()).toEqual([])
+      expect((await ok(browsers.quality, `/portal/customer-documents/${wrong.id}`)).document).toMatchObject({ kind: 'USER_INFORMATION', notValidSince: null, current: true })
+      expect(await onOrder()).toContain(wrong.id)
+      await belongs('revision = o.revision + 7')
       await replica([like(source, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'sha256', repeat('ab', 32)`), like(right, wrong.id, `, 'sourceFileId', '${source}', 'sha256', repeat('ab', 32)`)])
       expect(await declarations()).toEqual([[right, false, null]])
       expect(await declarations('all')).toEqual([[right, false, null], [wrong.id, true, right]].sort())

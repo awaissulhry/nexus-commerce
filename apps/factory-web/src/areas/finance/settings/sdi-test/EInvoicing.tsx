@@ -53,7 +53,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
   )
 
   /** A settings write after a fresh code: the pop-up closed, a notice; a refusal said on the card (the pop-up closed too). */
-  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome } | { sendWithinDays: number }, done: EInvoicingModel['notice']) => {
+  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome } | { sendWithinDays: number } | { accountantSends: boolean }, done: EInvoicingModel['notice']) => {
     const current = company.value
     if (busy || !current) return
     const key = newIdempotencyKey()
@@ -63,7 +63,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
     void (async () => {
       try {
         await ensureFresh(scoped('sdi.stepUp'))
-        const saved = await guard(scoped('sdi.stepUp'), () => ('sendWithinDays' in body ? putDepthRules : putTestMode)(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
+        const saved = await guard(scoped('sdi.stepUp'), () => ('sendWithinDays' in body || 'accountantSends' in body ? putDepthRules : putTestMode)(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
         setCompany({ value: saved, problem: null })
         setConfirm(null)
         setNotice(done)
@@ -94,6 +94,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
           onBackToTest: () => settingsWrite({ testMode: true }, { tone: 'success', words: { key: 'sdi.backInTest' } }),
           onSimulate: (outcome) => settingsWrite({ simulateOutcome: outcome }, { tone: 'success', words: { key: `sdi.simulated.${outcome}` } }),
           onDays: (days) => settingsWrite({ sendWithinDays: days }, { tone: 'success', words: { key: 'sdi.days.saved', params: { count: days } } }),
+          onWho: (accountantSends) => settingsWrite({ accountantSends }, { tone: 'success', words: { key: accountantSends ? 'sdi.gives.savedAccountant' : 'sdi.gives.savedApp' } }),
           onMakeCopies: () => {
             if (busy) return
             setBusy(true)

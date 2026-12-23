@@ -166,6 +166,18 @@ export const requestCountsContract = defineContract({
   },
 })
 
+/** What "To buy" does not ask for, because no order counts it (./not-counted). */
+export const notCountedContract = defineContract({
+  querystring: input({ siteId: id().optional() }),
+  response: {
+    200: output({
+      things: z.array(output({ id: id(), name: z.string() })),
+      /** An earlier plan of these days asked for it; the newest does not. */
+      stopped: z.array(output({ id: id(), name: z.string(), quantity: z.string(), uom: z.string() })),
+    }),
+  },
+})
+
 export const getRequestContract = defineContract({
   params: input({ kind: z.enum(['plan', 'reorder', 'asked']), refId: id() }),
   response: {

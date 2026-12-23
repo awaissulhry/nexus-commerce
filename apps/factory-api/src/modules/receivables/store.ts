@@ -261,13 +261,15 @@ type ReminderMail = Pick<KnownReminder, 'mail' | 'leftOn'>
  */
 export async function reminderMailsOf(db: Reader, reminders: readonly Pick<ReminderRow, 'id' | 'status' | 'action' | 'sentAt'>[]): Promise<Map<string, ReminderMail>> {
   const sent = reminders.filter((row) => row.status === 'SENT' && row.action === 'EMAIL')
-  const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { recordId: true, status: true, sentAt: true } })
+  const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { recordId: true, status: true, sentAt: true, failureCode: true } })
   return new Map(
     sent.flatMap((row): [string, ReminderMail][] => {
       // The newest: a mail that failed may have been sent again.
       const mail = mails.filter((entry) => entry.recordId === row.id).at(-1)
       if (!mail) return []
       if (mail.status === 'QUEUED' || mail.status === 'SENDING') return [[row.id, { mail: 'WAITS' }]]
+      // No answer came: it may have arrived. A person decides; it is never asked again by itself.
+      if (mail.status === 'FAILED' && mail.failureCode === 'NOT_SURE') return []
       if (mail.status === 'FAILED' || mail.status === 'BOUNCED' || mail.status === 'WITHDRAWN') return [[row.id, { mail: 'NOT_HEARD' }]]
       const leftOn = mail.sentAt ? businessDate(mail.sentAt) : null
       return leftOn && row.sentAt && leftOn > businessDate(row.sentAt) ? [[row.id, { leftOn }]] : []

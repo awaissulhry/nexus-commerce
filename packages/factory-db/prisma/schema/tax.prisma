@@ -255,6 +255,10 @@ model CompanyEInvoiceSettings {
   selfInvoicesOn         Boolean                  @default(false)
   /// By how many days an issued invoice is at the tax office (1 to 30; the company's adviser confirms it).
   sendWithinDays         Int                      @default(12)
+  /// Our accountant gives the invoices to the tax office, not the app: nobody is asked for each invoice.
+  accountantSends        Boolean                  @default(false)
+  /// When the app took it over from the accountant: what was issued before went with the accountant.
+  accountantUntil        DateTime?                @db.Timestamptz(3)
   version                Int                      @default(1)
   createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                 @default(now()) @updatedAt @db.Timestamptz(3)

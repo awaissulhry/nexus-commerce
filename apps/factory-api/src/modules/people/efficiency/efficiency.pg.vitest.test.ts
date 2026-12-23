@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { localInstant, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedLabour } from '../../../../../../packages/factory-db/seed/labour'
@@ -495,6 +495,20 @@ describe('the standard review (MES-251; c.c. art. 2101)', () => {
     expect(events.map((event) => event.payload)).toEqual([{ companyId: companyA, version: loose.version }, { companyId: companyA, version: loose.version + 1 }])
     const rows = await admin(`SELECT before, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'PeopleSettings' AND "recordId" = $2 AND after ? 'standardReview' ORDER BY at, id`, [T, companyA])
     expect(rows.map((row) => row.after.standardReview)).toEqual([{ tolerancePercent: 40, minBundles: 5 }, { tolerancePercent: 10, minBundles: 5 }])
+  })
+
+  it('what names the products mixes the customers: who is kept to one reads none of it and decides nothing; the lines, which name none, stay', async () => {
+    SESSIONS.oneCustomer = office([{ ...grant(REVIEW), parties: [newId()] }])
+    const routing = ops.sew!.routing
+    const asks: [Method, string, unknown?][] = [
+      ['GET', `/people/efficiency/operations?${scope}`],
+      ['GET', `/people/efficiency/operations/${routing}?siteId=${siteA1}`],
+      ['GET', queueUrl],
+      ['POST', decideUrl(routing), { siteId: siteA1, decision: 'KEEP', reason: 'Made-up.', basedOn: null }],
+    ]
+    for (const [method, url, body] of asks) expect((await no('oneCustomer', method, url, body, 403)).message, url).toBe(EVERY_PARTY_WORDS.en)
+    expect(await audits('people.decideStandardReview', routing)).toHaveLength(0)
+    await ok('oneCustomer', 'GET', `/people/efficiency?${scope}`)
   })
 
   it('a decision is a person\'s, with a reason, and is refused to whoever only reads', async () => {

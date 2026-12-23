@@ -70,8 +70,9 @@ const keyOf = (context: FloorContext, clientEventId: string) => `${context.devic
 /** The worker a floor record names at the site now: the signed-in worker where the site names workers and they acknowledged the notice. */
 export async function namedWorker(tx: Pick<CommandTx, 'productionSettings' | 'workerNoticeAck' | 'site' | 'privacyNotice' | 'worker'>, siteId: string, workerId: string): Promise<{ readonly workerId: string; readonly employeeId: string | null } | null> {
   if ((await scanSubjectFor(tx, siteId)) !== 'WORKER' || !(await hasAcknowledgedNotice(tx, siteId, workerId))) return null
-  const worker = await tx.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } })
-  return { workerId, employeeId: worker?.employeeId ?? null }
+  // Of this site: a call that waited on a device may be of somebody who works at another one now, and it goes out all the same.
+  const worker = await tx.worker.findUnique({ where: { id: workerId }, select: { employeeId: true, siteId: true } })
+  return worker?.siteId === siteId ? { workerId, employeeId: worker.employeeId } : null
 }
 
 /**
@@ -166,7 +167,8 @@ export interface SavedCall {
   readonly at: Date | null
 }
 
-async function savedPresser(caller: CommandCaller, context: FloorContext, { workerId, at }: SavedCall): Promise<string | null> {
+/** Who pressed, when the device says who and that person really was signed in on it at that moment; else null: nobody knows. */
+export async function savedPresser(caller: CommandCaller, context: FloorContext, { workerId, at }: SavedCall): Promise<string | null> {
   if (at === null || workerId === null) return null
   return (await caller.withClient((db) => wasSignedIn(db, { siteId: context.siteId, deviceId: context.deviceId, workerId, at }))) ? workerId : null
 }

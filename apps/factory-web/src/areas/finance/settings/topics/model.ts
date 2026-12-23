@@ -49,7 +49,8 @@ export function topicRows(answer: MoneyTopics, can: { readonly costing: boolean 
   else if (topics.tax.codes > 0) add('tax', 'ready', 'ready', 'tax.own', { count: topics.tax.codes })
   else add('tax', 'ready', 'ready', 'tax.usual')
   if (topics.taxOffice) {
-    if (topics.taxOffice.linked && !topics.taxOffice.practice) add('taxOffice', 'ready', 'ready', 'taxOffice.linked')
+    if (topics.taxOffice.accountant) add('taxOffice', 'ready', 'ready', 'taxOffice.accountant')
+    else if (topics.taxOffice.linked && !topics.taxOffice.practice) add('taxOffice', 'ready', 'ready', 'taxOffice.linked')
     else if (topics.taxOffice.linked) add('taxOffice', 'open', 'practice', 'taxOffice.practice')
     else add('taxOffice', 'open', 'notLinked', 'taxOffice.none')
   }

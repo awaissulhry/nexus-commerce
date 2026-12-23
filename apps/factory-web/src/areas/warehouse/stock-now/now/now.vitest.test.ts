@@ -214,7 +214,7 @@ describe('"Count…"', () => {
   it('holds while a number is missing or another count holds it', () => {
     expect(countHeld(facts, typed, false)).toBeNull()
     expect(countHeld(facts, { ...typed, typed: { [countKey(facts.lines[0]!)]: 'x' } }, false)).toEqual({ key: 'count.held.number', params: { thing: 'Zip black, 60 cm' } })
-    expect(countHeld(countWindow({ countedBy: ['SC-1'] }), EMPTY_COUNT, false)?.key).toBe('count.held.other')
+    expect(countHeld(countWindow({ countedBy: ['SC-1'] }), EMPTY_COUNT, false)?.key).toBe('count.held.counts')
     expect(countHeld(countWindow({ lines: [] }), EMPTY_COUNT, false)?.key).toBe('count.held.nothing')
   })
   it('says what differs beside each line', () => {

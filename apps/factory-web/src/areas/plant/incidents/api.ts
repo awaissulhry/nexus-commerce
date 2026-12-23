@@ -174,8 +174,8 @@ export const incidentSchema = z.object({
   seen: by.nullable(),
   closed: by.nullable(),
   cancelled: by.extend({ reason: z.string().nullable() }).nullable(),
-  /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. */
-  people: z.object({ count: z.number().int(), injured: z.number().int(), unnamed: z.number().int().default(0), canOpen: z.boolean() }),
+  /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. `doubt`: what is written of a person does not fit the severity. */
+  people: z.object({ count: z.number().int(), injured: z.number().int(), unnamed: z.number().int().default(0), canOpen: z.boolean(), doubt: z.boolean().default(false) }),
   actions: z.array(actionSchema),
   /** `question`: what is still owed to INAIL; it holds the close. */
   inail: z.object({ question: z.enum(INAIL_QUESTIONS).nullable(), deadlines: z.array(deadlineSchema), canOpen: z.boolean(), law: z.string(), rule: ruleSchema }),

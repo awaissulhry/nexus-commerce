@@ -42,6 +42,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { serverClock } from '../../../core/time'
 // B-W2b-299 (SCM-226, SCM-228, SCM-229, SCM-293): a line's freeze and scans; the yes asked in Approvals; the counter rule's switch.
 import { lineDepthOf, ownVarianceRefusals, varianceRequestOf, waitingWords } from '../counts-depth/reads'
+import { PARTY_SELECT, partyName } from '../stock/read-kit'
 
 /**
  * The counts' views (B-W2a-15): a count as the list shows it, its record (summary, approval, what the caller may do)
@@ -282,7 +283,7 @@ export async function lineViews(client: Client, count: CountRow, lines: readonly
   const items = await client.item.findMany({ where: { id: { in: ids((line) => line.itemId) } }, select: { id: true, code: true, name: true, kind: true, tracking: true, baseUom: true } })
   const locations = await client.location.findMany({ where: { id: { in: ids((line) => line.locationId) } }, select: { id: true, code: true, name: true } })
   const colours = await client.itemColour.findMany({ where: { id: { in: ids((line) => line.itemColourId) } }, select: { id: true, code: true, name: true } })
-  const lots = await client.lot.findMany({ where: { id: { in: ids((line) => line.lotId) } }, select: { id: true, code: true } })
+  const lots = await client.lot.findMany({ where: { id: { in: ids((line) => line.lotId) } }, select: { id: true, code: true, owner: { select: PARTY_SELECT } } })
   const hides = await client.hide.findMany({ where: { id: { in: ids((line) => line.hideId) } }, select: { id: true, code: true, baseArea: true } })
   const withCost = seesCost(context)
   const costs = withCost ? await unitCostsOf(client, count.siteId, lines, null) : new Map()
@@ -312,6 +313,7 @@ export async function lineViews(client: Client, count: CountRow, lines: readonly
       item: { id: line.itemId, code: itemRow?.code ?? '', name: itemRow?.name ?? '', kind: itemRow?.kind ?? '', tracking: itemRow?.tracking ?? 'NONE', uom: itemRow?.baseUom ?? 'PCS' },
       colour: line.itemColourId ? { id: line.itemColourId, code: colour.get(line.itemColourId)?.code ?? '', name: colour.get(line.itemColourId)?.name ?? '' } : null,
       lot: line.lotId ? { id: line.lotId, code: lot.get(line.lotId)?.code ?? '' } : null,
+      owner: line.lotId ? (partyName(lot.get(line.lotId)?.owner)?.name ?? null) : null,
       hide: line.hideId ? { id: line.hideId, code: hideRow?.code ?? '', area: hideRow ? hideRow.baseArea.toFixed(4) : '0.0000' } : null,
       origin: line.origin,
       expected: line.expectedQuantity.toFixed(4),

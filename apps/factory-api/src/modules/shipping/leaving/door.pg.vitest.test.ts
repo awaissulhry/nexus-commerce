@@ -183,6 +183,15 @@ describe('"It left"', () => {
     }
     await last(mine, 'PRINTED')
     expect((await post(`/shipping/shipments/${mine}/ship`)).status).toBe(200)
+    // The first print, and the printer has it without a word: after a minute it is asked about too, and the window may print that box again.
+    const silent = (await packed()).id
+    await print(silent)
+    const due = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${silent}/mark-values`)).body.due
+    expect(await due()).toEqual([])
+    await w.force(`UPDATE "PrintJob" j SET status = 'SENT', "createdAt" = j."createdAt" - interval '2 minutes' FROM "Parcel" p WHERE p.id = j."recordId" AND p."shipmentId" = $1`, [silent])
+    await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = "marksPrintedAt" - interval '2 minutes' WHERE "shipmentId" = $1`, [silent])
+    expect(asks(await post(`/shipping/shipments/${silent}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(await due()).toHaveLength(1)
     const reason = 'The label is on the box'
     expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_AGAIN'] } })).status).toBe(200)
     expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason } })

@@ -1,7 +1,7 @@
 import { MINIMUM_ACTIONS, MINIMUM_PER } from '@nexus/factory-domain/sales/pricing-depth/rules'
 import { parsePercent } from '../../quotes/model'
 import type { Minimum } from '../depth/api'
-import { parseListPrice, type Phrase, type PriceListAbilities } from '../model'
+import { manageHeldKey, parseListPrice, type Phrase, type PriceListAbilities } from '../model'
 
 /**
  * Minimum order quantities edited in place (B-W2b-380, XF6:03; design sales.pricelists record tab Breaks & surcharges, column
@@ -87,8 +87,8 @@ export function minimumPatch(row: Minimum, field: MinimumField, text: string, cu
 export const patchProblem = (value: MinimumPatch | Phrase | null): Phrase | null => (isPhrase(value) ? value : null)
 
 /** Why a minimum's cells cannot change (a Phrase), or null: the right, the list, the minimum itself. */
-export function minimumEditHeld(row: Pick<Minimum, 'status'>, can: Pick<PriceListAbilities, 'manage'>, listArchived: boolean): Phrase | null {
-  if (!can.manage) return { key: 'minimums.held.noManage' }
+export function minimumEditHeld(row: Pick<Minimum, 'status'>, can: Pick<PriceListAbilities, 'manage' | 'manageHeld'>, listArchived: boolean): Phrase | null {
+  if (!can.manage) return { key: can.manageHeld ? manageHeldKey(can) : 'minimums.held.noManage' }
   if (listArchived) return { key: 'minimums.held.listArchived' }
   if (row.status === 'ARCHIVED') return { key: 'minimums.held.archived' }
   return null

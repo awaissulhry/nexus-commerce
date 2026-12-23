@@ -17,7 +17,7 @@ import { CameInWindow, type CameInModel } from './view/CameInWindow'
  * customer's "I paid". One press writes the money and places it; the message has its Undo, which takes the whole payment back. `open` takes
  * what the page knows already; `element` is drawn anywhere on the page.
  */
-export function useCameIn(options: { readonly onBooked?: (payment: Payment) => void; readonly onClose?: () => void } = {}): { readonly open: (start?: CameInStart) => void; readonly element: ReactNode } {
+export function useCameIn(options: { /** The page reads itself again; the message waits for it, so that both say the same. */ readonly onBooked?: (payment: Payment) => void | Promise<unknown>; readonly onClose?: () => void } = {}): { readonly open: (start?: CameInStart) => void; readonly element: ReactNode } {
   const [start, setStart] = useState<CameInStart | null>(null)
   const latest = useRef(options)
   latest.current = options
@@ -30,13 +30,16 @@ export function useCameIn(options: { readonly onBooked?: (payment: Payment) => v
     open,
     element: start ? (
       <WithMessages namespaces={['finance-money', 'finance-desk', 'finance']}>
-        <CameIn start={start} onClose={close} onBooked={(payment) => latest.current.onBooked?.(payment)} />
+        <CameIn start={start} onClose={close} onBooked={async (payment) => void (await latest.current.onBooked?.(payment))} />
       </WithMessages>
     ) : null,
   }
 }
 
-function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; readonly onClose: () => void; readonly onBooked: (payment: Payment) => void }) {
+/** The longest the message waits for the page to read itself again. */
+const READ_WAIT_MS = 3000
+
+function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; readonly onClose: () => void; readonly onBooked: (payment: Payment) => Promise<void> }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('finance-money')
@@ -104,9 +107,9 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     setProblem(null)
     try {
       const payment = await recordPayment(api, bookOf(draft, items.value, start, { notTheSame, lockReason: asks.lock ? lockReason : '', within: items.within ?? null }), key.current)
-      // The window first: it makes the page under it, and the message, inert.
+      // The page under it reads itself first (a slow read is not waited for), then the window goes: it makes the page and the message inert.
+      await Promise.race([onBooked(payment).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, READ_WAIT_MS))])
       onClose()
-      onBooked(payment)
       const papers = payment.placedOn.length
       const deposit = depositGoes(items.value.filter((item) => (placedOf(draft, items.value!, first, items.within ?? 0)[item.id] ?? 0) > 0), draft.day)
       const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t(`in.done.${deposit.key}`, { number: deposit.number })] : [])].join(' ')
@@ -118,7 +121,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
           undo: async (undoKey) => void (await takePaymentBack(api, payment.id, { reason: t('back.undone') }, undoKey)),
           undone: t('back.done'),
           refusal: (error) => t(takeBackProblem(error) ?? 'back.no.other'),
-          onAnswer: () => onBooked(payment),
+          onAnswer: () => void onBooked(payment),
         })
     } catch (error) {
       if (sameMoney(error)) setAsks((current) => ({ ...current, same: true }))

@@ -169,15 +169,22 @@ describe('what is missing for an order, from the database', () => {
     const kit = async () => (await get(`/inventory/kits/${workOrder}`)).kit.lines.all as number
     const lines = await kit()
     await admin('SET session_replication_role = replica')
-    const change = (kind: string) => admin(`UPDATE "Item" SET kind = $2::"ItemKind" WHERE id = $1`, [part.item.id, kind])
+    const change = (kind: string, certified = false) => admin(`UPDATE "Item" SET kind = $2::"ItemKind", "isPpeComponent" = $3 WHERE id = $1`, [part.item.id, kind, certified])
+    const certified = (await admin<{ is: boolean }>(`SELECT "isPpeComponent" AS is FROM "Item" WHERE id = $1`, [part.item.id]))[0]!.is
     try {
       // As it was before its release.
       await admin(`UPDATE "WorkOrder" SET status = 'DRAFT' WHERE id = $1`, [workOrder])
+      expect(await shorts()).toContain(part.item.code)
+      // Certified (a reflective tape, say) it is counted, whatever it is: safety.
+      await change('THREAD', true)
+      expect((await ask({ orderIds: [first] }))[0]!.materials.map((row) => row.item.code)).toContain(part.item.code)
       expect(await shorts()).toContain(part.item.code)
       await change('THREAD')
       const [after] = await ask({ orderIds: [first] })
       expect(after!.materials.map((row) => row.item.code)).toEqual(before!.materials.filter((row) => row !== part).map((row) => row.item.code))
       expect(after!.planned).toBe(true)
+      // By name, so that nobody reads "nothing is missing" as "there is thread".
+      expect([before!.notCounted, after!.notCounted]).toEqual([[], [{ id: part.item.id, name: part.item.name }]])
       const live = await inOffice((client) => livePlanOf(client, site))
       expect([...stockNeedsOf(live).keys()].some((key) => key.startsWith(part.item.id))).toBe(false)
       expect(live.plan.warnings.filter((warning) => warning.itemId === part.item.id)).toEqual([])
@@ -189,7 +196,7 @@ describe('what is missing for an order, from the database', () => {
       expect(await kit()).toBe(lines)
     } finally {
       await admin(`DELETE FROM "ItemPlanning" WHERE "itemId" = $1`, [part.item.id])
-      await change('PROTECTOR')
+      await change('PROTECTOR', certified)
       await admin(`UPDATE "WorkOrder" SET status = 'IN_PROGRESS' WHERE id = $1`, [workOrder])
       await admin('SET session_replication_role = DEFAULT')
     }

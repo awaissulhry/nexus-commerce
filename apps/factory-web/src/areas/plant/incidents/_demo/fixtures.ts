@@ -175,7 +175,7 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
     seen: { at: days(-1.55), by: 'Anna Esempio' },
     closed: null,
     cancelled: null,
-    people: { count: 1, injured: 1, unnamed: 0, canOpen: true },
+    people: { count: 1, injured: 1, unnamed: 0, canOpen: true, doubt: false },
     actions: ACTIONS,
     inail: { question: null, deadlines: [{ id: uid('7610', 1), state: 'DUE', status: 'DUE', countdown: countdown(9), version: 3 }], canOpen: true, law: 'D.Lgs. 81/2008 art. 18 c.1 r', rule: RULE },
     photos: [

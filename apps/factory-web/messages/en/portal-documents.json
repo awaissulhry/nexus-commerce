@@ -191,7 +191,7 @@
     "was": "Due on {date}",
     "today": "Due today",
     "on": "Due on {date}",
-    "onIssue": "Due on receipt ({date})"
+    "onIssue": "No day was agreed"
   },
   "pay": {
     "title": "To pay",

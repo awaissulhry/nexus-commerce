@@ -138,6 +138,8 @@
   "held": {
     "busy": "Sto salvando l'ultima modifica",
     "noManage": "Il tuo ruolo può vedere i listini, non modificarli",
+    "everyCustomer": "Questo listino vale per tutti i clienti: lo modifica chi segue tutti i clienti",
+    "notTheirs": "Tu modifichi i listini dei tuoi clienti. Questo lo modifica chi gestisce i listini di tutti i clienti",
     "noPartiesManage": "Dare un listino ai clienti richiede anche il permesso di modificare i clienti",
     "noPrice": "Il tuo ruolo non vede i prezzi di vendita: i prezzi non sono mostrati",
     "noStyles": "Il tuo ruolo non può vedere i modelli da scegliere",
