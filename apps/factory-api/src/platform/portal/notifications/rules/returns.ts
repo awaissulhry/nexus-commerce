@@ -141,12 +141,13 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.returnHere',
     events: ['return.received'],
     async drafts({ tx }, raw) {
-      const event = payload<{ returnId: string; receiptId: string; first: boolean }>(salesEvents, 'return.received', raw)
-      if (!event.first) return []
+      const event = payload<{ returnId: string; receiptId: string }>(salesEvents, 'return.received', raw)
       // Said by mistake and taken back, or checked already: then its answer is the news.
       const receipt = await tx.returnReceipt.findUnique({ where: { id: event.receiptId }, select: { back: { select: { id: true } } } })
       const rma = await returnOf(tx, event.returnId)
-      return receipt && !receipt.back && rma?.status === 'RECEIVED' ? told(rma, 'portal.return.here', PORTAL_RETURNS_VIEW) : []
+      if (!receipt || receipt.back || rma?.status !== 'RECEIVED') return []
+      // Several boxes: the first that stands tells it, once.
+      return (await lastTold(tx, rma.id, ['portal.return.here'])) ? [] : told(rma, 'portal.return.here', PORTAL_RETURNS_VIEW)
     },
   },
   {
