@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, printerSays, printSaid } from './door'
+import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, printerSays, printSaid } from './door'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
@@ -168,7 +168,60 @@ describe('a label sent to the printer', () => {
     expect(await off.says).toBe('LATE')
     expect(off.clock()).toBeGreaterThanOrEqual(COMES_WITHIN_MS)
   })
+  it('thirty boxes need their time: while labels come out one after the other nobody hears that they did not', async () => {
+    const boxes = Array.from({ length: 30 }, (_, index) => `box-${index}`)
+    let clock = 0
+    // One label every two seconds; the last one after a minute.
+    const read = async () => boxes.map((parcelId, index) => ({ parcelId, state: clock >= (index + 1) * 2_000 ? ('PRINTED' as const) : ('WAITS' as const) }))
+    expect(await printerSays(boxes, read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => false })).toBe('PRINTED')
+    expect(clock).toBeGreaterThan(2 * COMES_WITHIN_MS)
+  })
   it('is not waited for any more when the person took the PDF', async () => {
     expect(await at([waits, both], 3_000).says).toBe('STOPPED')
+  })
+})
+
+describe('what a person says of one line', () => {
+  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'BOX_LABEL_AGAIN', words: 'did not come out', way: 'WORDS' }] }
+  const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'BOX_LABEL_AGAIN')]: 'The label is on the box' } }
+
+  it('"The label is on the box" is no answer about the garments without a label', () => {
+    expect(doorLines([item], said).map((line) => [line.code, line.done])).toEqual([['GARMENT_LABELS_OWED', false], ['BOX_LABEL_AGAIN', true]])
+    expect([asksWhy([item], said), doorHeld([item], said)]).toEqual([true, 'door.held.why'])
+  })
+  it('each goes into the history with its own words', () => {
+    expect(passedOf(item, { ...said, reason: 'The customer puts the labels on' })).toEqual({ override: { reason: 'The customer puts the labels on · The label is on the box', codes: ['GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'] } })
+    const alone: DoorItem = { ...item, stops: [item.stops[1]!] }
+    expect([doorHeld([alone], said), passedOf(alone, said)]).toEqual([null, { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_AGAIN'] } }])
+  })
+  it('printed after all, it needs no words any more; another question begins without them', () => {
+    expect(passedOf({ ...item, stops: [item.stops[1]!] }, { ...said, solved: [solvedKey(item, 'BOX_LABEL_AGAIN')] })).toEqual({})
+    expect(nextDraft(said, false).said).toEqual({})
+  })
+})
+
+describe('the boxes a press at the door prints', () => {
+  const due = (...ids: string[]) => ids.map((parcelId) => ({ parcelId }))
+  const says = (state: 'WAITS' | 'PRINTED' | 'FAILED', ...ids: string[]) => ids.map((parcelId) => ({ parcelId, state }))
+  it('the printer never answered: "Open it as a PDF" and "Try the printer again" mean the boxes of the first press', () => {
+    const first = boxesToPrint({ due: due('b1', 'b2'), prints: [] }, [])
+    expect(first).toEqual(['b1', 'b2'])
+    // Sent: the server's list is empty now, and the printer is silent.
+    const second = boxesToPrint({ due: [], prints: says('WAITS', 'b1', 'b2') }, first)
+    expect(second).toEqual(['b1', 'b2'])
+    expect(boxesToPrint({ due: [], prints: says('WAITS', 'b1', 'b2') }, second)).toEqual(['b1', 'b2'])
+  })
+  it('of several, only those that did not come out; one that is due again is printed again', () => {
+    expect(boxesToPrint({ due: [], prints: [...says('PRINTED', 'b1'), ...says('FAILED', 'b2')] }, ['b1', 'b2'])).toEqual(['b2'])
+    expect(boxesToPrint({ due: due('b1'), prints: says('PRINTED', 'b1') }, ['b1'])).toEqual(['b1'])
+  })
+  it('sent by somebody else a moment ago: those; all came out: nothing is left to print', () => {
+    expect(boxesToPrint({ due: [], prints: says('WAITS', 'b1') }, [])).toEqual(['b1'])
+    expect([boxesToPrint({ due: [], prints: says('PRINTED', 'b1') }, ['b1']), boxesToPrint({ due: [] }, [])]).toEqual([[], []])
+  })
+  it('both buttons ask this one rule, and never the list of the server alone', () => {
+    const window = readFileSync(new URL('./DoorWindow.tsx', import.meta.url), 'utf8')
+    expect(window.match(/await chosen\(\)/g)).toHaveLength(2)
+    expect(window).not.toContain('.due')
   })
 })

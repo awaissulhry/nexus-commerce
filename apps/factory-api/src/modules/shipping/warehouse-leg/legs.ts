@@ -363,6 +363,7 @@ export async function ourWarehouses(caller: CommandCaller) {
         const here = legs.filter((leg) => leg.warehouseSiteId === site.id)
         return {
           siteId: site.id,
+          companyId: site.companyId,
           code: site.code,
           name: site.name,
           city: cityOf(site.address),
