@@ -1,3 +1,4 @@
+import { firstDayOf, NOTHING_READ } from '../first-day'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/chat/account'
@@ -452,7 +453,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
 
 /**
  * Each thread's messages new to the reader and how many of them name the reader, in ONE grouped read (as reads.ts unreadCounts; plus
- * the messages the reader hid). New = after the reader's own mark, never a quiet line; the office leaves out its own (author id); a
+ * the messages the reader hid). New = after the reader's own mark (the office without one: since their first day, ../first-day.ts), never a quiet line; the office leaves out its own (author id); a
  * portal person counts only messages shared with its party (row-level security and `audience`), its own posts moved its mark. Names
  * the reader: an office note's mention (MessageMention, the office only) or a chat mention (ChatMention). Two statements, never one
  * with both: the partner role holds no grant on a message's author or on MessageMention.
@@ -462,6 +463,7 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
   if (ids.length === 0) return new Map()
   const me = who.userId
   const held = who.office ? await heldThreadIds(client, who.actor, ids) : [] // the threads whose shared words this designer does not read
+  const since = who.office ? await firstDayOf(client, me) : NOTHING_READ
   const rows = who.office
     ? await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
         SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
@@ -471,7 +473,11 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
           LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${me}::uuid
           LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
          WHERE m."threadId" = ANY(${ids}::uuid[])
-           AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
+           AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since}
+                   OR (m."direction" = 'INBOUND' -- somebody outside waits: not answered, and not marked done
+                       AND EXISTS (SELECT 1 FROM "Thread" ot WHERE ot."id" = m."threadId" AND ot."status" = 'OPEN' AND ot."doneAt" IS NULL)
+                       AND NOT EXISTS (SELECT 1 FROM "Message" ours WHERE ours."tenantId" = m."tenantId" AND ours."threadId" = m."threadId" AND ours."direction" = 'OUTBOUND' AND ours."eventKey" IS NULL AND (ours."at", ours."id") > (m."at", m."id")))
+                 WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ../first-day.ts
            AND m."authorId" IS DISTINCT FROM ${me}::uuid
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
            AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall

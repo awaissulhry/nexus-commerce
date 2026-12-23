@@ -339,7 +339,7 @@ describe('B-TH-264: the lot on RecordFrame — tabs 5 → 3, the docked thread, 
   // owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E27): the hides are counted by place — one issued to a work order is not "in stock".
   it('the hides line says how many are at a work order beside those in stock', () => {
     expect(textOf(drawLot('released'))).toMatch(/Hides: \d+ in stock · 1 at a work order · 3 consumed · 0 scrapped/)
-    expect(textOf(drawLot('released', 'it'))).toMatch(/Pelli: \d+ in giacenza · 1 presso un ordine di produzione · 3 consumate · 0 scartate/)
+    expect(textOf(drawLot('released', 'it'))).toMatch(/Pelli: \d+ in giacenza · 1 presso un ordine di lavoro · 3 consumate · 0 scartate/)
   })
 
   it('three tabs: Overview & quality · Trace · Moves (Activity and Quality status gone)', () => {

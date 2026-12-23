@@ -292,6 +292,12 @@ describe('W2a (B-W2a-67): assigning an inspector, defects from the library, New 
     expect(returnProblems({ returnId: RETURN_RECORD.id, lines: { [lineA]: { grade: 'GOOD', cause: '', note: '' } } }, RETURN_RECORD)).toEqual(['new.return.problem.grade'])
     const draft = { returnId: RETURN_RECORD.id, lines: { [lineA]: { grade: 'DAMAGED', cause: 'OUR_DEFECT', note: ' Seam open ' }, [lineB]: { grade: 'GOOD', cause: '', note: '' } } }
     expect(returnProblems(draft, RETURN_RECORD)).toEqual([])
+    // "No fault found" beside a fault in the words: which is right is asked once, and the server hears that it was.
+    const slip = { returnId: RETURN_RECORD.id, lines: { ...draft.lines, [lineA]: { grade: 'NEW', cause: 'NO_FAULT', note: 'A seam is open' } } }
+    expect(returnProblems(slip, RETURN_RECORD)).toEqual(['new.return.problem.which'])
+    const sure = { ...slip, lines: { ...slip.lines, [lineA]: { ...slip.lines[lineA]!, sure: true } } }
+    expect(returnProblems(sure, RETURN_RECORD)).toEqual([])
+    expect(returnBody(sure, RETURN_RECORD).lines.find((line) => line.lineId === lineA)).toMatchObject({ cause: 'NO_FAULT', noFaultStands: true })
     expect(returnBody(draft, RETURN_RECORD)).toEqual({
       version: 4,
       lines: [

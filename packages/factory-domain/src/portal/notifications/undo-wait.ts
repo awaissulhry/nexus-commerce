@@ -17,10 +17,11 @@ export const UNDO_NOTICE_WAIT_MS = 12_000
  *   shipment.status_changed                a shipment that left
  *   shipment.part_sent, .part_arrived      pieces that went out of our warehouse on their own, and that they came
  *   payment.recorded, payment_notice.answered   a payment recorded; our answer to "I paid"
+ *   repair.stage_changed                   a repaired garment that goes back to its customer (its other stages tell the customer nothing)
  *   package.moved                          our answer to a customer's package, and its own ask (the office is told late enough too)
  * And one kind of message (`undoable` on its event): the office's send of a designer's words. Any other message goes at once.
  */
-export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'shipment.part_sent', 'shipment.part_arrived', 'payment.recorded', 'payment_notice.answered', 'package.moved'])
+export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'shipment.part_sent', 'shipment.part_arrived', 'payment.recorded', 'payment_notice.answered', 'package.moved', 'repair.stage_changed'])
 
 const isUndoableMessage = (event: { readonly type: string; readonly payload?: unknown }): boolean =>
   event.type === 'thread.message_posted' && typeof event.payload === 'object' && event.payload !== null && (event.payload as { readonly undoable?: unknown }).undoable === true

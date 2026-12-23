@@ -467,6 +467,7 @@ export async function issueInCommand(
     moves = await postMoves(tools, drafts, {
       key,
       issuePath: () => path,
+      byHand: true,
       periodLockOverride: body.periodLockOverride,
       // owr-ov-f: this issue's warnings, passed with the ledger's own (a blocked place, a lot's concession) in one answer.
       ...(offers ? { override: body.override ?? null, checks } : {}),
@@ -762,7 +763,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
       moves.map((move) => move.id),
     )
   }
-  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body', holdSaid: options.undo || options.own === true })
+  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body', holdSaid: options.undo || options.own === true, byHand: true })
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)

@@ -107,7 +107,7 @@ describe('undo a payment on a deposit: the verdict, held in words', () => {
     expect(named).toEqual({ may: false, why: heldByDepositInvoiceWords('FT-2026-00007'), code: 'DEPOSIT_INVOICE_ISSUED' })
     expect(named.why).toEqual({
       en: 'A deposit invoice (TD02 FT-2026-00007) was issued for this payment: a credit note first, in Finance.',
-      it: 'Per questo pagamento è stata emessa una fattura di acconto (TD02 FT-2026-00007): prima una nota di credito, in Finanza.',
+      it: 'Per questo pagamento è stata emessa una fattura di acconto (TD02 FT-2026-00007): prima una nota di credito, in Amministrazione.',
     })
     expect(undoVerdictOf(facts({ depositInvoiceIssued: true, depositInvoiceNumber: null })).why).toEqual(UNDO_HELD_WORDS.DEPOSIT_INVOICE_ISSUED)
     // The number alone holds nothing: an earlier reason still comes first, and no TD02 issued means no hold.

@@ -23,6 +23,8 @@ import {
   sameOf,
   sameOfRows,
   say,
+  creditedApart,
+  factoryOf,
   sumOf,
   takeOf,
   theirColumn,
@@ -380,7 +382,7 @@ function LineValue({ column, item, line, ctx }: { column: ColumnId; item: SheetC
     case 'factory':
       return money === null || item.readOnly ? null : <AmountValue side={column} line={line} ctx={ctx} />
     case 'same':
-      return money === null || item.readOnly ? null : <SameValue same={sameOf(money)} ctx={ctx} onOpen={() => ctx.onAmounts(item, line)} />
+      return money === null || item.readOnly ? null : <SameValue same={sameOf(money)} ctx={ctx} onOpen={money.match === 'NONE' ? undefined : () => ctx.onAmounts(item, line)} />
     case 'received':
       return line.received === null ? dash() : <span className="fw-prs-ell">{t('received', { received: line.received, pieces: line.pieces })}</span>
     case 'decision':
@@ -429,14 +431,25 @@ export function AmountValue({ side, line, ctx }: { side: 'brand' | 'factory'; li
   const { door, locale, t } = ctx
   const money = line.money
   if (money === null) return null
-  const amount = money[side]
+  const amount = side === 'factory' ? factoryOf(money) : money.brand
+  const note = side === 'factory' && money.factory === null && money.creditNote ? t('amount.creditNote', { number: money.creditNote }) : undefined
   const own = side === ownColumn(door)
   const above = own ? aboveValueWords(line, ctx) : null
-  return (
+  const apart = side === 'factory' ? creditedApart(money) : null
+  const value = (
     <span className="fw-prs-fprice">
       {above ? <CircleAlert size={13} className="fw-rgr-above" role="img" aria-label={above} /> : null}
       {own ? null : <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
-      {amount !== null ? <span className="fw-prs-num">{amountText(amount, money.currency, locale)}</span> : side === 'factory' ? muted(t(own ? 'amount.set' : 'amount.follow')) : dash()}
+      {amount !== null ? <span className="fw-prs-num" title={note}>{amountText(amount, money.currency, locale)}</span> : side === 'factory' ? muted(t(own ? 'amount.set' : 'amount.follow')) : dash()}
+    </span>
+  )
+  // The note that is out gives another sum than the factory's amount: both are said.
+  return apart === null ? (
+    value
+  ) : (
+    <span className="fw-rgr-apart">
+      {value}
+      <span className="fw-prs-muted">{t('amount.noteGives', { amount: amountText(apart, money.currency, locale) })}</span>
     </span>
   )
 }

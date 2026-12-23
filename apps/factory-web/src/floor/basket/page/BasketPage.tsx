@@ -68,7 +68,7 @@ import { otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyw
 import { kindReasonOf } from '../../tasks/shared/anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
 import { helpDoor } from '../../frame/help-door'
-import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
+import { phoneHead, usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import type { Translate } from '../../../lib/i18n/messages'
 
 /**
@@ -157,6 +157,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [countsOpen, setCountsOpen] = useState(false)
   // owr-s5-15: this page sent the locked basket's ask (until the next read says it).
   const [accessAsked, setAccessAsked] = useState(false)
+  /** The basket this phone sent on with no network: its Done or its move waits on the phone, and the start page may not open yet. */
+  const [sentOn, setSentOn] = useState<string | null>(null)
   // owr-s5-19 step 11 (look row W-21 (2); P/app.js:220 fask): when the locked basket's one-tap ask went — the short floating line.
   const [accessAskedAt, setAccessAskedAt] = useState<number | null>(null)
   // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
@@ -241,6 +243,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   useEffect(() => {
     if (undoneSeen.current === undone) return
     undoneSeen.current = undone
+    setSentOn(null)
     void read(scanned)
   }, [undone, read, scanned])
 
@@ -270,6 +273,18 @@ export function BasketPage({ code }: { readonly code: string }) {
     held: busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway || null, photo, notGood, pointsCode].some((open) => open !== null),
     read: () => void renew(),
   })
+  // The network is back: what waited on the phone goes first, then the start page that the same press asked for.
+  const goHomeNow = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    if (!online || sentOn === null) return
+    let here = true
+    void followed(queue, () => true)
+      .catch(() => false)
+      .then(() => (here ? goHomeNow.current() : undefined))
+    return () => {
+      here = false
+    }
+  }, [online, sentOn, queue])
   // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
   const helpHere = HELP_READY && view !== null
   useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true), { above: true }) : undefined), [helpHere])
@@ -291,7 +306,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
   const tiles = view ? withoutItsLabel(steps, view.check, labelReason) : steps
   const quality = view ? qualityOf(view.quality, tiles) : null
-  const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
+  const dock = view && sentOn === view.basket.id ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
@@ -322,6 +337,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   }
 
   const goHome = () => router.replace(BASKET_HOME)
+  goHomeNow.current = goHome
 
   /** owr-a-gh-walk2-floor (E32): the reason kept for this step goes with its Start and its Done (the API's kindReason); none else. */
   const kindReasonFor = (operationId: string, act: 'start' | 'resume' | 'pause' | 'report'): { readonly kindReason?: string } =>
@@ -375,6 +391,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     from: fromDept,
     to: nextDept,
     toReady: nextDept === null,
+    ...(view.basket.repair ? { repair: true } : {}),
     pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
   })
 
@@ -444,6 +461,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       // only for a Done that left nothing on the bar (one line, never two).
       if (entry) undoStore.put(me.worker.id, entry)
       else putFlash(flash)
+      if (sent.kept) setSentOn(view.basket.id)
       goHome()
       return null
     })
@@ -632,6 +650,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false, pic })
       // owr-s5-17 (look row W-92 (2)): the Undo bar's short floating line says the move (kept on the phone: so); no second line.
       if (sent.kept || (kind === 'BACK' && back)) {
+        if (sent.kept) setSentOn(view.basket.id)
         goHome()
         return null
       }
@@ -912,6 +931,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void read(scanned)
       case 'helpTake':
         return void helpTake()
+      case 'pickDepartment':
+        return phoneHead.openPick()
       case 'helpTeam':
         return void helpTeam(action.on)
       // owr-s5-ov-c1 (C47): the Help: take it window's words, its send (with the reason) and its Back.

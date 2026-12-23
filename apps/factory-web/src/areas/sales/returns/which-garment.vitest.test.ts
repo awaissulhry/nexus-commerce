@@ -7,6 +7,7 @@ import { RETURNABLE, RMA_RECEIVED } from './demo/fixtures'
 import { asksWhy, decisionDraftProblems, decisionLinesOf, outcomeHeldKey, outcomeOf, previewProblemsOf, returnableKey, type DecisionDraft } from './model'
 import { garmentsFor } from './record/view/WhichGarment'
 import { designScreen } from './record/fixtures'
+import { gradeDraftOf, gradesOf, unsureOf } from './view-model'
 
 /** Which garment a free row is, and why goods with a named fault go back into stock: the page's side of the rules (made-up garments). */
 
@@ -22,8 +23,6 @@ describe('back into stock with a named fault', () => {
     const back = draft({ outcome: 'RESTOCK' })
     expect(asksWhy(back, seam)).toBe(true)
     expect(asksWhy(back, { ...seam, restockAsksWhy: false })).toBe(false)
-    // A protective garment nobody found faultless: the words say what opens it.
-    expect(decisionDraftProblems({ [line.id]: back }, [{ ...seam, ppe: true }], true)).toEqual([{ key: 'decide.problem.look', params: { seq: line.seq } }])
     expect(decisionDraftProblems({ [line.id]: back }, [seam], true)).toEqual([{ key: 'decide.problem.why', params: { seq: line.seq } }])
     expect(decisionDraftProblems({ [line.id]: { ...back, why: 'A loose thread' } }, [seam], true)).toEqual([])
     expect(decisionLinesOf({ [line.id]: { ...back, why: ' A loose thread ' } }, [seam], true)).toEqual([{ lineId: line.id, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'A loose thread' }])
@@ -38,9 +37,25 @@ describe('a protective garment on its way to the market', () => {
     const asked = [{ key: 'decide.problem.cause', params: { seq: line.seq } }]
     expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [worn], true)).toEqual(asked)
     expect(decisionDraftProblems({ [line.id]: draft({ disposition: 'RETURN_UNCHANGED' }) }, [worn], true)).toEqual(asked)
+    // The stock too: no text stands in for it.
+    expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'RESTOCK', why: 'Looks fine' }) }, [worn], true)).toEqual(asked)
     for (const free of [{ ...worn, cause: 'WEAR' as const }, { ...worn, ppe: false }]) expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [free], true)).toEqual([])
     expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SCRAP' }) }, [worn], true)).toEqual([])
     expect(previewProblemsOf({ lines: [{ lineId: line.id, seq: 20, problems: [{ path: 'body/lines/0/cause', message: 'x' }] }] } as never, [worn]).map((words) => words.key)).toEqual(['decide.problem.cause'])
+  })
+})
+
+describe('two words of one look that do not agree', () => {
+  const look = gradeDraftOf({ id: line.id, grade: null, cause: null, conditionNote: null })
+  const slip = { ...look, grade: 'NEW', cause: 'NO_FAULT', note: 'A seam is open' }
+  it('the window asks which is right; one press takes it as it stands, and the server hears that it was asked', () => {
+    expect(unsureOf([look, slip])).toBe(slip)
+    expect(unsureOf([{ ...slip, sure: true }])).toBeNull()
+    expect(unsureOf([{ ...slip, note: 'No open seams, no holes' }, { ...slip, cause: 'OUR_DEFECT' }])).toBeNull()
+    expect(gradesOf([{ ...slip, sure: true }])).toEqual([{ lineId: line.id, grade: 'NEW', cause: 'NO_FAULT', conditionNote: 'A seam is open', noFaultStands: true }])
+    expect(gradesOf([{ ...slip, note: '' }])[0]).not.toHaveProperty('noFaultStands')
+    // A line opened again as it was answered before asks nothing.
+    expect(unsureOf([gradeDraftOf({ id: line.id, grade: 'NEW', cause: 'NO_FAULT', conditionNote: 'A seam is open' })])).toBeNull()
   })
 })
 

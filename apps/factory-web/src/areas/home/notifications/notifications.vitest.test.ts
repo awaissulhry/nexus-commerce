@@ -149,6 +149,10 @@ describe('the rules of the screen', () => {
   it('Enter opens the record at its place: a task, Today’s row, an approval, an alert, else the record', () => {
     const built = OFFICE_PAGES
     expect(openAddress({ ...base, anchor: 'task:t1' }, built)).toBe('/home/tasks?open=t1')
+    // The factory's own bank account changed: the page where it is put right (when this person has it).
+    expect(openAddress({ ...base, record: { type: 'Company', id: 'c1', label: 'Seed A' }, anchor: 'bank:c1', messageKey: 'notifications.bank.changed' }, new Set([...built, '/finance/settings']))).toBe('/finance/settings?topic=bank')
+    const bank = (key: string) => openAddress({ ...base, record: { type: 'Company', id: 'c1', label: 'Seed A' }, anchor: 'bank:c1', messageKey: `notifications.bank.${key}` }, new Set([...built, '/finance/bank', '/admin/documents']))
+    expect([bank('added'), bank('onPapers')]).toEqual(['/finance/bank', '/admin/documents?company=c1'])
     expect(openAddress({ ...base, anchor: 'today:MENTION:so1:n1' }, built)).toBe(`/home/today?open=${encodeURIComponent('MENTION:so1:n1')}`)
     // FR-6 (R2 #11): an approval says what it is when its record does (an engine request, a quote's approval); else the old address.
     expect(openAddress({ ...base, anchor: 'approval:r1' }, built)).toBe('/home/approvals?open=r1')

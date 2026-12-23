@@ -25,6 +25,11 @@ import { serverClock } from '../../../core/time'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
+import { portalWorld } from '../../../platform/auth/portal/testing/portal'
+import { NOT_CARRIED } from '../../../platform/portal/notifications/digest'
+import { mailPaperNewsAfterAll, paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { onlinePaymentHandlers as paymentFollowUpHandlers } from '../../payments/online/follow-up'
 import { goPress, pressHandlers } from './go'
 import { runMoneySweep } from './sweep'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
@@ -912,6 +917,116 @@ describe('a reminder waits the same way', () => {
       expect(said!.after.overridden).toMatchObject({ reason: 'Made-up: the bank says no', codes: expect.arrayContaining(['HOLD_SAID_PAID']) })
       await notHere(noticeId)
     })
+  })
+})
+
+describe('one paper, one piece of news for its customer', () => {
+  const people = { sameAddress: 'accounts.p1@example.com', pays: 'fina.finance@seed-racing.example', looks: 'vito.viewer@seed-racing.example' }
+  const ids = {} as Record<keyof typeof people, string>
+  const done = new Set<string>()
+  const partnerEvents = ['invoice.issued', 'partner_task.opened', 'thread.message_posted', 'email.outbound_left']
+  /** What the worker does with every event so far: the request to pay follows the paper, then the customer's bell and mails. */
+  const work = async (tell = true) => {
+    for (;;) {
+      const rows = (await admin<{ id: string; type: string; payload: Json; companyId: string | null }>(`SELECT id, type, payload, "companyId" FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = ANY($2) ORDER BY "occurredAt", id`, [A.tenant, partnerEvents])).filter((row) => !done.has(row.id))
+      if (rows.length === 0) return
+      for (const row of rows) {
+        done.add(row.id)
+        if (!tell) continue
+        const system = callerFor(h.database, systemContext(A.tenant, newId()))
+        const event = { eventId: row.id, type: row.type, tenantId: A.tenant, companyId: row.companyId, siteId: null, payload: row.payload }
+        for (const handler of paymentFollowUpHandlers().filter((entry) => entry.events.includes(row.type))) await handler.handle(event as never, { caller: system, attempt: 1 } as never)
+        if (partnerFanOutEvents().includes(row.type)) await partnerFanOut(system, event as never, { unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+      }
+    }
+  }
+  const news = async (who: keyof typeof people, recordId: string) => (await admin(`SELECT "messageKey", params FROM "Notification" WHERE "userId" = $1 AND "recordId" = $2 ORDER BY "createdAt", id`, [ids[who], recordId])) as { messageKey: string; params: Json }[]
+  const mailed = async (who: keyof typeof people, about: string) => (await admin<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE $1 = ANY("to") AND subject LIKE '%' || $2 || '%' ORDER BY "createdAt"`, [people[who], about])).map((row) => row.subject)
+  const pressed = async (row: Json, over: Json = {}) => {
+    await code()
+    const [asked] = await ask([{ invoiceId: row.id, version: row.version }], { mail: true, ...over })
+    expect(asked!.press, JSON.stringify(asked!.problems)).toMatchObject({ status: 'WAITING' })
+    expect(await go(asked!.press.id)).toBe('done')
+    await work()
+    return (await invoice(row.id))!.number as string
+  }
+
+  beforeAll(async () => {
+    await portalWorld(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'SCA' }] })
+    await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+      await client.portalSettings.upsert({ where: { id: A.brand }, create: { id: A.brand, partyId: A.brand, portalOn: true }, update: { portalOn: true } })
+      for (const [who, roleKey] of [['sameAddress', 'customer-finance'], ['pays', 'customer-finance'], ['looks', 'customer-viewer']] as const) {
+        ids[who] = newId()
+        await client.user.create({ data: { id: ids[who], email: people[who], displayName: who, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId: A.brand, partnerKind: 'CUSTOMER' }, select: { id: true } })
+        const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: A.tenant, key: roleKey } }, select: { id: true } })
+        await client.roleAssignment.create({ data: { id: newId(), userId: ids[who], roleId: role.id, allCompanies: true, partyIds: [A.brand], validFrom: new Date(Math.min(Date.now(), h.clock.now().getTime()) - 86_400_000) }, select: { id: true } })
+      }
+    })
+    await work(false) // what came before is not this part's news
+  })
+
+  it('an invoice: who pays hears it once, with its day; the request stands on their Home; who has the paper by mail gets no second mail', async () => {
+    const one = await draft()
+    const number = await pressed(one)
+    expect(await news('pays', one.id)).toEqual([{ messageKey: 'portal.invoice.issued', params: { toPay: true, toPayBy: expect.any(String) } }])
+    expect(await admin(`SELECT status::text AS status FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'PAY_INVOICE'`, [one.id])).toEqual([{ status: 'OPEN' }])
+    expect(await mailed('pays', number)).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
+    // The invoice itself went to this address, with its PDF: that is their one mail.
+    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))])
+    expect((await news('sameAddress', one.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
+    // No price right, no news of money.
+    expect(await news('looks', one.id)).toEqual([])
+    S.toCredit = { ...one, number }
+  })
+
+  it('a credit note: named as one, with the invoice it lowers; no "pay" and no "new message" beside it', async () => {
+    const note = (await as('POST', `/invoicing/invoices/${S.toCredit.id}/credit-note`, { reason: 'PRICE_REDUCTION', reasonText: 'Made-up: agreed', amount: 1000, amountBasis: 'NET' }, 201)).invoice
+    const number = await pressed(note)
+    expect(await news('pays', note.id)).toEqual([{ messageKey: 'portal.credit_note.issued', params: { ofInvoice: S.toCredit.number, forReturn: null } }])
+    expect(await news('pays', S.toCredit.id)).toHaveLength(1)
+    expect(await mailed('pays', number)).toEqual([`Credit note ${number} was issued: it lowers invoice ${S.toCredit.number}`])
+    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Credit note|Nota di credito) ${number} — `))])
+  })
+
+  it('words typed beside the paper are a message of their own; a paper nobody mails is told by the news alone', async () => {
+    const spoken = await draft()
+    await pressed(spoken, { message: 'Made-up: our bank account is new.' })
+    expect((await news('pays', spoken.id)).map((row) => row.messageKey).sort()).toEqual(['portal.invoice.issued', 'portal.message.posted'])
+    const quiet = await draft()
+    const number = await pressed(quiet, { mail: false })
+    expect((await news('sameAddress', quiet.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
+    expect(await mailed('sameAddress', number)).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
+  })
+
+  it('the mail with the paper does not go: their news goes by mail after all, once; read in the bell before, no mail', async () => {
+    const after = (invoiceId: string) => mailPaperNewsAfterAll(callerFor(h.database, systemContext(A.tenant, newId())), invoiceId, { unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    const fails = async (invoiceId: string) => admin(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "lastError" = 'Made-up: refused' WHERE "recordId" = $1`, [invoiceId])
+    const one = await draft()
+    const number = await pressed(one)
+    const own = expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))
+    expect(await after(one.id), 'it still goes').toBe(0)
+    await fails(one.id)
+    const handler = paperMailNotGoneHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET })
+    const failed = { eventId: newId(), type: 'email.status_changed', payload: { recordType: 'Invoice', recordId: one.id, status: 'FAILED' } }
+    await handler.handle(failed as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
+    expect(await mailed('sameAddress', number)).toEqual([own, `Invoice ${number} was issued: please pay it by 31 Dec`])
+    expect(await after(one.id), 'once').toBe(0)
+    expect(await mailed('pays', number)).toHaveLength(1)
+    // The news fails too: the next summary carries it.
+    const lost = await draft()
+    const third = await pressed(lost)
+    await fails(lost.id)
+    const waits = () => callerFor(h.database, systemContext(A.tenant, newId())).withClient((client) => client.notification.count({ where: { recordId: lost.id, userId: ids.sameAddress, ...NOT_CARRIED } }))
+    expect(await waits()).toBe(0)
+    h.ses.failNext = { httpStatus: 400, message: 'Made-up: refused' }
+    await after(lost.id)
+    expect(await waits(), third).toBe(1)
+    const read = await draft()
+    const second = await pressed(read)
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1`, [read.id])
+    await fails(read.id)
+    expect(await after(read.id)).toBe(0)
+    expect(await mailed('sameAddress', second)).toHaveLength(1)
   })
 })
 

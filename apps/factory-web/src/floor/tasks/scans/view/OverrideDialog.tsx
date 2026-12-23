@@ -140,7 +140,7 @@ export function OverrideDialog({
           />
         </div>
       ) : model ? (
-        <div className="fw-floor-dialog-body fw-scans-override">
+        <div className="fw-floor-dialog-body fw-scans-override fw-anyway">
           {summary}
           {!picked ? <ReasonGrid label={t('override.reason')} reasons={tiles} value={model.reasonCode} onChange={(id) => send({ type: 'overrideReason', code: id })} words={words} locale={INTL_LOCALE[locale]} /> : null}
           {picked?.needsNote ? (

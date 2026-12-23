@@ -74,6 +74,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   noPrice: office(SALES.filter((permission) => permission !== 'money.price')), // B-CP-011: the same as Sales now
   viewer: office(['sales.returns.view']),
   settings: office(['sales.returns.view', 'sales.settings.manage']),
+  warehouse: office(['inventory.stock.view', 'inventory.transfer', 'inventory.reverse']),
   dock: floorSession(siteA, ['sales.returns.receive', 'sales.returns.inspect']),
   dockElsewhere: floorSession(OTHER_SITE, ['sales.returns.receive', 'sales.returns.inspect']),
   dockReceiveOnly: floorSession(siteA, ['sales.returns.receive']),
@@ -318,6 +319,23 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     const record = await recordOf(rma1.id)
     const decided = await ok('sales', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: record.version, lines: [{ lineId: record.lines[0].id, disposition: 'REPLACE', goodsOutcome: 'QUARANTINE' }] })
     expect(decided.return).toMatchObject({ status: 'INSPECTED', lines: [{ disposition: 'REPLACE', goodsOutcome: 'QUARANTINE', followUp: 'REPLACEMENT_ORDER', stock: [{ locationCode: 'A1-QUA', quantity: '1' }] }] })
+    // Whoever says that stock is good has it on Today, with the return it came from.
+    const held = ((await ok('owner', 'GET', '/home/today', undefined, 200)).items as Json[]).filter((item) => item.kind === 'GARMENT_ON_HOLD')
+    expect(held).toMatchObject([{ record: { type: 'Item' }, words: { sentence: { key: 'GARMENT_ON_HOLD.RETURNED', params: { count: 1, place: 'A1-QUA', returns: record.number } } } }])
+    // The plain way back of a stock move does not take it from there: the garment is Quality's now.
+    const back = await refused('warehouse', 'POST', `/inventory/moves/${decided.moves[0].moveId}/reverse`, { note: 'Made-up.' }, 409)
+    expect(back.issues.map((issue: Json) => issue.path)).toContain('warehouse/HOLD_PLACE')
+    // Another return brought the same garment, and one of the two left: the ledger does not know which, so both are named.
+    const [other] = (await admin(`SELECT l.id, r.number FROM "ReturnLine" l JOIN "ReturnAuthorisation" r ON r.id = l."returnId" WHERE r."siteId" = $1 AND r.id <> $2 ORDER BY r.number LIMIT 1`, [siteA, rma1.id])) as [{ id: string; number: string }]
+    const [second, left] = [newId(), newId()]
+    const copy = `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || $2::jsonb)).* FROM "StockMove" m WHERE m.id = $1`
+    await force(copy, [decided.moves[0].moveId, JSON.stringify({ id: second, idempotencyKey: `made-up-${second}`, returnLineId: other.id })])
+    const [{ at: place }] = (await admin(`SELECT "toLocationId" AS at FROM "StockMove" WHERE id = $1`, [second])) as [{ at: string }]
+    await force(copy, [decided.moves[0].moveId, JSON.stringify({ id: left, idempotencyKey: `made-up-${left}`, returnLineId: null, returnPartyId: null, reason: 'SCRAP', fromLocationId: place, toLocationId: null })])
+    const [maybe] = ((await ok('owner', 'GET', '/home/today')).items as Json[]).filter((item) => item.kind === 'GARMENT_ON_HOLD')
+    expect(maybe!.words.sentence).toMatchObject({ key: 'GARMENT_ON_HOLD.MAYBE', params: { count: 1 } })
+    expect(maybe!.words.sentence.params.returns.split(', ').sort()).toEqual([record.number, other.number].sort())
+    await force(`DELETE FROM "StockMove" WHERE id = ANY($1::uuid[])`, [[second, left]])
     // B-CP-011: no credit, read as the Owner (Sales' answer holds no amount).
     expect(decided.return.lines[0]).not.toHaveProperty('creditAmount')
     expect((await recordOf(rma1.id, 'owner')).lines[0].creditAmount).toBe(0)
@@ -345,6 +363,13 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     expect((await refused('sales', 'POST', `/sales/returns/${rma1.id}/replacement-order`, { version: made.return.version }, 409)).message).toBe(`Return ${rma1.number} has its replacement order already.`)
 
     expect(made.return.closeWarnings).toEqual([])
+    expect(made.return.stillRuns).toContain('REPLACEMENT')
+    // The new garment arrived: nothing runs any more, and "Close" is the next thing to do.
+    const state = (status: string) => h.db.admin.query(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET status = '${status}' WHERE id = '${made.order.id}'; END $$`)
+    const before = (await h.db.admin.query('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [made.order.id])).rows[0].status as string
+    await state('DELIVERED')
+    expect((await ok('sales', 'GET', `/sales/returns/${made.return.id}`)).return.stillRuns).not.toContain('REPLACEMENT')
+    await state(before)
     const closed = await ok('sales', 'POST', `/sales/returns/${rma1.id}/close`, { version: made.return.version, reason: 'Replaced; the torn jacket waits in quarantine for the NCR.' })
     expect(closed).toMatchObject({ return: { status: 'CLOSED', statusReason: 'Replaced; the torn jacket waits in quarantine for the NCR.' }, warnings: [] })
     expect(closed.return.tracking.at(-1)).toMatchObject({ step: 'OUTCOME', state: 'DONE' })

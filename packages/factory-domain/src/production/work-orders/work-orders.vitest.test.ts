@@ -164,7 +164,7 @@ describe('one customer per work order', () => {
     expect(problems).toEqual([{ path: 'body/lines/1', message: 'These order lines are of two customers: one customer per work order.' }])
     expect(ONE_CUSTOMER_WORDS).toEqual({
       en: 'These order lines are of two customers: one customer per work order.',
-      it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di produzione.",
+      it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di lavoro.",
     })
     for (const text of [problems[0]!.message, ONE_CUSTOMER_WORDS.en, ONE_CUSTOMER_WORDS.it]) namesNoCustomer(text)
     // The customer rule sits beside the others: each problem once.
@@ -178,7 +178,7 @@ describe('one customer per work order', () => {
     expect(lineProblems(line({ partyId: P1 }), { ...target, partyId: null }, 'body/cells/0')).toEqual([
       { path: 'body/cells/0', message: 'This work order is of no single customer, so it takes no order line: make a new work order for these lines.' },
     ])
-    expect(NO_CUSTOMER_WORDS.it).toBe("Questo ordine di produzione non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di produzione per queste righe.")
+    expect(NO_CUSTOMER_WORDS.it).toBe("Questo ordine di lavoro non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di lavoro per queste righe.")
     for (const text of [NO_CUSTOMER_WORDS.en, NO_CUSTOMER_WORDS.it]) namesNoCustomer(text)
   })
 
@@ -208,7 +208,7 @@ describe('one customer per work order', () => {
     expect(splitParty({ partyId: null }, mixed, [{ cellId: id(62), quantity: 2 }, { cellId: id(63), quantity: 1 }])).toEqual({ partyId: P2, problems: [] })
     const both = splitParty({ partyId: null }, mixed, [{ cellId: id(61), quantity: 1 }, { cellId: id(62), quantity: 1 }], 'body/cells')
     expect(both).toEqual({ partyId: null, problems: [{ path: 'body/cells', message: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order)." }] })
-    expect(ONE_CUSTOMER_SPLIT_WORDS.it).toBe('Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di produzione).')
+    expect(ONE_CUSTOMER_SPLIT_WORDS.it).toBe('Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).')
     for (const text of [ONE_CUSTOMER_SPLIT_WORDS.en, ONE_CUSTOMER_SPLIT_WORDS.it]) namesNoCustomer(text)
     // An unknown cell is splitProblems' to name; it decides no customer here.
     expect(splitParty({ partyId: null }, mixed, [{ cellId: id(99), quantity: 1 }, { cellId: id(61), quantity: 1 }])).toEqual({ partyId: P1, problems: [] })

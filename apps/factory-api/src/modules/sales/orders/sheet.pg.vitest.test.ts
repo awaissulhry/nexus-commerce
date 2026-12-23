@@ -335,6 +335,7 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     await w.planted([
       { sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 30, 'EUR', 12300, '2099-01-01', 'TD02', 'Made-up rule' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so2] },
       { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = true WHERE id = $1`, values: [F.blk] },
+      { sql: `UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, values: [w.ids.so2] },
     ])
     const read = async (who: Parameters<OfficeWorld['get']>[0]) => {
       const answer = await w.get(who, `/sales/orders/${w.ids.so2}`)
@@ -348,9 +349,36 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
       expect([sales.open.length, sales.missing]).toEqual([1, true])
       expect(sales.open[0]).not.toHaveProperty('amount')
       expect(onlyReads).toEqual({ open: [], missing: false })
+      // The lists say no more than the page: the row, its filter, the count and Today's own filter of this sheet.
+      const listed = async (who: Parameters<OfficeWorld['get']>[0]) => {
+        const get = async (url: string) => { const answer = await w.get(who, url); expect(answer.statusCode, `${who} ${url} ${answer.body.slice(0, 300)}`).toBe(200); return answer.json() as Json }
+        const row = ((await get(`/sales/orders?ids=${w.ids.so2}`)).orders as Json[])[0]!
+        const waiting = ((await get('/sales/orders?deposit=OPEN&limit=100')).orders as Json[]).map((entry) => entry.id)
+        const tile = ((await get('/sales/orders/board')).tiles as Json[]).find((entry) => entry.key === 'waitingForDeposit')
+        const sheetRows = ((await get(`/sales/orders/sheet?f=${encodeURIComponent('deposit:open')}&limit=100`)).rows as Json[]).map((entry) => entry.id)
+        return { deposit: row.deposit, waits: waiting.includes(w.ids.so2), tile: tile?.count ?? null, sheet: sheetRows.includes(w.ids.so2) }
+      }
+      const told = { deposit: { state: 'OPEN', dueDate: '2099-01-01', extraOpenDue: null }, waits: true, tile: expect.any(Number), sheet: true }
+      expect([await listed('priced'), await listed('sales')]).toEqual([told, told])
+      expect(await listed('measures')).toEqual({ deposit: null, waits: false, tile: null, sheet: false })
     } finally {
       await w.planted([{ sql: `DELETE FROM "DepositRequest" WHERE id = $1`, values: [deposit] }, { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = false WHERE id = $1`, values: [F.blk] }])
     }
+  })
+
+  it('"Problems": the number of the tile is the orders its filter keeps, also those with a basket the floor called about; nobody without workorders.view counts one', async () => {
+    const page = await sheet('measures', '?limit=100&f=problem%3Ayes')
+    const kept = page.rows.map((row) => row.id)
+    expect(kept).toContain(w.ids.so2)
+    expect(page.tiles.problems).toBe(kept.length)
+    // The call is answered: the order goes, but for an open question of the work itself.
+    const [asked] = await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ProductionIssue" WHERE status = 'OPEN' AND "salesOrderId" = $1`, [w.ids.so2])
+    await w.planted([{ sql: `UPDATE "HelpCall" SET status = 'CANCELLED' WHERE id = $1`, values: [F.call] }])
+    const after = await sheet('measures', '?limit=100&f=problem%3Ayes')
+    expect(after.rows.map((row) => row.id).includes(w.ids.so2)).toBe(asked!.n > 0)
+    expect(after.tiles.problems).toBe(after.rows.length)
+    await w.planted([{ sql: `UPDATE "HelpCall" SET status = 'SENT' WHERE id = $1`, values: [F.call] }])
+    expect((await sheet('priced', '?limit=100')).tiles.problems).toBe(0)
   })
 
   it('row 40 WALL: the problem flag only with workorders.view over the order — the place itself behind the production wall as the bar', async () => {

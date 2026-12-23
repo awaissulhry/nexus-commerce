@@ -1,3 +1,4 @@
+import { accountSaid } from '../../../../../lib/api/errors'
 import type { ReviewState } from '@nexus/ui/patterns'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
@@ -36,7 +37,7 @@ export const SALES_CHECK_CODES = [
   'PARTY_NOT_QUOTABLE', 'NO_LINES', 'NOT_PRICED', 'COST_INCOMPLETE', 'NO_COST_REVISION', 'COST_ESTIMATE', 'CERTIFICATE', 'VIES_NOT_PROVEN', 'VAT_UNDECIDED',
   'APPROVAL_NEEDED', 'NO_VALIDITY', 'VALIDITY_PAST', 'NO_BILL_TO', 'NO_SHIP_TO', 'NO_CONTACT_EMAIL', 'NO_PROMISE_DATE', 'ACCOUNT_ON_HOLD',
   'COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION',
-  'NO_BANK_DETAILS', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', 'PRIVATE_LABEL', 'OUTSIDE_RELEASED_SCOPE', 'STYLE_PHASE_OUT', 'NOT_SOLD_IN_MARKET',
+  'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', 'PRIVATE_LABEL', 'OUTSIDE_RELEASED_SCOPE', 'STYLE_PHASE_OUT', 'NOT_SOLD_IN_MARKET',
   'BLOCKED_MATERIAL',
   // B-W2b-340: the configurator's line rule.
   'OPTIONS_REFUSED', 'OPTIONS_MISSING', 'OPTIONS_OUTSIDE_CERTIFICATE', 'OPTIONS_NOT_PRICED',
@@ -48,9 +49,9 @@ export const SEVERITY_TONE: Record<WarningSeverity, Tone> = { BLOCKS: 'danger', 
 const detailOf = (warning: Pick<QuoteWarning, 'details'>, key: string): unknown => (warning.details ?? {})[key]
 
 /** A warning in this screen's words: W1's `check.<CODE>` when it knows the code, the depth catalogue's otherwise. */
-export function warningWords(warning: Pick<QuoteWarning, 'code' | 'details'>): Words {
+export function warningWords(warning: Pick<QuoteWarning, 'code' | 'details'> & Partial<Pick<QuoteWarning, 'message'>>): Words {
   const size = detailOf(warning, 'size')
-  if ((SALES_CHECK_CODES as readonly string[]).includes(warning.code)) return { ns: 'sales', key: `check.${warning.code}`, params: { size: typeof size === 'string' ? size : '' } }
+  if ((SALES_CHECK_CODES as readonly string[]).includes(warning.code)) return { ns: 'sales', key: `check.${warning.code}`, params: { size: typeof size === 'string' ? size : '', ...(warning.code.endsWith('_ACCOUNT') ? { account: accountSaid(warning.message) } : {}) } }
   if ((DEPTH_WARNING_CODES as readonly string[]).includes(warning.code)) return { key: `warn.code.${warning.code}` }
   return { key: 'warn.code.other' }
 }

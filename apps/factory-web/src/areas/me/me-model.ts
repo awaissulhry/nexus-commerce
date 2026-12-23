@@ -26,7 +26,7 @@ export type PasswordCard =
 export type AuthenticatorCard =
   | { state: 'off'; required: boolean; busy?: boolean; problem?: MeProblem | null; turnedOff?: boolean }
   /** gh-b-5: `replace` — the new phone's app (Replace authenticator); the old app works until its code is accepted. */
-  | { state: 'setup'; secret: string; otpauthUri: string; replace?: boolean; busy?: boolean; problem?: MeProblem | null; fieldErrors?: Readonly<Record<string, MeFieldProblem>> }
+  | { state: 'setup'; /** The key to put into the app; null: the page was read again while the set-up waited, and nobody shows the key a second time. */ key: { secret: string; otpauthUri: string } | null; replace?: boolean; busy?: boolean; problem?: MeProblem | null; fieldErrors?: Readonly<Record<string, MeFieldProblem>> }
   /** Shown once, right after the app was switched on (or replaced, or the codes renewed: gh-b-5). */
   | { state: 'codes'; recoveryCodes: readonly string[]; replaced?: boolean; renewed?: boolean }
   /** B-W2b-F58: `proved` false — the app is on, but this session never proved a code (it began before): the role opens nothing yet. */

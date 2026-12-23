@@ -1,3 +1,4 @@
+import { keptOpen } from '@nexus/factory-domain/payables/to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -17,12 +18,13 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { firstYesOf } from '../approve'
-import { openCreditsOf, transferOf } from '../pay-with'
+import { openCreditsOf, transferOf, settledWithInvoice } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
 import { bankSaysOf, type BankSays } from './bank-says'
-import { claimsBeside } from './claims'
+import { claimsBeside, keptRows, keptView } from './claims'
+import { keptOfSuppliers } from './kept-state'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -80,14 +82,17 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const creditNotes = await openCreditsOf(db, ids)
     const bank = await bankSaysOf(db, shown, creditNotes)
     const claims = await claimsBeside(db, shown)
+    const keptPaid = await keptOfSuppliers(db, paid)
+    const kept = await keptRows(db, { AND: base })
     const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
     const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
     const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
-    const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+    const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+    const withIt = await settledWithInvoice(db, paid, settled)
     const wentOut = (row: InvoiceRow): number => {
-      const own = settled.filter((credit) => credit.creditOfId === row.id && credit.paidOn?.getTime() === row.paidOn?.getTime() && credit.paymentRef === row.paymentRef)
-      return byList.get(row.id) ?? Math.max(0, payableOf(row) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
+      const own = settled.filter((credit) => credit.creditOfId === row.id && withIt.has(credit.id))
+      return byList.get(row.id) ?? Math.max(0, payableOf(row) - keptPaid.filter((entry) => entry.invoiceId === row.id).reduce((sum, entry) => sum + keptOpen(entry), 0) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
     }
     // The first of two yeses: only of the large ones that wait for one.
     const firstYes = new Map<string, string>()
@@ -132,7 +137,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             account: accounts.get(`${row.partyId}|${row.currency}`) ?? null,
             inList: lists.get(row.id) ?? null,
             creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
-            claims: (claims.get(row.id) ?? []).map((claim) => ({ id: claim.id, number: claim.number, status: claim.status, net: asMoney('cost', claim.net), gross: asMoney('cost', claim.gross) })),
+            claims: (claims.get(row.id) ?? []).map((claim) => ({ id: claim.id, number: claim.number, status: claim.status, net: asMoney('cost', claim.net), gross: asMoney('cost', claim.gross), keep: claim.keep, creditHere: claim.creditHere })),
             transfer: asMoney('cost', transferOf(row, creditNotes.get(row.id) ?? [])),
             bankSays: bankView(bank.get(row.id), context, row),
           },
@@ -141,6 +146,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
       .sort(byDueDay)
     return {
       rows,
+      kept: kept.map(keptView),
       paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, byBank: byBank.has(row.id), words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
       credits,
       weekEnds,

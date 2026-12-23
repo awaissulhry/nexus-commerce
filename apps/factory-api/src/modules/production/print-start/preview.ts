@@ -1,8 +1,4 @@
-import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
-import { sheetKeptBackWords } from '@nexus/factory-domain/production/print-start/checks'
 import { readsPeople } from '../../sales/portal-ordering/people'
-import { NAMES_MAX } from '../../sales/order-price/read'
-import { officePeopleWho } from '../../../platform/auth/who-may'
 import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -13,13 +9,16 @@ import { printProblems, type ExtraProblem, type WorkOrderChecks } from '@nexus/f
 import { MAX_BASKETS_AT_PRINT, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 import { draftRevisionOfChecks, productStopsInCommand, releaseRightsOf } from '../work-orders/release'
 import { printStartState, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller } from '../../../core/command'
+import type { FactoryClient } from '@nexus/factory-db'
+import { rememberReads } from '../../../core/remember-reads'
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { drawingOf, drawingProblems } from './drawing'
+import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
@@ -64,12 +63,21 @@ async function namesByLine(db: Parameters<typeof whoseLinesOf>[0], partyId: stri
  * page: its product's picture (store productLooksOf), as its basket cards print it; null: it has a design page (the window draws that page in its
  * place, as the card does), or there is none (never the order's picture).
  */
-export async function printStartPreview(caller: CommandCaller, orderId: string) {
+export const printStartPreview = (caller: CommandCaller, orderId: string) => previewWith(caller, orderId, rememberReads)
+
+/**
+ * `reads`: how the client answers inside a transaction. The rules of a print are many and each reads the line, the product and the revision for itself:
+ * the same question gets the same answer until something is written (core/remember-reads). preview-reads.pg.vitest.test.ts holds the answer against the one
+ * of a client that asks every time.
+ */
+export async function previewWith(asker: CommandCaller, orderId: string, reads: (client: FactoryClient) => FactoryClient) {
+  const caller: CommandCaller = { factoryContext: asker.factoryContext, withClient: (work) => asker.withClient((client) => work(reads(client))) }
   const { order, context } = await printOrder(caller, orderId)
   // owr-s3-27: the press's own steps 3 and 4, run and rolled back — every problem the press will answer, before the press.
   const dry = PRINT_START_ORDER_STATUSES.includes(order.status) ? await dryRunChecks(caller, context, order.id) : null
-  return caller.withClient(async (client) => {
-    const db = client as unknown as CommandTx
+  // One transaction for all its reads: each alone would begin and end one of its own, three trips to the database around every question. Its limits are
+  // short: the dry run before it has its own (core/command), and the web waits 30 s for the two.
+  return caller.withClient((client) => client.$transaction(async (db) => {
     const prints = await printsOf(db, order.id)
     const first = prints.find((row) => row.kind === 'FIRST') ?? null
     const lines = await goodsLinesOf(db, order.id, first === null)
@@ -88,16 +96,9 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
     if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...(await drawingProblems(db, order.id, lines)))
 
-    // Who may press but not read measures prints no sheet: the window says so, and who prints it.
+    if (!first) extras.push(...(await sheetsKeptBack(db, context, order, lines)))
     const scope = { companyId: order.companyId, partyId: order.partyId }
     const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, scope)
-    if (!first && !seesSheets) {
-      const kept = await measurementFilesOf(db, lines)
-      if (kept.size > 0) {
-        const who = (await officePeopleWho(db, context.tenantId, (actor) => can(actor, SALES_MEASUREMENTS_VIEW, scope) && can(actor, PRODUCTION_PRINT_START, scope), serverClock.now())).slice(0, NAMES_MAX).map((person) => person.name)
-        for (const line of lines) if (kept.has(line.id)) { const said = sheetKeptBackWords(line.seq, who); extras.push({ code: 'SHEET_KEPT_BACK', workOrderNumber: null, words: said.en, said, params: { line: line.seq } }) }
-      }
-    }
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -197,7 +198,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
       dividedFrom: first ? [] : (dry?.divided ?? []),
     }
-  })
+  }, { maxWait: 5_000, timeout: 10_000 }))
 }
 
 /** owr-s3-27: the rollback of the preview's dry run, carrying what the steps read. */

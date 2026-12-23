@@ -786,7 +786,7 @@
       "source": "Source",
       "wanted": "Wanted",
       "quantity": "Quantity",
-      "po": "Their PO",
+      "po": "Their order number",
       "shipTo": "Ship to",
       "hiddenByBrand": "Hidden by the customer",
       "shipToWaiting": "Added in the portal: not checked yet",
@@ -922,8 +922,8 @@
     }
   },
   "kindFacts": {
-    "catalogue_one": "{lines} line · their PO {ref}",
-    "catalogue_other": "{lines} lines · their PO {ref}",
+    "catalogue_one": "{lines} line · their number {ref}",
+    "catalogue_other": "{lines} lines · their number {ref}",
     "change": {
       "CHANGE": "Changes {order}",
       "CANCEL": "Cancels {order}",

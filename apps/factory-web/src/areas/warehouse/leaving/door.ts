@@ -3,7 +3,7 @@ import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rule
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { PLATE, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
-import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
+import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -11,7 +11,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
  * "Send on", "Send pieces" and the shipment's window show the same list, the most important first, each line with its way to put it right,
  * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Nor is an old label on a box. Pure.
  */
-export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
+export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, GARMENT_LABELS_OWED, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
 
 /**
  * How a line is answered. STOP: only by putting it right. LAW: a paper of the law, passed with a tick and a reason of its own. WORDS: put
@@ -39,6 +39,8 @@ export interface DoorItem {
   readonly orderIds?: readonly string[] | undefined
   /** Only some pieces of the shipment go, and it left the factory before: their labels can not be printed here any more. */
   readonly gone?: boolean | undefined
+  /** Nothing of it is packed yet: the press that was refused took the packing back too. No courier's label can be bought before it is. */
+  readonly unpacked?: boolean | undefined
   /** Only these products go: their papers alone count. */
   readonly styleIds?: readonly string[] | undefined
   readonly number: string
@@ -121,6 +123,11 @@ export async function printerSays(boxIds: readonly string[], read: () => Promise
   }
 }
 
+/** Who fetched the goods, and the plate of the car. */
+export interface Taker {
+  readonly name: string
+  readonly plate: string
+}
 /** What the person did and wrote in the window. `solved`: a line put right since, by `<goods>.<code>` (nameOf). */
 export interface DoorDraft {
   readonly reason: string
@@ -129,7 +136,9 @@ export interface DoorDraft {
   /** Of the tag, the paper and the bag: words of their own, and what the history calls them. */
   readonly pack: { readonly reason: string; readonly name: string }
   readonly ticks: Readonly<Record<string, boolean>>
-  readonly who: { readonly name: string; readonly plate: string }
+  readonly who: Taker
+  /** Goods of several customers in one press: who took each of them, by the goods' name (nameOf); one that is not here: `who`. */
+  readonly takers: Readonly<Record<string, Taker>>
   readonly solved: readonly string[]
   /** What a person says of ONE line, in ready words, by `<goods>.<code>`: it answers that line and no other, and goes into the history. `code`: the answer the press names. */
   readonly said: Readonly<Record<string, { readonly words: string; readonly code: string }>>
@@ -138,9 +147,23 @@ export interface DoorDraft {
   /** What was green in the question before this one, and is asked again: only an act makes it green now, never a read alone. */
   readonly stuck: readonly string[]
 }
-export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, pack: { reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, printed: [], stuck: [] })
+export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, pack: { reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, takers: {}, solved: [], said: {}, printed: [], stuck: [] })
 /** What goods are called in the window's answers: their shipment, or the orders it is still to be made of. */
 export const nameOf = (item: Pick<DoorItem, 'id' | 'orderIds'>): string => item.id || (item.orderIds ?? []).join('+')
+/** Who took these goods. */
+export const takerOf = (draft: Pick<DoorDraft, 'who' | 'takers'>, item: Pick<DoorItem, 'id' | 'orderIds'>): Taker => draft.takers[nameOf(item)] ?? draft.who
+/**
+ * The goods that somebody fetches, those of one customer together: one name for each group. A name and a plate that are kept already (`kept`, by nameOf) stay with their
+ * own goods, so two people who came for one customer are two groups.
+ */
+export function takerGroups(items: readonly DoorItem[], kept: Readonly<Record<string, Taker>>): (readonly DoorItem[])[] {
+  const groups = new Map<string, DoorItem[]>()
+  for (const item of items.filter((one) => one.stops.some((stop) => stop.way === 'WHO'))) {
+    const key = JSON.stringify([item.customer ?? '', kept[nameOf(item)] ?? null])
+    groups.set(key, [...(groups.get(key) ?? []), item])
+  }
+  return [...groups.values()]
+}
 export const solvedKey = (item: Pick<DoorItem, 'id' | 'orderIds'>, code: string): string => `${nameOf(item)}.${code}`
 const answered = (item: DoorItem, code: string, draft: DoorDraft): boolean => draft.solved.includes(solvedKey(item, code)) || draft.said[solvedKey(item, code)] !== undefined
 const openStops = (item: DoorItem, draft: DoorDraft): DoorStop[] => item.stops.filter((stop) => !answered(item, stop.code, draft))
@@ -155,7 +178,7 @@ export interface DoorLine {
 }
 /** The lines, each stop once, in the order the server says them (the most important first). */
 export function doorLines(items: readonly DoorItem[], draft: DoorDraft): DoorLine[] {
-  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT]
+  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT, COURIER_LABEL_MISSING]
   const codes = [...new Set(items.flatMap((item) => item.stops.map((stop) => stop.code)))]
   const rank = (code: string): number => (order.includes(code) ? order.indexOf(code) : isKind(code) ? 100 + ORDER_WARNING_KINDS.indexOf(code) : 10)
   return codes
@@ -176,10 +199,9 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
   const going = mayGo(items, draft)
   if (going.length === 0) return 'door.held.papers'
   const open = going.flatMap((item) => openStops(item, draft))
-  if (open.some((stop) => stop.way === 'WHO')) {
-    if (draft.who.name.trim() === '') return 'took.nameFirst'
-    if (draft.who.plate.trim() !== '' && !PLATE.test(plateOf(draft.who.plate))) return 'took.plateWrong'
-  }
+  const takers = going.filter((item) => openStops(item, draft).some((stop) => stop.way === 'WHO')).map((item) => takerOf(draft, item))
+  if (takers.some((taker) => taker.name.trim() === '')) return 'took.nameFirst'
+  if (takers.some((taker) => taker.plate.trim() !== '' && !PLATE.test(plateOf(taker.plate)))) return 'took.plateWrong'
   if (open.some((stop) => stop.way === 'LAW') && (!draft.law.yes || draft.law.reason.trim().length < OVERRIDE_REASON.min)) return 'door.held.law'
   if (open.some((stop) => stop.way === 'LABEL')) return open.some((stop) => stop.way === 'LABEL' && stop.code !== NOTE_NOT_OUT) ? 'door.held.box' : 'door.held.note'
   if (open.some((stop) => stop.way === 'TICK' && !draft.ticks[stop.code])) return 'door.held.tick'
@@ -193,6 +215,7 @@ export const asksLaw = (items: readonly DoorItem[], draft: DoorDraft): boolean =
 export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({
   ...(same ? draft : EMPTY_DRAFT),
   who: draft.who,
+  takers: draft.takers,
   solved: [],
   printed: [],
   // Asked again about an old label: the word about the new one was of a label that is old by now.

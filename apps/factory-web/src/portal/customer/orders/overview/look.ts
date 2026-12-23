@@ -100,8 +100,9 @@ export function workCountsOf(whole: { readonly ordered: number; readonly packed:
 }
 
 /** The NEXT STEP box's ONE sentence (the customer's words); in production at the share level Status no department is named. */
-export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<OrderWords, 't'>): string {
+export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<OrderWords, 't'>, /** Some pieces left, the rest did not. */ partly = false): string {
   const { t } = words
+  if (life === 'shipped' && partly) return t('look.next.shippedPartly')
   if (life === 'production') return t(statusLevel ? 'look.next.productionStatus' : 'look.next.production')
   return t(`look.next.${life}`)
 }

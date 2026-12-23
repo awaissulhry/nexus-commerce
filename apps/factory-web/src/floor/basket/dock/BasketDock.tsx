@@ -46,6 +46,8 @@ export interface BasketDockModel {
   readonly dock: Dock
   /** Where Done sends it (null: ready to ship). */
   readonly next: Department | null
+  /** What stands on "Done" when there is no step after it; absent: "Ready to ship". */
+  readonly readyWords?: string
   /** The department this phone stands in (Take it here's chip). */
   readonly here: Department | null
   /** The department of the step it is at (Start's colour when the phone names none). */
@@ -119,6 +121,9 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     case 'none':
       if (!problem) return null
       break
+    case 'kept':
+      note = { words: tb('homePage.flash.saved', { code: dock.name }) }
+      break
     case 'hold':
       // The page says the hold's words; the dock says what it is, where Start would be.
       note = { words: tb(`needs.hold.${dock.hold}`), tone: 'warning' }
@@ -181,7 +186,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
             <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={why} onClick={() => onAction('done')}>
               <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
               {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
-              <DockChip dept={model.next} ready={tb('state.READY')} />
+              <DockChip dept={model.next} ready={model.readyWords ?? tb('state.READY')} />
             </FloorButton>
           </>
         )
@@ -233,6 +238,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       )
       break
     case 'working': {
+      if (dock.again) note = { words: tb('dock.doneBefore') }
       const notGood = dock.notGood === true
       // A worker's basket: one bad garment is told here, beside Done (Quality has its own Not good, packing counts nothing).
       const counts = dock.main === 'done' && !notGood
@@ -267,7 +273,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
             <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={beside > 1 ? undefined : dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
               <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
               {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
-              <DockChip dept={model.next} ready={tb('state.READY')} />
+              <DockChip dept={model.next} ready={model.readyWords ?? tb('state.READY')} />
             </FloorButton>
           )}
         </>

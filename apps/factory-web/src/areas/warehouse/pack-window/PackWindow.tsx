@@ -17,7 +17,7 @@ import { createShipment } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
 import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
-import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
+import { doorStopsOf, nameOf, takerOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { newLabelsCame, noteCame } from '../leaving/labels-came'
 import { useNoteLate } from '../leaving/use-note-late'
@@ -167,14 +167,17 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (!facts || !draft || held) return
     const works: PackWork[] =
       target.kind === 'shipment'
-        ? [{ create: null, body: bodyOf(facts, draft), item: { id: target.shipmentId, number: facts.shipment?.number ?? '' } }]
+        ? [{ create: null, body: bodyOf(facts, draft), item: { id: target.shipmentId, number: facts.shipment?.number ?? '', unpacked: facts.shipment?.status !== 'PACKED' } }]
         : createsOf(target, draft).map((create) => ({
             create,
             body: draft.way === 'EACH' ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft),
             item: { id: '', orderIds: create.salesOrderIds ?? [create.salesOrderId], number: target.orders.filter((order) => (create.salesOrderIds ?? [create.salesOrderId]).includes(order.id)).map((order) => order.number).join(', ') },
           }))
     // Who fetches the goods goes with the press itself: they never leave without the name.
-    const collectedBy = who?.who.name.trim() ? { name: who.who.name.trim(), ...(plateOf(who.who.plate) ? { plate: plateOf(who.who.plate) } : {}) } : null
+    const collectedBy = (work: PackWork) => {
+      const taker = who ? takerOf(who, work.item) : null
+      return taker?.name.trim() ? { name: taker.name.trim(), ...(plateOf(taker.plate) ? { plate: plateOf(taker.plate) } : {}) } : null
+    }
     lastWorks.current = works
     for (const name of answers?.keys() ?? []) stays.current.delete(name)
     // A press from the window itself begins anew: only what is made stays made.
@@ -193,7 +196,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         skips: new Set(stays.current.keys()),
         asks: (error) => doorStopsOf(error) !== null,
         finish: (work, own) => {
-          const body = collectedBy ? { ...own, collectedBy } : own
+          const taker = collectedBy(work)
+          const body = taker ? { ...own, collectedBy: taker } : own
           const text = JSON.stringify([work.create, body])
           const name = nameOf(work.item)
           if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })

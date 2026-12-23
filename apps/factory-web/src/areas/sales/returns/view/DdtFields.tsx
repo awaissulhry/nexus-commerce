@@ -1,10 +1,12 @@
 'use client'
 
-import { useId } from 'react'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
+import { useId, useState } from 'react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DDT_FREIGHT, DDT_TRANSPORT_BY, type DdtFreight, type DdtPreview, type DdtTransportBy } from '../api'
 import { ddtPreviewWords, ddtProblems, type DdtDraft } from '../model'
+import { useLocale } from '../../../../lib/i18n/provider'
 import { say, useWords } from './parts'
 
 /**
@@ -15,9 +17,13 @@ import { say, useWords } from './parts'
  */
 export function DdtFields({ draft, preview, previewing, onDraft }: { draft: DdtDraft; preview: DdtPreview | null; previewing: boolean; onDraft: (draft: DdtDraft) => void }) {
   const t = useWords()
+  const locale = useLocale()
   const ids = { by: useId(), carrier: useId(), packages: useId(), weight: useId(), appearance: useId(), freight: useId(), remarks: useId() }
   const set = (patch: Partial<DdtDraft>) => onDraft({ ...draft, ...patch })
+  // Red only once somebody was in the field and left it empty; what is still to fill in, the button says.
+  const [left, setLeft] = useState(false)
   const problems = ddtProblems(draft)
+  const stops = preview ? ddtPreviewWords(preview.problems).filter((words) => !problems.some((own) => own.key === words.key)) : []
   const shown = (key: string) => (problems.some((words) => words.key === key) ? say(t, problems.find((words) => words.key === key)) : undefined)
   return (
     <div className="fw-q-stack">
@@ -32,8 +38,8 @@ export function DdtFields({ draft, preview, previewing, onDraft }: { draft: DdtD
           </Select>
         </Field>
         {draft.transportBy === 'CARRIER' && (
-          <Field label={t('ddt.carrier')} required error={draft.carrier ? undefined : shown('ddt.problem.carrier')} htmlFor={ids.carrier}>
-            <Input id={ids.carrier} value={draft.carrier} onChange={(event) => set({ carrier: event.target.value })} />
+          <Field label={t('ddt.carrier')} required error={left && !draft.carrier ? shown('ddt.problem.carrier') : undefined} htmlFor={ids.carrier}>
+            <Input id={ids.carrier} value={draft.carrier} onBlur={() => setLeft(true)} onChange={(event) => set({ carrier: event.target.value })} />
           </Field>
         )}
         <Field label={t('ddt.packages')} required error={draft.packages ? shown('ddt.problem.packages') : undefined} htmlFor={ids.packages}>
@@ -70,13 +76,13 @@ export function DdtFields({ draft, preview, previewing, onDraft }: { draft: DdtD
           <SummaryTable
             label={t('ddt.goods')}
             columns={[t('ddt.col.goods'), t('ddt.col.quantity')]}
-            rows={preview.draft.lines.map((line) => ({ id: String(line.seq), cells: [line.description, `${line.quantity} ${line.uom}`] }))}
+            rows={preview.draft.lines.map((line) => ({ id: String(line.seq), cells: [line.description, `${line.quantity} ${unitShort(line.uom, locale)}`] }))}
             stackOnPhone
           />
-          {preview.problems.length > 0 && (
-            <Banner tone="warning" title={t('ddt.previewProblems', { count: preview.problems.length })}>
+          {stops.length > 0 && (
+            <Banner tone="warning" title={t('ddt.previewProblems', { count: stops.length })}>
               <ul className="fw-q-lines">
-                {ddtPreviewWords(preview.problems).map((words) => (
+                {stops.map((words) => (
                   <li key={words.key}>{say(t, words)}</li>
                 ))}
               </ul>

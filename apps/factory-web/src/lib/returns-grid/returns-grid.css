@@ -797,3 +797,14 @@
   display: block;
   color: var(--nds-warning-text);
 }
+
+/* The factory's amount, and under it what its credit note gives when that is another sum. */
+.fw-rgr-apart {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+.fw-rgr-card .fw-rgr-apart {
+  align-items: flex-start;
+}

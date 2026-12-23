@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../lib/api/client'
 import { askedCall } from '../calls/use-calls'
-import { comeAlone, readAlone, type AloneCall, type ComerMove } from './api'
+import { comeAlone, readAlone, type AloneCall, type AloneMove } from './api'
 
 export interface AloneNotice {
   readonly call: AloneCall
   readonly busy: boolean
   readonly failed: boolean
-  readonly press: (move: ComerMove) => void
+  readonly press: (move: AloneMove) => void
 }
 
 const BEAT_MS = 10_000
@@ -44,7 +44,7 @@ export function useAloneNotice(input: { readonly api: ApiClient; readonly active
     return () => window.clearInterval(beat)
   }, [active, online, callId, read])
   const press = useCallback(
-    (move: ComerMove) => {
+    (move: AloneMove) => {
       if (!callId || busy || Date.now() - said.current < PAUSE_MS) return
       setBusy(true)
       setFailed(false)

@@ -1453,8 +1453,8 @@
     "noTax": "No tax details yet: the prices are without VAT, and VAT comes with the invoice.",
     "terms": "Payment terms",
     "termsNone": "The customer's default",
-    "warnings_one": "The customer has {count} warning: see their record.",
-    "warnings_other": "The customer has {count} warnings: see their record.",
+    "warnings_one": "One thing is still missing on the customer’s record",
+    "warnings_other": "{count} things are still missing on the customer’s record",
     "contact": "Contact",
     "contactHint": "The orders contact is picked when there is one.",
     "contactDefault": "The customer's default",
@@ -1678,6 +1678,10 @@
       "shared_one": "{numbers} also makes another customer's work: it is lifted on its own page",
       "shared_other": "{numbers} also make another customer's work: each is lifted on its own page",
       "qualityWho": "Quality releases it: a quality inspector or the Owner, with a code",
+      "certificateWho": "Compliance answers it. Then the labels print.",
+      "certificateDoor": "Open the question",
+      "certificateNew": "Compliance adds a certificate for this version. Then the labels print.",
+      "certificateOpen": "Open the certificate",
       "release": "Release on Quality ›",
       "releaseOf": "Release on Quality: the holds of {number}",
       "openWo": "Open {number} ›",
@@ -2294,7 +2298,7 @@
     "reading": "Reading the prices…",
     "readFailed": "Couldn't read the prices",
     "source": "Where it comes from",
-    "fromPo": "From the customer's PO",
+    "fromPo": "From the customer's order",
     "typedByUs": "Typed by us",
     "fromPortal": "From the portal",
     "poFile": "PO file",
@@ -3724,7 +3728,7 @@
     },
     "price": {
       "title": "Price check",
-      "info": "Our price beside the customer's own price (their PO, their portal, or typed by us), line by line, without VAT, to the cent. It is not a price-list check. A difference accepted by hand opens again by itself when either price changes.",
+      "info": "Our price beside the customer's own price (their order, their portal, or typed by us), line by line, without VAT, to the cent. It is not a price-list check. A difference accepted by hand opens again by itself when either price changes.",
       "keys": "Keys: Tab moves line to line · Enter uses the button.",
       "part": "the price check",
       "more": "More for Price check",
@@ -3745,15 +3749,15 @@
         "NOT_EQUAL": "≠ Not equal"
       },
       "answer": {
-        "none": "type the prices from their PO, or they type them in their portal.",
+        "none": "type the prices from their order, or they type them in their portal.",
         "more": "+{amount} we ask more",
         "less": "−{amount} we ask less",
         "differ_one": "{count} line differs",
         "differ_other": "{count} lines differ"
       },
       "from": {
-        "CUSTOMER_PO": "from the customer's PO",
-        "CUSTOMER_PO_FILE": "from the customer's PO {file}",
+        "CUSTOMER_PO": "from the customer's order",
+        "CUSTOMER_PO_FILE": "from the customer's order {file}",
         "PORTAL": "from the portal",
         "OFFICE": "typed by us"
       },
@@ -3779,7 +3783,7 @@
           "shows": "The check shows “≠ Not equal · Accepted by hand”, with your name, the day and your reason.",
           "reopens": "It opens again by itself when either price changes."
         },
-        "told": "not told: their portal still compares against their own PO.",
+        "told": "not told: their portal still compares against their own order.",
         "never": "Our price and the customer's price are not edited; nothing is sent.",
         "gone": "The prices changed meanwhile: close the window and read the check again."
       },

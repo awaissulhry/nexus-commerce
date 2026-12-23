@@ -38,6 +38,9 @@ import { fileTravelDocuments, madeUpPdf, TRAVEL_DOCUMENT_PERMISSIONS } from '../
 import { runCloseDays } from '../manifest/close-days'
 import { createPickupRuntime, usePickups } from './runtime'
 
+/** These boxes go by courier and no label is bought here: the door asks, and this is the person's answer. */
+const NO_COURIER_LABEL = { reason: 'They have their own', codes: ['COURIER_LABEL_MISSING'] }
+
 /**
  * Pickups and the day's close (B-W2b-395; LOG-048, LOG-049, LOG-053; Rule 1: the dock closes every day) on the local stack,
  * with the app's real routes: a throwaway PostgreSQL 17 database from the migrations (the runtime login: row-level security,
@@ -298,7 +301,7 @@ describe("the day's close (LOG-049): the dock closes every day", () => {
     S.sa = sa.id
     const sb = await packedShipment('BLK-54', { carrierCode: 'brt', serviceCode: 'made-up-brt' })
     S.sb = sb.id
-    expect((await ok('desk', 'POST', `/shipping/shipments/${sa.id}/ship`, {})).shipment.status).toBe('SHIPPED')
+    expect((await ok('desk', 'POST', `/shipping/shipments/${sa.id}/ship`, { override: NO_COURIER_LABEL })).shipment.status).toBe('SHIPPED')
     // owr-gh-s2-test-carrier (glitch hunt C1): SA's parcel carries a TEST label (test mode; made up past the guards) — no carrier knows its
     // number, so the sheet the driver signs never lists it.
     await admin('SET session_replication_role = replica')
@@ -346,7 +349,7 @@ describe("the day's close (LOG-049): the dock closes every day", () => {
   })
 
   it('a shipment that leaves after the close waits for the next sheet; the system closes the next day with it (closedById null)', async () => {
-    expect((await ok('desk', 'POST', `/shipping/shipments/${S.sb}/ship`, {})).shipment.status).toBe('SHIPPED')
+    expect((await ok('desk', 'POST', `/shipping/shipments/${S.sb}/ship`, { override: NO_COURIER_LABEL })).shipment.status).toBe('SHIPPED')
     const brt = brtOf(await ok('viewer', 'GET', `/shipping/end-of-day?siteId=${A.siteA1}`))
     expect(brt).toMatchObject({ sheet: { id: S.sheet, state: 'CLOSED', closedBy: 'PERSON' }, may: { close: { allowed: false, refusal: { code: 'ALREADY_CLOSED' } } } })
     expect(brt.shipments.map((row: Json) => row.id)).toEqual([S.sa])

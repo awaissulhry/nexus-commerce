@@ -94,6 +94,8 @@
     "ASKED": "Richiesto",
     "DECIDED": "Deciso",
     "BACK_WITH_US": "Arrivato da noi",
+    "SEND_IT_BACK": "Da rispedire",
+    "ON_ITS_WAY": "In viaggio verso di noi",
     "INSPECTED": "Controllato",
     "OUTCOME": "Esito",
     "RECEIVED": "Ricevuto",
@@ -103,6 +105,9 @@
   },
   "next": {
     "forYou": "Il vostro prossimo passo",
+    "undoing": "Annullo…",
+    "undo": "Annullate",
+    "sent": "Segnato come spedito.",
     "ours": "Cosa facciamo adesso"
   },
   "held": {
@@ -215,6 +220,9 @@
     "result": "Esito",
     "resultClosed": "Chiuso senza nota di credito né sostituzione.",
     "resultNone": "Ancora nulla.",
+    "repairSent": "Rispedito a voi il {date}",
+    "repairHere": "Riparazione: da noi",
+    "repairOpen": "Aprite la riparazione",
     "creditNotes": "Note di credito",
     "creditNote": "Nota di credito {number}",
     "issued": "Emessa il {date}",
@@ -252,7 +260,8 @@
     "CREDIT_ONLY": "Una nota di credito",
     "RETURN_UNCHANGED": "Vi viene rispedito com'è arrivato",
     "SCRAP": "Non viene rispedito",
-    "SIZE_EXCHANGE": "Lo stesso capo in un’altra taglia"
+    "SIZE_EXCHANGE": "Lo stesso capo in un’altra taglia",
+    "OURS": "È nostro: resta da noi, non dovete nulla"
   },
   "outcome": {
     "REPLACE": "Una sostituzione",

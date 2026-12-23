@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { CloudOff, MapPin, Ruler, Settings2, Shirt, Tag } from 'lucide-react'
 import { SummaryTable } from '@nexus/ui/components'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
@@ -39,7 +40,7 @@ export function SpecPages({ spec, settings, asOf, problem, locale, timeZone, t }
     ...(spec.style && spec.style.ppeCategory !== 'NONE' ? [{ label: t('spec.fact.ppe'), value: [spec.style.ppeCategory.replace('_', ' '), spec.style.ppeStandard, spec.style.ppeClass].filter(Boolean).join(' · ') }] : []),
   ]
   const measures = spec.size.measures.map((measure) => ({ id: measure.point, cells: [measure.point, measureText(measure, locale)] }))
-  const materials = spec.materials.map((row, index) => ({ id: `${row.seq}-${index}`, cells: [row.placement ?? '—', `${row.item.code} · ${materialName(row.item, dataLanguage)}`, row.colour ? `${row.colour.code} · ${row.colour.name}` : '—', `${decimalWords(row.perGarment, locale)} ${row.uom}`] }))
+  const materials = spec.materials.map((row, index) => ({ id: `${row.seq}-${index}`, cells: [row.placement ?? '—', `${row.item.code} · ${materialName(row.item, dataLanguage)}`, row.colour ? `${row.colour.code} · ${row.colour.name}` : '—', `${decimalWords(row.perGarment, locale)} ${unitShort(row.uom, locale)}`] }))
   return (
     <div className="fw-floor-stack fw-fi-spec">
       {asOf ? (

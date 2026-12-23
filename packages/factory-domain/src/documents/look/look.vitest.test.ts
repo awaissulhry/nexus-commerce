@@ -270,7 +270,7 @@ describe('the sheet of a look', () => {
     const lines = [{ code: 'A', description: 'Leather', quantity: '2.5', uom: 'M2', unitPrice: '40', discountPercent: '10', amountMinor: 9000, vatRate: '22' }]
     const table = sheet({}, { lines, totals: { netMinor: 9000, vat: [{ rate: '22', taxableMinor: 9000, vatMinor: 1980 }], grossMinor: 10980 }, payment: null })
     expect(table.columns.find((column) => column.key === 'quantity')!.label).toBe('Quantity')
-    expect(table.rows[0]).toEqual(['Leather', '–', '2.5 M2', '40.00 -10%', '22%', '€90.00'])
+    expect(table.rows[0]).toEqual(['Leather', '–', '2.5 m²', '40.00 -10%', '22%', '€90.00'])
   })
 
   it('sums each order and each delivery note after its last line, and counts the goods, not the charges', () => {
@@ -424,6 +424,35 @@ describe('a bank account in words of one’s own', () => {
     expect(ibansIn('Conto: DE\n\n89.3704.0044 – 0532/0130/00 (Seed)')).toEqual([strange])
     expect(ibansIn('DE88 3704 0044 0532 0130 00')).toEqual([])
     expect(ibansIn('Order AT20 of 22 December 2026, no. 12345, suit 52')).toEqual([])
+    expect(ibansIn('IBANDE89370400440532013000')).toEqual([strange])
+    expect(ibansIn('KontoDE89 3704 0044 0532 0130 00, suDE89 3704 0044 0532 0130 00')).toEqual([strange])
+    expect(ibansIn('Our bank BIC BAPPIT22, IT60 X054 2811 1010 0000 0123 456')).toEqual(['IT60X0542811101000000123456'])
+    // One of each shape, as the books on IBANs print them.
+    for (const iban of ['GB82WEST12345698765432', 'FR1420041010050500013M02606', 'NL91ABNA0417164300', 'ES9121000418450200051332', 'CH9300762011623852957', 'BE68539007547034', 'AT611904300234573201', 'PT50000201231234567890154', 'SM86U0322509800000000270100', 'MT84MALT011000012345MTLCAST001S', 'LU280019400644750000', 'NO9386011117947'])
+      expect([ibansIn(`Pay to ${iban.replace(/(.{4})/g, '$1 ')}`), ibansIn(`Pay to ${iban.slice(0, 2)} ${iban.slice(2)}`)], iban).toEqual([[iban], [iban]])
+    // Written with a gap behind the country, their check and account digits together look like a bar code.
+    for (const iban of ['BE04539007619190', 'BE76539007627109', 'BE26539007642947', 'BE83539007809246']) expect(ibansIn(`${iban.slice(0, 2)} ${iban.slice(2)}`), iban).toEqual([iban])
+  })
+  it('the lines of an invoice name no account: colours that end like a country, sizes and bar codes', () => {
+    const digit = (seed: number): number => Math.floor((Math.abs(Math.sin(seed) * 1e6) % 1) * 10)
+    // A bar code as the shops print it: its last digit follows from the others.
+    const bar = (seed: number): string => {
+      const code = `80${Array.from({ length: 10 }, (_, at) => digit(seed * 31 + at)).join('')}`
+      return `${code}${(10 - ([...code].reduce((sum, sign, at) => sum + Number(sign) * (at % 2 === 0 ? 1 : 3), 0) % 10)) % 10}`
+    }
+    expect(bar(1)).toHaveLength(13)
+    const invoice = (from: number, line: (n: number) => string): string => Array.from({ length: 20 }, (_, at) => line(from * 20 + at)).join('\n')
+    const ways: ((n: number) => string)[] = [
+      (n) => `Giacca verde ${44 + (n % 9) * 2} EAN ${bar(n)}`,
+      (n) => `Giacca, size DE ${44 + (n % 9) * 2} EAN ${bar(n)}`,
+      (n) => `EAN ${bar(n)} Tuta blu ${44 + (n % 9) * 2}, taglia IT ${44 + (n % 9) * 2}`,
+      (n) => `${bar(n)} verde ${44 + (n % 9) * 2}`,
+      (n) => `Giacca DE ${44 + (n % 9) * 2} ${bar(n)} ${10_000 + ((n * 7919) % 90_000)}`,
+      (n) => `Giacca, size BE ${44 + (n % 9) * 2} ${bar(n)}`,
+      (n) => `Giacca DE${44 + (n % 9) * 2} ${bar(n)} art. ${10_000 + ((n * 7919) % 90_000)}`,
+      (n) => `SUIT-${n}-BLK-${44 + (n % 9) * 2} Tuta racing, nero, ${44 + (n % 9) * 2}`,
+    ]
+    for (const line of ways) for (let one = 0; one < 400; one++) expect(ibansIn(invoice(one, line)), line(one)).toEqual([])
   })
   it('is strange when it is not the company’s, nor was there before', () => {
     const clear = readyDesign('CLEAR')

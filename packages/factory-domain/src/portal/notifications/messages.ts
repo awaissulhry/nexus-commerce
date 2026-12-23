@@ -103,12 +103,16 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
   // A repaired garment goes back to its customer ({label}: the garment as they name it; {back}: what was done and how it goes, sales/repairs-depth/told).
   'portal.repair.sent_back': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: {back}', it: '{label}: {back}' },
+  // Said it left, and it did not: only to who was told.
+  'portal.repair.not_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: it has not left us yet. We tell you when it does.', it: '{label}: non è ancora partito. Vi avvisiamo quando parte.' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
   'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
-  'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
+  // One notice for one paper: the invoice says until when it is to pay (no second one asks for it), a credit note what it is for.
+  'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued{toPay}', it: 'È stata emessa la fattura {label}{toPay}' },
+  'portal.credit_note.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Credit note {label} was issued{credits}', it: 'È stata emessa la nota di credito {label}{credits}' },
   // A return of the customer ({yours}: "your return 4", never RMA-…). Our yes with the last day for the goods; our no with the words the office
   // wrote for them; what each piece gets after the check ({outcome}: sales/portal-returns outcomeWords, never a grade, a cause or an amount).
   'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}', it: 'Abbiamo approvato {yours}: rispedite la merce{due}' },
@@ -118,6 +122,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.return.now_nothing': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'A change for {yours}: you need to send nothing back any more', it: 'Una modifica per {yours}: non dovete più rispedire nulla' },
   'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
   'portal.return.cancelled': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}: please do not send the goods', it: 'Abbiamo annullato {yours}: non rispedite la merce' },
+  'portal.return.called_off': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}', it: 'Abbiamo annullato {yours}' },
   'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
   'portal.return.here': { topic: 'CLAIMS', category: 'FOLLOWING', en: '{Yours} is here: we look at it now', it: '{Yours} è arrivato: ora lo controlliamo' },
   'portal.return.answered': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We checked {yours}: {outcome}', it: 'Abbiamo controllato {yours}: {outcome}' },
@@ -187,6 +192,21 @@ const PRICES_TOLD_WORDS: Readonly<Record<PricesTold, { readonly en: string; read
   NOW: { en: '. Its price is on the order now', it: '. Il prezzo ora è sull’ordine' },
   LATER: { en: '. Its price follows', it: '. Il prezzo segue' },
 })
+
+/** ": please pay it by 5 Nov": an invoice with something left to pay (`toPay`), and its first open day (`toPayBy`). Never an amount. */
+function toPayWords(params: Record<string, unknown>, locale: PortalLocale): string {
+  if (params.toPay !== true) return ''
+  const by = typeof params.toPayBy === 'string' && !Number.isNaN(Date.parse(params.toPayBy)) ? shortDate(new Date(params.toPayBy), locale) : null
+  return locale === 'it' ? `: da pagare${by ? ` entro il ${by}` : ''}` : `: please pay it${by ? ` by ${by}` : ''}`
+}
+
+/** ": it lowers invoice FT-12 (your return 4)": the invoice a credit note takes from (`ofInvoice`), and the return it is for (`forReturn`). */
+function creditsWords(params: Record<string, unknown>, locale: PortalLocale): string {
+  const invoice = typeof params.ofInvoice === 'string' && params.ofInvoice.trim() !== '' ? params.ofInvoice.trim() : null
+  const back = typeof params.forReturn === 'number' ? (locale === 'it' ? `il vostro reso ${params.forReturn}` : `your return ${params.forReturn}`) : null
+  if (invoice) return `${locale === 'it' ? ': riduce la fattura' : ': it lowers invoice'} ${invoice}${back ? ` (${back})` : ''}`
+  return back ? (locale === 'it' ? `: è per ${back}` : `: it is for ${back}`) : ''
+}
 
 const paramsOf = (params: unknown): Record<string, unknown> => (params !== null && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : {})
 
@@ -293,6 +313,8 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{outcome}', () => returnOutcomeWords(params.outcomes, locale, params.sizes))
     // The order that makes a return good (another size, a replacement): the customer knows it by their return.
     .replace('{forReturn}', () => (typeof params.forReturn === 'number' ? { en: `: it is for your return ${params.forReturn}`, it: `: è per il vostro reso ${params.forReturn}` }[locale] : ''))
+    .replace('{toPay}', () => toPayWords(params, locale))
+    .replace('{credits}', () => creditsWords(params, locale))
     .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)

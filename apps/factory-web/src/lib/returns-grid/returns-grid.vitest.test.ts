@@ -18,6 +18,7 @@ import {
   movedPhoto,
   rowsOf,
   sameOf,
+  sameOfRows,
   sumOf,
   takeOf,
   type AmountStep,
@@ -32,7 +33,7 @@ import {
 } from './model'
 import { HistoryList, ownTake, whyHeld } from './view/AmountsWindow'
 import { ReturnsCards } from './view/ReturnsCards'
-import { CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
+import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
 import { ReturnsGridView, TakenOutList, momentWords, portalRoomOf, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { returnsWordsFor } from './words'
 
@@ -142,6 +143,35 @@ describe('s4 N28 — Same? in session 2’s words, on both doors', () => {
     expect(pieces(PORTAL_READ.cases)).toBe(pieces(returns))
     expect(pieces(returns)).toBe('5')
     expect(pieces(claims)).toBe('')
+  })
+
+  it('the credit note is out and the factory named no amount: its sum stands there with its number, and nothing waits to be the same', () => {
+    const credited = withMoney(row(PORTAL_READ, 'l1').line, money(48_000, null, { match: 'NONE', diff: null, credited: 44_000, creditNote: 'FT-MADE-UP-7' }))
+    const html = render(createElement(AmountValue, { side: 'factory', line: credited, ctx: ctx('portal') }))
+    expect(textOf(html)).toContain('440.00')
+    expect(html).toContain('title="Credit note FT-MADE-UP-7"')
+    expect(html).not.toContain('to follow')
+    // What was asked stands beside what the note gives, on the row and in the totals.
+    expect(sameOf(credited.money)).toEqual({ kind: 'differs', diff: -4_000, rows: 1, of: 1 })
+    expect(sameOfRows([credited])).toEqual({ kind: 'differs', diff: -4_000, rows: 1, of: 1 })
+    expect(sameOf({ ...credited.money!, credited: 48_000 })).toEqual({ kind: 'same' })
+    expect(sameOf({ ...credited.money!, brand: null })).toEqual({ kind: 'none' })
+    expect(sumOf([credited])).toEqual({ currency: 'EUR', brand: 48_000, factory: 44_000 })
+    // It is no offer to take.
+    expect(takeOf('portal', credited)).toBeNull()
+    // The count above the sheet says the same as the row.
+    const read = (lines: SheetLine[]): SheetRead => ({ ...PORTAL_READ, cases: [{ ...PORTAL_READ.cases[0]!, lines }] })
+    const one = words('portal')('toolbar.differ', { count: 1 })
+    expect(textOf(render(page(read([credited]))))).toContain(one)
+    expect(textOf(render(page(read([withMoney(credited, { ...credited.money!, credited: 48_000 })]))))).not.toContain(one)
+  })
+
+  it('the factory named one amount and the note gives another: both are said; the same one is said once', () => {
+    const named = (credited: number | null) => withMoney(row(PORTAL_READ, 'l1').line, money(48_000, 44_000, { credited, creditNote: credited === null ? null : 'FT-MADE-UP-7' }))
+    const said = (credited: number | null, locale: Locale = 'en') => textOf(render(createElement(AmountValue, { side: 'factory', line: named(credited), ctx: ctx('portal', {}, locale) }), locale))
+    expect(said(40_000)).toMatch(/440\.00.*Credit note: .*400\.00/)
+    expect(said(40_000, 'it')).toMatch(/440,00.*Nota di credito: .*400,00/)
+    for (const once of [said(44_000), said(null)]) expect(once).not.toContain('Credit note')
   })
 
   it('rows in two currencies are never added up: no sum, and "≠ 1 of 2" in place of a difference', () => {

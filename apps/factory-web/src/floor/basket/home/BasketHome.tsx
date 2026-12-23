@@ -6,6 +6,8 @@ import { zxingCamera } from '../../camera'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../../chains/api'
 import { homeChainOf, lineOf } from '../../chains/model'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { noticeHeldKey } from '../../model'
+import { useT } from '../../../lib/i18n/provider'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { stopHelpingTeam } from '../help-take'
@@ -49,6 +51,7 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
 
 export function BasketHome() {
+  const t = useT('floor')
   const store = useFloor()
   const router = useFloorRouter()
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
@@ -196,7 +199,7 @@ export function BasketHome() {
         flash,
         chain: chain && (lineId || phone) ? homeChainOf(chain, current?.id ?? null) : null,
         badgeRefused: scanner.refused,
-        scanHeld: me.notice.blocksScans,
+        scanHeld: me.notice.blocksScans ? t(noticeHeldKey(me.notice)) : null,
         scanField: me.device.mode !== 'PHONE',
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,

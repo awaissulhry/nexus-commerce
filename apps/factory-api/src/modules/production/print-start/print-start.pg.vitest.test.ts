@@ -485,6 +485,33 @@ describe('what "Start the rest" never starts, and what it asks although it has n
     expect(audit.after.overridden.codes).toContain('DESIGN_WAITS')
   })
 
+  it('a sheet of measures that stays out, for who presses may not read measures: asked with a tick, by the line and who may; no file and no name', async () => {
+    const { late, rest } = await withLateLine('SO-REST-SHEET')
+    // One garment, and its person's sheet on the line.
+    await force(`DELETE FROM "SalesOrderLineSize" s WHERE s."lineId" = $1 AND s.id <> (SELECT min(id::text)::uuid FROM "SalesOrderLineSize" WHERE "lineId" = $1)`, [late.id])
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = 1 WHERE "lineId" = $1`, [late.id])
+    await force(`UPDATE "SalesOrderLine" SET quantity = 1 WHERE id = $1`, [late.id])
+    const sheet = newId()
+    await force(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "updatedAt")
+       SELECT $1, l."tenantId", l."companyId", 'SalesOrderLine', l.id, 'DOCUMENT', 'MEASUREMENTS', 'made-up-sheet-of-ada.pdf', 'application/pdf', 4000, repeat('a', 64), (SELECT id FROM "IntegrationAccount" WHERE "tenantId" = l."tenantId" AND provider = 'R2' ORDER BY id LIMIT 1), $3, 'AVAILABLE', '{OFFICE,PARTNER}', l."partyId", now(), now() FROM "SalesOrderLine" l WHERE l.id = $2`,
+      [sheet, late.id, `made-up/${sheet}`],
+    )
+    SESSIONS['no-measures'] = office([grant(fromTemplate('sales').filter((permission) => permission !== 'sales.measurements.view'))])
+    const issues = (await refused('no-measures', 'POST', rest, {}, 409)).issues as Json[]
+    const kept = issues.filter((issue) => issue.path === 'override/SHEET_KEPT_BACK')
+    const [line] = await admin<{ seq: number }>(`SELECT seq FROM "SalesOrderLine" WHERE id = $1`, [late.id])
+    expect(kept).toHaveLength(1)
+    expect(kept[0]!.words).toEqual({ en: expect.stringMatching(new RegExp(`^Line ${line!.seq} has a sheet of measures\\. You may not print it\\. Ask .+\\.$`)), it: expect.stringMatching(new RegExp(`^La riga ${line!.seq} ha una scheda misure\\.`)) })
+    expect(JSON.stringify(issues)).not.toMatch(new RegExp(`made-up-sheet-of-ada|${sheet}`))
+    // Who reads measures prints it with this press: nothing to say.
+    expect((await asked(rest)).map((issue) => issue.path)).not.toContain('override/SHEET_KEPT_BACK')
+    const done = await ok('no-measures', 'POST', rest, { override: { reason: 'Test: they want it now', codes: issues.map((issue) => String(issue.path).replace('override/', '')) } })
+    const [print] = await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [done.printId])
+    expect(print!.pages.filter((page) => page.kind === 'MEASUREMENTS')).toEqual([])
+    expect(await madeOf(late.id)).toBe(1)
+  })
+
   it('the customer’s own words for a leather are compared after the Confirm too: in the window of the print, and at "Make the rest"', async () => {
     const { id, late, rest, pieces } = await withLateLine('SO-REST-WORDS')
     const says = (words: string) => force(`UPDATE "SalesOrderLine" SET "materialText" = $2 WHERE id = $1`, [late.id, words])
@@ -1551,5 +1578,48 @@ describe('Today asks the buyer for a material only while it is still to buy', ()
     // It waits for a yes: that person has it, the buyer is asked nothing.
     await force(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [saved.order.id])
     expect(await toOrder()).toBeUndefined()
+  })
+
+  it('goods that are here and wait for their test go to the orders that need them first: the buyer reads the last one', async () => {
+    const [lining, grey] = [idOf('product:item:lining'), idOf('product:item-colour:lining:GRY')]
+    // The order that waited for a yes (the case before) is taken back: it covers nothing.
+    await force(`UPDATE "PurchaseOrder" SET status = 'CANCELLED' WHERE status = 'PENDING_APPROVAL' AND id IN (SELECT "purchaseOrderId" FROM "PurchaseOrderLine" WHERE "itemId" = $1 AND quantity = 100000)`, [lining])
+    const row = async () => ((await ok('buyer', 'GET', '/production/print-start/needs')).rows as Json[]).find((entry) => entry.kind === 'MATERIAL' && entry.on.id === `${lining}:${grey}:${A.siteA1}`)
+    const last = await orderId('SO-PRINT-ASKS-2')
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = current_date + 300, "requestedDate" = current_date + 300 WHERE id = $1`, [last])
+    await force(`UPDATE "SalesOrderLine" SET "promiseDate" = current_date + 300 WHERE "orderId" = $1`, [last])
+    const before = (await row())!
+    expect(before.orders.length).toBeGreaterThan(1)
+    expect(before.orders.map((order: Json) => order.id)).toContain(last)
+    const lot = newId()
+    const [bin] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [A.siteA1])
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'T-PRINT-TURN', 'RELEASED', now(), now())`, [lot, A.tenant, A.companyA, A.siteA1, lining, grey])
+    const waits = async (quantity: string) => {
+      await force(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED' WHERE id = $1`, [lot])
+      await ok('buyer', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: lining, itemColourId: grey, lotId: lot, locationId: bin!.id, direction: 'IN', quantity, note: 'Made-up lot.' }, 201)
+      await force(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE' WHERE id = $1`, [lot])
+      return row()
+    }
+    // More and more of it lies here and waits: one after the other has its own, and the order with the last day is named to the end.
+    let now: Json | undefined = before
+    for (let step = 0; step < 16 && now !== undefined && now.orders.length > 1; step++) {
+      expect(now.orders.map((order: Json) => order.id)).toContain(last)
+      now = await waits((Number(now.amount.quantity) / 2).toFixed(4))
+    }
+    expect(now?.orders.map((order: Json) => order.id)).toEqual([last])
+    expect(Number(now!.amount.quantity)).toBeGreaterThan(0)
+    // The print window says the same: what an earlier order misses is here, in this lot, and nothing of it is to order; the last one still waits for more.
+    const first = before.orders.find((order: Json) => order.id !== last)!.id as string
+    const atPrint = async (order: string) => ((await ok('sales', 'GET', `/production/orders/${order}/print-start/materials`)).missing as Json[]).find((entry) => entry.itemId === lining && entry.itemColourId === grey)!
+    const early = await atPrint(first)
+    expect(early).toMatchObject({ waits: early.missing, waitsIn: [lot], comesOn: null })
+    const late = await atPrint(last)
+    expect(Number(late.waits)).toBeLessThan(Number(late.missing))
+    expect(await waits('100000')).toBeUndefined()
+    expect(await atPrint(last)).toMatchObject({ waits: late.missing, comesOn: null })
+    // Found bad, it helps nobody: every order is named again.
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    expect(await row()).toMatchObject({ amount: before.amount, count: before.count })
+    expect(await atPrint(first)).toMatchObject({ waits: '0.0000', waitsIn: [] })
   })
 })

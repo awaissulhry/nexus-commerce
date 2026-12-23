@@ -12,6 +12,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../../fram
 import { FloorState } from '../../../frame/view/FloorState'
 import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
+import { OnlyNamedHere } from '../../shared/view/OnlyNamed'
 import { fromFixedReason } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import { MAX_BUNDLE_SIZE, MAX_BUNDLES_PER_TAP, MIN_BUNDLE_SIZE, REPRINT_REASONS, SPLIT_REASONS, splitMax, ticketLayout, VOID_REASONS, type ReprintReason, type SplitReason, type TicketContent, type TicketPrint, type VoidReason } from '../model'
@@ -87,6 +88,8 @@ export interface CardModel {
   id: string
   code: string
   scanned: string
+  /** The order is only for named people, and this person is not named: the server left out what the garment is and whose. */
+  onlyNamed?: boolean | undefined
   status: 'ACTIVE' | 'VOID'
   /** REPLACED (an old ticket, with the new code) or VOIDED; null when the code takes the bundle. */
   refusal: { code: string; message: string } | null
@@ -491,10 +494,15 @@ export function BundlesView({ model, onAction, onFrame, camera }: BundlesViewPro
               status={t(`card.status.${card.status}`)}
               statusTone={voided ? 'danger' : 'success'}
               big={{ value: number(card.quantity), label: card.part ? t('card.piecesOf', { part: card.part }) : t('card.garments') }}
+              flags={<OnlyNamedHere on={card.onlyNamed} />}
               facts={[
-                { label: t('fact.workOrder'), value: card.workOrder.batchNumber ? `${card.workOrder.number} · ${card.workOrder.batchNumber}` : card.workOrder.number },
-                { label: t('fact.style'), value: card.workOrder.style },
-                { label: t('fact.colour'), value: card.colourway },
+                ...(card.onlyNamed
+                  ? []
+                  : [
+                      { label: t('fact.workOrder'), value: card.workOrder.batchNumber ? `${card.workOrder.number} · ${card.workOrder.batchNumber}` : card.workOrder.number },
+                      { label: t('fact.style'), value: card.workOrder.style },
+                      { label: t('fact.colour'), value: card.colourway },
+                    ]),
                 { label: t('fact.size'), value: card.size },
                 { label: t('fact.scans'), value: number(card.scans) },
                 ...(card.live !== null && card.live !== undefined && card.live < card.quantity ? [{ label: t('fact.live'), value: t('fact.liveValue', { live: number(card.live), quantity: number(card.quantity) }) }] : []),

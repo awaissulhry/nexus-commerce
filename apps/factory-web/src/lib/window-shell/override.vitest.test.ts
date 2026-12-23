@@ -115,11 +115,11 @@ describe('a warning in the reader\'s language', () => {
   it('says the PO number the customer\'s terms want in Italian (a company named, or none); in English as the API says it', () => {
     const named = poNumberProblem(true, '', { code: 'SEED-P9', company: 'Seed Leather Srl' })!
     expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'it')).toBe(poNumberWords({ code: 'SEED-P9', company: 'Seed Leather Srl' }).it)
-    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'it')).toBe("SEED-P9 vuole il suo numero d'ordine d'acquisto (PO) su ogni ordine con Seed Leather Srl: scrivi il numero PO del cliente (Ordine del cliente) prima di confermare l'ordine.")
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'it')).toBe("SEED-P9 vuole il proprio numero d'ordine su ogni ordine con Seed Leather Srl: scrivi il numero d'ordine del cliente prima di confermare l'ordine.")
     expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'en')).toBe(named)
     const unnamed = poNumberProblem(true, null, { code: 'SEED-P9', company: null })!
     expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: unnamed }, 'it')).toContain('su ogni ordine con questa azienda:')
     // Other words under the same code (an older API): as the API says them.
-    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: 'The customer\'s PO number is needed.' }, 'it')).toBe('The customer\'s PO number is needed.')
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: 'The customer\'s order number is needed.' }, 'it')).toBe('The customer\'s order number is needed.')
   })
 })

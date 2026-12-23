@@ -62,6 +62,8 @@ const pieces = z.number().int().min(0)
 // B-W2a-44: supplier claims (the office's Returns & claims list and record refresh; B-W2a-62's credit note matching reads them).
 const claimLive = { permission: 'purchasing.view', fields: ['supplierClaimId', 'number', 'status'] } as const
 const claim = { supplierClaimId: z.uuid(), number: z.string().min(1).max(40), status: z.enum(CLAIM_STATUSES) }
+/** The supplier, once it knows the claim: its open portal page reads again (portal/notifications/live); no screen is sent the id. */
+const claimParty = { partyId: z.uuid().optional() }
 // B-W2a-52: a purchase order's changes (the office's list and record refresh).
 const orderStatus = z.enum(PURCHASE_ORDER_STATUSES)
 const endedLineIds = z.array(z.uuid()).min(1).max(200)
@@ -264,14 +266,21 @@ export const events = [
     type: 'supplier_claim.goods_returned',
     context: 'purchasing',
     description: 'Goods of a return claim went back to the supplier: their stock left the site, with the return DDT.',
-    payload: z.strictObject({ ...claim, lineIds: z.array(z.uuid()).max(200), moveIds: z.array(z.uuid()).max(200), ddtId: z.uuid().nullable() }),
+    payload: z.strictObject({ ...claim, lineIds: z.array(z.uuid()).max(200), moveIds: z.array(z.uuid()).max(200), ddtId: z.uuid().nullable(), ...claimParty }),
     live: claimLive,
   }),
   defineEvent({
     type: 'supplier_claim.closed',
     context: 'purchasing',
     description: 'A supplier claim was closed: settled (credit or replacement received) or given up.',
-    payload: z.strictObject({ ...claim, discrepanciesClosed: z.number().int().min(0) }),
+    payload: z.strictObject({ ...claim, discrepanciesClosed: z.number().int().min(0), ...claimParty }),
+    live: claimLive,
+  }),
+  defineEvent({
+    type: 'supplier_claim.reopened',
+    context: 'purchasing',
+    description: 'A supplier claim is open again: the credit note that had closed it was for something else.',
+    payload: z.strictObject({ ...claim, discrepanciesOpened: z.number().int().min(0), ...claimParty }),
     live: claimLive,
   }),
   defineEvent({

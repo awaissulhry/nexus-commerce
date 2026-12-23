@@ -1,6 +1,7 @@
 import { parseDecimal } from '../tax/decimal'
 import type { DocumentLanguage, DocumentLine } from './model'
 import { TO_MEASURE_SIZE } from '../product/styles/to-measure'
+import { unitShort } from '../product/units/words'
 
 /**
  * What a company outside Italy prints in words, in the language of its paper: its units ("pieces", never the Italian code "PZ") and the
@@ -13,7 +14,7 @@ const WORDS = Object.freeze({
 } as const satisfies Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>>)
 export const abroadWords = (language: DocumentLanguage) => WORDS[language]
 
-/** The unit codes the app writes, in words: one, several. Any other unit is printed as it was typed. */
+/** The unit codes the app writes, in words: one, several. Any other unit as every page says it (product/units/words); one nobody knows as it was typed. */
 const UNITS: readonly { readonly codes: readonly string[]; readonly en: readonly [string, string]; readonly it: readonly [string, string] }[] = [
   { codes: ['PCS', 'PC', 'PZ', 'N.', 'NO.', 'NR', 'N', 'PEZZI', 'PIECES'], en: ['piece', 'pieces'], it: ['pezzo', 'pezzi'] },
   { codes: ['PA', 'PR', 'PAIA', 'PAIRS'], en: ['pair', 'pairs'], it: ['paio', 'paia'] },
@@ -23,7 +24,7 @@ const UNITS: readonly { readonly codes: readonly string[]; readonly en: readonly
 ]
 export function unitInWords(uom: string, quantity: string, language: DocumentLanguage): string {
   const unit = UNITS.find((entry) => entry.codes.includes(uom.trim().toUpperCase()))
-  return unit ? unit[language][parseDecimal(quantity)?.eq(1) ? 0 : 1] : uom.trim()
+  return unit ? unit[language][parseDecimal(quantity)?.eq(1) ? 0 : 1] : unitShort(uom, language, quantity)
 }
 
 /** The size of a line in words ("size 52", "made to measure"); null: it has none. */

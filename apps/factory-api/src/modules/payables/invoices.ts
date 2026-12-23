@@ -1,3 +1,5 @@
+import { untieInCommand } from './to-pay/claim-tie'
+import { heldByKept } from './to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -493,6 +495,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
         const days = [...new Set([dayOf(before.receivedOn)!, receivedOn])]
         await honourPeriodLocks(tools, days.map((day) => ({ companyId: before.companyId, day, refused: `supplier invoice ${before.number} received on ${dayWords(day)} is not changed`, path: 'body/receivedOn', record: { type: RECORD, id: invoiceId } })), input.periodLockOverride)
       }
+      if (input.creditOfId !== undefined && input.creditOfId !== before.creditOfId) await heldByKept(tx, before)
       const creditOfId = input.creditOfId === undefined ? undefined : input.creditOfId ? await creditedOf(tx, input.creditOfId, before) : null
       const data: Prisma.SupplierInvoiceUncheckedUpdateInput = {
         ...(input.docType !== undefined ? { docType: blank(input.docType) } : {}),
@@ -685,14 +688,16 @@ async function stateCommand(
   input: { readonly version: number; readonly reason?: string | undefined },
   idempotencyKey: string | undefined,
   move: (invoice: InvoiceRow) => { refusal: string | null; data: Prisma.SupplierInvoiceUncheckedUpdateInput; event: 'supplier_invoice.disputed' | 'supplier_invoice.reopened' | 'supplier_invoice.voided' },
+  first?: (tools: CommandTools, invoice: InvoiceRow) => Promise<unknown>,
 ): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  const first = move(seen).refusal
-  if (first) throw new RefusedError([{ code: 'NOT_ALLOWED_NOW', message: first }])
+  const refused = move(seen).refusal
+  if (refused) throw new RefusedError([{ code: 'NOT_ALLOWED_NOW', message: refused }])
   const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const planned = move(invoice)
     if (planned.refusal) throw new RefusedError([{ code: 'NOT_ALLOWED_NOW', message: planned.refusal }])
+    await first?.(tools, invoice)
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: planned.data, select: { id: true } })
     const after = await invoiceInCommand(tools.tx, invoiceId)
     tools.audit({ action: name, recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, ...(input.reason ? { reason: input.reason.trim() } : {}), before: { status: invoice.status }, after: { status: after.status } })
@@ -727,7 +732,9 @@ export function voidInvoice(caller: CommandCaller, invoiceId: string, input: { r
     refusal: actionProblems({ number: invoice.number, status: invoice.status as InvoiceStatus, source: invoice.source as InvoiceSource }).void,
     data: { status: 'VOIDED', voidedAt: now(), voidReason: input.reason.trim(), disputedAt: null, disputedById: null, disputeReason: null },
     event: 'supplier_invoice.voided',
-  }))
+  }),
+  // The claim it settled is open again: a voided credit note gives nothing back.
+  (tools) => untieInCommand(tools, invoiceId, `Credit note voided: ${input.reason.trim()}`, 'body'))
 }
 
 // ---- what a line may be mapped to ---------------------------------------------------------------------------------------

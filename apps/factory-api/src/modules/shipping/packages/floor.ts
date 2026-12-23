@@ -111,9 +111,10 @@ export async function pieceInHand(caller: CommandCaller, packageId: string, code
     const { pack } = here
     const boxed = inBoxes(here.boxes)
     const typed = code.trim().toUpperCase()
-    const basket = await client.bundle.findFirst({ where: { siteId: context.siteId, status: { not: 'VOID' }, OR: [{ code: typed }, { code: code.trim() }] }, select: { code: true, quantity: true, workOrderSize: { select: { partyId: true, salesOrderLineId: true, size: true } } } })
+    const basket = await client.bundle.findFirst({ where: { siteId: context.siteId, status: { not: 'VOID' }, OR: [{ code: typed }, { code: code.trim() }] }, select: { code: true, quantity: true, workOrder: { select: { kind: true } }, workOrderSize: { select: { partyId: true, salesOrderLineId: true, size: true } } } })
     const cell = basket?.workOrderSize
-    if (!basket || !cell?.salesOrderLineId || cell.partyId !== pack.partyId) refused('NOT_FOR_THIS_BOX')
+    // A repaired garment goes back with its repair, never in a package of the order.
+    if (!basket || !cell?.salesOrderLineId || cell.partyId !== pack.partyId || basket.workOrder.kind === 'REPAIR') refused('NOT_FOR_THIS_BOX')
     const piece = { salesOrderLineId: cell.salesOrderLineId, size: cell.size }
     const names = await pieceNames(client, pack.partyId, [piece.salesOrderLineId, ...pack.lines.map((line) => line.salesOrderLineId)])
     const name = names.get(piece.salesOrderLineId)

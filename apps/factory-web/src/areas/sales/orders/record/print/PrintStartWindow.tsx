@@ -25,6 +25,7 @@ import { printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
+import { checkDoorsOf } from '../before-print/model'
 
 /**
  * SLOT — owner: S3 (owb-ss4); filled by ss4 step 4.1 (the window "Print and start the work": what prints, the problems in words, Print and start the work).
@@ -292,6 +293,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     materials,
     firstPiece,
     prefix: companyPrefix(session.company?.code ?? ''),
+    doors: checkDoorsOf(session.permissions),
     drawingBusy,
     held,
     busy,

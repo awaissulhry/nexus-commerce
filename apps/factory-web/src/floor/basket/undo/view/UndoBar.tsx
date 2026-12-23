@@ -85,7 +85,7 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   if (entry.kind === 'startFor') return entry.kept ? tb('homePage.flash.saved', { code: name }) : tb('undo.float.startedFor', { code: name, name: firstNameOf(entry.to) })
   if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
   if (entry.kind === 'done' && entry.forPerson) return tb('undo.float.doneFor', { code: name, name: firstNameOf(entry.forPerson) })
-  if (entry.toReady) return tb('homePage.flash.ready', { code: name })
+  if (entry.toReady) return tb(entry.kind === 'done' && entry.repair ? 'homePage.flash.repairDone' : 'homePage.flash.ready', { code: name })
   if (!entry.to) return null
   if (entry.kind === 'done' && entry.groupId) return tb('homePage.flash.moved', { code: name, dept: entry.to.shortName })
   return tb('homePage.flash.done', { code: name, dept: entry.to.shortName })
@@ -186,7 +186,7 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
         <>
           {entry.from ? <DockChip dept={entry.from} /> : null}
           {arrow}
-          {entry.toReady || entry.to ? <DockChip dept={entry.toReady ? null : entry.to} ready={tb('state.READY')} /> : null}
+          {entry.toReady || entry.to ? <DockChip dept={entry.toReady ? null : entry.to} ready={tb(entry.kind === 'done' && entry.repair ? 'flag.repairDone' : 'state.READY')} /> : null}
         </>
       )
   }

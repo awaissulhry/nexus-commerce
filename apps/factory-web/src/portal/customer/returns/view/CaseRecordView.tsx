@@ -1,7 +1,7 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ExternalLink, FileText, ImagePlus, Printer } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Check, ExternalLink, FileText, ImagePlus, Printer } from 'lucide-react'
 import { Banner, Card, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
@@ -9,9 +9,10 @@ import { Button } from '@nexus/ui/primitives'
 import { sizeOnPaper } from '@nexus/factory-domain/product/styles/to-measure'
 import { FileRow, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { CaseFile, CaseDocument, ComplaintRecord, ReturnRecord } from '../api'
-import { complaintSteps, disciplineSteps, lineBySeq, returnSteps, viaKey, type RecordTab } from '../model'
+import { complaintSteps, disciplineSteps, lineBySeq, goodsAwayOf, returnSteps, viaKey, type RecordTab } from '../model'
 import { useReturnWords } from '../words'
 // ---- B-TH-275: the case docks its conversation (the portal record frame, B-TH-273): no Messages tab, no Ask modal.
+import type { TaskRowState } from '../../../shell/view/TasksView'
 import { PortalRecordFrame } from '../../../shell/record/PortalRecordFrame'
 import type { PortalDockWidth, PortalFrameMode } from '../../../shell/record/model'
 // ---- end B-TH-275
@@ -38,6 +39,8 @@ export interface CaseRecordViewModel {
   tab: RecordTab
   prefix: string
   offlineSince: string | null
+  /** The open request to send the goods back, or the one just marked as sent here; null or absent: none. */
+  send?: TaskRowState | null
   /** One line at the top after an act (a key + its words). */
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null
   /** "Add photos" waits: why (words), or null. */
@@ -65,6 +68,8 @@ export interface CaseRecordActions {
   onDocument?: (file: CaseFile) => void
   onCreditNote?: (id: string) => void
   onDismissNotice?: () => void
+  onSent?: (task: TaskRowState) => void
+  onUndoSent?: (task: TaskRowState) => void
   dialog?: {
     cancel?: { onConfirm?: () => void; onClose?: () => void }
     photos?: PhotosActions
@@ -106,12 +111,46 @@ export function CaseRecordView({ model, actions, children }: { model: CaseRecord
 }
 
 // ── shared bits ─────────────────────────────────────────────────────────────────────────────────────────────────────
-function NextStepLine({ forYou, text }: { forYou: boolean; text: string }) {
+/** The next step in words. `send`: the goods wait for the customer: the press that says they left stands right here, with its Undo. */
+function NextStepLine({ forYou, text, send, onSent, onUndoSent }: { forYou: boolean; text: string; send?: TaskRowState | null; onSent?: (task: TaskRowState) => void; onUndoSent?: (task: TaskRowState) => void }) {
   const { t } = useReturnWords()
+  // The press goes away and its Undo comes (and back): who works by keyboard stays at this place.
+  const act = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  const done = !!send?.done
+  useEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    if (document.activeElement === document.body) act.current?.querySelector('button')?.focus()
+  }, [done])
+  const press = (run?: (task: TaskRowState) => void) => {
+    pressed.current = true
+    if (send) run?.(send)
+  }
   return (
     <div className={forYou ? 'fw-pret-nextbox is-yours' : 'fw-pret-nextbox'}>
       <span className="fw-pret-nextlabel">{forYou ? t('next.forYou') : t('next.ours')}</span>
       <p className="fw-pret-strong">{text}</p>
+      {send ? (
+        <div className="fw-pret-send" ref={act}>
+          {send.done ? (
+            <>
+              <span role="status">
+                <Check size={14} aria-hidden /> {t('next.sent')}
+              </span>
+              {send.done.canUndo ? (
+                <Button size="sm" variant="quiet" heldReason={send.busy ? t('next.undoing') : null} onClick={() => press(onUndoSent)}>
+                  {t('next.undo')}
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <Button heldReason={send.held ?? (send.busy ? t('held.busy') : null)} onClick={() => press(onSent)}>
+              {send.verb}
+            </Button>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -217,6 +256,8 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
   const { t, locale, at, day } = useReturnWords()
   const ds = useDsWords()
   const progress = record.progress
+  // Each garment for repair: where it is, and the way to its own page. Several of one line are counted.
+  const repairs = progress.inspection.flatMap(({ seq, repairs: own = [] }) => own.flatMap((repair, index) => (repair.id ? [{ seq, id: repair.id, sentBack: repair.sentBack, piece: own.length > 1 ? ` (${index + 1}/${own.length})` : '' }] : [])))
   return (
     <div className="fw-pret-tab">
       <section className="fw-pret-section" aria-labelledby="fw-pret-where">
@@ -224,8 +265,8 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
           {t('status.where')}
         </h2>
         <Card padded className="fw-pret-where">
-          <MilestoneTracker steps={returnSteps(progress.milestones, t, at)} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
-          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} />
+          <MilestoneTracker steps={returnSteps(progress.milestones, t, at, goodsAwayOf(record))} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
+          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} send={record.status === 'AUTHORISED' ? model.send : null} onSent={actions?.onSent} onUndoSent={actions?.onUndoSent} />
           {progress.decision ? (
             <p className="fw-pret-decision">
               <span className="fw-pret-sub">{t('status.decision')}</span> {progress.decision[locale]}
@@ -285,7 +326,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
               const line = lineBySeq(record, entry.seq)
               return {
                 id: String(entry.seq),
-                cells: [line ? t('request.line', { seq: entry.seq, description: line.description }) : String(entry.seq), String(entry.received), entry.grade ? t(`grade.${entry.grade.code}`) : '—', entry.outcome ? t(`disposition.${entry.outcome.code}`) : t('status.outcomePending')],
+                cells: [line ? t('request.line', { seq: entry.seq, description: line.description }) : String(entry.seq), String(entry.received), entry.grade ? t(`grade.${entry.grade.code}`) : '—', entry.sentBack ? entry.sentBack[locale] : entry.outcome ? t(`disposition.${entry.outcome.code}`) : t('status.outcomePending')],
               }
             })}
             align={[undefined, 'right', undefined, undefined]}
@@ -297,7 +338,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
         <h2 id="fw-pret-outcome" className="fw-pret-h2">
           {t('status.result')}
         </h2>
-        {progress.creditNotes.length === 0 && !progress.replacementOrder ? <p className="fw-pret-quiet">{record.status === 'CLOSED' ? t('status.resultClosed') : t('status.resultNone')}</p> : null}
+        {progress.creditNotes.length === 0 && !progress.replacementOrder && repairs.length === 0 ? <p className="fw-pret-quiet">{record.status === 'CLOSED' ? t('status.resultClosed') : t('status.resultNone')}</p> : null}
         {progress.creditNotes.length > 0 ? (
           <ul className="fw-pret-filelist" aria-label={t('status.creditNotes')}>
             {progress.creditNotes.map((note) => (
@@ -315,6 +356,15 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
             ))}
           </ul>
         ) : null}
+        {repairs.map((entry) => (
+          <p key={entry.id} className="fw-pret-replacement">
+            <span>
+              {lineBySeq(record, entry.seq)?.description ?? String(entry.seq)}
+              {entry.piece}: {entry.sentBack ? t('status.repairSent', { date: day(entry.sentBack) }) : t('status.repairHere')}
+            </span>{' '}
+            <a href={`${model.prefix}/returns/repairs/${encodeURIComponent(entry.id)}`}>{t('status.repairOpen')}</a>
+          </p>
+        ))}
         {progress.replacementOrder ? (
           <p className="fw-pret-replacement">
             <span>{t('status.replacement')}</span>{' '}

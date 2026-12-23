@@ -10,6 +10,8 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { systemView } from '../scans/access'
+import { NOT_A_REPAIR } from '../work-orders/repair-basket'
+import { idsNotLeft, notLeft } from './left'
 import { shownPictures } from './pictures'
 import type { BasketPictureView } from './pictures-contract'
 import { workerNames, type Reader } from '../scans/store'
@@ -18,6 +20,8 @@ import { workOrderWhere } from '../work-orders/scope'
 import { handsNow } from '../now/hands'
 import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
+import { leadsOf } from './need-to-know'
+import { orderTeamsOf } from './store'
 import { leaderTeam } from './team'
 
 /**
@@ -112,6 +116,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, BasketPict
     worker,
     // owr-s5-6 (F5): the Restricted chip and ONE On hold chip in the place of the state.
     restricted: fact.restricted,
+    repair: fact.repair,
     onHold: fact.onHold,
   }
 }
@@ -138,9 +143,11 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
   const now = serverClock.now()
   const asks = boardAsks(context, query.f) // N33: read before anything else (a filter of a person who may not use it: 403)
   const keeps = keepsBasket(asks)
+  const leads = context.audience === 'floor' ? await leadsOf(caller, context) : null
   return systemView(caller).withClient(async (db) => {
     const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhere(asks, businessDate(now))]
-    if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId))
+    // The order's own pieces: a garment of it that came back to be mended is none of them (its team leader has it on the phone all the same).
+    if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId), NOT_A_REPAIR)
     const scope = query.scope ?? (context.audience === 'floor' ? 'team' : 'floor')
     // owr-s5-43 step 2: the team the board is scoped to (its own rows), so its baskets are the team's OWN only (below).
     let teamScope: { readonly id: string; readonly rows: readonly { readonly salesOrderId: string; readonly bundleIds: readonly string[] }[] } | null = null
@@ -157,13 +164,19 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     }
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
     // owr-s5-f3 (row 19): an order's own read also shows the baskets of its finished work (at Ready to ship); a board never.
-    const { facts: reached, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
+    const { facts: found, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
+    // What left the house stands on no board; an order's own read shows its finished baskets.
+    const reached = query.salesOrderId ? found : await notLeft(db, found, now)
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): the leader's "My team" (and a team's board in the office) holds
     // the team's OWN baskets only — a basket another team's row names (a split) leaves it, though this team's row of the whole order
     // reached it. "Whole floor" (scope floor) is unchanged.
     const all = teamScope ? await onlyTeamBaskets(db, teamScope.id, teamScope.rows, reached) : reached
-    const facts = all.filter((fact) => (!query.departmentId || fact.department?.id === query.departmentId) && (!keeps || keeps(fact)))
-    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), context.audience)
+    const asked = all.filter((fact) => (!query.departmentId || fact.department?.id === query.departmentId) && (!keeps || keeps(fact)))
+    // Need to know: a card of another team's restricted order says where it stands, not what it is or whose (its page is closed to this leader too).
+    const teamsOf = await orderTeamsOf(db, leads === null ? [] : asked.flatMap((fact) => (fact.restricted ? (fact.salesOrderId ?? []) : [])))
+    const isClosed = (fact: BasketFact): boolean => leads !== null && fact.restricted && !leads(teamsOf.get(fact.salesOrderId ?? '') ?? [])
+    const facts = asked.map((fact) => (isClosed(fact) ? { ...fact, customerCode: null, label: null, material: null } : fact))
+    const pictures = await shownPictures(systemView(caller), db, asked.filter((fact) => !isClosed(fact)).map((fact) => fact.workOrderSizeId), context.audience)
     const namer = await namerOf(db, context, facts)
     // The customer's name: the office only, and only for the customers it reaches (the scope above already left the others out).
     const partyIds = context.audience === 'office' ? [...new Set(facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : [])))] : []
@@ -239,7 +252,7 @@ export async function basketsOnBoard(caller: CommandCaller): Promise<{ count: nu
   const right = boardRight(context)
   const now = serverClock.now()
   return systemView(caller).withClient(async (db) => {
-    const places = await basketPlacesOf(db, await liveBasketIds(db, readerScope(context, right, actorOf(context))))
+    const places = await basketPlacesOf(db, await idsNotLeft(db, await liveBasketIds(db, readerScope(context, right, actorOf(context)))))
     return { count: [...places.values()].filter((place) => place.operationId !== null).length, asOf: toUtcIso(now) }
   })
 }

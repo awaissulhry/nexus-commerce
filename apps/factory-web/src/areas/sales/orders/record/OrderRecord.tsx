@@ -42,7 +42,7 @@ import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read 
 import { abilitiesOf, landingOf, readProblem, romeToday, writeProblem } from '../model'
 import { readOnlyOnPage } from '../model' // F-OO-211: the custom fields' read-only reader (the view's own rule)
 import type { RecordTab } from '../model' // N14 (Session 3)
-import { recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
+import { FIRST_TAB, recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
 // F-SA-239: the page live part by part (the read's own watch list, one coalesce table, stale tabs, typed work kept).
 import { changedBy, EMPTY_QUEUE, enqueue, nextDue, opened, ORDER_PARTS, partsOf, take, watchedIds, type LiveQueue, type OrderPagePart } from './live'
 import { PART_LOADING, type Loaded, type OrderRecordModel, type Part, type RecordActsBase, type RecordDialog } from './record-model'
@@ -191,15 +191,17 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions]) // nr-file-acts (D2)
   // F-SA-230: the tabs re-cut; an old address lands on its new tab and section (`?tab=margin` → Money #margin with the margin grain).
   const landing = landingOf(params?.get('tab'), can)
-  const tabsOfReader = useMemo(() => recordTabs(can), [can]) // N14 (Session 3): a waiting row opens only a tab this reader has
-  const tab = landing.tab
+  const [order, setOrder] = useState<Loaded<Order>>({ status: 'loading' })
+  const orderOfTabs = order.status === 'ready' ? order.value : null
+  const tabsOfReader = useMemo(() => recordTabs(can, orderOfTabs), [can, orderOfTabs]) // N14 (Session 3): a waiting row opens only a tab this reader has
+  // An address may name a tab this reader does not have (an old link to Money): the first tab, never one that reads for ever.
+  const tab = tabsOfReader.includes(landing.tab) ? landing.tab : FIRST_TAB
   // F-OP-210: through tabAddress — an arrival: every term kept as it came (a scope, the narrow view, `new`, a message to open at).
   useEffect(() => {
     if (!landing.moved) return
     router.replace(tabAddress(pathname, window.location.search, landing.tab, { anchor: landing.anchor, arrival: true }), { scroll: false })
   }, [landing.moved, landing.tab, landing.anchor]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [order, setOrder] = useState<Loaded<Order>>({ status: 'loading' })
   const current = useRef<Order | null>(null)
   const [workOrders, setWorkOrders] = useState<Part<OrderWorkOrder[]> | null>(can.viewWorkOrders ? PART_LOADING : null)
   const [settlement, setSettlement] = useState<Part<Settlement> | null>(can.viewInvoices ? PART_LOADING : null)
@@ -270,7 +272,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       }
       // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read). nr-file-acts (D2): the schedule only for who
       // reads it (orders.view): never a 403 call for the designer.
-      if (reads.schedule && money) {
+      if (reads.schedule && value.depositRequired !== null && money) {
         setSchedule((known) => known ?? PART_LOADING)
         partRead(() => getSchedule(api, value.id))
           .then((answer) => setSchedule(part(answer)))
@@ -659,7 +661,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const pack = depth.model.techPack
   const madeFrom: { id: string; number: string } | null | undefined = !straight || !readsRequests || !pack ? null : pack.value ? (pack.value.inquiry ? { id: pack.value.inquiry.id, number: pack.value.inquiry.number } : null) : undefined
   // What the first print waits for: read once, said by the list on top, the next step, the band's button and what waits.
-  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'), hearsMoneyWaits(can))
+  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'), hearsMoneyWaits(can), session.permissions)
   // ---- end B-TH-228
   // ---- F-OO-133 (B-OO-008: the owner change emits no event): the dock changed who answers This order's conversation — People only is
   // read again (Answers the customer and why); the other parts keep their figures.
@@ -801,7 +803,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     partyName: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,
     canSeePrices: can.price, // fx5w (W-09): "This file shows prices" only for a reader with the price grain
     // owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): an invoice's paper in the viewer opens the Money tab — where the reader has one.
-    ...(recordTabs(can).includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),
+    ...(tabsOfReader.includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),
     // owr-s1-32 (the full list's row 2, the Owner's 1A; prototype dl.js:80 `e.open`): "Zoom…" on a file that IS a line's design page of the
     // page's print read (who prints, or the order's designer: the read answers only them) — the big page window at it.
     zoom: { has: (fileId) => mockupPages.pages.some((page) => page.fileId === fileId), open: setZoomAt },

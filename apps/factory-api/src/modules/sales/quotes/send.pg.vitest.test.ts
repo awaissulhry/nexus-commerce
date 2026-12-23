@@ -186,6 +186,9 @@ describe('send: the version frozen, its PDF, the accept link, the mail (SAL-157,
     const check = await as(sales, 'GET', `${quoteUrl(empty.id)}/send-check`)
     expect(check).toMatchObject({ ready: false, recipient: { name: 'Seed Buyer One', email: BUYER }, language: 'it' })
     expect(check.checks.map((entry: Json) => [entry.code, entry.severity])).toContainEqual(['NO_LINES', 'BLOCKS'])
+    // Its terms ask to pay to somebody else: said, with the place it stands in.
+    await as(sales, 'PATCH', quoteUrl(empty.id), { version: empty.version, termsText: 'Paga su DE89 3704 0044 0532 0130 00', termsVersion: '1' })
+    expect((await as(sales, 'GET', `${quoteUrl(empty.id)}/send-check`)).checks.map((entry: Json) => [entry.code, entry.path])).toContainEqual(['TERMS_ACCOUNT', 'termsText/account'])
     first = await newQuote()
     const ready = await as(sales, 'GET', `${quoteUrl(first.id)}/send-check`)
     // Q2 = A: the paper's number and the mail's subject are the customer's own ("#3 v1"), never the office's QT-….
@@ -726,7 +729,7 @@ describe("the company's bank account (Q12; a step-up to change it)", () => {
     const audit = await one(`SELECT before, after FROM "AuditLog" WHERE action = 'companies.bank.save' AND "recordId" = $1`, [companyA])
     expect(audit).toEqual({ before: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' }, after: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_DE, bic: 'EXMPDEFFXXX', bankName: 'Banca Esempio' } })
     const event = await one(`SELECT payload FROM "OutboxEvent" WHERE type = 'company.bank_details_changed'`)
-    expect(event!.payload).toEqual({ companyId: companyA, fields: ['iban', 'bic', 'bankName'], ibanBefore: 'IT60…3456', ibanAfter: 'DE89…3000' })
+    expect(event!.payload).toEqual({ companyId: companyA, fields: ['iban', 'bic', 'bankName'], ibanBefore: 'IT60…3456', ibanAfter: 'DE89…3000', endsBefore: '3456', endsAfter: '3000', byId: expect.any(String) })
   })
 
   it('the floor role cannot read the columns; the database refuses a bad IBAN for every login', async () => {

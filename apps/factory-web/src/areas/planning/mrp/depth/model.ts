@@ -1,3 +1,4 @@
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { recordAddress } from '../../../../lib/records/record-links'
 import type { Loaded, Phrase } from '../../../_shared/buying/model'
 import { decimalValue, phrase } from '../../../_shared/buying/model'
@@ -146,11 +147,12 @@ export function messageRecord(message: ActionMessage): Phrase {
 }
 
 /** What to do, in our words, from the action, the days and the quantities ("Bring forward from 26 Nov to 18 Nov"). */
-export function messageWhat(message: ActionMessage): Phrase {
-  const { action, fromDate, toDate, fromQuantity, toQuantity, uom } = message
+export function messageWhat(message: ActionMessage, locale: string): Phrase {
+  const { action, fromDate, toDate, fromQuantity, toQuantity } = message
+  const unit = unitShort(message.uom, locale)
   if ((action === 'EXPEDITE' || action === 'DEFER') && fromDate && toDate) return phrase(`msg.${action}`, { from: fromDate, to: toDate })
-  if ((action === 'INCREASE' || action === 'DECREASE') && fromQuantity !== null && toQuantity !== null) return phrase(`msg.${action}`, { from: fromQuantity, to: toQuantity, unit: uom ?? '' })
-  if (action === 'CANCEL' && fromQuantity !== null) return phrase('msg.CANCEL_qty', { quantity: fromQuantity, unit: uom ?? '' })
+  if ((action === 'INCREASE' || action === 'DECREASE') && fromQuantity !== null && toQuantity !== null) return phrase(`msg.${action}`, { from: fromQuantity, to: toQuantity, unit })
+  if (action === 'CANCEL' && fromQuantity !== null) return phrase('msg.CANCEL_qty', { quantity: fromQuantity, unit })
   return phrase(`msg.${action}_plain`)
 }
 

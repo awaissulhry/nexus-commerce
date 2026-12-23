@@ -6,6 +6,7 @@ import { Check, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { OURS_OFFERED } from '@nexus/factory-domain/sales/returns/rules'
 import { noFaultOpens } from '@nexus/factory-domain/sales/returns/rules'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -28,7 +29,7 @@ import {
   outcomeOf,
   outcomesFor,
   ownerName,
-  PICKABLE_DISPOSITIONS,
+  pickableFor,
   previewProblemsOf,
   receiptDraftOf,
   repairHref,
@@ -115,7 +116,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   const asked = askedForByCustomer(rma)
   const askedWords = asked ? requestedStep(can, model.offline) : null
   const askedHeld = askedWords ? say(t, askedWords) : null
-  const next = nextReturnAct(rma)
+  const next = nextReturnAct(rma, can)
   const moreItems: MenuItemDef[] = [
     ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),
@@ -157,6 +158,8 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).
+          // No button, and why: what was decided still runs somewhere else.
+          meta: next === null && !asked && rma.stillRuns.length > 0 && rma.status === 'INSPECTED' ? <span className="fw-q-hint">{rma.stillRuns.map((run) => t(`runs.${run}`)).join(' ')}</span> : undefined,
           primary: asked ? (
             // owr-buildc-ns8: while the customer's ask waits for our yes, the band's ONE primary is Authorise (Receive goods follows it).
             <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
@@ -390,6 +393,8 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
   return (
     <div className="fw-q-stack">
       {!editable && editHeld && <Banner tone="info" title={t('lines.readOnly', { why: say(t, editHeld) })} />}
+      {/* What the customer shows of each garment: before anybody says yes or no. */}
+      <PhotosOfLines model={model} />
       <WhichGarments model={model} actions={actions} />
       {/* B-W2b-16: more lines on an open return, picked from what the customer may still send back. */}
       <div className="fw-rr-lines-head">
@@ -408,6 +413,27 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
         listKey={null}
         state={rma.lines.length === 0 ? <EmptyState title={t('lines.empty')} /> : undefined}
       />
+    </div>
+  )
+}
+
+/** The photos of the return and of each line, over the table; nothing where nobody sent one. */
+function PhotosOfLines({ model }: { model: RmaModel }) {
+  const t = useWords()
+  if (!model.photosOf) return null
+  const nameOf = (line: ReturnLine) => `${t('inspect.line', { seq: line.seq })} · ${garmentOf(line) || line.description}`
+  return (
+    <div className="fw-rr-lines-photos">
+      {model.photosOf(null)}
+      {model.rma.lines
+        .filter((line) => line.photos > 0)
+        .map((line) => (
+          <section key={line.id} className="fw-rr-line-photos" aria-label={nameOf(line)}>
+            <strong>{nameOf(line)}</strong>
+            {line.reasonNote ? <span className="fw-q-hint">“{line.reasonNote}”</span> : null}
+            {model.photosOf!(line)}
+          </section>
+        ))}
     </div>
   )
 }
@@ -437,12 +463,17 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
       <div className="fw-q-head">
         <p className="fw-q-hint">{t('inspect.intro')}</p>
         <span className="fw-q-actions">
-          <Button size="sm" heldReason={inspectHeld ? say(t, inspectHeld) : ungraded.length === 0 ? t('inspect.allGraded') : null} onClick={() => actions?.onDialog?.({ kind: 'grade', lines: ungraded.map(gradeDraftOf) })}>
-            {t('inspect.grade', { count: ungraded.length })}
-          </Button>
-          <Button size="sm" variant="primary" heldReason={allHeld} onClick={() => actions?.onDecide?.(drafted.map((line) => line.id))}>
-            {model.dialogBusy ? <Spinner size={12} /> : null} {t('decide.all', { count: drafted.length })}
-          </Button>
+          {/* A button stands here only while there is something for it to do. */}
+          {ungraded.length > 0 && (
+            <Button size="sm" heldReason={inspectHeld ? say(t, inspectHeld) : null} onClick={() => actions?.onDialog?.({ kind: 'grade', lines: ungraded.map(gradeDraftOf) })}>
+              {t('inspect.grade', { count: ungraded.length })}
+            </Button>
+          )}
+          {received.some((line) => line.disposition === null) && (
+            <Button size="sm" variant="primary" heldReason={allHeld} onClick={() => actions?.onDecide?.(drafted.map((line) => line.id))}>
+              {model.dialogBusy ? <Spinner size={12} /> : null} {drafted.length === 0 ? t('decide.none') : t('decide.all', { count: drafted.length })}
+            </Button>
+          )}
         </span>
       </div>
       {drafted.length > 0 && <Banner tone="info" title={t('decide.stays')} />}
@@ -495,6 +526,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
     >
       <div className="fw-q-stack">
         <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
+        {line.photos > 0 ? model.photosOf?.(line) : null}
         {line.safety && !line.asksWhich && <Banner tone="warning" title={noFaultOpens(line) && !decided ? `${t('inspect.safety')} ${t('inspect.safetyOut')}` : t('inspect.safety')} />}
         <WhichGarment line={line} model={model} actions={actions} />
         <KeyValue
@@ -520,6 +552,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 </>
               ) : null}
             </p>
+            {line.goodsOutcome === 'QUARANTINE' && <p className="fw-q-hint">{t('decide.quarantineNext')}</p>}
             {made.length > 0 ? (
               <ul className="fw-q-lines">
                 {made.map((repair) => (
@@ -545,7 +578,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
               <span className="fw-q-hint">{t('decide.disposition')}</span>
               <Select value={draft.disposition} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { disposition: event.target.value as never, outcome: '', credit: '' })} aria-label={t('decide.dispositionOf', { seq: line.seq })}>
                 <option value="">{t('decide.pick')}</option>
-                {PICKABLE_DISPOSITIONS.map((value) => (
+                {pickableFor(line).map((value) => (
                   <option key={value} value={value}>
                     {t(`disposition.${value}`)}
                   </option>
@@ -557,7 +590,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
               <Select value={outcome ?? ''} disabled={!!decideHeld || outcomes.length <= 1} onChange={(event) => actions?.onDecision?.(line.id, { outcome: event.target.value as never })} aria-label={t('decide.outcomeOf', { seq: line.seq })}>
                 {outcomes.length === 0 && <option value="">—</option>}
                 {outcomes.map((value) => {
-                  const heldKey = outcomeHeldKey(value, line, option?.outcomes.find((entry) => entry.outcome === value)?.held ?? null)
+                  const heldKey = outcomeHeldKey(value, draft.disposition === 'OURS' ? { ...line, kind: 'SOLD' } : line, option?.outcomes.find((entry) => entry.outcome === value)?.held ?? null)
                   return (
                     <option key={value} value={value} disabled={!!heldKey}>
                       {t(`outcome.${value}`)}
@@ -567,6 +600,13 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 })}
               </Select>
             </label>
+            {draft.disposition === 'OURS' && (
+              <label className="fw-q-cell">
+                <span className="fw-q-hint">{t('decide.label')}</span>
+                <Input value={draft.garment ?? ''} maxLength={120} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { garment: event.target.value })} aria-label={t('decide.labelOf', { seq: line.seq })} />
+                {preview?.garment ? <span className="fw-q-hint">{t('decide.labelIs', { code: preview.garment.code, name: preview.garment.name, colour: preview.garment.colour, size: preview.garment.size })}</span> : null}
+              </label>
+            )}
             {draft.disposition === 'SIZE_EXCHANGE' && (
               <label className="fw-q-cell">
                 <span className="fw-q-hint">{t('depth:exchange.size')}</span>
@@ -598,6 +638,8 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}
           </p>
         )}
+        {!decided && !OURS_OFFERED && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.oursByHand')}</p>}
+        {!decided && draft.disposition === 'REPLACE' && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.replaceFree')}</p>}
         {!decided && draft.disposition === 'REPAIR' && <p className="fw-q-hint">{t('decide.repairNext')}</p>}
         {model.depth && <LineDepth lineId={line.id} model={model} depthModel={model.depth} actions={actions} />}
         {/* B-W2b-368: a Remake decided or drafted — the unit, its revision, Make the remake order. */}

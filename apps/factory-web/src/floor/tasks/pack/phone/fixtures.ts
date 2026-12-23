@@ -73,6 +73,11 @@ export const BOXES: Boxes = {
   more: false,
 }
 
+/** A box whose order is only for named people, as somebody who is not named reads it: no picture, no product, no colour, no customer. */
+const unnamed = (contents: readonly BoxPiece[]): BoxPiece[] => contents.map((entry) => ({ ...entry, name: '', colour: '', picture: null }))
+export const CLOSED_ROW = row({ shipmentId: 'box-7', number: 'SH-2026-0011', onlyNamed: true, customer: 'SH-2026-0011', package: null, contents: unnamed([SUIT(), GLOVE()]) })
+export const BOXES_CLOSED: Boxes = { ...BOXES, toPack: [CLOSED_ROW, NEXT, row({ ...CLOSED_ROW, shipmentId: 'box-8', number: 'SH-2026-0012', customer: 'SH-2026-0012', contents: unnamed([JERSEY()]) })], packed: [] }
+
 /** What the first page of a device that stands nowhere reads: the first three, and how many wait. */
 export const BOXES_WAIT: Boxes = { ...BOXES, here: false, toPack: BOXES.toPack.slice(0, 3), packed: [], more: BOXES.toPack.length > 3 }
 
@@ -221,6 +226,8 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'not-found', label: 'No such box', model: model(null, { state: 'notFound' }) },
     { id: 'no-permission', label: 'Not a packer', model: model(null, { state: 'noPermission' }) },
     { id: 'open', label: 'A box just opened', model: model(page({}, [])) },
+    { id: 'list-named', label: 'Boxes of an order that is only for named people, for who is not named', model: model(null, { boxes: BOXES_CLOSED }) },
+    { id: 'open-named', label: 'One of them, opened', model: model(page({ onlyNamed: true, number: 'SH-2026-0011', customer: 'SH-2026-0011', package: null, contents: unnamed([SUIT(), GLOVE(), JERSEY()]) }, [])) },
     { id: 'scan-in', label: 'A basket went in', model: model(ONE_IN, { said: said('good', 'Racing suit is in the box'), pack: PACK }) },
     { id: 'wrong', label: 'A wrong piece', model: model(ONE_IN, { said: said('bad', 'Not for this box', 'Put it back.') }) },
     { id: 'wrong-tag', label: 'The barcode of the hang tag', model: model(ONE_IN, { said: said('bad', 'That is only the hang tag', 'Scan the card of the basket. No card? Press the piece in the list.') }) },

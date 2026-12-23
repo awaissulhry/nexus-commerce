@@ -200,6 +200,9 @@ describe('sending: the checks and the held Send (SCR-037)', () => {
     ])
     expect(items.filter((item) => item.state === 'passes').map((item) => item.id)).toEqual(PASSING_CHECKS.filter((entry) => entry.id !== 'certificates').map((entry) => `pass-${entry.id}`))
     expect(orderedChecks([...items].reverse())[0]!.state).toBe('blocks')
+    // Another bank account than ours: the words say which number, and the press opens its tab.
+    const [account] = sendItems({ checks: [{ code: 'LINES_ACCOUNT', severity: 'BLOCKS', path: 'lines/account', message: 'The words of a line name another bank account (DE89370400440532013000).', lineId: null, size: null }] }, echo, (tab) => `/q?tab=${tab}`)
+    expect(account).toMatchObject({ state: 'blocks', label: 'check.LINES_ACCOUNT:{"size":"","account":"DE89 3704 0044 0532 0130 00"}', fix: { href: '/q?tab=lines' } })
   })
 
   it('owr-s4-ov4a (BLOCKS A21, A41): a stop this person passes with a reason is a warning — Send is not held, the send asks why', () => {

@@ -1,6 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
+import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -15,7 +17,7 @@ import { LIVE_WORK, orderDepartmentsIn } from '../portal-orders/departments'
 import { mayOn, officeContextOf } from './access'
 import { floorLateWhere, floorSaysOf } from './late'
 import { ordersUserIsOn } from './on-the-order'
-import { depositOpenWhere } from './orders' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
+import { depositOpenFor } from './money-waits' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
 import { officeSeenReader, rowNewsFor } from './seen'
 import { officeWaitsReader, orderWaitsOf } from './waits'
 
@@ -28,7 +30,7 @@ import { officeWaitsReader, orderWaitsOf } from './waits'
  * states (`lives`) never stand in the counts.
  * FR-11 (fix round 2026-12-21, R2 #4–#5): `deposit` and `stage`, the doors' own terms (Today's flow strip and deposit panel, Sales
  * reports' backlog), are asked of the order's FACTS — its status and its deposit requests, the same wheres those pages count with
- * (orders.ts depositOpenWhere, insights/flow.ts, sales-reports BACKLOG_STATUSES) — so a door opens exactly what it counted, whatever step
+ * (money-waits.ts depositOpenFor, insights/flow.ts, sales-reports BACKLOG_STATUSES) — so a door opens exactly what it counted, whatever step
  * is set by hand. A Draft or Sent order has neither: no request row.
  */
 
@@ -48,11 +50,18 @@ const NO_ORDER: OrderWhere = { id: { in: [] } }
 const NO_REQUEST: RequestWhere = { id: { in: [] } }
 const kindsOf = <Kind extends string>(all: readonly Kind[], picked: readonly string[]): Kind[] => all.filter((kind) => picked.includes(sheetLineKindOf(kind) ?? ''))
 
-/** "Problems" (the tile and the filter): the orders with an open production issue, only over the orders the reader's workorders.view reaches. */
+/**
+ * "Problems" (the tile and the filter, so the number opens exactly what it counted): the orders with an open production issue, and those with a
+ * basket somebody on the floor called about (the flag of the line's place, ./sheet); only over the orders the reader's workorders.view reaches.
+ */
 export async function problemWhere(client: FactoryClient, actor: Actor): Promise<OrderWhere> {
   if (!holds(actor, WORKORDERS_VIEW)) return NO_ORDER
   const open = await client.productionIssue.findMany({ where: { status: 'OPEN', salesOrderId: { not: null } }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
-  const ids = open.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : []))
+  const called = await client.helpCall.findMany({
+    where: { status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES] } }, bundle: { workOrderSize: { salesOrderLine: { isNot: null }, workOrder: { status: { in: [...LIVE_WORK] } } } } },
+    select: { bundle: { select: { workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } } },
+  })
+  const ids = [...new Set([...open.map((row) => row.salesOrderId), ...called.map((row) => row.bundle?.workOrderSize.salesOrderLine?.orderId ?? null)])].filter((id): id is string => id !== null)
   return ids.length === 0 ? NO_ORDER : { AND: [{ id: { in: ids } }, scopeWhere(actor, WORKORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as OrderWhere] }
 }
 
@@ -87,8 +96,8 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         wanted: (ask) => dayWhere<OrderWhere>(ask, { today, column: (requestedDate) => ({ requestedDate }) }),
         ordered: (ask) => dayWhere<OrderWhere>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
         problem: () => problems,
-        deposit: () => depositOpenWhere,
-        stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OrderSheetStage)) }),
+        deposit: () => depositOpenFor(actor),
+        stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OrderSheetStage, actor)) }),
       }),
     ],
   }
@@ -163,9 +172,9 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
 }
 
 /** FR-11: a stage of ORDER_SHEET_STAGES by the facts — its statuses; Waiting for deposit also its open deposit (as Today's flow counts it). */
-const stageWhere = (stage: OrderSheetStage): OrderWhere => {
+const stageWhere = (stage: OrderSheetStage, actor: Actor): OrderWhere => {
   const facts: OrderWhere = { status: { in: [...ORDER_SHEET_STAGE_FACTS[stage]] } }
-  return stage === 'deposit' ? { AND: [facts, depositOpenWhere] } : facts
+  return stage === 'deposit' ? { AND: [facts, depositOpenFor(actor)] } : facts
 }
 
 /** The only orders whose work can be in a department now (orderDepartmentsIn: live work on a line that is still on the order). */

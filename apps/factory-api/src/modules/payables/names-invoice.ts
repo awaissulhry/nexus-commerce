@@ -1,3 +1,4 @@
+import { heldByKept } from './to-pay/claims'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
 import { command, type CommandCaller } from '../../core/command'
@@ -18,10 +19,11 @@ export async function nameInvoice(caller: CommandCaller, invoiceId: string, inpu
     if (before.kind !== 'CREDIT_NOTE') throw new ValidationError('Only a credit note names the invoice it credits.', [{ path: 'body/creditOfId', message: 'Only a credit note names the invoice it credits.' }])
     if (before.status === 'PAID' || before.status === 'VOIDED') throw new RefusedError([{ code: 'NOT_OPEN', message: `Credit note ${before.number} is ${before.status === 'PAID' ? 'settled' : 'voided'}: it stays as it is.` }])
     await keptByApprovedList(tx, before)
+    await heldByKept(tx, before)
     const creditOfId = input.creditOfId ? await creditedOf(tx, input.creditOfId, before) : null
     await tx.supplierInvoice.update({ where: { id: invoiceId }, data: { creditOfId }, select: { id: true } })
     if (before.status === 'APPROVED') for (const id of new Set([before.creditOfId, creditOfId])) if (id) await refreshDraftLines(tools, { id, companyId: before.companyId })
-    tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: invoiceId, companyId: before.companyId, before: { creditOfId: before.creditOfId }, after: { creditOfId } })
+    tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: invoiceId, companyId: before.companyId, before: { creditOfId: before.creditOfId }, after: { step: before.version, creditOfId } })
     tools.emit({ type: 'supplier_invoice.changed', subject: invoiceId, companyId: before.companyId, payload: { supplierInvoiceId: invoiceId, partyId: before.partyId, status: before.status, matchStatus: before.matchStatus, fields: ['creditOfId'] } })
     return { invoice: await detailInCommand(tools, invoiceId) }
   })

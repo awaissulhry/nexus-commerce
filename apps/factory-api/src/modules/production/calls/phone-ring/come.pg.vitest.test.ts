@@ -91,7 +91,7 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     const id = await rang(alarms.own)
     const phone = await browserOf('own')
     const read = await phone.get(url(id))
-    expect(read.body).toEqual({ call: { id, status: 'SENT', hurt: true, replaced: false, place: { told: 'NEAR', name: 'Seed hall', maybe: null }, minutes: 0, mine: false, here: false, comers: [] } })
+    expect(read.body).toEqual({ call: { id, status: 'SENT', hurt: true, replaced: false, place: { told: 'NEAR', name: 'Seed hall', maybe: null }, minutes: 0, mine: false, past: false, away: false, here: false, comers: [] } })
     const came = await phone.post(url(id), { move: 'ON_THE_WAY' })
     expect(came.status, JSON.stringify(came.body)).toBe(200)
     expect(came.body.call).toMatchObject({ status: 'ON_THE_WAY', mine: true, here: false, comers: [] })
@@ -130,13 +130,13 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
   it('only while they are at work on their own phone, and only a call that rang on it', async () => {
     const id = await rang(alarms.own)
     const phone = await browserOf('own')
-    // No sign-in of this shift; signed out by themself; the shift is over.
+    // No sign-in of this shift; signed out by themself; the shift is over for longer than two hours.
     expect((await phone.get(url(id))).body).toEqual({ call: null })
     await session(phones.own, leader, 'SIGNED_OUT')
     expect((await phone.get(url(id))).body).toEqual({ call: null })
     expect((await phone.post(url(id), { move: 'ON_THE_WAY' })).status).toBe(409)
     await replica(`DELETE FROM "FloorSession" WHERE "deviceId" = $1`, [phones.own])
-    await session(phones.own, leader, 'IDLE', -1)
+    await session(phones.own, leader, 'IDLE', -121)
     expect((await phone.get(url(id))).body).toEqual({ call: null })
     // Another phone, on which it did not ring.
     await session(phones.others, other, 'IDLE')
@@ -144,6 +144,46 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     expect((await else_.get(url(id))).body).toEqual({ call: null })
     expect((await else_.post(url(id), { move: 'HERE' })).status).toBe(409)
     expect(await admin(`SELECT id FROM "HelpCallComer" WHERE "callId" = $1`, [id])).toEqual([])
+  })
+
+  it('the shift ended a short while ago and somebody is hurt: the same page, and "I am coming" without the PIN; any other call is not read any more', async () => {
+    const id = await rang(alarms.own)
+    const material = await rang(alarms.own, false)
+    const phone = await browserOf('own')
+    for (const reason of [null, 'IDLE', 'SHIFT_END']) {
+      await replica(`DELETE FROM "FloorSession" WHERE "deviceId" = $1`, [phones.own])
+      await session(phones.own, leader, reason, -119)
+      expect((await phone.get(url(id))).body.call, String(reason)).toMatchObject({ id, hurt: true, place: { told: 'NEAR', name: 'Seed hall', maybe: null } })
+      expect((await phone.get(url(material))).body, String(reason)).toEqual({ call: null })
+    }
+    expect((await phone.post(url(id), { move: 'ON_THE_WAY' })).body.call).toMatchObject({ status: 'ON_THE_WAY', mine: true })
+    expect(await admin(`SELECT "personId" FROM "HelpCallComer" WHERE "callId" = $1 AND "endedAt" IS NULL`, [id])).toEqual([{ personId: leader }])
+    // They signed out by hand and went home: nothing.
+    await replica(`DELETE FROM "FloorSession" WHERE "deviceId" = $1`, [phones.own])
+    await session(phones.own, leader, 'SIGNED_OUT', -5)
+    expect((await phone.get(url(id))).body).toEqual({ call: null })
+    // The page behind stays shut.
+    expect((await phone.get('/production/calls/for-me')).status).toBe(401)
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE id = $1`, [material])
+  })
+
+  it('"I am not in the factory", after the shift only: this call is quiet on this phone, once in the history; its alarm stays on, and they can still come', async () => {
+    const id = await rang(alarms.own)
+    const phone = await browserOf('own')
+    await replica(`DELETE FROM "FloorSession" WHERE "deviceId" = $1`, [phones.own])
+    await session(phones.own, leader, 'IDLE')
+    // At work: no such button, and no such answer.
+    expect((await phone.get(url(id))).body.call).toMatchObject({ past: false, away: false })
+    expect((await phone.post(url(id), { move: 'AWAY' })).status).toBe(409)
+    await replica(`DELETE FROM "FloorSession" WHERE "deviceId" = $1`, [phones.own])
+    await session(phones.own, leader, 'IDLE', -30)
+    expect((await phone.get(url(id))).body.call).toMatchObject({ past: true, away: false, mine: false })
+    for (let press = 0; press < 2; press += 1) expect((await phone.post(url(id), { move: 'AWAY' })).body.call).toMatchObject({ past: true, away: true, status: 'SENT' })
+    expect((await admin(`SELECT r."awayAt" IS NOT NULL AS away, p.state::text AS alarm FROM "CallRing" r JOIN "CallAlarm" a ON a.id = r."alarmId" JOIN "PhoneAlarm" p ON p.id = r."phoneAlarmId" WHERE a."callId" = $1`, [id]))).toEqual([{ away: true, alarm: 'ON' }])
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.phoneAway'`, [id])).toEqual([{ after: { notInTheFactory: leader } }])
+    // They come all the same; whoever comes says that they cannot, not that they are away.
+    expect((await phone.post(url(id), { move: 'ON_THE_WAY' })).body.call).toMatchObject({ status: 'ON_THE_WAY', mine: true })
+    expect((await phone.post(url(id), { move: 'AWAY' })).status).toBe(409)
   })
 
   it('opens no other door: no token, no CSRF token, another word, a call that is about no person hurt; and whoever may not answer is refused', async () => {

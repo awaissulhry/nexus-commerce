@@ -209,6 +209,31 @@ export function choiceFor(cells: readonly MatrixCell[], kind: EventKind | null):
   return { made: inApp || emailNow || digest || pushNow, inApp, emailNow, digest, pushNow }
 }
 
+/**
+ * News nobody can switch off or put into a summary: in the app, by e-mail and on the phone, always at once. Only what a thief would be glad that
+ * nobody reads: the bank account every customer pays to.
+ */
+export const ALWAYS_TOLD_PREFIX = 'notifications.bank.'
+export const isAlwaysTold = (messageKey: string): boolean => messageKey.startsWith(ALWAYS_TOLD_PREFIX)
+/** What such news is about: the account customers pay to, one more account of the company's own, or papers that name another one. */
+export type AlwaysToldKind = 'ACCOUNT' | 'ADDED' | 'PAPERS'
+export const alwaysToldKind = (messageKey: string): AlwaysToldKind => (/\.(added)/.test(messageKey) ? 'ADDED' : /\.(onPapers)/.test(messageKey) ? 'PAPERS' : 'ACCOUNT')
+/** The page (below the company) where it is put right. */
+export const alwaysToldPage = (messageKey: string, companyId: string): string => ({ ACCOUNT: '/finance/settings?topic=bank', ADDED: '/finance/bank', PAPERS: `/admin/documents?company=${encodeURIComponent(companyId)}` })[alwaysToldKind(messageKey)]
+
+/** Its mail is tried again until it went: for two weeks (a mailbox may be stopped for days), soon at first and then every six hours. */
+export const ALWAYS_TOLD_TRIES_MS = 14 * 24 * 3_600_000
+export function triesAgainNow(news: { readonly madeAt: Date; readonly triedAt: Date | null }, now: Date): boolean {
+  const age = now.getTime() - news.madeAt.getTime()
+  if (age > ALWAYS_TOLD_TRIES_MS) return false
+  const rest = Math.min(6 * 3_600_000, Math.max(240_000, age / 4))
+  return news.triedAt === null || now.getTime() - news.triedAt.getTime() >= rest
+}
+
+/** What happens with this notification for this person: their matrix's choice for its kind, except the news nobody can switch off. */
+export const choiceOfNotice = (cells: readonly MatrixCell[], notification: { readonly category: string; readonly messageKey: string }): KindChoice =>
+  isAlwaysTold(notification.messageKey) ? { made: true, inApp: true, emailNow: true, digest: false, pushNow: true } : choiceFor(cells, kindOf(notification))
+
 /** What is wrong with one cell as sent (null: nothing). The database refuses the same. */
 export function cellProblem(cell: { readonly event: string; readonly channel: string; readonly cadence: string | null }): Issue | null {
   if (!isEventKind(cell.event)) return { path: 'body/event', message: 'Choose one of the kinds of news of the matrix.' }

@@ -370,7 +370,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
     return null
   }
   // ---- end owr-s2-27
-  const tabs: TabItem[] = recordTabs(model.can).map((tab) => ({
+  const tabs: TabItem[] = recordTabs(model.can, order).map((tab) => ({
     id: tab,
     href: tabHref(recordHref, tab, search), // F-OP-210
     label:

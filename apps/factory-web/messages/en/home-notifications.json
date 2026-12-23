@@ -337,6 +337,8 @@
         "fatalOpen": "Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}",
         "fatalOpenLate": "Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}",
         "hurtCallReport": "{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}",
+        "hurtCallMistake": "{record}: the red button was pressed, and then somebody said that it was a mistake. Say if that is true, by {title}",
+        "hurtCallMistakeLate": "{record}: was the red button pressed by mistake? Nobody has answered yet. The answer was due by {title}",
         "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}",
         "reportRefused": "{record}: a report of an accident did not arrive ({title}). Read it and make the report",
         "reportRefusedDue": "{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}",
@@ -382,9 +384,25 @@
       },
       "payables": {
         "yesAsked": "Invoice {record} of {title} waits for your yes",
+        "claimUntied": "Claim {record}: the credit note of {title} was not for it. The claim is open again",
+        "claimAsked": "Credit note {record} of {title}: is it for one of your claims?",
         "claimSettled": "Claim {record}: the credit note of {title} is here, and the claim is closed",
         "yesSaid": "{actor} said yes to invoice {record} of {title}: it can be paid",
         "noSaid": "{actor} said no to invoice {record} of {title}: the reason is on it"
+      },
+      "bank": {
+        "set": "{actor} wrote a bank account for {record} ({time}): {what}. Your customers pay to it from now on. Not right? Change it back at once",
+        "changed": "{actor} changed the bank account of {record} ({time}): {what}. Your customers pay to the new one from now on. Not right? Change it back at once",
+        "removed": "{actor} took away the bank account of {record} ({time}): {what}. Not right? Write it again at once",
+        "details": "{actor} changed the name or the bank on the account of {record} ({time}): {what}. The number is the same. Not right? Change it back at once",
+        "byYou": "The bank account of {record} changed under your name ({time}): {what}. Not you? Put the account back now, then change your password, and call an Owner: they were told",
+        "byYouAlone": "The bank account of {record} changed under your name ({time}): {what}. Not you? Put the account back now, then change your password",
+        "added": "{actor} added a bank account to {record} ({time}): {what}. Invoices may name it from now on. You do not know it? Send no invoice with it, and ask {actor} now",
+        "addedByYou": "A bank account was added to {record} under your name ({time}): {what}. Not you? Change your password now, and call an Owner: they were told",
+        "addedByYouAlone": "A bank account was added to {record} under your name ({time}): {what}. Not you? Change your password now",
+        "onPapers": "{actor} put papers of {record} into use that name another bank account ({time}): {what}. Customers may pay to it. Not right? Take that look back at once",
+        "onPapersByYou": "Papers of {record} that name another bank account came into use under your name ({time}): {what}. Not you? Take that look back now, then change your password, and call an Owner: they were told",
+        "onPapersByYouAlone": "Papers of {record} that name another bank account came into use under your name ({time}): {what}. Not you? Take that look back now, then change your password"
       },
       "money": {
         "sdiRejected": "Invoice {record} was rejected by SDI: fix it and send it again with the same number and date",

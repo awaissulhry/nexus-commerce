@@ -28,7 +28,7 @@
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
     "REMAKE": "Remake",
-    "DESIGN_BEFORE": "Design: the picture before"
+    "DESIGN_BEFORE": "Design: ask again"
   },
   "people": {
     "button": "People",
@@ -80,7 +80,7 @@
   "floor": {
     "label": "On the floor",
     "open": "The department sees it",
-    "restricted": "Only named workers",
+    "restricted": "Only team leaders and named people",
     "by": "by {name} · {at}",
     "restrict": "Restrict on the floor",
     "lift": "Open it to the department",
@@ -626,7 +626,7 @@
       "customer": "Customer",
       "facts": "Order facts",
       "order": "Order",
-      "theirPo": "Their PO",
+      "theirPo": "Their order number",
       "overview": "Overview",
       "lines": "Lines",
       "tabs": "The order’s tabs"
@@ -959,7 +959,7 @@
       "skippedBy_one": "Quality skipped by {name}.",
       "skippedBy_other": "Quality skipped for {count} baskets by {name}.",
       "put": "Put on hold…",
-      "restricted": "Restricted: only a named worker sees it on the floor.",
+      "restricted": "Restricted: on the floor only team leaders, the people named for it today, and the people who cut, pick or repair it see its baskets. Who packs sees only that a box waits.",
       "solved": "Solved",
       "solveFailed": "The problem could not be marked solved. Try again.",
       "handRow": "its step was set by hand"

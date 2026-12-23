@@ -8,12 +8,12 @@ import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence, saidByNo
 import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
-import type { Clock } from '../../../core/time'
+import { serverClock, type Clock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { latestOfGroup } from '../../notifications/store'
 import { partyReaders } from '../tasks/people'
-import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
+import { OWN_PAPER, logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): the mail quotes the message we shared with the customer (never a note).
 // th-backend-g step 2: with who wrote it, for the new-message mail's template.
 import { partnerMessages } from '../../email-out/digest/message-text'
@@ -21,6 +21,7 @@ import { yoursOf } from '@nexus/factory-domain/portal/notifications/messages'
 import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from '@nexus/factory-domain/templates/mail'
 import { mailTemplateOf } from '../../templates/active'
 import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
+import { ownMailGoesTo } from '../../../modules/invoicing/presses/customer-hears'
 import { settleNotifications } from '../../notifications/store'
 import { PARTNER_RULES } from './rules'
 import { hereNoticeWaitMs } from './rules/returns'
@@ -28,6 +29,7 @@ import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { preferencesOf } from './settings'
+import { stillTheirs } from './still-theirs'
 
 /**
  * The partner fan-out (B-W2b-167, PLT-148: "Partner notifications from outbox events, by e-mail as it happens or in a daily
@@ -157,14 +159,35 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
 export const PARTNER_INSTANT_MAIL_HANDLER = 'portalNotifications.instantMail'
 const noticesMade = z.looseObject({ partyId: z.uuid(), sourceEventId: z.uuid() })
 
-/** The instant mails of one party's notices of an event, made a moment ago: only of those no mail was tried for yet, and only to people who may still come in. */
+/** The instant mails of one party's notices of an event, made a moment ago: only of those no mail was tried for yet (a summary counts too), and only to people who may still come in and read it. */
 export async function mailPartnerNotices(caller: CommandCaller, source: { readonly partyId: string; readonly eventId: string }, options: PartnerFanOutOptions): Promise<number> {
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId) return 0
-  const now = (options.clock ?? { now: () => new Date() }).now()
-  const made = await caller.withClient(async (client) => {
+  const made = await noticesToMail(caller, tenantId, { eventId: source.eventId, partyId: source.partyId, deliveries: { none: {} } }, options)
+  await mailInstant(caller, made, options)
+  return made.length
+}
+
+/**
+ * The mail with the paper did not go after all (no mailbox, a refused or returned mail): who was to have it in place of our news gets the news by
+ * mail now, unless they read it in the bell already. How many.
+ */
+export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: string, options: PartnerFanOutOptions): Promise<number> {
+  const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
+  if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
+  const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST', outcome: 'SENT' }] } } }
+  const made = await noticesToMail(caller, tenantId, where, options)
+  await mailInstant(caller, made, options, true)
+  return made.length
+}
+
+/** Notices that still want a mail, each with its reader as they are now (one who may not come in any more gets none). */
+async function noticesToMail(caller: CommandCaller, tenantId: string, where: Prisma.NotificationWhereInput, options: PartnerFanOutOptions): Promise<Made[]> {
+  const now = (options.clock ?? serverClock).now()
+  return caller.withClient(async (client) => {
     const rows = await client.notification.findMany({
-      where: { eventId: source.eventId, partyId: source.partyId, deliveries: { none: { channel: 'EMAIL' } } },
+      where,
       orderBy: { id: 'asc' },
       select: { id: true, userId: true, partyId: true, companyId: true, recordType: true, recordId: true, recordLabel: true, messageKey: true, params: true, anchor: true },
     })
@@ -175,14 +198,12 @@ export async function mailPartnerNotices(caller: CommandCaller, source: { readon
       const known = readers.get(row.companyId) ?? (await partyReaders(client, tenantId, row.partyId, row.companyId, now))
       readers.set(row.companyId, known)
       const reader = known.find((entry) => entry.personId === row.userId)
-      if (!reader) continue
+      if (!reader || (await stillTheirs(client, reader, row.companyId, [row])).length === 0) continue
       const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId), reader.guest)
       found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
     }
     return found
   })
-  await mailInstant(caller, made, options)
-  return made.length
 }
 
 /** The worker's handler of those mails (background.ts). */
@@ -199,10 +220,26 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
+const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
+
+/** The worker's handler of a paper's mail that did not go (background.ts), in the mails' own queue. */
+export function paperMailNotGoneHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey' | 'bellOnly'> & { readonly cookieSecret: () => string }): EventHandler {
+  const { cookieSecret, ...rest } = options
+  return defineHandler({
+    name: 'portalNotifications.paperMailNotGone',
+    queue: 'mail-sends',
+    events: ['money_press.moved', 'email.status_changed'],
+    async handle(event, tools) {
+      const { recordId, recordType, kind, status } = event.payload as { recordId?: string | null; recordType?: string | null; kind?: string; status?: string }
+      const over = event.type === 'money_press.moved' ? kind === 'INVOICE_SEND' && status === 'DONE' : recordType === 'Invoice' && (status === 'FAILED' || status === 'BOUNCED')
+      if (over && recordId) await mailPaperNewsAfterAll(tools.caller, recordId, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
+    },
+  })
+}
 const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
-async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions): Promise<void> {
+async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions, afterAll = false): Promise<void> {
   const instant = made.filter((row) => row.frequency === 'INSTANT')
   if (instant.length === 0) return
   const runtime = (options.runtime ?? processEmail)()
@@ -210,17 +247,21 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
   for (const row of instant) {
     // EmailOutbound rows carry their command's time (the server's, the record's own send included).
     const since = new Date(Date.now() - ALREADY_MAILED_MS)
-    const already = !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
+    const already = !afterAll && !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
       // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (see the status below).
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
       return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id)] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } /* one that failed, or was taken back, told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
     }))
+    // "Invoice and send": the paper's own mail, with its PDF, is on its way to this very address.
+    const ownPaper = !afterAll && PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
     let outcome: { outcome: 'SENT' | 'SKIPPED' | 'FAILED'; outboundId: string | null; detail: string | null }
     // fix-pg-2 (th-backend-g step 2): the sender's own reason first — their receipt mail is also "the record's own mail" a moment
     // ago, and the delivery log says which skip it was.
     if (row.messageKey === 'portal.request.received' && (await sentTheRequest(caller, row.record.id, row.userId))) {
       // th-backend-g step 2: the person who sent the request gets its receipt mail (modules/sales/inquiries/receipt.ts), not this notice.
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: 'the person who sent the request gets its receipt mail' }
+    } else if (ownPaper) {
+      outcome = { outcome: 'SKIPPED', outboundId: null, detail: OWN_PAPER }
     } else if (already) {
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
     } else {
@@ -243,7 +284,7 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       }
     }
     await logPartnerDeliveries(caller, {
-      key: `portal-instant-${row.id}`,
+      key: `portal-instant-${row.id}${afterAll ? '-after-all' : ''}`,
       channel: 'EMAIL',
       rows: [{ notificationId: row.id, outcome: outcome.outcome, emailOutboundId: outcome.outboundId, detail: outcome.detail }],
       audit: { recordType: 'Notification', recordId: row.id, after: { outcome: outcome.outcome, ...(outcome.outboundId ? { emailOutboundId: outcome.outboundId } : {}) } },

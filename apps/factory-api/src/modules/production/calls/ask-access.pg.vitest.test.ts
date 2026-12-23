@@ -267,6 +267,23 @@ describe('the one tap on a locked basket', () => {
     expect(refusalOf(refused.json())).toBe('refusal/ACCESS_NO_BASKET')
   })
 
+  it('a site without that ask calls the team leader, with the basket, in the same one tap; with neither the page offers its window', async () => {
+    const read = async () => (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).access
+    const [leader] = await admin<{ id: string }>(`SELECT id::text AS id FROM "HelpCallType" WHERE "siteId" = $1 AND code = 'TEAM_LEADER'`, [A.siteA1])
+    await replica('UPDATE "HelpCallType" SET active = false WHERE id = $1', [typeId])
+    try {
+      expect(await read()).toEqual({ typeId: leader!.id, asked: false })
+      const sent = await ok('worker', 'POST', '/production/calls/station', { typeId: leader!.id, clientEventId: eventId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
+      expect(sent.call).toMatchObject({ status: 'SENT', bundle: { id: A.bundle1 } })
+      expect(await read()).toEqual({ typeId: leader!.id, asked: true })
+      await ok('worker', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+      await replica('UPDATE "HelpCallType" SET active = false WHERE id = $1', [leader!.id])
+      expect(await read()).toEqual({ typeId: null, asked: false })
+    } finally {
+      await replica('UPDATE "HelpCallType" SET active = true WHERE id = ANY($1)', [[typeId, leader!.id]])
+    }
+  })
+
   it('one tap sends it (today\'s path, no words): asked, still RESTRICTED — the ask alone gives nothing', async () => {
     const sent = await ok('worker', 'POST', '/production/calls/station', { typeId, clientEventId: eventId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
     askId = sent.call.id

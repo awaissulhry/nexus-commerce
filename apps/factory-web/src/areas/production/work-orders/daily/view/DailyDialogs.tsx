@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo, useState } from 'react'
 import { CheckCircle2, PackageCheck, Printer, Scissors, Undo2, Unlock, XCircle } from 'lucide-react' // F-OP-114: PauseCircle went with Put on hold
 import { Banner, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
@@ -371,7 +372,7 @@ function ReserveDialog({ workOrder, itemId, itemColourId, daily, actions }: { wo
     >
       <div className="fw-pr-dialog">
         <Problem daily={daily} />
-        <p>{t('reserve.body', { needed: material ? `${quantityText(material.balance, locale)} ${material.baseUom}` : '—' })}</p>
+        <p>{t('reserve.body', { needed: material ? `${quantityText(material.balance, locale)} ${unitShort(material.baseUom, locale)}` : '—' })}</p>
         <ListFrame<AvailableHide>
           label={t('reserve.tableLabel')}
           rows={daily.availability?.problem ? [] : hides}
@@ -381,7 +382,7 @@ function ReserveDialog({ workOrder, itemId, itemColourId, daily, actions }: { wo
           selection={{
             selected,
             onChange: setSelected,
-            actions: <SelectionLabel>{t('reserve.picked', { count: selected.length, area: quantityText(String(pickedArea), locale), uom: availability?.item.baseUom ?? '' })}</SelectionLabel>,
+            actions: <SelectionLabel>{t('reserve.picked', { count: selected.length, area: quantityText(String(pickedArea), locale), uom: unitShort(availability?.item.baseUom, locale) })}</SelectionLabel>,
           }}
           isRowSelectable={(row) => {
             const why = hideHeld(row, workOrder.id)
@@ -484,7 +485,7 @@ function PrintDialog({ what, workOrder, pick, bundles, actions }: { what: 'pick'
               label={t('print.pick.heading')}
               columns={[t('print.col.material'), t('print.col.toIssue'), t('print.col.from')]}
               align={[undefined, 'right', undefined]}
-              rows={picks.map((row, index) => ({ id: String(index), cells: [row.material, `${quantityText(row.toIssue, locale)} ${row.uom}`, row.from] }))}
+              rows={picks.map((row, index) => ({ id: String(index), cells: [row.material, `${quantityText(row.toIssue, locale)} ${unitShort(row.uom, locale)}`, row.from] }))}
             />
           )
         ) : (

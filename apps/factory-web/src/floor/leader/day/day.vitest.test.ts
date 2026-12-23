@@ -164,6 +164,10 @@ describe('the first screen', () => {
       expect(html).not.toContain('toName.')
     }
     expect(draw(createElement(ToNameLines, { rows: [], onName: () => undefined }))).toBe('')
+    expect(draw(createElement(ToNameLines, { rows: [{ ...row(2, [quinn]), away: true }], onName: () => undefined }), 'en')).toContain('not signed in now')
+    const pack = draw(createElement(ToNameLines, { rows: [{ ...row(2, [quinn]), kind: 'PACK' as const, operationId: undefined }], onName: () => undefined }), 'en')
+    expect(pack).toContain('waits for Packing')
+    expect(pack).toContain('no picture and no customer')
     expect(teamToName(team(), row(1, [quinn])).people.map((person) => person.name)).toEqual(['Quinn Demo'])
     // While nothing is cut the row has the work order's number, said as it is.
     expect(draw(createElement(ToNameLines, { rows: [{ ...row(1, [quinn]), code: 'WO-DEMO-7', uncut: true }], onName: () => undefined }))).toContain('WO-DEMO-7')

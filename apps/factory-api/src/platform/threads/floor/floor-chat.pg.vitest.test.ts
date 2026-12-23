@@ -439,6 +439,26 @@ describe('the gate ON at A1', () => {
     }
   })
 
+  it("a restricted order another team has: its basket's chat is closed to this leader, in the list too; an order that no team has they open", async () => {
+    const order = await orderOfBundle(A.bundle1)
+    const [team, has] = [newId(), newId()]
+    const list = async () => ((await ok('lead', 'GET', '/floor/chat')).chats as Json[]).map((one) => one.key)
+    await post('lead', A.bundle1, { text: 'Made-up: a line before another team has it' })
+    await replica(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1`, [order])
+    try {
+      expect(await list()).toContain(A.bundle1)
+      await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'T-OTHER', 'Made-up other team')`, [team, A.tenant, A.companyA, A.siteA1])
+      await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") SELECT $1, o."tenantId", o."companyId", o."partyId", $2, o.id, $3, true FROM "SalesOrder" o WHERE o.id = $4`, [has, A.siteA1, team, order])
+      expect((await no('lead', 'GET', `/floor/chat/${A.bundle1}/messages`, undefined, 404)).message).toBe('Chat not found.')
+      await no('lead', 'POST', `/floor/chat/${A.bundle1}/messages`, { clientEventId: clientId(), text: 'Made-up' }, 404)
+      expect(await list()).not.toContain(A.bundle1)
+    } finally {
+      await replica('DELETE FROM "OrderTeam" WHERE id = $1', [has])
+      await replica('DELETE FROM "Team" WHERE id = $1', [team])
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order])
+    }
+  })
+
   it('S5 N25: a restricted basket\'s chat opens on the day of the give only, in the list too; a basket that is not restricted stays listed after its day', async () => {
     const order = await orderOfBundle(A.bundle1)
     const given = newId()

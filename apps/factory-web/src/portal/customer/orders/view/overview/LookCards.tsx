@@ -427,7 +427,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref, match = null, waits = false }: { /** Next round Q1 = A: + what was cancelled of the total, by part (pieces, credited charges; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelledPieces?: string | null; readonly cancelledCharges?: string | null; readonly paid: string; readonly still: string; readonly toCome?: boolean; readonly waiting?: number } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null, waits = false, said = null }: { /** In place of "the factory answers with its price": who sees prices. */ said?: string | null; /** Next round Q1 = A: + what was cancelled of the total, by part (pieces, credited charges; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelledPieces?: string | null; readonly cancelledCharges?: string | null; readonly paid: string; readonly still: string; readonly toCome?: boolean; readonly waiting?: number } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const chip =
     sentence && match === 'NOT_EQUAL' ? (
@@ -474,7 +474,7 @@ export function PayLook({ sentence, moneyHref, match = null, waits = false }: { 
             <strong>{sentence.still}</strong>.{sentence.waiting ? ` ${t('look.pay.waiting', { count: sentence.waiting })}` : ''}
           </>
         ) : (
-          t(waits ? 'look.pay.answers' : 'look.pay.noPrices')
+          (waits && said) || t(waits ? 'look.pay.answers' : 'look.pay.noPrices')
         )
       }
     />

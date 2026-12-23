@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { Boxes, CircleAlert, CircleSlash, House, Layers, Lock, MapPin, OctagonX, Package, ScanLine, ScanSearch, Scissors, Tag, Truck, WifiOff, Wrench } from 'lucide-react'
 import { FloorActionBar, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -42,7 +43,7 @@ export interface ScanViewModel {
   /** The site's time zone. */
   timeZone?: string
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: string | null
   /** The person may open Cut a hide (SCR-094): a hide's card and a work order's card open it with the code. */
   canCut?: boolean
   /** The person may report a machine problem (SCR-179, plant.report): a machine's card opens it with the tag. */
@@ -113,7 +114,7 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
       <div className="fw-floor-stack">
         <ScanInput
           label={t('scan.label')}
-          hint={model.held ? t('tile.held.notice') : t('scan.hint')}
+          hint={model.held ?? t('scan.hint')}
           scannedLabel={(code) => t('scan.read', { code })}
           keyboardLabel={t('scan.type')}
           disabled={Boolean(model.held)}
@@ -269,7 +270,7 @@ function HideFacts({ card, t }: { card: HideCard; t: Translate; locale: 'it' | '
       }
       facts={[
         { label: t('scan.fact.item'), value: card.colour ? `${card.item} · ${card.colour}` : card.item },
-        { label: t('scan.fact.area'), value: `${decimalText(card.area, locale)} ${card.areaUom}` },
+        { label: t('scan.fact.area'), value: `${decimalText(card.area, locale)} ${unitShort(card.areaUom, locale)}` },
         { label: t('scan.fact.grade'), value: card.grade ?? '—' },
         { label: t('scan.fact.thickness'), value: card.thicknessMm ? `${decimalText(card.thicknessMm, locale)} mm` : '—' },
         { label: t('scan.fact.shade'), value: card.shade ?? '—' },

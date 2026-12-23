@@ -315,10 +315,10 @@
       "fail_other": "{count} movimenti di magazzino fino a fine anno non hanno ancora un valore."
     },
     "WORK_ORDERS_CLOSED": {
-      "title": "Ordini di produzione chiusi",
-      "pass": "Ogni ordine di produzione completato entro la fine di {month} ha la sua chiusura dei costi.",
-      "fail_one": "{count} ordine di produzione completato entro la fine di {month} non è chiuso: i suoi scostamenti arrivano al commercialista quando lo è.",
-      "fail_other": "{count} ordini di produzione completati entro la fine di {month} non sono chiusi: i loro scostamenti arrivano al commercialista quando lo sono."
+      "title": "Ordini di lavoro chiusi",
+      "pass": "Ogni ordine di lavoro completato entro la fine di {month} ha la sua chiusura dei costi.",
+      "fail_one": "{count} ordine di lavoro completato entro la fine di {month} non è chiuso: i suoi scostamenti arrivano al commercialista quando lo è.",
+      "fail_other": "{count} ordini di lavoro completati entro la fine di {month} non sono chiusi: i loro scostamenti arrivano al commercialista quando lo sono."
     },
     "MAPPING_COMPLETE": {
       "title": "Ogni conto mappato",

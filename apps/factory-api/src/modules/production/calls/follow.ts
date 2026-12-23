@@ -2,7 +2,7 @@ import { hurtNow, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { safetyCallsOf } from './own'
-import { pressPlaceOf } from './press-place'
+import { wentFrom } from './press-place'
 import { knownPlaceOf, namedWorker, tellCaller } from './station'
 import { whereaboutsOf } from './whereabouts'
 
@@ -25,9 +25,7 @@ export async function followPerson(caller: CommandCaller, context: FloorContext)
     for (const call of calls.filter((row) => !isOldCall(row, row.comers, now) && hurtNow(row, row.comers).here.length === 0)) {
       const place = await knownPlaceOf(caller, call.station.companyId, where)
       if (place === null) continue
-      // Picked this moment, so it is surely where they are.
-      const at = await pressPlaceOf(caller, call, { station: null, known: place, where, pickedAt: now })
-      const walked = at === 'SAME' ? null : place
+      const walked = (await wentFrom(caller, call, { station: null, known: place, where, deviceId: context.deviceId })) ? place : null
       if (walked !== call.callerPlace) await tellCaller(caller, call, walked)
     }
   } catch {

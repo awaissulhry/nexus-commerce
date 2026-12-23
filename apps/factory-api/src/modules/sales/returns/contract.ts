@@ -9,6 +9,7 @@ import {
   GOODS_OUTCOMES,
   PARCEL_CONDITIONS,
   CLOSE_WARNING_CODES,
+  RETURN_RUNS,
   RETURN_ACTIONS,
   RETURN_CAUSES,
   RETURN_DISPOSITIONS,
@@ -181,6 +182,7 @@ export const returnView = output({
   actions: z.array(output({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean(), held: z.string().nullable() })),
   /** B-W2b-16: what a close would leave behind (never a refusal): the close dialog says it before the click. */
   closeWarnings: z.array(output({ code: z.enum(CLOSE_WARNING_CODES), path: z.string(), lineIds: z.array(id()), seqs: z.array(z.number().int()), message: z.string() })),
+  stillRuns: z.array(z.enum(RETURN_RUNS)),
   policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   stockOutcomes: z.array(outcome),
   version: z.number().int(),
@@ -487,7 +489,7 @@ export const receiveContract = defineContract({
 
 export const gradeContract = defineContract({
   params: returnParams,
-  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish() })).min(1).max(RETURN_LIMITS.lines) }),
+  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish(), /** "No fault found" stands, whatever the note says (asked once). */ noFaultStands: z.boolean().optional() })).min(1).max(RETURN_LIMITS.lines) }),
   response: { 200: output({ return: dockView }) },
 })
 
@@ -502,6 +504,8 @@ const decisionLine = input({
   toLocationId: id().nullish(),
   /** B-W2b-346 (SAL-351): SIZE_EXCHANGE: the size the customer gets instead (one of the style's other sizes). */
   exchangeSize: z.string().max(40).nullish(),
+  /** "It is ours": which garment, by what stands on its label: its number, item code or barcode. */
+  garment: text(120).nullish(),
   /** Why goods with a named fault go back into stock all the same (asked for only then). */
   outcomeReason: text(RETURN_LIMITS.outcomeReason).nullish(),
 })
@@ -523,6 +527,7 @@ export const previewDecisionsContract = defineContract({
           receivedValue: money.price(z.number().int().nullable()),
           currency: z.string().nullable(),
           place: output({ id: id(), code: z.string() }).nullable(),
+          garment: output({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable(),
           followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
           effect: z.string(),
           effectWithAmount: money.price(z.string()),
@@ -598,6 +603,9 @@ export const amountCell = output({
   aboveValue: money.price(z.boolean()),
   brandAt: money.price(instant().nullable()),
   factoryAt: money.price(instant().nullable()),
+  /** The customer's door: what the credit notes that are out give back for the row (net), and their numbers. */
+  credited: money.price(z.number().int().nullable()).optional(),
+  creditNote: money.price(z.string().nullable()).optional(),
 })
 
 /** The sums of a case's rows (in the case's currency): the price grain. */
@@ -727,6 +735,8 @@ export const photoList = output({
       /** By whom: the customer's person or an office person by name; on the portal the factory is never a name. */
       removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: s4Words.nullable(),
+      /** The office: whose photo, who, and when it came (a worker's name never). The portal says none. */
+      from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: instant(), /** Ours, added before the goods came: no word of our dock. */ beforeGoods: z.boolean() }).optional(),
     }),
   ),
 })

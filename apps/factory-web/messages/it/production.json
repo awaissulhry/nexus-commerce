@@ -24,11 +24,11 @@
     "ON_HOLD": "In sospeso"
   },
   "list": {
-    "tableLabel": "Ordini di produzione",
-    "search": "Cerca numero, lotto, modello, cliente, ordine cliente o di vendita",
+    "tableLabel": "Ordini di lavoro",
+    "search": "Cerca numero, lotto, modello, cliente, numero d’ordine nostro o del cliente",
     "viewLabel": "Righe",
-    "new": "Nuovo ordine di produzione",
-    "keyNew": "Nuovo ordine di produzione",
+    "new": "Nuovo ordine di lavoro",
+    "keyNew": "Nuovo ordine di lavoro",
     "keysTitle": "Tasti di questo elenco",
     "updated": "Aggiornato alle {time}",
     "notYet": "Non ancora letto",
@@ -46,21 +46,21 @@
     "rowMenu": "Altro per {number}",
     "open": "Apri",
     "openNewTab": "Apri in una nuova scheda",
-    "failed": "Impossibile caricare gli ordini di produzione",
+    "failed": "Impossibile caricare gli ordini di lavoro",
     "noMatch": {
       "title": "Nessun ordine corrisponde",
       "body": "Cambia la ricerca o le righe mostrate."
     },
     "clearFilters": "Mostra tutti gli ordini",
     "empty": {
-      "title": "Ancora nessun ordine di produzione",
-      "body": "Un ordine di produzione nasce dalle righe aperte di un ordine di vendita confermato.",
+      "title": "Ancora nessun ordine di lavoro",
+      "body": "Un ordine di lavoro nasce dalle righe aperte di un ordine di vendita confermato.",
       "bodyView": "Gli ordini compaiono qui quando il pianificatore li crea."
     },
     "viewing": "Righe mostrate: {view}",
     "doneNotCounted": "Finiti non contati qui",
     "doneLabel": "Fatto di {number}: {figure}",
-    "po": "Ordine cliente {po}",
+    "po": "Loro numero {po}",
     "noCustomer": "Nessun cliente"
   },
   "view": {
@@ -130,7 +130,7 @@
     "nothingChanged": "Ancora nessuna modifica"
   },
   "new": {
-    "title": "Nuovo ordine di produzione",
+    "title": "Nuovo ordine di lavoro",
     "number": "Riceverà il numero {number}",
     "numberDrawn": "Avrà un numero come {number}: le ultime cifre sono estratte a caso al salvataggio.",
     "order": "Ordine di vendita",
@@ -145,12 +145,12 @@
     "style": "Modello (un ordine ne produce uno)",
     "openPieces_one": "{count} pezzo ancora aperto",
     "openPieces_other": "{count} pezzi ancora aperti",
-    "nothingOpen": "Ogni riga di questo ordine è già su ordini di produzione.",
+    "nothingOpen": "Ogni riga di questo ordine è già su ordini di lavoro.",
     "lines": "Righe d'ordine",
     "line": "Riga {seq} · {style} {colourway}",
     "sizeOpen": "{size} ×{open}",
-    "mtmUnit": "Capo su misura, taglia base {size}: si fa con un ordine di produzione tutto suo (selezionarlo lascia solo lui)",
-    "lineFull": "Niente di aperto: già su ordini di produzione",
+    "mtmUnit": "Capo su misura, taglia base {size}: si fa con un ordine di lavoro tutto suo (selezionarlo lascia solo lui)",
+    "lineFull": "Niente di aperto: già su ordini di lavoro",
     "sizesToFollow_one": "{count} pezzo con la taglia ancora da ricevere",
     "sizesToFollow_other": "{count} pezzi con le taglie ancora da ricevere",
     "sizes": "Pezzi per variante e taglia",
@@ -169,9 +169,9 @@
     }
   },
   "record": {
-    "back": "Ordini di produzione",
+    "back": "Ordini di lavoro",
     "backToList": "Torna agli ordini",
-    "title": "Ordine di produzione",
+    "title": "Ordine di lavoro",
     "loading": "Lettura dell'ordine…",
     "state": {
       "not_found": {
@@ -186,9 +186,9 @@
         "title": "Impossibile caricare l'ordine"
       }
     },
-    "tabsLabel": "Ordine di produzione",
+    "tabsLabel": "Ordine di lavoro",
     "more": "Altre azioni",
-    "dockLabel": "Conversazione dell'ordine di produzione",
+    "dockLabel": "Conversazione dell'ordine di lavoro",
     "changed": "Qualcuno ha modificato quest'ordine alle {time}",
     "reload": "Ricarica",
     "cancelled": "Annullato: {reason}",
@@ -321,7 +321,7 @@
       "OK": "Le scorte utilizzabili della sede coprono ogni materiale.",
       "BLOCKED": "Materiale mancante in sede: attendi la merce, o rilascia con il motivo del pianificatore.",
       "OVERRIDDEN": "Materiale mancante, rilasciato con il motivo del pianificatore.",
-      "expected": "Oggi manca a magazzino, ma il piano lo attende in tempo (o lo tiene per questo ordine di produzione).",
+      "expected": "Oggi manca a magazzino, ma il piano lo attende in tempo (o lo tiene per questo ordine di lavoro).",
       "NOT_REQUIRED": "Una riparazione non pianifica materiale."
     },
     "BATCH_NUMBER": {
@@ -826,7 +826,7 @@
     "heldWhy": "In sospeso · {reason}",
     "shownOf": "{shown} di {total}",
     "showMore": "Mostra altri",
-    "showAll": "Mostra tutti in Ordini di produzione",
+    "showAll": "Mostra tutti in Ordini di lavoro",
     "lineTotals": "Totali per linea"
   },
   "w2b": {
@@ -1106,11 +1106,11 @@
     "showFailed": "Impossibile mostrare {name}",
     "noPreview": "Nessuna anteprima per questo tipo di file: scaricalo.",
     "back": "Torna ai file",
-    "orderName": "Ordine cliente {po} · {number}"
+    "orderName": "Loro numero {po} · {number}"
   },
   "thread": {
     "pickLabel": "Quale conversazione",
-    "workOrder": "Note dell'ordine di produzione",
+    "workOrder": "Note dell'ordine di lavoro",
     "workOrderHint": "Solo ufficio: mai condivise con un cliente. Spunta 'Per il reparto' per mandare una nota ai tablet.",
     "orderShared": "La conversazione di {number} è condivisa con {customer}: ciò che invii lì arriva al cliente."
   },
@@ -1164,7 +1164,7 @@
     "theCustomer": "il cliente",
     "previewHint": "Il portale del cliente come lo vede: sola lettura, per un'ora, registrata.",
     "previewNoRight": "L'anteprima del portale di un cliente richiede il permesso di anteprima.",
-    "previewNoCustomer": "Questo ordine di produzione non ha un solo cliente di cui fare l'anteprima.",
+    "previewNoCustomer": "Questo ordine di lavoro non ha un solo cliente di cui fare l'anteprima.",
     "previewFailed": "Impossibile aprire il portale del cliente: riprova.",
     "previewForbidden": "Non puoi vedere l'anteprima del portale di questo cliente.",
     "mixedBanner": "Creato prima della regola di un solo cliente: le viste per il cliente vanno solo per cella e nessun rapporto va a un cliente."
@@ -1220,7 +1220,7 @@
   "orderThread": {
     "button": "Conversazione dell'ordine",
     "line": "Conversazione dell'ordine · {order}",
-    "hint": "Mostra la conversazione dell'ordine accanto all'ordine di produzione: condivisa con {customer}."
+    "hint": "Mostra la conversazione dell'ordine accanto all'ordine di lavoro: condivisa con {customer}."
   },
   "scrapValue": {
     "title": "Valore degli scarti",
@@ -1237,7 +1237,7 @@
     "mixedBlock_other": "Creato prima della regola di un solo cliente: questo blocco contiene {count} ordini di questo cliente soltanto.",
     "failed": "Impossibile leggere {part}: {why}",
     "someone": "qualcuno",
-    "po": "Ordine cliente {po} · {number}",
+    "po": "Loro numero {po} · {number}",
     "row": {
       "requests": "Richieste",
       "approvals": "Chiesto al cliente",
@@ -1374,8 +1374,8 @@
     }
   },
   "ovw": {
-    "hint": "La produzione di ogni cliente. Ogni numero apre Ordini di produzione con lo stesso filtro.",
-    "scopeMine": "Solo i tuoi clienti: ogni dato e il Totale sono solo loro. Ogni numero apre Ordini di produzione con lo stesso filtro.",
+    "hint": "La produzione di ogni cliente. Ogni numero apre Ordini di lavoro con lo stesso filtro.",
+    "scopeMine": "Solo i tuoi clienti: ogni dato e il Totale sono solo loro. Ogni numero apre Ordini di lavoro con lo stesso filtro.",
     "mine": {
       "label": "Solo i miei",
       "hint": "Gli ordini che seguo come supervisore"
@@ -1392,12 +1392,12 @@
     "failed": "Non è stato possibile leggere la panoramica.",
     "empty": {
       "title": "Nessun lavoro in produzione",
-      "body": "Nessun ordine di produzione aperto e nessuna richiesta di un cliente in attesa.",
+      "body": "Nessun ordine di lavoro aperto e nessuna richiesta di un cliente in attesa.",
       "mineTitle": "Niente di tuo in produzione",
       "mineBody": "Nessun ordine aperto o richiesta degli ordini che segui. Spegni Solo i miei per vedere ogni cliente."
     },
     "total": "Totale",
-    "door": "{what} · {who}: {count} — apri in Ordini di produzione",
+    "door": "{what} · {who}: {count} — apri in Ordini di lavoro",
     "doorApprovals": "{what} · {who}: {count} — apri in Home › Approvazioni",
     "col": {
       "customer": "Cliente",
@@ -1417,14 +1417,14 @@
     },
     "exceptions": {
       "title": "Eccezioni per cliente",
-      "hint": "Ordini di produzione aperti per cliente, poi il Totale. Tocca a noi … al terzista: chi deve agire sull'ordine. Gate: non iniziato, il suo ordine attende un gate. Da dividere: creato prima della regola di un solo cliente."
+      "hint": "Ordini di lavoro aperti per cliente, poi il Totale. Tocca a noi … al terzista: chi deve agire sull'ordine. Gate: non iniziato, il suo ordine attende un gate. Da dividere: creato prima della regola di un solo cliente."
     },
     "pieces_one": "{pieces} pezzo",
     "pieces_other": "{pieces} pezzi",
     "requestsWaiting": "{count} in attesa in tutto",
     "wip": {
       "title": "Lavoro in corso per fase",
-      "hint": "Pezzi per fase; una cella apre gli ordini di produzione di quella riga in quello stato. Il lavoro sospeso conta solo in In sospeso.",
+      "hint": "Pezzi per fase; una cella apre gli ordini di lavoro di quella riga in quello stato. Il lavoro sospeso conta solo in In sospeso.",
       "pieces": "In produzione (pezzi)",
       "notCounted": "non contato qui",
       "stage": {
@@ -1442,11 +1442,11 @@
     },
     "urgent": {
       "title": "I più urgenti",
-      "hint": "In ritardo e a rischio, i più urgenti per primi (l'ordine per rischio di Ordini di produzione).",
+      "hint": "In ritardo e a rischio, i più urgenti per primi (l'ordine per rischio di Ordini di lavoro).",
       "none": "Niente in ritardo o a rischio",
       "supervisor": "Supervisore",
       "shownOf": "{shown} di {count}",
-      "showAll": "Mostra tutti in Ordini di produzione",
+      "showAll": "Mostra tutti in Ordini di lavoro",
       "more": "Altro per {number}",
       "askFailed": "Chiedi al supervisore non si è aperto: {reason}"
     },

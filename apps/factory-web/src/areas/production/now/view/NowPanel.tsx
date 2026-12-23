@@ -73,7 +73,7 @@ export function NowPanel({ model, now, say, actions, print }: { readonly model: 
           <h3>{t('panel.baskets')}</h3>
           <ul className="fw-pn-baskets">
             {row.baskets.map((basket) => (
-              <Basket key={basket.bundleId} basket={basket} on={model.ticks.includes(basket.bundleId)} model={model} say={say} actions={actions} />
+              <Basket key={basket.bundleId} basket={basket} repair={row.repair === true} on={model.ticks.includes(basket.bundleId)} model={model} say={say} actions={actions} />
             ))}
           </ul>
         </>
@@ -265,7 +265,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
           </div>
         </section>
       ) : null}
-      {row.reason === 'READY' ? <p className="fw-pn-muted">{t(rights.ship ? 'ready.ship' : 'act.warehouse')}</p> : null}
+      {row.reason === 'READY' ? <p className="fw-pn-muted">{t(row.repair ? 'why.repairNext' : rights.ship ? 'ready.ship' : 'act.warehouse')}</p> : null}
       {row.reason === 'NO_TEAM' && !rights.team ? <p className="fw-pn-muted">{t('team.who')}</p> : null}
     </>
   )
@@ -361,7 +361,7 @@ function AskSalesButton({ row, say, actions }: { readonly row: NowRow; readonly 
   )
 }
 
-function Basket({ basket, on, model, say, actions }: { readonly basket: NowBasket; readonly on: boolean; readonly model: NowModel; readonly say: Say; readonly actions: NowActions }) {
+function Basket({ basket, repair, on, model, say, actions }: { readonly basket: NowBasket; readonly repair: boolean; readonly on: boolean; readonly model: NowModel; readonly say: Say; readonly actions: NowActions }) {
   const { t } = say
   const { rights, prefix } = model
   const name = nameOf(basket)
@@ -393,7 +393,7 @@ function Basket({ basket, on, model, say, actions }: { readonly basket: NowBaske
             </span>
           ) : null}
         </span>
-        <span className="fw-pn-muted">{basketWords(basket, say)}</span>
+        <span className="fw-pn-muted">{basketWords(basket, say, repair)}</span>
       </span>
       {basket.ready || !department ? null : <DeptChip dept={department} />}
       {items.length > 0 ? <Menu align="right" label={<Ellipsis size={15} aria-hidden />} triggerProps={{ 'aria-label': t('basket.more', { code: name }), className: 'nds-btn quiet sm' }} items={items} /> : null}

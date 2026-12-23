@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { designerFollowed } from '../orders/designer-helps'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -242,9 +243,104 @@ describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_
     const waiting = await one<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE "partyId" = $1 AND status = 'OPEN' AND kind IN ('ARTWORK', 'PROOF') AND ("recordId" = $2 OR "recordId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $2))`, [P1, A.so])
     const approved = await one<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE status IN ('APPROVED', 'APPROVED_WITH_CHANGES') AND kind IN ('ARTWORK', 'PROOF') AND ("recordId" = $1 OR "recordId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1))`, [A.so])
     expect(waiting.n + approved.n, 'the seed holds no design approval on SEED-SO-0002').toBe(0)
+    // The seed printed it already, so nobody draws for it any more. Taken off its work orders, it waits for its design.
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)).order.design).toBeNull()
+    await planted([{ sql: `UPDATE "WorkOrderSize" SET "salesOrderLineId" = NULL WHERE "salesOrderLineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, values: [A.so] }])
     const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)
     expect(record.order.design).toBe('HELP')
     expect(JSON.stringify(record)).not.toContain(OFFICE.designer)
+  })
+
+  it('after the customer\'s yes to the design nobody works on it and no help is offered: at once, also while the yes can still be undone', async () => {
+    const order = async () => (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)).order
+    expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+    const [ask, hold] = [newId(), newId()]
+    try {
+      await planted([{ sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "partyId", kind, "recordType", "recordId", question, status, "dueAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", 'ARTWORK', 'SalesOrder', id, 'Made up?', 'OPEN', now() + interval '9 days', now() FROM "SalesOrder" WHERE id = $2`, values: [ask, A.so] }])
+      expect(await order()).toMatchObject({ design: 'WAITING_YOU', designApproved: false })
+      await planted([{ sql: `INSERT INTO "ApprovalAnswerHold" (id, "tenantId", "companyId", "partyId", "requestId", decision, "heldById", "signedAs", "requestVersion", "finalAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, 'APPROVED', $3, 'Made up', version, now() + interval '9 seconds', now() FROM "ApprovalRequest" WHERE id = $2`, values: [hold, ask, OFFICE.sales] }])
+      expect(await order()).toMatchObject({ design: null, designApproved: true })
+      // A no that can still be undone is no yes.
+      await planted([{ sql: `UPDATE "ApprovalAnswerHold" SET decision = 'REFUSED', answer = 'Made up: larger, please' WHERE id = $1`, values: [hold] }])
+      expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+      await planted([{ sql: `DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, values: [hold] }, { sql: `UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, values: [ask] }])
+      expect(await order()).toMatchObject({ design: null, designApproved: true })
+      await planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'REFUSED' WHERE id = $1`, values: [ask] }])
+      expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+    } finally {
+      await planted([{ sql: `DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, values: [hold] }, { sql: `DELETE FROM "ApprovalRequest" WHERE id = $1`, values: [ask] }])
+    }
+  })
+
+  it('the design is settled once every garment of it is printed and in work, or it left: nobody "works on your design" any more, until the office gives it again', async () => {
+    const design = async () => (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)).order.design ?? null
+    const listed = async () => (await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')).items.find((row: Json) => row.id === A.so).designerHelps
+    // The office's order, its list and its band read the same rule.
+    const office = () => h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => designerFollowed(client, [{ id: A.so, partyId: P1, orderId: A.so, requestIds: [] }])).then((found) => found.has(A.so))
+    const lines = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND "closedShortAt" IS NULL ORDER BY seq`, [A.so])).map((row) => row.id)
+    const status = (await one<{ status: string }>('SELECT status::text FROM "SalesOrder" WHERE id = $1', [A.so])).status
+    const [wo] = await admin<{ id: string }>(`SELECT id FROM "WorkOrder" WHERE "tenantId" = $1 ORDER BY number, id LIMIT 1`, [T])
+    const [size] = await admin<{ id: string }>(`SELECT id FROM "WorkOrderSize" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [T])
+    const own = lines.map((lineId) => ({ lineId, id: newId(), sizeId: newId() }))
+    const copy = (table: string, from: string, changes: Json) => ({ sql: `INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE t.id = $1`, values: [from, JSON.stringify(changes)] })
+    const at = new Date(h.clock.now().getTime() - 3_600_000)
+    try {
+      // A draft of a work order for each line: planned, not printed. The factory still works on the design.
+      await planted(own.flatMap((row, index) => [copy('WorkOrder', wo!.id, { id: row.id, number: `MADE-UP-${index}`, batchNumber: null, status: 'DRAFT', releasedAt: null, startedAt: null, kind: 'SIZE_GRID' }), copy('WorkOrderSize', size!.id, { id: row.sizeId, workOrderId: row.id, salesOrderLineId: row.lineId })]))
+      expect([await design(), await listed()]).toEqual(['HELP', true])
+      // All but the last line printed: its design may still be drawn.
+      const print = (rows: typeof own) => planted([{ sql: `UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "releasedAt" = $2, "startedAt" = $2 WHERE id = ANY($1::uuid[])`, values: [rows.map((row) => row.id), at] }])
+      if (own.length > 1) {
+        await print(own.slice(0, -1))
+        expect([await design(), await listed()]).toEqual(['HELP', true])
+      }
+      await print(own)
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      // A first piece of one line, made to ask the customer: only their yes settles the design.
+      const [piece, last] = [newId(), own.at(-1)!]
+      const says = (state: string) => planted([{ sql: `UPDATE "FirstPiece" SET state = $2::"FirstPieceState", "answeredAt" = $3 WHERE id = $1`, values: [piece, state, state === 'MAKING' ? null : h.clock.now()] }])
+      await planted([{ sql: `INSERT INTO "FirstPiece" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", size, "siteId", "workOrderId", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, $3, 'M', w."siteId", w.id, now() FROM "SalesOrder" o, "WorkOrder" w WHERE o.id = $2 AND w.id = $4`, values: [piece, A.so, last.lineId, last.id] }])
+      expect([await design(), await listed(), await office()]).toEqual(['HELP', true, true])
+      await says('CHANGE')
+      expect(await design()).toBe('HELP')
+      await says('SAID_YES')
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      await planted([{ sql: `DELETE FROM "FirstPiece" WHERE id = $1`, values: [piece] }])
+      // Printed, given to the designer after it, printed again after that: settled again. A draft of a second work order says nothing yet.
+      const day = (hours: number) => new Date(h.clock.now().getTime() - hours * 3_600_000)
+      const [between, second, secondSize] = [newId(), newId(), newId()]
+      const [oldest] = await admin<{ id: string }>(`SELECT id FROM "AuditLog" WHERE "tenantId" = $1 ORDER BY at LIMIT 1`, [T])
+      await planted([copy('AuditLog', oldest!.id, { id: between, at: day(0.5).toISOString(), action: 'orders.designer.give', recordType: 'SalesOrder', recordId: A.so, before: null, after: { userId: OFFICE.designer } })])
+      expect(await design()).toBe('HELP')
+      await planted([copy('WorkOrder', wo!.id, { id: second, number: 'MADE-UP-SECOND', batchNumber: null, status: 'DRAFT', releasedAt: null, startedAt: null, kind: 'SIZE_GRID' }), copy('WorkOrderSize', size!.id, { id: secondSize, workOrderId: second, salesOrderLineId: last.lineId })])
+      expect(await design()).toBe('HELP')
+      await planted([{ sql: `UPDATE "WorkOrder" SET status = 'RELEASED', "releasedAt" = $2 WHERE id = $1`, values: [second, day(0.25)] }])
+      expect([await design(), await office()]).toEqual([null, false])
+      await planted([{ sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [between] }, { sql: `DELETE FROM "WorkOrderSize" WHERE id = $1`, values: [secondSize] }, { sql: `DELETE FROM "WorkOrder" WHERE id = $1`, values: [second] }])
+      // The customer asks for help after that: it is said, not lost.
+      const [asked, given] = [newId(), newId()]
+      const [mark] = await admin<{ id: string }>(`SELECT id FROM "AuditLog" WHERE "tenantId" = $1 ORDER BY at LIMIT 1`, [T])
+      await planted([copy('AuditLog', mark!.id, { id: asked, at: h.clock.now().toISOString(), action: 'orders.designer.ask', recordType: 'SalesOrder', recordId: A.so, before: null, after: { by: 'CUSTOMER' } })])
+      expect(await design()).toBe('ASKED')
+      expect(await office()).toBe(false)
+      // The office gives its graphics to the designer after that: they help again.
+      await planted([copy('AuditLog', mark!.id, { id: given, at: new Date(h.clock.now().getTime() + 1_000).toISOString(), action: 'orders.designer.give', recordType: 'SalesOrder', recordId: A.so, before: null, after: { userId: OFFICE.designer } })])
+      expect([await design(), await listed(), await office()]).toEqual(['HELP', true, true])
+      // All of it is made: nothing is left to draw, whoever has the graphics.
+      await planted([{ sql: `UPDATE "SalesOrder" SET status = 'READY' WHERE id = $1`, values: [A.so] }])
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      // And when it left.
+      await planted([{ sql: `UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, values: [A.so] }])
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      await planted([{ sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [asked] }, { sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [given] }])
+    } finally {
+      await planted([
+        { sql: `UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, values: [A.so, status] },
+        { sql: `DELETE FROM "WorkOrderSize" WHERE id = ANY($1::uuid[])`, values: [own.map((row) => row.sizeId)] },
+        { sql: `DELETE FROM "WorkOrder" WHERE id = ANY($1::uuid[])`, values: [own.map((row) => row.id)] },
+      ])
+    }
+    expect(await design()).toBe('HELP')
   })
 })
 

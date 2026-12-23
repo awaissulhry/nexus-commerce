@@ -34,7 +34,7 @@ import { markDepositPaid } from '../deposits/deposits'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
-import { followDepositInCommand, getSchedule, handStepIdsOf, planMarksOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
+import { followDepositInCommand, handStepIdsOf, planAfterAct, planMarksOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
 
 /**
@@ -402,6 +402,6 @@ export async function applyMoneyPlan(caller: CommandCaller, orderId: string, bod
     if (!outcome.ok) throw refused(outcome.refusal)
     return applyInCommand(tools, fresh, read, outcome.plan, body, reason, terms)
   })
-  return { ...(await getSchedule(caller, order.id)), changed: { act: body.act, milestoneIds: result.milestoneIds, depositRequestIds: result.depositRequestIds } }
+  return { ...(await planAfterAct(caller, order.id)), changed: { act: body.act, milestoneIds: result.milestoneIds, depositRequestIds: result.depositRequestIds } }
 }
 

@@ -30,17 +30,17 @@
     "unfirmed": "{material} è di nuovo pianificato: Bozza d’ordine compra quanto la pianificazione suggerisce per tutti gli ordini."
   },
   "view": {
-    "shortWo": "Mancanti sugli ordini di produzione aperti"
+    "shortWo": "Mancanti sugli ordini di lavoro aperti"
   },
   "menu": {
     "requests": "Richieste d’acquisto (Acquisti): le stesse righe nella coda dei buyer"
   },
   "tile": {
-    "shortWo": "Ordini di produzione senza materiale",
+    "shortWo": "Ordini di lavoro senza materiale",
     "shortWoHint": "aperti o pianificati, contati ora"
   },
   "short": {
-    "title": "Mancanti sugli ordini di produzione aperti",
+    "title": "Mancanti sugli ordini di lavoro aperti",
     "count_one": "{count} mancanza",
     "count_other": "{count} mancanze",
     "started": "Iniziato il {date}",
@@ -66,7 +66,7 @@
       "asked": "Già chiesta: attende i buyer"
     },
     "col": {
-      "workOrder": "Ordine di produzione",
+      "workOrder": "Ordine di lavoro",
       "dates": "Inizio · consegna",
       "material": "Materiale mancante",
       "short": "Manca",
@@ -75,7 +75,7 @@
     },
     "failed": "Impossibile leggere le mancanze sugli ordini aperti",
     "empty": {
-      "title": "Nessun ordine di produzione aspetta materiale",
+      "title": "Nessun ordine di lavoro aspetta materiale",
       "body": "Ogni ordine aperto o pianificato ha il suo materiale in giacenza, impegnato o in arrivo in tempo."
     },
     "bulk": {
@@ -94,7 +94,7 @@
     "none": "Questa pianificazione non ha l’assegnazione per la riga (fatta prima che venisse conservata).",
     "kind": {
       "ORDER_LINE": "Riga d’ordine",
-      "WORK_ORDER": "Ordine di produzione",
+      "WORK_ORDER": "Ordine di lavoro",
       "SAFETY_STOCK": "Scorta di sicurezza",
       "REORDER": "Riordino"
     },

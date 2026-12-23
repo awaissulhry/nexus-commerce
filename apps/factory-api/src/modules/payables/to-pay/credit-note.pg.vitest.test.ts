@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
@@ -87,6 +87,23 @@ const payOne = async (id: string, over: Json = {}, status = 200) => ok('franco',
 const payMany = async (ids: string[], over: Json = {}) => (await ok('franco', 'POST', '/payables/invoices/pay', { items: await Promise.all(ids.map(async (id) => ({ id, version: await version(id) }))), paidOn: TODAY, bankOther: true, ...over })).results as Json[]
 const back = async (id: string) => (await ok('franco', 'POST', '/payables/invoices/take-back', { items: [{ id, version: await version(id) }], reason: 'Made-up: it was not paid' })).results[0] as Json
 
+/**
+ * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
+ * first has the earlier time and is the last one to be written.
+ */
+async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+  await admin('BEGIN')
+  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
+  const early = first()
+  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  try {
+    await then()
+  } finally {
+    await admin('COMMIT')
+  }
+  return early
+}
+
 describe('a supplier’s credit note', () => {
   it('comes off its invoice, and the invoice says itself what goes to the bank', async () => {
     bill = await copy('T-0498', 'INVOICE', BILL)
@@ -141,4 +158,71 @@ describe('a supplier’s credit note', () => {
     expect(await back(credit)).toMatchObject({ takenBack: true })
     expect((await row()).transfer).toBe(BILL - CREDIT)
   })
+
+  it('the invoice is paid whole and the money of the credit note comes back alone, before it or after it: the whole left the bank, and the page says so', async () => {
+    for (const first of ['invoice', 'credit'] as const) {
+      const invoice = await copy(`T-05${first === 'invoice' ? 10 : 11}`, 'INVOICE', BILL)
+      const note = await copy(`T-NC-05${first === 'invoice' ? 10 : 11}`, 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+      const steps = [() => payOne(invoice, { whole: true, bankOther: true, paymentRef: `T-CRO-${first}` }), () => payOne(note, { moneyBack: true, paymentRef: `T-IN-${first}` })]
+      for (const step of first === 'invoice' ? steps : steps.toReversed()) await step()
+      expect(await read(invoice)).toMatchObject({ status: 'PAID', transfer: BILL, credits: [{ id: note, status: 'PAID', wentWith: false }] })
+      expect(await read(note)).toMatchObject({ settled: 'ALONE' })
+    }
+  })
+
+  it('on one day with the same words: still alone; it goes back alone, and the invoice taken back leaves it closed', async () => {
+    const invoice = await copy('T-0520', 'INVOICE', BILL)
+    const note = await copy('T-NC-0520', 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+    const words = { paymentRef: 'BONIFICO' }
+    await payOne(note, { ...words, moneyBack: true })
+    await payOne(invoice, { ...words, bankOther: true })
+    expect([(await read(invoice)).transfer, (await read(note)).settled]).toEqual([BILL, 'ALONE'])
+    // The list says the same as the page.
+    expect(((await ok('franco', 'GET', '/payables/to-pay')).paid as Json[]).find((entry) => entry.id === invoice)).toMatchObject({ wentOut: BILL })
+    // The invoice's payment was wrong: only that one goes back. The money of the credit note is here and stays here.
+    expect(await back(invoice)).toMatchObject({ takenBack: true })
+    expect([(await stands(invoice)).status, (await stands(note)).status, (await read(invoice)).transfer]).toEqual(['APPROVED', 'PAID', BILL])
+    await payOne(invoice, { ...words, bankOther: true })
+    // The money did not come after all: said alone, taken back alone.
+    expect(await back(note)).toMatchObject({ takenBack: true })
+    expect([(await stands(invoice)).status, (await stands(note)).status]).toEqual(['PAID', 'APPROVED'])
+  })
+})
+
+describe('two presses that cross: the one that began first is written last', () => {
+  // An open credit note of a test before stops every payment of this supplier.
+  beforeEach(async () => free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE kind = 'CREDIT_NOTE' AND status <> 'PAID'`, []))
+
+  it('the credit note was said settled alone and taken back while the payment of its invoice waited: it went off in that payment', async () => {
+    const invoice = await copy('T-0530', 'INVOICE', BILL)
+    const note = await copy('T-NC-0530', 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+    await overtaken(
+      invoice,
+      () => payOne(invoice, { bankOther: true, paymentRef: 'T-CRO-530' }),
+      async () => {
+        await payOne(note, { moneyBack: true, paymentRef: 'T-IN-530' })
+        expect(await back(note)).toMatchObject({ takenBack: true })
+      },
+    )
+    expect(await read(invoice)).toMatchObject({ status: 'PAID', transfer: BILL - CREDIT, credits: [{ wentWith: true }] })
+    expect(await read(note)).toMatchObject({ settled: 'WITH_INVOICE' })
+    expect(await back(invoice)).toMatchObject({ takenBack: true })
+    expect((await stands(note)).status).toBe('APPROVED')
+  })
+
+  it('"the money came back" and "paid" at the same moment, twenty times: the credit note counts once, in one of the two', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const invoice = await copy(`T-06${round + 10}`, 'INVOICE', BILL)
+      const note = await copy(`T-NC-06${round + 10}`, 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+      const [a, b] = [await version(invoice), await version(note)]
+      const press = (id: string, at: number, over: Json) => app.inject({ method: 'POST', url: `/payables/invoices/${id}/pay`, headers: { 'x-test-session': 'franco', 'idempotency-key': `cross-${newId()}` }, payload: { version: at, paidOn: TODAY, paymentRef: 'BONIFICO', ...over } })
+      const presses = [() => press(invoice, a, { bankOther: true }), () => press(note, b, { moneyBack: true })]
+      const answers = await Promise.all((round % 2 === 0 ? presses : presses.toReversed()).map((entry) => entry()))
+      expect(answers.map((answer) => answer.statusCode).filter((code) => code >= 500)).toEqual([])
+      const [bill, credit] = [await read(invoice), await read(note)]
+      expect(credit.status).toBe('PAID')
+      expect(bill.status).toBe('PAID')
+      expect([bill.transfer, answers.filter((answer) => answer.statusCode === 200).length]).toEqual(credit.settled === 'ALONE' ? [BILL, 2] : [BILL - CREDIT, 1])
+    }
+  }, 120_000)
 })

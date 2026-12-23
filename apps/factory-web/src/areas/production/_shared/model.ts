@@ -1,3 +1,4 @@
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { Tone } from '@nexus/ui/primitives'
 import type { DockDefault } from '../../../lib/record-frame/model' // F-OP-316 (pp-k1 k1.2: the frame's core)
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -256,7 +257,7 @@ const cellLabel = (workOrder: Pick<WorkOrder, 'cells'>, cellId: string): string 
  * where it is (`cells/<id>/certificate`, `materials/<item>[/<colour>]`, `checks/WORK_CENTRES/<kind>`,
  * `cells/<id>/bom/<line>`, `cells/<id>/size`). The API's English sentences are never drawn.
  */
-export function checkItems(check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cells' | 'orders' | 'revision' | 'labelTemplate' | 'site'>): CheckItem[] {
+export function checkItems(check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cells' | 'orders' | 'revision' | 'labelTemplate' | 'site'>, locale: string): CheckItem[] {
   return check.checks.map((entry) => {
     const params: Record<string, string | number> = {
       revision: workOrder.revision?.revision ?? '—',
@@ -278,12 +279,12 @@ export function checkItems(check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cell
     if (entry.code === 'WORK_CENTRES' && entry.state === 'BLOCKED' && !entry.problems.some((problem) => problem.path.startsWith('checks/WORK_CENTRES/'))) wordKey = 'check.WORK_CENTRES.noSteps'
     // B-W2a-46: a shortage the plan expects in time passes MATERIAL (its own words); a hold names how many.
     if (entry.code === 'MATERIAL' && entry.state === 'OK' && check.materials.some((line) => Number(line.short) > 0)) wordKey = 'check.MATERIAL.expected'
-    const problems = entry.state === 'BLOCKED' || entry.state === 'OVERRIDDEN' ? entry.problems.flatMap((problem) => problemWords(problem.path, entry.code, check, workOrder)) : []
+    const problems = entry.state === 'BLOCKED' || entry.state === 'OVERRIDDEN' ? entry.problems.flatMap((problem) => problemWords(problem.path, entry.code, check, workOrder, locale)) : []
     return { code: entry.code, state: entry.state, words: phrase(wordKey, params), problems }
   })
 }
 
-function problemWords(path: string, code: ReleaseCheckCode, check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cells' | 'orders' | 'site'>): Phrase[] {
+function problemWords(path: string, code: ReleaseCheckCode, check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cells' | 'orders' | 'site'>, locale: string): Phrase[] {
   const parts = path.split('/')
   if (parts[0] === 'cells' && parts[1]) {
     const cell = cellLabel(workOrder, parts[1])
@@ -301,8 +302,8 @@ function problemWords(path: string, code: ReleaseCheckCode, check: ReleaseCheck,
     if (!line) return [phrase('problem.material.unknown')]
     const held = line.held.filter((entry) => Number(entry.quantity) > 0)
     return [
-      phrase('problem.material.short', { material: line.label, short: line.short, uom: line.baseUom, needed: line.needed, available: line.available }),
-      ...held.map((entry) => phrase('problem.material.held', { quantity: entry.quantity, uom: line.baseUom, reason: `reason.${entry.reason}` })),
+      phrase('problem.material.short', { material: line.label, short: line.short, uom: unitShort(line.baseUom, locale), needed: line.needed, available: line.available }),
+      ...held.map((entry) => phrase('problem.material.held', { quantity: entry.quantity, uom: unitShort(line.baseUom, locale), reason: `reason.${entry.reason}` })),
     ]
   }
   if (parts[0] === 'checks' && parts[1] === 'WORK_CENTRES' && parts[2]) return [phrase('problem.workCentre', { kind: `kind.${parts[2]}`, site: workOrder.site.code })]

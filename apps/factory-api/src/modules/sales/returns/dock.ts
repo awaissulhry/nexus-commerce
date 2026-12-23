@@ -4,6 +4,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { SALES_RETURNS_INSPECT, SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
+  contradictsItself,
   DECIDING_STATUSES,
   expectedPieces,
   expectsGoods,
@@ -16,6 +17,7 @@ import {
   RETURN_REASON_LIST,
   suggestionFor,
   treatedAsProtective,
+  WHICH_IS_RIGHT_WORDS,
   type ParcelCondition,
   type ReturnCause,
   type ReturnGrade,
@@ -317,7 +319,7 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
 
 export interface GradesBody {
   readonly version: number
-  readonly lines: readonly { readonly lineId: string; readonly grade: ReturnGrade; readonly cause?: ReturnCause | null | undefined; readonly conditionNote?: string | null | undefined }[]
+  readonly lines: readonly { readonly lineId: string; readonly grade: ReturnGrade; readonly cause?: ReturnCause | null | undefined; readonly conditionNote?: string | null | undefined; readonly noFaultStands?: boolean | undefined }[]
 }
 
 export async function gradeReturn(caller: CommandCaller, returnId: string, body: GradesBody, idempotencyKey?: string): Promise<{ return: DockView }> {
@@ -338,6 +340,7 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
       else if (seenLines.has(line.id)) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
       else if (line.receivedQuantity === 0) problems.push({ path: `${at}/lineId`, message: `Nothing of line ${line.seq} arrived yet: receive it first.` })
       else if (line.disposition !== null) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is decided: it keeps its grade.` })
+      if (contradictsItself(entry) && entry.noFaultStands !== true) problems.push({ path: `${at}/noFaultStands`, message: WHICH_IS_RIGHT_WORDS })
       if (tooLong(entry.conditionNote, RETURN_LIMITS.conditionNote)) problems.push({ path: `${at}/conditionNote`, message: `At most ${RETURN_LIMITS.conditionNote} characters.` })
       if (line) seenLines.add(line.id)
     }
@@ -347,7 +350,7 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
       const line = byId.get(entry.lineId)!
       const after = { grade: entry.grade, cause: entry.cause ?? null, conditionNote: blank(entry.conditionNote) }
       await tx.returnLine.update({ where: { id: line.id }, data: { ...after, inspectedAt: now, inspectedById: actorId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
-      tools.audit({ action: 'returns.gradeLine', recordType: 'ReturnLine', recordId: line.id, companyId: rma.companyId, siteId: rma.siteId, before: { grade: line.grade, cause: line.cause, conditionNote: line.conditionNote }, after })
+      tools.audit({ action: 'returns.gradeLine', recordType: 'ReturnLine', recordId: line.id, companyId: rma.companyId, siteId: rma.siteId, before: { grade: line.grade, cause: line.cause, conditionNote: line.conditionNote }, after: { ...after, ...(contradictsItself(entry) ? { noFaultStands: true } : {}) } })
     }
     await touchReturn(tools, rma)
     tools.emit({ type: 'return.graded', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, lineIds: body.lines.map((entry) => entry.lineId), partyId: rma.partyId /* B-SA-004b */ } })

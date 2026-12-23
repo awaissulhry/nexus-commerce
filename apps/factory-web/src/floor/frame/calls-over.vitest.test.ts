@@ -49,6 +49,17 @@ it('a window that asks for a PIN, also one step later: every call is one line un
   expect(here).toMatch(/if \(inWindow && pin\) \{[^]*if \(first && !pinOpen\) return <CallLine [^\n]*more=\{more\.length\}[^\n]*setPinOpen\(true\)/)
 })
 
+it('on a phone the small card is one row, what and where, so that the number somebody types stays in sight; never a person who is hurt, never in a window', () => {
+  const css = readFileSync(fileURLToPath(new URL('./calls-over.css', import.meta.url)), 'utf8')
+  const phone = css.slice(css.indexOf('@media (max-width: 479.98px)')).split('\n}\n')[0]!
+  // Every rule is of the page's card, and all but the width of the page only of a card that says what is wrong: a person who is hurt has no such line (CallLine.tsx).
+  const rules = [...phone.matchAll(/^ {2}(\.[^{]+) \{/gm)].map((found) => found[1]!)
+  expect(rules.length).toBeGreaterThan(5)
+  expect(rules.filter((rule) => !rule.startsWith('.fw-calls-page'))).toEqual([])
+  expect(rules.filter((rule) => !rule.includes('.fw-call-line-what'))).toEqual(['.fw-calls-page'])
+  expect(readFileSync(fileURLToPath(new URL('./view/CallLine.tsx', import.meta.url)), 'utf8')).toContain('{call.hurt ? null : <span className="fw-call-line-what">')
+})
+
 it('the upper window closes by itself while a call waits: the card moves to the window that is left', () => {
   const lower = { name: 'lower', still: true }
   let open: { name: string; still: boolean }[] = [lower, { name: 'upper', still: false }]

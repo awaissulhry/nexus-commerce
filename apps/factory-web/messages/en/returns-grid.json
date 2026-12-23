@@ -65,7 +65,7 @@
     "ALL": "All",
     "OPEN": "Open",
     "WAITING": "Waiting for you",
-    "ASKED": "To authorise",
+    "ASKED": "To answer",
     "NOT_EQUAL": "Amounts differ",
     "CLOSED": "Closed"
   },
@@ -189,6 +189,8 @@
   },
   "amount": {
     "follow": "to follow",
+    "noteGives": "Credit note: {amount}",
+    "creditNote": "Credit note {number}",
     "set": "to set",
     "worth": "The row is worth {amount}.",
     "theirs": {

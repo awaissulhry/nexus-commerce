@@ -6,9 +6,12 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useLive } from '../../_shared/hooks'
+import { refusalCode } from '../../money/to-pay/model'
 import type { SupplierInvoice } from '../api'
-import { readInvoiceClaims, settleClaim, type InvoiceClaims } from './api'
+import { notForClaim, readInvoiceClaims, settleClaim, type InvoiceClaims } from './api'
 import { ClaimsNote } from './view/ClaimsNote'
+
+const PROBLEMS: Readonly<Record<string, string>> = { IN_PAYMENT_LIST: 'claims.inList', REST_DONE: 'claims.restDone', CLAIM_HAS_CREDIT: 'claims.hasCredit' }
 
 /** The claims of an invoice's order, or the claim a credit note is for: read beside the record, and said with one press. */
 export function InvoiceClaimsBeside({ invoice, prefix, onSettled }: { readonly invoice: SupplierInvoice; readonly prefix: string; readonly onSettled: () => void }) {
@@ -33,21 +36,34 @@ export function InvoiceClaimsBeside({ invoice, prefix, onSettled }: { readonly i
     if (change.type.startsWith('supplier_claim.')) void read()
   }, () => void read(), true)
   if (!claims) return null
+  const press = (act: () => Promise<string>) => {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    act()
+      .then((said) => {
+        toast(said, 'success')
+        onSettled()
+        void read()
+      })
+      .catch((error: unknown) => setProblem(PROBLEMS[refusalCode(error) ?? ''] ?? 'claims.failed'))
+      .finally(() => setBusy(false))
+  }
   return (
     <ClaimsNote
       model={{ prefix, kind: invoice.kind === 'CREDIT_NOTE' ? 'CREDIT_NOTE' : 'INVOICE', currency: invoice.currency, claims, busy, problem }}
-      onSettle={(claimId) => {
-        if (busy) return
-        setBusy(true)
-        setProblem(null)
-        settleClaim(api, invoice.id, invoice.version, claimId, newIdempotencyKey())
-          .then((answer) => {
-            toast(t(answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number }), 'success')
-            onSettled()
-          })
-          .catch(() => setProblem('claims.failed'))
-          .finally(() => setBusy(false))
-      }}
+      onSettle={(claimId) =>
+        press(async () => {
+          const answer = await settleClaim(api, invoice.id, invoice.version, claimId, newIdempotencyKey())
+          return t(answer.invoice.status === 'PAID' ? 'claims.doneSettled' : answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number })
+        })
+      }
+      onNot={(claim) =>
+        press(async () => {
+          const answer = await notForClaim(api, invoice.id, invoice.version, claim.id, newIdempotencyKey())
+          return t(answer.claimOpened ? 'claims.untied' : 'claims.saidNo', { number: claim.number })
+        })
+      }
     />
   )
 }

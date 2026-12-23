@@ -159,7 +159,7 @@
     "parallel": "In parallelo con Op {seqs}"
   },
   "held": {
-    "draft": "Una bozza non si assegna: prima rilascia l'ordine di produzione.",
+    "draft": "Una bozza non si assegna: prima rilascia l'ordine di lavoro.",
     "readOnly": "Puoi guardare questo tabellone, non cambiarlo.",
     "past": "Un giorno passato resta com'era.",
     "offline": "Offline: non si può spostare nulla finché la connessione non torna.",
@@ -215,7 +215,7 @@
     "hold": "In attesa perché",
     "operators": "Operatori",
     "keptWithReason": "Tenuto con un motivo",
-    "openWorkOrder": "Apri ordine di produzione",
+    "openWorkOrder": "Apri ordine di lavoro",
     "moveBundles": "Sposta cesti…",
     "assign": "Assegna operatore…",
     "earlier": "Prima nella coda",

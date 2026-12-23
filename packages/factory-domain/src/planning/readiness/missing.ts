@@ -3,6 +3,7 @@ import { decimalOf, QUANTITY_SCALE, type Uom } from '../../product/units/units'
 import type { Decimal } from 'decimal.js'
 import type { DemandPart, MaterialPegging } from '../mrp/net'
 import type { PurchaseFacts } from './readiness'
+import { byPriority, isRanked } from '../allocation-priority/rank'
 
 /**
  * WHAT IS MISSING FOR AN ORDER, counted once for every page that says it (Stock, Production, Print and start): "needs 9 m², there is 5.5,
@@ -257,6 +258,63 @@ export function coverOf(input: { readonly missing: string; readonly waits: strin
     orders.set(line.orderId, { id: line.orderId, number: line.orderNumber, waitsYes: line.status === 'PENDING_APPROVAL' })
   }
   return { onHold: q(onHold), comes: q(comes), comesOn, late: q(late), written: q(written), orders: [...orders.values()], toBuy: q(left) }
+}
+
+/** One demand of an order and what of the material it misses that no supplier brings. */
+export interface ShortPart {
+  readonly orderId: string
+  /** A sample's demand: it is no order's own piece. */
+  readonly sample: boolean
+  readonly day: BusinessDate
+  readonly quantity: string
+  /** The order's rank, only where the plan shares this material out by rank: such an order is served first, whatever its day. */
+  readonly rank?: number
+}
+/** Who misses this material, and how much nobody is bringing: not here, and on no order that went to a supplier. */
+export function shortPartsOf(pegging: MaterialPegging, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined): ShortPart[] {
+  const later = laterSharesOf(pegging, purchaseOf)
+  return pegging.coverage.flatMap(({ part, day, supplies }): ShortPart[] => {
+    let open = decimalOf(part.quantity).minus(decimalOf(part.issued))
+    for (const supply of supplies) {
+      const sent = supply.kind === 'PURCHASE_ORDER' && supply.purchaseOrderLineId !== undefined && !NOT_SENT.includes(purchaseOf(supply.purchaseOrderLineId)?.purchaseOrderStatus ?? '')
+      if (supply.kind === 'STOCK' || supply.kind === 'RESERVATION' || sent) open = open.minus(decimalOf(supply.quantity))
+    }
+    for (const share of later.get(part.key) ?? []) open = open.minus(decimalOf(share.quantity))
+    const rank = pegging.allocation === 'PRIORITY' && isRanked(part) ? { rank: part.rank! } : {}
+    return open.gt(0) ? [{ orderId: part.orderId, sample: part.sample !== undefined, day, quantity: q(open), ...rank }] : []
+  })
+}
+
+/** Whose turn it is: of what one demand misses, what an order that did not go yet brings, and what is still to buy. The rest waits here for its check. */
+export interface CoverShare extends ShortPart {
+  /** Here already, waiting for its check. */
+  readonly waits: string
+  readonly written: string
+  readonly toBuy: string
+}
+/**
+ * The answer of `coverOf` shared out over everybody who misses the material, as it will be given: who needs it first gets what is here already (its
+ * check passed), then what is written on an order; what is still to buy is for those who need it last. So a page never sends a person to buy for an
+ * order whose goods lie here.
+ */
+export function coverShares(parts: readonly ShortPart[], cover: Pick<MissingCover, 'written' | 'toBuy'>): CoverShare[] {
+  const all = parts.reduce((sum, part) => sum.plus(decimalOf(part.quantity)), ZERO)
+  let written = decimalOf(cover.written)
+  let here = atLeastZero(all.minus(written).minus(decimalOf(cover.toBuy)))
+  const take = (from: Decimal, want: Decimal): Decimal => (from.gt(want) ? want : from)
+  // The plan's own turn (../allocation-priority/rank): ranked orders first, then by day.
+  return parts
+    .map((part, index) => ({ part, day: part.day, index }))
+    .sort(byPriority)
+    .map(({ part }) => {
+      let open = decimalOf(part.quantity)
+      const waits = take(here, open)
+      here = here.minus(waits)
+      open = open.minus(waits)
+      const draft = take(written, open)
+      written = written.minus(draft)
+      return { ...part, waits: q(waits), written: q(draft), toBuy: q(open.minus(draft)) }
+    })
 }
 
 /** What a material's open purchase lines bring its open orders: what the plan counted, and what comes after the day it is needed. */

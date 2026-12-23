@@ -9,7 +9,7 @@ import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { FillBody } from '../api'
-import { badStarts, callWords, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, type FillPlan, type PlanPart } from '../fill'
+import { badEnds, badStarts, callWords, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, whichHour, type FillPlan, type PlanPart } from '../fill'
 
 /**
  * "Fill in the usual things": the list before the press. Every part that has something to make, ticked, with what exactly will be made; a
@@ -23,8 +23,13 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
   const locale = useLocale()
   const [draft, setDraft] = useState(() => firstDraft(plan))
   const bad = badStarts(draft)
+  const badTimes = badEnds(draft)
+  const endsProblem = (typed: string) => {
+    const which = whichHour(typed)
+    return which ? t('fill.endsWhich', { ...which }) : t('fill.endsBad')
+  }
   const body = fillBodyOf(plan, draft)
-  const held = busy ? ta('common.saving') : bad.length > 0 ? t('fill.startBad') : emptyBody(body) ? t('fill.nothing') : null
+  const held = busy ? ta('common.saving') : bad.length > 0 ? t('fill.startBad') : badTimes.length > 0 ? endsProblem(draft.ends[badTimes[0]!] ?? '') : emptyBody(body) ? t('fill.nothing') : null
   const on = (part: PlanPart) => !draft.off.includes(part)
   const toggle = (part: PlanPart) => setDraft((current) => ({ ...current, off: current.off.includes(part) ? current.off.filter((each) => each !== part) : [...current.off, part] }))
   const list = (words: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(words)
@@ -97,6 +102,20 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
           </Fragment>
         ))}
         <p className="fw-setup-note">{t('fill.helpCalls')}</p>
+      </>
+    ),
+    shiftEnds: () => (
+      <>
+        {on('shiftEnds') && (
+          <div className="fw-setup-starts">
+            {plan.shiftEnds.map((site) => (
+              <Field key={site.siteId} label={t('fill.endsAt', { name: site.name })} error={badTimes.includes(site.siteId) ? endsProblem(draft.ends[site.siteId] ?? '') : undefined}>
+                <Input value={draft.ends[site.siteId] ?? ''} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, ends: { ...current.ends, [site.siteId]: event.target.value } }))} />
+              </Field>
+            ))}
+          </div>
+        )}
+        <p className="fw-setup-note">{t('fill.shiftEnds')}</p>
       </>
     ),
     machines: () => <p>{t('fill.machines', { count: plan.machines })}</p>,

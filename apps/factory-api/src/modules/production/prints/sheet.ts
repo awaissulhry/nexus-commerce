@@ -4,7 +4,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
-import { cardPrintNo, cardShipped, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
+import { cardPrintNo, cardShipped, keepsKinds, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
@@ -64,7 +64,10 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const lines = (await goodsLinesOf(db, order.id)).filter((line) => (piece ? line.id === piece.salesOrderLineId : part === null || part.has(line.id)))
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const files = await designFilesOf(db, lines)
-    const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
+    // A first print shows the sheets of measures it printed: one that stayed out then (who pressed may not read measures) prints with "Print again",
+    // which keeps it, so the floor hears of it. Of a print from before the kinds were kept nobody can say: every sheet.
+    const printedThen = asked?.kind === 'FIRST' && keepsKinds(asked) ? new Set(asked.pages.flatMap((page) => (pageKindOf(page) === 'MEASUREMENTS' ? [page.salesOrderLineId] : []))) : null
+    const measures = seesSheets ? await measurementFilesOf(db, printedThen === null ? lines : lines.filter((line) => printedThen.has(line.id))) : new Map<string, { fileId: string; contentType: string }>()
     // The order's own papers name the work of the rest; the one piece has its own.
     const ofPieces = new Set(pieces.map((row) => row.workOrderId))
     const workOrders = (await workOrdersOf(db, lines.map((line) => line.id))).filter((workOrder) => (piece ? workOrder.id === piece.workOrderId : asked?.kind !== 'FIRST' || !ofPieces.has(workOrder.id)))

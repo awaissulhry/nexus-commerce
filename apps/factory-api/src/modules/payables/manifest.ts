@@ -27,6 +27,8 @@ export const manifest = defineManifest({
   'POST /payables/invoices/:invoiceId/names': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/invoices/:invoiceId/claims': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/:invoiceId/settle-claim': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'POST /payables/invoices/:invoiceId/not-for-claim': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'GET /payables/claims/:claimId/credit-notes': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/:invoiceId/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/withdraw-approval': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
@@ -36,6 +38,7 @@ export const manifest = defineManifest({
   // To pay (./to-pay): what waits, for whom and why; several paid with one press, and a wrong "paid" taken back.
   'GET /payables/to-pay': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  'POST /payables/claims/:claimId/kept-back': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   'POST /payables/invoices/take-back': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   'GET /payables/sdi': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/pickup': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

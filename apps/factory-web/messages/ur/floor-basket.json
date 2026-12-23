@@ -19,6 +19,7 @@
     "flash": {
       "done": "{code} ← {dept}",
       "moved": "{code}: {dept} پر آگے چلی گئی",
+      "repairDone": "{code}: مرمت ہو گئی",
       "ready": "{code} بھیجنے کے لیے تیار ہے",
       "saved": "{code}: یہاں محفوظ ہے۔ نیٹ ورک آنے پر چلی جائے گی۔"
     },
@@ -48,6 +49,8 @@
     "late": "تاخیر",
     "rush": "جلدی",
     "mine": "میرا",
+    "repair": "مرمت",
+    "repairDone": "مرمت ہو گئی",
     "restricted": "محدود",
     "onHold": "ہولڈ پر",
     "given": "دی گئی",
@@ -100,6 +103,10 @@
     "pieces_other": "{count} پیس",
     "due": "تاریخ {date}",
     "notDecided": "ابھی طے نہیں",
+    "repair": {
+      "problem": "کیا خراب ہے:",
+      "workWanted": "کیا کرنا ہے:"
+    },
     "says": "گاہک کہتا ہے",
     "own": "{name}: {value}",
     "photos": "تصاویر"
@@ -141,6 +148,7 @@
     "offRoute": "اس کے راستے پر نہیں"
   },
   "dock": {
+    "doneBefore": "یہ مرحلہ پہلے ہی مکمل ہے۔ مکمل دبائیں تو ٹوکری آگے جائے گی۔",
     "label": "اگلا قدم",
     "start": "شروع کریں",
     "inspect": "چیک کریں: آخری جانچ",

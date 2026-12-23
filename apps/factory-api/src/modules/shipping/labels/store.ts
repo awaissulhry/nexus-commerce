@@ -6,6 +6,7 @@ import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import type { CommandTx } from '../../../core/command'
 import { liveDdtOf } from '../ddt/store'
 import type { ShipmentHeader } from '../store'
+import { givenLabelIds } from './theirs'
 
 /**
  * The labels part's reads (every read names its columns; one query at a time on a transaction client). A reader takes
@@ -63,6 +64,25 @@ export async function carrierAccountIdOf(db: CommandTx, shipment: Pick<ShipmentH
   if (settingsAccountId) return settingsAccountId
   const own = await db.integrationAccount.findMany({ where: { provider: 'SENDCLOUD', companyId: shipment.companyId, status: { not: 'DISABLED' } }, select: { id: true }, take: 2 })
   return own.length === 1 ? own[0]!.id : null
+}
+
+/**
+ * How many boxes would go by courier without a label of the courier. Asked only where one can be bought: the site has a courier connected that is not
+ * paused, and is not in test mode. A number typed by hand says that the label was made elsewhere, and so does a label that somebody gave us.
+ */
+export async function boxesWithoutCourierLabel(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'companyId' | 'siteId' | 'transportBy' | 'packageId'>): Promise<number> {
+  if (shipment.transportBy !== 'CARRIER') return 0
+  const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { integrationAccountId: true, testMode: true } })
+  if (settings?.testMode !== false) return 0
+  const header = await db.shipment.findUnique({ where: { id: shipment.id }, select: { integrationAccountId: true } })
+  // One box with a number typed by hand: no label is bought beside it.
+  if (!header || (await bookedByHand(db, shipment.id))) return 0
+  const accountId = await carrierAccountIdOf(db, { ...shipment, integrationAccountId: header.integrationAccountId }, settings.integrationAccountId)
+  const account = accountId ? await db.integrationAccount.findUnique({ where: { id: accountId }, select: { provider: true, companyId: true, status: true } }) : null
+  if (!account || account.provider !== 'SENDCLOUD' || account.companyId !== shipment.companyId || account.status === 'PAUSED' || account.status === 'DISABLED') return 0
+  const boxes = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: LABEL_PARCEL_SELECT })
+  const without = boxes.filter((box) => !isLabelled(labelParcelOf(box))).length
+  return without > 0 && (await givenLabelIds(db, shipment, true)).length > 0 ? 0 : without
 }
 
 /**

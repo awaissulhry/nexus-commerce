@@ -52,6 +52,6 @@ describe('owr-s5-17 F: no Start on another person\'s paused basket', () => {
     // owr-s5-41 moved this pin: another's paused work shows Start only on the server's can.takeOver (the team leader of its team).
     const rule = model.indexOf("if (view.work.state === 'PAUSED' && !view.work.mine) return view.can.takeOver === true ? { kind: 'start' } : { kind: 'none' }")
     expect(rule).toBeGreaterThan(0)
-    expect(rule).toBeLessThan(model.indexOf("return view.can.start ? { kind: 'start' } : { kind: 'none' }"))
+    expect(rule).toBeLessThan(model.indexOf("return view.can.start ? { kind: 'start' } : doneBeforeDockOf(view)"))
   })
 })

@@ -258,7 +258,7 @@ describe('the compose in the office (B-TH-221)', () => {
     // od-w1.3 (S1-B10): the office's voice is a kind of the compose (its own words, `office.*`), never a words override.
     const html = office(model('en', { goesTo: null }), { plain: true }, 'office')
     expect(html).toContain('What they asked')
-    expect(html).toContain('Their PO')
+    expect(html).toContain('Their order number')
     expect(html).not.toContain('Your message')
     expect(html).toContain('Subject (optional)')
   })

@@ -127,7 +127,7 @@ describe('T.1: the Production tab’s states, by role', () => {
 
   it('Materials: missing, partly, all here; the receipt dialog says the leather by the hide; what we buy short, then asked', () => {
     expect(text('pt-goods-missing')).toContain('Record what arrived…')
-    expect(text('pt-goods-partly')).toContain('still to come (2 of 6 pz arrived)')
+    expect(text('pt-goods-partly')).toContain('still to come (2 of 6 pcs arrived)')
     expect(text('pt-goods-all-here')).toContain('Everything is here for the work orders made so far')
     const receipt = text('pt-receipt')
     for (const words of ['Record what the customer sent ·', 'Leather received hide by hide goes through a purchase receipt.', 'Record the receipt']) expect(receipt, words).toContain(words)

@@ -1,3 +1,4 @@
+import { keptBackRow } from './to-pay/contract'
 import { z } from 'zod'
 import { NOT_GOOD } from './not-good'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
@@ -126,7 +127,7 @@ export const invoiceDetail = output({
   vatSummary: money.cost(z.array(vatRow)),
   paymentTerms: terms.nullable(),
   creditOf: output({ id: id(), number: z.string(), issueDate: businessDate() }).nullable(),
-  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES), /** What it takes off, above zero. */ amount: money.cost(z.number().int()) })),
+  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES), /** What it takes off, above zero. */ amount: money.cost(z.number().int()), /** It went off in the payment of this invoice. */ wentWith: z.boolean() })),
   /** An invoice: what goes to the bank now (paid: what went), its credit notes with a yes taken off. null: a credit note, or a voided one. */
   transfer: money.cost(z.number().int().nullable()),
   /** A credit note that is settled: with the payment of its invoice, or alone (its money came back, or somebody marked it). null: it is not settled. */
@@ -397,13 +398,30 @@ export const sendToBuyerContract = defineContract({
 const claimFacts = { id: id(), number: z.string(), status: z.string(), net: money.cost(z.number().int().nullable()) }
 export const invoiceClaimsContract = defineContract({
   params: invoiceParams,
-  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean() })), may: z.boolean() }) },
+  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean(), /** Somebody said that it is not for this one. */ saidNo: z.boolean(), /** Its sum was kept back when that invoice was paid: this credit note is settled with it. `open`: what is still to pay then (below zero: they give more). */ kept: output({ invoice: z.string(), amount: money.cost(z.number().int()), open: money.cost(z.number().int()) }).nullable() })), /** A paid invoice: what was kept back from it and is still open. */ kept: z.array(keptBackRow), may: z.boolean(), /** The claim it is for: tied by the app itself or by a person; `may`: this person may take it off. */ tied: output({ id: id(), number: z.string(), byItself: z.boolean(), may: z.boolean() }).nullable(), /** It may be for these; `who` (by name) can say so. */ ask: output({ claims: z.array(output({ id: id(), number: z.string() })), who: z.array(z.string()) }).nullable() }) },
 })
 export const settleClaimContract = defineContract({
   params: invoiceParams,
   body: input({ version: version(), claimId: id() }),
   /** B-W2b-21: `claimClosed` — the claim was closed by this credit note (ACCEPTED for a credit); false: it was closed before and is matched only. */
   response: { 200: output({ invoice: invoiceDetail, claim: output({ id: id(), number: z.string(), status: z.literal('CLOSED') }), claimClosed: z.boolean() }) },
+})
+/** "It is not for this claim": the tie goes with all it did (`claimOpened`: the claim is open again), or only the question goes. */
+export const notForClaimContract = defineContract({
+  params: invoiceParams,
+  body: input({ version: version(), claimId: id() }),
+  response: { 200: output({ invoice: invoiceDetail, claimOpened: z.boolean() }) },
+})
+/** A claim's page: the credit notes that settle it, or that may be for it, the one that fits first; `may`: this person says which. */
+export const claimCreditsContract = defineContract({
+  params: z.strictObject({ claimId: id() }),
+  response: {
+    200: output({
+      tied: z.array(output({ id: id(), number: z.string(), version: version(), byItself: z.boolean() })),
+      mayBe: z.array(output({ id: id(), number: z.string(), version: version(), issueDate: businessDate(), status: z.string(), gross: money.cost(z.number().int()), fits: z.boolean(), sameThing: z.boolean(), saidNo: z.boolean() })),
+      may: z.boolean(),
+    }),
+  },
 })
 
 export const pickupContract = defineContract({

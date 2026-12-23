@@ -1,8 +1,8 @@
 import { orderHistory, promiseSaidOf } from '../../../../modules/sales/portal-orders/store'
 import { SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { partnerRecordWords, partnerRefsOf } from '../../tasks/partner-label'
+import { isPapersOwnMail, newsOfIssued } from '../../../../modules/invoicing/presses/customer-hears'
 import { pricesToldOf } from '../../../../modules/sales/order-price/told'
-import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { events as invoicingEvents } from '@nexus/factory-domain/invoicing/events'
@@ -18,6 +18,7 @@ import { recordLabelOf } from '../../../threads/labels'
 import { partnerViewOf } from '../../../search/partner/views'
 import type { CommandTx } from '../../../../core/command'
 import type { PartnerReader } from '../../tasks/people'
+import { conversationReaders } from './conversation'
 import type { PartnerDraft, PartnerRule, PartnerRuleContext } from './types'
 import { events as emailEvents } from '@nexus/factory-domain/email/events' // B-TH-048
 // B-TH-068: a project's news to its members only; a member added is told.
@@ -28,10 +29,7 @@ import { portalClaimStateOf, readsPortalClaims } from '@nexus/factory-domain/pur
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
-import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
-import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
-import { groupFactsOf, mayOnThread, portalReadsThread } from '../../../threads/records' // session 6 (N22): portalReadsThread
 
 /**
  * News of a partner's records from the W1/W2a modules' own events (B-W2b-167, PLT-148; design portal.frame Notifications,
@@ -306,9 +304,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['invoice.issued'],
     async drafts(context, raw) {
       const event = payload<{ invoiceId: string; number: string; partyId: string }>(invoicingEvents, 'invoice.issued', raw)
-      const invoice = await context.tx.invoice.findUnique({ where: { id: event.invoiceId }, select: { id: true, companyId: true, partyId: true } })
-      if (!invoice || !invoice.partyId) return []
-      return [draft({ partyId: invoice.partyId, companyId: invoice.companyId, record: { type: 'Invoice', id: invoice.id, label: event.number }, messageKey: 'portal.invoice.issued', params: {}, anchor: null }, withPrice)]
+      const news = await newsOfIssued(context.tx, event.invoiceId)
+      return news ? [draft({ partyId: news.partyId, companyId: news.companyId, record: { type: 'Invoice', id: event.invoiceId, label: event.number }, messageKey: news.messageKey, params: news.params, anchor: null }, withPrice)] : []
     },
   },
   {
@@ -400,6 +397,8 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   if (!thread?.partyId) return []
   // Deleted for everyone before it was told (an Undo, or a delete while the notice waited): there is nothing to tell.
   if (await context.tx.messageErasure.findFirst({ where: { messageId: event.messageId }, select: { id: true } })) return []
+  // The mail an invoice or a credit note went out with is the paper itself: its own news tells it (invoiceIssued), never a "new message" beside.
+  if (thread.recordType === 'Invoice' && (await isPapersOwnMail(context.tx, thread.recordId, event.messageId))) return []
   // A batch of ours (one answer to several records of the customer) is one bell item.
   return chatDrafts(context, thread, { messageKey: 'portal.message.posted', anchor: `message:${event.messageId}`, batchId: event.batchId ?? null, messageId: event.messageId })
 }
@@ -417,7 +416,6 @@ async function chatDrafts(
   // ---- B-CP-071 (customer page plan D10): a draft order's conversation (it has one from its first save) is news only for the party's
   // people who keep its drafts — the partner view opens it to them alone; a draft has no number: its label is the customer's own PO.
   const draftOf = thread.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: thread.recordId }, select: { status: true, customerRef: true, customerSeq: true /* owr-s2-22 */, salesOrder: { select: { customerSeq: true } } } }) : null
-  const isDraft = draftOf?.status === 'DRAFT'
   // owr-s2-9c (the portal series wall; owr-s2-9b finding): EVERY catalogue order, not only a draft, is named for the customer by its own
   // words — the order it became ("#12"), else its PO — never the office's RQ- number (recordLabelOf's, the office's label).
   // owr-s2-22: a SENT one by its own number first ("#7", the ONE rule requestYourNumber); a draft none (D7), its PO.
@@ -440,18 +438,9 @@ async function chatDrafts(
     if (news.messageId !== null && (await context.tx.partnerTask.findFirst({ where: { recordType: 'SupplierClaim', recordId: thread.recordId, sourceKey: { endsWith: `:${news.messageId}` } }, select: { id: true } }))) return []
   }
   const companies = thread.companyId ? [thread.companyId] : (await context.tx.company.findMany({ orderBy: { id: 'asc' }, take: MAX_COMPANIES, select: { id: true } })).map((row) => row.id)
-  const threadScope = { companyId: thread.companyId, partyId }
-  // ── B-TH-068 (threads plan TH-5, PROJ-G06; wall W06): a project's news reaches only its MEMBERS — the portal people of its outside
-  // company the office added one by one (and who did not mute it), who may see projects in their portal; never every reader of
-  // the party. The party wall stays the database's: the thread's party is the project's own.
-  const members = thread.recordType === 'Project' ? await projectMembers(context.tx, thread.recordId, partyId) : null
-  // ── end B-TH-068
-  // ── owr-s1-2 (S1 THE CHAT, D2 a; the risk owr-s1-1 named, approved by the S1 lead): a chat group's message reaches only the group's
-  // portal readers — its people and the customer's buyer — through the threads' own group wall (mayOnThread over the group's
-  // facts, the reader's own person), never every reader of the party.
-  const group = thread.recordType === CHAT_GROUP_RECORD ? ((await groupFactsOf(context.tx, [thread.recordId])).get(thread.recordId) ?? null) : undefined
-  if (group === null) return []
-  // ── end owr-s1-2
+  // Who of the party reads it: the walls of the record's kind (./conversation.ts); a chat group that is gone tells nobody.
+  const reads = await conversationReaders(context.tx, thread, partyId)
+  if (reads === null) return []
   // owr-s3-asks (N14 item 3): a question from the floor is a request of its own ("<Company> asks you: …", ./tasks.ts): whoever that
   // request tells is not told again as a new message — one question, one bell item.
   const floorAsk = thread.recordType === 'SalesOrder' && news.messageId !== null ? await context.tx.partnerTask.findFirst({ where: { recordType: 'SalesOrder', recordId: thread.recordId, partyId, kind: 'ANSWER_MESSAGE', sourceKey: { startsWith: 'FloorAsk:', endsWith: `:${news.messageId}` } }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } }) : null
@@ -464,21 +453,8 @@ async function chatDrafts(
     params: named?.params ?? {},
     anchor: news.anchor,
     batchId: news.batchId,
-    forReader: (reader: PartnerReader) =>
-      home({ companyId, partyId })(reader) &&
-      can(reader.actor, THREADS_READ, threadScope) &&
-      portalReadsThread(reader.actor, thread.recordType, threadScope) && // session 6 (N22): a quote's or an invoice's conversation tells who sees prices
-      (members === null || (members.has(reader.personId) && can(reader.actor, PORTAL_PROJECTS_VIEW, threadScope))) && // B-TH-068
-      (group === undefined || (group !== null && mayOnThread({ ...reader.actor, userId: reader.personId }, THREADS_READ, CHAT_GROUP_RECORD, group))) && // owr-s1-2
-      (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)) && // B-CP-071
-      (floorAsk === null || !isTaskFor(reader.actor, floorAsk)) && // owr-s3-asks
-      (thread.recordType !== 'SupplierClaim' || readsClaims(reader, { companyId, partyId })), // whoever cannot open the claim hears nothing of it
+    forReader: (reader: PartnerReader) => reads(reader, companyId) && (floorAsk === null || !isTaskFor(reader.actor, floorAsk)), // owr-s3-asks
   }))
   // ── end B-TH-045
 }
 
-// ── B-TH-068: a project's portal members (their rows name the project's party), muted ones left out.
-async function projectMembers(tx: CommandTx, projectId: string, partyId: string): Promise<Set<string>> {
-  const rows = await tx.recordFollower.findMany({ where: { recordType: 'Project', recordId: projectId, partyId, muted: false }, select: { userId: true } })
-  return new Set(rows.map((row) => row.userId))
-}

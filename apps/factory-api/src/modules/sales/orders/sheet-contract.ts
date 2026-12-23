@@ -135,6 +135,8 @@ const sheetRow = output({
     late: z.boolean(),
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),
     next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
+    /** It is ready, and every piece is on a shipment already: nobody chooses how it ships any more. */
+    shipChosen: z.boolean().default(false),
     paymentNotices: z.number().int(),
     /** s3-after-print (N11): the customer changed a file after the print and nobody of the office pressed Seen yet (file-acts/after-print.ts). */
     fileChangedAfterPrint: z.boolean(),

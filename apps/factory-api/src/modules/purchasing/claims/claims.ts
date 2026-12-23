@@ -31,7 +31,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { actorIdOf, officeContextOf, type Reader } from '../store'
-import { followDiscrepancies } from './follow'
+import { followDiscrepancies, reopenDiscrepancies } from './follow'
 import { lineValue, linesFromDiscrepancies, linesFromLot, resolveLine, returnLineProblems, type LineInput, type ResolvedLine } from './lines'
 import { CLAIM_COLUMNS, CLAIM_RECORD, claimInCommand, LINE_COLUMNS, officeClaim, readLines, type ClaimRow } from './store'
 // N33: the filter bar above the list.
@@ -707,15 +707,25 @@ export async function answerClaim(caller: CommandCaller, claimId: string, input:
  * Closes a sent, accepted or rejected claim inside the caller's command, with how it was settled: its discrepancies are
  * CLOSED with it. The supplier's credit note matched in Finance (B-W2a-62) settles an accepted claim with this.
  */
-export async function closeClaimInCommand(tools: CommandTools, claimId: string, note: string): Promise<void> {
+export async function closeClaimInCommand(tools: CommandTools, claimId: string, note: string, creditNoteId?: string): Promise<void> {
   const claim = await claimInCommand(tools.tx, claimId)
   const problems = closeProblems({ number: claim.number, status: claim.status as ClaimStatus })
   if (problems.length > 0) throw conflict(problems)
   await tools.tx.supplierClaim.update({ where: { id: claimId }, data: { status: 'CLOSED', closedAt: tools.now, closeNote: note.trim() }, select: { id: true } })
   const closed = await followDiscrepancies(tools, claim, 'CLOSED', note)
   await closeClaimTasks(tools, claimId, 'CANCELLED')
-  tools.audit({ action: 'purchasing.claims.close', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, before: { status: claim.status }, after: { status: 'CLOSED', closeNote: note.trim(), discrepanciesClosed: closed } })
-  tools.emit({ type: 'supplier_claim.closed', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CLOSED', discrepanciesClosed: closed } })
+  tools.audit({ action: 'purchasing.claims.close', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, before: { status: claim.status }, after: { status: 'CLOSED', closeNote: note.trim(), ...(creditNoteId ? { creditNoteId } : {}), discrepanciesClosed: closed } })
+  tools.emit({ type: 'supplier_claim.closed', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CLOSED', discrepanciesClosed: closed, partyId: claim.partyId } })
+}
+
+/** The credit note that closed a claim was for something else: the claim is accepted again, inside the caller's command, and so are its discrepancies. */
+export async function reopenClaimInCommand(tools: CommandTools, claimId: string, reason: string): Promise<void> {
+  const claim = await claimInCommand(tools.tx, claimId)
+  if (claim.status !== 'CLOSED') return
+  await tools.tx.supplierClaim.update({ where: { id: claimId }, data: { status: 'ACCEPTED', closedAt: null, closeNote: null, version: { increment: 1 } }, select: { id: true } })
+  const opened = await reopenDiscrepancies(tools, claim)
+  tools.audit({ action: 'purchasing.claims.reopen', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, reason, before: { status: 'CLOSED', closeNote: claim.closeNote }, after: { status: 'ACCEPTED', discrepanciesOpened: opened } })
+  tools.emit({ type: 'supplier_claim.reopened', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'ACCEPTED', discrepanciesOpened: opened, partyId: claim.partyId } })
 }
 
 /** purchasing.claims.manage: a sent, accepted or rejected claim closed with how it was settled. */

@@ -178,9 +178,9 @@
       "ofPlan": "{done} di {planned} previsti oggi"
     },
     "plan": "piano v{number}",
-    "noWorkOrders": "Nessun ordine di produzione su questa linea",
-    "workOrders_one": "{count} ordine di produzione: {numbers}",
-    "workOrders_other": "{count} ordini di produzione: {numbers}",
+    "noWorkOrders": "Nessun ordine di lavoro su questa linea",
+    "workOrders_one": "{count} ordine di lavoro: {numbers}",
+    "workOrders_other": "{count} ordini di lavoro: {numbers}",
     "bottleneck": "Più in attesa: {seq} {operation}, {waiting} pezzi ({number})",
     "noStations": "Nessuna postazione su questa linea",
     "everyoneIn": "Qualcuno è collegato in ogni postazione",

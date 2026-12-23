@@ -15,6 +15,7 @@ export const papersInItalian = (papers: ReleaseFacts['documents']): string =>
 function leftOf(why: QuantityWhy, label: string): string {
   if (why.kind === 'BEFORE') return `Capi di ${label} guardati: ${why.garments}; già rilasciati: ${why.released}${why.release ? ` (${why.release})` : ''}. Ne possono uscire ancora: ${why.left}. Se un cesto è stato riparato e riguardato, prima si annulla il suo vecchio rilascio.`
   if (why.kind === 'NOTHING') return 'Questo collaudo non dice quali cesti ha guardato: non rilascia nessun capo. Apri un nuovo collaudo e scegli i cesti.'
+  if (why.kind === 'BACK') return `${label} è stato rimandato indietro dopo questo collaudo: controllalo di nuovo, con un collaudo nuovo.`
   if (why.kind === 'LOOKED') return `Questo collaudo ha guardato ${why.garments} di ${label}. Ne restano da rilasciare: ${why.left}.`
   if (why.kind === 'OVER') return `Di ${label} restano da rilasciare: ${why.left}. In più del previsto: ${why.above}.`
   if (why.kind === 'LOT') return `Il collaudo vale per un lotto di ${why.lot}. Ne restano da rilasciare: ${why.left}.`
@@ -46,9 +47,9 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
       : quantity !== null
         ? `Serve un numero di serie per ogni capo. Capi: ${quantity}; numeri scelti: ${serials.named}.`
         : `${cell.label}: nessun numero di serie è pronto.`,
-  LABELS: ({ tracking, cell, labels, serials, quantity }) =>
-    tracking === 'SERIAL' ? `Capi senza etichetta stampata: ${serials.named - labels.printed}.` : `${cell.label}: manca l’etichetta di ${Math.max(1, cell.netReleased + (quantity ?? 1) - labels.printed)} ${cell.netReleased + (quantity ?? 1) - labels.printed > 1 ? 'capi' : 'capo'}.`,
-  CERTIFICATE: ({ cell }) => `Nessun certificato valido copre ${cell.label} oggi.`,
+  LABELS: ({ tracking, cell, labels, serials, quantity, certificate }) =>
+    certificate.allowed && certificate.waits ? certificate.waits.it : tracking === 'SERIAL' ? `Capi senza etichetta stampata: ${serials.named - labels.printed}.` : `${cell.label}: manca l’etichetta di ${Math.max(1, cell.netReleased + (quantity ?? 1) - labels.printed)} ${cell.netReleased + (quantity ?? 1) - labels.printed > 1 ? 'capi' : 'capo'}.`,
+  CERTIFICATE: ({ cell, certificate }) => (certificate.allowed && certificate.waits ? certificate.waits.it : `Nessun certificato valido copre ${cell.label} oggi.`),
   DOCUMENTS: ({ documents }) => papersInItalian(documents),
   LOTS: ({ lotsOnHold }) => `Materiale fermo: ${lotsOnHold.filter(lotHolds).map((lot) => `${lot.code} ${lot.crViStatus === 'FAIL' ? 'non ha superato la prova del cromo VI' : (LOT_STATES[lot.qualityStatus] ?? 'non deciso')}`).join('; ')}.`,
   MAKER: () => 'Hai lavorato su questo ordine: lo rilascia un altro ispettore.',

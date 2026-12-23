@@ -94,6 +94,8 @@
     "ASKED": "Asked",
     "DECIDED": "Decided",
     "BACK_WITH_US": "Back with us",
+    "SEND_IT_BACK": "Send it back",
+    "ON_ITS_WAY": "On its way to us",
     "INSPECTED": "Inspected",
     "OUTCOME": "Outcome",
     "RECEIVED": "Received",
@@ -103,6 +105,9 @@
   },
   "next": {
     "forYou": "Next step for you",
+    "undoing": "Taking it back…",
+    "undo": "Undo",
+    "sent": "Marked as sent.",
     "ours": "What we do next"
   },
   "held": {
@@ -215,6 +220,9 @@
     "result": "Outcome",
     "resultClosed": "Closed without a credit note or a replacement.",
     "resultNone": "Nothing yet.",
+    "repairSent": "Sent back to you on {date}",
+    "repairHere": "Repair: with us",
+    "repairOpen": "Open the repair",
     "creditNotes": "Credit notes",
     "creditNote": "Credit note {number}",
     "issued": "Issued {date}",
@@ -252,7 +260,8 @@
     "CREDIT_ONLY": "A credit note",
     "RETURN_UNCHANGED": "Sent back to you as it came",
     "SCRAP": "Not sent back",
-    "SIZE_EXCHANGE": "The same garment in another size"
+    "SIZE_EXCHANGE": "The same garment in another size",
+    "OURS": "It is ours: it stays with us, you owe nothing"
   },
   "outcome": {
     "REPLACE": "A replacement",
