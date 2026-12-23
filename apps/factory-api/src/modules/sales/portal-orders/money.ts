@@ -10,6 +10,7 @@ import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-order
 import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
@@ -90,10 +91,9 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const placings = ids.length + requestIds.length > 0 ? await client.paymentAllocation.findMany({ where: { OR: [...(ids.length > 0 ? [{ invoiceId: { in: ids } }] : []), ...(requestIds.length > 0 ? [{ depositRequestId: { in: requestIds } }] : [])] }, select: { id: true, paymentId: true, reversalOfId: true } }) : []
     const reversed = new Set(placings.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
     const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
-    const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
-    const goodsMoney = parts.paid - facts.depositsPaidOf(order.id) + parts.writtenOff
-    return { vat: facts.vatOf(order.id), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    const goodsMoney = facts.goodsMoneyOf(order.id, parts)
+    return { vat: facts.vatOf(order.id), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -162,7 +162,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
       }),
       ...read.invoices.map((row) => {
         const share = shareById.get(row.id)
-        const open = share ? Math.max(0, row.grossTotal - share.placed - share.creditedGross - (share.writtenOff ?? 0)) : 0
+        const open = share ? Math.max(0, row.grossTotal - share.placedInAll - share.creditedGross - (share.writtenOff ?? 0)) : 0
         return { id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open, documentId: row.pdfFileId }
       }),
       ...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: 0, documentId: row.pdfFileId })),

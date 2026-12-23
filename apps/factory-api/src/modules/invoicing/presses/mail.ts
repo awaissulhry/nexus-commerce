@@ -14,6 +14,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { companyMailReady, NO_SENDER_ISSUE, sendEmail, suppressedAmong } from '../../../platform/email-out/outbound'
 import { shareWithParty } from '../sdi/copy'
+import { paidBeforeOn } from '../../payments/paid-before'
 import { mayOn, officeContextOf, officeInvoice, readInvoice, readLines, balanceOf, type InvoiceRow, type Reader } from '../store'
 
 /**
@@ -53,13 +54,29 @@ export async function mailHindrance(db: Reader, context: OfficeContext, invoice:
   return null
 }
 
-const customerOrders = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
+const ordersOf = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
   const lineIds = [...new Set((await readLines(db, invoice.id)).flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
   const lines = lineIds.length > 0 ? await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } }) : []
-  const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...lines.map((row) => row.orderId)])]
+  return [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...lines.map((row) => row.orderId)])]
+}
+
+const customerOrders = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
+  const orderIds = await ordersOf(db, invoice)
   if (orderIds.length === 0) return []
   // The customer's own name of its order when it has one: that is what they look for.
   return (await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { number: true, customerRef: true }, orderBy: { number: 'asc' } })).map((row) => row.customerRef?.trim() || row.number)
+}
+
+/** What they paid before on deposits that goes onto this invoice and is on none yet. */
+export async function paidBefore(db: Reader, invoice: InvoiceRow): Promise<number> {
+  return (await paidBeforeOn(db, invoice, await ordersOf(db, invoice))).reduce((sum, paid) => sum + (paid.takenOff ? paid.amount : 0), 0)
+}
+
+/** The money the mail says: what is on the invoice, what they paid before that goes onto it, and what is left of both. */
+export async function moneyOfMail(db: Reader, invoice: InvoiceRow): Promise<{ readonly open: number; readonly paid: number; readonly before: number }> {
+  const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
+  const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
+  return { open: balanceOf(invoice, paid, credited).open, paid, before: await paidBefore(db, invoice) }
 }
 
 export interface MailInput {
@@ -81,16 +98,14 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
     const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { legalName: true, tradeName: true } })
     const own = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { language: true, buyer: { select: { language: true } } } })
     const user = await db.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true, email: true } })
-    const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
-    const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
-    return { to, hindrance, company, language: own.language ?? own.buyer.language, user, orders: await customerOrders(db, invoice), open: balanceOf(invoice, paid, credited).open }
+    return { to, hindrance, company, language: own.language ?? own.buyer.language, user, orders: await customerOrders(db, invoice), ...(await moneyOfMail(db, invoice)) }
   })
   if (facts.hindrance) throw new MailNotSentError(facts.hindrance)
   if (invoice.pdfFileId === null) throw new MailNotSentError('NO_PAPER')
   const to = facts.to!
   const language = paperLanguageOf(facts.language)
   const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null
-  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, dueDate: due, open: facts.open, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
+  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, dueDate: due, open: facts.open, paid: facts.paid, before: facts.before, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
   try {
     const { result } = await command(caller, { name: 'invoices.mail', idempotencyKey, input: { invoiceId, contactId: to.id, message: input.message ?? null } }, async (tools) => {
       if ((await suppressedAmong(tools.tx, [to.email])).size > 0) throw new MailNotSentError('BOUNCED')

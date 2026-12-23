@@ -1,6 +1,7 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'
+import { paidOnDeposits } from '../payments/paid-on-deposit'
 import { officeInvoice, readLines, type Reader } from './store'
 
 /**
@@ -42,7 +43,7 @@ async function relatedOf(db: Reader, invoice: { id: string; creditOfId: string |
   const orders = orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
   const requests = orderIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true, kind: true, depositPct: true, currency: true, amount: true, dueDate: true, fiscalDocument: true, status: true, paidAt: true }, orderBy: { createdAt: 'asc' } })
   const requestIds = requests.map((request) => request.id)
-  const paidOn = requestIds.length === 0 ? [] : await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } })
+  const paidOn = await paidOnDeposits(db, requestIds)
   const td02s = requestIds.length === 0 ? [] : await db.invoice.findMany({ where: { depositRequestId: { in: requestIds }, docType: 'TD02' }, select: { id: true, number: true, status: true, issueDate: true, depositRequestId: true }, orderBy: { createdAt: 'asc' } })
 
   return {
@@ -70,7 +71,7 @@ async function relatedOf(db: Reader, invoice: { id: string; creditOfId: string |
       depositPct: request.depositPct === null ? null : request.depositPct.toFixed(4).replace(/\.?0+$/, ''),
       currency: request.currency,
       amount: asMoney('price', request.amount),
-      paidAmount: asMoney('price', paidOn.find((entry) => entry.depositRequestId === request.id)?._sum.amount ?? 0),
+      paidAmount: asMoney('price', paidOn.get(request.id) ?? 0),
       dueDate: day(request.dueDate)!,
       fiscalDocument: request.fiscalDocument,
       status: request.status,

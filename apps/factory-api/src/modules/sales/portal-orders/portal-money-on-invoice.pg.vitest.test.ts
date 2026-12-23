@@ -7,10 +7,14 @@ import { seedDay } from '../../../../../../packages/factory-db/src/seed-calendar
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { moneyOfMail } from '../../invoicing/presses/mail'
+import { readInvoice } from '../../invoicing/store'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
-import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { forgetProgress } from './progress'
 
 /**
@@ -123,5 +127,94 @@ describe('owr-s1-money: a step paid on the invoice is due from its invoice (P: t
     expect(a.paid).toBeLessThanOrEqual(60_000) // the seed's payment on the TD24, shared by its two orders
     expect(await stepOf(invoiced, second)).toMatchObject({ due: termsDay, paid: 0, state: 'DUE' }) // asked before its day (else LATER)
     expect(await stepOf(invoiced, pastOwnDay)).toMatchObject({ due: '2026-11-01', paid: 0, state: 'LATE' })
+  })
+})
+
+/**
+ * A deposit that never has an invoice of its own (NONE) and the invoice of its goods, whatever came first: 370.00 in all, 111.00 asked before,
+ * 259.00 on the invoice. The money is written down and moved as people do it. Once it lies on the invoice it is still the deposit's money: the
+ * office's order, its plan and the customer's page all say 111.00 paid and 259.00 to pay, at every moment.
+ */
+describe('a deposit that was moved onto the invoice of its goods is counted once', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const [ALL, DEPOSIT, REST] = [37_000, 11_100, 25_900]
+  let office: Browser
+  const as = async (method: 'GET' | 'POST', url: string, body?: unknown, status = 200): Promise<Json> => {
+    const answer = method === 'GET' ? await office.get(url) : await office.send('POST', url, body ?? {})
+    expect(answer.status, `${method} ${url} ${JSON.stringify(answer.body)}`).toBe(status)
+    return answer.body as Json
+  }
+  beforeAll(async () => {
+    office = new Browser(h.app)
+    const user = await addUser(h, tenant, { email: 'fiona.finance@on-invoice.example.com', role: 'finance' })
+    expect((await office.signIn(NS, user.email, user.password)).status).toBe(200)
+    await enrolTotp(h, office)
+  })
+
+  /** Written past the API with the database's rules off: the reads are what is tested. */
+  async function made(name: string) {
+    const ids = { order: newId(), line: newId(), request: newId(), deposit: newId(), rest: newId(), invoice: newId() }
+    const [style] = await admin<{ styleId: string; colourwayId: string }>('SELECT "styleId", "colourwayId" FROM "SalesOrderLine" WHERE "tenantId" = $1 AND "colourwayId" IS NOT NULL LIMIT 1', [T])
+    const step = (id: string, seq: number, kind: string, amount: number, request: string | null) =>
+      `INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, "depositRequestId", "createdAt", "updatedAt") VALUES ('${id}', '${T}', '${companyA}', '${ids.order}', '${P1}', ${seq}, '${kind}', ${amount}, ${request ? `'${request}'` : 'NULL'}, now(), now());`
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, status, "orderDate", "taxMode", "billTo", "shipTo", "netAmount", "vatAmount", "grossAmount") VALUES ('${ids.order}', '${T}', '${companyA}', '${P1}', 'T-MOVED-${name}', 'SHIPPED', '2026-11-02', 'IT_B2B', '{}'::jsonb, '{}'::jsonb, ${ALL}, 0, ${ALL});
+      INSERT INTO "SalesOrderLine" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, "styleId", "colourwayId", quantity, "unitPrice", "netAmount", "vatRatePct", "vatAmount") VALUES ('${ids.line}', '${T}', '${companyA}', '${ids.order}', '${P1}', 10, 'SIZE_GRID', '${style!.styleId}', '${style!.colourwayId}', 1, 370, ${ALL}, 0, 0);
+      INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ('${ids.request}', '${T}', '${companyA}', '${P1}', '${ids.order}', 'ACCONTO', 'EUR', ${DEPOSIT}, '2026-11-20', 'NONE', 'MADE_UP');
+      ${step(ids.deposit, 10, 'DEPOSIT', DEPOSIT, ids.request)} ${step(ids.rest, 20, 'ON_INVOICE', REST, null)} COMMIT;`)
+    return ids
+  }
+  const issue = (ids: Awaited<ReturnType<typeof made>>, name: string) =>
+    admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Invoice" (id, "tenantId", "companyId", "buyerPartyId", "partyId", "docType", status, number, year, "issueDate", "issuedAt", "billTo", "netTotal", "vatTotal", "grossTotal", "vatSummary", "salesOrderId") VALUES ('${ids.invoice}', '${T}', '${companyA}', '${P1}', '${P1}', 'TD01', 'ISSUED', 'T-MOVED-${name}', 2026, '2026-11-05', '2026-11-05T09:00:00Z', '{}'::jsonb, ${ALL}, 0, ${ALL}, '[]'::jsonb, '${ids.order}');
+      INSERT INTO "InvoiceLine" (id, "tenantId", "invoiceId", "buyerPartyId", "partyId", seq, kind, description, quantity, "unitPrice", "netAmount", "vatRatePct", "salesOrderLineId") VALUES ('${newId()}', '${T}', '${ids.invoice}', '${P1}', '${P1}', 1, 'GOODS', 'Made-up goods', 1, 370, ${ALL}, 0, '${ids.line}'); COMMIT;`)
+  const pay = (ids: Awaited<ReturnType<typeof made>>, amount: number, reference: string) =>
+    as('POST', '/payments', { companyId: companyA, partyId: P1, amount, currency: 'EUR', receivedOn: '2026-11-10', externalRef: reference, notTheSame: true, allocations: [{ depositRequestId: ids.request, amount }] }, 201)
+
+  /** Every place that says the order's money. */
+  async function everywhere(ids: Awaited<ReturnType<typeof made>>, paid: number, moment: string) {
+    const left = ALL - paid
+    const { money } = (await as('GET', `/sales/orders/${ids.order}`)).order
+    expect(money, `${moment}: the office's order`).toMatchObject({ paid, stillToPay: left, depositsPaid: paid })
+    const plan = await as('GET', `/sales/orders/${ids.order}/schedule`)
+    expect(plan.requests, `${moment}: the deposit in the plan`).toEqual([expect.objectContaining({ paid, acceptedShort: null, status: paid === DEPOSIT ? 'PAID' : 'OPEN' })])
+    expect(plan.stillOpen, `${moment}: the plan's still to pay`).toBe(left)
+    expect((plan.steps as Json[]).find((step) => step.id === ids.rest), `${moment}: the step on the invoice`).toMatchObject({ amount: REST, coveredByInvoices: 0, settledBy: null })
+    const page = await buyer.get(`/portal/sales-orders/${ids.order}/money`)
+    expect(page.status, JSON.stringify(page.body)).toBe(200)
+    expect(page.body.totals, `${moment}: the customer's page`).toMatchObject({ order: ALL, paid, stillToPay: left })
+    const steps = page.body.plan as Json[]
+    expect([steps.find((step) => step.id === ids.deposit)!.paid, steps.find((step) => step.id === ids.rest)!.paid], `${moment}: the customer's steps`).toEqual([paid, 0])
+    const record = await buyer.get(`/portal/sales-orders/${ids.order}`)
+    expect(record.body.order, `${moment}: the customer's order`).toMatchObject({ paid, stillToPay: left })
+    // The mail of its invoice, sent now: what they paid, wherever it lies, and what is left. (A deposit paid by half stays the deposit's until all of it came.)
+    const invoice = await callerFor(h.database, systemContext(T, newId())).withClient(async (db) => {
+      const row = await readInvoice(db, ids.invoice)
+      return row && (await moneyOfMail(db, row))
+    })
+    if (invoice && paid === DEPOSIT) expect([invoice.paid + invoice.before, invoice.open - invoice.before], `${moment}: the mail`).toEqual([paid, left])
+  }
+
+  it.each([
+    ['BEFORE', [DEPOSIT], []],
+    ['AFTER', [], [DEPOSIT]],
+    ['HALF', [5_000], [6_100]],
+  ] as const)('%s the invoice of the goods: the same numbers everywhere, also once the money lies on that invoice', async (name, before, after) => {
+    const ids = await made(name)
+    let paid = 0
+    for (const amount of before) {
+      await pay(ids, amount, `TRN-MOVED-${name}-A`)
+      paid += amount
+      await everywhere(ids, paid, 'paid before the invoice')
+    }
+    await issue(ids, name)
+    await everywhere(ids, paid, 'the invoice is out')
+    for (const amount of after) {
+      await pay(ids, amount, `TRN-MOVED-${name}-B`)
+      paid += amount
+      await everywhere(ids, paid, 'paid after the invoice')
+    }
+    await as('POST', `/payments/deposit-requests/${ids.request}/carry`, {})
+    await everywhere(ids, DEPOSIT, 'the money lies on the invoice')
+    expect((await as('GET', `/payments/open-items?companyId=${companyA}&partyId=${P1}`)).items.find((item: Json) => item.id === ids.invoice).openAmount).toBe(REST)
   })
 })

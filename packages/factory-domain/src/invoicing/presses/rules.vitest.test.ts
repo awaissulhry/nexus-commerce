@@ -43,6 +43,13 @@ describe('the mail of an invoice', () => {
   })
   it('asks for no money when nothing is open, and never on a credit note; Italian in Italian', () => {
     expect(invoiceMail({ ...facts, open: 0 }).body).not.toMatch(/Please pay/)
+    // A deposit they paid before is not asked again.
+    const rest = invoiceMail({ ...facts, before: 5_000 }).body
+    expect(rest).toMatch(/You paid .*50\.00.* already: .*72\.00.* is left\./)
+    expect(rest).toMatch(/Please pay it by/)
+    expect(invoiceMail({ ...facts, open: 7_200, paid: 5_000 }).body).toMatch(/You paid .*50\.00.* already: .*72\.00.* is left\./)
+    expect(invoiceMail({ ...facts, before: facts.open + 5 }).body).toContain('It is paid already: thank you.')
+    expect(invoiceMail({ ...facts, before: facts.open + 5 }).body).not.toMatch(/Please pay/)
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
     expect(credit.body).toContain('nota di credito')
     expect(credit.body).not.toContain('Da pagare')

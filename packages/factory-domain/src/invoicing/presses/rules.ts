@@ -134,6 +134,10 @@ export interface InvoiceMailFacts {
   readonly dueDate: string | null
   /** What is left to pay (0: nothing is asked for). */
   readonly open: MinorUnits
+  /** Money they paid for these goods that is not placed on the invoice yet (a deposit without an invoice of its own): it is not asked again. */
+  readonly before?: MinorUnits
+  /** What is placed on it already. */
+  readonly paid?: MinorUnits
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -157,12 +161,16 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
     : it
       ? `in allegato trovate la fattura n. ${facts.number} del ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
       : `attached is invoice ${facts.number} of ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
-  const pay = facts.creditNote || facts.open <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
+  const before = Math.min(Math.max(0, facts.before ?? 0), facts.open)
+  const left = facts.open - before
+  const already = before + Math.max(0, facts.paid ?? 0)
+  const paid = facts.creditNote || already <= 0 ? null : left > 0 ? (it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`) : it ? 'È già pagata: grazie.' : 'It is paid already: thank you.'
+  const pay = facts.creditNote || left <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...(paid ? ['', paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }
