@@ -179,7 +179,11 @@
       "changed": "Something changed meanwhile, so nothing was ordered. Close this and look at the list again.",
       "other": "It could not be ordered. Nothing was sent."
     },
-    "sample": "A sample order…"
+    "sample": "A sample order…",
+    "newFor": "{thing}: from whom do you buy it?",
+    "newSupplier": "New supplier…",
+    "newSupplierHint": "It opens beside. Come back here, and the name is in the list.",
+    "neededOn": "Your orders need it on {day}."
   },
   "how": {
     "label": "How do you order?",
@@ -342,7 +346,17 @@
     "supplier": "Open the supplier",
     "cancel": "Cancel the order…",
     "wordsBuyer_one": "Please ask {supplier} about order {order}: it is {count} day late.",
-    "wordsBuyer_other": "Please ask {supplier} about order {order}: it is {count} days late."
+    "wordsBuyer_other": "Please ask {supplier} about order {order}: it is {count} days late.",
+    "lately": {
+      "title": "Came lately",
+      "show_one": "Show {count} order",
+      "show_other": "Show {count} orders",
+      "hide": "Hide",
+      "on": "came {day}",
+      "done": "the invoice is here",
+      "TEST": "waits for its test",
+      "INVOICE": "no invoice yet"
+    }
   },
   "allOrders": "All orders, also the old ones",
   "yes": {
@@ -376,5 +390,7 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
-  }
+  },
+  "countOld": "Counted {when}. What is missing since then is not on this list.",
+  "alsoCounted": "The app has {quantity} {uom} of it on this list already. Order this line only if it is on top."
 }

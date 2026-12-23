@@ -521,9 +521,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   prefix `fw-bn-`): To buy = `/purchasing/requests`, Ordered = `/purchasing/orders` (`?show=`), Bad deliveries = `/purchasing/claims`, Suppliers =
   `/purchasing/suppliers`. `Doors.tsx`: an address with any other question (a filter, a saved view, `?open=`, `?list=all`) opens the long list of before.
   `order/use-order-window.tsx` = THE "Order from …" window for every page that orders (one press, server-held Undo, WhatsApp beside the app);
+  A thing nobody sold us yet goes through `openNew(wanted)`: the supplier is picked and the window opens with the thing in it.
   `ask/use-ask-person.tsx` = "Tell the buyer…", "Ask Sales…" (a task for a colleague who may); `always/use-always.tsx` = "You want 20 always".
 - `src/areas/warehouse/stock-now/` — Stock as one page with tabs (catalogue `stock-now` read by `useStockWords()`, layout of `buying-now.css` + `fw-sn-`):
-  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list), Deliveries = `/warehouse/receipts` (`?show=`,
+  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list; `?item=` alone opens the row that misses it. What is
+  missing says its `cover`: on hold here, on its way, on the buyer's list; a button to buy or to ask stands only for the rest, `now/model.ts stillToAsk`), Deliveries = `/warehouse/receipts` (`?show=`,
   `?came=<purchase order>` opens "It came…"), Counts = `/warehouse/counts`, History = `/warehouse/moves` (`?thing=&of=&at=` one material). `Doors.tsx`: any
   other question in the address opens the long list of before (`_shared/stay-long.ts` keeps it when its last filter goes). Windows for every page that
   shows a material: `now/use-give.tsx`, `use-move.tsx`, `use-count.tsx`, `use-act-back.tsx`, `deliveries/use-came.tsx` (= "It came…"),

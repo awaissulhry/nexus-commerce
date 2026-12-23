@@ -179,7 +179,11 @@
       "changed": "Nel frattempo è cambiato qualcosa, quindi non è stato ordinato nulla. Chiudi e riguarda l’elenco.",
       "other": "Non è stato possibile ordinare. Non è partito nulla."
     },
-    "sample": "Un ordine di campioni…"
+    "sample": "Un ordine di campioni…",
+    "newFor": "{thing}: da chi lo compri?",
+    "newSupplier": "Nuovo fornitore…",
+    "newSupplierHint": "Si apre a parte. Torna qui e il nome è nell’elenco.",
+    "neededOn": "I tuoi ordini ne hanno bisogno il {day}."
   },
   "how": {
     "label": "Come ordini?",
@@ -342,7 +346,17 @@
     "supplier": "Apri il fornitore",
     "cancel": "Annulla l’ordine…",
     "wordsBuyer_one": "Per favore chiedi a {supplier} dell’ordine {order}: è in ritardo di {count} giorno.",
-    "wordsBuyer_other": "Per favore chiedi a {supplier} dell’ordine {order}: è in ritardo di {count} giorni."
+    "wordsBuyer_other": "Per favore chiedi a {supplier} dell’ordine {order}: è in ritardo di {count} giorni.",
+    "lately": {
+      "title": "Arrivati da poco",
+      "show_one": "Mostra {count} ordine",
+      "show_other": "Mostra {count} ordini",
+      "hide": "Nascondi",
+      "on": "arrivato il {day}",
+      "done": "la fattura è qui",
+      "TEST": "aspetta la prova",
+      "INVOICE": "manca la fattura"
+    }
   },
   "allOrders": "Tutti gli ordini, anche i vecchi",
   "yes": {
@@ -376,5 +390,7 @@
     "ROLL": "rotoli",
     "CONE": "coni",
     "BOX": "scatole"
-  }
+  },
+  "countOld": "Calcolato {when}. Ciò che manca da allora non è in questo elenco.",
+  "alsoCounted": "L’app ne ha già {quantity} {uom} in questo elenco. Ordina questa riga solo se è in più."
 }
