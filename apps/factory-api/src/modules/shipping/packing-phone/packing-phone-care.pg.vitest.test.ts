@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
+// The whole app first: product/styles and sales read each other while they load, and only its order works.
+import { packingWorld, sha256, type Json, type World } from './testing/world'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
 import { processFiles, useFiles } from '../../../platform/files/service'
@@ -8,7 +10,6 @@ import { makeStrippedCopy } from '../../../platform/files/thumbs/strip-copy'
 import { systemContext } from '../../../platform/outbox/system'
 import { dispatchJob } from '../../../platform/print/jobs'
 import { purgeBoxPhotosOf } from './photo-term'
-import { packingWorld, sha256, type Json, type World } from './testing/world'
 
 /**
  * Packing on the phone where a real day is not straight: a basket that leaves in two shipments, a box emptied again, the barcode of a hang
