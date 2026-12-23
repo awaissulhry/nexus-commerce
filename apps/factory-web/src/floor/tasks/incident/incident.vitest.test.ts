@@ -260,7 +260,7 @@ describe('the wiring', () => {
     const page = readFileSync(new URL('./Incident.tsx', import.meta.url), 'utf8')
     expect(page).toContain("case 'callHelp':\n        return void callHelp()")
     const press = page.slice(page.indexOf('const callHelp = async'), page.indexOf('/** Where the person is, told'))
-    expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued })')
+    expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued, another })')
     expect(press).not.toMatch(/router|station/)
     // The place told after it is the call's, never the report's own "somewhere else" (two acts, two names).
     expect(page).toContain("case 'hurtPlace':\n        return void sayPlace(action.departmentId)")

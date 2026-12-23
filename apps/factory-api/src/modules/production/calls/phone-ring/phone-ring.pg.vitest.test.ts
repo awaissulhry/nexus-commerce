@@ -432,29 +432,36 @@ describe('a call for help rings', () => {
     expect(rangSince()).toEqual({})
   })
 
-  it('T3: the person called at a station and calls again from another place: the new call takes over the same line, with the new place and no second tone, and never "It is over"', async () => {
-    const [warehouse] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
+  it('who called walks to another department: the line keeps the place of the hurt person and says beside it where who called is; two calls are two lines; the same person: one line, no second tone, never "It is over"', async () => {
+    const [packing] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
     await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, tablet, P.caller.worker, randomBytes(32).toString('hex')])
     const first = await send('callerAtTablet', SAFETY_CODE)
     await work()
     const before = gotOf('red').at(-1)!.message
     expect(before).toMatchObject({ tag: `call:${first.id}`, again: true })
-    rangSince()
-    // They walk away and say on their phone where they are now.
+    // They run for bandages and say on their phone where they are now.
     await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
-    await ok('caller', 'POST', '/floor/session/department', { departmentId: warehouse!.id })
-    const [second] = await admin<{ id: string }>(`SELECT id FROM "HelpCall" WHERE "workerId" = $1 AND status = 'SENT'`, [P.caller.worker])
-    expect(second!.id).not.toBe(first.id)
+    await older(first.id, 60)
+    await ok('caller', 'POST', '/floor/session/department', { departmentId: packing!.id })
+    expect(await admin(`SELECT id FROM "HelpCall" WHERE "workerId" = $1 AND status = 'SENT'`, [P.caller.worker])).toEqual([{ id: first.id }])
+    rangSince()
+    // Pressed there: a call of its own, with a line of its own; the first one keeps its line and its place.
+    const second = await send('caller', SAFETY_CODE)
+    expect(second.id).not.toBe(first.id)
+    await work()
+    expect(gotOf('red').map((one) => one.message)).toMatchObject([{ body: packing!.name, tag: `call:${second.id}`, again: true, url: `/floor?call=${second.id}` }])
+    rangSince()
+    await tick(11)
+    const firstAgain = gotOf('red').map((one) => one.message).find((message) => message.tag === `call:${first.id}`)!
+    expect(firstAgain.body).toBe(`${before.body}\nWho called is near ${packing!.name} now`)
+    rangSince()
+    // "They are still there": the first one rings again, and the line of the newer one goes away on every phone.
+    await ok('caller', 'POST', `/production/calls/station/${second.id}/same`, { earlierId: first.id, answer: 'STILL_THERE' })
     await work()
     const lines = gotOf('red').map((one) => one.message)
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatchObject({ title: 'Someone is hurt', body: warehouse!.name, tag: `call:${first.id}`, url: `/floor?call=${second!.id}`, quiet: true, stay: true })
-    expect(lines[0]).not.toHaveProperty('again')
-    expect(lines[0]).toHaveProperty('shown')
-    rangSince()
-    // It goes on with the new one, with its tone.
-    await tick(11)
-    expect(gotOf('red').map((one) => one.message)).toMatchObject([{ tag: `call:${first.id}`, again: true, url: `/floor?call=${second!.id}` }])
+    expect(lines.every((message) => message.tag === `call:${first.id}`)).toBe(true)
+    expect(lines.filter((message) => message.instead === `call:${second.id}`)).toMatchObject([{ title: 'Someone is hurt', quiet: true, stay: true, url: `/floor?call=${first.id}` }])
+    expect(JSON.stringify(lines)).not.toMatch(/over|taken back/i)
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
@@ -472,7 +479,7 @@ describe('a call for help rings', () => {
     rangSince()
     expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
     await work()
-    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nCalled again from a phone: maybe near ${packing!.name}`)
+    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nWho called is near ${packing!.name} now`)
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
@@ -489,7 +496,7 @@ describe('a call for help rings', () => {
     expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
   })
 
-  it('an old call gives way to the press of today: the new one rings, and the phones say nothing of the old one', async () => {
+  it('an old call and the press of today: two calls, each with its own line; none says that the other one is over', async () => {
     const old = await send('caller', SAFETY_CODE)
     await work()
     rangSince()
@@ -498,9 +505,10 @@ describe('a call for help rings', () => {
     expect(fresh.id).not.toBe(old.id)
     await work()
     const lines = gotOf('red').map((one) => one.message)
-    // The same line of the lock screen: the old place must not stand beside the new one.
-    expect(lines).toMatchObject([{ title: 'Someone is hurt', again: true, tag: `call:${old.id}`, url: `/floor?call=${fresh.id}` }])
-    expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { status: 'CANCELLED', replaced: true } })
+    expect(lines.find((message) => message.tag === `call:${fresh.id}`)).toMatchObject({ title: 'Someone is hurt', again: true, url: `/floor?call=${fresh.id}` })
+    for (const message of lines) expect(message).not.toHaveProperty('instead')
+    expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { replaced: false } })
+    await ok('caller', 'POST', `/production/calls/station/${old.id}/cancel`, {})
   })
 
   it('after ten minutes it rings more slowly, and a late "I am coming" silences the phones', async () => {

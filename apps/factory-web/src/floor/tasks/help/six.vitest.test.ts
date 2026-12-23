@@ -96,7 +96,7 @@ describe('it fits one look on a phone (390 × 844)', () => {
     const floor = css('../../floor.css')
     expect(floor).toMatch(/@container nds-floor-frame \(max-width: 479\.98px\) \{[\s\S]*?--nds-density-target-gap: var\(--nds-density-gap\);/)
     expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) \.nds-floor-btn-label \{\s*min-width: min-content;\s*overflow-wrap: break-word;\s*hyphens: manual;/)
-    expect(floor).toMatch(/\.nds-floor-frame \.nds-floor-tile-label \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
+    expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) :is\(\.nds-floor-tile-label, \.nds-floor-reason-label\) \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
   })
 })
 

@@ -53,8 +53,8 @@ describe('a person is hurt and nobody is signed in', () => {
   it('the place is asked after the call from a device at no station, and said once it is known', () => {
     const departments = [{ id: 'd1', number: 1, name: 'Pattern', shortName: 'Pattern', tone: 'cyan', icon: 'shirt', nameI18n: { it: 'Cartamodello' } }]
     const html = draw({ state: state({ calls: [call({ asksPlace: true })], departments }) })
-    expect(html).toMatch(/Help is called\.[^]*Where are you\?[^]*Pattern/)
-    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: { callId: 'c', state: 'failed' } })).toMatch(/Where are you\?[^]*role="alert"/)
+    expect(html).toMatch(/Help is called\.[^]*Where is the hurt person\?[^]*Pattern/)
+    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: { callId: 'c', state: 'failed' } })).toMatch(/Where is the hurt person\?[^]*role="alert"/)
     // Another call's trouble is not said here.
     expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: { callId: 'd', state: 'failed' } })).not.toContain('role="alert"')
     // The question closes only when the place went.
@@ -62,7 +62,7 @@ describe('a person is hurt and nobody is signed in', () => {
     // Kept in the company's language, read in the one of the page.
     const known = draw({ state: state({ calls: [call({ place: 'Cartamodello', changesPlace: true })], departments }) })
     expect(known).toContain('They read: near Pattern.')
-    expect(known).not.toContain('Where are you?')
+    expect(known).not.toContain('Where is the hurt person?')
     // A wrong tap can be put right; the place of a tablet at its station cannot be wrong.
     expect(known).toContain('Not there? Change')
     expect(draw({ state: state({ calls: [call()] }) })).not.toContain('Not there?')

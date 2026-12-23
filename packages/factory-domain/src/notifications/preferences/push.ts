@@ -97,6 +97,8 @@ export interface PushMessage {
   readonly stay?: true
   /** No sound: it only changes the words (somebody comes). */
   readonly quiet?: true
+  /** The line it takes the place of (its `tag`): that one goes away. */
+  readonly instead?: string
   /** The word the phone sends back when it showed this. */
   readonly shown?: string
 }

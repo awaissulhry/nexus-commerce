@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, isValidElement, type ComponentType, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -168,11 +169,20 @@ describe('the red button and the place, pressed on the page', () => {
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
   })
 
-  it('pressed by mistake: one press takes the same call back', async () => {
+  it('pressed by mistake: it asks once, because the press ends a call that somebody may be coming to', async () => {
     world.station = stationWith(outCall('Stitching'))
     draw()
     await press('By mistake')
-    expect(world.enqueued).toEqual([{ kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' } }])
+    expect(world.enqueued).toEqual([])
+    const ask = readFileSync(new URL('../../calls/view/AskMistake.tsx', import.meta.url), 'utf8')
+    expect(ask).toMatch(/onClick=\{\(\) => setAsks\(false\)\}>\s*\{fw\('alone\.noMistake'\)\}[^]*onClick=\{onYes\}>\s*\{fw\('alone\.yesMistake'\)\}/)
+  })
+
+  it('another person is hurt: a call of its own, that says so, whatever call of theirs is out', async () => {
+    world.station = stationWith({ ...outCall('Stitching'), sentAt: new Date(Date.now() - 60_000).toISOString() } as never)
+    draw()
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
   })
 
   it('the place is told: it is not asked again', () => {

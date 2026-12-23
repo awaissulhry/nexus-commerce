@@ -148,7 +148,7 @@ export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeate
 
 // ---- what the lock screen says ------------------------------------------------------------------------------------------------------------
 
-/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back. A call that gave way says nothing: the new one speaks. */
+/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back. A call that gave way to another one of the same person says nothing: that one speaks. */
 export type RingSays = 'RING' | Exclude<Quiet, 'REPLACED'>
 
 interface Words {
