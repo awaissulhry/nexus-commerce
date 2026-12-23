@@ -320,3 +320,22 @@ describe('the shell banner', () => {
     expect(shell).toMatchObject({ pending: 1, refused: 1, lowNumbers: [{ kind: 'BUNDLE', left: 12 }] })
   })
 })
+
+describe('a scan that waited for a final inspection', () => {
+  const VIEW = { now: new Date('2026-12-23T10:00:00.000Z'), timeZone: 'Europe/Rome' }
+  const refused = { id: 'r1', code: 'WAITS_INSPECTION', message: 'm', fix: 'f', final: false }
+  const scan = item(1, { kind: 'production.scan.report', workerId: 'w1', state: 'refused', refusal: refused })
+
+  it('settled by the inspection it leaves the refused ones by itself, and the row knows who sent the basket on', () => {
+    expect(nextSend([scan], scan.deviceId)).toHaveLength(1)
+    const after = applyAnswers([scan], [{ clientEventId: scan.clientEventId, status: 'duplicate', serverTime: '2026-12-23T09:59:00.000Z', result: { type: 'Inspection', id: 'i1' }, refusal: null }])
+    expect(after[0]).toMatchObject({ state: 'recorded', refusal: null, result: { type: 'Inspection' } })
+    expect(countsFor(after, { workerId: 'w1' }, VIEW)).toMatchObject({ waiting: 0, refused: 0, recordedToday: 1 })
+    expect(nextSend(after, scan.deviceId)).toEqual([])
+  })
+
+  it('another person signed in sees nothing red of it: it waits for its own person', () => {
+    const after = applyAnswers([scan], [{ clientEventId: scan.clientEventId, status: 'waiting', serverTime: null, result: null, refusal: { ...refused, id: null, code: 'OTHER_WORKER' } }])
+    expect(countsFor(after, { workerId: 'w2' }, VIEW)).toEqual({ waiting: 0, refused: 0, recordedToday: 0, othersWaiting: 1, othersRefused: 0 })
+  })
+})
