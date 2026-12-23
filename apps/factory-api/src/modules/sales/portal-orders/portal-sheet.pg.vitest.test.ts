@@ -222,6 +222,8 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     await setLevel(P1, 'PROGRESS')
     const shared = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     expect((shared.items as Json[]).some((row) => Array.isArray(row.departments) && row.departments.length > 0)).toBe(true)
+    // The department bar says it already: no second word.
+    for (const row of shared.items as Json[]) expect(row.stage, row.id).toBeNull()
     await setLevel(P1, 'STATUS')
     try {
       const status = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
@@ -234,6 +236,15 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
         expect(row.departments, row.id).toBeNull()
         expect(typeof row.life).toBe('string')
       }
+      // The stage of an order in the work is the board's own word, for who may open the board; nobody else reads it, and no other row has one.
+      const board = new Map(((await ok(browsers.buyer, '/portal/production/board')).items as Json[]).map((row) => [row.id, row.stage?.words ?? null]))
+      const working = (status.items as Json[]).filter((row) => row.status === 'CONFIRMED' || row.status === 'IN_PRODUCTION')
+      expect(working.length).toBeGreaterThan(0)
+      for (const row of working) expect(row.stage, row.id).toEqual(board.get(row.id))
+      for (const row of (status.items as Json[]).filter((entry) => !working.includes(entry))) expect(row.stage, row.id).toBeNull()
+      const designer = await ok(browsers.designer, '/portal/sales-orders/sheet?chip=ALL')
+      expect((await browsers.designer.get('/portal/production/board')).status).toBe(403)
+      for (const row of designer.items as Json[]) expect(row.stage, row.id).toBeNull()
     } finally {
       await setLevel(P1, 'PROGRESS')
     }
@@ -249,6 +260,22 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     expect(content).toContain('Made-up W49')
     expect(content).toContain('SEED-PO-77')
     for (const word of [...BRAND_TWO, ...OFFICE_NUMBERS, 'Office code', 'Made-up INT-1']) expect(content, word).not.toContain(word)
+    // The file speaks as the page does: "Sent", "Shipped · 2 of 7"; and a day we did not promise yet is not in it.
+    const inState = async (number: string, status: string): Promise<{ row: string; day: string }> => {
+      const id = await orderId(number)
+      const kept = await one<{ status: string; ref: string; day: string }>(`SELECT status::text AS status, "customerRef" AS ref, to_char("promiseDate", 'YYYY-MM-DD') AS day FROM "SalesOrder" WHERE id = $1`, [id])
+      const set = (value: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET status = '${value}' WHERE id = '${id}'; COMMIT;`)
+      await set(status)
+      const file = (await browsers.buyer.get('/portal/sales-orders/sheet/download?chip=ALL&format=CSV&locale=en')).response.body as string
+      await set(kept.status)
+      return { row: file.split(/\r?\n/).find((line) => line.includes(kept.ref))!, day: kept.day }
+    }
+    const shipped = await inState('SEED-SO-0002', 'PARTLY_SHIPPED')
+    expect(shipped.row).toContain('Shipped · 2 of 7')
+    expect(shipped.row).toContain(shipped.day)
+    const asked = await inState('SEED-SO-0001', 'PENDING_APPROVAL')
+    expect(asked.row).toContain(',Sent,')
+    expect(asked.row).not.toContain(asked.day)
     // The header and one line per order, never the export job (no job row is made).
     expect(content.trim().split(/\r?\n/).filter((line: string) => /SEED-PO-/.test(line))).toHaveLength(OFFICE_NUMBERS.length)
     expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "ExportJob" WHERE "tenantId" = $1`, [T])).n).toBe(0)

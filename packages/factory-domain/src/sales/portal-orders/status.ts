@@ -38,6 +38,16 @@ export const CUSTOMER_STATUS_WORDS: Readonly<Record<CustomerOrderStatus, Words>>
   CANCELLED: { it: 'Annullato', en: 'Cancelled' },
 })
 
+/**
+ * The same status in the words the customer reads on every page (the life chip): a request is "Sent", an order shipped in part is
+ * "Shipped · 2 of 7". For a paper that is read beside the page, as the Excel of the orders.
+ */
+export function pageStatusWords(status: CustomerOrderStatus, pieces: { readonly ordered: number; readonly shipped: number }): Words {
+  if (status === 'REQUESTED') return { it: 'Inviato', en: 'Sent' }
+  if (status === 'PARTLY_SHIPPED') return { it: `Spedito · ${pieces.shipped} di ${pieces.ordered}`, en: `Shipped · ${pieces.shipped} of ${pieces.ordered}` }
+  return CUSTOMER_STATUS_WORDS[status]
+}
+
 /** The shipments of an order that count for its status: those that left, and of them those the carrier delivered. */
 export interface LeftShipments {
   readonly left: number

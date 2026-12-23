@@ -99,7 +99,7 @@ export const basketWorkerView = output({ name: z.string(), mine: z.boolean() })
  * on the basket's order line (factory-domain baskets/own-facts): a TEXT its words (the phone's "The customer says: …" line); a
  * YES_NO only a Yes ('yes': the chip reads the column's name); a CHOICE the choice; a NUMBER its text, never money; a DATE its day.
  */
-export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string() })
+export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string(), /** Made to one person's measures: their name stood in it, and "…" stands there now. */ nameLeftOut: z.boolean().optional() })
 
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
@@ -144,8 +144,12 @@ export const basketView = output({
     worker: basketWorkerView.nullable(),
     /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
     ownColumns: z.array(basketOwnFactView),
-    /** `words.toMeasure`, with whether the paper with the measures was printed; null: a size of the range. */
-    toMeasure: toMeasureView.nullable(),
+    /**
+     * `words.toMeasure`, with whether the paper with the measures was printed; null: a size of the range. `measures`: OPEN, this person may read them here
+     * now (POST …/measures); START_FIRST, once they have started the basket; null: they are on the paper. `nameLeftOut`: the person's name stood in the words
+     * of this page, and "…" stands there now.
+     */
+    toMeasure: toMeasureView.extend({ measures: z.enum(['OPEN', 'START_FIRST']).nullable(), nameLeftOut: z.boolean() }).nullable(),
     /** owr-s5-6 (F5; P/floor.js floorBasket head `restrictedW`): its order is restricted on the floor (need to know) — the head's chip. */
     restricted: z.boolean(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
@@ -477,7 +481,7 @@ export const basketDesignView = output({
   front: pictureView.nullable(),
   back: pictureView.nullable(),
   measurements: z.array(designMeasureView),
-  /** Made to one person's measures (null: a size of the range): body data, never on a phone. Then `measurements` is empty (the size's own table would be the wrong one). */
+  /** Made to one person's measures (null: a size of the range): body data, never in this answer. Then `measurements` is empty (the size's own table would be the wrong one). */
   toMeasure: toMeasureView.nullable(),
   /** owr-s5-20 step 16: `pieces` the ORDER LINE's quantity (P `it.qty`), a number only; null: the basket has no order line. */
   details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int().nullable() }),

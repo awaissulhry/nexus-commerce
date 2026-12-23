@@ -6,6 +6,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { WAREHOUSE_PLACE, answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
 import { answeredBy } from '@nexus/factory-domain/production/calls/press'
+import { calledAgainSince, type EndSaid } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
@@ -259,8 +260,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const pressed = async (): Promise<Pressed> => {
     const picked = hurts && !standsAt && known !== null ? await pickedAt(caller, context) : null
     const kept = pressedThen !== null
-    // Kept on the phone, and another place picked since: where they stood then nobody knows. Else the place of then is taken as said: a press that may
-    // be about somebody at another place is never lost behind a call of here.
+    // Kept on the phone, and another place picked since: where they stood then nobody knows.
     return { station: stood, known: kept && picked !== null && picked > pressedThen ? null : known, where: { ...place, stationId: standsAt }, pickedAt: kept ? now : picked }
   }
   const at = await pressed()
@@ -268,7 +268,11 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const answersNow = async () => {
     const theirs = await caller.withClient((db) => safetyCallsOf(db, presser))
     if (presser.workerId === null) return theirs.filter((call) => Math.abs(call.sentAt.getTime() - pressedAt.getTime()) <= (body.another ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs)).slice(-1)
-    const placeOfPress = await pressPlacesOf(caller, theirs, at)
+    // A press kept with no network: who made it saw no card, so nothing asks them if it is another person. Only a call of the very same station answers
+    // it (whoever comes there sees both); a department is too big, and where nobody knows the place it may be anybody.
+    const placeOfPress = late
+      ? (call: CallRow) => (stood !== null && !call.standsElsewhere && call.stationId === stood.id ? 'SAME' : 'OTHER')
+      : await pressPlacesOf(caller, theirs, at)
     return answeredBy(theirs, { at: pressedAt, another: body.another ?? false }, placeOfPress)
   }
   if (hurts) {
@@ -304,12 +308,12 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     const found = told === null ? null : await tellPlace(caller, open, told)
     return answer(found ?? open, true, false)
   }
-  if (pressedThen !== null && nameOnCall && !body.another) {
+  // Another way they called again, and it was solved. Not for a person hurt: that one was perhaps somebody else, a solved call rings nobody, and one alarm
+  // too many costs a question.
+  if (pressedThen !== null && nameOnCall && !hurts) {
     const press = { siteId: context.siteId, type, bundleId: basketId, workerId: nameOnCall.workerId, station: stood, place: at.known, pressedAt: pressedThen }
     const met = await caller.withClient((db) => answeredSince(db, press))
-    const same = hurts ? await pressPlacesOf(caller, met, at) : () => 'SAME' as const
-    const first = met.find((call) => same(call) !== 'OTHER')
-    if (first) return answer(first, true, false)
+    if (met[0]) return answer(met[0], true, false)
   }
   if (!type.active) refuse(CALL_REFUSALS.TYPE_INACTIVE)
   const refused = requestRefusal({ kind: type.kind as CallKind, current: { reasonCode: null, requestedQuantity: null }, reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note) })
@@ -331,7 +335,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), another: body.another, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
+        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), another: body.another, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: at.known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
         return { call: await callForReceipt(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -536,13 +540,14 @@ export async function stepInCommand(
   tools: CommandTools,
   callId: string,
   step: CallStep,
-  input: { readonly expectedVersion?: number | undefined; readonly at: Date; readonly takerId: string | null; readonly actor: 'RESPONDER' | 'STATION'; readonly resolutionCode?: string | undefined; readonly resolutionNote?: string | undefined; readonly reason?: string | undefined },
+  input: { readonly expectedVersion?: number | undefined; /** A person hurt: when the end was said, and the last press its screen knew. */ readonly said?: EndSaid | undefined; readonly at: Date; readonly takerId: string | null; readonly actor: 'RESPONDER' | 'STATION'; readonly resolutionCode?: string | undefined; readonly resolutionNote?: string | undefined; readonly reason?: string | undefined },
 ): Promise<CallRow> {
   const { tx, now, context } = tools
   const call = (await lockCall(tx, callId))!
   const state = { status: call.status as CallStatus, sentAt: call.sentAt, seenAt: call.seenAt, onTheWayAt: call.onTheWayAt }
   const refusal = stepRefusal(state, step)
   if (refusal) refuse(refusal)
+  if (call.perPerson && (step === 'SOLVED' || step === 'CANCELLED') && calledAgainSince(call, input.said ?? {})) refuse(CALL_REFUSALS.CALLED_AGAIN)
   if (input.expectedVersion !== undefined && input.expectedVersion !== call.version) throw new StaleVersionError('HelpCall', call.id, call.version, input.expectedVersion)
   const change = stepChange(state, step, { at: afterComers(call, input.at), takerId: input.takerId, actor: input.actor, resolutionCode: input.resolutionCode ?? null, resolutionNote: input.resolutionNote ?? null })
   // A person hurt: the first who came is written to the call's own times when it closes (./comers.ts).
@@ -576,7 +581,7 @@ export async function stepInCommand(
 }
 
 /** POST /production/calls/station/:callId/solve | cancel: the station closes its own call. */
-export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, key?: string, saidAt: Date | null = null) {
+export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined; readonly sawPressAt?: string | undefined }, key?: string, saidAt: Date | null = null) {
   const context = floorOf(caller)
   const known = await stationsCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
@@ -586,7 +591,7 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const named = await namedWorker(tools.tx, known.siteId, context.actorId)
-    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, at: sentAtOf(saidAt ?? occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
+    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, said: { at: saidAt, sawPressAt: body.sawPressAt ? parseInstant(body.sawPressAt) : null }, at: sentAtOf(saidAt ?? occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
     return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   })
   return { ...(await callAfter(caller, context, result)), replayed }

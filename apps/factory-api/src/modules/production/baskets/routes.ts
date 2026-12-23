@@ -27,6 +27,7 @@ import { askContract, missingContract, teamAsksContract } from './team-day-contr
 import { helpTake } from './help-take'
 import { helpTakeContract, helpTeamContract, helpTeamStopContract } from './help-take-contract'
 import { helpTeam, stopHelpingTeam } from './help-team'
+import { measuresContract, openMeasures } from './measures-in-hand'
 import { seeHandover, takeHandoverBack } from './handovers'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
 import { handoverChangeContract, handoverSeenContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
@@ -172,6 +173,7 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- end owr-s5-6 ----
 
   // ---- owr-s5-20 step 7: the design sheet (Front · Back, Measurements (cm), Details) of one basket, for the floor ----
+  app.post('/production/baskets/:bundleId/measures', { schema: measuresContract }, (request) => openMeasures(request, request.params.bundleId))
   app.get('/production/baskets/:bundleId/design', { schema: basketDesignContract }, async (request) => readBasketDesign(request, request.params.bundleId))
   // ---- end owr-s5-20 ----
 

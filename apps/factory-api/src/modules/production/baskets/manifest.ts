@@ -71,6 +71,7 @@ export const manifest = defineManifest({
   // ---- end owr-s5-6 ----
   // ---- owr-s5-20 step 7 (look W-82 (3) c): the design sheet of one basket — the basket read's floor right (production.scan) at the
   // device's site; the handler calls the card (the brand wall) and asks need to know for a restricted order (./design.ts) ----
+  'POST /production/baskets/:bundleId/measures': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
   'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // ---- end owr-s5-20 ----
   // ---- owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): a hold passed for one basket, a first piece's run

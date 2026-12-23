@@ -231,6 +231,14 @@ describe('an order over the limit (SAL-237)', () => {
     // B-CP-011: the Owner typed the order, so the Owner asked: refused, the Owner included; the seller is no approver.
     const { task } = await ok('owner', 'GET', `/approvals/tasks/${held.taskId}`)
     expect(task.approve.allowed).toBe(false)
+    // Something else of the order changed (a picture, a note): the yes still stands for the same money. Another amount: it must be asked again.
+    const recheckAfter = async (change: string) => {
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET ${change} WHERE id = '${held.orderId}'; END $$`)
+      return (await ok('finance', 'GET', `/approvals/tasks/${held.taskId}`)).task.recheck
+    }
+    expect(await recheckAfter('version = version + 1')).toBe('CURRENT')
+    expect(await recheckAfter('"netAmount" = "netAmount" + 1, "grossAmount" = "grossAmount" + 1')).toBe('CHANGED')
+    expect(await recheckAfter('"netAmount" = "netAmount" - 1, "grossAmount" = "grossAmount" - 1')).toBe('CURRENT')
     await no('owner', 'POST', `/approvals/tasks/${held.taskId}/approve`, { version: task.version }, 403)
     await no('sales', 'POST', `/approvals/tasks/${held.taskId}/approve`, { version: task.version }, 403)
     await ok('finance', 'POST', `/approvals/tasks/${held.taskId}/approve`, { version: task.version, comment: 'A good payer (made-up).' })

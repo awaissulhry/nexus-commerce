@@ -23,8 +23,8 @@
   "kpi": {
     "notEqual_one": "Line not equal",
     "notEqual_other": "Lines not equal",
-    "notPriced_one": "Line not priced yet",
-    "notPriced_other": "Lines not priced yet",
+    "notPriced_one": "Line with a price missing",
+    "notPriced_other": "Lines with a price missing",
     "equal_one": "Line equal",
     "equal_other": "Lines equal",
     "own": {
@@ -37,7 +37,7 @@
     "label": "Which lines",
     "all": "All",
     "neq": "Not equal",
-    "open": "Not priced yet",
+    "open": "A price is missing",
     "eq": "Equal"
   },
   "toolbar": {
@@ -145,6 +145,7 @@
     "typeOwn": "Type a price or =a sum",
     "typeOurs": "Type our price",
     "notPriced": "Not priced yet",
+    "missing": "A price is missing",
     "back": "Back to the agreed price ({price})"
   },
   "act": {
@@ -172,6 +173,8 @@
     "equal": "Equal",
     "notEqual": "≠ {diff}",
     "someOf": "≠ {unequal} of {compared}",
+    "partly_one": "{count} line misses a price",
+    "partly_other": "{count} lines miss a price",
     "open": "See the two prices"
   },
   "totals": {

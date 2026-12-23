@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, printerSays, printSaid } from './door'
+import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
@@ -211,6 +211,17 @@ describe('a label on the box that is not true any more', () => {
   it('"the new label is on the box" never passes the old one: the server asks about it again', () => {
     const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(old, 'BOX_LABEL_AGAIN')]: 'The new label is on the box' } }
     expect(passedOf(old, said)).toEqual({ override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } })
+  })
+  it('asked about the old label once more, the word about the new one is gone', () => {
+    const keys = ['BOX_LABEL_AGAIN', 'BOX_LABEL_NOT_OUT'].map((code) => solvedKey(old, code))
+    const next = nextDraft({ ...EMPTY_DRAFT, printed: ['sh-1'], said: { [keys[0]!]: 'new one', [keys[1]!]: 'on it' } }, true)
+    expect([next.said, next.printed]).toEqual([{ [keys[1]!]: 'on it' }, []])
+  })
+  it('a label sent to a printer that never answered moved the goods on too: the press names the version they have now', () => {
+    expect([movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, solved: ['sh-1.BOX_LABEL_AGAIN'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-2')]).toEqual([true, true, false])
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(read('./use-leaving.tsx')).toContain('movedByAnswer(draft, row.id) ? (await getShipment(api, row.id)).version')
+    expect(read('./use-door.tsx')).toContain('draft.printed.length > 0')
   })
 })
 

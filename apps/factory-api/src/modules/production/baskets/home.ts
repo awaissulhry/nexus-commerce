@@ -28,7 +28,7 @@ import type { ForYouCallView, HomeView } from './contract'
 import { helpedTeamOf, isOwnTeam } from './helped-team'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { routeAndPlace } from './read'
-import { toMeasureOf } from './to-measure'
+import { measuredPersonsOf, toMeasureOf } from './to-measure'
 import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow, teamLook } from './store'
 
 /**
@@ -263,6 +263,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const mayShow = new Set(drawn.map((bundle) => bundle.id))
   const pictureOf = (bundle: { readonly id: string; readonly workOrderSizeId: string } | undefined): Row['picture'] => (bundle && mayShow.has(bundle.id) ? (pictures.get(bundle.workOrderSizeId) ?? null) : null)
   const toMeasure = await system.withClient((db: Reader) => toMeasureOf(db, shown.map((entry) => entry.bundle.workOrderSizeId)))
+  // (Only at a step where the measures can open: ./to-measure.ts.)
+  const persons = await system.withClient((db: Reader) => measuredPersonsOf(db, shown.flatMap((entry) => (toMeasure.has(entry.bundle.workOrderSizeId) && look(entry.operationId)?.workCentreKind === 'CUTTING' ? [entry.bundle.workOrderSizeId] : []))))
   const codes = await system.withClient((db: Reader) => customerCodesOf(db, shown.map((entry) => entry.bundle.workOrderId)))
 
   const checkOf = (entry: (typeof shown)[number]): Row['check'] => {
@@ -275,7 +277,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     bundleId: entry.bundle.id,
     code: entry.bundle.code,
     picture: pictureOf(entry.bundle),
-    customerCode: codes.get(entry.bundle.workOrderId) ?? '',
+    customerCode: persons.get(entry.bundle.workOrderSizeId)?.privateCustomer ? '' : (codes.get(entry.bundle.workOrderId) ?? ''),
     step: { operationId: entry.operationId, department: look(entry.operationId) },
     state: timing.get(entry.bundle.id)?.state ?? 'WAITING',
     flags: { first: read.first.has(entry.bundle.id), late: lateOn(entry.bundle), problem: problemOn.has(entry.bundle.id), newDesign: changed.has(entry.bundle.workOrderId) || Boolean(pictureOf(entry.bundle)?.since) },

@@ -80,11 +80,12 @@ export interface LatePress {
 /**
  * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was SOLVED after they pressed.
  * They called again another way and got their help, so the late press rings nobody. A call that was taken back answers nothing: nobody came.
- * SAFETY: every one of theirs that was solved since; which of them is of the same place is read by ./press-place. Every other kind is about a place, and help for another machine is no help for
- * this one: only a call from the same station or department answers it, or one from no station that is said to be there or whose place nobody said.
+ * Every kind but SAFETY: it is about a place, and help for another machine is no help for this one, so only a call from the same station or department
+ * answers it, or one from no station that is said to be there or whose place nobody said. A press for a person hurt is never answered like this: a
+ * solved call rings nobody, and who pressed may have found another person (./station.ts sendCall).
  */
 export function answeredSince(db: Reader, press: LatePress): Promise<CallRow[]> {
-  const samePlace: Prisma.HelpCallWhereInput = isPerPersonCode(press.type.code) || press.bundleId !== null
+  const samePlace: Prisma.HelpCallWhereInput = press.bundleId !== null
     ? {}
     : press.station === null
       ? { standsElsewhere: true, ...(press.place === null ? {} : { OR: [{ place: null }, { place: press.place }] }) }
