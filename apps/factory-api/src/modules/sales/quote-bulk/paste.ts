@@ -1,3 +1,4 @@
+import { productNamesIn } from '../../../platform/portal/product-name'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -91,6 +92,8 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const chain = await chainForQuote(db, current, version, party, now, styles.map((style) => style.id))
+  // A new line's words name the product in the language of the offer.
+  const named = await productNamesIn(db, styles.map((style) => style.id), version.language === 'it' ? 'it' : 'en')
   const labels = await labelsOf(db, lines)
   const schedules = await schedulesOf(db, lines.map((line) => line.id))
   let room = MAX_QUOTE_LINES - lines.length
@@ -189,7 +192,7 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
       action: 'ADD',
       line: null,
       grid: null,
-      add: { styleId: style.id, colourwayId: colourway.id, revisionId, styleCode: style.code, styleName: style.name, colourwayName: colourway.name, rows: rowsToAdd.sort((a, b) => facts.range.indexOf(a.size) - facts.range.indexOf(b.size)).map((cell) => ({ ...cell, unitPrice: null })), unitPrice: typed, picks },
+      add: { styleId: style.id, colourwayId: colourway.id, revisionId, styleCode: style.code, styleName: named.get(style.id) ?? style.name, colourwayName: colourway.name, rows: rowsToAdd.sort((a, b) => facts.range.indexOf(a.size) - facts.range.indexOf(b.size)).map((cell) => ({ ...cell, unitPrice: null })), unitPrice: typed, picks },
       landed: sizesRecord(rowsToAdd),
       leftOut,
       priceFrom: typed !== null ? 'TYPED' : listed ? 'LIST' : 'NONE',

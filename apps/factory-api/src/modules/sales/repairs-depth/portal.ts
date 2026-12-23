@@ -38,11 +38,11 @@ function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, reader:
   return auth.command(auth.contextFor(request, reader.session.tenantId, reader.session.userId), spec, work)
 }
 
-const optionsOf = (app: FastifyInstance, reader: PortalReader) => ({ seesPrices: reader.seesPrices, mayRequest: reader.mayRequest, mayUpload: reader.mayUpload, preview: reader.session.preview, now: appClock(app).now() })
+const optionsOf = (app: FastifyInstance, reader: PortalReader) => ({ locale: reader.locale, seesPrices: reader.seesPrices, mayRequest: reader.mayRequest, mayUpload: reader.mayUpload, preview: reader.session.preview, now: appClock(app).now() })
 
 export async function portalRepairs(app: FastifyInstance, request: FastifyRequest) {
   const reader = portalReader(app, request)
-  const items = await reader.inTenant((db) => customerRepairs(db, reader.place))
+  const items = await reader.inTenant((db) => customerRepairs(db, reader.place, reader.locale))
   return { items, mayRequest: reader.mayRequest, seesPrices: reader.seesPrices, asOf: toUtcIso(appClock(app).now()) }
 }
 
@@ -84,7 +84,7 @@ export async function portalRepairPhotoDone(files: FilesRuntime, app: FastifyIns
 
 export async function portalOpenRepairFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, fileId: string, body: { readonly mode: OpenMode }, idempotencyKey?: string) {
   const reader = portalReader(app, request)
-  const repairs = await reader.inTenant((db) => customerRepairs(db, reader.place))
+  const repairs = await reader.inTenant((db) => customerRepairs(db, reader.place, reader.locale))
   return openRepairFile(files, app, request, { tenantId: reader.session.tenantId, place: reader.place, repairIds: repairs.map((row) => row.id), actor: { sessionId: reader.session.id, linkId: null } }, fileId, body.mode, idempotencyKey)
 }
 

@@ -1,4 +1,4 @@
-import { namedFor } from '../../../platform/portal/product-name'
+import { namedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { classificationOf } from '@nexus/factory-domain/product/compliance/rules'
@@ -62,13 +62,14 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
     const revisions = await frozenRevisions(client, [...new Set(own.lines.map((line) => line.workOrderId))])
     const styleIds = [...new Set(own.orderLines.map((line) => line.styleId))]
     const styles = await namedFor(client, await readStyles(client, styleIds), library.reader.locale)
+    const everyName = await everyNameOf(client, styleIds)
     // B-TH-035 (WALL-G16): a certificate held by another brand is never shown — neither cited nor covering.
     const cited = citedIds.length === 0 ? [] : await client.certificate.findMany({ where: { AND: [{ id: { in: citedIds } }, heldByCompanyOr(partyId)] }, select: CERTIFICATE_SELECT })
     const covering = await coveringCertificates(client, styleIds, partyId)
     // B-W2b-166: the batch numbers of the work orders the garments came from (printed on every garment label).
     const workOrderIds = [...new Set(own.lines.map((line) => line.workOrderId))]
     const batches = workOrderIds.length > 0 ? await client.workOrder.findMany({ where: { id: { in: workOrderIds }, batchNumber: { not: null } }, select: { id: true, batchNumber: true } }) : []
-    return { revisions, styles, cited, covering, batches }
+    return { revisions, styles, everyName, cited, covering, batches }
   })
   const batchOf = new Map(tenant.batches.map((row) => [row.id, row.batchNumber!]))
   const webOrigin = processEmail().webOrigin
@@ -91,7 +92,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
   }
 
   const styles = tenant.styles
-    .filter((style) => matchesSearch(query.q, [style.code, style.name]))
+    .filter((style) => matchesSearch(query.q, [style.code, style.name, ...(tenant.everyName.get(style.id) ?? [])]))
     .sort((a, b) => a.code.localeCompare(b.code))
     .map((style) => {
       const classification = classificationOf(styleFactsOf(style))

@@ -68,6 +68,7 @@ export function refusalOf(error: unknown): { readonly key: string; readonly agai
   if (!isApiError(error)) return { key: 'problem.lost', again: true }
   if (error.kind === 'conflict') return { key: 'problem.answered', again: false }
   if (error.kind === 'not_found') return { key: 'problem.gone', again: false }
+  if (error.kind === 'signed_out') return { key: 'problem.signedOut', again: true }
   if (error.kind === 'forbidden') return { key: 'problem.mayNot', again: false }
   if (error.kind === 'invalid') return { key: 'problem.words', again: false }
   return { key: 'problem.lost', again: true }
