@@ -36,7 +36,7 @@
     "title": "Margine per ordine, dall'offerta all'effettivo",
     "hint": "Il margine di ogni ordine come a offerta, come stimato ora e come si chiude.",
     "fileTitle": "Margini",
-    "search": "Cerca un ordine o un riferimento cliente",
+    "search": "Cerca un ordine o un numero d'ordine del cliente",
     "count_one": "{count} ordine",
     "count_other": "{count} ordini",
     "more": "Mostra altri",
@@ -68,7 +68,7 @@
     "state": "Stato"
   },
   "row": {
-    "noRef": "Nessun riferimento cliente",
+    "noRef": "Senza numero d'ordine del cliente",
     "change": "{amount} dall'offerta",
     "provisional": "Provvisorio"
   },
