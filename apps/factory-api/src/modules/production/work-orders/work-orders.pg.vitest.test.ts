@@ -529,6 +529,42 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(error.issues).toEqual([{ path: `cells/${cell.id}/certificate`, message: 'BLK 54: Certificate TEST-CERT-0001 (EN 17092-3:2020, notified body 9999) does not cover size 54 of style SEED-JKT-02 (it covers 50, 52).' }])
   })
 
+  it('what is on hold, or lies on the hold shelf, is not there for a print, beside good goods too', async () => {
+    const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+    const grey = async () => (await releaseCheck(workOrder.id)).materials.find((line: Json) => line.itemId === A.lining) as Json
+    // Five hundred metres of the test and the seed's own lot of 120.
+    expect(await grey()).toMatchObject({ usable: '620', held: [] })
+    const [shelf] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'QUARANTINE' ORDER BY code LIMIT 1`, [A.siteA1])
+    const [move, hold] = [newId(), newId()]
+    const replica = async (sql: string, values: unknown[]) => {
+      await admin(`SET session_replication_role = 'replica'`)
+      try {
+        await admin(sql, values)
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    try {
+      // Twenty metres nobody gave a lot lie on the hold shelf.
+      await replica(
+        `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, 20, 'M', 20, $8, now())`,
+        [move, A.tenant, A.companyA, A.siteA1, A.lining, A.liningGRY, shelf!.id, `work-orders-shelf-${run}`],
+      )
+      expect(await grey()).toMatchObject({ usable: '620', held: [{ reason: 'QUALITY_HOLD', quantity: '20' }] })
+      // And somebody puts the good lot aside.
+      const [lot] = await admin<{ id: string }>(`SELECT id FROM "Lot" WHERE code = $1`, [`T-${run}-LIN`])
+      await replica(
+        `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "placedById", "createdById", "number") VALUES ($1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A stain (made up).', now(), $6, $6, $7)`,
+        [hold, A.tenant, A.companyA, A.siteA1, lot!.id, newId(), `HLD-T-${run}`],
+      )
+      expect(await grey()).toMatchObject({ usable: '120', held: [{ reason: 'QUALITY_HOLD', quantity: '520' }] })
+    } finally {
+      await replica(`DELETE FROM "QualityHold" WHERE id = $1`, [hold])
+      await replica(`DELETE FROM "StockMove" WHERE id = $1`, [move])
+    }
+    expect(await grey()).toMatchObject({ usable: '620', held: [] })
+  })
+
   it("refuses a short material without the planner's override, says why the stock there is not usable, and releases with a reason", async () => {
     const { workOrder } = await draft([{ colour: 'RED', sizes: { '50': 1 } }])
     const check = await releaseCheck(workOrder.id)

@@ -456,6 +456,7 @@ export function sentenceOf(
     left: typeof params.left === 'number' ? String(params.left) : '',
     // F-PR-05b: the customer of an issue's task (told only to a person who reads that customer's record).
     customer: typeof params.customer === 'string' ? params.customer : '',
+    supplier: typeof params.supplier === 'string' ? params.supplier : '',
     // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',

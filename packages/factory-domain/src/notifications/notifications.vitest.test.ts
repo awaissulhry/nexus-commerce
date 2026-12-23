@@ -62,6 +62,7 @@ describe('the notification centre (B-W2a-20: PLT-138, PLT-142, PLT-152)', () => 
   // F-PR-05b: the bell of an issue's task names its customer ({customer}) and no person.
   it('says a reported problem and an issue going up with the customer’s name, never a person', () => {
     const base = { recordLabel: 'SO-7', actorId: null }
+    expect(sentenceOf({ ...base, messageKey: 'notifications.claims.replacement', params: { supplier: 'Seed Tannery' } }, names, 'en')).toBe('Seed Tannery says yes to claim SO-7: new goods come')
     expect(sentenceOf({ ...base, messageKey: 'notifications.production.problemReported', params: { customer: 'Brand Alpha', count: 1 } }, names, 'en')).toBe('Brand Alpha reported a problem on SO-7: answer in the order’s thread')
     expect(sentenceOf({ ...base, messageKey: 'notifications.production.problemReportedMany', params: { customer: 'Brand Alpha', count: 3 } }, names, 'it')).toBe('Brand Alpha ha segnalato un problema su 3 ordini: rispondi nella conversazione di SO-7')
     expect(sentenceOf({ ...base, messageKey: 'notifications.production.issueEscalatedBackup', params: { customer: 'Brand Alpha', count: 1 } }, names, 'en')).toBe('No answer after 1 working day on SO-7 (Brand Alpha): it now waits on you')

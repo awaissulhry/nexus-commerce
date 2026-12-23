@@ -148,6 +148,8 @@
     "another": "Un altro articolo di {supplier}",
     "typeThing": "Scrivi un nome o un codice",
     "notSold": "mai comprato da loro",
+    "replacement": "Per la merce non buona è già stata chiesta la sostituzione a {supplier}. Se la ordini anche qui, arriva due volte.",
+    "replacementHidden": "Per la merce non buona è già stata chiesta la sostituzione. Se la ordini anche qui, arriva due volte.",
     "noThing": "Nessun materiale con questo nome.",
     "changeOnOrder": "Cambia le righe nell’ordine",
     "noPrice_one": "{things} parte senza prezzo. Il documento dice “prezzo come concordato”.",

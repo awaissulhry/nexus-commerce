@@ -543,6 +543,9 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     for (const row of rows) expect(row.replacement).toEqual({ supplier: expect.stringMatching(/\S/) })
     const theirs = ((await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')).requests as Json[]).filter((row) => row.item.id === ZIP)
     expect(theirs.map((row) => row.replacement)).toEqual(theirs.map(() => ({ supplier: null })))
+    // The window says it too, before anybody orders it twice.
+    const seen = await as('POST', '/purchasing/order-now/window', { ...place, supplierId: rows[0]!.supplier.id, requests: rows.slice(0, 1).map((row) => ({ kind: row.kind, id: row.refId })) })
+    expect(seen.lines).toMatchObject([{ replacement: rows[0]!.replacement }])
     await replica(`UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made-up.' WHERE id = $1`, [claim])
     expect((await listed()).every((row) => row.replacement === null)).toBe(true)
   })
@@ -583,6 +586,11 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await comes(await place('BIN'), '5')
     const less = (Number(before.numbers.missing) - 5).toFixed(4)
     expect(await stock()).toMatchObject({ numbers: { onHold: '4.0000', missing: less }, cover: { toBuy: less } })
+    // Somebody asks for it: the line says what is here already, to who reaches every customer.
+    const wish = (await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: ZIP, quantity: '3', uom: 'PCS', needDate: addDays(today(), 20), reason: 'For the winter run (made-up).' }, 201)).request
+    const asked = (rows: readonly Json[]) => rows.find((row) => row.kind === 'ASKED' && row.refId === wish.id)?.asked
+    expect(asked(await listed())).toMatchObject({ here: { usable: '5.0000', waiting: '0.0000' } })
+    expect(asked((await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')).requests)).toMatchObject({ here: null })
     // "You want so many always" counts the good ones only.
     await wall('always', 'PUT', '/planning/always', { siteId: siteA1, itemId: ZIP, itemColourId: null, always: '6' })
     expect((await listed()).find((row) => row.kind === 'REORDER')).toMatchObject({ reorder: { usable: '5.0000', triggered: true } })
