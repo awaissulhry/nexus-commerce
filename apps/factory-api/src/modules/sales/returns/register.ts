@@ -4,7 +4,7 @@ import { isSafetyReturn, type ReturnCause } from '@nexus/factory-domain/sales/re
 import type { CommandTools } from '../../../core/command'
 import { addToRegisterEntryFor, openRegisterEntryFor } from '../../compliance/register/hook'
 import { readEntryBySource } from '../../compliance/register/store'
-import { soldFactsOf, lineKeyOf, type LineRow, type RmaRow } from './store'
+import { lineKeyOf, soldAs, soldFactsOf, type LineRow, type RmaRow } from './store'
 
 /**
  * A protective garment returned for a defect (or found defective or misused at the inspection) goes into the PPE
@@ -70,7 +70,10 @@ export async function openSafetyEntries(tools: CommandTools, rma: Pick<RmaRow, '
       continue
     }
     const why = line.cause ? `found ${line.cause.toLowerCase().replace('_', ' ')} at the inspection` : `returned for ${line.reasonCode.toLowerCase().replace(/_/g, ' ')}`
-    const sentence = `Line ${line.seq}: ${line.description}, ${why}.${line.reasonNote ? customerSaid(line.reasonNote) : ''}`
+    // The garment by its sold line; what somebody typed on the row instead is the customer's (a free row keeps their words when it is linked).
+    const garment = soldAs(facts, line.size) ?? line.description
+    const typed = line.description.trim() === garment.trim() ? null : line.description
+    const sentence = `Line ${line.seq}: ${garment}, ${why}.${typed ? customerSaid(typed) : ''}${line.reasonNote ? customerSaid(line.reasonNote) : ''}`
     safety.push({ line, styleId: facts.style.id, shipmentId: shipment.shipmentId, sentence })
   }
 

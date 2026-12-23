@@ -120,7 +120,7 @@
     "countMore_other": "{count} orders shown, more to load",
     "more": "Show 50 more",
     "customerRef": "PO {ref}",
-    "noCustomerRef": "No customer PO",
+    "noCustomerRef": "No customer's order number",
     "depositDue": "due {date}",
     "depositOverdue": "was due {date}",
     "units_one": "{count} piece",
@@ -1990,7 +1990,7 @@
   "split": {
     "action": "Split into new orders…",
     "title": "Split {number} into new orders",
-    "body": "Move lines, or some of their sizes, to new orders of their own — each with its own delivery address, customer PO and dates. A line with a delivery schedule or options moves whole.",
+    "body": "Move lines, or some of their sizes, to new orders of their own — each with its own delivery address, customer's order number and dates. A line with a delivery schedule or options moves whole.",
     "keeps": "The new orders keep the prices, terms and season; the deposit stays here.",
     "part": "Part {n}",
     "addPart": "Another part",

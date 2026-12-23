@@ -181,11 +181,11 @@ export async function noticesOfEntry(db: Reader, context: OfficeContext, entryId
 
 // ---- draft and edit --------------------------------------------------------------------------------------------------------
 
-/** What the customer of the return said that opened this entry (none: another record did, or a person). */
+/** What the customer of the return said and typed that opened this entry (another record did: then everything behind the mark stays inside). */
 const customerNotesOf = async (db: Reader, entry: Pick<EntryRecord, 'sourceType' | 'sourceId'>): Promise<(string | null)[]> =>
-  entry.sourceType === 'ReturnAuthorisation' && entry.sourceId !== null ? (await db.returnLine.findMany({ where: { returnId: entry.sourceId }, select: { reasonNote: true } })).map((line) => line.reasonNote) : []
+  entry.sourceType === 'ReturnAuthorisation' && entry.sourceId !== null ? (await db.returnLine.findMany({ where: { returnId: entry.sourceId }, select: { reasonNote: true, description: true } })).flatMap((line) => [line.reasonNote, line.description]) : []
 
-/** The facts a draft is made from: the entry, its company and style. What the customer of a return said stays inside. */
+/** The facts a draft is made from: the entry, its company and style. What a customer said stays inside. */
 export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { readonly wholeStyle: boolean; readonly batchNumbers: readonly string[]; readonly serialCount: number }): Promise<DraftFacts> {
   const names = await draftNames(db, entry.companyId, entry.styleId)
   return {

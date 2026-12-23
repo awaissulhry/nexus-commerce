@@ -233,9 +233,9 @@ describe('our claim in the supplier’s portal', () => {
     expect(seen).toMatchObject({ state: 'YOU_SAID_YES', canAnswer: false, answer: { said: 'REPLACEMENT', by, words: 'A new roll leaves on Monday (made-up).' }, files: [{ id: fileId, name: 'new-roll.jpg', kind: 'YOURS' }] })
     const office = (await as(buyer, 'GET', `/purchasing/claims/${claim.id}`)).claim
     expect(office).toMatchObject({ status: 'ACCEPTED', remedy: 'REPLACEMENT', supplierAnswer: 'A new roll leaves on Monday (made-up).', supplierBy: by, expectedCreditAmount: null, supplierFiles: [{ id: fileId, originalName: 'new-roll.jpg' }], photos: [] })
-    // The history says the supplier's person, never the factory.
-    const [row] = await admin(`SELECT audience::text AS audience, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.claims.portalAnswer'`, [claim.id])
-    expect(row).toMatchObject({ audience: 'PARTNER', after: { via: 'PORTAL', byName: 'anna orders' } })
+    // The history says the supplier's person, never the factory, and that no credit is expected any more.
+    const [row] = await admin(`SELECT audience::text AS audience, before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.claims.portalAnswer'`, [claim.id])
+    expect(row).toMatchObject({ audience: 'PARTNER', before: { expectedCreditAmount: { value: 4321 } }, after: { via: 'PORTAL', byName: 'anna orders', expectedCreditAmount: { value: null } } })
     expect((await as(anna, 'GET', '/portal/tasks')).items.filter((task: Json) => task.record.id === claim.id)).toEqual([])
     const again = await as(anna, 'POST', `/portal/claims/${claim.id}/answer`, { version: office.version, answer: 'CREDIT' }, 409)
     expect(again.error.issues[0].path).toBe('refusal/ANSWERED')
@@ -278,7 +278,10 @@ describe('our claim in the supplier’s portal', () => {
     made = (await as(buyer, 'GET', `/purchasing/claims/${made.id}`)).claim
     const sendWith = async (photoIds: string[], status = 200) => as(buyer, 'POST', `/purchasing/claims/${made.id}/send`, { version: made.version, mail: null, photoIds }, status)
     // One that does not open, or is not the claim's, is said; nothing went.
-    for (const id of [broken, newId()]) expect((await sendWith([red, id], 400)).error.issues[0].path).toBe('body/photoIds/1')
+    for (const [id, why] of [[broken, 'NOT_OPEN'], [newId(), 'NOT_HERE']] as const) expect((await sendWith([red, id], 400)).error.issues[0].path).toBe(`body/photoIds/1/${why}`)
+    await admin(`UPDATE "StoredFile" SET priced = true WHERE id = $1`, [blue])
+    expect((await sendWith([blue], 400)).error.issues[0].path).toBe('body/photoIds/0/SHOWS_PRICES')
+    await admin(`UPDATE "StoredFile" SET priced = false WHERE id = $1`, [blue])
     await as(anna, 'GET', `/portal/claims/${made.id}`, undefined, 404)
     made = (await sendWith([red])).claim
     const seen = async () => (await as(anna, 'GET', `/portal/claims/${made.id}`)).claim.files as Json[]

@@ -126,16 +126,20 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
 }
 
 /** Inside a command, before the requests are read: nobody else buys the same things meanwhile. */
-export async function lockRequests(tools: CommandTools, tenantId: string, requests: readonly { readonly kind: RequestKind; readonly id: string }[]): Promise<void> {
+export async function lockRequests(tools: CommandTools, tenantId: string, requests: readonly { readonly kind: RequestKind; readonly id: string }[], byHand: readonly { readonly siteId: string; readonly itemId: string; readonly itemColourId: string | null }[] = []): Promise<void> {
   const { tx } = tools
-  // A reorder row is a position, not a row: one lock per site, item and colour, taken in a fixed order, before it is read.
-  const ruleIds = requests.filter((request) => request.kind === 'REORDER').map((request) => request.id)
-  const rules = ruleIds.length === 0 ? [] : await tx.itemPlanning.findMany({ where: { id: { in: ruleIds } }, select: { siteId: true, itemId: true, itemColourId: true } })
-  for (const lock of [...new Set(rules.map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
+  // One lock per site, item and colour, taken in a fixed order, before anything is read: a reorder row is a position, not a row, and two buyers of
+  // one thing come one after the other, whichever line of the list each of them pressed.
+  const of = (kind: RequestKind): string[] => requests.filter((request) => request.kind === kind).map((request) => request.id)
+  const THING = { siteId: true, itemId: true, itemColourId: true } as const
+  const rules = of('REORDER').length === 0 ? [] : await tx.itemPlanning.findMany({ where: { id: { in: of('REORDER') } }, select: THING })
+  const planned = of('PLAN').length === 0 ? [] : await tx.materialRequirement.findMany({ where: { id: { in: of('PLAN') } }, select: THING })
+  const wished = of('ASKED').length === 0 ? [] : await tx.purchaseRequest.findMany({ where: { id: { in: of('ASKED') } }, select: THING })
+  for (const lock of [...new Set([...rules, ...planned, ...wished, ...byHand].map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.reorder-buy', ${tenantId}::uuid, ${lock}::text), 0))`
   }
   // B-W2b-332: a request asked in the office is a row: held for this command before it is read (in a fixed order).
-  for (const id of requests.filter((request) => request.kind === 'ASKED').map((request) => request.id).sort()) {
+  for (const id of of('ASKED').sort()) {
     await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${id}::uuid FOR UPDATE`
   }
 }

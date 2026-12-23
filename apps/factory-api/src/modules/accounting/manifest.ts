@@ -20,6 +20,7 @@ export const manifest = defineManifest({
   'GET /accounting/periods/:month': view,
   'GET /accounting/intrastat': view,
   'GET /accounting/locks': view,
+  'GET /accounting/locks/waiting': view,
   'POST /accounting/locks': { audiences: ['office'], permission: 'accounting.lock', scope: 'record' },
   'POST /accounting/locks/:lockId/lift': { audiences: ['office'], permission: 'accounting.lock', scope: 'record' },
   // B-W2b-201: accountant access — the guest portal's room (partner, the session's party; files only, read in the system scope

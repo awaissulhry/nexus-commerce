@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { customerSaid } from '@nexus/factory-domain/compliance/recall/register-words'
 import { REGISTER_LIMITS, type RegisterRisk } from '@nexus/factory-domain/compliance/register/rules'
 import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permissions'
 import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -219,7 +220,7 @@ async function ownerProblems(tools: Pick<CommandTools, 'tx' | 'now' | 'context'>
 /** The register entry a safety complaint opens, inside the triage's command (W1's hook: one entry per complaint). */
 async function openEntryOf(tools: CommandTools, row: ComplaintRow, styleId: string, risk: RegisterRisk): Promise<OpenedEntry> {
   const fits = (value: string | null): value is string => value !== null && value.length <= REGISTER_LIMITS.code
-  const words = `Customer complaint ${row.number}: ${row.description}`
+  const words = `Customer complaint ${row.number}.${customerSaid(row.description)}`
   return openRegisterEntryFor(tools, {
     companyId: row.companyId,
     kind: 'COMPLAINT',

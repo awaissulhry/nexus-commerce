@@ -305,9 +305,21 @@ function Container({ returnId }: { returnId: string }) {
   }
 
   // ---- the dialogs' writes -------------------------------------------------------------------------------------------------
+  /** A garment that somebody graded or decided since the grade window opened goes out of it, and is named. True: there was one. */
+  const leaveOut = (now: Rma): boolean => {
+    if (dialog?.kind !== 'grade') return false
+    const still = gradesStillOpen(dialog.lines, now.lines)
+    if (still.gone.length === 0) return false
+    setDialog(still.lines.length > 0 ? { ...dialog, lines: still.lines } : null)
+    setDialogProblem({ key: 'grade.gone', params: { count: still.gone.length, lines: still.gone.map((id) => now.lines.find((line) => line.id === id)?.seq ?? '?').join(', ') } })
+    return true
+  }
+
   const submitDialog = async () => {
     const current = latest.current
     if (!current || !dialog || dialogBusy) return
+    // The page may have read itself again behind the window (a connection that was lost): then the server would take the press.
+    if (leaveOut(current)) return
     setDialogBusy(true)
     setDialogProblem(null)
     try {
@@ -356,13 +368,7 @@ function Container({ returnId }: { returnId: string }) {
     } catch (error) {
       setDialogProblem(refusalOf(error))
       const now = await load()
-      if (dialog.kind === 'grade' && now) {
-        const still = gradesStillOpen(dialog.lines, now.lines)
-        if (still.gone.length > 0) {
-          setDialog(still.lines.length > 0 ? { ...dialog, lines: still.lines } : null)
-          setDialogProblem({ key: 'grade.gone', params: { count: still.gone.length, lines: still.gone.map((id) => now.lines.find((line) => line.id === id)?.seq ?? '?').join(', ') } })
-        }
-      }
+      if (now) leaveOut(now)
     } finally {
       setDialogBusy(false)
     }

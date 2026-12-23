@@ -28,8 +28,8 @@ export type { AccountingActions, AccountingModel } from '../view-model'
  * the band (the period lock of this month and the two before, as of, live; New export; ⋯ Lock a period, Account mapping
  * (B-W2b-426: its own page)), then either the Exports (every numbered batch, what it carried, its files, the documents changed since) or the
  * export wizard (`?new=1`, `?month=&step=`: period, checks, contents, Intrastat rows, review, export and lock). Nexus's
- * default layout until the accountant names theirs (to confirm with the accountant); nothing is sent to the accountant
- * or to any authority: a person hands the files over. No money in the history; the wizard's sums by their grain.
+ * default layout until the accountant names theirs (to confirm with the accountant); nothing is sent to any
+ * authority; an accountant with access has the month on their own page from its export. No money in the history; the wizard's sums by their grain.
  */
 export function AccountingView({ model, actions }: { model: AccountingModel; actions?: AccountingActions }) {
   return (

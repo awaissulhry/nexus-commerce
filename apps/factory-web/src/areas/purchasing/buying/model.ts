@@ -1,3 +1,4 @@
+import { OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 import { orderChatText, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
@@ -253,6 +254,19 @@ export const withoutPrice = (lines: readonly WindowLine[], seesCost: boolean): r
 
 /** The stop a thing without a price passes with these words. */
 export const NO_PRICE_STOP = 'LINE_NOT_PRICED'
+
+/**
+ * Two answers to "do it anyway" as one: the order asks in two steps (what is wrong with the things, then with the sending), and a yes given in the
+ * first stands in the second. A stop passed with a tick stays a tick beside one that has words.
+ */
+export function joined(first: OverrideInput | undefined, second: OverrideInput | undefined): OverrideInput | undefined {
+  if (!first || !second) return second ?? first
+  const ticks = (answer: OverrideInput): readonly string[] => answer.ticked ?? (answer.reason.trim() === '' ? answer.codes : [])
+  const ticked = [...new Set([...ticks(first), ...ticks(second)])]
+  // Both were asked for words: both are kept, one after the other, as long as the history takes.
+  const reason = [...new Set([first.reason.trim(), second.reason.trim()])].filter(Boolean).join(' · ').slice(0, OVERRIDE_REASON.max)
+  return { reason, codes: [...new Set([...first.codes, ...second.codes])], ...(reason !== '' && ticked.length > 0 ? { ticked } : {}) }
+}
 
 export interface OrderDraft {
   readonly companyId: string

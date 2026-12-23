@@ -129,11 +129,11 @@ p.fw-by-hint[role='status'] {
 }
 
 .fw-by-danger {
-  color: var(--nds-danger);
+  color: var(--nds-danger-text);
 }
 
 .fw-by-warning {
-  color: var(--nds-warning);
+  color: var(--nds-warning-text);
 }
 
 .fw-by-success {

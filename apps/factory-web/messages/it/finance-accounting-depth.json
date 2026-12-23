@@ -222,7 +222,7 @@
       "nothing": "Fatture, note di credito, incassi, fatture dei fornitori, movimenti di magazzino e costi degli ordini di produzione con data {month} vengono rifiutati per tutti: li rifiuta il database stesso.",
       "correct": "Una correzione va poi in un mese aperto: una nota di credito o una rettifica con data successiva a {month}.",
       "lift": "Solo chi può togliere una chiusura definitiva (il titolare) può riaprirlo, con un motivo e un nuovo codice.",
-      "accountant": "Nulla viene inviato al commercialista: i file li consegni tu."
+      "accountant": "Chiudere non invia nulla: il commercialista ha il mese dalla sua esportazione."
     },
     "go": "Chiudi {month}",
     "problems": "{month} non si può ancora chiudere in modo definitivo:",

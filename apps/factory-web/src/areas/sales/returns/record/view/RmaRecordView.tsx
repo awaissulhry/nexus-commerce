@@ -21,6 +21,7 @@ import {
   effectOf,
   garmentOf,
   minorText,
+  nextReturnAct,
   outcomeHeldKey,
   outcomeOf,
   outcomesFor,
@@ -109,6 +110,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   const asked = askedForByCustomer(rma)
   const askedWords = asked ? requestedStep(can, model.offline) : null
   const askedHeld = askedWords ? say(t, askedWords) : null
+  const next = nextReturnAct(rma)
   const moreItems: MenuItemDef[] = [
     ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),
@@ -154,11 +156,23 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
             <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
               <Check size={14} aria-hidden /> {t('action.authorise')}
             </Button>
-          ) : (
+          ) : next === 'receive' ? (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
             </Button>
-          ),
+          ) : next === 'inspect' ? (
+            <Link className="nds-btn sm primary" href={`${base}?tab=inspection`}>
+              {t('tab.inspection')}
+            </Link>
+          ) : next === 'makeReplacement' ? (
+            <Button size="sm" variant="primary" heldReason={held('makeReplacement')} onClick={() => actions?.onDialog?.({ kind: 'replacement', note: '' })}>
+              {t('credit.makeReplacement')}
+            </Button>
+          ) : next === 'close' ? (
+            <Button size="sm" variant="primary" heldReason={held('close')} onClick={() => actions?.onCloseOpen?.()}>
+              {t('action.close')}
+            </Button>
+          ) : undefined,
           more: moreItems,
           moreLabel: t('record.more'),
           // PR-14: the record's own key in the band menu's ONE Keyboard line.

@@ -14,6 +14,8 @@ import {
   lockBody,
   locksAnswer,
   locksQuery,
+  locksWaitingAnswer,
+  locksWaitingQuery,
   lockView,
   periodAnswer,
   periodParams,
@@ -35,6 +37,7 @@ export const periodsContract = defineContract({ querystring: periodsQuery, respo
 export const periodContract = defineContract({ params: periodParams, querystring: periodQuery, response: { 200: periodAnswer } })
 export const intrastatContract = defineContract({ querystring: intrastatQuery, response: { 200: intrastatAnswer } })
 export const listLocksContract = defineContract({ querystring: locksQuery, response: { 200: locksAnswer } })
+export const locksWaitingContract = defineContract({ querystring: locksWaitingQuery, response: { 200: locksWaitingAnswer } })
 export const lockContract = defineContract({ body: lockBody, response: { 200: lockAnswer, 201: lockAnswer } })
 export const liftContract = defineContract({ params: lockParams, body: liftBody, response: { 200: output({ lock: lockView }) } })
 
