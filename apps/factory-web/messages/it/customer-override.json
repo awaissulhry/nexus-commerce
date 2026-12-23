@@ -59,6 +59,7 @@
     "GATE_WAITING": "La tappa che aveva superato torna in attesa.",
     "SWATCH_UNDECIDED": "Il campione di materiale torna da decidere.",
     "ASK_AGAIN": "La nuova data resta: lo chiediamo di nuovo al cliente.",
+    "DESIGN_ASK_AGAIN": "La risposta non vale più: la grafica si chiede di nuovo.",
     "MARK_ONLY": "La risposta resta, segnata come revocata.",
     "other": "La risposta è segnata come revocata."
   },

@@ -380,7 +380,7 @@ describe('the series waits for the yes, by every door', () => {
     expect((await rowOf(id)).firsts[0].step).toBe('MAKING')
     const shipment = newId()
     await force(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', $1::text, 'number', $2::text, 'status', 'SHIPPED', 'salesOrderId', $3::text))).* FROM "Shipment" s LIMIT 1`, [shipment, `SH-ONE-${run}`, id])
-    await force(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'quantity', 1, 'workOrderSizeId', (SELECT c.id FROM "WorkOrderSize" c WHERE c."workOrderId" = $3)))).* FROM "ShipmentLine" l LIMIT 1`, [newId(), shipment, workOrder.id])
+    await force(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'quantity', 1, 'workOrderSizeId', c.id, 'workOrderId', c."workOrderId", 'siteId', c."siteId", 'tenantId', c."tenantId"))).* FROM "ShipmentLine" l, "WorkOrderSize" c WHERE c."workOrderId" = $3 LIMIT 1`, [newId(), shipment, workOrder.id])
     await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
     expect(await rowOf(id)).toMatchObject({ reason: 'FIRST_WAITS', baskets: [], firsts: [{ step: 'WAITS' }] })
     expect(await told(id)).toMatchObject({ step: 'WAITS' }) // it is with them: now they can say it

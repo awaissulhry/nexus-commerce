@@ -159,11 +159,12 @@ export async function productionOverview(caller: CommandCaller, query: OverviewQ
   if (query.partyId && !can(actor, WORKORDERS_VIEW, { partyId: query.partyId })) throw new NotFoundError('Customer not found.')
   const after = decodeCursor('risk', query.cursor)
   const now = serverClock.now()
-  const today: BusinessDate = businessDate(now)
   const viewer = viewerOf(caller)
   const siteId = query.siteId
-  const site = siteId ? await caller.withClient((db) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })) : null
+  const site = siteId ? await caller.withClient((db) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, timezone: true } })) : null
   if (siteId && !site) throw new NotFoundError('Site not found.')
+  // One plant is read on its own clock.
+  const today: BusinessDate = businessDate(now, site?.timezone)
   // Home › Approvals' rows first: its source reads with its own client (one connection runs one query at a time).
   const answerable = await requestsToAnswer(caller, viewer, { site, partyId: query.partyId })
 

@@ -48,7 +48,7 @@ const setupSchema = z.object({
   cartons: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), boxes: z.number(), missing: z.array(z.object({ name: z.string(), lengthCm: z.number(), widthCm: z.number(), heightCm: z.number(), maxWeightKg: z.number() })), may: z.boolean() })) }).nullable(),
   packages: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
   products: z.object({ may: z.boolean(), count: z.number() }).nullable(),
-  prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean() }).nullable(),
+  prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean(), lone: z.object({ id: z.string(), name: z.string() }).nullable().optional() }).nullable(),
   customers: z.object({ may: z.boolean(), count: z.number() }).nullable(),
   teams: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), teams: z.number(), may: z.boolean() })) }).nullable(),
   floorNames: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), state: z.enum(['NAMES', 'STATION', 'NO_BASIS']), inItaly: z.boolean(), may: z.boolean() })) }).nullable(),

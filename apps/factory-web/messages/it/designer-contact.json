@@ -145,6 +145,7 @@
       "approvedWithChangesBy": "Approvata con modifiche da {by}, {at}",
       "change": "{customer} chiede una modifica, {at}",
       "changeBy": "{by} chiede una modifica, {at}",
+      "back": "La risposta è stata ritirata, {at}",
       "no": "Non mandata, {at}"
     },
     "shown": {

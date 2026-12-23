@@ -283,7 +283,7 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect(await requestRow(request.id)).toEqual(answered)
 
     const done = await stepped(manager, reverseUrl, { version: answered.version, reason: PUT_BACK })
-    expect(done).toMatchObject({ override: { outcome: 'DONE', taskId: null }, effects: ['MARK_ONLY'], asked: null })
+    expect(done).toMatchObject({ override: { outcome: 'DONE', taskId: null }, effects: ['DESIGN_ASK_AGAIN'], asked: null })
     expect(done.request).toMatchObject({ status: 'APPROVED', reversed: { at: expect.any(String), byName: expect.any(String), reason: PUT_BACK }, answer: { via: 'PORTAL', typedName: 'Paola Production' } })
     // The answer itself is kept; the reversal beside it, once.
     expect(await requestRow(request.id)).toMatchObject({ status: 'APPROVED', portalPerson: alpha.id, typedName: 'Paola Production', reversedBy: manager.id, reverseReason: PUT_BACK, version: answered.version + 1 })
@@ -294,7 +294,9 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     // A reads why, never who of us.
     const page = await as(alpha.browser, 'GET', `/portal/approvals/${request.id}`)
     expect(page.request.reversed).toEqual({ at: expect.any(String), words: `Put back by us: ${PUT_BACK}` })
-    expect(page.request.decided).toMatch(new RegExp(`Put back by us: ${PUT_BACK.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
+    expect(page.request.decided).toMatch(/^Approved — signed by Paola Production at /)
+    expect(page.request.decided.endsWith(`Put back by us: ${PUT_BACK} The answer counts no more: the design is asked again.`), page.request.decided).toBe(true)
+    expect(page.request.decided).not.toContain('We go ahead')
     expect(JSON.stringify(page)).not.toMatch(/Marco|marco\.manager/)
   })
 

@@ -62,6 +62,8 @@ export const approvalPageSchema = z.object({
     dueAt: z.string(),
     status: z.enum(APPROVAL_STATUSES),
     decided: z.string().nullable(),
+    /** We put the answer back (absent: an older answer of the API). */
+    reversed: z.object({ at: z.string(), words: z.string() }).nullable().optional(),
     answer: z.object({ at: z.string(), typedName: z.string(), words: z.string().nullable(), markupFileId: z.string().nullable() }).nullable(),
     version: z.number(),
   }),

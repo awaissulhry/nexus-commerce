@@ -7,6 +7,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
+import { languageOfCountry } from '@nexus/factory-domain/parties/new-customer'
 import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
 import { COUNTRY_STOPS, countryStops, crossesItaly, isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
@@ -325,7 +326,7 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
   const { result } = await command(caller, { name: 'org.createCompany', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
     const id = newId()
     const row = await tx.company.create({
-      data: { id, code: input.code, legalName: input.legalName, vatNumber: input.vatNumber ?? null, country: input.country ?? 'IT', ...zoneData(input.country ?? 'IT'), createdAt: now, updatedAt: now, createdById: createdBy(context) },
+      data: { id, code: input.code, legalName: input.legalName, vatNumber: input.vatNumber ?? null, country: input.country ?? 'IT', locale: languageOfCountry(input.country ?? 'IT'), ...zoneData(input.country ?? 'IT'), createdAt: now, updatedAt: now, createdById: createdBy(context) },
       select: COMPANY,
     })
     audit({ recordType: 'Company', recordId: id, companyId: id, after: auditedCompany(row) })

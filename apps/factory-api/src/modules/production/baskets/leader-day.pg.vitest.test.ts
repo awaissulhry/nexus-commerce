@@ -895,16 +895,21 @@ describe('a night shift is one day', () => {
   it('after midnight at the plant what was promised for yesterday is late, and for today is not, whatever day it is in Italy', async () => {
     const one = await basket()
     const [was] = await admin<{ day: string | null }>('SELECT "promiseDate"::text AS day FROM "SalesOrder" WHERE id = $1', [orderId])
+    // The office's page of the teams of the same plant says the same, on the order and in the team's number.
+    const teamsPage = async () => {
+      const board = await ok('salesOffice', 'GET', `/production/teams/board?siteId=${A.siteA1}`)
+      return (board.columns as Json[]).flatMap((column) => column.orders as Json[]).find((order) => order.orderId === orderId)!.late
+    }
     const lateWhenPromised = async (daysAgo: number) => {
       await replica(`UPDATE "SalesOrder" SET "promiseDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [orderId, zone, daysAgo])
       const read = await ok('lead', 'GET', '/production/baskets/team')
-      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today] as const
+      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today, await teamsPage()] as const
     }
     try {
       await only([one.id], async () => {
         const [plantDay] = await admin<{ day: string }>('SELECT ((now() AT TIME ZONE $1)::date)::text AS day', [zone])
-        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day])
-        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day])
+        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day, false])
+        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true])
       })
     } finally {
       await replica('UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1', [orderId, was!.day])

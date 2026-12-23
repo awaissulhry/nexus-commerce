@@ -164,7 +164,8 @@
     "APPROVED_WITH_CHANGES": "Approvato con modifiche",
     "REFUSED": "Rifiutato",
     "WITHDRAWN": "Ritirato",
-    "EXPIRED": "Scaduto senza risposta"
+    "EXPIRED": "Scaduto senza risposta",
+    "TAKEN_BACK": "Ritirata"
   },
   "note": {
     "linkOnce": "Richiesta fatta. Copiate il link qui sotto e mandatelo voi.",
