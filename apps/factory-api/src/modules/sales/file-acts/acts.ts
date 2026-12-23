@@ -41,6 +41,7 @@ import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/q
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
 import { ASK_FILE_RECORD } from '../line-asks/store'
+import { STANDING_PRINT } from '../../production/print-start/store'
 import { caseChangeRefusal, FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestFile, isRequestSheet, PHOTO_ADDED_ACTION, PHOTO_ADDED_BY_LINK_ACTION, portalChangeRefusal, portalPutBackRefusal, putBackOffered, type FileActRefusal } from './rules'
 
 /**
@@ -202,7 +203,7 @@ export async function ownerOf(db: Reader, file: Pick<OfficeRow, 'id' | 'seriesId
 /** The order the customer's change reaches after its print: printed (a FIRST print) and still being made; else null. */
 async function printedOpenOrder(db: Reader, place: FamilyPlace): Promise<string | null> {
   if (!place.orderId || !isOpenOrder(place.orderStatus) || place.recordType === ASK_FILE_RECORD /* s2-lines-tabs: an ask is on no print */) return null
-  return (await db.orderPrint.count({ where: { salesOrderId: place.orderId } })) > 0 ? place.orderId : null
+  return (await db.orderPrint.count({ where: { salesOrderId: place.orderId, ...STANDING_PRINT } })) > 0 ? place.orderId : null
 }
 
 /** The order line a customer's change names (a line of the order; a request's line: none). */

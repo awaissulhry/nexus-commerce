@@ -11,6 +11,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { PrintSheet } from '../../sales/orders/record/print/sheet/PrintSheet'
+import { usePrintUndo } from '../../sales/orders/record/print/use-print-undo'
 import { undoLost } from '../../../lib/undo/model'
 import { makeOneFirst, makeTheRest, readOneFirst, takeBackFirst, type OneFirst } from './api'
 import { NEWER, offerOf, ONE_FIRST_NS, pickFor, samePick, stopsSaid, type Pick } from './model'
@@ -44,6 +45,7 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const t = useT(ONE_FIRST_NS)
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const saidPrint = usePrintUndo(onChanged)
   const { toast } = useToast()
   const [orderId, setOrderId] = useState<string | null>(null)
   const [offer, setOffer] = useState<OneFirst | null>(null)
@@ -131,7 +133,8 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const makeRest = (order: { readonly id: string; readonly number: string }, withoutYes = false) =>
     void press('make-the-rest', { orderId: order.id, withoutYes }, t('rest'), (key, override) => makeTheRest(api, order.id, withoutYes, override, key), (answer) => {
       onChanged()
-      setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => undefined })
+      // Its papers first, then the message with its Undo: this start alone, the other parts of the order go on.
+      setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => saidPrint({ orderId: order.id, printId: answer.printId, departments: [], cards: answer.baskets > 0 }) })
     })
 
   return {

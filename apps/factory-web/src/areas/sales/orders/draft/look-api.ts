@@ -54,7 +54,7 @@ export const takeConfirmBack = (api: ApiClient, orderId: string, body: { reason?
   api.post(`${order(orderId)}/confirm/take-back`, { body, schema: backAnswer, idempotencyKey })
 
 const printBack = z.object({ orderId: z.string(), workOrders: z.number().int(), baskets: z.number().int() })
-export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
+export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string; printId?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
   api.post(`/production/orders/${encodeURIComponent(orderId)}/print-start/take-back`, { body, schema: printBack, idempotencyKey })
 
 const endBack = z.object({ orderId: z.string(), number: z.string(), status: z.string() })

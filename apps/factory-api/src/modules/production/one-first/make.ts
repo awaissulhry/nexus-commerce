@@ -19,7 +19,7 @@ import { stopNames } from '../print-start/names'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { moveInCommand } from '../work-orders/moves'
-import { livePieces, oldPieceCounts, restStarted, type PieceRow } from './store'
+import { livePieces, oldPieceCounts, piecesWithRest, restStarted, type PieceRow } from './store'
 
 /**
  * POST /production/orders/:orderId/one-first — ONE piece of a confirmed order, of a product and colour that is not started (rules sameThing): its own work order of one piece, released
@@ -62,7 +62,9 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         if (!line) throw new NotFoundError('Order line not found.')
         // One at a time of a product in a colour: it speaks for all of its lines. The others may be started already; its own rest may not.
         const live = (await livePieces(tx, [current.id])).find((piece) => sameThing(piece.line) === sameThing(line)) ?? null
-        const begun = live ? (await restStarted(tx, [live])).has(live.id) : (await printsOf(tx, current.id)).some((row) => row.kind === 'FIRST')
+        // Printed, and this product in this colour still waits (its other piece was taken back): one can be made first.
+        const waits = live !== null || (await piecesWithRest(tx, [current.id])).some((piece) => sameThing(piece.line) === sameThing(line))
+        const begun = live ? (await restStarted(tx, [live])).has(live.id) : !waits && (await printsOf(tx, current.id)).some((row) => row.kind === 'FIRST')
         if (body.another && !begun) await makeRoom(tools, context, live, body.another)
         const groups = await draftGroupsOf(tx, current, lines)
         const openHere = groups.flatMap((group) => group.lines).filter((row) => row.salesOrderLineId === line.id).flatMap((row) => row.sizes).filter((size) => size.size === body.size).reduce((sum, size) => sum + size.quantity, 0)
