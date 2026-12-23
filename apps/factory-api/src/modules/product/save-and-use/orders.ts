@@ -5,7 +5,7 @@ import { thingsChanged, type Eye } from '@nexus/factory-domain/product/versions/
 import type { SpecSnapshot } from '@nexus/factory-domain/product/versions/compare'
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import type { CommandTools, CommandTx } from '../../../core/command'
-import { piecesWithRest } from '../../production/one-first/store'
+import { piecesWithRest, thingOfPiece } from '../../production/one-first/store'
 import { STANDING_PRINT } from '../../production/print-start/store'
 import { clearDraftMaterials, draftHeld, readOrderLines, removeDraftOperations } from '../../production/work-orders/store'
 import { orderDesignRecords } from '../../sales/orders/design-records'
@@ -30,7 +30,7 @@ const BEFORE_START = [{ status: 'DRAFT' as const }, { status: 'ON_HOLD' as const
 const YES = new Set(['APPROVED'])
 
 type Reader = FactoryClient | CommandTx
-const LINE = { id: true, orderId: true, companyId: true, partyId: true, styleRevisionId: true, closedShortQuantity: true, quantity: true } as const
+const LINE = { id: true, orderId: true, companyId: true, partyId: true, styleId: true, colourwayId: true, styleRevisionId: true, closedShortQuantity: true, quantity: true } as const
 
 /** The lines of a product with pieces nobody printed yet. */
 export async function linesToPrint(db: Reader, styleId: string) {
@@ -86,16 +86,21 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   const more = prepared.flatMap((workOrder) => workOrder.lineIds).filter((id) => !known.has(id))
   const all = [...open, ...(more.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(more)] } }, select: LINE }))]
   // A line with no version of its own takes the one in use at the print.
-  const lines = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId) && (!ticks.only || ticks.only.includes(line.orderId)))
-  if (lines.length === 0) return { orders: [], lines: [], prepared: [] }
+  const onOlder = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId) && (!ticks.only || ticks.only.includes(line.orderId)))
+  if (onOlder.length === 0) return { orders: [], lines: [], prepared: [] }
 
-  const orderIds = [...new Set(lines.map((line) => line.orderId))]
+  const orderIds = [...new Set(onOlder.map((line) => line.orderId))]
   const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, companyId: true, partyId: true }, orderBy: [{ number: 'desc' }] })
   const printed = new Set((await tx.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
-  // The other lines of the order were started, this product still waits behind its first piece.
-  for (const piece of await piecesWithRest(tx, [...printed])) if (piece.line.styleId === styleId) printed.delete(piece.salesOrderId)
+  // An order that started in parts: what still waits behind its first piece takes the new version, what was started with the print keeps its own.
+  const waiting = (await piecesWithRest(tx, [...printed])).filter((piece) => piece.line.styleId === styleId)
+  const waits = new Set(waiting.map(thingOfPiece))
+  const inParts = new Set(waiting.map((piece) => piece.salesOrderId))
+  for (const id of inParts) printed.delete(id)
   const ways = new Map<string, Picked | 'GONE' | null>()
-  for (const line of lines) ways.set(line.id, await pickedRoute(tx, line.id, to.id))
+  for (const line of onOlder) ways.set(line.id, await pickedRoute(tx, line.id, to.id))
+  const left = new Set(orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id))
+  const lines = onOlder.filter((line) => !inParts.has(line.orderId) || waits.has(thingOfPiece({ salesOrderId: line.orderId, line })) || (!left.has(line.orderId) && ways.get(line.id) === null))
   const yesses = await saidYesTo(tx, lines.map((line) => ({ ...line, styleRevisionId: line.styleRevisionId! })), versions, to)
 
   const lineOf = (orderId: string) => lines.filter((line) => line.orderId === orderId)

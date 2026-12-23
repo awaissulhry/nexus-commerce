@@ -48,6 +48,14 @@ describe('buildOrderLog: one log, three faces', () => {
     for (const secret of ['Pia', 'Sam', 'office note', 'rush', 'URGENT', '48000', 'EUR', 'price list', FILE_OFFICE]) expect(said, secret).not.toContain(secret)
   })
 
+  it('portal: an order that was Ready and has a piece to mend says neither the step back nor Ready once more; the office reads both', () => {
+    const status = (id: string, at: string, action: string, from: string, to: string) => row({ id: `0195f5d0-0000-7000-8000-0000000000${id}`, at: `2026-11-${at}T09:00:00.000Z`, action, before: { status: from }, after: { status: to } })
+    const rows = [status('21', '20', 'orders.markReady', 'IN_PRODUCTION', 'READY'), status('22', '21', 'orders.markReady', 'READY', 'IN_PRODUCTION'), status('23', '22', 'orders.markReady', 'IN_PRODUCTION', 'READY'), status('24', '23', 'orders.markReady', 'READY', 'PARTLY_SHIPPED')]
+    const seen = (door: 'portal' | 'office') => buildOrderLog(rows, { ...base, door, gate: { workerNamesOpen: false, viewerPartyId: ALPHA } }).map((entry) => entry.id.slice(-2))
+    expect(seen('portal')).toEqual(['24', '21'])
+    expect(seen('office')).toEqual(['24', '23', '22', '21'])
+  })
+
   it('floor: "You" / "Office" / the department, never a name, never a reason', () => {
     const rows = buildOrderLog(ROWS, { ...base, door: 'floor', gate: { workerNamesOpen: true, viewerWorkerId: 'worker-ola' } })
     expect(new Set(rows.map((entry) => entry.who.face))).toEqual(new Set(['OFFICE', 'DEPARTMENT']))

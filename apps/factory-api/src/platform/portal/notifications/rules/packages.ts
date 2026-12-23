@@ -117,10 +117,25 @@ const askedFor = (tx: CommandTx, shipmentId: string) =>
   tx.packageLine.findFirst({ where: { warehouseShipmentId: shipmentId, boxPieces: false, takenOutAt: null, package: { state: 'CONFIRMED' }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] }, select: { packageId: true } })
 /** Some pieces that left our warehouse on their own: the package they left with, when they were of one. */
 const leftWith = (tx: CommandTx, partId: string) => tx.packageLine.findFirst({ where: { warehousePartId: partId, takenOutAt: null }, select: { packageId: true } })
-/** The last the customer heard of the way of this package was that goods left. */
-async function toldThatItLeft(tx: CommandTx, packageId: string): Promise<boolean> {
-  const last = await tx.notification.findFirst({ where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, messageKey: { in: ['portal.package.left', 'portal.package.box_left', 'portal.package.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
-  return last !== null && last.messageKey !== 'portal.package.not_left'
+const LEAVINGS = ['portal.package.left', 'portal.package.box_left', 'portal.package.not_left', 'portal.package.box_not_left']
+/**
+ * Goods of this package that did not leave after all: said only to who heard that THEY left (a message made since they went, `since`; another
+ * box of it may have left long before), and of one box only while another one is out.
+ */
+async function notLeft(tx: CommandTx, packageId: string, since: Date): Promise<PartnerDraft | null> {
+  const last = await tx.notification.findFirst({ where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, messageKey: { in: LEAVINGS }, createdAt: { gte: since } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+  if (last?.messageKey !== 'portal.package.left' && last?.messageKey !== 'portal.package.box_left') return null
+  const pack = await readPackage(tx, packageId)
+  if (!pack) return null
+  const boxes = (await boxesOfPackages(tx, [pack])).get(pack.id) ?? []
+  const out = boxes.some((box) => (box.place === 'OUR_WAREHOUSE' ? box.sentOn : box.status !== 'DRAFT' && box.status !== 'PACKED'))
+  return told(pack, out ? 'portal.package.box_not_left' : 'portal.package.not_left')
+}
+/** When the shipment had left before it was taken back (its history keeps it). */
+async function leftBefore(tx: CommandTx, shipmentId: string): Promise<Date | null> {
+  const undone = await tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipmentId, action: 'shipping.shipUndone' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { before: true } })
+  const at = (undone?.before as { shippedAt?: string | null } | null | undefined)?.shippedAt
+  return at ? new Date(at) : null
 }
 
 const byTheCustomer = (event: EventEnvelope): boolean => event.source.startsWith('portal')
@@ -162,8 +177,9 @@ export const PACKAGE_RULES: readonly PartnerRule[] = Object.freeze([
       if (event.from !== 'SHIPPED' || event.to !== 'PACKED') return []
       const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { packageId: true, shippedAt: true } })
       if (!shipment?.packageId || shipment.shippedAt !== null) return []
-      const pack = (await toldThatItLeft(context.tx, shipment.packageId)) ? await readPackage(context.tx, shipment.packageId) : null
-      return pack ? [told(pack, 'portal.package.not_left')] : []
+      const since = await leftBefore(context.tx, event.shipmentId)
+      const draft = since ? await notLeft(context.tx, shipment.packageId, since) : null
+      return draft ? [draft] : []
     },
   },
   {
@@ -209,9 +225,10 @@ export const PACKAGE_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.packagePiecesNotLeft',
     events: ['shipment.part_taken_back'],
     async drafts(context, raw) {
-      const { packageId } = raw as { packageId?: string | null }
-      const pack = packageId && (await toldThatItLeft(context.tx, packageId)) ? await readPackage(context.tx, packageId) : null
-      return pack ? [told(pack, 'portal.package.not_left')] : []
+      const { partId, packageId } = raw as { partId: string; packageId?: string | null }
+      const part = packageId ? await context.tx.shipmentWarehousePart.findUnique({ where: { id: partId }, select: { sentAt: true } }) : null
+      const draft = packageId && part ? await notLeft(context.tx, packageId, part.sentAt) : null
+      return draft ? [draft] : []
     },
   },
   {

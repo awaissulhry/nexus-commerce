@@ -14,7 +14,8 @@ import type { CommandTx } from '../../../core/command'
  * filter as ONE Prisma where.
  *
  *   standingStepsOf  the standing hand step of each order; `customer`: a door the customer reads — only the rows the office showed
- *                    it (D1; the partner role reads only those anyway, and never the reason, who or the group)
+ *                    it (D1; the partner role reads only those anyway, and never the reason, who or the group). For it an order that was
+ *                    Ready stays Ready while one of its pieces goes back to be mended: its picture never walks back (the office reads the facts)
  *   shownStepWhere   the tabs and counts: an order with no standing hand step by its facts, one with it by its hand step
  *   shownCountsOf    how many orders show each step (the board's states, tiles and phases): the same rule, counted in two queries
  *   officeStepOf     the office page's detail: who, when, why, shown or not, the group (its Undo undoes the group together)
@@ -43,7 +44,11 @@ export async function standingStepsOf(db: Reader, orderIds: readonly string[], o
     where: { orderId: { in: ids }, endedAt: null, ...(options.customer ? { showCustomer: true } : {}) },
     select: { id: true, orderId: true, step: true, setAt: true },
   })
-  return new Map(rows.flatMap((row) => (isHandStep(row.step) ? [[row.orderId, { id: row.id, orderId: row.orderId, step: row.step, setAt: row.setAt }] as const] : [])))
+  const standing = new Map<string, StandingStepRow>(rows.flatMap((row) => (isHandStep(row.step) ? [[row.orderId, { id: row.id, orderId: row.orderId, step: row.step, setAt: row.setAt }] as const] : [])))
+  if (!options.customer) return standing
+  const mended = await db.brandOrderProduction.findMany({ where: { salesOrderId: { in: ids }, farthestStage: 'READY', salesOrder: { is: { status: 'IN_PRODUCTION' } } }, select: { id: true, salesOrderId: true, farthestAt: true, updatedAt: true } })
+  for (const row of mended) if (!standing.has(row.salesOrderId)) standing.set(row.salesOrderId, { id: row.id, orderId: row.salesOrderId, step: 'READY', setAt: row.farthestAt ?? row.updatedAt })
+  return standing
 }
 
 /** The hand step that stands over these facts (the domain's rule), or null. */

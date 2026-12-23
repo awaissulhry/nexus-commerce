@@ -96,6 +96,7 @@ export const lookSchema = z.object({
   /** The deposit's own invoices the press makes first (their money waited): this one takes them off. */
   /** Paid before, not on an invoice yet: the mail does not ask for it again. */
   paidBefore: z.number().optional(),
+  depositKept: z.number().optional(),
   depositsFirst: z.array(z.object({ number: z.string(), gross: z.number().optional() })),
   orders: z.array(order),
   problems: z.array(problem),

@@ -106,7 +106,8 @@
       "certificates": "Every size covered by a valid certificate",
       "email": "The contact has an email",
       "letterhead": "The letterhead is complete"
-    }
+    },
+    "MTM_NOT_COMPARED": "Some measures of a rider were not compared with the certificate."
   },
   "taxMode": {
     "IT_B2B": "Italian business",

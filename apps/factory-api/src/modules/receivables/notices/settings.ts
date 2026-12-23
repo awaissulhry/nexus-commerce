@@ -32,13 +32,13 @@ export interface Collections {
   readonly depositAutoCarryOn: boolean
 }
 
-/** The switches in force for a company (its row, else the tenant's, else both off); companyId null: the tenant's row. */
+/** The switches in force for a company (its row, else the tenant's, else both off and the deposits' on); companyId null: the tenant's row. */
 export async function collectionsOf(db: Reader, companyId: string | null): Promise<Collections> {
   const rows = await db.receivablesSettings.findMany({ where: { OR: [{ companyId: null }, ...(companyId ? [{ companyId }] : [])] }, select: { id: true, companyId: true, version: true, ribaOn: true, paymentNoticeToCustomerOn: true, depositAutoCarryOn: true } })
   const own = companyId ? rows.find((row) => row.companyId === companyId) : undefined
   const tenant = rows.find((row) => row.companyId === null)
   const row = own ?? tenant
-  if (!row) return { source: 'NONE', settingsId: null, version: null, ribaOn: false, paymentNoticeToCustomerOn: false, depositAutoCarryOn: false }
+  if (!row) return { source: 'NONE', settingsId: null, version: null, ribaOn: false, paymentNoticeToCustomerOn: false, depositAutoCarryOn: true }
   return { source: own ? 'COMPANY' : 'TENANT', settingsId: row.id, version: row.version, ribaOn: row.ribaOn, paymentNoticeToCustomerOn: row.paymentNoticeToCustomerOn, depositAutoCarryOn: row.depositAutoCarryOn }
 }
 

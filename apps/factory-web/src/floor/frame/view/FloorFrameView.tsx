@@ -16,6 +16,7 @@ import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
 import { FloorDeviceContext, FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
 import { topCardShows } from '../offline'
+import { CallsHere } from '../CallsHere'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import type { OpenedCall } from '../../alarm/api'
@@ -27,7 +28,7 @@ import type { CallForMe } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
 import type { DeviceHurt } from '../../calls/use-device-hurt'
-import { CallsStrip } from '../../calls/view/CallsStrip'
+import type { CallsStripProps } from '../../calls/view/CallsStrip'
 import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { DeviceHurtSaid } from '../../calls/view/DeviceHurtSaid'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
@@ -174,6 +175,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
   const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
+  const strip: CallsStripProps | null = calls ? { calls: calls.list, sent: calls.sent, cards: calls.cards, onPress: (callId, word) => send({ type: 'call', callId, word }), onDrawn: (callId) => send({ type: 'call-drawn', callId }), onBasket: (code) => send({ type: 'call-basket', code }), number: calls.number, onceMore: calls.onceMore ?? null, unsent: calls.unsent } : null
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
@@ -347,7 +349,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
-        {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} onceMore={calls.onceMore ?? null} unsent={calls.unsent} /> : null}
+        <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={Boolean(frame.idle)} />
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">

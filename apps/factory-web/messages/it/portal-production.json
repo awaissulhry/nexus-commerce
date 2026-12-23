@@ -51,7 +51,8 @@
     "notStarted_other": "{count} ordini non ancora iniziati:",
     "elsewhere_one": "{count} ordine in lavorazione, senza un reparto da mostrare ora:",
     "elsewhere_other": "{count} ordini in lavorazione, senza un reparto da mostrare ora:",
-    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli."
+    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli.",
+    "notBegun": "Il lavoro sui vostri pezzi non è ancora iniziato. Li vedrete in queste colonne appena inizia."
   },
   "use": {
     "hint": "Gli ordini urgenti passano per primi tra i vostri ordini quando pianifichiamo di nuovo."

@@ -1,4 +1,3 @@
-import { formatExpiry } from '../../email/compose'
 import type { Locale } from '../../email/rules'
 
 /**
@@ -16,6 +15,8 @@ export interface DocumentsLinkMail {
   readonly customerRef: string | null
   /** The documents the link shows now, by title. */
   readonly titles: readonly string[]
+  /** Whether a declaration of conformity is among them. */
+  readonly declaration: boolean
   readonly expiresAt: Date
   /** Sent because the party asked for a new link. */
   readonly renewal: boolean
@@ -23,7 +24,7 @@ export interface DocumentsLinkMail {
 
 const TEXT = {
   it: {
-    subject: (shipment: string) => `Spedizione ${shipment}: documenti e dichiarazione di conformità`,
+    subject: (shipment: string, declaration: boolean) => `Spedizione ${shipment}: documenti${declaration ? ' e dichiarazione di conformità' : ''}`,
     hello: 'Buongiorno,',
     left: (shipment: string, order: string) => `ecco i documenti della spedizione ${shipment}${order}. Potete leggerli e scaricarli da questa pagina:`,
     renewal: (shipment: string, order: string) => `come richiesto, ecco un nuovo link ai documenti della spedizione ${shipment}${order}:`,
@@ -33,7 +34,7 @@ const TEXT = {
     expires: (when: string) => `Il link funziona fino al ${when}. Quando non si apre più, dalla stessa pagina potete chiederne uno nuovo: lo inviamo a questo indirizzo.`,
   },
   en: {
-    subject: (shipment: string) => `Shipment ${shipment}: documents and declaration of conformity`,
+    subject: (shipment: string, declaration: boolean) => `Shipment ${shipment}: documents${declaration ? ' and declaration of conformity' : ''}`,
     hello: 'Hello,',
     left: (shipment: string, order: string) => `here are the documents of shipment ${shipment}${order}. You can read and download them on this page:`,
     renewal: (shipment: string, order: string) => `as you asked, here is a new link to the documents of shipment ${shipment}${order}:`,
@@ -44,12 +45,16 @@ const TEXT = {
   },
 } as const
 
+const DAY = 86_400_000
+/** The last day it opens on every clock of the world: nobody has to know which one the hour is of. */
+const lastDay = (expiresAt: Date, locale: Locale): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(expiresAt.getTime() - DAY))
+
 /** The subject and text; `url` null gives the text the thread keeps (no link). */
 export function documentsLinkMail(input: DocumentsLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]
   const order = words.order(input.customerRef)
   const opening = input.renewal ? words.renewal(input.shipmentNumber, order) : words.left(input.shipmentNumber, order)
   const list = input.titles.length > 0 ? [words.list, ...input.titles.map((title) => `- ${title}`)].join('\n') : ''
-  const body = [words.hello, `${opening}\n${url ?? `[${words.kept}]`}`, list, words.expires(formatExpiry(input.expiresAt, input.locale))].filter((part) => part !== '').join('\n\n')
-  return { subject: words.subject(input.shipmentNumber), body }
+  const body = [words.hello, `${opening}\n${url ?? `[${words.kept}]`}`, list, words.expires(lastDay(input.expiresAt, input.locale))].filter((part) => part !== '').join('\n\n')
+  return { subject: words.subject(input.shipmentNumber, input.declaration), body }
 }

@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { classificationOf, DOCUMENT_KINDS, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import type { ShipmentDocumentsView } from '@nexus/factory-domain/shipping/documents/contracts'
@@ -11,6 +11,7 @@ import {
   type ContactFacts,
   type DocOnFile,
   type FileFacts,
+  type ReplacedPaper,
   type SharedFile,
   type ShipmentDocuments,
   type ShipmentDocumentsFacts,
@@ -147,6 +148,23 @@ export async function annulledNotesOf(db: Reader, shipmentId: string): Promise<{
     if (file) found.push({ sha256: file.sha256, number: note.number, date: note.documentDate.toISOString().slice(0, 10) })
   }
   return found
+}
+
+/** Papers of the products that were wrong and were taken back, of which a copy stays on this shipment: it travelled with goods. By their content. */
+export async function replacedPapersOf(db: Reader, shipmentId: string): Promise<ReplacedPaper[]> {
+  const copies = await db.storedFile.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, status: 'AVAILABLE', sourceFile: { recordType: 'ComplianceDocument' } }, select: { sha256: true } })
+  const files = copies.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: 'REMOVED', sha256: { in: copies.map((copy) => copy.sha256) } }, select: { recordId: true, sha256: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
+  if (files.length === 0) return []
+  const papers = await db.complianceDocument.findMany({ where: { id: { in: files.map((file) => file.recordId) } }, select: { id: true, styleId: true, kind: true, language: true, revision: true } })
+  const styles = new Map((await db.style.findMany({ where: { id: { in: papers.map((paper) => paper.styleId) } }, select: STYLE_SELECT })).map((style) => [style.id, style]))
+  // One content may be the paper of several products: the one of goods on this shipment is meant.
+  const orders = await db.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderId: true } })
+  const here = new Set((await db.workOrder.findMany({ where: { id: { in: [...new Set(orders.map((line) => line.workOrderId))] } }, select: { styleId: true } })).map((row) => row.styleId))
+  return files.flatMap((file) => {
+    const paper = papers.find((entry) => entry.id === file.recordId)
+    const style = paper && here.has(paper.styleId) ? styles.get(paper.styleId) : undefined
+    return paper && style && (paper.kind === 'DECLARATION_OF_CONFORMITY' || paper.kind === 'USER_INFORMATION') ? [{ sha256: file.sha256, kind: paper.kind, language: paper.language, style: { id: style.id, code: style.code, name: style.name, revision: paper.revision }, on: businessDate(file.updatedAt) }] : []
+  })
 }
 
 /** Every fact of the shipment's documents, and what the rules make of them; `only`: of these styles alone (some pieces leave on their own). */

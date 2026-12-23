@@ -42,7 +42,7 @@ import { useOrderWords } from '../words'
 import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, someFixed, type HeldContext } from './model'
-import { changeBodyOf, sendAsks, type AsksSent } from './send-asks'
+import { changeBodyOf, readFirst, sendAsks, type AsksSent } from './send-asks'
 import { useProductMaterials } from './use-product-materials'
 
 /** What the order's page gives its Lines tab. */
@@ -281,6 +281,13 @@ function Lines(host: PortalLinesHost): ReactElement {
     if (from === 'bar' && !(await settled.settled('ask'))) return
     const why = from === 'window' ? (review?.why ?? '') : ''
     setAsking(true)
+    if (from === 'bar' && asked.change) {
+      const means = await fetchImpact(api, orderId, changeBodyOf(asked.change, '')).then((answer) => answer.impact, () => null)
+      if (readFirst(means)) {
+        setAsking(false)
+        return setReview({ why: '', busy: false, problem: null })
+      }
+    }
     if (from === 'window') setReview((open) => (open ? { ...open, busy: true, problem: null } : open))
     const sent = await sendAsks(api, orderId, asksOf(read.rows, lines.cells, context), why, keyFor, locale)
     setAsking(false)
@@ -293,6 +300,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     const { problem } = sent
     if (problem) {
       if (went) void now.current.reread()
+      again() // the order moved on while the window stood: what the change means is read once more, so the refusal is said there
       return setReview((open) => ({ why: open?.why ?? '', busy: false, problem: 'key' in problem ? (problem.key === 'ask.impact.blockedHeld' ? null : words.t(problem.key)) : (problem.words ?? t('save.failed')) })) // a fixed part is named by what it means
     }
     keys.current.clear()

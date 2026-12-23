@@ -43,6 +43,8 @@ const partView = output({
   takenBackAt: instant().nullable(),
   /** Why the reader can not take it back (null: they can). */
   back: held.nullable(),
+  /** Its box label, with the address of these pieces, was not printed yet (false too when another label says where they go). */
+  labelMissing: z.boolean(),
   /** Over a customs border from the warehouse: its own customs papers (null: it crosses none, or was taken back). */
   customs: output({
     invoice: output({ documentId: id() }).nullable(),

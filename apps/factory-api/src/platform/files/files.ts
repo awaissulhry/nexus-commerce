@@ -59,6 +59,7 @@ import { keyShownTo } from './thumbs/outside'
 import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
+import { opensSheetOf } from '../imports/jobs'
 import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
@@ -312,6 +313,8 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The sheet of an import says what the import says: it opens to who sees that import.
+  if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
   // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
   // the factory reads files too).
   if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false

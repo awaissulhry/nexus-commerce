@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { CommandTx } from '../../../core/command'
 import { askedAddressOf } from '../packages/store'
 import type { ShipmentHeader } from '../store'
@@ -21,6 +22,14 @@ export interface Way {
 /** Where the customer wants them, behind our warehouse: a package the customer asked for says it; else the order does. */
 export const customerAddressOf = async (db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>): Promise<unknown> =>
   (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
+
+const PARTS = ['name', 'line1', 'line2', 'postalCode', 'city', 'province', 'country'] as const
+
+/** What the history keeps of the address a label says: enough to see that it is another one, never the address itself. */
+export function addressMark(address: unknown): string {
+  const said = address !== null && typeof address === 'object' ? (address as Record<string, unknown>) : {}
+  return createHash('sha256').update(JSON.stringify(PARTS.map((part) => String(said[part] ?? '').trim().toLowerCase()))).digest('hex').slice(0, 24)
+}
 
 export async function wayOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'siteId' | 'shipTo' | 'salesOrderId' | 'shippedAt'>): Promise<Way> {
   const leg = await legOf(db, shipment.id)

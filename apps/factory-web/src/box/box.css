@@ -21,6 +21,8 @@
 .dark .fw-boxpage-brand img.for-dark { display: block; }
 .fw-boxpage-brand > span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-text-inverse); font-weight: var(--nds-font-weight-bold); }
 .fw-boxpage-brand > b { overflow-wrap: anywhere; font-size: var(--nds-font-size-md); }
+.fw-boxpage-picture { display: grid; justify-items: center; gap: var(--nds-space-4); margin: 0; }
+.fw-boxpage-picture figcaption { max-width: 80px; font-size: var(--nds-font-size-xs); line-height: 1.2; color: var(--nds-text-muted); text-align: center; }
 .fw-boxpage-what { display: flex; align-items: center; gap: var(--nds-space-14); }
 .fw-boxpage-foot { position: sticky; bottom: 0; display: grid; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16) calc(var(--nds-space-16) + env(safe-area-inset-bottom)); border-top: 1px solid var(--nds-border); background: var(--nds-surface); font-size: var(--nds-font-size-md-minus); }
 .fw-boxpage-foot > p { text-align: center; }

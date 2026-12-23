@@ -262,7 +262,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   if (saysItIsOnIt(body.override?.reason) && inside.warnings.some((warning) => warning.code === LABELS_OUTSIDE)) {
     await lockLabelCells(tx, context.tenantId, header.siteId, [body.workOrderSizeId])
     const bare = labelsOwed(gate.facts.cell.netReleased + body.quantity, gate.facts.labels.printed)
-    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim() })
+    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim(), bundleId: current.bundleId })
   }
   for (const serialId of serialIds) {
     await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

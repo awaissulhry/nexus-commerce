@@ -18,6 +18,7 @@ import {
   readTexts,
   readWhereUsed,
   removeText,
+  setEveryCustomer,
   setPrivateLabel,
   setReplacement,
   setStyleType,
@@ -325,6 +326,20 @@ export function useStyleDepth({
         reloadStyle,
       )
       return closeOnSuccess(ok)
+    },
+    onEveryCustomer: async (on) => {
+      const current = labelRef.current
+      if (!styleId || !current) return false
+      return run(
+        'label',
+        async () => {
+          const next = await setEveryCustomer(api, styleId, { version: current.style.version, on })
+          labelRef.current = next
+          setPrivateLabelPart(ready(next))
+        },
+        { key: on ? 'label.every.on' : 'label.every.off', tone: 'success' },
+        reloadStyle,
+      )
     },
     onSetType: async (typeId) => {
       const current = type.status === 'ready' ? type.value : null

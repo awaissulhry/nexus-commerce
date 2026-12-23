@@ -293,7 +293,10 @@
         "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
         "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano",
         "refuses": "Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché",
-        "limitSet": "{actor} ha messo il limite di {title} a {count} email in 24 ore"
+        "limitSet": "{actor} ha messo il limite di {title} a {count} email in 24 ore",
+        "returnsOn": "{actor} ha acceso: l’app cerca in {title} le lettere che dicono «questa email non è arrivata»",
+        "returnsOff": "{actor} ha spento: l’app non cerca più in {title} le email tornate indietro",
+        "returnsStopped": "L’app non può cercare in {title} le email tornate indietro: apri Connessioni. Le email partono lo stesso"
       },
       "security": {
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"
@@ -342,7 +345,9 @@
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
       },
       "logins": {
-        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail"
+        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail",
+        "passwordByLinkMine": "La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio",
+        "passwordByLink": "La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona"
       },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",

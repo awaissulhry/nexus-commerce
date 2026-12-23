@@ -10,7 +10,9 @@
  *   Escape     closes the page, once the keys count; it answers nothing
  *   a click    not in the first second, nor one whose press began before the page stood there: nobody reads and aims so fast. On a phone the
  *              keyboard goes away as the page opens, and the next taps of a person who types land where the answer is: so after one that did not
- *              count the next must wait a moment too, for three seconds at most
+ *              count the next must wait a moment too, for three seconds at most. A click without a press (a screen reader makes it, and its
+ *              keys jump from button to button) counts with the keys, after two seconds
+ *   elsewhere  the time runs only while the page can be seen, and back at this window the keys begin anew
  *
  * What did not count is said on the page (`said`): whoever wants to come and presses must not get silence.
  */
@@ -68,5 +70,20 @@ export function pointerDown(hands: Hands, at: number): Hands {
   return early ? { ...hands, pressed: false, lastPressAt: at, said: true } : { ...hands, moved: true, pressed: true, lastPressAt: null }
 }
 
-/** A click arrives. `byPointer`: not one that a key or a screen reader makes (those are judged by their key, or are meant). */
-export const clickCounts = (hands: Hands, byPointer: boolean): boolean => !byPointer || hands.pressed
+/** A click arrives. `byPointer`: not one that a key or a screen reader makes. */
+export const clickCounts = (hands: Hands, byPointer: boolean, at: number): boolean => (byPointer ? hands.pressed : at - hands.openedAt >= KEYS_WAIT_MS)
+
+/** The person comes back to this window: what they typed in another one goes on for a moment, and the cursor may stand on an answer. */
+export const backAtTheKeys = (hands: Hands, at: number): Hands => ({ ...hands, lastKeyAt: at, keysCount: false, moved: false })
+
+const HELD: ReadonlySet<string> = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'])
+
+/**
+ * A key of the browser or the machine (copy, reload, another tab): it stays theirs and is no answer. Not Ctrl K, which opens our own search:
+ * that would stand over the person who is hurt. Not Enter and space, whatever is held with them: they press.
+ */
+export function ofTheBrowser({ key, ctrlKey, metaKey, altKey }: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean }): boolean {
+  if (PRESSES.has(key)) return false
+  if ((ctrlKey || metaKey) && !altKey && key.toLowerCase() === 'k') return false
+  return ctrlKey || metaKey || altKey || HELD.has(key) || /^F\d+$/.test(key)
+}

@@ -596,6 +596,10 @@
       "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
       "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
       "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
+      "NO_PERSON_MEASURES": "It is made to measure, and a body measure is missing. The office adds it.",
+      "PERSON_NO_POINT": "It is made to measure, and a body measure is missing. The office adds it.",
+      "PERSON_TO_CHECK": "It is made to measure. The office looks at the measures first.",
+      "PERSON_CHANGED": "It is made to measure. The office says first which measures it is cut to.",
       "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
       "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
       "RETIRED": "It was put away. The office makes a new one.",
@@ -610,6 +614,7 @@
     "withoutOwn": "In your words",
     "withoutTake": "Take this reason",
     "withoutHeld": "Pick a reason, or write a few words.",
-    "goesWithout": "It goes without the garment label"
+    "goesWithout": "It goes without the garment label",
+    "labelToCome": "It comes later. Look at it when it is sewn in."
   }
 }

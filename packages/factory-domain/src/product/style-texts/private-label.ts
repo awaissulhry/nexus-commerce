@@ -14,15 +14,29 @@ export interface PrivateLabelFacts {
   readonly soldUnderOurName: boolean
 }
 
-export const PRIVATE_LABEL_SHOWN_TO = ['BRAND_ONLY', 'EVERY_CUSTOMER'] as const
+export const PRIVATE_LABEL_SHOWN_TO = ['BRAND_ONLY', 'EVERY_CUSTOMER', 'WHO_HAS_IT'] as const
 export type PrivateLabelShownTo = (typeof PRIVATE_LABEL_SHOWN_TO)[number]
 export const DECLARATION_SENDERS = ['BRAND', 'COMPANY'] as const
 export type DeclarationSender = (typeof DECLARATION_SENDERS)[number]
 
 export const isPrivateLabel = (style: Pick<PrivateLabelFacts, 'brandPartyId'>): boolean => style.brandPartyId !== null
 
-/** Who may see the style in the portal: its brand only, or every customer the catalogue offers it to. */
-export const shownTo = (style: Pick<PrivateLabelFacts, 'brandPartyId'>): PrivateLabelShownTo => (isPrivateLabel(style) ? 'BRAND_ONLY' : 'EVERY_CUSTOMER')
+/** Who sees the style in the portal: its brand only; every customer (the tick); else who has it on a price list, agreed a price or ordered it. */
+export const shownTo = (style: Pick<PrivateLabelFacts, 'brandPartyId'> & { readonly forEveryCustomer: boolean }): PrivateLabelShownTo =>
+  isPrivateLabel(style) ? 'BRAND_ONLY' : style.forEveryCustomer ? 'EVERY_CUSTOMER' : 'WHO_HAS_IT'
+
+/** What stops the tick "For every customer" (the database refuses the first two too). */
+export const EVERY_CUSTOMER_STOPS = ['BRAND', 'DRAFT', 'ARCHIVED'] as const
+export type EveryCustomerStop = (typeof EVERY_CUSTOMER_STOPS)[number]
+export function everyCustomerStop(style: Pick<PrivateLabelFacts, 'brandPartyId'> & { readonly status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED' }): EveryCustomerStop | null {
+  if (style.brandPartyId !== null) return 'BRAND'
+  return style.status === 'ACTIVE' ? null : style.status
+}
+export const EVERY_CUSTOMER_STOP_WORDS: Readonly<Record<EveryCustomerStop, string>> = Object.freeze({
+  BRAND: 'It is made for one brand: only that brand sees it.',
+  DRAFT: 'It is a draft: make it active first.',
+  ARCHIVED: 'It is archived: nobody is offered it.',
+})
 
 /** Who sends the style's declaration of conformity (Owner 11-09 question 3). */
 export const declarationSender = (style: PrivateLabelFacts): DeclarationSender => (isPrivateLabel(style) && !style.soldUnderOurName ? 'BRAND' : 'COMPANY')

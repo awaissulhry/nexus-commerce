@@ -1,9 +1,9 @@
-import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { mtmCheck, type MtmCheck, type SizeFacts } from '@nexus/factory-domain/product/mtm-rules/rules'
+import { mtmCheck, notComparedWords, type MtmCheck, type SizeFacts } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { unitFindings, type ReviewStatus, type UnitFinding } from '@nexus/factory-domain/sales/mtm/rules'
-import { bodyMeasuresOf, gateRequestFor, measurementsOf } from '../../compliance/certificates/gate'
+import { bodyMeasuresOf, measurementsOf } from '../../compliance/certificates/gate'
+import { certificateOfCell } from '../../compliance/certificates/of-cell'
 import { checkTemplateOf, readTemplate } from '../../product/mtm-rules/store'
 import type { Reader } from './store'
 
@@ -49,9 +49,9 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
 
   let certificate: Parameters<typeof mtmCheck>[0]['certificate'] = null
   try {
-    const { request } = await gateRequestFor(db, { styleId: style.id, colourwayId: colourway.id, measurementProfileId: profile.id }, today)
-    const result = certificateGate(request)
-    certificate = { allowed: result.allowed, outcome: result.outcome, reasons: result.outcome === 'refused' ? result.reasons.map((reason) => ({ code: reason.code, message: reason.message, ...(reason.point ? { point: reason.point } : {}) })) : [] }
+    // The same question and the same answer as the print's: what was taken is compared, what was not is said (compliance/certificates/of-cell).
+    const result = await certificateOfCell(db, { styleId: style.id, colourwayId: colourway.id, size: question.baseSize ?? '', madeToMeasure: true, measurementProfileId: profile.id }, today)
+    certificate = { allowed: result.allowed, outcome: result.outcome, reasons: result.reasons.map((reason) => ({ code: reason.code, message: reason.message, ...(reason.point ? { point: reason.point } : {}) })), compared: result.compared }
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
   }
@@ -69,6 +69,7 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
     template: template ? { code: template.code, rulesOn: template.rulesOn } : null,
     profile: { riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, latestRevision: latest?.revision ?? profile.revision, reviewStatus: profile.reviewStatus as ReviewStatus, takenOn: businessDate(profile.takenAt) },
     blocks,
+    notCompared: notComparedWords(certificate?.compared),
     today,
   })
   return {

@@ -408,7 +408,8 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
 
       const after = Object.fromEntries(changed.map((field) => [field, next[field]])) as Partial<StyleFields>
       const before = Object.fromEntries(changed.map((field) => [field, current[field]])) as Partial<StyleFields>
-      await tx.style.update({ where: { id: styleId }, data: columnsOf(after), select: { id: true } })
+      // A product of one brand is never for every customer: the tick goes with the label (style-texts/private-label).
+      await tx.style.update({ where: { id: styleId }, data: { ...columnsOf(after), ...(changed.includes('brandPartyId') && next.brandPartyId !== null ? { forEveryCustomer: false } : {}) }, select: { id: true } })
       if (after.nameI18n === null) await clearStyleNames(tx, styleId)
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after }) // owr-s4-eb: the kit adds `overridden`
       if (changed.length > 0) tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: next.code, fields: [...changed] } })

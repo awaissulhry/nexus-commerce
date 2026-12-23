@@ -1,0 +1,93 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import type { CallForMe } from '../calls/api'
+import { followSizes, isSmall, nextSmallIn, sizedBy, WHOLE_MS } from './call-size'
+import { callsOver, isWriting, topWindow } from './calls-over'
+
+/** A call while a window is open. Made-up calls. */
+const call = (id: string, more: Partial<CallForMe> = {}) => ({ id, hurt: false, mine: false, here: false, closed: null, group: 'HELP', comers: [], ...more }) as unknown as CallForMe
+const sent = (step: string, ticks = 'recorded') => ({ step, ticks }) as never
+const ids = (calls: readonly CallForMe[]) => calls.map((one) => one.id)
+
+describe('callsOver', () => {
+  it('a call nobody of this phone answered stands in the window; one answered before the window opened does not', () => {
+    expect(ids(callsOver([call('a'), call('b', { mine: true })], {}, {}, new Set()))).toEqual(['a'])
+    expect(ids(callsOver([call('a')], { a: sent('ON_THE_WAY') }, {}, new Set()))).toEqual([])
+  })
+  it('answered inside the window it stays, so the answer is read; solved, it goes', () => {
+    expect(ids(callsOver([call('a')], { a: sent('ON_THE_WAY') }, {}, new Set(['a'])))).toEqual(['a'])
+    expect(ids(callsOver([call('a')], { a: sent('SOLVED') }, {}, new Set(['a'])))).toEqual([])
+  })
+  it('two calls at once: the person hurt stands first', () => {
+    expect(ids(callsOver([call('a'), call('b', { hurt: true }), call('c')], {}, {}, new Set()))).toEqual(['b', 'a', 'c'])
+  })
+  it('a person hurt always stands there, also when this person is coming already', () => {
+    expect(ids(callsOver([call('a', { hurt: true, mine: true })], {}, {}, new Set()))).toEqual(['a'])
+  })
+})
+
+it('the window on top: the last one opened; one under another is still, and is not it', () => {
+  const dialog = (name: string, inert: boolean) => ({ name, closest: () => (inert ? {} : null) })
+  const page = (list: unknown[]) => ({ querySelectorAll: () => list }) as unknown as Document
+  expect(topWindow(page([]))).toBeNull()
+  expect(topWindow(page([dialog('under', true), dialog('top', false)]))).toMatchObject({ name: 'top' })
+})
+
+it('the frame of every page draws it', () => {
+  expect(readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')).toContain('<CallsHere strip={strip}')
+})
+
+it('on the page the card stays in sight while a call waits, also scrolled down; answered, it scrolls away with the page', () => {
+  expect(readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')).toContain('<CallsHere')
+  expect(readFileSync(fileURLToPath(new URL('./calls-over.css', import.meta.url)), 'utf8')).toMatch(/\.fw-calls-page\[data-waits='true'\] \{[^}]*position: sticky/)
+})
+
+it('the focus is left with somebody who writes, in a field or a list of choices; on a PIN pad; a button or a tick box is no writing', () => {
+  const at = (matches: boolean, pad = false) => ({ matches: () => matches, closest: () => (pad ? ({} as Element) : null) }) as unknown as Element
+  expect([isWriting(null), isWriting(at(true)), isWriting(at(false)), isWriting(at(false, true))]).toEqual([false, true, false, true])
+})
+
+describe('how big a call stands', () => {
+  const at = 1_000_000
+  const open = (more: Partial<CallForMe> = {}) => call('a', { hurt: true, status: 'SENT', rung: 0, escalated: false, ...more })
+  const start = followSizes({}, [open()], at)
+  it('whole when it comes; one line after half a minute without a press', () => {
+    expect(isSmall(start['a'], open(), at + WHOLE_MS - 1)).toBe(false)
+    expect(isSmall(start['a'], open(), at + WHOLE_MS)).toBe(true)
+    expect(nextSmallIn(start, at + 10_000)).toBe(20_000)
+    expect(nextSmallIn(start, at + WHOLE_MS)).toBeNull()
+  })
+  it('one line as soon as somebody else comes; a tap opens it again for its half minute', () => {
+    const others = open({ comers: [{ name: 'Ann Demo', office: false, minutes: 0, here: false }] })
+    expect(isSmall(start['a'], others, at + 1_000)).toBe(true)
+    const opened = sizedBy(start, 'a', 'open', at + 2_000)
+    expect(isSmall(opened['a'], others, at + 3_000)).toBe(false)
+    expect(isSmall(opened['a'], others, at + 2_000 + WHOLE_MS)).toBe(true)
+  })
+  it('"Make it small" at once; each new ring makes it whole again, but not once somebody comes', () => {
+    const small = sizedBy(start, 'a', 'small', at + 1_000)
+    expect(isSmall(small['a'], open(), at + 1_001)).toBe(true)
+    const rung = open({ rung: 1 })
+    expect(isSmall(followSizes(small, [rung], at + 90_000)['a'], rung, at + 90_001)).toBe(false)
+    const nobody = open({ escalated: true })
+    expect(isSmall(followSizes(small, [nobody], at + 90_000)['a'], nobody, at + 90_001)).toBe(false)
+    const coming = open({ rung: 1, comers: [{ name: null, office: true, minutes: 1, here: false }] })
+    expect(isSmall(followSizes(small, [coming], at + 90_000)['a'], coming, at + 90_001)).toBe(true)
+  })
+  it('a second person hurt is whole while the first stands small; nothing new: the same sizes', () => {
+    const small = sizedBy(start, 'a', 'small', at)
+    const two = [open(), call('b', { hurt: true, status: 'SENT', rung: 0, escalated: false })]
+    const both = followSizes(small, two, at + 5_000)
+    expect([isSmall(both['a'], two[0]!, at + 5_001), isSmall(both['b'], two[1]!, at + 5_001)]).toEqual([true, false])
+    expect(followSizes(both, two, at + 6_000)).toBe(both)
+    expect(Object.keys(followSizes(both, [two[1]!], at + 7_000))).toEqual(['b'])
+  })
+  it('small is no answer: the line only opens the card, and the button only makes it small', () => {
+    const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
+    expect(here).toContain("<MakeSmall onPress={() => shrinks.forEach((call) => by(call.id, 'small'))} />")
+    expect(here).toContain("<CallLine key={call.id} call={call} onOpen={() => by(call.id, 'open')} />")
+    // The one place where something is said to the office is the card's own press.
+    expect(here.match(/strip\.onPress\(/g)).toHaveLength(1)
+  })
+})

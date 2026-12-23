@@ -507,6 +507,16 @@ describe('the tenant wall', () => {
     }
     const all = [every.id, ofA.id, own.id].sort()
     for (const [session, theirs] of [['owner', all], ['viewer', all], ['keptViewer', []], ['keptKeeper', [own.id]], ['keptBeyondA', [ofA.id]]] as const) expect([await seen(session), await listed(session)], session).toEqual([theirs, theirs])
+    // The sheet itself says what the plan says: by its import and by its own id, its download and as a place for another file.
+    const sheet = async (session: string, job: Job) => {
+      const list = await call(session, 'GET', `/files?recordType=ImportJob&recordId=${job.id}`)
+      const [file, download] = [await call(session, 'GET', `/files/${job.fileId}`), await call(session, 'GET', `/files/${job.fileId}/download`)]
+      return [list.json().files.length, file.statusCode, download.statusCode]
+    }
+    expect([await sheet('owner', every), await sheet('owner', own), await sheet('keptKeeper', own)]).toEqual([[1, 200, 200], [1, 200, 200], [1, 200, 200]])
+    expect(await sheet('keptKeeper', every)).toEqual([0, 404, 404])
+    const another = { recordType: 'ImportJob', recordId: every.id, companyId: null, kind: 'DOCUMENT', originalName: 'made-up.csv', contentType: SHEET_TYPES.csv, sizeBytes: 3, sha256: 'a'.repeat(64) }
+    expect((await call('keptKeeper', 'POST', '/files', another)).statusCode).not.toBe(201)
     // Applying and cancelling a plan they do not see: the same.
     for (const act of ['apply', 'cancel']) expect((await call('keptKeeper', 'POST', `/imports/${every.id}/${act}`, { version: every.version })).statusCode, act).toBe(404)
     // Their own, made before they were kept to one customer.

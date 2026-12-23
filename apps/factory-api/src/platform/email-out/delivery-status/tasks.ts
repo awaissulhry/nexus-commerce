@@ -8,7 +8,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as mailDepthEvents } from '@nexus/factory-domain/mail-depth/events'
 import { bounceTaskWords, type BounceKind } from '@nexus/factory-domain/mail-depth/rules'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { sentAnew, type WrittenMail } from '../mailbox/still-true'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { mayBeAssigned } from '../../tasks/tasks'
@@ -54,7 +54,7 @@ export async function bounceTask(caller: CommandCaller, tenantId: string, outbou
   const taskId = bounceTaskIdOf(outboundId, hard)
   const { result } = await command(caller, { name: 'email.bounceTask', input: { outboundId, kind }, ...(options.causationId ? { causationId: options.causationId } : {}) }, async (tools) => {
     const { tx, now } = tools
-    const mail = await tx.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, subject: true, createdById: true } })
+    const mail = await tx.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, subject: true, createdById: true, to: true, cc: true, bcc: true } })
     const skip = (why: string): null => {
       tools.audit({ action: 'email.bounceTaskSkipped', recordType: 'EmailOutbound', recordId: outboundId, companyId: mail?.companyId ?? null, after: { why, taskId } })
       return null
@@ -66,7 +66,8 @@ export async function bounceTask(caller: CommandCaller, tenantId: string, outbou
     if (!scope || label === null) return skip('NO_RECORD')
     const assigneeId = mail.createdById && (await mayBeAssigned(tx, tenantId, mail.createdById, scope, true, now, mail.recordType)) ? mail.createdById : null
     const locale = assigneeId ? (await tx.user.findUnique({ where: { id: assigneeId }, select: { locale: true } }))?.locale : null
-    const words = bounceTaskWords(locale, { kind, subject: mail.subject, record: label })
+    const blocked = !hard || (await tx.suppression.count({ where: { address: { in: [...mail.to, ...mail.cc, ...mail.bcc].map((address) => address.toLowerCase()) }, liftedAt: null } })) > 0
+    const words = bounceTaskWords(locale, { kind, subject: mail.subject, record: label, blocked })
     const where = { companyId: scope.companyId ?? null, siteId: scope.siteId ?? null }
     await tx.task.create({
       data: {
@@ -101,6 +102,17 @@ export async function bounceTask(caller: CommandCaller, tenantId: string, outbou
     return taskId
   })
   return result
+}
+
+/** Somebody sent it to the corrected address: the task of the mail that came back is done. Inside their command. */
+export async function bounceTaskDone(tools: CommandTools, outboundId: string): Promise<void> {
+  const { tx, now } = tools
+  const task = await tx.task.findUnique({ where: { id: bounceTaskIdOf(outboundId, true) }, select: { id: true, status: true, companyId: true, siteId: true, recordType: true, recordId: true } })
+  if (task?.status !== 'OPEN') return
+  const where = { companyId: task.companyId, siteId: task.siteId }
+  await tx.task.update({ where: { id: task.id }, data: { status: 'DONE', closedAt: now, closedById: null, snoozedUntil: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  tools.audit({ action: 'tasks.status', recordType: 'Task', recordId: task.id, ...where, before: { status: 'OPEN' }, after: { status: 'DONE', by: 'mail', outboundId } })
+  tools.emit(eventFor(taskCompleted, { subject: task.id, ...where, payload: { taskId: task.id, recordType: task.recordType, recordId: task.recordId } }))
 }
 
 const TOLD: ReadonlySet<string> = new Set(['DISCONNECTED', 'SENT_ANEW'])
