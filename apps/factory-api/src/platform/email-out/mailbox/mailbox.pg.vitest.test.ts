@@ -244,6 +244,60 @@ describe('mails through the mailbox', () => {
     expect((await write(b.companies[0]!.id)).status).toBeGreaterThanOrEqual(400)
   })
 
+  it('of such a customer go only in the name of a company where the person may send, with its own papers, and an answer goes on in the name it began with', async () => {
+    const party = newId()
+    await rows(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, NULL, 'CLI-TWO', 'ORGANISATION', 'Seed For Two', '{CUSTOMER}')`, [party, a.id])
+    const [first, second] = [a.companies[0]!.id, a.companies[1]!.id]
+    // Sells for the first company, and only counts the stock of the second.
+    const user = await addUser(h, a, { email: 'tina.two@example.com' })
+    for (const [role, company] of [['sales', first], ['warehouse', second]] as const)
+      await rows(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom", "updatedAt") SELECT $1, $2, $3, id, false, ARRAY[$4]::uuid[], $5, now() FROM "Role" WHERE "tenantId" = $2 AND key = $6`, [newId(), a.id, user.id, company, new Date(h.clock.now().getTime() - 60_000), role])
+    const tina = new Browser(h.app)
+    await tina.signIn(a.slug, user.email, user.password)
+    await enrolTotp(h, tina)
+    const at = (company: string) => ({ headers: { 'x-factory-company': company } })
+    const write = (browser: Browser, company: string, more: Json = {}) => browser.post(`/threads/Party/${party}/emails`, { to: ['two@customer.example'], subject: 'Hello', body: 'From the chat.', ...more }, at(company))
+    const count = async () => (await one(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "recordId" = $1`, [party])).n as number
+
+    expect((await write(tina, first)).status).toBe(201)
+    const refused = await write(tina, second)
+    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'refusal/NOT_THIS_COMPANY', message: expect.stringContaining('Your role may not send mail for Test company C2.') }]])
+    // Named by hand is no way round it.
+    const other = await one(`SELECT id FROM "EmailIdentity" WHERE "companyId" = $1 AND kind = 'CONVERSATION' AND "isDefault"`, [second])
+    expect((await write(tina, first, { identityId: other.id })).status).toBe(403)
+    expect(await count()).toBe(1)
+    const says = async (company: string) => (await tina.get(`/shell/notices?companyId=${company}`)).body.mail.mayWrite
+    expect([await says(first), await says(second)]).toEqual([true, false])
+
+    // A paper of each company, both shared with this customer.
+    const store = newId()
+    await rows(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'R2', 'papers', 'papers', 'FAKE')`, [store, a.id])
+    const paper = async (company: string | null, name: string) => {
+      const id = newId()
+await rows(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "updatedAt") VALUES ($1, $2, $3, 'Party', $4, 'ATTACHMENT', $5, 'application/pdf', 1200, repeat('0', 64), $6, $7, 'AVAILABLE', '{OFFICE,PARTNER}', $4, now(), now())`, [id, a.id, company, party, name, store, `t/${a.id}/c/${company ?? 'shared'}/2026/${id}`])
+      return id
+    }
+    const [paperOne, paperTwo, paperOfAll] = [await paper(first, 'one.pdf'), await paper(second, 'two.pdf'), await paper(null, 'all.pdf')]
+    const wrong = await write(owner, first, { attachments: [paperOne, paperTwo] })
+    expect([wrong.status, wrong.body.error.issues.map((issue: Json) => issue.path)], JSON.stringify(wrong.body)).toEqual([409, ['refusal/OTHER_COMPANY_PAPER', 'body/attachments/1']])
+    expect(wrong.body.error.message).toBe('This is a paper of Test company C2, and the mail goes from Test company C1. Open the customer under Test company C2 to send it.')
+    expect(await count()).toBe(1)
+    expect((await write(owner, first, { attachments: [paperOne, paperOfAll] })).status).toBe(201)
+    const fromTwo = await write(owner, second, { attachments: [paperTwo] })
+    expect(fromTwo.status).toBe(201)
+
+    // An answer to the second company's mail, or its correction, stays the second company's, whatever page is open.
+    const sentByTwo = await write(owner, second)
+    await work(sentByTwo.body.email.id)
+    expect((await mailOf(sentByTwo.body.email.id)).status).toBe('SENT')
+    for (const link of ['replyToMessageId', 'correctsMessageId']) {
+      const answer = await write(owner, first, { [link]: sentByTwo.body.messageId })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+      expect(await mailOf(answer.body.email.id)).toMatchObject({ companyId: second, fromName: 'Test company C2' })
+    }
+    expect((await write(tina, first, { replyToMessageId: sentByTwo.body.messageId })).status).toBe(403)
+  })
+
   it('carry invitations too', async () => {
     server.reset()
     const invited = await owner.post('/auth/invitations', { email: 'Nina.New@example.com', displayName: 'Nina New' })
@@ -955,7 +1009,7 @@ describe('what was made while no mail could go', () => {
     const boss = await person('carla.owner', 'owner')
     const seller = await person('sven.sales', 'sales')
     const says = async (browser: Browser) => (await browser.get('/shell/notices')).body.mail
-    expect(await says(boss.browser)).toEqual({ ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true })
+    expect(await says(boss.browser)).toEqual({ ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true, mayWrite: true })
     expect(await says(seller.browser)).toMatchObject({ ready: false, canConnect: false })
 
     await stepUp(h, boss.browser, boss.code)
@@ -978,7 +1032,7 @@ describe('what was made while no mail could go', () => {
     server.reset()
     expect((await connect(boss.browser, { address: 'hello@seed-c.example' })).body.problem).toBeNull()
     expect(server.taken).toHaveLength(1) // the test mail only: nothing that waited goes by itself
-    expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false })
+    expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false, mayWrite: true })
     // A FIRST invitation to a blocked address is not "sent": the link is given by hand, and it works.
     await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES (gen_random_uuid(), $1, 'nina@example.com', 'BOUNCE', now())`, [c.id])
     const nina = await invite('nina')

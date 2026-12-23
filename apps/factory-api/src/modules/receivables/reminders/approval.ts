@@ -5,6 +5,7 @@ import type { TrustBody } from '@nexus/factory-domain/receivables/notices/contra
 import { trustedFor, trustedSteps, trustWords } from '@nexus/factory-domain/receivables/notices/notices'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { RECEIVABLES_REMINDERS_TRUST } from '@nexus/factory-domain/receivables/riba/permissions'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
 import { sendEmail } from '../../../platform/email-out/outbound'
@@ -35,12 +36,12 @@ import { invoiceContactsOf, lockCustomer, lockReminder, officeContextOf, receiva
 export async function getTrust(caller: CommandCaller, partyId: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const party = isUuid(partyId) ? await caller.withClient((db) => db.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, companyId: true, version: true, reminderTrustedLevel: true } })) : null
+  const party = isUuid(partyId) ? await caller.withClient((db) => db.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, version: true, reminderTrustedLevel: true } })) : null
   if (!party || !can(actor, RECEIVABLES_VIEW, { companyId: party.companyId ?? undefined, partyId: party.id })) throw new NotFoundError('Customer not found.')
   return caller.withClient(async (db) => trustAnswer(db, actor, party))
 }
 
-async function trustAnswer(db: Reader, actor: ReturnType<typeof actorOf>, party: { id: string; code: string; legalName: string; companyId: string | null; version: number; reminderTrustedLevel: number | null }) {
+async function trustAnswer(db: Reader, actor: ReturnType<typeof actorOf>, party: { id: string; code: string; legalName: string; tradeName: string | null; companyId: string | null; version: number; reminderTrustedLevel: number | null }) {
   const companies = await db.company.findMany({ where: party.companyId ? { id: party.companyId } : {}, orderBy: { code: 'asc' }, select: { id: true, code: true } })
   const owed: { id: string; code: string; remindersEnabled: boolean; steps: { level: number; offsetDays: number; action: string }[] }[] = []
   for (const company of companies) {
@@ -49,7 +50,7 @@ async function trustAnswer(db: Reader, actor: ReturnType<typeof actorOf>, party:
     owed.push({ id: company.id, code: company.code, remindersEnabled: settings.remindersEnabled, steps: trustedSteps(party.reminderTrustedLevel, settings.ladder).map((step) => ({ level: step.level, offsetDays: step.offsetDays, action: step.action })) })
   }
   return {
-    customer: { id: party.id, code: party.code, name: party.legalName, version: party.version },
+    customer: { id: party.id, code: party.code, name: partyNameOf(party), version: party.version },
     level: party.reminderTrustedLevel,
     words: trustWords(party.reminderTrustedLevel),
     companies: owed,
@@ -67,10 +68,10 @@ export async function putTrust(caller: CommandCaller, partyId: string, body: Tru
   if (body.level !== null) stepUp()
   const { result } = await receivablesCommand(caller, { name: 'receivables.trust', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${partyId}::uuid FOR UPDATE`
-    const party = await tools.tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, code: true, legalName: true, companyId: true, version: true, reminderTrustedLevel: true } })
+    const party = await tools.tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, version: true, reminderTrustedLevel: true } })
     if (party.version !== body.version) throw new DomainError('conflict', `This customer changed since it was read (version ${body.version}); it is now at version ${party.version}. Reload it and try again.`, [{ path: 'body/version', message: `The current version is ${party.version}.` }])
     if (party.reminderTrustedLevel === body.level) return trustAnswer(tools.tx, actor, party)
-    const after = await tools.tx.party.update({ where: { id: partyId }, data: { reminderTrustedLevel: body.level, version: party.version + 1, updatedAt: tools.now }, select: { id: true, code: true, legalName: true, companyId: true, version: true, reminderTrustedLevel: true } })
+    const after = await tools.tx.party.update({ where: { id: partyId }, data: { reminderTrustedLevel: body.level, version: party.version + 1, updatedAt: tools.now }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, version: true, reminderTrustedLevel: true } })
     tools.audit({ action: 'receivables.trust', recordType: 'Party', recordId: partyId, companyId: party.companyId, before: { reminderTrustedLevel: party.reminderTrustedLevel }, after: { reminderTrustedLevel: body.level } })
     tools.emit({ type: 'reminder_trust.changed', subject: partyId, companyId: party.companyId, payload: { partyId, level: body.level } })
     return trustAnswer(tools.tx, actor, after)

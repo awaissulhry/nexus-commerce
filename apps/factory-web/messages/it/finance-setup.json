@@ -38,8 +38,8 @@
         "off": "chi è in ritardo non riceve nulla da solo"
       },
       "deposits": {
-        "share": "un nuovo preventivo chiede il {share} % prima del lavoro",
-        "none": "solo se lo scrivi sul preventivo"
+        "share": "un preventivo o un ordine nuovo chiede il {share} % prima del lavoro",
+        "none": "chiesto solo se lo scrivi sul preventivo o sull’ordine"
       },
       "differences": {
         "upTo": "fino a {amount}: si chiude con un clic",

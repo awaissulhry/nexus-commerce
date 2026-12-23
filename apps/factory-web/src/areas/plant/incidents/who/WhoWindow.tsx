@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { UNNAMED_COLLEAGUE } from '@nexus/factory-domain/safety/incidents/rules'
+import { WithMessages } from '../../../../record-panels/i18n'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { editPerson, readPeople, type IncidentPerson } from '../api'
 import { personName, problemOf, saidWho, whoBody, type WhoSaid } from '../model'
-import { useWords } from '../view/parts'
+import { INCIDENT_NAMESPACES, useWords } from '../view/parts'
 import { WhoView, type WhoFound } from './WhoView'
 
 /**
@@ -16,7 +17,18 @@ import { WhoView, type WhoFound } from './WhoView'
  * One press on the name says it; "Undo" puts back what stood there. `onSaid`: the person as they are now (nothing is read again: each reading of
  * the people is recorded).
  */
-export function WhoWindow({ incident, person, canPick, onSaid, onClose }: { incident: { readonly id: string; readonly companyId: string }; person: IncidentPerson; canPick: boolean; onSaid: (person: IncidentPerson) => void; onClose: () => void }) {
+interface WhoWindowProps { incident: { readonly id: string; readonly companyId: string }; person: IncidentPerson; canPick: boolean; onSaid: (person: IncidentPerson) => void; onClose: () => void }
+
+/** It stands beside a page, not in it, so it brings the words itself. */
+export function WhoWindow(props: WhoWindowProps) {
+  return (
+    <WithMessages namespaces={INCIDENT_NAMESPACES}>
+      <Who {...props} />
+    </WithMessages>
+  )
+}
+
+function Who({ incident, person, canPick, onSaid, onClose }: WhoWindowProps) {
   const api = useOfficeApi()
   const t = useWords()
   const { doneWithUndo } = useUndo()

@@ -3,7 +3,7 @@ import { EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAddress } from '@nexus/factory-domain/email/recipient-party' // B-TH-004
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayGoByMail, namesInMail } from '@nexus/factory-domain/email/attached'
 import { compose } from '@nexus/factory-domain/email/compose'
@@ -69,6 +69,7 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 // Session 5 N23 (the money wall): no email goes out of a chat with the floor.
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
+import { madePapersOf } from '../files/made'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
@@ -296,6 +297,44 @@ export async function checkRecipientRule(
 }
 // ---- end B-TH-004
 
+// ---- whose name stands on a mail (a conversation that all companies share) ------------------------------------------------------
+/**
+ * A customer that all companies share has one conversation, and each mail in it goes in the name of ONE company: the one the page names.
+ * So nobody writes in the name of a company where they may not send mail; a paper of one company never goes under another's name; and an
+ * answer to a mail of ours, or its correction, goes on in the name it began with. Refused in words, nothing written.
+ */
+const nameOfCompany = async (tx: CommandTx, id: string): Promise<string> => {
+  const company = await tx.company.findUnique({ where: { id }, select: { legalName: true, tradeName: true } })
+  return company?.tradeName?.trim() || company?.legalName || ''
+}
+
+/** The company in whose name a mail of ours went, when the message is one. */
+async function companyOfOurMail(tx: CommandTx, threadId: string, messageId: string | null): Promise<string | null> {
+  if (messageId === null) return null
+  return (await tx.emailOutbound.findFirst({ where: { threadId, messageId }, select: { companyId: true } }))?.companyId ?? null
+}
+
+/** The files that are papers of another company than the one the mail goes from. */
+async function assertOwnPapers(tx: CommandTx, fileIds: readonly string[], companyId: string): Promise<void> {
+  if (fileIds.length === 0) return
+  const files = new Map((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true } })).map((file) => [file.id, file.companyId]))
+  const others = fileIds.flatMap((id, index) => {
+    const of = files.get(id) ?? null
+    return of !== null && of !== companyId ? [{ index, of }] : []
+  })
+  if (others.length === 0) return
+  const theirs = await nameOfCompany(tx, others[0]!.of)
+  const words = `This is a paper of ${theirs}, and the mail goes from ${await nameOfCompany(tx, companyId)}. Open the customer under ${theirs} to send it.`
+  throw new DomainError('conflict', words, [{ path: 'refusal/OTHER_COMPANY_PAPER', message: words }, ...others.map(({ index }) => ({ path: `body/attachments/${index}`, message: words }))])
+}
+
+/** May this person send mail in the name of the company it goes from? The right at another company is not enough. */
+async function assertMaySendAs(tx: CommandTx, actor: Actor, companyId: string, partyId: string | null): Promise<void> {
+  if (can(actor, EMAIL_SEND, { companyId, partyId })) return
+  const words = `Your role may not send mail for ${await nameOfCompany(tx, companyId)}. Open the customer under a company where you may, or ask a colleague.`
+  throw new DomainError('forbidden', words, [{ path: 'refusal/NOT_THIS_COMPANY', message: words }])
+}
+
 export interface ThreadMailInput {
   readonly record: RecordRef
   /** The office user who sends: their name (and address, for PERSON_ADDRESS) make the From line. */
@@ -350,7 +389,8 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   const { tx, now, context } = tools
   const { thread } = await ensureThread(tools, input.record, input.sender.userId)
   if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.')
-  const identity = await sendingIdentity(tx, thread.companyId ?? input.workingIn ?? null, input.identityId, 'CONVERSATION')
+  const goesOn = thread.companyId === null ? await companyOfOurMail(tx, thread.id, input.correctsMessageId ?? input.replyToMessageId ?? null) : null
+  const identity = await sendingIdentity(tx, thread.companyId ?? goesOn ?? (input.identityId ? null : (input.workingIn ?? null)), input.identityId, 'CONVERSATION')
 
   const recipients: Recipients = normalizeRecipients(input)
   const bodyText = cleanBody(input.body)
@@ -378,6 +418,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   // B-SA-061: what it is about — a part of this order (one neutral sentence otherwise), never a work order.
   if (input.about) problems.push(...(await aboutProblems(tx, actorOf(context), thread, input.about, 'PARTNER')))
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
+  if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
   const writtenFor = await writtenForIn(tx, thread.partyId, recipients)
@@ -504,6 +545,8 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
     // The thread as it is now (made by this command or a racing one): its scope decides.
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()
+    // The company the mail goes from, however it was chosen: the page's, a named sender's, or the mail's it answers.
+    await assertMaySendAs(tools.tx, actor, sent.outbound.companyId!, sent.thread.partyId)
     return { thread: threadViewOf(sent.thread), messageId: sent.messageId, email: emailViewOf(sent.outbound, tools.now) }
   })
   return result
@@ -933,7 +976,8 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   const { papers, customerSeq, shown } = await caller.withClient(async (client) => ({
     // A customer reads ours by the name its portal says, a maker a customer's by our product (files/shown-names); every other one is neutral.
     shown: await shownNamesIn(client, fileIds, { partyId: thread.partyId!, locale }),
-    papers: new Set((await client.generatedDocument.findMany({ where: { fileId: { in: files.map((file) => file.id) } }, select: { fileId: true } })).map((paper) => paper.fileId)),
+    // The papers the app made (an invoice's too) keep their name.
+    papers: new Set([...(await madePapersOf(client, files.map((file) => file.id)))].flatMap(([id, paper]) => (paper.made === 'GENERATED' || paper.made === 'INVOICE' ? [id] : []))),
     customerSeq: await customerSeqOf(client, thread.recordType, thread.recordId),
   }))
   const neutral = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })

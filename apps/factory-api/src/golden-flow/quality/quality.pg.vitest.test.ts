@@ -635,7 +635,13 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     await settle()
   })
 
-  it('Q09 the two shells cut from the new lot become a bundle of two BLK 52 jackets; reported through cutting, sewing, inspection and packing, each at its station: two garments finished', async () => {
+  /** The basket of the two jackets, reported at one operation at its station. */
+  const reported = (tablet: string, workOrderOperationId: string, status = 201): Promise<Json> => {
+    const clientScanId = `gf-q-scan-${tablet}-${G.bundle.code}`
+    return ok(G.tablets[tablet], 'POST', '/production/scans', { clientScanId, code: G.bundle.code, workOrderOperationId, good: 2 }, status, { 'idempotency-key': clientScanId })
+  }
+
+  it('Q09 the two shells cut from the new lot become a bundle of two BLK 52 jackets; reported through cutting and sewing, each at its station: it waits at the quality check for the final inspection of its order', async () => {
     const made = await ok(G.tablets.cutter, 'POST', `/production/bundles/work-orders/${S().wo}/bundles`, { cells: [{ workOrderSizeId: S().blk52, quantities: [2] }], printerId: id('print:printer:A1:LBL') }, 201)
     const bundle = (made.bundles as Json[])[0]!
     expect(bundle).toMatchObject({ quantity: 2 })
@@ -643,22 +649,18 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     keep(bundle.id)
     const { operations } = await ok(G.tablets.cutter, 'GET', `/production/bundles/work-orders/${S().wo}`)
     expect((operations as Json[]).map((operation) => operation.id)).toEqual(expect.arrayContaining([S().opSew, S().opQc]))
-    for (const [n, [tablet, operationId]] of ([
-      ['cutter', id('production:WO-0001:operation:10')],
-      ['hurt', S().opSew],
-      ['bench', S().opQc],
-      ['pack', id('production:WO-0001:operation:40')],
-    ] as const).entries()) {
-      const clientScanId = `gf-q-scan-${n + 1}-${bundle.code}`
-      const scan = await ok(G.tablets[tablet], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: operationId, good: 2 }, 201, { 'idempotency-key': clientScanId })
-      expect(scan.scan.goodQuantity).toBe(2)
-    }
-    const wip = await ok(P.manager, 'GET', `/production/scans/work-orders/${S().wo}/wip`)
-    expect((wip.cells as Json[]).find((cell) => cell.workOrderSizeId === S().blk52)).toMatchObject({ finished: 2 })
+    expect((await reported('cutter', id('production:WO-0001:operation:10'))).scan.goodQuantity).toBe(2)
+    expect((await reported('hurt', S().opSew)).scan.goodQuantity).toBe(2)
+    expect((await reported('bench', S().opQc, 409)).error.message).toBe(`Basket ${bundle.code} waits for the final inspection of its order.`)
     await settle()
   })
 
-  it('Q10 a new final inspection of the two jackets opens on FIN-JACKET v2 with its AQL sample; the photo set holds the signature until front, back and label are taken; PASS signed', async () => {
+  it('Q10 a new final inspection of the two jackets opens on FIN-JACKET v2 with its AQL sample; the photo set holds the signature until front, back and label are taken; PASS signed is the Done of their basket, and the bench packs it: two garments finished', async () => {
+    // The seeds left an older inspection of this order open: it looks at every basket that waits, so it is taken over and cancelled first.
+    const [older, ...rest] = (await ok(P.inspector2, 'GET', `/quality/inspections?workOrderId=${S().wo}&status=OPEN`)).inspections as Json[]
+    expect([older?.workOrderId ?? S().wo, rest]).toEqual([S().wo, []])
+    const { inspections } = await ok(P.inspector2, 'POST', '/quality/inspections/assign', { inspections: [{ id: older!.id, version: older!.version }], assigneeId: P.inspector2.id })
+    await ok(P.inspector2, 'POST', `/quality/inspections/${older!.id}/cancel`, { version: inspections[0].version, reason: 'Made-up: the two jackets are looked at with the new plan.' })
     const opened = (await ok(P.inspector2, 'POST', '/quality/inspections', { workOrderId: S().wo, lotSize: 2, planId: first('inspection-plans:plan:FIN-JACKET') }, 201)).inspection
     expect(opened.planVersion).toMatchObject({ code: 'FIN-JACKET', number: 2 })
     expect(opened.plan).toMatchObject({ sampleSize: 2 })
@@ -699,6 +701,10 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     const decided = (await ok(P.inspector2, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' })).inspection
     expect(decided).toMatchObject({ status: 'PASSED', planVersion: { number: 2 }, inspected: 2 })
     await settle()
+    expect((await reported('pack', id('production:WO-0001:operation:40'))).scan.goodQuantity).toBe(2)
+    const wip = await ok(P.manager, 'GET', `/production/scans/work-orders/${S().wo}/wip`)
+    expect((wip.cells as Json[]).find((cell) => cell.workOrderSizeId === S().blk52)).toMatchObject({ finished: 2 })
+    await settle()
   })
 
   // ---- C: a cut order with a lay (the grey lining of SEED-WO-0002) -----------------------------------------------------------
@@ -710,8 +716,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     const plan = { siteId: siteA1(), kind: 'FABRIC', itemId: id('product:item:lining'), itemColourId: id('product:item-colour:lining:GRY'), stationId: id('site:A1:station:CUT-01'), dueDate: today(), marker: { name: 'MK-GF-1', length: '1.8', uom: 'M', widthCm: '140' }, plies: 1, lays: [1], lines: [{ workOrderSizeId: C().cell, ratio: 1 }] }
     expect(pathsOf((await ok(P.planner, 'POST', '/production/cut-orders', plan, 409)).error)).toContain('refusal/WORK_ORDER_NOT_OPEN')
     const check = await ok(P.planner, 'GET', `/production/work-orders/${C().wo}/release-check`)
-    // The seeds leave a wish of the customer open on this order: who releases by hand says why it is made all the same.
-    const released = (await ok(P.planner, 'POST', `/production/work-orders/${C().wo}/release`, { version: check.workOrder?.version ?? check.version, override: { reason: 'The customer was called: these sizes are cut (made up)', codes: ['CUSTOMER_ASKS'] }, ...(check.releasable ? {} : { materialOverride: { reason: 'The lining is cut first; the leather follows with the next delivery.' } }) })).workOrder
+    const released = (await ok(P.planner, 'POST', `/production/work-orders/${C().wo}/release`, { version: check.workOrder?.version ?? check.version, override: { codes: ['CUSTOMER_ASKS'], reason: 'The customer asks to change two sizes: the lining is the same for each.' }, ...(check.releasable ? {} : { materialOverride: { reason: 'The lining is cut first; the leather follows with the next delivery.' } }) })).workOrder
     expect(released.status).toBe('RELEASED')
     const waiting = await ok(P.planner, 'GET', `/production/cut-orders/waiting?siteId=${siteA1()}&itemId=${id('product:item:lining')}&itemColourId=${id('product:item-colour:lining:GRY')}`)
     expect(JSON.stringify(waiting)).toContain('SEED-WO-0002')

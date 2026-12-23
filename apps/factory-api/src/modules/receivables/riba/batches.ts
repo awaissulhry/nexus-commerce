@@ -8,6 +8,7 @@ import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { CancelBody, CreateBatchBody, IssueBody, PickBody } from '@nexus/factory-domain/receivables/riba/contracts'
 import { RECEIVABLES_RIBA_MANAGE } from '@nexus/factory-domain/receivables/riba/permissions'
 import { RIBA_REFUSALS, windowProblems, type RibaRefusal } from '@nexus/factory-domain/receivables/riba/riba'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
@@ -82,7 +83,7 @@ async function batchOf(caller: CommandCaller, batchId: string, manage: boolean):
 /** The company's Ri.Ba. switch (its row, else the tenant's, else off). */
 export const ribaOnFor = async (db: Reader, companyId: string): Promise<boolean> => (await collectionsOf(db, companyId)).ribaOn
 
-const ref = (row: { id: string; code: string; legalName: string } | undefined, id: string) => ({ id, code: row?.code ?? '', name: row?.legalName ?? '' })
+const ref = (row: { id: string; code: string; legalName: string; tradeName?: string | null } | undefined, id: string) => ({ id, code: row?.code ?? '', name: row ? partyNameOf({ legalName: row.legalName, tradeName: row.tradeName ?? null }) : '' })
 const refusalOf = (code: RibaRefusal) => ({ code, words: RIBA_REFUSALS[code] })
 
 // ---- views ---------------------------------------------------------------------------------------------------------------------
@@ -92,7 +93,7 @@ async function batchViewIn(db: Reader, context: RequestContext, row: BatchRow) {
   const items = all.filter((item) => mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: item.partyId }))
   const company = await db.company.findUnique({ where: { id: row.companyId }, select: { id: true, code: true, legalName: true, currency: true } })
   const account = await db.bankAccount.findUnique({ where: { id: row.bankAccountId }, select: { id: true, iban: true, bankName: true, active: true } })
-  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(items.map((item) => item.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((party) => [party.id, party]))
+  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(items.map((item) => item.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, party]))
   const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(items.map((item) => item.invoiceId))] } }, select: { id: true, number: true, issueDate: true } })).map((invoice) => [invoice.id, invoice]))
   const open = await openNowOf(db, items.map((item) => item.invoiceId), today())
   const known = await knownBanksOf(db, items.map((item) => item.invoiceId), items.map((item) => item.partyId))
@@ -197,7 +198,7 @@ export async function listCandidates(caller: CommandCaller, query: { readonly co
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return caller.withClient(async (db) => {
     const found = (await candidatesOf(db, query.companyId, query, today())).filter((entry) => mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: query.companyId, partyId: entry.invoice.partyId }))
-    const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(found.map((entry) => entry.invoice.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((party) => [party.id, party]))
+    const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(found.map((entry) => entry.invoice.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, party]))
     const known = await knownBanksOf(db, found.map((entry) => entry.invoice.id), found.map((entry) => entry.invoice.partyId))
     const candidates = found.map((entry) => ({
       invoice: { id: entry.invoice.id, number: entry.invoice.number, issueDate: entry.invoice.issueDate },

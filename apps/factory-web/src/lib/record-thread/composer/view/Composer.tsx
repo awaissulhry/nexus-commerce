@@ -54,7 +54,7 @@ import { CameraButton } from '../../attachments/view/AttachmentTray'
 import { RepliesInBoxContext } from '../../helpers/view/SavedReplies'
 import '../../parts/parts.css'
 import '../composer.css'
-import { MailNowLine } from '../../../mail-now/view/MailNowLine'
+import { MailNowLine, type MailOf } from '../../../mail-now/view/MailNowLine'
 
 export interface ComposerProps {
   context: ComposerContext
@@ -66,6 +66,8 @@ export interface ComposerProps {
   /** The draft carries files (a message of files alone may go). */
   hasFiles?: boolean
   sending?: boolean
+  /** Reply mode: is the customer one that all companies share, and where a mail goes on from that this one answers. */
+  mail?: MailOf | undefined
   /** Reply mode: To, Cc and Subject (B-TH-207). */
   recipients?: ReactNode
   /** The files of the message (B-TH-206). */
@@ -468,7 +470,7 @@ export function Composer(props: ComposerProps) {
         props.recipients && (
           <>
             {props.recipients}
-            <MailNowLine hand="message" />
+            <MailNowLine hand="message" mail={props.mail} />
           </>
         )
       }

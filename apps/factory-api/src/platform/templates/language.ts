@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
@@ -63,7 +63,7 @@ export const contactParties = (actor: Actor): Prisma.PartyWhereInput => ({
   AND: [
     scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput,
     { status: { in: ['PROSPECT', 'ACTIVE'] } },
-    ...(designsSomewhere(actor) ? [{ OR: [scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { NOT: { roles: { hasSome: ['CUSTOMER', 'BRAND'] as ('CUSTOMER' | 'BRAND')[] } } }] }] : []),
+    ...(designsSomewhere(actor) ? [anyOf([scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE), { NOT: { roles: { hasSome: ['CUSTOMER', 'BRAND'] } } }]) as Prisma.PartyWhereInput] : []),
   ],
 })
 

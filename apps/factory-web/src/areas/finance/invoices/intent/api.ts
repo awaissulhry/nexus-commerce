@@ -22,7 +22,7 @@ export const declarationSchema = z.object({
   version: z.number(),
   companyId: z.string(),
   partyId: z.string(),
-  party: z.object({ code: z.string(), legalName: z.string() }),
+  party: z.object({ code: z.string(), name: z.string().optional(), legalName: z.string() }),
   protocolNumber: z.string(),
   protocolDate: z.string(),
   year: z.number(),

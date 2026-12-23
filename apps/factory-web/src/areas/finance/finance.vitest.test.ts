@@ -338,8 +338,8 @@ describe('?new=1&party= opens "Money came in" with that customer chosen (F-CM-20
     expect(page).toContain('const party = await getParty(api, partyId)')
     // The invoice first: its customer, its company and itself; else the party in the page's company; what cannot be read: the empty window.
     const branch = page.slice(page.indexOf("const invoiceId = params.get('invoice')"), page.indexOf('}, [params, can.recordPayments, api, companyId])'))
-    expect(branch).toContain('return cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId })')
-    expect(branch).toContain('return cameIn.open({ customer: { id: party.id, name: party.legalName, companyId } })')
+    expect(branch).toContain('return cameIn.open({ customer: { id: invoice.buyerPartyId, name: knownName(invoice.party), companyId: invoice.companyId }, invoiceId })')
+    expect(branch).toContain('return cameIn.open({ customer: { id: party.id, name: knownName(party), companyId } })')
     expect(branch.indexOf('if (invoiceId)')).toBeLessThan(branch.indexOf('if (partyId && companyId)'))
     expect(branch).toMatch(/\} catch \{[\s\S]*\}\s*cameIn\.open\(\)/)
     // Only with new=1 and the right to record payments (the rule's own first line, unchanged).

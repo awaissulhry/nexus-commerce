@@ -1295,9 +1295,10 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
     await pageWall('O2')
   })
 
-  it('O3 the settlement share on a shared TD24: each order reads its own share, the same as its row in Sales › Orders; the freight in no order', async () => {
+  it('O3 the settlement share on a shared TD24: each order reads its own share, the same as its row in Sales › Orders; the freight split like the goods', async () => {
     // The world's set-up (money's flow, as B-OP-022's rows): Alpha's monthly TD24 bills two of its orders and the freight, partly paid.
     //   O1 2 jackets, net 200.00 + VAT 44.00 · O2 6 jackets, net 600.00 + VAT 132.00 · freight 10.00 net (12.20) · gross 988.20
+    //   The freight is asked with the goods, so it is split like them: O1 3.05 (200 of 800), O2 9.15.
     //   300.00 paid on the TD24: O1's share 75.00 (200 of 800), O2's 225.00
     const fx = { o1: newId(), o2: newId(), l1: newId(), l2: newId(), invoice: newId(), payment: newId() }
     const black = seedUuid(NS, 'production:colourway:JKT-02:BLK')
@@ -1339,14 +1340,14 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
       const { thisOrder } = await settlementOf(orderId)
       expect([thisOrder.paid, thisOrder.stillToPay], orderId).toEqual([row.paid, row.balance])
     }
-    expect((await settlementOf(fx.o1)).thisOrder).toEqual({ paid: 7500, stillToPay: 16900, invoicedShare: 24400, depositsPaid: 0, writtenOff: 0 })
-    expect((await settlementOf(fx.o2)).thisOrder).toEqual({ paid: 22500, stillToPay: 50700, invoicedShare: 73200, depositsPaid: 0, writtenOff: 0 })
-    // The shared invoice beside it: its whole, this order's share and what of it is open, the freight apart, the other order it bills.
+    expect((await settlementOf(fx.o1)).thisOrder).toEqual({ paid: 7500, stillToPay: 17205, invoicedShare: 24705, depositsPaid: 0, writtenOff: 0 })
+    expect((await settlementOf(fx.o2)).thisOrder).toEqual({ paid: 22500, stillToPay: 51615, invoicedShare: 74115, depositsPaid: 0, writtenOff: 0 })
+    // The shared invoice beside it: its whole, this order's share and what of it is open, what of the share is freight, the other order it bills.
     const first = ((await settlementOf(fx.o1)).invoices as Json[]).find((invoice) => invoice.id === fx.invoice)!
-    expect(first).toMatchObject({ docType: 'TD24', grossTotal: 98820, paidAmount: 30000, share: 24400, openShare: 16900, freight: 1220, otherOrders: [{ id: fx.o2, number: 'T-OP71-SO-2' }], otherOrdersHidden: 0 })
+    expect(first).toMatchObject({ docType: 'TD24', grossTotal: 98820, paidAmount: 30000, share: 24705, openShare: 17205, freight: 305, otherOrders: [{ id: fx.o2, number: 'T-OP71-SO-2' }], otherOrdersHidden: 0 })
     const second = ((await settlementOf(fx.o2)).invoices as Json[]).find((invoice) => invoice.id === fx.invoice)!
-    expect(second).toMatchObject({ share: 73200, openShare: 50700, freight: 1220, otherOrders: [{ id: fx.o1, number: 'T-OP71-SO-1' }] })
-    expect(first.share + second.share + first.freight).toBe(first.grossTotal)
+    expect(second).toMatchObject({ share: 74115, openShare: 51615, freight: 915, otherOrders: [{ id: fx.o1, number: 'T-OP71-SO-1' }] })
+    expect([first.share + second.share, first.freight + second.freight]).toEqual([first.grossTotal, 1220])
     await pageWall('O3')
   })
 

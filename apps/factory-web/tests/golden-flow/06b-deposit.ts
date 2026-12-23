@@ -1,32 +1,47 @@
 import { expect } from '@playwright/test'
+import { CUSTOMER } from './01-customer'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'bank transfer recorded against the deposit request → TD02 issued (the rule for an Italian business customer) → SDI (fake) delivered',
+  proves: 'bank transfer booked on the deposit request → ten minutes later its TD02 by itself (the rule for an Italian business customer) → SDI (fake) delivered',
   async run(flow) {
     const finance = await flow.desk('finance')
     const { page } = finance
     const order = flow.state.order as { id: string; number: string }
 
-    const td02 = await flow.step('finance records the deposit received by bank transfer (step-up) and issues the TD02 at once', async () => {
+    const invoicesOfCustomer = async () => ((await flow.read(page, `/invoicing/invoices?partyId=${flow.state.party.id}`)).invoices ?? []) as { id: string; docType: string; status: string }[]
+    await flow.step('money came in for the deposit: finance books it from the order, in the one window, by bank transfer', async () => {
+      const M = words('finance-money')
       await finance.go(`/sales/orders/${order.id}?tab=money`)
-      // F-OM-103 → owr-s2-37a step 4 (the design face; prototype rec.js:663-673): the deposit's row on Money › Payments — its ONE act is
-      // the design's "Record a payment…" (the same act, the same window). F1 (S2's local run before the GitHub one): the old exact words.
+      // The deposit's row on Money › Payments: its one act opens Finance's window "Money came in", on this customer and this deposit.
       await press(page.getByRole('button', { name: words('order-record-flow')('owr.money.recordPay'), exact: true }).first())
       const form = dialog(page)
-      await form.getByRole('textbox', { name: 'Bank reference (CRO / TRN)' }).fill('CRO-GOLDEN-0001')
-      await expect(form.getByRole('checkbox', { name: 'Issue the deposit invoice (TD02) now' })).toBeChecked()
-      const answer = await answerOf(page, 'POST', /^\/payments\/deposit-received$/, async () => {
-        await press(form.getByRole('button', { name: /^Record €/ }))
-        await flow.stepUp(page, finance.person)
-      })
-      await expect(page.getByText(/Deposit invoice FT-\d{4}-\d{5} issued\./).first()).toBeVisible()
+      await expect(form.getByText(CUSTOMER.legalName).first()).toBeVisible()
+      // What the deposit still asks is the amount, and it is said before the press where the money goes and what comes of it.
+      await expect(form.getByRole('textbox', { name: M('in.amount'), exact: true })).toHaveValue((flow.state.deposit.amount / 100).toFixed(2))
+      await form.getByRole('textbox', { name: M('in.words'), exact: true }).fill('CRO-GOLDEN-0001')
+      await expect(form.getByText(M('in.paidAfter')).first()).toBeVisible()
+      await expect(form.getByText(M('in.deposit')).first()).toBeVisible()
+      await flow.shot(page, 'deposit-came-in')
+      const { payment } = await answerOf(page, 'POST', /^\/payments$/, () => press(form.getByRole('button', { name: M('in.go'), exact: true })))
+      expect(payment).toMatchObject({ amount: flow.state.deposit.amount, placedOn: [{}] })
+      await expect(page.getByText(M('in.done.deposit')).first()).toBeVisible()
       await flow.shot(page, 'deposit-recorded')
-      await press(dialog(page).getByRole('button', { name: 'Done' }))
-      expect(answer).toMatchObject({ depositRequest: { status: 'PAID' }, depositInvoice: { required: true, invoice: { docType: 'TD02', status: 'ISSUED' } } })
-      return { id: answer.depositInvoice.invoice.id as string, number: answer.depositInvoice.invoice.number as string }
+      // Ten minutes to take a mistake back: until then no invoice has a number.
+      expect((await invoicesOfCustomer()).filter((invoice) => invoice.docType === 'TD02'), 'no invoice of the deposit yet').toEqual([])
+      const { chain } = (await flow.read(page, `/sales/orders/${order.id}`)).order
+      expect((chain.depositRequests as { status: string }[]).map((request) => request.status)).toEqual(['PAID'])
+    })
+
+    const td02 = await flow.step('ten minutes later the deposit has its invoice (TD02), one, with its number, and nobody pressed for it', async () => {
+      await flow.control('POST', '/tick/money')
+      const made = (await invoicesOfCustomer()).filter((invoice) => invoice.docType === 'TD02')
+      expect(made).toHaveLength(1)
+      const invoice = (await flow.read(page, `/invoicing/invoices/${made[0]!.id}`)).invoice as { id: string; number: string; status: string; grossTotal: number }
+      expect(invoice).toMatchObject({ status: 'ISSUED', grossTotal: flow.state.deposit.amount, number: expect.stringMatching(/^FT-\d{4}-\d{5}$/) })
+      return { id: invoice.id, number: invoice.number }
     })
     flow.state.td02 = td02
 

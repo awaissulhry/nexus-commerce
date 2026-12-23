@@ -333,6 +333,8 @@
         "inailLate": "Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}",
         "productReport": "È arrivata la segnalazione di sicurezza {record}: valutala",
         "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità",
+        "fatalOpen": "L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}",
+        "fatalOpenLate": "L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
         "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
         "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione"

@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -91,12 +91,14 @@ export function priceListWall(actor: Actor): Prisma.PriceListWhereInput {
   const grants = grantsFor(actor, PRICE_LISTS_VIEW)
   const theirs = (ids: readonly string[]): Prisma.PriceListWhereInput => {
     const mine = { partyId: { in: [...ids] } }
-    return { OR: [{ kind: 'BASE' }, { parties: { some: { id: mine.partyId } } }, { partyCompanyTerms: { some: mine } }, { parties: { none: {} }, partyCompanyTerms: { none: {} }, assignments: { every: mine } }] }
+    return { OR: [{ kind: 'BASE' }, { parties: { some: { id: mine.partyId } } }, { partyCompanyTerms: { some: { ...mine, endedAt: null } } }, { parties: { none: {} }, partyCompanyTerms: { none: { endedAt: null }, every: mine }, assignments: { every: mine } }] }
   }
-  // A role over every company and customer sees every list, whatever other role stands beside it (its empty condition in the OR would be left out).
-  const everywhere = (grant: (typeof grants)[number]) => grant.companies === 'all' && grant.parties === 'all'
-  const byGrant = grants.map((grant): Prisma.PriceListWhereInput => ({ AND: [grant.companies === 'all' ? {} : { OR: [{ companyId: null }, { companyId: { in: [...grant.companies] } }] }, grant.parties === 'all' ? {} : theirs(grant.parties)] }))
-  return { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput, ...(grants.every((grant) => grant.parties === 'all') || grants.some(everywhere) ? [] : [{ OR: byGrant }])] }
+  const byGrant = grants.map((grant): WhereClause => {
+    const parts = [...(grant.companies === 'all' ? [] : [{ OR: [{ companyId: null }, { companyId: { in: [...grant.companies] } }] }]), ...(grant.parties === 'all' ? [] : [theirs(grant.parties)])]
+    return parts.length === 0 ? {} : { AND: parts }
+  })
+  // (anyOf: a role over every company and customer sees every list, whatever narrower role stands beside it.)
+  return { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput, ...(grants.every((grant) => grant.parties === 'all') ? [] : [anyOf(byGrant) as Prisma.PriceListWhereInput])] }
 }
 
 /** Whether they see this list (above). */
@@ -119,9 +121,25 @@ export async function shutListPdfs(caller: CommandCaller, versionId: string, fil
   return caller.withClient(async (client) => {
     const version = await client.priceListVersion.findUnique({ where: { id: versionId }, select: { list: { select: { id: true, kind: true } } } })
     if (!version || version.list.kind === 'BASE') return new Set<string>()
-    const kept = await client.generatedDocument.findMany({ where: { recordType: PRICE_LIST_PDF_RECORD, recordId: versionId, fileId: { in: [...fileIds] } }, select: { fileId: true, fingerprint: true } })
+    // A file somebody made of a kept PDF (its new version, a mark-up of it) shows what that one shows.
+    const from = new Map(fileIds.map((id) => [id, new Set([id])]))
+    for (let step: readonly string[] = [...fileIds]; step.length > 0; ) {
+      const rows = await client.storedFile.findMany({ where: { id: { in: [...step] } }, select: { id: true, seriesId: true, sourceFileId: true } })
+      const made = rows.flatMap((row) => [row.seriesId, row.sourceFileId].flatMap((id) => (id ? [{ file: row.id, of: id }] : [])))
+      const next = new Set<string>()
+      for (const { file, of } of made) {
+        for (const behind of from.values()) {
+          if (!behind.has(file) || behind.has(of)) continue
+          behind.add(of)
+          next.add(of)
+        }
+      }
+      step = [...next]
+    }
+    const kept = await client.generatedDocument.findMany({ where: { recordType: PRICE_LIST_PDF_RECORD, recordId: versionId, fileId: { in: [...new Set([...from.values()].flatMap((ids) => [...ids]))] } }, select: { fileId: true, fingerprint: true } })
     const now = customersMark(await pricedFrom(client, version.list.id))
-    return new Set(kept.filter((row) => row.fingerprint.slice(-now.length) !== now).map((row) => row.fileId))
+    const old = new Set(kept.filter((row) => row.fingerprint.slice(-now.length) !== now).map((row) => row.fileId))
+    return new Set(fileIds.filter((id) => [...from.get(id)!].some((behind) => old.has(behind))))
   })
 }
 
@@ -156,7 +174,7 @@ export interface PricedFrom {
   readonly house: boolean
   /** The customers that have this list by name. */
   readonly byName: readonly string[]
-  /** Those, and who has it by their terms of one company, or is given it from a later day. */
+  /** Those, and who has it by their terms of one company (that did not end), or is given it from a later day. */
   readonly own: readonly string[]
   /** Everybody it prices: the same through the lists that fall back to it too. */
   readonly all: readonly string[]
@@ -174,7 +192,7 @@ export async function pricedFrom(db: Reader, listId: string): Promise<PricedFrom
   const today = dayValue(businessDate(serverClock.now()))
   const customersOf = async (listIds: readonly string[]) => {
     const list = { priceListId: { in: [...listIds] } }
-    return listIds.length === 0 ? [] : db.party.findMany({ where: { OR: [list, { companyTerms: { some: list } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true, priceListId: true } })
+    return listIds.length === 0 ? [] : db.party.findMany({ where: { OR: [list, { companyTerms: { some: { ...list, endedAt: null } } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true, priceListId: true } })
   }
   const [own, through] = [await customersOf([listId]), await customersOf(over)]
   const ids = (rows: readonly { readonly id: string }[]) => [...new Set(rows.map((row) => row.id))].sort()
@@ -197,6 +215,16 @@ export async function whyNotChange(db: Reader, actor: Actor, listId: string): Pr
   if (from.house) return EVERY_PARTY_WORDS.en
   if (from.own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return NOT_THEIR_LIST
   return from.all.every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId })) ? null : NOT_THEIR_LIST
+}
+
+/**
+ * Why they may not give this list to a customer of theirs; null: they may. The list of the house is anybody's to give, and one that prices a
+ * customer of theirs; a list that nobody has yet is somebody's work: only who may change it gives it.
+ */
+export async function whyNotGive(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>): Promise<string | null> {
+  if (keepsEveryList(actor, list.companyId)) return null
+  const from = await pricedFrom(db, list.id)
+  return from.house || from.own.length > 0 ? null : whyNotChange(db, actor, list.id)
 }
 
 /** The caller may change this list (its company, then its customers: `whyNotChange`), else 403 in words. */

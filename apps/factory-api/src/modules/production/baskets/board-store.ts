@@ -311,6 +311,10 @@ export function asCustomerSees(basket: BasketFact, departments: readonly BoardDe
   return { ...basket, ready: place.ready, department: place.departmentId === null ? null : (departments.find((row) => row.id === place.departmentId) ?? (basket.department?.id === place.departmentId ? basket.department : null)) }
 }
 
+/** How far a basket has come, 0 to 1: by its reported pieces; for its customer by its place on its route (`asCustomerSees`), which never walks back. */
+export const basketFar = (basket: BasketFact, reads: 'office' | 'customer'): number =>
+  reads === 'office' ? basket.progress.done / (basket.progress.total || 1) : basket.routeDepartmentIds.indexOf(basket.department?.id ?? '') / (basket.routeDepartmentIds.length || 1)
+
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
 export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}, finished = false): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({

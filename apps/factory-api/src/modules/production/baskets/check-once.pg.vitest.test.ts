@@ -2521,6 +2521,9 @@ describe('a product that is checked on a sampling plan', () => {
     expect(await todayRows(inspector1)).toMatchObject([{ state: 'NOT_STARTED', category: 'ALERT', sentence: expect.stringContaining('2 pieces wait for their final inspection') }])
     // Who may not check is not asked to.
     expect(await todayRows(supervisor)).toEqual([])
+    // Its ticket at the station: nothing to count or finish, and why, before anybody presses.
+    const ticket = await as(bench, 'GET', `/production/scans/card?code=${waiting.code}`)
+    expect(ticket).toMatchObject({ next: null, choose: [], hint: { code: 'WAITS_INSPECTION', message: expect.stringContaining(waiting.code) } })
   })
 
   it('names the check once it is open, and is back to "not started" when that one is cancelled', async () => {
@@ -2532,6 +2535,30 @@ describe('a product that is checked on a sampling plan', () => {
     expect(await todayRows(inspector1)).toMatchObject([{ state: 'OPEN' }])
     await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/cancel`, { version: inspection.version, reason: 'Later' })
     expect((await rowOf(basket))!.way.why).toBe('PLAN')
+  })
+
+  it('a scan that waited in the queue of a tablet is settled by the inspection: it leaves by itself, and nothing is counted twice', async () => {
+    const basket = BASKETS.plan[1]!
+    let seq = Math.floor(Date.now() / 1000)
+    const event = (good: number) => ({ clientEventId: press(), seq: (seq += 1), kind: 'production.scan.report', occurredAt: new Date().toISOString(), workerId: benchWorker, payload: { code: basket.code, workOrderOperationId: opOf('plan', 30), good } })
+    const sync = async (sent: Json) => ((await as(bench, 'POST', '/floor/sync', { events: [sent] })).events as Json[])[0]!
+    const kept = (sent: Json) => admin<Json>('SELECT status::text, "discardReason" FROM "FloorRefusedAction" WHERE "clientEventId" = $1 ORDER BY "createdAt"', [sent.clientEventId])
+    const reports = () => admin<{ good: number }>(`SELECT "goodQuantity" AS good FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [basket.id, opOf('plan', 30)])
+    const [same, other] = [event(1), event(0)]
+    expect(await sync(same)).toMatchObject({ status: 'refused', refusal: { code: 'WAITS_INSPECTION', final: false } })
+
+    const opened = await inspector1.browser.post('/quality/inspections', { workOrderId: WO.plan.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1, basketIds: [basket.id] })
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+    const { inspection } = opened.body as Json
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', notMakerStatement: true, checklist: POINTS.map((code) => ({ code, ok: true })) })
+    expect(await reports()).toEqual([{ good: 1 }])
+
+    expect(await sync(same)).toMatchObject({ status: 'duplicate', result: { type: 'Inspection', id: inspection.id }, refusal: null })
+    expect(await reports()).toEqual([{ good: 1 }])
+    expect((await kept(same)).every((row) => row.status !== 'OPEN')).toBe(true)
+    // One that counted something else says what the inspection did not: a person looks at it.
+    expect(await sync(other)).toMatchObject({ status: 'refused' })
   })
 })
 

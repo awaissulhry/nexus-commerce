@@ -7,6 +7,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { SizeFill } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { SECTION_OF_KIND, type BomSection } from '@nexus/factory-domain/product/bom-structure/rules'
+import { useStateOf } from '../../../../../../lib/use-state-of'
 import { CellSaveMark, Modal, Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
@@ -388,9 +389,8 @@ function SubAssemblyPicker({ model, actions, line, again = false }: Pick<Shared,
   const t = useT('products-bom-depth')
   const [open, setOpen] = useState(!again)
   const [query, setQuery, typed] = useSearch(actions?.onFindStyles)
-  const [revisionId, setRevisionId] = useState('')
   const picked = model.subStyle
-  useEffect(() => setRevisionId(''), [picked?.status === 'ready' ? picked.value.id : null])
+  const [revisionId, setRevisionId] = useStateOf([picked?.status === 'ready' ? picked.value.id : null], '')
   if (!open)
     return (
       <span>

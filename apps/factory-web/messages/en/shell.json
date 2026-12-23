@@ -313,11 +313,11 @@
     "signOut": "Sign out",
     "bell": {
       "label": "Notifications",
-      "count_one": "Notifications: {count} unread",
-      "count_other": "Notifications: {count} unread",
-      "countMore": "Notifications: more than {count} unread",
-      "none": "Notifications: nothing unread",
-      "unknown": "Notifications: the count is not available now",
+      "count_one": "{count} unread message",
+      "count_other": "{count} unread messages",
+      "countMore": "More than {count} unread messages",
+      "none": "No unread messages",
+      "unknown": "Messages: the number is not available now",
       "open": "Open your notifications"
     },
     "chat": {
@@ -635,7 +635,11 @@
     "connect": "Connect your mailbox",
     "goOn": "Let mail go on",
     "ask": "The Owner or an administrator can connect the mailbox.",
-    "look": "See Connections"
+    "look": "See Connections",
+    "notYours": {
+      "title": "Your role may not send mail for this company",
+      "body": "Open the customer under a company where you may, or ask a colleague."
+    }
   },
   "start": {
     "withThis": "Start with this page",

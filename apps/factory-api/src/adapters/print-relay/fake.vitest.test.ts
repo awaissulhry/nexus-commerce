@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { fakePrintRelay } from './fake'
+import { describe, expect, it, vi } from 'vitest'
+import { fakePrintRelay, PRACTICE_PRINTS_MS, practiceIsOff } from './fake'
 import { RelayError, type RelayJob } from './port'
 
 const job = (jobId: string): RelayJob => ({
@@ -30,6 +30,29 @@ describe('the fake print relay', () => {
     expect(final).toBeInstanceOf(RelayError)
     expect(final).toMatchObject({ message: 'Printer unknown.', retryable: false })
     expect(await relay.submit(job('a'))).toEqual({ relayJobId: 'fake-1' })
+  })
+
+  it('says "printed" a moment later in a practice copy, never by itself in a test', async () => {
+    vi.useFakeTimers()
+    try {
+      const said: unknown[] = []
+      const { practice } = fakePrintRelay({ environment: 'local' })
+      void practice!.says(job('a')).then((outcome) => said.push(outcome))
+      await vi.advanceTimersByTimeAsync(PRACTICE_PRINTS_MS - 1)
+      expect(said).toEqual([])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(said).toEqual(['PRINTED'])
+      expect(PRACTICE_PRINTS_MS).toBeLessThanOrEqual(2_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(fakePrintRelay({ environment: 'test' }).practice).toBeUndefined()
+  })
+
+  it('does not answer when its address begins with "off"', async () => {
+    const silent = { ...job('a'), printer: { ...job('a').printer, target: 'off-line:9100' } }
+    expect(await fakePrintRelay({ environment: 'local' }).practice!.says(silent)).toBeNull()
+    expect(['off', ' OFF:9100', 'off-line', 'offline.local', 'office-printer', 'label-printer:9100', '192.168.1.50'].map(practiceIsOff)).toEqual([true, true, true, true, false, false, false])
   })
 
   it('exists only in local and test runs', () => {

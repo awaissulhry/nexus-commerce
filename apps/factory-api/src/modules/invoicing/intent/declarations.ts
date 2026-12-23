@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
 import { assertCompany, dayOf, dayValue, readSwitches, refused, refusingInWords } from '../tax-codes/store'
+import { partyRef } from '../../payments/store'
 
 /**
  * The customers' declarations of intent (B-W2b-392; FIN-100; DPR 633/1972 art. 8 c.1 lett. c; design finance.invoices
@@ -74,7 +75,7 @@ export async function intentAmounts(db: Reader, invoiceIds: readonly string[]): 
 }
 
 async function declarationView(db: Reader, row: DeclarationRow) {
-  const party = await db.party.findUnique({ where: { id: row.partyId }, select: { code: true, legalName: true } })
+  const party = await db.party.findUnique({ where: { id: row.partyId }, select: { code: true, legalName: true, tradeName: true } })
   const switches = await readSwitches(db, row.companyId)
   const named = await db.invoice.findMany({ where: { declarationOfIntentId: row.id, status: { not: 'DRAFT' } }, select: { id: true, docType: true, number: true, issueDate: true }, orderBy: [{ issueDate: 'asc' }, { number: 'asc' }] })
   const credits = named.length === 0 ? [] : await db.invoice.findMany({ where: { creditOfId: { in: named.map((one) => one.id) }, docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, docType: true, number: true, issueDate: true }, orderBy: [{ issueDate: 'asc' }, { number: 'asc' }] })
@@ -85,7 +86,7 @@ async function declarationView(db: Reader, row: DeclarationRow) {
     version: row.version,
     companyId: row.companyId,
     partyId: row.partyId,
-    party: party ?? { code: '', legalName: '' },
+    party: partyRef(party),
     amount: asMoney('price', row.amount),
     usedAmount: asMoney('price', row.usedAmount),
     leftAmount: asMoney('price', remainingOf(row)),

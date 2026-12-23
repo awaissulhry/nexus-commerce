@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf, whoseYesText } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -55,16 +55,23 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     expect(todayTilesOf(TILES, '/w/demo').map((tile) => TILE_LOOK[tile.id].tone)).toEqual(['blue', 'violet', 'orange', 'red', 'red', 'emerald'])
   })
   it('"Needs you": all to confirm, then to print, the problems, to ship, the labels — the read’s order inside', () => {
-    const sent = readRow({ id: 's1', life: 'SENT' })
+    const sent = readRow({ id: 's1', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } })
     const ready = readRow({ id: 'r1', life: 'READY_TO_SHIP' })
     const confirmed = readRow({ id: 'c1', life: 'CONFIRMED' })
     const trouble = readRow({ id: 'p1', life: 'IN_PRODUCTION', news: { ...PRODUCTION_ROW.news, problems: 2 } })
     const warehouse = readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } })
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
+    // Somebody else must say yes first (credit, a price): never "Confirm the order", which its page does not offer.
+    expect(needsOf([readRow({ id: 's2', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null } })]).map((need) => need.kind)).toEqual(['waitsYes'])
+    const held = (asked: boolean) => readRow({ id: 's3', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, waitsFor: { what: 'CREDIT', asked, role: { key: 'finance', name: 'Finance' }, people: ['Seed Fiona', 'Seed Marco'] } })
+    expect(needsOf([held(true)]).map((need) => need.kind)).toEqual(['waitsYes'])
+    expect(whoseYesText(held(true), (role) => role.name)).toBe('Finance: Seed Fiona, Seed Marco')
+    // Nobody asked for it yet: that is the reader's next act.
+    expect(needsOf([held(false)]).map((need) => need.kind)).toEqual(['askYes'])
   })
   it('"Needs you" says that a design waits for the customer, or that they want another one, until the work is ready', () => {
-    const design = (id: string, life: 'SENT' | 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_TO_SHIP', word: 'WAITS' | 'APPROVED' | 'CHANGE' | null) => readRow({ id, life, news: { ...PRODUCTION_ROW.news, problems: 0, design: word } })
+    const design = (id: string, life: 'SENT' | 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_TO_SHIP', word: 'WAITS' | 'APPROVED' | 'CHANGE' | null) => readRow({ id, life, may: { confirm: true, deleteDraft: false, editLines: null }, news: { ...PRODUCTION_ROW.news, problems: 0, design: word } })
     const kinds = (rows: Parameters<typeof needsOf>[0]) => needsOf(rows).map((need) => `${need.kind}:${need.row?.id}`)
     expect(kinds([design('w1', 'CONFIRMED', 'WAITS'), design('c1', 'IN_PRODUCTION', 'CHANGE'), design('s1', 'SENT', 'WAITS')])).toEqual(['confirm:s1', 'designChange:c1', 'print:w1', 'designWaits:w1', 'designWaits:s1'])
     expect(kinds([design('a1', 'IN_PRODUCTION', 'APPROVED'), design('n1', 'IN_PRODUCTION', null)])).toEqual([])
@@ -74,7 +81,7 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
   })
   it('"Needs you" holds a card only for who may do its act, by the real roles: nobody reads "Confirm the order" who may not confirm', () => {
     const all = needsOf([
-      readRow({ id: 's1', life: 'SENT' }),
+      readRow({ id: 's1', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } }),
       readRow({ id: 'c1', life: 'CONFIRMED' }),
       readRow({ id: 'p1', life: 'IN_PRODUCTION', news: { ...PRODUCTION_ROW.news, problems: 1 } }),
       readRow({ id: 'r1', life: 'READY_TO_SHIP' }),
