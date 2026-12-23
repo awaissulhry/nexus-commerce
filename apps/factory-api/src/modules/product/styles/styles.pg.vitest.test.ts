@@ -678,6 +678,11 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     expect(style.ppeCategory).not.toBe('NOT_PPE')
     const none = { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }
     expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409))).toContain('check/PROTECTION_GOES')
+    // A step down to category I: no certificate would be asked any more. The same stop, and it says so.
+    const down = { ppeCategory: 'CATEGORY_I', ppeStandard: null, ppeClass: null }
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, { version: style.version, ...down }, 409))).toContain('check/PROTECTION_GOES')
+    const lower = await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...down }, 409)
+    expect((lower.issues as Json[]).find((issue) => issue.path === 'override/PROTECTION_GOES')!.message).toMatch(/certificate/)
     const asked = await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409)
     expect(paths(asked)).toContain('override/PROTECTION_GOES')
     const codes = paths(asked).map((path) => path.replace('override/', ''))
@@ -694,6 +699,18 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     // A product nobody made or ordered yet.
     const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [numbered.tenantId])
     const fresh = (await ok('editor', 'POST', '/product/styles', { code: 'PPE-NEW-01', name: 'New jacket (made up)', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' }, 201)).style
+    // Sold before this app: no order, no work, no stock, but a paper names it (an entry of the register, planted).
+    const entry = newId()
+    const planted = async (sql: string, values: unknown[]) => {
+      await admin('BEGIN')
+      await admin('SET LOCAL session_replication_role = replica')
+      const rows = await admin(sql, values)
+      await admin('COMMIT')
+      return rows
+    }
+    expect(await planted(`INSERT INTO "PpeRegisterEntry" SELECT (jsonb_populate_record(NULL::"PpeRegisterEntry", to_jsonb(r) || jsonb_build_object('id', $1::text, 'reference', 'TEST-REG-1', 'styleId', $2::text))).* FROM "PpeRegisterEntry" r WHERE r."tenantId" = $3 LIMIT 1 RETURNING id`, [entry, fresh.id, numbered.tenantId])).toHaveLength(1)
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none }, 409))).toContain('check/PROTECTION_GOES')
+    await planted(`DELETE FROM "PpeRegisterEntry" WHERE id = $1`, [entry])
     expect((await ok('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none })).style.ppeCategory).toBe('NOT_PPE')
   })
 })
