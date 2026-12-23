@@ -93,6 +93,8 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('shipping.deliveryCheck', '10 7 * * *', 'check'),
   job('insights.factsHourly', '5 * * * *', 'check'),
   job('insights.factsNightly', '40 2 * * *', 'check'),
+  // What a screen was answered, after its thirty days (an early run deletes nothing the next tick would not).
+  job('commands.keptAnswersAway', '40 2 * * *', 'check'),
   job('privacy.retentionSweep', '50 2 * * *', 'schedule'),
   // B-W2b-GF1 (G274): a person's data package deleted on its date (an early run deletes nothing the next tick would not).
   job('privacy.purgePackages', '41 * * * *', 'check'),

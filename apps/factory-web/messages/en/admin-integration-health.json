@@ -171,6 +171,12 @@
           "what": "Every 10 minutes: approval requests past their time expire."
         }
       },
+      "commands": {
+        "keptAnswersAway": {
+          "name": "Kept answers go",
+          "what": "Every night at 02:40: what a screen was answered is deleted after its 30 days."
+        }
+      },
       "compliance": {
         "certificateExpiry": {
           "name": "Certificate expiry check",

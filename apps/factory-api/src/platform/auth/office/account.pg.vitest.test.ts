@@ -145,7 +145,7 @@ describe('the companies a person may open (SCR-001 sign-in, SCR-002 switcher)', 
     const me = await browser.get('/auth/office/me')
     expect(me.status).toBe(200)
     expect(me.body).toMatchObject({ company: null, mfa: { required: true, satisfied: false }, permissions: [] })
-    expect(me.body.companies).toEqual(group.companies.map((company) => ({ id: company.id, code: company.code, name: `Test company ${company.code}` })))
+    expect(me.body.companies).toEqual(group.companies.map((company) => ({ id: company.id, code: company.code, name: `Test company ${company.code}`, country: 'IT' })))
 
     // One company only.
     const clerk = await addUser(h, group, { email: 'clerk@example.com' })

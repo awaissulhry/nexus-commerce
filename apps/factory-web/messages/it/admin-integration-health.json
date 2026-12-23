@@ -171,6 +171,12 @@
           "what": "Ogni 10 minuti: scadono le richieste di approvazione oltre il loro tempo."
         }
       },
+      "commands": {
+        "keptAnswersAway": {
+          "name": "Risposte conservate cancellate",
+          "what": "Ogni notte alle 02:40: ciò che una schermata ha ricevuto è cancellato dopo 30 giorni."
+        }
+      },
       "compliance": {
         "certificateExpiry": {
           "name": "Controllo scadenza certificati",
