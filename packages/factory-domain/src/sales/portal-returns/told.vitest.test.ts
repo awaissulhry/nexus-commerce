@@ -41,6 +41,18 @@ describe('what a customer hears of their return', () => {
     expect(said('portal.return.now_nothing')).toBe('A change for your return 4: you need to send nothing back any more')
   })
 
+  it('a credit note is named as one, with the invoice it lowers and the return it is for; an invoice says until when it is to pay', () => {
+    const paper = (messageKey: string, params: Record<string, unknown>, locale: 'it' | 'en' = 'en') => partnerSentence({ messageKey, recordLabel: 'FT-7', params } as never, locale, 'Seed Spa')
+    expect(paper('portal.credit_note.issued', { ofInvoice: 'FT-4', forReturn: 3 })).toBe('Credit note FT-7 was issued: it lowers invoice FT-4 (your return 3)')
+    expect(paper('portal.credit_note.issued', { ofInvoice: 'FT-4', forReturn: null }, 'it')).toBe('È stata emessa la nota di credito FT-7: riduce la fattura FT-4')
+    expect(paper('portal.credit_note.issued', { ofInvoice: null, forReturn: 3 })).toBe('Credit note FT-7 was issued: it is for your return 3')
+    expect(paper('portal.credit_note.issued', {})).toBe('Credit note FT-7 was issued')
+    expect(paper('portal.invoice.issued', { toPay: true, toPayBy: '2026-11-05T22:59:59.999Z' })).toBe('Invoice FT-7 was issued: please pay it by 5 Nov')
+    expect(paper('portal.invoice.issued', { toPay: true, toPayBy: null }, 'it')).toBe('È stata emessa la fattura FT-7: da pagare')
+    expect(paper('portal.invoice.issued', {}, 'it')).toBe('È stata emessa la fattura FT-7')
+    expect(said('portal.return.called_off')).toBe('We cancelled your return 4')
+  })
+
   it('it is here', () => {
     expect(said('portal.return.here')).toBe('Your return 4 is here: we look at it now')
     expect(said('portal.return.here', {}, 'it')).toBe('Il vostro reso 4 è arrivato: ora lo controlliamo')

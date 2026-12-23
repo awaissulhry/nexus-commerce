@@ -234,6 +234,8 @@ export interface RmaModel {
   readonly depth?: RmaDepthModel
   /** B-W2b-368 (XF1:03): a line's remake outcome (./outcome-remake), drawn by the container; absent or null: nothing to say. */
   readonly remakeLine?: (lineId: string, disposition: string) => ReactNode
+  /** The photos of a line, or of the whole return (null), drawn by the container (./record/LinePhotos). */
+  readonly photosOf?: (line: ReturnLine | null) => ReactNode
   /** Free rows: which garment is it? What this customer got and may send back, read when a row asks. */
   readonly which?: WhichModel
 }
@@ -354,3 +356,6 @@ export interface RepairActions extends EstimateActions {
   onShipPreview?: () => void
   onCopy?: (text: string) => void
 }
+
+/** Behind an open window: is what the server has newer than what the page read last? Its own press is in the page already. */
+export const isNewer = (server: Pick<Rma, 'version'> | null, page: Pick<Rma, 'version'> | null): boolean => server !== null && page !== null && server.version !== page.version

@@ -33,7 +33,7 @@ import {
   type Repair,
 } from '../api'
 import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, intakeOf, MOVE_OF, onlyOffice, refusalOf, repairPatchOf, returnsCan, romeToday, type ChecklistDraft, type Words } from '../model'
-import { MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
+import { isNewer, MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { useEstimate } from '../estimate/use-estimate'
 import { RepairRecordView } from './view/RepairRecordView'
@@ -122,6 +122,8 @@ function Container({ repairId }: { repairId: string }) {
   const quiet = useRef(false)
   const estimateOpen = useRef(false)
   quiet.current = dialog !== null || edit !== null || checkBusy || estimateOpen.current
+  const busyNow = useRef(false)
+  busyNow.current = dialogBusy || checkBusy
   const estimateReload = useRef<() => void>(() => undefined)
   const dialogKey = useRef<string>(newIdempotencyKey())
   const { doneWithUndo } = useUndo()
@@ -161,6 +163,14 @@ function Container({ repairId }: { repairId: string }) {
     if (repair) setChecklist(checklistOf(repair))
   }, [repair?.id, checkedAt, repair?.repairedAt])
 
+  /** Is there something newer than what this page read last (its work order too)? While a press of one's own runs, its answer reads the page again anyway. */
+  const changedByOthers = useCallback(async () => {
+    if (busyNow.current) return
+    const next = await getRepair(api, repairId).catch(() => null)
+    const seen = latest.current
+    if (!busyNow.current && next && seen && (isNewer(next, seen) || next.workOrder?.status !== seen.workOrder?.status)) setChangedAt(new Date().toISOString())
+  }, [api, repairId])
+
   // owr-b-5b (D12, W12): the band shows no Live word; the live changes still reload the record.
   useLive(
     (change) => {
@@ -168,7 +178,8 @@ function Container({ repairId }: { repairId: string }) {
       if ((change.type.startsWith('repair.') || change.type.startsWith('repair_estimate.')) && change.fields.repairId !== repairId) return
       if (change.type.startsWith('repair_estimate.')) return void estimateReload.current()
       if (change.type.startsWith('workorder.') && change.fields.workOrderId !== latest.current?.workOrder?.id) return
-      if (quiet.current) setChangedAt(new Date().toISOString())
+      // Behind an open window the page stays as it is, and says so when somebody ELSE changed it: never after one's own press.
+      if (quiet.current) void changedByOthers()
       else void load()
     },
     () => void load(),

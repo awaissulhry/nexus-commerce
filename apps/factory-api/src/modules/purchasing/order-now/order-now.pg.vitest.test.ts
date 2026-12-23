@@ -621,4 +621,32 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await count()
     expect((await listed()).find((row) => row.kind === 'PLAN')).toMatchObject({ quantity: less })
   })
+  it('what is here and waits for its check is for the order that needs it first: the line names the last order, with its day', async () => {
+    // A second order of the same jacket, wanted much later.
+    const [source] = await admin<Json>(`SELECT * FROM "SalesOrder" WHERE id = $1`, [seedId('production:sales-order:SO-0002')])
+    const late = newId()
+    await replica(`INSERT INTO "SalesOrder" SELECT (jsonb_populate_record(NULL::"SalesOrder", to_jsonb(o) || jsonb_build_object('id', $1::text, 'number', 'SEED-SO-LATE', 'quoteVersionId', NULL, 'customerRef', 'SEED-LATE', 'customerSeq', NULL, 'status', 'CONFIRMED', 'promiseDate', current_date + 200, 'requestedDate', current_date + 200))).* FROM "SalesOrder" o WHERE o.id = $2`, [late, source!.id])
+    for (const line of await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [source!.id])) {
+      const copy = newId()
+      await replica(`INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'orderId', $2::text, 'quoteLineId', NULL, 'promiseDate', current_date + 200))).* FROM "SalesOrderLine" l WHERE l.id = $3`, [copy, late, line.id])
+      await replica(`INSERT INTO "SalesOrderLineSize" SELECT (jsonb_populate_record(NULL::"SalesOrderLineSize", to_jsonb(s) || jsonb_build_object('id', gen_random_uuid()::text, 'lineId', $1::text))).* FROM "SalesOrderLineSize" s WHERE s."lineId" = $2`, [copy, line.id])
+    }
+    await count()
+    const planned = async () => (await listed()).find((row) => row.kind === 'PLAN')!
+    const before = await planned()
+    expect(before.plan.orders.length).toBeGreaterThan(1)
+    expect(before.plan.orders.map((order: Json) => order.number)).toContain('SEED-SO-LATE')
+    // Of all that is missing everything but two lies here and waits for its check.
+    const [lot, bin] = [newId(), (await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [siteA1]))[0]!.id]
+    await replica(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "qualityStatus", "receivedAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 'SEED-ZIP-WAITS', 'QUARANTINE', now(), now())`, [lot, tenant, companyA, siteA1, ZIP])
+    const waits = Number(before.plan.toBuy) - 2
+    await replica(`INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, $8, 'PCS', $8, $9, now())`, [newId(), tenant, companyA, siteA1, ZIP, lot, bin, waits, key()])
+    const after = await planned()
+    expect(after).toMatchObject({ plan: { toBuy: '2.0000', orders: [{ number: 'SEED-SO-LATE' }] }, cover: { onHold: waits.toFixed(4), toBuy: '2.0000' } })
+    expect(after.needDate > before.needDate, `${before.needDate} → ${after.needDate}`).toBe(true)
+    expect(after.orderBy.date > before.orderBy.date).toBe(true)
+    // Found bad, it helps nobody: every order is named again, for the first day.
+    await replica(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    expect(await planned()).toMatchObject({ needDate: before.needDate, plan: { toBuy: before.plan.toBuy, orders: before.plan.orders } })
+  })
 })

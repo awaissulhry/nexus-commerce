@@ -22,10 +22,11 @@ export async function recordHeldOf(client: Parameters<typeof openAboutBefore>[0]
   return { words: changed ? DESIGN_CHANGED_WORDS[locale] : null, changed }
 }
 
-/** The same for the office's own door ("the customer said yes"): what the office does about it. */
-export async function officeHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0]): Promise<string | null> {
+/** The same for the office's own door ("the customer said yes"): what the office does about it, under a code of its own, so that the page says it in the reader's language. */
+export async function officeHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0]): Promise<{ readonly code: 'DESIGN_CHANGED' | 'HELD'; readonly message: string } | null> {
   const { words, changed } = await recordHeldOf(client, row, 'en')
-  return changed ? 'The design was changed since this question. Ask the customer again.' : words
+  if (changed) return { code: 'DESIGN_CHANGED', message: 'The design was changed since this question. Ask the customer again.' }
+  return words ? { code: 'HELD', message: words } : null
 }
 
 /**

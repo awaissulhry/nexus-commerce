@@ -64,6 +64,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designFilesOf(order)).toEqual(['f-pic', 'f-1', 'f-2'])
     expect(designFilesOf({ ...order, pictureFileId: null })).toEqual(['f-1', 'f-pic', 'f-2'])
     expect([designFilesOf({ lines: [{}] }), designFilesOf(null)]).toEqual([[], []])
+    // Of a drawing with versions only the newest: an older one can not go to the customer any more.
+    expect(designFilesOf({ lines: [{ artwork: [{ fileId: 'v2', current: true }, { fileId: 'v1', current: false }, { fileId: 'back', current: true }] }] })).toEqual(['v2', 'back'])
     // All of them: what one question cannot hold is counted, never dropped here in silence.
     expect(designFilesOf({ lines: Array.from({ length: DESIGNS_IN_ONE + 3 }, (_, place) => ({ artwork: [{ fileId: `f-${place}` }] })) })).toHaveLength(DESIGNS_IN_ONE + 3)
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', others: ['f-1', 'f-2'], language: 'en', today: '2026-12-08', question: (n) => n }).fileIds).toEqual(['f-pic', 'f-1', 'f-2'])
@@ -77,7 +79,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', pictureBefore: true }])).toBe('BEFORE')
     // The question is still open: the customer can not say yes to it any more, the office asks again, and the new one takes its place.
     const open = { kind: 'ARTWORK', status: 'OPEN', createdAt: '2026-11-02T00:00:00Z' }
-    expect([designStateOf([{ ...open, pictureBefore: true }]), designAskOpen([{ ...open, pictureBefore: true }]), designAskOpen([open]), designAskOpen([{ ...open, status: 'APPROVED' }]), designAskOpen([])]).toEqual(['BEFORE', true, true, false, false])
+    const before = { ...open, pictureBefore: true }
+    expect([designStateOf([before]), designAskOpen([before]), designAskOpen([open]), designAskOpen([{ ...open, status: 'APPROVED' }]), designAskOpen([])]).toEqual(['BEFORE', true, true, false, false])
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'BEFORE' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BEFORE' })
     expect(read('../view/overview/FlowParts.tsx')).toContain("design.state === 'BEFORE' && !design.toOffice ? 'design.again'")
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'WAITS' })[0]).toMatchObject({ kind: 'DESIGN', key: 'tag.DESIGN_WAITS' })
