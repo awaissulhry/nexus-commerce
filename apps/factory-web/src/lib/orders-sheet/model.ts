@@ -141,6 +141,8 @@ export interface OrdersSheetOrder {
   /** Late by the one rule of every page; the customer's door says only that the day is over. Absent: not late. */
   late?: Late | null
   where: { stage: string | null; health: string | null; held: boolean } | null
+  /** Its stage as the customer's board says it, after the life word ("In production · Cutting"). Absent: the life word alone. */
+  stageWord?: string | null
   /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip draws the hand chip). */
   byHand?: { factsLife: OrderLife } | null
   /** Quality released every piece and a basket is still being packed: the chip says "Checked, being packed". */

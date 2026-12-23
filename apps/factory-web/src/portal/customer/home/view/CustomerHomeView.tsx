@@ -284,7 +284,7 @@ function Work({ model, first, pictures, slow, onRetry }: { model: NonNullable<Cu
 /**
  * owb-po-lm1c — a card's status chip as the prototype draws it (ui.js `lifeChip`): the life word alone, at the DS's md size (the
  * shared life model: tone, mark, outlined before the work); in production the department the work is at now ("3 Patch & print",
- * lib/department's chip in its tone) from the order's department bar — without one, the life word "In production".
+ * lib/department's chip in its tone) from the order's department bar — without one, the life word and the board's own ("In production · Cutting").
  */
 // owb-po-lm7 (S2's StateChip `size="md"`, #2229): the life word is the ONE shared chip at the DS md size (the copy drawn here went); in
 // production the department now (the shared DeptChip: StateChip carries no department).
@@ -293,7 +293,7 @@ function CardChip({ card }: { card: WorkCard }) {
   const list = useMemo(() => fixedDepartments(say), [say])
   const now = card.life === 'IN_PRODUCTION' ? (card.departments?.find((step) => step.state === 'NOW') ?? null) : null
   if (now) return <DeptChip dept={departmentByNo(list, now.no) ?? unknownDepartment(now.no, say('unknown', { no: now.no }))} />
-  return <StateChip life={card.life} size="md" />
+  return <StateChip life={card.life} tail={card.stage} size="md" />
 }
 
 /**

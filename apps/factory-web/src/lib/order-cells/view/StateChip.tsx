@@ -25,6 +25,8 @@ export type StateChipProps = (
    * portalHome: the DS Pill's `md`, its mark 13 px); absent or `sm` = today's in-cell chip (the mark 11 px), unchanged.
    */
   readonly size?: 'sm' | 'md'
+  /** A word after the life, where the caller knows more (the board's stage: "In production · Cutting"); the life's own tail goes first. */
+  readonly tail?: string | null
 }
 
 /**
@@ -58,7 +60,7 @@ export function StateChip(props: StateChipProps) {
   return (
     <Pill tone={model.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={lifeChipClassOf(model)} data-life={model.life}>
       {say(model.word)}
-      {model.tail ? ` · ${say(model.tail)}` : ''}
+      {model.tail ? ` · ${say(model.tail)}` : props.tail ? ` · ${props.tail}` : ''}
     </Pill>
   )
 }

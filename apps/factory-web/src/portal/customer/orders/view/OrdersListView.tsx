@@ -195,7 +195,7 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
       const chips = (
         <span className="fw-pgl-where-stack">
           <span className="fw-sheet-wi">
-            {life ? <StateChip life={life} note={note} /> : <StateChip chip={view.state} />}
+            {life ? <StateChip life={life} note={note} tail={data?.kind === 'order' ? data.order.stage?.[locale] : null} /> : <StateChip chip={view.state} />}
             {view.mark ? <MarkChip chip={view.mark} /> : null}
           </span>
           {view.departments.length > 0 ? <DeptDots steps={view.departments} department={departments} /> : null}
@@ -290,7 +290,7 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
           sub={view.number.sub ? <span className="fw-ocl-sub fw-pgl-wrap">{view.number.sub}</span> : null}
           chips={
             <>
-              {row.kind === 'order' && lifeOf(row.order) ? <StateChip life={lifeOf(row.order)!} note={row.order.lifeNote ?? null} /> : <StateChip chip={view.state} />}
+              {row.kind === 'order' && lifeOf(row.order) ? <StateChip life={lifeOf(row.order)!} note={row.order.lifeNote ?? null} tail={row.order.stage?.[locale]} /> : <StateChip chip={view.state} />}
               {view.mark ? <MarkChip chip={view.mark} /> : null}
               {row.kind === 'order' ? <WaitsChips chips={waitChipsOf(row.order.waits)} onChip={(chip) => latest.current.actions?.onWait?.(row.order, chip)} /> : null}
             </>

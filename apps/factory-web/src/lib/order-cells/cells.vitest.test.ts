@@ -59,6 +59,12 @@ describe('pg-w1: the office\'s markup, as the Orders sheet drew it', () => {
     expect(dense).not.toContain('lucide-hourglass')
   })
 
+  it('the state chip says one word more after the life, where the caller knows it; the life’s own tail goes first', () => {
+    expect(text(draw(createElement(StateChip, { life: 'IN_PRODUCTION', tail: 'Cutting' })))).toBe('In production · Cutting')
+    expect(text(draw(createElement(StateChip, { life: 'IN_PRODUCTION' })))).toBe('In production')
+    expect(text(draw(createElement(StateChip, { life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 2, total: 7 }, tail: 'Cutting' })))).toBe('Shipped · 2 of 7')
+  })
+
   it('the door cell: a link with its tip, held words with the reason, plain words', () => {
     const linked = draw(createElement(DoorCell, { door, t: sheet, children: '04/12/2026' }))
     expect(linked).toMatch(/^<a class="fw-sheet-door"[^>]*>04\/12\/2026<\/a>$/)

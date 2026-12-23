@@ -175,6 +175,9 @@ describe('Your orders in work', () => {
       row(30, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', departments: steps }),
     ])
     expect(workCardsOf(read, PREFIX, 'en').map((card) => card.departments)).toEqual([steps, null, null, null, null])
+    // Without departments the card has the board's own word for the stage.
+    const staged = readOf([row(14, { life: 'IN_PRODUCTION', status: 'IN_PRODUCTION', stage: { it: 'Taglio', en: 'Cutting' } }), row(15, {})])
+    expect([workCardsOf(staged, PREFIX, 'en').map((card) => card.stage), workCardsOf(staged, PREFIX, 'it').map((card) => card.stage)]).toEqual([['Cutting', null], ['Taglio', null]])
     // An unknown state is no bar (never a failed read).
     const parsed = homeOrdersSchema.parse({ ...read, items: [{ ...row(17), departments: [{ no: 1, state: 'SOMEWHERE' }] }] })
     expect(parsed.items[0]!.departments).toBeUndefined()
@@ -572,7 +575,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line is-emerald"')
     // owb-po-lm7 (S2's StateChip size md, #2229): the ONE shared chip draws it — the Home's own copy went.
     const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('return <StateChip life={card.life} size="md" />')
+    expect(view).toContain('return <StateChip life={card.life} tail={card.stage} size="md" />')
     expect(view).not.toMatch(/lifeChipOf|<Pill tone=\{chip\.tone\}/)
     expect(html).toContain('data-dept="3"')
     expect(html).toContain('data-dept="8"')

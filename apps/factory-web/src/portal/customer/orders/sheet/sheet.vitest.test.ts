@@ -369,6 +369,14 @@ describe('owb-po-lm7 — the sheet gets each order\u2019s departments and each l
     expect(row('ORDER', { departments: [{ no: 1, state: 'SOMEWHERE' }] }).departments).toBeUndefined()
   })
 
+  it('an order in the work passes the board’s word for its stage, in the reader’s language; none sent: none', () => {
+    const stage = { it: 'Taglio', en: 'Cutting' }
+    expect(sheetOrderOf(row('ORDER', { stage }), ctx).stageWord).toBe('Cutting')
+    expect(sheetOrderOf(row('ORDER', { stage }), { ...ctx, locale: 'it' }).stageWord).toBe('Taglio')
+    expect(sheetOrderOf(row('ORDER', { stage: null }), ctx).stageWord).toBeNull()
+    expect(sheetOrderOf(row('ORDER'), ctx).stageWord).toBeNull()
+  })
+
   it('a line passes its small picture (null: the kind mark); an answer without one reads null', () => {
     const base = row('ORDER')
     const withPicture = row('ORDER', { lines: base.lines!.map((line) => ({ ...line, picture: linePicture })) })

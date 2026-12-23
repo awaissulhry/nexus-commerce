@@ -222,6 +222,8 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     await setLevel(P1, 'PROGRESS')
     const shared = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     expect((shared.items as Json[]).some((row) => Array.isArray(row.departments) && row.departments.length > 0)).toBe(true)
+    // The department bar says it already: no second word.
+    for (const row of shared.items as Json[]) expect(row.stage, row.id).toBeNull()
     await setLevel(P1, 'STATUS')
     try {
       const status = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
@@ -234,6 +236,15 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
         expect(row.departments, row.id).toBeNull()
         expect(typeof row.life).toBe('string')
       }
+      // The stage of an order in the work is the board's own word, for who may open the board; nobody else reads it, and no other row has one.
+      const board = new Map(((await ok(browsers.buyer, '/portal/production/board')).items as Json[]).map((row) => [row.id, row.stage?.words ?? null]))
+      const working = (status.items as Json[]).filter((row) => row.status === 'CONFIRMED' || row.status === 'IN_PRODUCTION')
+      expect(working.length).toBeGreaterThan(0)
+      for (const row of working) expect(row.stage, row.id).toEqual(board.get(row.id))
+      for (const row of (status.items as Json[]).filter((entry) => !working.includes(entry))) expect(row.stage, row.id).toBeNull()
+      const designer = await ok(browsers.designer, '/portal/sales-orders/sheet?chip=ALL')
+      expect((await browsers.designer.get('/portal/production/board')).status).toBe(403)
+      for (const row of designer.items as Json[]) expect(row.stage, row.id).toBeNull()
     } finally {
       await setLevel(P1, 'PROGRESS')
     }
