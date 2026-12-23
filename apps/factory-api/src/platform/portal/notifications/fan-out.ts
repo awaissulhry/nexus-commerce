@@ -13,7 +13,7 @@ import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { latestOfGroup } from '../../notifications/store'
 import { partyReaders } from '../tasks/people'
-import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
+import { OWN_PAPER, logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): the mail quotes the message we shared with the customer (never a note).
 // th-backend-g step 2: with who wrote it, for the new-message mail's template.
 import { partnerMessages } from '../../email-out/digest/message-text'
@@ -176,7 +176,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
   const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
-  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST' }] } } }
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST', outcome: 'SENT' }] } } }
   const made = await noticesToMail(caller, tenantId, where, options)
   await mailInstant(caller, made, options, true)
   return made.length
@@ -220,7 +220,6 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
-const OWN_PAPER = 'the paper itself goes to this address by mail'
 const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
 
 /** The worker's handler of a paper's mail that did not go (background.ts), in the mails' own queue. */

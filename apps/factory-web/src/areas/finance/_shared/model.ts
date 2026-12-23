@@ -1,4 +1,4 @@
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, namesAnotherAccount } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
@@ -381,7 +381,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late'
+export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -452,6 +452,12 @@ const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix
   'shipment/site/country': { key: 'check.GOODS_START_COUNTRY', fix: 'companyPage' },
   'shipment/site': { key: 'check.GOODS_START', fix: 'companyPage' },
   'company/bank': { key: 'check.BANK_MISSING', fix: 'bank' },
+  // Another bank account than the company's, by the place it stands in.
+  'causale/account': { key: 'check.ACCOUNT_IN_NOTE', fix: 'text' },
+  'lines/account': { key: 'check.ACCOUNT_IN_LINES', fix: 'lines' },
+  'words/account': { key: 'check.ACCOUNT_ON_PAPER', fix: 'paper' },
+  'look/account': { key: 'check.ACCOUNT_IN_LOOK', fix: 'paper' },
+  'terms/account': { key: 'check.ACCOUNT_IN_TERMS', fix: 'terms' },
 }
 /** The missing fields a refusal names, as problems the page can lead to; empty: it names none. */
 export const namedProblems = (error: unknown): { code: string; path: string; message: string }[] =>
@@ -812,6 +818,7 @@ export function writeProblem(error: unknown): WriteProblem {
     if (paths.some((path) => /(^|[/.])method[/.]PROVIDER_ONLY$/.test(path))) return { key: 'problem.write.providerOnly', reload: false }
     if (paths.some((path) => path.includes('externalRef'))) return { key: 'problem.write.reference', reload: false }
     if (paths.some((path) => path.includes('iban'))) return { key: 'problem.write.iban', reload: false }
+    if (namesAnotherAccount(error)) return { key: 'problem.write.account', reload: false }
     return { key: 'problem.write.invalid', reload: false }
   }
   if (['signed_out', 'forbidden', 'not_found', 'rate_limited', 'unavailable', 'step_up'].includes(error.kind)) return { key: `problem.write.${error.kind}`, reload: error.kind === 'not_found' }

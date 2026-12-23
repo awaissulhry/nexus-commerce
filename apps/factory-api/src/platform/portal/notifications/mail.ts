@@ -29,6 +29,9 @@ import type { EmailRuntime } from '../../email-out/service'
  * (deliverOutbound's own check).
  */
 
+/** Why the news of a paper went to nobody's address: the paper itself went there (the detail of its SKIPPED delivery). */
+export const OWN_PAPER = 'the paper itself goes to this address by mail'
+
 /** The key of the unsubscribe links, from the cookie secret's derived keys (the API's office sign-in object). */
 export const unsubscribeKeyOf = (secrets: Pick<AuthSecrets, 'recoveryCodeHash'>): Buffer => abuseKey(secrets, 'portal-unsubscribe')
 
