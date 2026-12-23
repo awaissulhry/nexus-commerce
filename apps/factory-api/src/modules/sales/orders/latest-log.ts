@@ -4,7 +4,7 @@ import { BASKET_MOVE_ACTION, buildOrderLog, type LogAuditRow } from '@nexus/fact
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
-import { peopleOf, rowsNamingPriced } from './log'
+import { officeRows, peopleOf, rowsNamingPriced, type LogPlace } from './log'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { actorOf } from '../../../core/context'
 import { LATEST_CHANGES_MAX } from './log-contract'
@@ -26,6 +26,7 @@ import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../producti
  *            Today a floor worker NEVER by name, whatever the site's gate: the department (the brief's wall: "never a worker name")
  *   values   typed only (a life word, a date, a count, a picture): no price, cost or note reaches a value, whatever the grains
  *   files    a row that names a priced file only for a reader who sees prices (./log rowsNamingPriced), as in the order's own log
+ *   designer a person and a typed word as the order's own log gives them to the factory's designer (./log officeRows)
  *   order    each row's `order`: ORDER (its SO- number) or REQUEST (its RQ- number, null while never sent) and its id
  *   baskets  owr-s2-32 step 2 (prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship"): a floor row on an order (a basket
  *            moved, a move taken back, its route changed or set back) says its basket's code as the subject's label; a basket moved by
@@ -62,7 +63,7 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
   const sees = seesPrices(actorOf(context))
   return caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
-    const kept: { row: AuditRead; order: OrderOfRow; label: string | null }[] = []
+    const kept: { row: AuditRead; order: OrderOfRow; place: LogPlace; label: string | null }[] = []
     let before: string | null = null
     for (let round = 0; round < ROUNDS && kept.length < limit; round += 1) {
       // Typed here: the page's last id feeds the next page's `where` (else the loop's inference turns on itself).
@@ -80,13 +81,14 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
       // Only the orders and requests the reader may see (the designer scope through on-the-order.ts), in SQL.
       const orderIds = unique([...found.values()].flatMap((entry) => (entry.kind === 'ORDER' ? [entry.id] : [])))
       const requestIds = unique([...found.values()].flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.id] : [])))
-      const seenOrders = orderIds.length > 0 ? await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: orderIds } }] }, select: { id: true, number: true } }) : []
-      const seenRequests = requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: requestIds } }] }, select: { id: true, number: true } }) : []
-      const numberOf = new Map<string, string | null>([...seenOrders.map((row) => [`ORDER:${row.id}`, row.number] as const), ...seenRequests.map((row) => [`REQUEST:${row.id}`, row.number] as const)])
+      const seenOrders = orderIds.length > 0 ? await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: orderIds } }] }, select: { id: true, number: true, companyId: true, partyId: true } }) : []
+      const seenRequests = requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: requestIds } }] }, select: { id: true, number: true, companyId: true, partyId: true } }) : []
+      const seen = new Map<string, { readonly number: string | null; readonly place: LogPlace }>([['ORDER', seenOrders] as const, ['REQUEST', seenRequests] as const].flatMap(([kind, list]) => list.map(({ id, number, ...of }) => [`${kind}:${id}`, { number, place: { ...of, recordId: id } }] as const)))
       for (const row of rows) {
         const entry = found.get(row.id)
-        if (!entry || !numberOf.has(`${entry.kind}:${entry.id}`)) continue
-        kept.push({ row, order: { kind: entry.kind, id: entry.id, number: numberOf.get(`${entry.kind}:${entry.id}`) ?? null }, label: entry.label })
+        const at = entry ? seen.get(`${entry.kind}:${entry.id}`) : undefined
+        if (!entry || !at) continue
+        kept.push({ row, order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
         if (kept.length >= limit) break
       }
       if (batch.length < BATCH) break
@@ -102,7 +104,9 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
     const stepDepartments = await stepDepartmentsOfSteps(client, unique(rows.flatMap((row) => (row.action === BASKET_MOVE_ACTION ? movedStepsOf(row) : []))))
     const built = buildOrderLog(rows, { door: 'office', gate, ...people, hiddenWorkerRows: new Set(rows.filter((row) => row.audience === 'FLOOR').map((row) => row.id)), labels, rowLabels, stepDepartments })
     const orderOf = new Map(kept.map((entry) => [entry.row.id, entry.order]))
-    return { rows: built.map((row) => ({ ...row, order: orderOf.get(row.id)! })) }
+    const placeOf = new Map(kept.map((entry) => [entry.row.id, entry.place]))
+    const read = await officeRows(client, actorOf(context), rows, built, (rowId) => placeOf.get(rowId)!)
+    return { rows: read.map((row) => ({ ...row, order: orderOf.get(row.id)! })) }
   })
 }
 

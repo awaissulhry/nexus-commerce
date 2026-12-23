@@ -528,8 +528,26 @@ describe('the history on the record (PLT-104)', () => {
     expect(await tested('oneCustomer')).not.toContain(bought.id)
     const refused = async (recordId: string) => (await no('oneCustomer', 'POST', '/approvals/requests', { kind: 'PURCHASE_ORDER', recordId, note: null }, 404)).message
     expect(await refused(bought.id)).toBe(await refused(newId()))
-    await force(`DELETE FROM "RoleAssignment" WHERE id = $1`, [roleRow])
     await ok('owner', 'PUT', `/approvals/rules/${finance.id}`, { version: on.version, active: false })
+
+    // A rule that names only them: nobody can say yes to what is about the other customer. Who asked and who keeps the rules hear it, once; they do not.
+    const only = (await ok('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: null, name: 'One person says yes (made-up)', condition: { combinator: 'and', rows: [] }, approver: { userId: kept }, sequence: 1 }, 201)).rule
+    const onlyOn = (await ok('owner', 'PUT', `/approvals/rules/${only.id}`, { version: only.version, active: true })).rule
+    const notices = async (taskId: string) =>
+      h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.owner }, (client) =>
+        client.$transaction(async (tx) => (await APPROVAL_TASK_NOTICES[0]!.drafts(ruleContext(tx, A.tenant, new Date()), (await tx.outboxEvent.findFirstOrThrow({ where: { type: 'approval.requested', subject: taskId }, select: { payload: true } })).payload)).map(({ userId, messageKey }) => ({ userId, messageKey }))),
+      )
+    const reached = (await ask('buyer', (await draftOrder('buyer', '630')).id)).task as Json
+    expect(await notices(reached.id)).toEqual([{ userId: kept, messageKey: 'notifications.approval.taskAsked' }])
+    const lost = await draftOrder('buyer', '640')
+    await force(`UPDATE "PurchaseOrder" SET "partyId" = (SELECT "partyId" FROM "PurchaseOrder" WHERE "tenantId" = $2 AND number = 'SEED-PO-0002') WHERE id = $1`, [lost.id, A.tenant])
+    const silent = await notices(((await ask('buyer', lost.id)).task as Json).id)
+    expect(new Set(silent.map((notice) => notice.messageKey))).toEqual(new Set(['notifications.approval.taskNobody']))
+    expect(silent.map((notice) => notice.userId)).toEqual(expect.arrayContaining([PEOPLE.buyer, PEOPLE.owner]))
+    for (const other of [kept, PEOPLE.finance]) expect(silent.map((notice) => notice.userId)).not.toContain(other)
+    expect(new Set(silent.map((notice) => notice.userId)).size).toBe(silent.length)
+    await ok('owner', 'PUT', `/approvals/rules/${only.id}`, { version: onlyOn.version, active: false })
+    await force(`DELETE FROM "RoleAssignment" WHERE id = $1`, [roleRow])
   })
 
   it('an adjustment of stock that is another customer’s: the finished goods of its own style, and a lot it gave', async () => {

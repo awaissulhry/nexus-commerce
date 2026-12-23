@@ -65,6 +65,7 @@ const SESSIONS: Record<string, SessionContext> = {
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release', 'orders.view'])]),
   // Starts the work and answers no customer.
   printer: office([grant(['home.view', 'orders.view', 'production.print.start'])]),
+  buyer: office([grant(['home.view', 'purchasing.view', 'purchasing.manage', 'inventory.stock.view', 'inventory.adjust'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
 }
 
@@ -1360,7 +1361,7 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     expect(await codes()).toContain('CUSTOMER_ASKS')
     // Today of whoever prints says the same, and who answers it; nothing of who asked.
     const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
-    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true, solvedBy: [] }])
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, written: null, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true, solvedBy: [] }])
     expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false, solvedBy: [] }])
     // Which role answers it is said by its name, never who keeps the roles while another can; and only a role that somebody holds at the company.
     const holds = async (name: string, rights: string[], everywhere = true) => {
@@ -1377,5 +1378,42 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
     expect(await codes()).not.toContain('CUSTOMER_ASKS')
     expect(await today('sales')).toEqual([])
+  })
+})
+
+describe('Today asks the buyer for a material only while it is still to buy', () => {
+  it('goods that are here and wait for their test are not ordered a second time', async () => {
+    const order = await orderId('SO-PRINT-ASKS-2')
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE quantity > 0 AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+    const [lining, grey] = [idOf('product:item:lining'), idOf('product:item-colour:lining:GRY')]
+    const toOrder = async () => ((await ok('buyer', 'GET', '/production/print-start/needs')).rows as Json[]).find((row) => row.kind === 'MATERIAL' && row.on.id === `${lining}:${grey}:${A.siteA1}`)
+    const before = (await toOrder())!
+    expect(Number(before.amount.quantity)).toBeGreaterThan(10)
+    const lot = newId()
+    const [bin] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [A.siteA1])
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'T-PRINT-HELD', 'RELEASED', now(), now())`, [lot, A.tenant, A.companyA, A.siteA1, lining, grey])
+    const adjust = async (quantity: string) => ok('buyer', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: lining, itemColourId: grey, lotId: lot, locationId: bin!.id, direction: 'IN', quantity, note: 'Made-up lot.' }, 201)
+    await adjust('10')
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE' WHERE id = $1`, [lot])
+    // Ten metres go to the orders that are in work already and miss it too: for these it is all still to order.
+    expect((await toOrder())!.amount).toEqual(before.amount)
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityNote" = NULL WHERE id = $1`, [lot])
+    await adjust('100000')
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE' WHERE id = $1`, [lot])
+    expect(await toOrder()).toBeUndefined()
+    // Found bad, it helps nobody: the buyer is asked again.
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    expect((await toOrder())!).toMatchObject({ amount: before.amount, written: null, maySolve: true })
+    // Somebody wrote the order and did not send it: said with its number, so that it is not forgotten; only to who reaches every customer.
+    const [customer] = await admin<{ party: string }>(`SELECT "partyId" AS party FROM "SalesOrder" WHERE id = $1`, [order])
+    SESSIONS.kept = office([{ permissions: ['home.view', 'purchasing.view', 'purchasing.manage'], companies: 'all', sites: 'all', parties: [customer!.party] }])
+    const theirs = async () => ((await ok('kept', 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'MATERIAL' && row.on.id.startsWith(lining))
+    expect(await theirs()).toMatchObject([{ written: null }])
+    const saved = await ok('buyer', 'POST', '/purchasing/order-now', { companyId: A.companyA, siteId: A.siteA1, supplierId: idOf('party:P2'), lines: [{ itemId: lining, itemColourId: grey, quantity: '100000', uom: 'M' }], needDate: '2099-01-10', how: 'LATER' }, 201)
+    expect((await toOrder())!).toMatchObject({ written: { id: saved.order.id, number: saved.order.number }, maySolve: true })
+    expect(await theirs()).toEqual([])
+    // It waits for a yes: that person has it, the buyer is asked nothing.
+    await force(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [saved.order.id])
+    expect(await toOrder()).toBeUndefined()
   })
 })

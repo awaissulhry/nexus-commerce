@@ -155,27 +155,32 @@ export async function listFollowers(caller: CommandCaller, record: RecordRef) {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   return caller.withClient(async (client) => {
-    await openedRecord(client, context, record)
+    const { scope } = await openedRecord(client, context, record)
     const where = { recordType: record.type, recordId: record.id }
     // One after another: a scoped client is one transaction (no Promise.all on it).
     const rows = await client.recordFollower.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: FOLLOWERS_SHOWN, select: { userId: true, reason: true, muted: true, createdAt: true, createdById: true, partyId: true } })
     const count = await client.recordFollower.count({ where })
     const mine = await client.recordFollower.findFirst({ where: { ...where, userId: context.actorId }, select: { muted: true, reason: true } })
-    const names = new Map(
-      (await client.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => [row.userId, row.createdById]).filter((id): id is string => id !== null))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]),
-    )
+    const ids = [...new Set(rows.flatMap((row) => [row.userId, row.createdById]).filter((id): id is string => id !== null))]
+    const people = new Map((await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, party: { select: { legalName: true, tradeName: true } } } })).map((user) => [user.id, user]))
+    // The designer's wall: without a contact to write, a person of the customer is the customer.
+    const step = designerStepOf(actorOf(context), record.type, scope)
+    const nameOf = (userId: string): string => {
+      const person = people.get(userId)
+      return (person?.party && step !== null && step !== 'WRITE' ? (person.party.tradeName ?? person.party.legalName) : person?.displayName) ?? ''
+    }
     return {
       record: { type: record.type, id: record.id },
       count,
       me: { following: mine !== null, muted: mine?.muted ?? false, reason: mine?.reason ?? null },
       followers: rows.map((row) => ({
         userId: row.userId,
-        name: names.get(row.userId) ?? '',
+        name: nameOf(row.userId),
         me: row.userId === context.actorId,
         reason: row.reason,
         muted: row.muted,
         since: toUtcIso(row.createdAt),
-        addedBy: row.createdById && row.createdById !== row.userId ? { id: row.createdById, name: names.get(row.createdById) ?? '' } : null,
+        addedBy: row.createdById && row.createdById !== row.userId ? { id: row.createdById, name: nameOf(row.createdById) } : null,
         // B-TH-068: a portal person of the record's outside company (a project member), not one of our colleagues.
         outside: row.partyId !== null,
       })),

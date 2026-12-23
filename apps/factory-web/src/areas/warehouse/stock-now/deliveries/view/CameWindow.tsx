@@ -10,7 +10,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { DeliveryFacts, DueLine } from '../api'
-import { cameHeld, hidesCame, leatherOpen, nameOf, newHide, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
+import { cameHeld, hidesCame, nameOf, newHide, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
@@ -145,7 +145,13 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                 <td className="fw-bn-num" data-label={t('came.col.came')}>
                   {leather ? (
                     <b>
-                      {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                      {state.came === null && hidesCame(own) === 0 ? (
+                        '?'
+                      ) : (
+                        <>
+                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                        </>
+                      )}
                     </b>
                   ) : (
                     <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('came.howManyOf', { thing })} aria-invalid={state.came === null} value={own.came} onChange={(event) => actions.onLine(own.id, { came: event.target.value })} />
@@ -208,16 +214,17 @@ function PlacePick({ facts, line, value, onChange }: { readonly facts: DeliveryF
   )
 }
 
-const WAYS: readonly LeatherWay[] = ['EACH', 'LIST', 'SUM']
+const WAYS: readonly LeatherWay[] = ['EACH', 'LIST', 'SUM', 'NONE']
 
-/** Leather: each hide with its own number and area, or their list read for you, or only the sum. */
+/** Leather: did it come? Each hide with its own number and area, their list read for you, only the sum, or none of it. */
 function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts; readonly line: DueLine; readonly own: CameLineDraft; readonly actions: CameWindowActions }) {
   const t = useStockWords()
   const uom = t(`uom.${line.uom}`)
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (
     <div className="fw-bn-stack fw-sn-leather">
-      <div className="fw-bn-three" role="radiogroup" aria-label={t('leather.label')}>
+      <b>{t('leather.did')}</b>
+      <div className="fw-bn-three" role="radiogroup" aria-label={t('leather.did')}>
         {WAYS.map((way) => (
           <SelectableCard key={way} role="radio" title={t(`leather.${way}`)} selected={own.way === way} onSelect={() => actions.onLine(own.id, { way })}>
             {t(`leather.${way}hint`, { uom })}
@@ -239,7 +246,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
           <ListRead onText={(text) => actions.onListText(own.id, text)} />
         </Field>
       ) : null}
-      {own.way !== 'SUM' ? (
+      {own.way === 'EACH' || own.way === 'LIST' ? (
         <>
           <ul className="fw-sn-hides" aria-label={t('leather.EACH')}>
             {own.hides.map((hide, index) => (
@@ -272,9 +279,11 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
           </div>
         </>
       ) : null}
-      <Field label={t('leather.lot')} hint={line.oneDyeBatch ? t('leather.oneBatch') : undefined}>
-        <Input value={own.theirLot} maxLength={60} onChange={(event) => actions.onLine(own.id, { theirLot: event.target.value })} />
-      </Field>
+      {own.way === 'NONE' ? null : (
+        <Field label={t('leather.lot')} hint={line.oneDyeBatch ? t('leather.oneBatch') : undefined}>
+          <Input value={own.theirLot} maxLength={60} onChange={(event) => actions.onLine(own.id, { theirLot: event.target.value })} />
+        </Field>
+      )}
     </div>
   )
 }
@@ -307,7 +316,6 @@ const TELLS: readonly DeliveryTell[] = ['MAIL', 'OUTSIDE', 'LATER']
 function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowModel; readonly facts: DeliveryFacts; readonly draft: CameDraft; readonly actions: CameWindowActions }) {
   const t = useStockWords()
   const locale = useLocale()
-  const open = leatherOpen(facts, draft)
   const trouble = troubleOf(facts, draft)
   const says = [
     ...trouble.notGood.map((line) => t('wrong.bad', { quantity: quantity(line.quantity, locale), uom: t(`uom.${line.uom}`), thing: [line.name, line.colour].filter(Boolean).join(', '), place: facts.holdPlace ?? t('wrong.holdPlace') })),
@@ -325,7 +333,6 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
             ))}
           </ul>
         ) : null}
-        {open.length > 0 ? <p className="fw-bn-hint">{t('wrong.leatherOpen', { things: open.join(', ') })}</p> : null}
         {trouble.missing.length > 0 ? <p className="fw-bn-hint">{t('wrong.stays')}</p> : null}
       </Banner>
       {facts.may.tell ? (

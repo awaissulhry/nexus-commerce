@@ -11,8 +11,12 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard } from '../auth/portal/testing/portal'
+import { attachmentDisposition } from '../files/rules'
+import { dispositionShown } from '../files/shown-names'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../auth/sessions/testing/harness'
-import { adminOf, fileOf, groupOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
+import { listFollowers } from './followers'
+import { typedEverywhere } from './chat/testing/typed-everywhere'
+import { adminOf, everywhere, fileOf, groupOf, idOf, officeAs, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
 
 /**
  * THE DESIGNER'S WALL through the real app, the real sign-ins and row-level security (factory-domain threads/designer/contact): a factory
@@ -51,7 +55,7 @@ let world: S3World
 let designer: Browser
 let designerId = ''
 let buyer: Browser
-const R = { order: '', other: '', sent: '', group: '', photo: '', voice: '', secret: '', note: '' }
+const R = { order: '', other: '', sent: '', asked: '', group: '', photo: '', voice: '', secret: '', note: '' }
 let serial = 0
 
 const admin = <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => adminOf(h)<T>(sql, values)
@@ -82,6 +86,7 @@ beforeAll(async () => {
   R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   R.other = await idOf(h, world, 'SalesOrder', 'SEED-SO-0003')
   R.sent = await idOf(h, world, 'PortalOrderRequest', 'SEED-RQ-0001')
+  R.asked = await idOf(h, world, 'PortalOrderRequest', 'SEED-RQ-0002')
   // The designer: the ready-made role, a real password.
   const user = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `dora.designer.${NS}@seed-a.example.com`, role: 'designer' })
   designerId = user.id
@@ -129,6 +134,20 @@ describe('WAYS: from the designer to the customer', { timeout: SLOW_TEST_TIMEOUT
       for (const door of ['replies', 'notes']) expect((await designer.post(`/threads/Party/${partyId}/${door}`, { body: 'Made-up: hello from the designer' }, key())).status, door).toBe(404)
       expect(await messagesOn(partyId)).toBe(before)
     }
+  })
+
+  it('who is in a group and who follows an order: the customer by its name, never which person; the office reads the person', async () => {
+    await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "partyId") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, values: [newId(), world.tenantId, R.order, world.people.buyer.id, world.p1] }])
+    const { person, customer } = (await adminOf(h)<{ person: string; customer: string }>(`SELECT u."displayName" AS person, COALESCE(p."tradeName", p."legalName") AS customer FROM "User" u JOIN "Party" p ON p.id = u."partyId" WHERE u.id = $1`, [world.people.buyer.id]))[0]!
+    const group = await designer.get(`/chat/threads/ChatGroup/${R.group}/people`)
+    expect(group.status, text(group.body)).toBe(200)
+    expect((group.body.people as Json[]).filter((one) => one.side === 'CUSTOMER')).toEqual([expect.objectContaining({ userId: null, name: customer, mentionable: false, mayTakeOut: false })])
+    const order = await designer.get(`/chat/threads/SalesOrder/${R.order}/people`)
+    const followers = await designer.get(`/threads/SalesOrder/${R.order}/followers`)
+    expect((followers.body.followers as Json[]).find((one) => one.outside)).toMatchObject({ name: customer })
+    for (const answer of [group, order, followers]) expect(text(answer.body)).not.toContain(person)
+    const seen = await listFollowers(officeAs(h, world, world.office.owner, everywhere(['threads.read', 'orders.view', 'parties.view'])), { type: 'SalesOrder', id: R.order })
+    expect(seen.followers.find((one) => one.outside)).toMatchObject({ name: person })
   })
 
   it("the order's chat: the office's words alone; a word to the customer is refused before anything is written, a note to the office is not", async () => {
@@ -516,7 +535,7 @@ async function designerRoutes(wanted: (method: string) => boolean): Promise<stri
 
 describe('SWEEP: no way to a person of the customer in any answer', { timeout: 30 * 60_000 }, () => {
   /** The records a `recordType` / `recordId` pair names, all of customer A. */
-  const RECORDS = (): [string, string][] => [['SalesOrder', R.order], ['Party', world.p1], ['PortalOrderRequest', R.sent], ['ChatGroup', R.group]]
+  const RECORDS = (): [string, string][] => [['SalesOrder', R.order], ['Party', world.p1], ['PortalOrderRequest', R.sent], ['PortalOrderRequest', R.asked], ['ChatGroup', R.group]]
   /** Parameters whose table is not their name. */
   const TABLES: Readonly<Record<string, string>> = { orderId: 'SalesOrder', salesOrderId: 'SalesOrder', customerId: 'Party', partyId: 'Party', requestId: 'PortalOrderRequest', fileId: 'StoredFile', contactId: 'PartyContact', addressId: 'PartyAddress', lineId: 'SalesOrderLine', roundId: 'SampleRound', companyId: 'Company', siteId: 'Site', userId: 'User', styleId: 'Style', revisionId: 'StyleRevision' }
   let tables = new Map<string, Set<string>>()
@@ -526,6 +545,7 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
   /** Up to two ids of customer A's own rows for a parameter (`xxxId`): the table of its name, else the shortest table that ends with it. */
   async function idsFor(param: string): Promise<string[]> {
     if (param === 'orderId' || param === 'salesOrderId') return [R.order]
+    if (param === 'requestId') return [R.asked, R.sent]
     if (param === 'partyId' || param === 'customerId') return [world.p1]
     if (param === 'personKey') return [`u:${world.people.buyer.id}`]
     const known = found.get(param)
@@ -557,7 +577,8 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
       }
       urls = [...new Set(next)]
     }
-    return urls.slice(0, 6)
+    // The files that were taken out are the same address, asked for them.
+    return [...urls.slice(0, 6), ...(route === '/sales/orders/:orderId/files' ? urls.map((url) => `${url}?removed=true`) : [])]
   }
 
   /** GET, and when the answer says which query it needs, once more with it (customer A's records; the first word an enumeration offers). */
@@ -580,13 +601,24 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     return { url: at, answer }
   }
 
-  it('every read of a designer: no e-mail, no phone of the customer’s people, no shared word, no sum', async () => {
+  it('every read of a designer: no e-mail, no phone, no name of the customer’s people, not in what they typed either; no shared word, no sum', async () => {
+    // One person of customer A wrote a way to them in every place of the order a customer can write in, and the designer was put on both.
+    const PERSON = 'Marta Madeup'
+    await typedEverywhere(h, { tenantId: world.tenantId, companyId: world.companyA, partyId: world.p1, orderId: R.order, requestId: R.asked }, { name: PERSON, email: `marta.${NS}@brand-a.example` }, `TYPED call me ${REACH.phone} or ${REACH.email}`)
+    // The plant is real: Sales reads the words and the person, as they were typed, at each of these doors.
+    const sam = await salesPerson()
+    for (const url of [`/sales/orders/${R.order}`, `/sales/orders/${R.order}/log`, `/sales/orders/${R.order}/files`, `/sales/orders/${R.order}/line-asks`, `/sales/order-requests/${R.asked}/draft`, `/sales/order-requests/${R.asked}/log`, '/sales/orders/latest-changes?limit=7']) {
+      freshGuard(h)
+      const read = await sam.get(url)
+      expect(read.status, `${url} ${text(read.body).slice(0, 300)}`).toBe(200)
+      for (const word of [REACH.phone, PERSON]) expect(text(read.body), url).toContain(word)
+    }
     for (const row of await admin<{ table: string; column: string }>(`SELECT table_name AS "table", column_name AS "column" FROM information_schema.columns WHERE table_schema = 'public'`)) {
       if (!tables.has(row.table)) tables.set(row.table, new Set())
       tables.get(row.table)!.add(row.column)
     }
     // What reaches a person of customer A: every e-mail, phone, certified mail and web address the database keeps of it and of its people.
-    const reach = new Set<string>([REACH.email, REACH.phone])
+    const reach = new Set<string>([REACH.email, REACH.phone, PERSON])
     for (const [table, columns] of tables) {
       if (!/^(Party|User$|Portal)/.test(table) || !(columns.has('partyId') || table === 'Party')) continue
       for (const column of [...columns].filter((name) => /email|phone|^pec$|website/i.test(name))) {
@@ -611,11 +643,22 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
       }
     }
     expect(leaks).toEqual([])
+    // The name the browser saves a file of the customer under is read so too; Sales saves it as it was sent.
+    const file = (await admin<{ storageKey: string; originalName: string }>(`SELECT "storageKey", "originalName" FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" LIKE 'TYPED%' LIMIT 1`, [R.order]))[0]!
+    const saved = (actorId: string, right: 'orders.view.own' | 'orders.view') => dispositionShown(officeAs(h, world, actorId, everywhere(['files.read', right])), { key: file.storageKey, contentType: 'image/jpeg', disposition: attachmentDisposition(file.originalName) })
+    expect(await saved(salesId, 'orders.view')).toContain('000 1122')
+    expect(await saved(designerId, 'orders.view.own')).not.toMatch(/000.*1122|reach\.me/)
+    expect(await saved(designerId, 'orders.view.own')).toContain('.jpg')
+    // Who reads every customer's orders is no designer, whatever other role they hold too.
+    const both = officeAs(h, world, salesId, everywhere(['files.read', 'orders.view.own']), everywhere(['files.read', 'orders.view']))
+    expect(await dispositionShown(both, { key: file.storageKey, contentType: 'image/jpeg', disposition: attachmentDisposition(file.originalName) })).toContain('000 1122')
     // The sweep reached real answers, the customer's own card and its order among them (an empty sweep proves nothing).
     const reached = new Set(swept.filter((row) => row.status < 300).map((row) => row.route))
     for (const route of ['/parties/:id', '/parties/:partyId', '/sales/orders/:orderId', '/sales/orders/:id', '/threads/:recordType/:recordId', '/chat/conversations', '/design-desk']) {
       if (swept.some((row) => row.route === route)) expect([...reached], route).toContain(route)
     }
+    // … and every door a customer's own words come out of.
+    for (const route of ['/sales/orders/:orderId/log', '/sales/orders/:orderId/files', '/sales/orders/:orderId/line-asks', '/sales/order-requests/:requestId/log', '/sales/order-requests/:requestId/draft', '/sales/orders/latest-changes', '/sales/orders/sheet', '/threads/:recordType/:recordId/followers', '/files']) expect([...reached], route).toContain(route)
     expect(reached.size, `of ${new Set(swept.map((row) => row.route)).size} routes`).toBeGreaterThan(60)
   })
 

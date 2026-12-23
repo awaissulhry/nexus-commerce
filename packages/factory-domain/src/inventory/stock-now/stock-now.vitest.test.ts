@@ -3,7 +3,7 @@ import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, GIVE_COMMAND, part
 import { countDifference, stillSays } from './count'
 import { shareGive } from './give'
 import { LOCATION_KIND_PROFILES } from '../locations-depth/kinds'
-import { AWAY_PLACES, holdWhyOf, stockGroupOf } from './rows'
+import { AWAY_PLACES, HOLD_WHYS, holdWhyOf, onlyWaits, stockGroupOf } from './rows'
 
 describe('an act is all the moves one press made', () => {
   it('reads the shared front of the keys', () => {
@@ -98,9 +98,12 @@ describe('rows', () => {
     expect(holdWhyOf(lot({ qualityStatus: 'REJECTED', requiresCrViTest: true, crViStatus: 'FAIL' }), none)).toBe('TEST_FAILED')
     expect(holdWhyOf(lot({ qualityStatus: 'QUARANTINE', noted: true }), none)).toBe('NOT_GOOD')
     expect(holdWhyOf(lot({ requiresCrViTest: true, crViStatus: 'PENDING' }), none)).toBe('TEST_WAITS')
-    expect(holdWhyOf(lot({ qualityStatus: 'BLOCKED' }), none)).toBe('CHECK')
+    expect(holdWhyOf(lot({ qualityStatus: 'QUARANTINE' }), none)).toBe('CHECK')
+    expect(holdWhyOf(lot({ qualityStatus: 'BLOCKED', requiresCrViTest: true, crViStatus: 'PENDING' }), none)).toBe('HOLD')
     expect(holdWhyOf(null, { byHold: false, atHoldPlace: true })).toBe('NOT_GOOD')
     expect(holdWhyOf(null, none)).toBe(null)
+    // Only what waits for a test or a look helps an order one day.
+    expect([HOLD_WHYS.filter(onlyWaits), onlyWaits(null)]).toEqual([['TEST_WAITS', 'CHECK'], false])
   })
 })
 

@@ -13,9 +13,11 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf, quantityText, seesCost, type Reader } from '../store'
+import { coverView } from '../../planning/readiness/cover-contract'
 import { activeSourcesOf } from '../supplier-items/store'
 import { askedRaws, buildRequests, latestRuns, planRaws, planWhy, reorderRaws, type Built } from './build'
 import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-1
+import { TO_BUY } from './listed'
 // N33: the filter bar above the queue.
 import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
@@ -32,15 +34,12 @@ import { asksOf } from '../../../platform/list-filters/where'
 
 const DECISION_OF: Readonly<Record<Exclude<RequestStatus, 'WAITING_APPROVAL'>, 'OPEN' | 'ORDERED' | 'IGNORED'>> = { OPEN: 'OPEN', CONVERTED: 'ORDERED', SET_ASIDE: 'IGNORED' }
 
-/** Something to buy: a suggestion above 0, or a firm planned order. */
-const TO_BUY: Prisma.MaterialRequirementWhereInput = { action: 'BUY', OR: [{ suggestedQuantity: { gt: 0 } }, { firmQuantity: { not: null } }] }
-
 /** The request may be seen: its site, and its supplier when it has one. */
 export const reaches = (actor: Actor, built: Pick<Built, 'companyId' | 'siteId' | 'supplier'>): boolean =>
   can(actor, PURCHASING_VIEW, { companyId: built.companyId, siteId: built.siteId, ...(built.supplier ? { partyId: built.supplier.id } : {}) })
 
-/** A request as the routes answer it. */
-export function requestView(built: Built, withCost: boolean) {
+/** A request as the routes answer it. `whole`: the reader reaches every customer, so the numbers over all orders are theirs to read. */
+export function requestView(built: Built, withCost: boolean, whole: boolean) {
   const amount = withCost && built.unitPrice !== null && built.currency !== null ? safeAmount(built.quantity, built.unitPrice, built.currency) : null
   const plan = built.plan
   const reorder = built.reorder
@@ -76,6 +75,8 @@ export function requestView(built: Built, withCost: boolean) {
     ...(withCost ? { unitPrice: asMoney('cost', built.unitPrice), expectedAmount: asMoney('cost', amount) } : {}),
     hold: built.hold,
     warnings: [...built.warnings],
+    cover: built.cover && whole ? coverView(built.cover) : null,
+    replacement: built.replacement !== null ? { supplier: whole ? built.replacement : null } : null,
     plan: plan
       ? {
           runId: plan.runId,
@@ -88,6 +89,7 @@ export function requestView(built: Built, withCost: boolean) {
           heldStock: quantityText(plan.row.heldStock),
           onOrder: quantityText(plan.row.onOrder),
           netQuantity: quantityText(plan.row.netQuantity),
+          toBuy: plan.toBuy,
           suggestedQuantity: quantityText(plan.row.suggestedQuantity),
           suggestedUom: plan.row.suggestedUom,
           orders: [...plan.orders],
@@ -103,6 +105,7 @@ export function requestView(built: Built, withCost: boolean) {
           method: reorder.method,
           position: reorder.need.position,
           usable: reorder.stock.usable,
+          waiting: reorder.stock.waiting,
           onOrder: reorder.stock.onOrder,
           reserved: reorder.stock.reserved,
           level: reorder.need.level,
@@ -124,6 +127,8 @@ export function requestView(built: Built, withCost: boolean) {
           description: asked.request.description,
           quantity: quantityText(asked.request.quantity),
           uom: asked.request.uom,
+          orderedSince: asked.orderedSince.length > 0 ? { orders: whole ? [...asked.orderedSince] : [] } : null,
+          forOrders: whole ? asked.forOrders : null,
           workOrder: asked.request.workOrder ? { id: asked.request.workOrder.id, number: asked.request.workOrder.number } : null,
           shortage: asked.shortage,
           approvalTaskId: asked.request.approvalTaskId,
@@ -144,6 +149,10 @@ export function safeAmount(quantity: string, unitPrice: string, currency: string
   }
 }
 
+const wholeOf = (actor: Actor, entry: { readonly companyId: string; readonly siteId: string }): boolean => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })
+/** gh-c WS-PU-1: the plan mixes customers (its lines name every customer's orders): its lines only where the caller reaches every party, as planning (B-PR-07). */
+const runsOf = async (db: Reader, actor: Actor, siteId?: string) => (await latestRuns(db, siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }) && wholeOf(actor, run))
+
 interface QueueScope {
   readonly siteId?: string | undefined
   readonly kind?: RequestKind | undefined
@@ -156,9 +165,8 @@ interface QueueScope {
 
 /** Every request of the scope the caller reaches, built and in the queue's order. */
 async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: BusinessDate): Promise<Built[]> {
-  // gh-c WS-PU-1: the plan mixes customers (its lines name every customer's orders): its lines only where the caller reaches every
-  // party, as planning (B-PR-07); the reorder rows and the requests asked are listed as before.
-  const runs = (await latestRuns(db, scope.siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }) && reachesEveryParty(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }))
+  // The reorder rows and the requests asked are listed whoever's customers they are for.
+  const runs = await runsOf(db, actor, scope.siteId)
   const only = (kind: RequestKind) => scope.kind === undefined || scope.kind === kind
   const plans = only('PLAN') && scope.plan !== null ? await planRaws(db, runs, { AND: [TO_BUY, scope.plan] }) : []
   const ruleScope = scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.ItemPlanningWhereInput
@@ -239,6 +247,7 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
       query.status === 'WAITING_APPROVAL' ? null : { ...(query.status === 'ALL' ? {} : { decision: DECISION_OF[query.status] }), ...(query.itemId ? { itemId: query.itemId } : {}) }
     const asked: Prisma.PurchaseRequestWhereInput = { status: { in: requestStatusesOf(query.status) }, ...(query.itemId ? { itemId: query.itemId } : {}) }
     const built = await queueOf(client, actor, { siteId: query.siteId, kind: query.kind, plan, withReorder: query.status === 'OPEN' || query.status === 'ALL', asked }, today)
+    const runs = await runsOf(client, actor, query.siteId)
     const inBar = barTest(actor, query, today)
     const matching = built.filter(
       (entry) =>
@@ -261,7 +270,8 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
     const withCost = seesCost(context)
     return {
       asOf: toUtcIso(now),
-      requests: page.map((entry) => requestView(entry, withCost)),
+      requests: page.map((entry) => requestView(entry, withCost, wholeOf(actor, entry))),
+      counted: runs.map((run) => ({ siteId: run.siteId, at: toUtcIso(run.startedAt) })),
       matching: matching.length,
       ...(group ? { groups } : {}),
       nextCursor: start + query.limit < matching.length ? page[page.length - 1]!.id : null,
@@ -298,7 +308,7 @@ export async function getRequest(caller: CommandCaller, kindSegment: string, ref
     const sources = rankedSources(await activeSourcesOf(client, [built.item.id]), { companyId: built.companyId, itemId: built.item.id, itemColourId: built.colour?.id ?? null })
     const parties = new Map((sources.length === 0 ? [] : await client.party.findMany({ where: { id: { in: sources.map((source) => source.partyId) } }, select: { id: true, code: true, legalName: true, tradeName: true, status: true } })).map((party) => [party.id, party]))
     return {
-      request: requestView(built, withCost),
+      request: requestView(built, withCost, wholeOf(actor, built)),
       sources: sources
         .filter((source) => can(actor, PURCHASING_VIEW, { companyId: source.companyId, partyId: source.partyId }))
         .map((source) => {
