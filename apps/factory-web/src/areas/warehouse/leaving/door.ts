@@ -125,10 +125,12 @@ export interface DoorDraft {
   readonly solved: readonly string[]
   /** What a person says of ONE line, in ready words, by `<goods>.<code>`: it answers that line and no other, and goes into the history. */
   readonly said: Readonly<Record<string, string>>
+  /** The goods (door item ids) this window sent new labels of to a printer: that moved their version, whatever the printer says. */
+  readonly printed: readonly string[]
   /** What was green in the question before this one, and is asked again: only an act makes it green now, never a read alone. */
   readonly stuck: readonly string[]
 }
-export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, stuck: [] })
+export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, printed: [], stuck: [] })
 /** What goods are called in the window's answers: their shipment, or the orders it is still to be made of. */
 export const nameOf = (item: Pick<DoorItem, 'id' | 'orderIds'>): string => item.id || (item.orderIds ?? []).join('+')
 export const solvedKey = (item: Pick<DoorItem, 'id' | 'orderIds'>, code: string): string => `${nameOf(item)}.${code}`
@@ -178,7 +180,17 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
 /** A paper of the law that a person may pass is still open: of several, also beside one that nobody may pass. */
 export const asksLaw = (items: readonly DoorItem[], draft: DoorDraft): boolean => mayGo(items, draft).some((item) => openStops(item, draft).some((stop) => stop.way === 'LAW'))
 /** The window's next question starts from what was typed only when it asks the very same; who fetched the goods stays in any case. A line is never green before it is read again. */
-export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({ ...(same ? draft : EMPTY_DRAFT), who: draft.who, solved: [], said: same ? draft.said : {}, stuck: draft.solved })
+export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({
+  ...(same ? draft : EMPTY_DRAFT),
+  who: draft.who,
+  solved: [],
+  printed: [],
+  // Asked again about an old label: the word about the new one was of a label that is old by now.
+  said: same ? Object.fromEntries(Object.entries(draft.said).filter(([key]) => !key.endsWith(`.${BOX_LABEL_AGAIN}`))) : {},
+  stuck: draft.solved,
+})
+/** Whether the person's answers moved these goods on, so the press must name the version they have now: a label printed here, or put right here. */
+export const movedByAnswer = (draft: DoorDraft, id: string): boolean => draft.printed.includes(id) || draft.solved.some((key) => key.startsWith(`${id}.`))
 /** The longest reason that still fits beside the word about the law. */
 export const WHY_MAX = OVERRIDE_REASON.max - 240
 export const LAW_MAX = 180
