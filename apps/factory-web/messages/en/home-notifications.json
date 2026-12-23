@@ -224,7 +224,8 @@
       "counts": {
         "second": "{actor} asks you for the second yes: count {record} of {title}",
         "apply": "{actor} counted {title}. Look at count {record} and write it into the stock",
-        "approved": "{actor} said yes to count {record} of {title}: write it into the stock"
+        "approved": "{actor} said yes to count {record} of {title}: write it into the stock",
+        "takenBack": "{actor} took back count {record} of {title}: the stock is as it was before"
       },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
