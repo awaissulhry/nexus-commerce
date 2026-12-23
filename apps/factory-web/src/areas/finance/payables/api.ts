@@ -348,6 +348,8 @@ export const addLine = (api: ApiClient, invoiceId: string, version: number, line
 export const removeLine = (api: ApiClient, invoiceId: string, lineId: string, version: number, key?: string) => write(api, 'DELETE', at(invoiceId, `/lines/${seg(lineId)}`), { version }, key)
 export const withoutOrder = (api: ApiClient, invoiceId: string, version: number, key?: string) => write(api, 'POST', at(invoiceId, '/without-order'), { version }, key)
 export const matchAgain = (api: ApiClient, invoiceId: string, version: number, key?: string) => write(api, 'POST', at(invoiceId, '/match'), { version }, key)
+/** Which invoice an open credit note is for; null: none. */
+export const nameInvoice = (api: ApiClient, invoiceId: string, version: number, creditOfId: string | null, key?: string) => write(api, 'POST', at(invoiceId, '/names'), { version, creditOfId }, key)
 export const acceptDifference = (api: ApiClient, invoiceId: string, matchId: string, version: number, note: string, key?: string) =>
   write(api, 'POST', at(invoiceId, `/matches/${seg(matchId)}/accept`), { version, note }, key)
 export const approveInvoice = (api: ApiClient, invoiceId: string, version: number, note: string | null, key?: string) => write(api, 'POST', at(invoiceId, '/approve'), { version, note }, key)

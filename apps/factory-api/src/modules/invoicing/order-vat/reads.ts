@@ -2,9 +2,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
+import { orderVatWords, type OrderVatStand } from '@nexus/factory-domain/invoicing/order-vat'
 import { INVOICES_ISSUE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { PARTIES_VIES } from '@nexus/factory-domain/parties/permissions'
+import { PARTIES_VIES, PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -16,6 +17,8 @@ import { orderVatOf, type OrderVat } from './facts'
 /** An order's VAT as the pages show it: what is wrong with it, the deposits whose money waits for a person's word, and what this reader may do. */
 async function viewOf(db: Reader, context: OfficeContext, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, vat: OrderVat) {
   const scope = { companyId: order.companyId, partyId: order.partyId }
+  // The customer's tax number is a part of its record: only for who may see that.
+  const number = mayOn(context, PARTIES_VIEW, scope) ? vat.number : null
   const waiting: { depositRequestId: string; amount: ReturnType<typeof asMoney<'price', number>>; currency: string }[] = []
   if (vat.words) {
     for (const request of await db.depositRequest.findMany({ where: { orderId: order.id, fiscalDocument: 'TD02', status: { in: ['OPEN', 'PAID'] }, allocations: { some: {} } }, select: { id: true, currency: true }, orderBy: { id: 'asc' } })) {
@@ -28,9 +31,9 @@ async function viewOf(db: Reader, context: OfficeContext, order: { readonly id: 
     companyId: order.companyId,
     party: vat.party,
     stand: vat.stand,
-    words: vat.words,
+    words: vat.words === null || number === vat.number ? vat.words : orderVatWords(vat.stand as Exclude<OrderVatStand, 'AGREES'>, { party: vat.party.name, number }),
     zero: vat.zero,
-    number: vat.number,
+    number,
     vies: vat.vies,
     waiting,
     may: { check: (vat.stand === 'NOT_CHECKED' || vat.stand === 'NOT_VALID') && mayOn(context, PARTIES_VIES, scope), invoice: waiting.length > 0 && mayOn(context, INVOICES_ISSUE, scope) },

@@ -274,7 +274,9 @@
       "error": {
         "title": "Couldn't load the invoice"
       }
-    }
+    },
+    "names": "Say which invoice it is for",
+    "namesOther": "Change"
   },
   "tab": {
     "lines": "Lines",
@@ -443,6 +445,16 @@
       "add": "Add line",
       "problemQuantity": "The quantity is a number above 0 (up to 4 decimals).",
       "problemPrice": "The unit price is a number above 0 (up to 6 decimals)."
+    },
+    "names": {
+      "title": "Which invoice is {number} for?",
+      "body": "It comes off what we pay for that invoice. You can change it until it is settled.",
+      "invoice": "Invoice of this supplier",
+      "noInvoice": "None yet",
+      "reading": "Reading…",
+      "none": "No invoice of this supplier in this currency is open.",
+      "confirm": "Save",
+      "same": "Pick another invoice first."
     }
   },
   "pay": {
@@ -470,7 +482,9 @@
     "lineSaved": "Line saved.",
     "lineAdded": "Line added.",
     "matched": "Matched again.",
-    "firstApproved": "First approval given. The total is above the amount that needs two people: a second person approves it now."
+    "firstApproved": "First approval given. The total is above the amount that needs two people: a second person approves it now.",
+    "named": "It is for invoice {number}: it comes off what we pay.",
+    "namedNone": "It is for no invoice now."
   },
   "refusal": {
     "NOT_RECEIVED": "Only a received invoice is approved.",

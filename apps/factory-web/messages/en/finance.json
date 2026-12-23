@@ -104,7 +104,9 @@
     "DEPOSIT_TWICE": "The goods left or were invoiced before this money. This invoice would ask for it twice: delete the draft. The money goes onto the invoice of the goods.",
     "PRICE_ZERO": "Goods stand on it at a price of zero: a gift, or a price nobody typed?",
     "TERMS_DIFFER": "The orders on this invoice are paid by different terms: it falls due by the customer’s own. Look at the day.",
-    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this."
+    "VAT_CHANGED": "These lines have VAT 0 as for a business in another EU state, and the customer is none by its tax details of today. Make the draft again from the goods, or give the lines their VAT.",
+    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this.",
+    "VAT_ZERO_HOME": "The goods were delivered in Italy, and this invoice has VAT 0 on them. Ask the adviser first, or say why it is right."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",

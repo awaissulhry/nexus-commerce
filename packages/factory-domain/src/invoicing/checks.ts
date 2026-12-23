@@ -17,6 +17,7 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  *   PARTY_WARNING                    a warning of the customer's record that stops an invoice (blocksInvoice: no tax
  *                                    identity, no registered office, a name an e-invoice cannot carry)
  *   NO_VIES_PROOF                    a zero-rated line to an EU business without a current VIES proof
+ *   VAT_CHANGED                      a line without VAT as for an EU business, to a customer that is none (any more)
  *   NO_LINES / TOTALS                no line, or totals that are not what the lines add up to
  *   SELLER / BUYER                   the company's or the customer's data FatturaPA needs
  *   FATTURAPA                        what the FatturaPA builder refuses (SDI's own rules, offline)
@@ -36,11 +37,12 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * DEPOSIT_TWICE — the deposit's own invoice, though the goods left or were invoiced before its money came.
  * TERMS_DIFFER — the orders of its goods were made with different payment terms, and one invoice falls due by one of them.
  * VAT_DIFFERS — Italian VAT although the order says VAT 0: the customer's VAT number is not proven now.
+ * VAT_ZERO_HOME — VAT 0 on goods that were delivered in Italy: whether that is right is for the adviser; a person says why.
  * PRICE_ZERO — goods at a price of zero: a gift, or a price nobody typed.
  * GOODS_START: the goods left from another country than the one the company stands in: a question for the adviser, passed with a reason.
  * BANK_MISSING: an invoice of a company outside Italy that names no account to pay to: said before the press, passed with a reason.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS', 'BANK_MISSING', 'GOODS_START'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS', 'VAT_ZERO_HOME', 'BANK_MISSING', 'GOODS_START'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {
@@ -94,6 +96,11 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
 
   if (facts.taxMode === 'EU_B2B' && facts.lineNatures.some((nature) => nature !== null && VIES_NATURES.has(nature)) && facts.vies.state !== 'VALID') {
     add('NO_VIES_PROOF', 'party/vies', `A sale to a business in another EU state is zero-rated only with a current VIES proof (art. 41 DL 331/1993). ${facts.vies.message} Run the VIES check, or charge Italian VAT on the lines.`)
+  }
+
+  // The tax details changed after the draft was made. (A credit note repeats the VAT of its invoice.)
+  if (facts.taxMode !== null && facts.taxMode !== 'EU_B2B' && facts.docType !== 'TD04' && facts.lineNatures.includes('N3.2')) {
+    add('VAT_CHANGED', 'party/taxIdentity', `These lines have VAT 0 as for a business in another EU state, and ${facts.party.legalName} is none by its tax details of today: make the draft again from the goods, or give the lines their VAT.`)
   }
 
   const currencyProblem = documentCurrencyProblem(facts.currency)

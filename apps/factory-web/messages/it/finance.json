@@ -104,7 +104,9 @@
     "DEPOSIT_TWICE": "La merce è partita o è stata fatturata prima di questi soldi. Questa fattura li chiederebbe due volte: elimina la bozza. I soldi vanno sulla fattura della merce.",
     "PRICE_ZERO": "C’è merce a prezzo zero: un omaggio, o un prezzo che nessuno ha scritto?",
     "TERMS_DIFFER": "Gli ordini di questa fattura hanno termini di pagamento diversi: scade secondo quelli del cliente. Guarda il giorno.",
-    "VAT_DIFFERS": "L’ordine dice IVA 0 e la partita IVA del cliente non è provata: questa fattura ha l’IVA italiana. Prima controlla il numero, oppure scrivi perché va così."
+    "VAT_CHANGED": "Queste righe hanno IVA 0 come per un’azienda di un altro Stato UE, ma secondo i dati fiscali di oggi il cliente non lo è. Rifai la bozza dalla merce, oppure metti l’IVA sulle righe.",
+    "VAT_DIFFERS": "L’ordine dice IVA 0 e la partita IVA del cliente non è provata: questa fattura ha l’IVA italiana. Prima controlla il numero, oppure scrivi perché va così.",
+    "VAT_ZERO_HOME": "La merce è stata consegnata in Italia, e questa fattura ha IVA 0. Prima chiedi al consulente, oppure scrivi perché va bene così."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
