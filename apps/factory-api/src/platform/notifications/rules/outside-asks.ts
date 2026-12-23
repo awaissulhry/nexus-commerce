@@ -6,6 +6,7 @@ import { accountKindOf, answersOutside } from '@nexus/factory-domain/threads/cha
 import { authorNameOf } from '@nexus/factory-domain/shares/rules'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import type { CommandTx } from '../../../core/command'
+import { NOTHING_READ } from '../../threads/first-day'
 import { recordLabelOf } from '../../threads/labels'
 import { mayOnConversation, officeReaderOf } from '../../threads/order-wall'
 import { wallScopeOf } from '../../threads/records'
@@ -44,7 +45,7 @@ async function inviterOf(tx: CommandTx, on: { readonly type: string; readonly id
 async function openNotices(tx: CommandTx, record: { readonly type: string; readonly id: string }, threadId: string): Promise<{ readonly id: string; readonly userId: string; readonly read: boolean }[]> {
   const open = await tx.notification.findMany({ where: { recordType: record.type, recordId: record.id, messageKey: OUTSIDE_ASKS_KEY, readAt: null }, select: { id: true, userId: true, params: true } })
   if (open.length === 0) return []
-  const marks = new Map((await tx.threadRead.findMany({ where: { threadId, userId: { in: open.map((notice) => notice.userId) } }, select: { userId: true, lastReadMessageId: true } })).map((mark) => [mark.userId, mark.lastReadMessageId]))
+  const marks = new Map((await tx.threadRead.findMany({ where: { threadId, userId: { in: open.map((notice) => notice.userId) }, readAt: { gt: NOTHING_READ } }, select: { userId: true, lastReadMessageId: true } })).map((mark) => [mark.userId, mark.lastReadMessageId]))
   const toldOf = (notice: { readonly params: unknown }): string => String((notice.params as { messageId?: unknown } | null)?.messageId ?? '')
   const ids = [...new Set([...marks.values(), ...open.map(toldOf)])].filter((id) => isUuid(id))
   const at = new Map((await tx.message.findMany({ where: { id: { in: ids } }, select: { id: true, at: true } })).map((message) => [message.id, message.at.getTime()]))
