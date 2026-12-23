@@ -23,7 +23,7 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
   mine,
   here: false,
   comers: [],
-  rung: 0,
+  rung: 0, pressedAt: null,
   again: false,
   before: null,
   closed: null,

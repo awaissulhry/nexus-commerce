@@ -13,7 +13,9 @@ const hmac = (key: Uint8Array, data: Uint8Array): Buffer => createHmac('sha256',
 export function testVapid(subject = 'mailto:push-test@example.com'): VapidKeys {
   const ecdh = createECDH('prime256v1')
   ecdh.generateKeys()
-  return { publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: ecdh.getPrivateKey().toString('base64url'), subject }
+  // Node leaves out leading zeros: about one key in 256 comes a byte short, and a real one always has 32.
+  const privateKey = Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32)
+  return { publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: privateKey.toString('base64url'), subject }
 }
 
 export interface TestBrowser {

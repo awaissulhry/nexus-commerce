@@ -3,7 +3,7 @@ import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { hereSince, hurtStatus, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
-import { isOpenCall, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
+import { isOpenCall, isPressedNow, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { requireDevice } from '../../../platform/auth/floor/device'
 import type { FloorDevice } from '../../../platform/auth/floor/store'
@@ -57,7 +57,8 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   // An old one is no answer to this press (it was rung again beside it); of the others nobody knows whose it is, so all of them ring.
   const alive = async () => (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
   const open = await alive()
-  if (open.length > 0 && !body.another) {
+  // Kept with no network on a device that stands at no station: nobody knows where it was, so it may be for somebody else, and it is a call of its own.
+  if (open.length > 0 && !body.another && (device.stationId !== null || isPressedNow(who.pressedAt, now))) {
     for (const call of open) await pressedAgain(system, call, who.pressedAt, `${key}:${call.id}`)
     return { call: { id: open.at(-1)!.id }, existing: true }
   }

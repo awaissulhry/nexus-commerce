@@ -435,6 +435,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       old: row.perPerson && isOldCall(row, row.comers, now),
       /** The last sign of life of a call for a person hurt: of the caller, or of who saw it or comes. */
       aliveAt: row.perPerson ? toUtcIso(lifeOf(row, row.comers)) : null,
+      /** When they pressed last. */
+      pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
       // Where its sender stood: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet. Where who called for a
       // person hurt is since is told as their words are.
