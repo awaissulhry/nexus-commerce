@@ -22,6 +22,7 @@ import { KeepBox, NewPasswordField } from './PasswordParts'
 import { UnsubscribeStep, type UnsubscribeScreen } from './UnsubscribeStep'
 import { WelcomeStep, type WelcomeScreen } from './WelcomeStep'
 import '../signin.css'
+import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 
 /**
  * SCR-026 — the portal's Sign in (B-W2b-164; PLT-050, PLT-066, SCM-092; design portal.signin). No frame: no rail, no
@@ -220,6 +221,7 @@ function useSlow(active: boolean): boolean {
 export function PortalSignInView({ model, onAction }: PortalSignInViewProps) {
   const t = useT('portal-signin')
   const locale = useLocale()
+  useDoorMark('portal-signin')
   const switchLocale = useLocaleSwitch()
   const brand = model.brand ? checkBranding(model.brand) : null
   const kind = model.screen.kind

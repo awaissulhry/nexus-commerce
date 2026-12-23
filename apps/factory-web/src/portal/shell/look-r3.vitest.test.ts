@@ -101,7 +101,7 @@ describe('r1 — the top bar as the design (prototype base.css:83-92, v2.css:487
 describe('F1 — one person, one colour: the reader\'s own face is the top bar\'s colour everywhere (the S1 lead\'s settle)', () => {
   it('the portal re-points the own tone to the top bar\'s emerald, on the whole page (a window drawn outside the frame too)', () => {
     // owr-b-62 (FINISH row 4): the person's OWN colour (lib/people-picture/person-tone.css) for both; emerald only without it
-    expect(css).toContain(':root:has(.fw-portal) .fw-rt-tone-own {\n  --fw-rt-tone-bg: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));\n  --fw-rt-tone-fg: var(--fw-person-fg, var(--nds-grid-tone-emerald-fg));\n  --fw-rt-tone-rule: var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));\n}')
+    expect(css).toContain(`:root[data-fw-door='portal'] .fw-rt-tone-own {\n  --fw-rt-tone-bg: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));\n  --fw-rt-tone-fg: var(--fw-person-fg, var(--nds-grid-tone-emerald-fg));\n  --fw-rt-tone-rule: var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));\n}`)
     expect(css).toMatch(/\.fw-pavatar \{[^}]*background: var\(--fw-person-bg, var\(--nds-grid-tone-emerald-bg\)\);\s*color: var\(--fw-person-fg, var\(--nds-grid-tone-emerald-fg\)\);/)
   })
   it('the office default is the office top bar\'s blue (shell/office/office-shell.css .fw-avatar)', () => {

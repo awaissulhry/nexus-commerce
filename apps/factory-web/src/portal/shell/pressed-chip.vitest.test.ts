@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
-const SELECTORS = ':root:has(.fw-portal),\n:root:has(.fw-portal) .dark,\n.fw-portal'
+const SELECTORS = `:root[data-fw-door='portal'],\n:root[data-fw-door='portal'] .dark,\n.fw-portal`
 
 /** The declarations of the rule whose selector list is exactly `selectors`. */
 const ruleOf = (selectors: string): string | null => {
@@ -40,10 +40,10 @@ describe('owr-b-11 11.3 — the portal’s pressed chip takes the portal’s pri
   })
 
   it('light AND dark: the portal’s primary is the teal on the root and on a dark window (the accent rules it stands beside)', () => {
-    expect(ruleOf(':root:has(.fw-portal)')).toContain('--nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));')
-    expect(ruleOf(':root:has(.fw-portal) .dark,\n.dark:has(.fw-portal)')).toContain('--nds-primary-soft: var(--nds-grid-tone-emerald-bg);')
+    expect(ruleOf(`:root[data-fw-door='portal']`)).toContain('--nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));')
+    expect(ruleOf(`:root[data-fw-door='portal'] .dark,\n.dark[data-fw-door='portal']`)).toContain('--nds-primary-soft: var(--nds-grid-tone-emerald-bg);')
     // the chip rule comes after both, and outweighs the DS's own `.dark` block (0,1,0) on a dark window (0,3,0)
-    expect(css.indexOf(SELECTORS)).toBeGreaterThan(css.indexOf(':root:has(.fw-portal) .dark,\n.dark:has(.fw-portal)'))
+    expect(css.indexOf(SELECTORS)).toBeGreaterThan(css.indexOf(`:root[data-fw-door='portal'] .dark,\n.dark[data-fw-door='portal']`))
   })
 
   it('no other factory stylesheet re-points the chip but the office kit file (owr-b-17 17.1: the office’s own navy ring, office only)', () => {

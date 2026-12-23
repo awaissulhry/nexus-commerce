@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
-const SELECTOR = ':where(:root:has(.fw-office), :root:has(.fw-portal), :root:has(.nds-floor-frame)) .nds-pill.success'
+const SELECTOR = `:where([data-fw-door='office'], [data-fw-door='portal'], [data-fw-door='floor']) .nds-pill.success`
 
 /** The declarations of the rule whose selector is exactly `selector`. */
 const ruleOf = (selector: string): string | null => {

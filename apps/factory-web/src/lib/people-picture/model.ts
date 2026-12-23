@@ -95,6 +95,8 @@ export function iconOf(id: string | null | undefined): PictureIcon | null {
  * of a name: the same name always the same of the 10 tones; no name → slate.
  */
 /** owr-b-62 (FINISH row 4): the shell's class for the signed-in person's own colour (person-tone.css): their name's colour. */
+/** The same tone for the mark on the document (lib/door-mark). */
+export const personToneOf = (name: string | null | undefined): string => toneOfName(name)
 export const personToneClass = (name: string | null | undefined): string => `fw-person-${toneOfName(name)}`
 
 export function toneOfName(name: string | null | undefined): PictureTone {

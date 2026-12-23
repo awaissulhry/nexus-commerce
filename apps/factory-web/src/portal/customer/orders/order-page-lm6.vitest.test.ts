@@ -109,7 +109,7 @@ describe('items 5, 6, 7 — the phone head, the skip link, the sub-sidebar', () 
     const shell = read('../../shell/view/PortalShellView.tsx')
     expect(shell).toContain('<a href="#main-content" className="fw-skip">')
     expect(shell).toContain("{t('a11y.skip')}")
-    expect(read('../../shell/portal-shell.css')).toMatch(/body:has\(\.fw-portal\) > \.fw-skip \{\s*display: none;/)
+    expect(read('../../shell/portal-shell.css')).toMatch(/\[data-fw-door='portal'\] body > \.fw-skip \{\s*display: none;/)
     expect(orderWords('en').t('look.dates.toCome')).toBe('to come')
   })
 

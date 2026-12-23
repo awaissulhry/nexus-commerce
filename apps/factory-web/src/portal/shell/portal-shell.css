@@ -18,7 +18,7 @@
    primary buttons, the logo tile — made of DS tokens (cyan-700 + green-700 ≈ the design's teal; no raw colour). The whole document
    while the portal is shown, so the DS windows and menus drawn outside the frame take it too. A company's own colour (checkBranding's
    inline `--nds-primary` on `.fw-portal`) still wins inside the frame. */
-:root:has(.fw-portal) {
+:root[data-fw-door='portal'] {
   --nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));
   --nds-primary-hover: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
   --nds-primary-dark: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
@@ -29,8 +29,8 @@
    dark draws `.dark` on ITSELF (packages/ui Modal + lib/opens-dark), and the DS's own `.dark` block (tokens.css) sets the pale blue
    primary again on that element. While the portal is shown, every such `.dark` surface takes the portal's teal too — a window's
    primary button is teal in dark as in light, never pale blue. Same variables, DS tokens only; packages/ui untouched. */
-:root:has(.fw-portal) .dark,
-.dark:has(.fw-portal) {
+:root[data-fw-door='portal'] .dark,
+.dark[data-fw-door='portal'] {
   --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
   --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
   --nds-primary-dark: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
@@ -43,8 +43,8 @@
    (packages/ui untouched); they are re-pointed where the portal's primary is set — the page's root, every `.dark` window, menu or popup
    (as the accent above), and the frame itself (a company's own colour on `.fw-portal` reaches its chips). Light and dark: the same
    three references, read where they are declared. The office points its own chips at the same three (shell/base.css, owr-b-17 17.1). */
-:root:has(.fw-portal),
-:root:has(.fw-portal) .dark,
+:root[data-fw-door='portal'],
+:root[data-fw-door='portal'] .dark,
 .fw-portal {
   --nds-fchip-on-bg: var(--nds-primary-soft);
   --nds-fchip-on-border: var(--nds-primary);
@@ -52,7 +52,7 @@
 }
 
 /* owb-po-lm6: the root layout's skip link speaks the request's language; the portal draws its own in the reader's (PortalShellView). */
-body:has(.fw-portal) > .fw-skip {
+[data-fw-door='portal'] body > .fw-skip {
   display: none;
 }
 
@@ -271,7 +271,7 @@ body:has(.fw-portal) > .fw-skip {
 /* owr-s1-17 (look F1, r16, r28, r34; "one person, one colour"): the reader's OWN face in the chat, the band, a window's card and Your
    people is the top bar's letters' colour (`.fw-pavatar` below: emerald, the design's Bianca, prototype core.js:79). A window or menu
    drawn outside the frame takes it too (the root rule). */
-:root:has(.fw-portal) .fw-rt-tone-own {
+:root[data-fw-door='portal'] .fw-rt-tone-own {
   --fw-rt-tone-bg: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));
   --fw-rt-tone-fg: var(--fw-person-fg, var(--nds-grid-tone-emerald-fg));
   --fw-rt-tone-rule: var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));
