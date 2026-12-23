@@ -8,6 +8,7 @@ import { readProblem } from '../../model'
 import { getCutOrder, type CutOrderRecord } from '../api'
 import { ordersCanOf, sheetAddressOf } from '../model'
 import { LaySheetView } from './view/LaySheetView'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/production/cutting/sheet?id=<cut order>&lay=<lay>` (SCR-238-sheet, a new tab in window mode): the cut order read
@@ -44,7 +45,7 @@ export function LaySheet() {
         person: session.user.displayName,
         at,
         company: session.company?.name ?? null,
-        timeZone: 'Europe/Rome',
+        timeZone: pageTimeZone(),
         record,
         problem,
         layId: address.lay,

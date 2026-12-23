@@ -28,6 +28,8 @@ export interface ReceiptLine {
 }
 
 export interface ReceiptInput {
+  /** The clock its times are written on: the company's. */
+  readonly timeZone?: string
   readonly language: DocumentLanguage
   /** When the PDF is made (its metadata only). */
   readonly createdAt: string
@@ -124,7 +126,7 @@ const safeName = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, '_'
 /** The receipt, ready to paint (the discrepancy report's A4 shape). */
 export function ppeReceipt(input: ReceiptInput): DiscrepancyReport {
   const w = WORDS[input.language]
-  const when = (iso: string) => formatDateTime(new Date(iso), BUSINESS_TIME_ZONE, input.language)
+  const when = (iso: string) => formatDateTime(new Date(iso), input.timeZone ?? BUSINESS_TIME_ZONE, input.language)
   const facts: { label: string; value: string }[] = [
     { label: w.person, value: input.person.name },
     { label: w.code, value: input.person.employeeCode ?? w.none },
@@ -151,7 +153,7 @@ export function ppeReceipt(input: ReceiptInput): DiscrepancyReport {
   const intro = input.signature ? `«${input.signature.statement}»` : w.paperIntro
   const banner = input.state === 'VOIDED' ? w.voided : input.sample ? w.sample : null
   // B-W2b-F35: the Rome day it was handed over (the facts above print the Rome time), not its UTC day.
-  const stamp = businessDate(new Date(input.issuedAt))
+  const stamp = businessDate(new Date(input.issuedAt), input.timeZone ?? BUSINESS_TIME_ZONE)
   return {
     language: input.language,
     meta: { title: `${w.title} · ${input.person.name} · ${stamp}`, subject: `${w.title} ${stamp}`, createdAt: input.createdAt },
@@ -171,7 +173,9 @@ export function ppeReceipt(input: ReceiptInput): DiscrepancyReport {
 
 /** What the receipt shows, as one text: its fingerprint's source (the same contents give the same text, whatever the day). */
 export function receiptFingerprintText(input: Omit<ReceiptInput, 'createdAt' | 'sample'>): string {
-  return JSON.stringify({ ...input, lines: input.lines.map((line) => ({ ...line })) })
+  // The clock is how the times are written, not what the receipt says: the same receipt keeps its fingerprint.
+  const { timeZone: _clock, ...says } = input
+  return JSON.stringify({ ...says, lines: input.lines.map((line) => ({ ...line })) })
 }
 
 /** The words the tablet shows before the PIN (the statement the SHA-256 binds). */

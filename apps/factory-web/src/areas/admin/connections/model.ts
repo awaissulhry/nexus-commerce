@@ -3,6 +3,7 @@ import { reachOf, type BulkNotice, type Reach } from '../kit/bulk-model'
 import type { AccountStatus, InboundDelivery, InboundStatus, IntegrationAccount, IntegrationCall, IntegrationMode, IntegrationProvider } from './api'
 import type { MailDomainModel } from './mail/model'
 import type { DeliveryModel } from './delivery/model'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * SCR-087 Connections & API (design 02 admin.connections; PLT-139, PLT-195, PLT-197, PLT-011): every rented pipe in
@@ -263,8 +264,7 @@ export const KNOWN_REASONS = ['account_paused', 'account_disabled', 'circuit_ope
 /** The settings keys shown in words (others are shown as written). */
 export const KNOWN_SETTINGS = ['region', 'configurationSet', 'awsAccountId', 'inboundBucket'] as const
 
-/** The same calendar day in Rome (the default office zone): "10:41" reads as today. */
+/** The same day on the page's clock: "10:41" reads as today. */
 export function sameDay(a: string, b: string): boolean {
-  const day = (value: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value))
-  return day(a) === day(b)
+  return pageDayOf(a) === pageDayOf(b)
 }

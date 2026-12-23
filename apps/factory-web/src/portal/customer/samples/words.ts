@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The words of the brand's Samples & tech packs (`portal-samples`) and the page's day and time writers (Europe/Rome). */
 export interface SamplesWords {
@@ -22,7 +23,7 @@ export interface SamplesWords {
 export const dayWriter = (locale: Locale) => (iso: string) => (iso.length <= 10 ? formatDate(`${iso.slice(0, 10)}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale }))
 
 export function samplesWordsOf(t: SamplesWords['t'], locale: Locale): SamplesWords {
-  return { t, locale, day: dayWriter(locale), time: (iso: string) => formatTime(iso, { locale }), at: (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }) }
+  return { t, locale, day: dayWriter(locale), time: (iso: string) => formatTime(iso, { locale }), at: (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }) }
 }
 
 export function useSamplesWords(): SamplesWords {

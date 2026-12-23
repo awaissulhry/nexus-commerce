@@ -20,6 +20,7 @@ import { money } from '../../../../quotes/model' // F-CP-141: minor units
 // draft's garment picture (the one picture part, `portalOrder` source)
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
+import { pageDayOf } from '../../../../../../lib/i18n/clock'
 
 /**
  * F-CP-107 (customer page plan D10; 10-customer-page §6; picture 22's office list) — "Drafts of <customer>": the customer's portal drafts,
@@ -92,8 +93,8 @@ function DraftsList({ model, actions }: { model: CustomerDraftsListModel; action
   const say = (words: Words) => t(words.key, words.params)
   const joined = (list: readonly Words[]) => (list.length > 0 ? list.map(say).join(' · ') : '—')
   const untitled = (row: DraftRow) => untitledOf(row, dt, (iso) => formatDate(iso, { locale }))
-  const today = new Date().toDateString()
-  const moment = (iso: string) => (new Date(iso).toDateString() === today ? formatTime(iso, { locale }) : formatDate(iso, { locale }))
+  const today = pageDayOf(new Date())
+  const moment = (iso: string) => (pageDayOf(iso) === today ? formatTime(iso, { locale }) : formatDate(iso, { locale }))
   const rows = model.read.status === 'ready' ? model.read.rows : null
   const price = showsValue(rows) // the money wall: no Value column without the price grain
   // cq fx2 W-04 (walk: 173 px sideways at 779, cut cells at every width): under 1000 px of the host's room the list leaves out Files and

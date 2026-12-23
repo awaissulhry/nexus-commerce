@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { DEFAULT_TIME_ZONE, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDateTime, formatTime } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
 import {
   composeDraftKey,
@@ -48,6 +48,7 @@ import { useOrderingWords } from './words'
 // B-TH-287: the draft on the server (one per person), beside the copy on this device.
 import { draftSaver, fromServerDraft, keptLineOf, newerDraft, type DeviceKept, type ServerSave } from '../../../lib/request-compose/server-draft'
 import { discardNewRequestDraft, fetchNewRequestDraft, saveNewRequestDraft, type ServerDraftRead } from './api'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/p/<party>/orders/new` for a customer — New order as an e-mail (B-TH-220, B-TH-303; threads plan P-CUS-NEW; Owner ask "send
@@ -161,7 +162,7 @@ function ComposeContainer() {
   offlineRef.current = offline
   const keepKeyRef = useRef(keepKey)
   keepKeyRef.current = keepKey
-  const timeOf = useCallback((ms: number) => formatTime(new Date(ms).toISOString(), { locale, timeZone: DEFAULT_TIME_ZONE }), [locale])
+  const timeOf = useCallback((ms: number) => formatTime(new Date(ms).toISOString(), { locale, timeZone: pageTimeZone() }), [locale])
   const saver = useMemo(
     () =>
       draftSaver({
@@ -247,7 +248,7 @@ function ComposeContainer() {
       const result = writeKeptCompose(storageOf(), keepKey, next, Date.now())
       if (result === 'failed') setKept({ state: 'failed' })
       else if (result === null) setKept({ state: 'none' })
-      else setKept({ state: 'kept', at: formatTime(new Date(result.savedAt).toISOString(), { locale, timeZone: DEFAULT_TIME_ZONE }) })
+      else setKept({ state: 'kept', at: formatTime(new Date(result.savedAt).toISOString(), { locale, timeZone: pageTimeZone() }) })
     },
     [keepKey, locale],
   )
@@ -433,7 +434,7 @@ function ComposeContainer() {
       customerRef: answer?.answer.request.customerRef ?? null,
     }),
   )
-  const at = (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE })
+  const at = (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() })
   const choices = addresses.value
   const admins = (frame.access?.admins ?? []).map((admin) => admin.displayName)
   const returnsHref = can('portal.returns.view') && pageBuilt('returns') ? `${frame.prefix}/returns` : null
@@ -462,7 +463,7 @@ function ComposeContainer() {
                 sending,
                 sendHeld: held ? tc(held) : null,
                 failed,
-                same: same ? { at: formatTime(new Date(same.at).toISOString(), { locale, timeZone: DEFAULT_TIME_ZONE }), yours: same.yours ? same.yours[locale] : null } : null,
+                same: same ? { at: formatTime(new Date(same.at).toISOString(), { locale, timeZone: pageTimeZone() }), yours: same.yours ? same.yours[locale] : null } : null,
                 filesHeld: open.files.words ?? tc('files.closed'),
                 notice,
               }

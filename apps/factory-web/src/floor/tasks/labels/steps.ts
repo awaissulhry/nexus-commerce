@@ -43,7 +43,7 @@ export function labelsStepOf(state: LabelsState): Extract<LabelsStep, { kind: 'l
   const groups = colourGroups(view.cells)
   const size = groups.flatMap((group) => group.sizes).find((entry) => entry.id === state.picked) ?? null
   const cell = view.cells.find((entry) => entry.workOrderSizeId === state.picked) ?? null
-  const choice = printerChoice(view.printers, state.printer)
+  const choice = printerChoice(view.printers, state.printer, view.asPdf)
   const context = { online: state.online, busy: state.busy, blocked: Boolean(view.blocked), printer: choice, tracking: view.tracking, serial: state.serial }
   const preview = cell && state.previewCell === cell.workOrderSizeId && view.preview ? view.preview : null
   return {

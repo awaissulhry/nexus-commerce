@@ -55,6 +55,8 @@
     "acceptedPlain": "The bank paid it on {day}. It is not written here yet.",
     "other": "The bank paid {amount} on {day} and names this invoice. The amounts differ.",
     "otherPlain": "The bank has a payment of {day} that names this invoice. The amounts differ.",
+    "together_one": "One transfer, together with invoice {numbers}.",
+    "together_other": "One transfer, together with invoices {numbers}.",
     "yesFirst": "Say yes to it first.",
     "yes": "Yes, it is this one",
     "write": "Write it as paid",

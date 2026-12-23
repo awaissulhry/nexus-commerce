@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { HideRow } from '../../../_shared/stock/api'
-import { canFor, inShell, PREFIX, PEOPLE, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, PREFIX, PEOPLE, ROLE_PERMISSIONS, type RoleCase } from '../../../_shared/stock/fixtures'
 import { phrase } from '../../../_shared/stock/model'
 import { PART_LOADING, part } from '../../lots/shared/model'
 import { HIDE_HOLDS, HIDE_ROWS, hideMoves, hideRecordOf, printDialog, printedDialog } from '../demo/fixtures'
@@ -12,6 +12,7 @@ import { HIDE_PHOTOS, lightboxOn, recordPhotos, UPLOADING } from '../photos/fixt
 import { gradingModel, gradingOf, GRADES, measuresOf } from './grading/fixtures'
 import { draftOf, EMPTY_MEASURE } from './grading/grading-model'
 import { HideRecordView } from './view/HideRecordView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-200-record — one hide with made-up data only: a hide partly cut at the cutting table (its area in one bar: cut,
@@ -49,7 +50,7 @@ function hideCase(role: RoleCase, row = HIDE_ROWS[2]!, over: Partial<HideRecordM
       tab,
       record: can.stockView ? { status: 'ready', value: record } : { status: 'forbidden' },
       moves: part(hideMoves(row)),
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       print: null,
       grading: gradingModel(ROLE_PERMISSIONS[role], row),
       photos: recordPhotos(row.id),

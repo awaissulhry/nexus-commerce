@@ -4,14 +4,13 @@ import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Measure, MeasureView } from '../../api'
 import { LAW, sourceWords } from '../../model'
 import { RISK_NAMESPACES, useCost, useDay, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../risk.css'
 
 /** SCR-209-plan-print — "Improvement plan (print)": one view model, nothing fetched. */
@@ -46,8 +45,8 @@ export function PlanPrintView({ model }: { model: PlanPrintModel }) {
 
 function Print({ model }: { model: PlanPrintModel }) {
   const t = useWords()
-  const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = useDay()
   const cost = useCost()
   const waiting = model.canView && !model.measures && !model.problem
@@ -63,7 +62,7 @@ function Print({ model }: { model: PlanPrintModel }) {
     <PrintView
       title={t('planPrint.title')}
       meta={[model.company, model.site ?? t('planPrint.allSites')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[{ label: t('measures.viewLabel'), value: t(`view.${model.view}`) }, ...(model.filtered ? [{ label: t('planPrint.filters'), value: t('planPrint.filtered') }] : [])]}
       printHeld={waiting ? t('common.stillLoading') : null}

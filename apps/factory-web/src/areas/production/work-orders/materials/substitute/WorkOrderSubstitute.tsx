@@ -8,6 +8,7 @@ import type { SubCan } from '../../../../warehouse/picking/substitute/model'
 import { SUB_NAMESPACE } from '../../../../warehouse/picking/substitute/model'
 import type { SubstituteActions, SubstituteDialogModel } from '../../../../warehouse/picking/substitute/use-substitute'
 import { SubstituteDialog, useSubWords } from '../../../../warehouse/picking/substitute/view/SubstituteDialog'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * B-W2b-320 — the work order's Materials › Planned materials "Substitute… (W2b)" (design production.workorders wo-materials):
@@ -35,7 +36,7 @@ export function substituteHeld(model: Pick<WorkOrderSubstituteModel, 'can' | 'st
 }
 
 /** The site's zone of the dates the dialog shows (Europe/Rome, as every office screen by default). */
-export function WorkOrderSubstitute({ model, prefix, timeZone = 'Europe/Rome', actions }: { model: WorkOrderSubstituteModel; prefix: string; timeZone?: string; actions?: WorkOrderSubstituteActions }) {
+export function WorkOrderSubstitute({ model, prefix, timeZone = pageTimeZone(), actions }: { model: WorkOrderSubstituteModel; prefix: string; timeZone?: string; actions?: WorkOrderSubstituteActions }) {
   return (
     <WithMessages namespaces={[SUB_NAMESPACE]}>
       <Body model={model} prefix={prefix} timeZone={timeZone} actions={actions} />

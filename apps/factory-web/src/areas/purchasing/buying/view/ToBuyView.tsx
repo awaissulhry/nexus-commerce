@@ -12,10 +12,11 @@ import { dayAt, quantity } from '../../../_shared/buying/model'
 import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
 import type { BuyingCounts } from '../api'
-import { alsoCounted, asTyped, canOrder, countIsOld, dayOfCount, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, waitsOf, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
+import { alsoCounted, asTyped, canOrder, countIsOld, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, waitsOf, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 export interface ToBuyModel {
   readonly prefix: string
@@ -174,7 +175,7 @@ function NotCountedNote({ notCounted, prefix }: { readonly notCounted: NotCounte
 /** "Counted today 05:00, and after each Confirm." Only what is true for the plants shown. */
 function countedWords(model: ToBuyModel, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
   if (!model.countedAt) return ''
-  const when = dayOfCount(model.countedAt) === model.today ? t('todayAt', { time: formatTime(model.countedAt, { locale }) }) : formatDateTime(model.countedAt, { locale })
+  const when = pageDayOf(model.countedAt) === pageDayOf(new Date()) ? t('todayAt', { time: formatTime(model.countedAt, { locale }) }) : formatDateTime(model.countedAt, { locale })
   return t(model.runTime ? 'countedAndConfirm' : 'counted', { when })
 }
 

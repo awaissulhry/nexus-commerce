@@ -749,7 +749,7 @@ describe('e-mail topics', () => {
     // The production news a customer reads in its bell and mail: every kind the plan names, each in English and Italian.
     for (const key of ['cutting', 'at_risk', 'late', 'on_hold', 'hold_lifted', 'rush_accepted', 'countered', 'problem_answered', 'gate_passed', 'gate_started_before', 'qc_passed', 'qc_failed']) {
       const messageKey = `portal.production.${key}`
-      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, locale, 'Pelletteria Esempio'), messageKey).toMatch(locale === 'it' ? /vostro ordine 12/i : /your order 12/i)
+      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, locale, 'Pelletteria Esempio', 'Europe/Rome'), messageKey).toMatch(locale === 'it' ? /vostro ordine 12/i : /your order 12/i)
     }
   })
 })

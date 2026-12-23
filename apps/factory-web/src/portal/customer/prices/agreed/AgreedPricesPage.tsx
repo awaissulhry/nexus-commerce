@@ -20,6 +20,7 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { pricesBandOf } from '../band'
 import { readPortalAgreed, runPortalAct, takeAsksBack, undoYes, yesKeys, type PortalAgreedRead } from './api'
 import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
+import { serverYear } from '../../../../lib/i18n/clock'
 
 /**
  * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices (`/p/<party>/agreed-prices`; design § 5d; prototype sheet.js
@@ -48,7 +49,7 @@ function Door() {
 }
 
 /** owr-s4-10 (A11): before a read gives the year (the shut page, the wait) the title says the day's year (lead 68 § 7.6). */
-const dayYear = (): number => new Date().getFullYear()
+const dayYear = (): number => serverYear()
 
 function Shut() {
   const t = useT(NS)

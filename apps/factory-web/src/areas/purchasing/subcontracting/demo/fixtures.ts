@@ -15,7 +15,6 @@ import { subcontractCan, type SubcontractCan } from '../model'
  */
 
 export const PREFIX = '/w/DEMO'
-export const TIME_ZONE = 'Europe/Rome'
 export const TODAY = '2026-11-18'
 export const NOW = '2026-11-18T09:30:00.000Z'
 export const at = (day: number, hour: number, minute = 0, month = 11) => new Date(Date.UTC(2026, month - 1, day, hour, minute)).toISOString()

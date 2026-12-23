@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MESSAGE_TEMPLATES } from '../notifications/rules'
 import { RULE_IDS } from './rules'
-import { NEWS_OF_A_PART, ruleOfNews, softerRules, WATCHED_RULES } from './softer'
+import { followsGroup, NEWS_OF_A_PART, ruleOfNews, softerRules, WATCHED_RULES } from './softer'
 
 const change = (recordType: string, before: unknown, after: unknown, group: unknown = null) => softerRules({ recordType, before, after }, group)
 
@@ -90,5 +90,25 @@ describe('a rule of law, of safety or of money gets softer', () => {
   it('another card of the same row says nothing of it', () => {
     expect(change('QualitySettings', { defaultContainmentHours: 4 }, { defaultContainmentHours: 8 })).toEqual([])
     expect(change('Company', { discountLimitPct: 1 }, { discountLimitPct: 2 })).toEqual([])
+  })
+})
+
+describe('which companies follow a rule for every company', () => {
+  it('no row of its own, or a row that says nothing of this rule', () => {
+    expect(followsGroup('countYes', 'InventorySettings', null)).toBe(true)
+    expect(followsGroup('countYes', 'InventorySettings', { lowStockAlerts: false, counterNotApprover: null })).toBe(true)
+    expect(followsGroup('countYes', 'InventorySettings', { counterNotApprover: true })).toBe(false)
+    // One of two answers of a rule is its own: the other one still follows.
+    expect(followsGroup('invoicePrice', 'PayablesSettings', { priceTolerancePct: '5', differenceToleranceAmount: null })).toBe(true)
+    expect(followsGroup('invoicePrice', 'PayablesSettings', { priceTolerancePct: '5', differenceToleranceAmount: 100 })).toBe(false)
+  })
+
+  it('the quote rules hold whole in a company\'s own row, but for the return fee and the roles\' floors', () => {
+    expect(followsGroup('quoteDiscount', 'SalesSettings', { discountLimitPct: null })).toBe(false)
+    expect(followsGroup('returnFee', 'SalesSettings', { returnRestockingFeePct: null })).toBe(true)
+    expect(followsGroup('returnFee', 'SalesSettings', { returnRestockingFeePct: '10' })).toBe(false)
+    expect(followsGroup('quoteMarginRole', 'SalesSettings', { marginFloorByRole: null })).toBe(true)
+    // The customers named for every company come on top of its own: always told.
+    expect(followsGroup('whoReleases', 'QualitySettings', { releaseFourEyes: 'ALWAYS' })).toBe(true)
   })
 })

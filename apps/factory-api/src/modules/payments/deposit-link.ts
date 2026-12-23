@@ -23,6 +23,7 @@ import { systemCallerOf } from '../../platform/files/files'
 import { linkSessionOf, linkUnavailable } from '../../platform/links/authenticator'
 import { DEPOSIT_COLUMNS, instructionsFor, type DepositRow } from '../sales/deposits/deposits'
 import { assertMay, officeContextOf } from './store'
+import { companyZone } from '../../core/zones'
 
 /**
  * The customer's deposit page by link (DEPOSIT_INFO; Q12 (a): an acconto paid by bank transfer; design 02-sections:
@@ -128,7 +129,8 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: facts.request.partyId, linkId }).value
   // Q2 = A (next round PR-12, D6): the mail names the quote and the order by the customer's own numbers (the domain formats them).
-  const mailFor = (expiresAt: Date, url: string | null) => depositLinkMail({ locale, quote: facts.quote, order: facts.order, expiresAt, message: body.message ?? null }, url)
+  const timeZone = await request.withClient((client) => companyZone(client, facts.request.companyId))
+  const mailFor = (expiresAt: Date, url: string | null) => depositLinkMail({ locale, quote: facts.quote, order: facts.order, expiresAt, timeZone, message: body.message ?? null }, url)
 
   const { result, replayed } = await command(
     request,

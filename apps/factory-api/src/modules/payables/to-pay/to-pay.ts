@@ -1,4 +1,3 @@
-import { keptOpen } from '@nexus/factory-domain/payables/to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -18,13 +17,12 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { firstYesOf } from '../approve'
-import { openCreditsOf, transferOf, settledWithInvoice } from '../pay-with'
+import { openCreditsOf, transferOf } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
-import { bankSaysOf, type BankSays } from './bank-says'
-import { claimsBeside, keptRows, keptView } from './claims'
-import { keptOfSuppliers } from './kept-state'
+import { bankSaysOf, invoicesOfMatch, namesSupplierInvoice, type BankSays } from './bank-says'
+import { claimsBeside, keptRows, keptView, wentOutOf } from './claims'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -59,7 +57,7 @@ function bankView(says: BankSays | undefined, context: ReturnType<typeof officeO
   if (!says) return null
   const actor = actorOf(context)
   const may = can(actor, PAYABLES_PAY, { companyId: row.companyId }) && can(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId }) && reachesEveryParty(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId })
-  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, may }
+  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, together: says.together.map((other) => other.number), may }
 }
 
 export async function toPay(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
@@ -82,18 +80,13 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const creditNotes = await openCreditsOf(db, ids)
     const bank = await bankSaysOf(db, shown, creditNotes)
     const claims = await claimsBeside(db, shown)
-    const keptPaid = await keptOfSuppliers(db, paid)
     const kept = await keptRows(db, { AND: base })
-    const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
-    const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
+    const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { AND: [namesSupplierInvoice(paid.map((row) => row.id))], acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    const byBank = new Set(lines.flatMap(invoicesOfMatch))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
     const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
-    const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
-    const withIt = await settledWithInvoice(db, paid, settled)
-    const wentOut = (row: InvoiceRow): number => {
-      const own = settled.filter((credit) => credit.creditOfId === row.id && withIt.has(credit.id))
-      return byList.get(row.id) ?? Math.max(0, payableOf(row) - keptPaid.filter((entry) => entry.invoiceId === row.id).reduce((sum, entry) => sum + keptOpen(entry), 0) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
-    }
+    const left = await wentOutOf(db, paid)
+    const wentOut = (row: InvoiceRow): number => byList.get(row.id) ?? left.get(row.id)!
     // The first of two yeses: only of the large ones that wait for one.
     const firstYes = new Map<string, string>()
     for (const row of shown.filter((entry) => entry.status === 'RECEIVED' && needsSecondApproval(entry.grossTotal, entry.currency))) {

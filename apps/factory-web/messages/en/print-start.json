@@ -172,7 +172,7 @@
       "open_one": "One thing to say yes to",
       "open_other": "{count} things to say yes to",
       "none": "All is said. You can print.",
-      "DESIGN": "The customer did not agree to the design",
+      "DESIGN": "The design has no yes of the customer",
       "DRAWING": "The approved drawing does not print by itself",
       "MATERIAL": "Material is missing",
       "SIZES": "A size or a measure is not the usual one, or not there yet",

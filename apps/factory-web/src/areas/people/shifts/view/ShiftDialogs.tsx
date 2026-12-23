@@ -8,13 +8,14 @@ import type { ReviewChange } from '@nexus/ui/patterns'
 import { ActionConfirm, DateField, DetailModal, Modal, ReviewChangesModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { minutesOfHours, TIME_ZONE } from '../../_shared/model'
+import { minutesOfHours } from '../../_shared/model'
 import type { CheckedPerson, LimitWarning, OvertimePerson, PlanChange, PlanPreview, ShiftChoice } from '../api'
 import { clockFull, dayLong, dayShort, hoursWords, minuteOfClock, overtimeHeld, rangeText, STAGE_TONE, valueWords, warningWords } from '../model'
 import type { AssignDraft, OvertimeDraft, RequestState, ReviewPhase, ShiftsActions, ShiftsDialog, ShiftsModel } from '../view-model'
 import { said, useShiftWords, type ShiftWords } from './parts'
 import { shiftOptions } from './RosterSheet'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Every pop-up of People › Shifts: Assign shifts (who, days, which shift; "Only these days" or the person's "Default shift")
@@ -432,7 +433,7 @@ function RequestDialog({ state, model, actions }: { state: RequestState; model: 
   }
   const { record, busy } = state
   const request = record.request
-  const time = (at: string) => formatDateTime(at, { locale, timeZone: TIME_ZONE })
+  const time = (at: string) => formatDateTime(at, { locale, timeZone: pageTimeZone() })
   const held = (action: Parameters<typeof overtimeHeld>[0]) => {
     const key = overtimeHeld(action, request)
     return key ? t(key) : null
@@ -542,7 +543,7 @@ function RequestDialog({ state, model, actions }: { state: RequestState; model: 
 function AnswerText({ person }: { person: OvertimePerson }) {
   const t = useShiftWords()
   const locale = useLocale()
-  const when = person.answeredAt ? formatDateTime(person.answeredAt, { locale, timeZone: TIME_ZONE }) : null
+  const when = person.answeredAt ? formatDateTime(person.answeredAt, { locale, timeZone: pageTimeZone() }) : null
   return (
     <span>
       <Pill tone={person.answer === 'AGREED' ? 'success' : person.answer === 'DECLINED' ? 'neutral' : 'info'} dot>

@@ -76,7 +76,7 @@ export const toPayContract = defineContract({
           /** What is transferred now: `amount` less those with a yes. */
           transfer: money.cost(z.number().int()),
           /** The bank has a payment for it already: nobody pays it again without a word. `fits`: the same amount; `may`: this person says "it is this one". */
-          bankSays: output({ matchId: id(), lineId: id(), day: businessDate(), amount: money.cost(z.number().int()), accepted: z.boolean(), fits: z.boolean(), may: z.boolean() }).nullable(),
+          bankSays: output({ matchId: id(), lineId: id(), day: businessDate(), amount: money.cost(z.number().int()), accepted: z.boolean(), fits: z.boolean(), /** One transfer for several: the other invoices, by number. */ together: z.array(z.string()), may: z.boolean() }).nullable(),
         }),
       ),
       /** The last ones said paid, newest first: a wrong one is taken back from here. */

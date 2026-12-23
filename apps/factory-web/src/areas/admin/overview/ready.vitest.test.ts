@@ -25,6 +25,7 @@ const EMPTY: OverviewFacts = {
   identities: ok([]),
   devices: ok([]),
   printers: ok([]),
+  printing: ok(true),
   privacy: ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'portalTerms', done: false }, { key: 'workerNotice', done: false }, { key: 'dpia', done: false }] }]),
   accounts: ok([]),
   workers: ok([]),

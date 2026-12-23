@@ -92,6 +92,8 @@ export interface DevicesViewModel {
   mode: DevicesMode
   devices: Loaded<Device>
   printers: Loaded<Printer>
+  /** False: this server reaches no label printer, labels are PDFs; absent or null: not known. */
+  canAddPrinter?: boolean | null
   /** Printers with a failed job (the queue itself is W1); null when not read. */
   failedPrinters: number | null
   sites: readonly SiteChoice[]

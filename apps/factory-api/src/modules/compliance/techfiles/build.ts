@@ -27,6 +27,7 @@ import { writeZip, type ZipEntry } from '../../accounting/guest/zip'
 import { dateOfDay, dayOf, instantDayOf, settings, techfilesClock, type Reader } from './common'
 import { renderPackPdf } from './pdf'
 import { coveringCertificates, evidenceOf, readItems, type FileRow } from './store'
+import { clockOf } from '@nexus/factory-domain/documents/model'
 
 /**
  * The evidence pack's build (B-W2b-251; PRD-299; design tf-pack "JobProgress while it builds; result lists every document with
@@ -280,7 +281,8 @@ const scopeWords = (scope: PackScope, orders: readonly { number: string; batchNu
   return `${language === 'it' ? 'Tutto il modello' : 'The whole style'}${batches ? ` (${batches})` : ''}`
 }
 
-const ROME_TIME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+/** "2026-12-23 13:15" on the company's clock. */
+const builtWords = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(at)
 
 export interface BuildWork {
   readonly files?: FilesRuntime
@@ -352,7 +354,7 @@ export async function buildPack(caller: CommandCaller, packId: string, work: Bui
       purpose: pack.purpose,
       recipient: pack.recipient,
       builtAt: toUtcIso(now),
-      builtAtWords: ROME_TIME.format(now),
+      builtAtWords: builtWords(now, clockOf(company)),
       company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
       technicalFile: { number: technicalFile.number, styleCode: material.style.code, styleName: material.style.name, certificate: material.named ? material.named.number : null },
       scopeWords: scopeWords(pack.scope, material.orders, language),

@@ -9,7 +9,8 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { SITE_KINDS } from '../../shared/api'
 import type { NewCompanyFacts } from '../api'
-import { CHANGED_FIELDS, cityOf, currencyChoices, NS, workedOut, zoneChoices, type DraftField, type NewCompanyDraft } from '../model'
+import { CHANGED_FIELDS, currencyChoices, NS, workedOut, zoneChoices, type DraftField, type NewCompanyDraft } from '../model'
+import { cityOf } from '../../../../lib/i18n/zone-city'
 import '../new-company.css'
 
 /**

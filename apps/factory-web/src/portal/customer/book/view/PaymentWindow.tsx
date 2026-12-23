@@ -5,11 +5,11 @@ import { AlertTriangle, Check, CheckCheck, Hourglass } from 'lucide-react'
 import { Button, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { Field } from '@nexus/ui/components'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useT } from '../../../../lib/i18n/provider'
 import { PAY_METHODS, type BookCustomer, type PayMethod, type Payment, type PaymentInput } from '../api'
 import { AMOUNT_MAX, BOOK_NS, aboveOpen, dayIn, minorToTyped, parseAmount, payDayProblem, roomWithout } from '../model'
 import { CustomerPicture } from './parts'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * owr-s3-2 — the PAYMENT WINDOW (design payModal, R28 a; walks 31): ONE clear question — did the customer pay all, or a part? Full
@@ -39,7 +39,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
   const edit = !!payment
   // what is open without the payment being changed (its room)
   const room = roomWithout(customer.money, payment?.amount ?? 0)
-  const today = dayIn(new Date(), DEFAULT_TIME_ZONE)
+  const today = dayIn(new Date(), SERVER_DAY_ZONE)
   const [mode, setMode] = useState<'full' | 'part'>(edit ? 'part' : open > 0 ? 'full' : 'part')
   const [method, setMethod] = useState<PayMethod>(payment?.method ?? 'BANK_TRANSFER')
   const [typed, setTyped] = useState(payment ? minorToTyped(payment.amount) : '')

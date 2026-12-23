@@ -8,6 +8,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { LeatherNeed } from '../../api'
 import { cutPlanRows, filterWords, NAMESPACE, visibleNeed, type LeatherControls } from '../../model'
 import { useLeatherWords } from '../../view/LeatherView'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../leather.css'
 
 /** SCR-252-print — the cut plan on paper: one view model, nothing fetched. */
@@ -35,7 +36,7 @@ function Paper({ model }: { model: CutPlanPrintModel }) {
   const words = useLeatherWords()
   const { t, locale } = words
   const need = model.need
-  const timeZone = need?.site.timeZone ?? 'Europe/Rome'
+  const timeZone = need?.site.timeZone ?? pageTimeZone()
   const rows = need ? visibleNeed(need.rows, model.controls) : []
   const filters = [
     model.controls.tile ? t(`tile.${model.controls.tile}`) : null,

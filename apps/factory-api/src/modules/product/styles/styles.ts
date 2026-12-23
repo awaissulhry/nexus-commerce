@@ -46,6 +46,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { coloursFor } from './colours-of-others'
+import { protectionStop } from './protection'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -386,6 +387,9 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // owr-s4-eb (BLOCKS.md E12): its CHANGE_ORDER / BLOCKED stops pass with the frozen sizes in ONE pass of the kit.
       const rule = await editRuleCheck(tx, styleId, editKindOfFields(changed))
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
+      // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
+      const protection = await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.ppeCategory, next.ppeCategory)
+      if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
       if (guarded) throw new ConflictError(guarded)

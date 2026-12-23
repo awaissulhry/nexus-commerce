@@ -25,6 +25,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { ApprovalView, FitView, RoundRow, RoundView, ShipmentView, StyleDetail } from './api'
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Products › Development › Samples & prototypes (SCR-110, B-W2b-261), pure: who may do what, the page's address (the same
@@ -258,7 +259,7 @@ export function dueShort(row: Pick<RoundRow, 'dueDate' | 'daysLate' | 'stage'>, 
 export const ownerPhrase = (createdById: string | null, me: string): Phrase => ({ key: createdById === null ? 'owner.none' : createdById === me ? 'owner.me' : 'owner.other' })
 
 /** The site's day (Europe/Rome) of an instant. */
-export function todayOf(instant: string, timeZone = 'Europe/Rome'): string {
+export function todayOf(instant: string, timeZone = SERVER_DAY_ZONE): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
   return parts
 }

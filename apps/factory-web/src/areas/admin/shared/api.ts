@@ -449,6 +449,8 @@ export const listPrinters = (api: ApiClient, siteId?: string, includeArchived = 
   api
     .get('/print/printers', { query: { siteId, includeArchived: includeArchived || undefined }, schema: z.object({ printers: z.array(printerSchema) }) })
     .then((answer) => answer.printers)
+/** Can a label printer be added on this server? If not, every label is a PDF (an older answer does not say: yes). */
+export const printersCanBeAdded = (api: ApiClient): Promise<boolean> => api.get('/print/printers', { schema: z.object({ canAdd: z.boolean().optional() }) }).then((answer) => answer.canAdd ?? true)
 export interface PrinterInput {
   siteId: string
   code: string

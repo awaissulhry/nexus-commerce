@@ -1,6 +1,7 @@
 import { mailLink, mailText, mailWords } from './page'
 import { describe, expect, it } from 'vitest'
 import { compose, formatExpiry } from './compose'
+import { attachClock } from '../documents/model'
 import { footerOf, legalBlock, privacyNoticeUrl, type CompanyLegal } from './footer'
 import { cleanDisplayName, encodeHeaderText, formatAddress, fromLine, mailDate, messageIdFor, replyAddress, replySubject, threadingOf, type IdentityHeaders } from './headers'
 import { attachmentName, buildMime } from './mime'
@@ -201,14 +202,17 @@ describe('compose', () => {
     expect(it_.subject).toBe('Invito a Gruppo Esempio su Nexus Factory')
     expect(it_.text).toContain(link)
     expect(it_.text).toContain('Ada Esempio ti ha invitato')
-    expect(it_.text).toContain(formatExpiry(expiresAt, 'it'))
+    expect(it_.text).toContain(formatExpiry(expiresAt, 'it', 'Europe/Rome'))
+    // A company in Lahore writes its own hour, and names it.
+    const lahore = compose({ template: 'auth.password_reset', recipientName: 'Eva', link, expiresAt }, { ...context, locale: 'en', company: attachClock({ ...context.company }, 'Asia/Karachi') })
+    expect(lahore.text).toContain('14:00 (Asia/Karachi)')
     expect(it_.html).toContain(`href="${link}"`)
     const en = compose({ template: 'auth.password_reset', recipientName: 'Eva', link, expiresAt }, { ...context, locale: 'en' })
     expect(en.subject).toBe('New password for Nexus Factory')
     expect(en.text).toContain('Privacy notice (GDPR art. 13-14)')
     expect(() => compose({ template: 'auth.password_reset', recipientName: 'Eva', link: 'javascript:alert(1)', expiresAt }, context)).toThrow(/http/)
-    expect(formatExpiry(expiresAt, 'it')).toBe('31/10/26, 10:00 (ora italiana)')
-    expect(formatExpiry(expiresAt, 'en')).toMatch(/ \(Italian time\)$/)
+    expect(formatExpiry(expiresAt, 'it', 'Europe/Rome')).toBe('31/10/26, 10:00 (ora italiana)')
+    expect(formatExpiry(expiresAt, 'en', 'Europe/Rome')).toMatch(/ \(Italian time\)$/)
     expect(formatExpiry(expiresAt, 'en', 'America/New_York')).toMatch(/ \(America\/New_York\)$/)
   })
 })

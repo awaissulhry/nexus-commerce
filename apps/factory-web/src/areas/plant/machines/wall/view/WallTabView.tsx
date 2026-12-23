@@ -3,12 +3,12 @@
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/hooks'
-import { TIME_ZONE } from '../../../_shared/model'
 import { NoPlantAccess, PlantMessages, type Loaded } from '../../../_shared/parts'
 import type { WallAnswer } from '../../depth/api'
 import type { WallFilter } from '../../depth/model'
 import { DepthMessages, useDepthWords } from '../../depth/parts'
 import { StatusWall } from '../../depth/view/StatusWall'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-150-wall — the status wall's own tab: one view model, nothing fetched. */
 export interface WallTabModel {
@@ -57,7 +57,7 @@ function WallTab({ model, actions }: { model: WallTabModel; actions?: WallTabAct
     <main className="fw-md-window">
       <header className="fw-md-head">
         <h1 className="fw-md-h3">{model.siteCode ? t('wall.tabTitleSite', { site: model.siteCode }) : t('wall.tabTitle')}</h1>
-        {value && <span className="fw-md-muted">{t('wall.readAt', { time: formatDateTime(value.at, { locale, timeZone: TIME_ZONE }) })}</span>}
+        {value && <span className="fw-md-muted">{t('wall.readAt', { time: formatDateTime(value.at, { locale, timeZone: pageTimeZone() }) })}</span>}
       </header>
       <StatusWall loaded={model.loaded} filter={model.filter} prefix={model.prefix} live={model.live} asOf={model.asOf} newTab onFilter={actions?.onFilter} onRetry={actions?.onRetry} />
     </main>

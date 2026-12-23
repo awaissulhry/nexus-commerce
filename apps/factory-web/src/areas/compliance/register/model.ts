@@ -5,6 +5,7 @@ import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filter
 import { REGISTER_KINDS, REGISTER_RISKS, type Entry, type EntryDetail, type EntryQuery, type PartyOption, type RegisterCounts, type RegisterKind, type RegisterRisk, type ReversedRelease, type StyleOption, type Trace } from './api'
 // B-W2b-357: the register header's ⋯ › Accident log.
 import type { AccidentLogLink } from '../../../lib/safety-reports/words'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The PPE register's rules without React or the API (SCR-113; design compliance.register; Reg. (EU) 2016/425 art. 8(4),
@@ -207,7 +208,7 @@ export function dayInstant(day: string, today: string, now: Date = new Date()): 
 
 /** Today's business day in Rome (the register's days). */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 // ---- New entry --------------------------------------------------------------------------------------------------------------

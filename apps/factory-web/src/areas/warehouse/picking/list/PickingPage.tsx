@@ -9,13 +9,14 @@ import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { listLocations } from '../../../_shared/stock/api'
 import { phrase, readProblem, writeProblem, type Phrase } from '../../../_shared/stock/model'
 import { completeKit, createPickLists, listPickLists, pickListSheets, reopenKit, stageKit, type CreateResult, type KitRecord, type PickRow, type PickSheet, type PickTiles } from '../api'
-import { addressOf, addressText, createChoices, isPickingEvent, kitProblem, PICKING_BAR, pickingCan, printHref, stagingChoices, TIME_ZONE, type PickingAddress } from '../model'
+import { addressOf, addressText, createChoices, isPickingEvent, kitProblem, PICKING_BAR, pickingCan, printHref, stagingChoices, type PickingAddress } from '../model'
 import { PickingMessages } from '../parts'
 import type { CreateModel, Notice, PickingListModel, SiteChoice } from '../view-model'
 import { PickingListView } from './view/PickingListView'
 // B-W2b-320: Use a substitute (pk-sub) and the substitutes waiting for approval (pk-metrics W2b).
 import { useSubstitute } from '../substitute/use-substitute'
 import { useSubstitutes } from '../substitute/use-substitutes'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/picking` (SCR-237): the saved row (`?view=`), the search (`?q=`) and the filter bar (N33: `?f=`, one
@@ -247,7 +248,7 @@ function PickingContainer() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     sheet: sheet
       ? {
           id: sheet.id,

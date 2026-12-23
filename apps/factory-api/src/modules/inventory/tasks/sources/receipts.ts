@@ -2,6 +2,7 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { OPEN_TASK_STATUSES } from '@nexus/factory-domain/inventory/tasks/rules'
 import { lyingTotal } from '@nexus/factory-domain/inventory/tasks/sources'
 import type { Decimal } from '@nexus/factory-domain/tax/decimal'
+import { areasOf } from '../../locations-depth/areas'
 import type { CommandCaller } from '../../../../core/command'
 import { readSiteStock, type Reader } from '../../issue/store'
 import { suggestedPlace } from '../../putaway/suggest'
@@ -138,8 +139,7 @@ async function onReversed(caller: CommandCaller, event: EventEnvelope): Promise<
 /** The quarantine places of a site where a lot (or a hide) lies now. */
 async function quarantinePlacesOf(db: Reader, siteId: string, itemId: string, lotId: string, hideId: string | null): Promise<string[]> {
   const rows = await readSiteStock(db, siteId, { itemIds: [itemId], lotId, ...(hideId ? { hideId } : {}) })
-  const places = new Set((await db.location.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.locationId))] }, kind: 'QUARANTINE' }, select: { id: true } })).map((row) => row.id))
-  return [...places].sort()
+  return [...(await areasOf(db, rows.map((row) => row.locationId)))].flatMap(([id, area]) => (area.hold ? [id] : [])).sort()
 }
 
 async function onLotReleased(caller: CommandCaller, event: EventEnvelope): Promise<void> {

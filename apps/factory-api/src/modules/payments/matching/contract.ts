@@ -15,8 +15,8 @@ import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 const writeOff = input({ reason: z.enum(WRITE_OFF_REASONS), note: z.string().max(MAX_WRITE_OFF_NOTE).nullish() })
 /** Money out: the bank paid another amount than the supplier's invoice asks, and the person says that it is this one all the same. */
 const allTheSame = z.boolean().optional()
-/** `supplierInvoice`: money out, what became of the supplier's invoice it names (payables/to-pay/paid-by-bank); null: it names none. */
-const accepted = output({ matchId: id(), bankLineId: id(), version: z.number().int(), paymentId: id().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(LINE_PAYS).nullable(), /** That invoice: its number, and the day it is (or was already) said paid. */ invoice: output({ number: z.string(), paidOn: z.string().nullable() }).nullable() })
+/** `suppliers`: money out, what became of each supplier's invoice the line names, with its number and the day it is (or was already) said paid. */
+const accepted = output({ matchId: id(), bankLineId: id(), version: z.number().int(), paymentId: id().nullable(), recorded: z.boolean(), suppliers: z.array(output({ number: z.string(), paidOn: z.string().nullable(), did: z.enum(LINE_PAYS) })) })
 
 export const acceptMatchContract = defineContract({
   params: input({ matchId: z.string() }),
@@ -34,6 +34,8 @@ export const chooseMatchContract = defineContract({
     paymentId: id().optional(),
     /** Money out: the supplier invoice it paid. */
     supplierInvoiceId: id().optional(),
+    /** One transfer for several invoices of the supplier. */
+    supplierInvoiceIds: z.array(id()).min(1).max(MAX_MATCH_ITEMS).optional(),
     writeOff: writeOff.optional(),
     periodLockOverride: periodLockOverride.optional(),
     allTheSame,

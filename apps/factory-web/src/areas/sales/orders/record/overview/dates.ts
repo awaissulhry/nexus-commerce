@@ -12,6 +12,7 @@ import type { Gate, Words } from './api'
 import type { GateBody, Gate as PlanningGate, Milestone as PlanningMilestone, Milestones, Order as PlanningOrder } from '../../../../planning/milestones/api'
 import { bodyOf, DEFAULT_CONTROLS, heldOf, queryOf, type GateDraft, type Translate } from '../../../../planning/milestones/model'
 import { GATE_KINDS, GATE_STATES, LEATHER_STATES, MILESTONE_KINDS, MILESTONE_STATES, PASS_VIAS, WAITING_TILES } from '@nexus/factory-domain/planning/milestones/rules'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 // ---- end F-OO-145
 
 /**
@@ -255,7 +256,7 @@ export function gateWorldOf(order: Pick<Order, 'id' | 'number' | 'companyId' | '
     next: dates.next,
     mayAddGate: dates.mayAddGate ?? { allowed: false, needs: null, refusal: null },
   }
-  return { today, timeZone: 'Europe/Rome', tiles: Object.fromEntries(WAITING_TILES.map((tile) => [tile, 0])) as Milestones['tiles'], orders: [one], truncated: false }
+  return { today, timeZone: pageTimeZone(), tiles: Object.fromEntries(WAITING_TILES.map((tile) => [tile, 0])) as Milestones['tiles'], orders: [one], truncated: false }
 }
 
 /** "Move the date…": Planning's Change the gate, its draft as the gate is read (the planner shown, the round named). */

@@ -13,7 +13,6 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
  */
 
 export const STOCK_NAMESPACES = ['stock', 'lists'] as const
-export const TIME_ZONE = 'Europe/Rome'
 
 // ---- abilities -------------------------------------------------------------------------------------------------------------
 
@@ -74,7 +73,7 @@ export interface Phrase {
 export const phrase = (key: string, params?: Phrase['params']): Phrase => (params ? { key, params } : { key })
 
 /** owr-ov-fweb (BLOCKS F33, the override kit): the warnings a move may be passed with that these words say (`stock` `override.<CODE>`). */
-export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED', 'HOLD_PLACE']
+export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED', 'HOLD_PLACE', 'GOOD_GARMENTS']
 
 /**
  * owr-ov-fweb: the warnings of several moves refused only with warnings (lib/window-shell/override.ts `overrideWarningsOf`), each
@@ -108,6 +107,9 @@ export function writeProblem(error: unknown, own?: (paths: readonly string[], er
   // Goods without a lot at a hold place: a correction or a way back takes them off there only by Quality.
   if (error.issues.map(issuePath).includes('warehouse/HOLD_PLACE')) return phrase('problem.holdPlace')
   if (error.issues.map(issuePath).includes('refusal/HOLD_GOODS_THERE')) return phrase('problem.holdGoodsThere')
+  // Protective garments: only the place tells a used one from a new one.
+  if (error.issues.map(issuePath).includes('warehouse/GOOD_GARMENTS')) return phrase('problem.goodGarments')
+  if (error.issues.map(issuePath).includes('refusal/GARMENTS_THERE')) return phrase('problem.garmentsThere')
   switch (error.kind) {
     case 'conflict':
       // 409: below zero (the stock is not there any more: the issues name the stock), a state that does not allow it, or

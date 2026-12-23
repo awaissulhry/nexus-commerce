@@ -18,6 +18,7 @@ import { getJob, listJobs, queueDocument, queueLabel, retryJob } from './jobs'
 import { labelPdf } from './labels'
 import { manifest } from './manifest'
 import { createPrinter, listPrinters, updatePrinter } from './printers'
+import { printersCanBeAdded } from './service'
 // B-W2b-219: the roll and remnant tags (factory-domain labels ROLL and REMNANT).
 import { printRemnantTag, printRemnantTagContract } from './layouts/remnant'
 import { printRollTag, printRollTagContract } from './layouts/roll'
@@ -35,7 +36,7 @@ import { systemCallerOf } from '../files/files'
  * the relay (handler.ts).
  */
 export default defineRoutes('print', manifest, async (app) => {
-  app.get('/print/printers', { schema: listPrintersContract }, async (request) => ({ printers: await listPrinters(request, request.query) }))
+  app.get('/print/printers', { schema: listPrintersContract }, async (request) => ({ printers: await listPrinters(request, request.query), canAdd: printersCanBeAdded() }))
 
   app.post('/print/printers', { schema: createPrinterContract }, async (request, reply) => {
     return reply.code(201).send({ printer: await createPrinter(request, request.body, idempotencyKeyFrom(request)) })

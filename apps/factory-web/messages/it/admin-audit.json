@@ -177,6 +177,7 @@
       "auth_passwordReset": "ha impostato una nuova password per",
       "auth_passwordResetRequest": "ha chiesto di reimpostare la password di",
       "auth_totpSetup": "ha iniziato a configurare l'app di autenticazione di",
+      "auth_totpCancel": "ha annullato la configurazione dell'app di autenticazione di",
       "auth_totpConfirm": "ha configurato l'app di autenticazione di",
       "auth_totpDisable": "ha disattivato la verifica in due passaggi per",
       "auth_totpReplaceStart": "ha iniziato a sostituire l'app di autenticazione di",

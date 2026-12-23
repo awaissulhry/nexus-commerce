@@ -24,7 +24,8 @@ import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } f
 import { officeContextOf, readPayment } from '../store'
 import { depositUndoVerdict, reopenEmptyDeposits } from '../undo'
 import type { LineLeft } from '@nexus/factory-domain/payables/to-pay/rules'
-import { askOtherAmount, lineLeftOut, lockSupplierInvoices, payWithLine, takeMatch, unpayWithLine, type PaidWithLine } from '../../payables/to-pay/paid-by-bank'
+import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
+import { askOtherAmount, lineLeftOut, lockSupplierInvoices, payWithLines, takeMatch, unpayWithLines, type PaidWithLine } from '../../payables/to-pay/paid-by-bank'
 import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
@@ -180,9 +181,10 @@ async function afterAcceptance(tools: CommandTools, line: LineRow, match: { read
   await refreshSuggestions(tools, line.companyId, others)
 }
 
-/** What became of the supplier's invoice a line names (none: null). */
-type Did = PaidWithLine | { readonly supplierInvoice: null; readonly invoice: null }
-const NO_SUPPLIER = { supplierInvoice: null, invoice: null } as const
+/** What became of the supplier's invoices a line names (none: empty). */
+interface Did {
+  readonly suppliers: PaidWithLine[]
+}
 
 interface AcceptInput {
   /** Money out: another amount than the supplier's invoice asks, and the person says that it is this one all the same. */
@@ -197,7 +199,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
   const line = await openLine(tools, match.bankLineId)
   const items = match.invoiceIds.length + match.depositRequestIds.length
   if (input.writeOff && !(line.amount > 0 && items > 0)) throw writeOffRefused('NOTHING_LEFT')
-  if (match.supplierInvoiceId && context && !input.allTheSame) await askOtherAmount(tools, match.supplierInvoiceId, line)
+  if (match.supplierInvoiceId && context && !input.allTheSame) await askOtherAmount(tools, invoicesOfMatch(match), line)
   let paymentId = match.paymentId
   let recorded = false
   if (line.amount > 0 && items > 0) {
@@ -211,7 +213,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
   tools.audit({ action: 'payments.bank.accept', recordType: 'BankMatch', recordId: match.id, companyId: line.companyId, after: { bankLineId: line.id, partyId: match.partyId, confidence: match.confidence, reasons: match.reasons, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, amount: markMoney('price', line.amount) } })
   tools.emit({ type: 'bank_match.accepted', subject: match.id, companyId: line.companyId, payload: { matchId: match.id, bankLineId: line.id, partyId: match.partyId, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, chosenByPerson: match.reasons.includes('CHOSEN_BY_PERSON') } })
   await afterAcceptance(tools, line, { id: match.id, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId })
-  return { paymentId, recorded, ...(match.supplierInvoiceId && context ? await payWithLine(tools, context, match.supplierInvoiceId, line, input.periodLockOverride) : NO_SUPPLIER) }
+  return { paymentId, recorded, suppliers: match.supplierInvoiceId && context ? await payWithLines(tools, context, invoicesOfMatch(match), line, input.periodLockOverride) : [] }
 }
 
 /** A suggestion the office may see (404) and accept (403). */
@@ -241,15 +243,17 @@ async function moneyOutIn(tools: CommandTools, context: OfficeContext, matchId: 
 }
 
 /** "The bank paid this one": the movement out accepted with the invoice it paid. One a person accepted already stays as it is. */
-export async function acceptMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string): Promise<void> {
-  const { match } = await moneyOutIn(tools, context, matchId)
+export async function acceptMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string): Promise<LineRow> {
+  const { match, line } = await moneyOutIn(tools, context, matchId)
   if (match.acceptedAt === null) await acceptInCommand(tools, match, {})
+  return line
 }
 
 /** The way back of it: the movement is to match again. */
-export async function reverseMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string, reason: string): Promise<void> {
+export async function reverseMoneyOut(tools: CommandTools, context: OfficeContext, matchId: string, reason: string): Promise<LineRow> {
   const { match, line } = await moneyOutIn(tools, context, matchId)
   if (match.acceptedAt !== null) await reversedMatch(tools, match, line, reason, false)
+  return line
 }
 
 /** The database's own words when a bank rule refused a write (…_bank_bridge_w2b_guards: check_violation 'bank: …'). */
@@ -280,7 +284,7 @@ export async function acceptMatch(caller: CommandCaller, matchId: string, body: 
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.accept', idempotencyKey, input: { matchId, ...body } }, async (tools) => {
       // The supplier's invoice first, then the match: the order in which the invoice's own press takes them.
-      await lockSupplierInvoices(tools, [match.supplierInvoiceId])
+      await lockSupplierInvoices(tools, invoicesOfMatch(match))
       const version = await takeMatch(tools, match.id, body.version)
       const current = (await tools.tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!
       const done = await acceptInCommand(tools, current, body, officeContextOf(caller))
@@ -295,6 +299,8 @@ export interface ChooseBody extends AcceptInput {
   readonly items?: readonly ItemAsk[] | undefined
   readonly paymentId?: string | undefined
   readonly supplierInvoiceId?: string | undefined
+  /** One transfer for several invoices of the supplier (money out), in place of the one. */
+  readonly supplierInvoiceIds?: readonly string[] | undefined
 }
 
 /** POST /payments/bank/lines/:lineId/match: a person's own choice, accepted at once. */
@@ -303,23 +309,24 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   const line = isUuid(lineId) ? await caller.withClient((db) => db.bankLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS })) : null
   if (!line || !can(actorOf(context), 'payments.bank.view', { companyId: line.companyId })) throw new NotFoundError('Bank line not found.')
   const items = body.items ?? []
+  const suppliers = [...new Set(body.supplierInvoiceIds ?? (body.supplierInvoiceId === undefined ? [] : [body.supplierInvoiceId]))]
   const issues: Issue[] = []
   items.forEach((item, index) => {
     if ((item.invoiceId === undefined) === (item.depositRequestId === undefined)) issues.push({ path: `body/items/${index}`, message: 'Name one invoice or one deposit request.' })
   })
-  const kinds = [items.length > 0, body.paymentId !== undefined, body.supplierInvoiceId !== undefined].filter(Boolean).length
+  const kinds = [items.length > 0, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
   if (kinds !== 1) issues.push({ path: 'body', message: 'Name the items the line pays, or the payment it is, or (money out) the supplier invoice it paid: one of them.' })
-  if (line.amount > 0 && body.supplierInvoiceId !== undefined) issues.push({ path: 'body/supplierInvoiceId', message: 'Money in pays customer items, not a supplier invoice.' })
-  if (line.amount < 0 && body.supplierInvoiceId === undefined) issues.push({ path: 'body/supplierInvoiceId', message: 'Money out names the supplier invoice it paid.' })
+  if (line.amount > 0 && suppliers.length > 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money in pays customer items, not a supplier invoice.' })
+  if (line.amount < 0 && suppliers.length === 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money out names the supplier invoice it paid.' })
   if (items.length > MAX_MATCH_ITEMS) issues.push({ path: 'body/items', message: `At most ${MAX_MATCH_ITEMS} items.` })
   const ids = items.map((item) => item.invoiceId ?? item.depositRequestId)
   if (new Set(ids).size !== ids.length) issues.push({ path: 'body/items', message: 'Each item once.' })
   if (body.writeOff && items.length === 0) issues.push({ path: 'body/writeOff', message: 'A difference is written off only when the line pays items.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  assertMayAccept(context, line, { partyId: body.partyId, items: items.length, paymentId: body.paymentId ?? null, supplierInvoiceId: body.supplierInvoiceId ?? null }, body.writeOff)
+  assertMayAccept(context, line, { partyId: body.partyId, items: items.length, paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.choose', idempotencyKey, input: { lineId, ...body } }, async (tools) => {
-      if (body.supplierInvoiceId && isUuid(body.supplierInvoiceId)) await lockSupplierInvoices(tools, [body.supplierInvoiceId])
+      await lockSupplierInvoices(tools, suppliers.filter(isUuid))
       const current = await openLine(tools, line.id)
       const asks = items.map((item) => (item.invoiceId ? { kind: 'INVOICE' as const, id: item.invoiceId, amount: item.amount } : { kind: 'DEPOSIT_REQUEST' as const, id: item.depositRequestId!, amount: item.amount }))
       let paymentId: string | null = body.paymentId ?? null
@@ -337,12 +344,13 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
         open = payment.amount
         numbers = [payment.externalRef]
       } else {
-        const invoice = isUuid(body.supplierInvoiceId!) ? await tools.tx.supplierInvoice.findUnique({ where: { id: body.supplierInvoiceId! }, select: { id: true, companyId: true, partyId: true, kind: true, status: true, currency: true, number: true, grossTotal: true, withholdingAmount: true } }) : null
-        if (!invoice || invoice.companyId !== current.companyId || invoice.partyId !== body.partyId) throw new NotFoundError('Not a supplier invoice of this supplier and company.')
-        if (invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' || invoice.currency !== current.currency) throw new ConflictError(`Money out pays a supplier's invoice that is not voided, in ${current.currency}.`)
-        if (!body.allTheSame) await askOtherAmount(tools, invoice.id, current)
-        open = invoice.grossTotal - (invoice.withholdingAmount ?? 0)
-        numbers = [invoice.number]
+        const found = await tools.tx.supplierInvoice.findMany({ where: { id: { in: suppliers.filter(isUuid) } }, select: { id: true, companyId: true, partyId: true, kind: true, status: true, currency: true, number: true, grossTotal: true, withholdingAmount: true } })
+        const invoices = suppliers.map((id) => found.find((row) => row.id === id))
+        if (invoices.some((invoice) => !invoice || invoice.companyId !== current.companyId || invoice.partyId !== body.partyId)) throw new NotFoundError('Not a supplier invoice of this supplier and company.')
+        if (found.some((invoice) => invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' || invoice.currency !== current.currency)) throw new ConflictError(`Money out pays a supplier's invoice that is not voided, in ${current.currency}.`)
+        if (!body.allTheSame) await askOtherAmount(tools, suppliers, current)
+        open = found.reduce((sum, invoice) => sum + invoice.grossTotal - (invoice.withholdingAmount ?? 0), 0)
+        numbers = found.map((invoice) => invoice.number)
       }
       const [party] = await partiesOf(tools.tx, current.companyId, [body.partyId])
       if (!party) throw new NotFoundError('Party not found.')
@@ -351,14 +359,14 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
       const invoiceIds = asks.filter((ask) => ask.kind === 'INVOICE').map((ask) => ask.id)
       const depositRequestIds = asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id)
       await tools.tx.bankMatch.create({
-        data: { id: matchId, companyId: current.companyId, bankLineId: current.id, partyId: body.partyId, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, confidence, reasons, acceptedAt: tools.now, acceptedById: actorIdOf(tools), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
+        data: { id: matchId, companyId: current.companyId, bankLineId: current.id, partyId: body.partyId, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: suppliers[0] ?? null, moreSupplierInvoiceIds: suppliers.slice(1), confidence, reasons, acceptedAt: tools.now, acceptedById: actorIdOf(tools), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
         select: { id: true },
       })
       const recorded = asks.length > 0
-      tools.audit({ action: 'payments.bank.choose', recordType: 'BankMatch', recordId: matchId, companyId: current.companyId, after: { bankLineId: current.id, partyId: body.partyId, confidence, reasons, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, amount: markMoney('price', current.amount) } })
-      tools.emit({ type: 'bank_match.accepted', subject: matchId, companyId: current.companyId, payload: { matchId, bankLineId: current.id, partyId: body.partyId, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, chosenByPerson: true } })
+      tools.audit({ action: 'payments.bank.choose', recordType: 'BankMatch', recordId: matchId, companyId: current.companyId, after: { bankLineId: current.id, partyId: body.partyId, confidence, reasons, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: suppliers[0] ?? null, ...(suppliers.length > 1 ? { moreSupplierInvoiceIds: suppliers.slice(1) } : {}), recorded, amount: markMoney('price', current.amount) } })
+      tools.emit({ type: 'bank_match.accepted', subject: matchId, companyId: current.companyId, payload: { matchId, bankLineId: current.id, partyId: body.partyId, paymentId, supplierInvoiceId: suppliers[0] ?? null, recorded, chosenByPerson: true } })
       await afterAcceptance(tools, current, { id: matchId, invoiceIds, depositRequestIds, paymentId })
-      return { matchId, bankLineId: current.id, version: 1, paymentId, recorded, ...(body.supplierInvoiceId ? await payWithLine(tools, context, body.supplierInvoiceId, current, body.periodLockOverride) : NO_SUPPLIER) }
+      return { matchId, bankLineId: current.id, version: 1, paymentId, recorded, suppliers: await payWithLines(tools, context, suppliers, current, body.periodLockOverride) }
     })
     return result
   })
@@ -402,13 +410,13 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
     const { result } = await command(caller, { name: 'payments.bank.acceptMany', idempotencyKey, input: body }, async (tools) => {
       const accepted: ({ matchId: string; bankLineId: string; version: number; paymentId: string | null; recorded: boolean } & Did)[] = []
       const left: { matchId: string; number: string; why: LineLeft }[] = []
-      await lockSupplierInvoices(tools, found.map((row) => row.supplierInvoiceId))
+      await lockSupplierInvoices(tools, found.flatMap(invoicesOfMatch))
       const tolerance = (await toleranceOf(tools.tx, body.companyId)).amount
       for (const entry of body.matches) {
         // A line that needs a word first (a closed month, another amount) is left out and named: the others go in.
         const named = found.find((row) => row.id === entry.matchId)!
         const movement = lines.find((candidate) => candidate.id === named.bankLineId)!
-        const out = body.matches.length === 1 ? null : named.supplierInvoiceId ? await lineLeftOut(tools, context, named.supplierInvoiceId, movement) : await customerLeftOut(tools, named, movement)
+        const out = body.matches.length === 1 ? null : named.supplierInvoiceId ? await lineLeftOut(tools, context, invoicesOfMatch(named), movement) : await customerLeftOut(tools, named, movement)
         if (out) {
           left.push({ matchId: entry.matchId, ...out })
           continue
@@ -463,7 +471,7 @@ async function reversedMatch(tools: CommandTools, current: MatchRow, line: LineR
 async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: LineRow, body: { readonly version: number; readonly periodLockOverride?: PeriodLockOverride | undefined }, reason: string, recordedPayment: boolean, idempotencyKey?: string) {
   const { result } = await command(caller, { name: 'payments.bank.reverse', idempotencyKey, input: { matchId: match.id, ...body, reason } }, async (tools) => {
     const { tx } = tools
-    await lockSupplierInvoices(tools, [match.supplierInvoiceId])
+    await lockSupplierInvoices(tools, invoicesOfMatch(match))
     await takeMatch(tools, match.id, body.version)
     const current = (await tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!
     if (current.acceptedAt === null || current.reversedAt !== null) throw new InvalidStateError(current.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
@@ -509,7 +517,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
     }
     await reversedMatch(tools, current, line, reason, voided)
     // The supplier's invoice this line paid is to pay again, after the line (the database asks for that order): one way back for both.
-    const unpaid = current.supplierInvoiceId ? await unpayWithLine(tools, officeContextOf(caller), current.supplierInvoiceId, line, reason, body.periodLockOverride) : false
+    const unpaid = (await unpayWithLines(tools, officeContextOf(caller), invoicesOfMatch(current), line, reason, body.periodLockOverride)) > 0
     return { matchId: current.id, bankLineId: line.id, paymentId: current.paymentId, voided, unpaid }
   })
   return result

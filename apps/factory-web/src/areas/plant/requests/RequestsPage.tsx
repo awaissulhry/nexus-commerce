@@ -25,7 +25,7 @@ import {
   type RequestTiles,
 } from '../_shared/api'
 import { downloadText, isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
-import { csvText, instantOf, isRequestEvent, labelOf, personWords, plantCan, readProblem, requestsAddressOf, requestsAddressText, REQUESTS_BAR, requestsQuery, TIME_ZONE, type RequestsAddress } from '../_shared/model'
+import { csvText, instantOf, isRequestEvent, labelOf, personWords, plantCan, readProblem, requestsAddressOf, requestsAddressText, REQUESTS_BAR, requestsQuery, type RequestsAddress } from '../_shared/model'
 import { PlantMessages, useWords, type Notice } from '../_shared/parts'
 import { confirmWorks, getDeepRequest, listDeepRequests, lockAsUnsafe, mergeRequests, readDuplicates, readLocks, sayOnTheWay, type DeepRequest, type DeepRequestRecord, type MachineLock } from './depth/api'
 import { depthProblemOf, groupOfDuplicates, mediaViews, mergeBody, mergeDraftOf, routedWords, type MergeGroup } from './depth/model'
@@ -33,6 +33,7 @@ import type { RequestDetailModel, RequestDialog, RequestRows, RequestsListModel,
 import { RequestsView } from './view/RequestsView'
 // ---- B-TH-271 (PL6): the request's own thread docked in its detail window (office notes only) ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/requests` (SCR-148): the queue of the address (`?view=` a saved row, `?tile=` a tile pressed,
@@ -223,7 +224,7 @@ function RequestsContainer() {
         key={opened.id}
         docked
         record={{ type: 'MaintenanceRequest', id: opened.id, companyId: opened.companyId, siteId: opened.siteId }}
-        title={`${opened.machine.assetNumber} · ${formatDateTime(opened.reportedAt, { locale, timeZone: TIME_ZONE })}`}
+        title={`${opened.machine.assetNumber} · ${formatDateTime(opened.reportedAt, { locale, timeZone: pageTimeZone() })}`}
         recordLabel={opened.machine.assetNumber}
         party={null}
         onEmpty={setThreadEmpty}
@@ -458,7 +459,7 @@ function RequestsContainer() {
                 priority: draft.priority,
                 assigneeId: kind === 'USER' ? (id ?? null) : null,
                 assigneeWorkerId: kind === 'WORKER' ? (id ?? null) : null,
-                dueAt: instantOf(draft.due, TIME_ZONE),
+                dueAt: instantOf(draft.due, pageTimeZone()),
                 ...(draft.plan ? { plan: true } : {}),
               }
         const answer = await makeJobOfRequest(api, request.id, body)
@@ -521,7 +522,7 @@ function RequestsContainer() {
   const exportRows = useCallback(
     (ids: readonly string[]) => {
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
-      const place = { locale, timeZone: TIME_ZONE }
+      const place = { locale, timeZone: pageTimeZone() }
       const header = ['reportedAt', 'site', 'machine', 'class', 'symptom', 'words', 'unsafe', 'station', 'reportedBy', 'photos', 'voiceNotes', 'duplicates', 'routedTo', 'escalation', 'state', 'job'].map((column) => t(`csv.${column}`))
       const lines = picked.map((row) => {
         const routed = routedWords(row.routing)
@@ -549,7 +550,7 @@ function RequestsContainer() {
     [rows.items, sites, locale, t],
   )
 
-  const model: RequestsListModel = { prefix, can, address, sites, rows, locks, duplicates, tiles, asOf, live, updates, timeZone: TIME_ZONE, detail, dialog, stepUp, notice, busy }
+  const model: RequestsListModel = { prefix, can, address, sites, rows, locks, duplicates, tiles, asOf, live, updates, timeZone: pageTimeZone(), detail, dialog, stepUp, notice, busy }
 
   return (
     <RequestsView

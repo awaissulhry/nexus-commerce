@@ -4,12 +4,13 @@ import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Read } from '../../../_shared/model'
 import type { Hold } from '../../api'
 import { nounKey, ownerWords, quantityWords, reasonText } from '../../model'
 import { HoldsMessages } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-078-tag — the hold tags on paper: one view model, nothing fetched. */
 export interface HoldTagsModel {
@@ -41,13 +42,14 @@ function Tags({ model }: { model: HoldTagsModel }) {
   const q = useT('quality')
   const locale = useLocale()
   const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
+  const printed = usePrintedWhen()
   const holds = model.holds.value
   const labels = { copy: t('tag.copy'), copied: t('tag.copied'), copyFailed: t('tag.copyFailed'), loading: q('common.loading'), tooLong: t('tag.tooLong') }
   return (
     <article className="fw-hd-print">
       <header className="fw-hd-print-head">
         <h1 className="fw-hd-print-title">{t('tag.title', { count: holds?.length ?? 0 })}</h1>
-        <p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>
+        <p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: printed(model.at), person: model.person })}</p>
         <Button className="fw-hd-print-button" variant="secondary" onClick={() => window.print()} heldReason={holds && holds.length > 0 ? null : t('tag.held')}>
           <Printer size={14} aria-hidden /> {t('tag.print')}
         </Button>

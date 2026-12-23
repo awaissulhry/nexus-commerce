@@ -1,9 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { fitsPerson, proposeShares } from '@nexus/factory-domain/production/now/waiting'
 import { formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { ShareGiveBody, StoppedBasket } from '../../../lib/team-hand/give-many'
 import type { PersonNow, TeamsNow, Waiting } from './now-api'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /** Production › Teams, who has what now: without React or the network. What waits stands in the server's order (late first); nothing is sorted here. */
 
@@ -12,10 +12,10 @@ export const TEAMS_NOW_NS = 'teams-now'
 /** 18/12 */
 export const dayWords = (date: string): string => `${date.slice(8, 10)}/${date.slice(5, 7)}`
 
-/** The time of today, else the day: both read in the factory's zone, never the browser's. */
+/** The time of today, else the day: both read on the page's clock, never the browser's. */
 export function whenWords(at: string, now: string, locale: Locale): string {
-  const day = businessDate(new Date(at))
-  return day === businessDate(new Date(now)) ? formatTime(at, { locale }) : dayWords(day)
+  const day = pageDayOf(at)
+  return day === pageDayOf(now) ? formatTime(at, { locale }) : dayWords(day)
 }
 
 /** A person of a team's column as the page draws them: what they have now; null: nothing is known of them (no names here, or no account). */

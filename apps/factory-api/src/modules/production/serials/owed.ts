@@ -23,7 +23,7 @@ import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, forWhomOf, pressPrinter } from './facts'
 import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, releaseEvents } from './label-log'
-import { gatedLabel, namedBy, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
+import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
 import { batchLooks, lookedBackId, lookedBy, saidOf, serialLooks, toLookAt, type LookSubject, type SaidLook, type SerialLook } from './looks'
 import { labelStopOf, labelWhyOf } from './stop'
 import { emptiedOf, GONE, onShipment, partsOf, type Left, type OnShipment } from './parts'
@@ -268,7 +268,7 @@ function pressesOf(looks: readonly LookedPress[]): LookedPress[] {
 /** Any of these over the work order shows its labels still to print: who checks, prints, packs, ships or follows it, and who works on it on the floor. */
 const READS: readonly Permission[] = [QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW, PRODUCTION_SERIALS, PRODUCTION_SCAN, SHIPPING_PACK, SHIPPING_VIEW, WORKORDERS_VIEW]
 /** Who prints the labels of this work order, or releases its garments, and prints labels at its site. */
-const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean =>
+export const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean =>
   mayOn(context, PRINT_LABELS, { companyId: workOrder.companyId, siteId: workOrder.siteId }) && ([QUALITY_GARMENTS_RELEASE, PRODUCTION_SERIALS] as const).some((permission) => reaches(context, permission, workOrder))
 /** The wall between customers too: a work order without one is only for who reaches every customer. */
 const reaches = (context: ReturnType<typeof inspectorOf>, permission: Permission, workOrder: OwedLine['workOrder']): boolean =>
@@ -354,7 +354,7 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
       const now = owed.filter((cell) => !stops.has(cell.workOrderSizeId))
       work.waits = owed.flatMap((cell) => stops.get(cell.workOrderSizeId) ?? [])
       if (now.length > 0 && printer.printer) {
-        work.printed = (await printInCommand(tools, header.id, { cells: now.map((cell) => ({ workOrderSizeId: cell.workOrderSizeId, count: Math.min(cell.count, MAX_BATCH_LABELS) })), printerId: printer.printer.id }, forWhom, gate, { bundleId: null, owed: true, ...(shipment ? { shipmentId: shipment.id, [shipment.gone ? 'bare' : 'leaves']: (cellId: string) => owed.find((cell) => cell.workOrderSizeId === cellId)!.bare } : {}) })).printed
+        work.printed = (await printInCommand(tools, header.id, { cells: now.map((cell) => ({ workOrderSizeId: cell.workOrderSizeId, count: Math.min(cell.count, MAX_BATCH_LABELS) })), printerId: printer.printer.id ?? undefined }, forWhom, gate, { bundleId: null, owed: true, ...(shipment ? { shipmentId: shipment.id, [shipment.gone ? 'bare' : 'leaves']: (cellId: string) => owed.find((cell) => cell.workOrderSizeId === cellId)!.bare } : {}) })).printed
       }
     }
     // Written also when nothing prints: who pressed, and what every size waited for.
@@ -363,17 +363,20 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   })
   let printed = 0
   let problem = false
+  const pdf: string[] = []
   if (printer.printer && result.printed.length > 0) {
     const jobs = await printLines(caller, header, printer.printer, result.printed)
     printed += jobs.filter((line) => line.problem === null).reduce((sum, line) => sum + line.count, 0)
     problem = jobs.some((line) => line.problem !== null)
+    pdf.push(...pdfOf(printer.printer, jobs))
   }
   for (const id of result.serials) {
-    const { reprinted } = await reprintSerial(caller, id, { reason: PRINTER_DID_NOT, ...(printer.printer ? { printerId: printer.printer.id } : {}) }, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
+    const { reprinted, pdf: file } = await reprintSerial(caller, id, { reason: PRINTER_DID_NOT, ...(printer.printer?.id ? { printerId: printer.printer.id } : {}) }, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
     if (reprinted.serials.every((serial) => serial.problem === null)) printed += 1
     else problem = true
+    pdf.push(...file)
   }
-  return { printed, problem, waits: result.waits }
+  return { printed, problem, waits: result.waits, pdf }
 }
 
 async function lockCells(tools: CommandTools, header: LabelHeader, cellIds: readonly string[]): Promise<void> {
@@ -568,7 +571,7 @@ async function looksOfNumbers(db: Reader, cellId: string, where: Prisma.GarmentS
  * "Not good": the label is printed again, with the reason, and is looked at when it is there. At most as many as stood on the card; of garments
  * with a number of their own, the ones that are named.
  */
-export async function printNotGood(caller: CommandCaller, body: { readonly workOrderSizeId: string; readonly bundleId?: string | undefined; readonly shipmentId?: string | undefined; readonly quantity: number; readonly serialIds?: readonly string[] | undefined; readonly reason: string; readonly printerId?: string | undefined }, idempotencyKey?: string): Promise<{ printed: number; problem: boolean; waits: OwedWait[] }> {
+export async function printNotGood(caller: CommandCaller, body: { readonly workOrderSizeId: string; readonly bundleId?: string | undefined; readonly shipmentId?: string | undefined; readonly quantity: number; readonly serialIds?: readonly string[] | undefined; readonly reason: string; readonly printerId?: string | undefined }, idempotencyKey?: string): Promise<{ printed: number; problem: boolean; waits: OwedWait[]; /** The prints to fetch as one PDF. */ pdf: string[] }> {
   const header = await lookCell(caller, body.workOrderSizeId)
   if (!mayPrint(inspectorOf(caller), header)) throw new NotFoundError('Work order not found.')
   const { bundleId, shipmentId } = body
@@ -579,15 +582,20 @@ export async function printNotGood(caller: CommandCaller, body: { readonly workO
   if (line.tracking === 'SERIAL' && named.length !== body.quantity) throw new ValidationError('Say which garment.', [{ path: 'body/serialIds', message: 'Name the garments whose label is not good.' }])
   const printer = await pressPrinter(caller, header, body.printerId)
   const stop = await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: line.tracking, printer: printer.refusal, certificateSaid: false })
-  if (stop || !printer.printer) return { printed: 0, problem: !stop, waits: stop ? [{ workOrderSizeId: body.workOrderSizeId, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) }] : [] }
-  const to = { reason: body.reason, printerId: printer.printer.id }
+  if (stop || !printer.printer) return { printed: 0, problem: !stop, waits: stop ? [{ workOrderSizeId: body.workOrderSizeId, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) }] : [], pdf: [] }
+  const to = { reason: body.reason, ...(printer.printer.id ? { printerId: printer.printer.id } : {}) }
   if (line.tracking === 'BATCH') {
-    const { reprinted } = await reprintCellLabels(caller, header.id, { workOrderSizeId: body.workOrderSizeId, count: body.quantity, ...to }, idempotencyKey, { checked: true, bundleId })
-    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, waits: [] }
+    const { reprinted, pdf } = await reprintCellLabels(caller, header.id, { workOrderSizeId: body.workOrderSizeId, count: body.quantity, ...to }, idempotencyKey, { checked: true, bundleId })
+    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, waits: [], pdf }
   }
   let printed = 0
-  for (const id of named) if ((await reprintSerial(caller, id, to, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })).reprinted.serials.every((serial) => serial.problem === null)) printed += 1
-  return { printed, problem: printed < named.length, waits: [] }
+  const pdf: string[] = []
+  for (const id of named) {
+    const again = await reprintSerial(caller, id, to, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
+    if (again.reprinted.serials.every((serial) => serial.problem === null)) printed += 1
+    pdf.push(...again.pdf)
+  }
+  return { printed, problem: printed < named.length, waits: [], pdf }
 }
 
 /** The undo of it, for what was said at that moment. */

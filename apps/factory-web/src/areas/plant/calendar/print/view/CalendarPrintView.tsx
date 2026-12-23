@@ -6,12 +6,12 @@ import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { CalendarAnswer } from '../../api'
 import { failedKey, itemWords, monthGroups } from '../../model'
 import { SAFETY_NAMESPACES, say, useDay, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../calendar.css'
 
 /** SCR-267-cal-print — the calendar for the periodic safety meeting: one view model, nothing fetched. */
@@ -51,6 +51,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
   const t = useWords()
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = useDay()
   const answer = model.calendar.value
   const waiting = model.canView && !answer && !model.calendar.problem
@@ -60,7 +61,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
     <PrintView
       title={t('calPrint.title')}
       meta={[model.company, model.site ?? t('orgPrint.allSites')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[{ label: t('calPrint.window'), value: `${day(model.window.from)} – ${day(model.window.to)}` }, ...(model.filtered ? [{ label: t('calPrint.filters'), value: t('calPrint.filtered') }] : [])]}
       printHeld={waiting ? t('common.stillLoading') : null}

@@ -30,6 +30,7 @@ import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { preferencesOf } from './settings'
 import { stillTheirs } from './still-theirs'
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
 /**
  * The partner fan-out (B-W2b-167, PLT-148: "Partner notifications from outbox events, by e-mail as it happens or in a daily
@@ -266,8 +267,8 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
     } else {
       const company = await caller.withClient((client) => client.party.findUnique({ where: { id: row.partyId }, select: { code: true } }))
-      const companyName = await caller.withClient((client) => client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } }))
-      const sentence = partnerSentence({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }, row.locale, companyName ? (companyName.tradeName ?? companyName.legalName) : '')
+      const companyName = await caller.withClient((client) => client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } }))
+      const sentence = partnerSentence({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }, row.locale, companyName ? (companyName.tradeName ?? companyName.legalName) : '', companyName?.timezone ?? BUSINESS_TIME_ZONE)
       const link = portalRecordUrl(runtime.webOrigin, company?.code ?? row.partyId, row.record.type, row.record.id, row.anchor)
       // B-TH-080: only a message shared with this person's own customer.
       const shared = (await caller.withClient((client) => partnerMessages(client, row.partyId, [{ id: row.id, anchor: row.anchor }]))).get(row.id) ?? null

@@ -19,6 +19,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 import { modeOfAddress, withMode, type ListMode } from '../../../list-frame/w2b/model'
 import type { ActionChange, ActionKind, CapaAction, CapaPriority, CapaQuery, CapaRecord, CapaRow, CapaSource, CapaType, CapaView, EditBody, OpenBody, SourceType } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Corrective actions (SCR-146), pure: the page's address, the rights each screen asks about, the tiles and the board's
@@ -27,7 +28,6 @@ import type { ActionChange, ActionKind, CapaAction, CapaPriority, CapaQuery, Cap
  */
 
 export const CAPA_NAMESPACE = 'quality-capa'
-export const TIME_ZONE = 'Europe/Rome'
 
 /** Words with their parameters, said by the screen in the reader's language. */
 export interface Say {
@@ -305,7 +305,7 @@ export function shareHeld(source: CapaSource, record: Pick<CapaRecord, 'capa' | 
 // ---- dates ------------------------------------------------------------------------------------------------------------------------
 
 /** Today in the factory's zone (a business day, YYYY-MM-DD). */
-export const todayOf = (now: string | Date): string => businessDate(typeof now === 'string' ? new Date(now) : now, TIME_ZONE)
+export const todayOf = (now: string | Date): string => businessDate(typeof now === 'string' ? new Date(now) : now, SERVER_DAY_ZONE)
 
 /** A business day N days after another. */
 export function plusDays(day: string, days: number): string {

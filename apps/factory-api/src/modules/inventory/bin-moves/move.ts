@@ -12,6 +12,7 @@ import type { Reader } from '../issue/store'
 import { moveRoll } from '../rolls/stock'
 import { settleMoveTasksInCommand, type MovedStock } from '../tasks/lifecycle'
 import { namesOf, taskView, type TaskRow } from '../tasks/store'
+import { areasOf } from '../locations-depth/areas'
 import { handOf, handView, placeOfScan, type Hand, type PlaceRef } from './hand'
 
 /**
@@ -78,7 +79,7 @@ export async function planMove(db: Reader, hand: Hand, body: Pick<MoveByScanBody
   refuse(fromRefusal(hand, places, body.fromLocationId), 'body/fromLocationId')
   const lying = hand.lying.find((entry) => entry.location.id === (body.fromLocationId ?? places[0]!.id))!
   const to = await placeOfScan(db, hand.siteId, body.placeCode)
-  refuse(toRefusal(hand, lying.location, to), 'body/placeCode')
+  refuse(toRefusal(hand, lying.location, { ...to, hold: (await areasOf(db, [to.id])).get(to.id)?.hold === true }), 'body/placeCode')
   const amount = quantityToMove(hand, lying.onHand, body.quantity)
   if ('refusal' in amount) refuse(amount.refusal, 'body/quantity')
   const quantity = (amount as { quantity: Decimal }).quantity

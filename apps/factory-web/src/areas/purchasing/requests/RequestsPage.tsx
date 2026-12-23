@@ -9,7 +9,6 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 // owr-ov-f2 (the override kit, BLOCKS F1, F9): a hold the person may pass asks why in the ONE window.
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -45,6 +44,7 @@ import { RequestsView as RequestsScreen } from './view/RequestsView'
 import { rejectAsked } from './ask/api'
 import { useAskToBuy } from './ask/AskToBuy'
 import { MineContainer } from './ask/MineContainer'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /** The live events that may change the queue: a conversion, a plan run or decision, a PO, an approved source. */
 const LIVE_PREFIXES = ['purchase_requests.', 'planning.', 'purchase_order.', 'supplier_item.'] as const
@@ -91,7 +91,7 @@ function QueueContainer() {
   const here = { view, f: filters.f }
   const tilesUnder = REQUESTS_BAR.counts(here)
   const open = openOf(params)
-  const today = todayIn(DEFAULT_TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
 
   const [rows, setRows] = useState<RequestsModel['rows']>({ items: null, more: false, matching: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -364,7 +364,7 @@ function QueueContainer() {
     detail: detail ? { ...detail, supplierId: chosen[detail.requestId] ?? null } : null,
     draft,
     reject,
-    timeZone: DEFAULT_TIME_ZONE,
+    timeZone: pageTimeZone(),
   }
 
   return (

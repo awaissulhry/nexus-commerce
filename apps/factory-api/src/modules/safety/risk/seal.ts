@@ -19,6 +19,7 @@ import { userNames } from '../../people/employees/employees'
 import { renderDiscrepancyReport } from '../../inventory/receipts/report'
 import { assertMayAt, assertMayWriteAt, dayOf, dayOrNull, officeOf, refuse } from '../organisation/access'
 import { readAssessment, readVersion, RECORD_VERSION, SEAL_KIND, type VersionRow } from './store'
+import { clockOf } from '@nexus/factory-domain/documents/model'
 
 /**
  * The seal of a DVR version (B-W2b-122; QHS-230; design plant.risk "Freeze: PDF + SHA-256 + timestamp → DocumentSeal", new tab
@@ -43,6 +44,7 @@ async function sealContents(client: FactoryClient, version: VersionRow, company:
   const names = await userNames(client, [version.frozenById, ...version.signatures.map((signature) => signature.signedById)])
   return {
     language,
+    timeZone: clockOf(company),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     site: { code: assessment.site.code, name: assessment.site.name },
     assessment: { name: assessment.name },

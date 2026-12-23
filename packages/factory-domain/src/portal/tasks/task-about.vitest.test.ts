@@ -62,9 +62,9 @@ describe('its words, its badge and its door', () => {
 describe('item 5: our answer to "I paid" and to a file ask, as the customer reads it', () => {
   const notice = (messageKey: string, reason?: string) => ({ messageKey, recordType: 'SalesOrder', recordLabel: 'SO-2026-0005', params: { yourSeq: 12, ...(reason ? { reason } : {}) } }) as unknown as Parameters<typeof partnerSentence>[0]
   it('names their own order, never our number, with the office’s words when given', () => {
-    const words = partnerSentence(notice('portal.payment.not_found', 'Please send the bank slip'), 'en', 'Factory')
+    const words = partnerSentence(notice('portal.payment.not_found', 'Please send the bank slip'), 'en', 'Factory', 'Europe/Rome')
     expect(words).toMatch(/We did not find the payment you told us about for .+: Please send the bank slip$/)
-    expect(partnerSentence(notice('portal.payment.recorded'), 'it', 'Factory')).toMatch(/^Abbiamo ricevuto il pagamento/)
+    expect(partnerSentence(notice('portal.payment.recorded'), 'it', 'Factory', 'Europe/Rome')).toMatch(/^Abbiamo ricevuto il pagamento/)
     expect(words).not.toContain('SO-2026-0005')
   })
   it('live: ids only, the party routes it from the payload', () => {

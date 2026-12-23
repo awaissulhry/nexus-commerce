@@ -4,7 +4,7 @@ import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { portalIdleExpiryAt, portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ACKNOWLEDGE_MEANS } from '@nexus/factory-domain/privacy/notices'
 import { requireContext } from '../../../core/context'
 import { noticeTextFor } from '../../privacy/read'
@@ -48,7 +48,7 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
       client.party.findUnique({ where: { id: session.partyId }, select: { code: true, roles: true } }),
       client.company.findUnique({
         where: { id: session.company.id },
-        select: { legalName: true, tradeName: true, address: true, vatNumber: true, fiscalCode: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, currency: true, pec: true },
+        select: { legalName: true, tradeName: true, address: true, vatNumber: true, fiscalCode: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, currency: true, pec: true, timezone: true },
       }),
     ])
     const address = officeAddress.safeParse(company?.address)
@@ -72,7 +72,7 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
     // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
     const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
-    return { code: party?.code ?? session.partyId, kinds, packages, legal: { it: block('it'), en: block('en') } }
+    return { code: party?.code ?? session.partyId, kinds, packages, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
   })
 }
 
@@ -93,7 +93,7 @@ export async function me(app: FastifyInstance, request: FastifyRequest) {
       hasPassword: session.person.passwordChangedAt !== null,
     },
     party: { ...session.party, code: facts.code, kinds: facts.kinds },
-    company: { id: session.company.id, code: session.company.code, name: session.company.name, legal: facts.legal },
+    company: { id: session.company.id, code: session.company.code, name: session.company.name, timeZone: facts.timeZone, legal: facts.legal },
     session: { id: session.id, createdAt: toUtcIso(session.createdAt), ...timesOf(session), stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null, kept: session.kept },
     preview: session.preview,
     terms: session.terms,

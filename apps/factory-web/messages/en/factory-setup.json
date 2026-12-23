@@ -177,6 +177,7 @@
       "done_other": "{count} connected"
     },
     "printer": {
+      "asPdf": "Labels print as a PDF: nothing to add",
       "none": "Without a printer each piece asks for a reason",
       "done_one": "1 printer",
       "done_other": "{count} printers"

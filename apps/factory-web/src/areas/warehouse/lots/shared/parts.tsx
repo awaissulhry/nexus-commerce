@@ -12,11 +12,12 @@ import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { LedgerRow, MoveSide } from '../../../_shared/stock/api'
-import { movesHref, quantity, signed, TIME_ZONE } from '../../../_shared/stock/model'
+import { movesHref, quantity, signed } from '../../../_shared/stock/model'
 import { ReasonTag } from '../../../_shared/stock/parts'
 import { areaParts, LOTS_NAMESPACES, runningBalances, share, type Part } from './model'
 import '../../../_shared/stock/stock.css'
 import './warehouse-lots.css'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * View parts Hides (SCR-200) and Lots & traceability (SCR-201) share: the catalogue wrapper (the lot (B-TH-264) and the hide
@@ -86,7 +87,7 @@ export function sideWords(side: MoveSide, t: (key: string) => string): string {
 export function MovesTable({ moves, prefix, label, keyHref, onMore }: { moves: MovesPart; prefix: string; label: string; keyHref: string; onMore?: () => void }) {
   const t = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const balances = useMemo(() => runningBalances(moves.rows, moves.closing), [moves.rows, moves.closing])
   const columns = useMemo<ColDef<LedgerRow>[]>(() => {
     const unit = (row: LedgerRow) => t(`stock:uom.${row.item.baseUom}`)

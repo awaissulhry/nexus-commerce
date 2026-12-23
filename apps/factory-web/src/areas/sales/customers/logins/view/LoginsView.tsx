@@ -6,7 +6,7 @@ import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/componen
 import { Button, Pill, SegmentedControl, Skeleton, Toggle, type Tone } from '@nexus/ui/primitives'
 import { firstName } from '@nexus/factory-domain/auth/partners/welcome-message'
 import type { LoginState } from '@nexus/factory-domain/auth/partners/logins'
-import { formatDate } from '../../../../../lib/i18n/format'
+import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListSearch } from '../../../../admin/shared/view/parts'
@@ -16,6 +16,7 @@ import type { Login, LoginBrand, Logins } from '../api'
 import { daysUntil, NS, rowActs, type Act, type Filter, type LoginWindow } from '../model'
 import '../logins.css'
 import { MailNowConnect } from '../../../../../lib/mail-now/view/MailNowLine'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 
 /**
  * Who can sign in, as rows: the list of every brand (Customers › Logins) and the card of one organisation (a customer's People, a
@@ -35,11 +36,10 @@ const TONE: Readonly<Record<LoginState, Tone>> = { ASKS: 'danger', LINK_WAITS: '
 
 /** Today, yesterday, else the day; with the time while it is near. */
 function when(t: Translate, locale: 'it' | 'en', at: string, now: Date): string {
-  const day = (date: Date) => date.toDateString()
-  const then = new Date(at)
-  const time = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(then)
-  if (day(then) === day(now)) return t('when.today', { time })
-  if (day(then) === day(new Date(now.getTime() - 86_400_000))) return t('when.yesterday', { time })
+  const day = pageDayOf(at)
+  const time = formatTime(at, { locale })
+  if (day === pageDayOf(now)) return t('when.today', { time })
+  if (day === pageDayOf(now.getTime() - 86_400_000)) return t('when.yesterday', { time })
   return formatDate(at, { locale })
 }
 

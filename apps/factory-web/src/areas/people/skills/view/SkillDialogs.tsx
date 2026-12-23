@@ -11,8 +11,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { useWords } from '../../_shared/parts'
 import type { MatrixClass, MatrixRow, SkillKind, SkillLevel } from '../api'
-import { authoriseHeld, className, firstAtSites, reasonHeld, signOffHeld, SKILL_LEVELS, skillName, TIME_ZONE, trainersFor } from '../model'
+import { authoriseHeld, className, firstAtSites, reasonHeld, signOffHeld, SKILL_LEVELS, skillName, trainersFor } from '../model'
 import type { SkillDialog, SkillDialogActions, SkillDraft, SkillProblem } from '../use-skill-dialogs'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /** The words of the page (`people-skills`). */
 export function useSkillWords() {
@@ -90,7 +91,7 @@ function AuthoriseDialog({ model, dialog, actions }: { model: SkillDialogsModel;
   const locale = useLocale()
   const ds = useDsWords()
   const say = useProblemWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const entry = model.classes.find((item) => item.id === dialog.draft.classId) ?? null
   const label = entry ? className(entry, locale) : null
   const first = firstAtSites(entry, dialog.people)

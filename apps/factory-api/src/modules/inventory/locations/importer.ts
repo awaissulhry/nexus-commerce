@@ -13,7 +13,7 @@ import { checkCustomers, customerForWrite } from '../../../platform/imports/impo
 import { LOCATION_KIND_PROFILES } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import type { ImportAdapter, ImportScope } from '../../../platform/imports/registry'
 import { asksEveryCustomer } from '../../../platform/imports/who'
-import { keepsItsHold, locationChanged } from './locations'
+import { keepsItsGoods, locationChanged } from './locations'
 
 /**
  * The locations import's adapter (factory-domain inventory/locations/importer.ts; platform/imports): finds a row's
@@ -123,14 +123,15 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
       return { recordId: id }
     }
     const current = await tx.location.findUniqueOrThrow({ where: { id: row.recordId! }, select: { id: true, companyId: true, siteId: true, code: true, status: true, kind: true } })
-    if (values.kind !== undefined) await keepsItsHold(tx, current, String(values.kind))
     const parentCode = text(values.parent)
+    const parentId = parentCode !== undefined ? await parentOf(tx, current.siteId, parentCode, current.id) : undefined
+    if (values.kind !== undefined || parentId !== undefined) await keepsItsGoods(tx, current, { kind: values.kind === undefined ? undefined : String(values.kind), parentId })
     await tx.location.update({
       where: { id: current.id },
       data: {
         ...(values.name !== undefined ? { name: String(values.name) } : {}),
         ...(values.kind !== undefined ? { kind: String(values.kind) as LocationKind } : {}),
-        ...(parentCode !== undefined ? { parentId: await parentOf(tx, current.siteId, parentCode, current.id) } : {}),
+        ...(parentId !== undefined ? { parentId } : {}),
         version: { increment: 1 },
       },
       select: { id: true },

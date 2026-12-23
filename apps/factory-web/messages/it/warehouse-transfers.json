@@ -176,6 +176,7 @@
     "UNDO_OVER": "Lo annulla solo chi ha detto “È partito”, entro cinque minuti."
   },
   "problem": {
+    "goodGarments": "Un capo di protezione che non è partito dai capi buoni dell’altra sede: mettilo qui in un altro posto. La Qualità dice se è come nuovo.",
     "invalid": "Alcuni campi non vanno: vedi sotto.",
     "notFound": "Questo trasferimento non esiste o è di un’altra azienda.",
     "rateLimited": "Troppi tentativi: aspetta un momento.",

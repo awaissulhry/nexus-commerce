@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { readProblem } from '../../../_shared/stock/model'
 import { pickListSheets, type PickSheet } from '../api'
-import { pickingCan, TIME_ZONE } from '../model'
+import { pickingCan } from '../model'
 import { PickingPrintView } from './view/PickingPrintView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/picking/print?ids=<work order>,…` (SCR-237 tab:pk-tab-pdf, "Pick list PDF (sorted by bin path)":
@@ -42,5 +43,5 @@ export function PickingPrint() {
     }
     // `key` stands for the ids.
   }, [api, can.view, key])
-  return <PickingPrintView model={{ company: session.company?.name ?? '', ids, sheets, readAt, timeZone: TIME_ZONE, allowed: can.view }} />
+  return <PickingPrintView model={{ company: session.company?.name ?? '', ids, sheets, readAt, timeZone: pageTimeZone(), allowed: can.view }} />
 }

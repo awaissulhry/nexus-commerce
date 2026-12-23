@@ -11,6 +11,7 @@ import { bulkStrategy, listStrategy, setStrategy, type StrategyItem, type Strate
 import { bulkBody, bulkLines, cellBody, controlsOf, mpsCan, PAGE, queryOf, readProblemOf, refusalOf, undoBody, withSaved, type CellMark, type MpsControls } from './model'
 import type { BulkState, Loaded, MpsModel, MpsNotice, StrategyPage } from './view-model'
 import { MPS_NAMESPACE, MpsView } from './view/MpsView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** How long a cell's "saved" mark stays (ms). */
 const SAVED_MARK_MS = 2500
@@ -241,7 +242,7 @@ function MpsContainer() {
     can.view,
   )
 
-  const model: MpsModel = { prefix, can, sites, siteId, controls, list, marks, bulk, notice, live, updates, dialog, timeZone: site?.timeZone ?? 'Europe/Rome' }
+  const model: MpsModel = { prefix, can, sites, siteId, controls, list, marks, bulk, notice, live, updates, dialog, timeZone: site?.timeZone ?? pageTimeZone() }
 
   return (
     <MpsView

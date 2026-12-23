@@ -12,6 +12,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { closeDay, handOver, previewSheet, readEndOfDay } from './api'
 import { pickupable, pickupSite, type DispatchListActions, type DispatchListModel, type DispatchPick } from './list-model'
 import { DAY_SHEET_REFUSALS, handOverOf, handOverRefusal, startChosen, type EndOfDayActions, type EndOfDayModel, type HandOverModel, type HandOverOutcome } from './model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * B-W2b-412 on the shipments list (SCR-066, SCR-590): reads the queue's site's pickups of the day (`GET /shipping/pickups?day`;
@@ -77,7 +78,7 @@ export function useDispatch({ siteId, today, prefix, onChanged }: { siteId: stri
       if (!site) return
       pickupSiteRef.current = site
       forget('pickup')
-      setPickup({ shipmentIds: chosen.map((row) => row.id), draft: LOADING, form: null, tried: false, busy: false, problem: null, booked: null, move: null, moved: null, can, timeZone: 'Europe/Rome' })
+      setPickup({ shipmentIds: chosen.map((row) => row.id), draft: LOADING, form: null, tried: false, busy: false, problem: null, booked: null, move: null, moved: null, can, timeZone: pageTimeZone() })
       void readDraft(site, chosen.map((row) => row.id))
     },
     [siteId, can, readDraft],

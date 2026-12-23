@@ -692,6 +692,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         </Field>
       </div>
       <PpeFields value={draft.ppe} productType={draft.productType} onChange={(ppe) => set('ppe', ppe)} />
+      {style.ppeCategory === 'NOT_PPE' && draft.ppe.ppeCategory !== 'NOT_PPE' ? <p className="fw-st-hint">{t('ppe.becomes')}</p> : null}
       <KeyValue dense labelCase="sentence" items={[{ label: t('identity.tracking'), value: t(`tracking.${draft.ppe.ppeCategory === 'NOT_PPE' ? 'NONE' : 'LOT'}`) }]} />
       <div className="fw-st-stack">
         <h3 className="fw-st-h3">{t('customs.title')}</h3>

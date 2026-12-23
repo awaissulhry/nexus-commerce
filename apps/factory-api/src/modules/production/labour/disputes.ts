@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_LABOUR_ANSWER, PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import {
   answerProblems,
@@ -32,6 +32,7 @@ import type { AnswerBody, RaiseBody, WithdrawBody } from './contract'
 import type { GateReader } from '../../people/privacy/gate'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { bundlesById, chainsOf, COUNT_KINDS, dayColumn, isoDay, jsonObject, lineOfScan, linesById, peopleNames, recordsFor, SCAN, sitesById, toLabourScan, usersOfPerson, type Reader } from './store'
+import { siteZone } from '../../../core/zones'
 
 /**
  * Disputes of an entry (B-W2b-45; MES-206 "dispute an entry"; GDPR arts. 15-16; design floor.myday "Dispute an entry":
@@ -120,7 +121,7 @@ async function summaryOf(db: Reader, row: DisputeRow, now: Date) {
   }
   const scan = await db.operationScan.findUnique({ where: { id: row.recordId }, select: SCAN })
   if (!scan) return null
-  const set = await recordsFor(db, [scan], BUSINESS_TIME_ZONE)
+  const set = await recordsFor(db, [scan], await siteZone(db, row.siteId))
   const record = set.records[0]
   const operation = set.operations.get(scan.workOrderOperationId)
   const bundle = (await bundlesById(db, [scan.bundleId])).get(scan.bundleId)
