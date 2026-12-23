@@ -164,16 +164,17 @@ describe('renderDocumentPdf', () => {
 
 describe('renderDocumentPdf without a look', () => {
   // What the painter drew for each paper before there were looks (every text, box and line of its pages, hashed): not a point moved.
+  // Pins moved once: a unit is said in words (PCS → pz, PAIR → paia). With the code put back in that one cell, each drawing equals its old pin.
   const DRAWN: Readonly<Record<Paper, string>> = {
-    INVOICE: '94edf430939ef9a2',
-    CREDIT_NOTE: '1aca9dadfa0d14fb',
-    PROFORMA: 'dda98afcc15ce08b',
-    QUOTE: 'bae4110fd527a24d',
-    ORDER_CONFIRMATION: '3f9890b32cc564ee',
-    DDT: '5ab115a94d202bd9',
-    PACKING_LIST: 'f57f8e9ceaf03479',
-    COMMERCIAL_INVOICE: '6421712033d20099',
-    PURCHASE_ORDER: 'c4efe383e7826767',
+    INVOICE: 'bb1a258c3a90f0a0',
+    CREDIT_NOTE: '435798f350ae6382',
+    PROFORMA: '7c8ba2a23882ca87',
+    QUOTE: '21ad43eb871bcd4a',
+    ORDER_CONFIRMATION: 'e9acef66f592aaca',
+    DDT: '59550b4619f8f9a5',
+    PACKING_LIST: 'e43c85eaaaa1881c',
+    COMMERCIAL_INVOICE: '5616999b5a5bea96',
+    PURCHASE_ORDER: '865f5e5a807d74ed',
   }
   const drawn = (pdf: Buffer): string => createHash('sha256').update(pdfStreams(pdf).filter((stream) => / Tm\b/.test(stream) || /\bBT\b/.test(stream)).join('\n')).digest('hex').slice(0, 16)
   it.each(PAPERS)('%s is drawn as it always was', async (paper) => {
