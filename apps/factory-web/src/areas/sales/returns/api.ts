@@ -580,6 +580,10 @@ export const repairSchema = z.object({
   cancelReason: z.string().nullable(),
   ownerId: z.string().nullable(),
   internalNote: z.string().nullable(),
+  /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
+  customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
+  /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
+  fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable() }).nullable().optional(),
   createdAt: z.string(),
   version: z.number(),
   stages: z.array(z.object({ id: z.string(), from: z.enum(REPAIR_STAGES).nullable(), to: z.enum(REPAIR_STAGES), at: z.string(), note: z.string().nullable(), byId: z.string().nullable() })),
@@ -607,6 +611,8 @@ export interface NewRepairBody {
   kind?: RepairKind
   serial?: string | null
   problem?: string
+  /** The text was written for the customer to read (the window says so beside the field). */
+  customerReads?: ('problem' | 'workWanted')[]
   ownerId?: string | null
   internalNote?: string | null
   received?: { at?: string; inboundDdtNumber?: string | null; inboundDdtDate?: string | null } | null
@@ -646,6 +652,8 @@ type RepairVersioned = Pick<Repair, 'id' | 'version'>
 export interface RepairPatch {
   kind?: RepairKind
   problem?: string
+  /** The text was written for the customer to read (the window says so beside the field). */
+  customerReads?: ('problem' | 'workWanted')[]
   ownerId?: string | null
   internalNote?: string | null
   inboundDdtNumber?: string | null

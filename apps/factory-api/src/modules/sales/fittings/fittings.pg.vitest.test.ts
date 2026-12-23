@@ -299,7 +299,13 @@ describe('the fitting result and the alteration loop (SAL-297)', { timeout: SLOW
     expect(repair).toMatchObject({ kind: 'ALTERATION', partyId: S.r1, styleId: S.jkt01 })
     // The customer reads that it is an alteration; what changes on the body and what the fitter wrote is for the workshop.
     expect(repair).toMatchObject({ workWanted: null, problem: expect.stringMatching(/^(Modifica dopo la prova|Alteration after the fitting)\.$/) })
-    expect(repair.internalNote).toMatch(/^Chest \+2\.0 cm; Sleeve -1\.0 cm \(Shorter by a finger\)/)
+    expect(repair.internalNote).not.toMatch(/Chest|finger/)
+    // The repair's page reads it from the fitting, for people who may read measures only.
+    const words = 'Chest +2.0 cm; Sleeve -1.0 cm (Shorter by a finger)'
+    expect((await ok('sales', 'GET', `/sales/repairs/${opened.repair.id}`)).repair).toMatchObject({ fitting: { profileId: rev1, words }, customerReads: { problem: repair.problem, workWanted: null } })
+    const other = (await ok('reader', 'GET', `/sales/repairs/${opened.repair.id}`)).repair
+    expect(other.fitting).toMatchObject({ words: null })
+    expect(JSON.stringify(other)).not.toMatch(/Chest|finger/)
     expect((await one(`SELECT "promiseDate"::text AS d FROM "SalesOrderLine" WHERE id = $1`, [unitLine])).d).toBe(addDays(promised, 5))
     expect((await admin(`SELECT kind::text FROM "PromiseRecord" WHERE "salesOrderLineId" = $1 ORDER BY "promisedAt", id`, [unitLine])).map((row) => row.kind)).toContain('RE_PROMISE')
     expect((await outbox('fitting_result.linked')).at(-1)).toEqual({ resultId: alterResult, partyId: S.r1, alterationRepairId: opened.repair.id, newProfileId: null })

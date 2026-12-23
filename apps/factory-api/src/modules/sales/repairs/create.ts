@@ -20,6 +20,7 @@ import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
+import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
 import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 
@@ -58,6 +59,8 @@ export interface CreateBody {
   /** B-W2b-342 (SAL-384): the work the customer asks for. */
   readonly workWanted?: string | null | undefined
   readonly received?: { readonly at?: string | undefined; readonly inboundDdtNumber?: string | null | undefined; readonly inboundDdtDate?: BusinessDate | null | undefined } | null | undefined
+  /** Which of these texts were written for the customer to read; the others are the office's. */
+  readonly customerReads?: readonly (typeof CUSTOMER_TEXTS)[number][] | undefined
 }
 
 export const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -427,14 +430,11 @@ export async function createRepair(caller: CommandCaller, body: CreateBody, idem
   return { repair: await recordOf(caller, result.repairId), warnings: result.warnings }
 }
 
-/** The texts a person typed for the customer to read (the windows say so). Whoever fills one from elsewhere names only those that were typed. */
-export const typedOf = (body: { readonly problem?: string | null | undefined; readonly workWanted?: string | null | undefined }): ('problem' | 'workWanted')[] => [...(blank(body.problem) ? (['problem'] as const) : []), ...(blank(body.workWanted) ? (['workWanted'] as const) : [])]
-
 /**
  * The repair made inside the caller's command (POST /sales/repairs above; B-W2b-345: a service case opens one and links it
  * in the same command). The caller checked who may start it (mayStart); the plan checks the rest.
  */
-export async function createRepairInCommand(tools: CommandTools, context: OfficeContext, body: CreateBody, typed: readonly ('problem' | 'workWanted')[] = typedOf(body)): Promise<{ repairId: string; number: string; warnings: Issue[] }> {
+export async function createRepairInCommand(tools: CommandTools, context: OfficeContext, body: CreateBody): Promise<{ repairId: string; number: string; warnings: Issue[] }> {
     const { tx, now } = tools
     const tenantId = tenantOf(tools)
     // The line's row and the serial first: what the checks below count holds until the commit.
@@ -508,8 +508,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
         inboundDdtNumber: p.inboundDdtNumber,
         inboundDdtDate: p.inboundDdtDate,
         ownerId: p.ownerId,
-        // Typed by a person in a field that says that the customer reads it (../repairs-depth/own-words.ts).
-        customerReads: [...typed],
+        // Written for the customer, as the window said (../repairs-depth/own-words.ts).
+        customerReads: (body.customerReads ?? []).filter((field) => blank(body[field])),
       },
     })
     tools.emit({

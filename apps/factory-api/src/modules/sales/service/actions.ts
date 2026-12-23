@@ -1,14 +1,15 @@
 import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
-import type { RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
+import { REPAIR_LIMITS, type RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
 import { fitProblems } from '@nexus/factory-domain/sales/returns-outcomes/rules'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { actionLinkNote, SERVICE_CASE_RECORD, type ReturnPurpose } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { createRepairInCommand, typedOf } from '../repairs/create'
+import { createRepairInCommand } from '../repairs/create'
+import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { remakeAskedInCommand } from '../returns-outcomes/remake'
 import { createReturnInCommand, type NewLineBody } from '../returns/rma'
 import { held, mayOn, officeCase } from './access'
@@ -42,6 +43,7 @@ export interface RepairBody {
   readonly kind?: RepairKind | undefined
   readonly problem?: string | undefined
   readonly workWanted?: string | null | undefined
+  readonly customerReads?: readonly (typeof CUSTOMER_TEXTS)[number][] | undefined
   readonly ownerId?: string | null | undefined
   readonly received?: { readonly at?: string | undefined; readonly inboundDdtNumber?: string | null | undefined; readonly inboundDdtDate?: BusinessDate | null | undefined } | null | undefined
 }
@@ -62,12 +64,13 @@ export async function openRepair(caller: CommandCaller, caseId: string, body: Re
       styleId: row.styleId,
       colourwayId: row.colourwayId,
       size: row.size,
-      problem: blank(body.problem) ?? row.problem,
+      problem: blank(body.problem) ?? row.problem.slice(0, REPAIR_LIMITS.problem),
       workWanted: blank(body.workWanted),
       ownerId: body.ownerId ?? undefined,
       received: body.received ?? null,
-      // The case's own words are the office's: the customer reads only what was typed in this window.
-    }, typedOf(body))
+      // The case's own words are the office's: the customer reads only what was written for them in this window.
+      customerReads: (body.customerReads ?? []).filter((field) => blank(body[field])),
+    })
     await linkInCommand(tools, row, { recordType: 'RepairOrder', recordId: made.repairId, note: actionLinkNote('REPAIR', made.number), via: 'REPAIR' })
     const after = await touchCase(tools, row)
     tools.audit({ action: 'serviceCases.openRepair', recordType: SERVICE_CASE_RECORD, recordId: row.id, companyId: row.companyId, before: { version: row.version }, after: { version: after.version, repairId: made.repairId, repairNumber: made.number } })

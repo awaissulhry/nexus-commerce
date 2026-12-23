@@ -7,6 +7,8 @@ export interface OwnWords {
   readonly workWanted: string | null
 }
 type Field = keyof OwnWords
+/** The texts of a repair that a window can write for its customer. */
+export const CUSTOMER_TEXTS = ['problem', 'workWanted'] as const satisfies readonly Field[]
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
@@ -16,7 +18,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
  * repair, but only when the history of the repair says where it comes from.
  *
  *   asked in the portal or by link   as it was sent, whatever the office wrote since; without that history nothing
- *   typed in the office              in a field that says that the customer reads it (`customerReads`, kept with each write since the fields say so)
+ *   typed in the office              in a field that says that the customer reads it: the window names the text so (`customerReads`, kept with each write)
  *   made from a return               else what stands on that line as the customer's note: their return's page shows the same
  *   made from a complaint            else the complaint's description: the complaint's page shows them the same
  *   anything else                    nothing: nobody can tell whose words they are

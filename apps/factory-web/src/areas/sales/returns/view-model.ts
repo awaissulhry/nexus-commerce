@@ -22,6 +22,7 @@ import type {
   DdtDraft,
   DecisionDraft,
   FinishReason,
+  IntakeDraft,
   NewRepairDraft,
   NewReturnLineDraft,
   ReceiptDraft,
@@ -257,13 +258,7 @@ export function tabOfAddress<T extends string>(tabs: readonly T[], merged: Reado
 }
 // ---- end B-TH-259
 
-export interface IntakeDraft {
-  readonly kind: Repair['kind']
-  readonly problem: string
-  readonly inboundDdtNumber: string
-  readonly inboundDdtDate: string
-  readonly internalNote: string
-}
+export type { IntakeDraft } from './model'
 
 export type RepairDialog =
   | { readonly kind: 'receive'; readonly ddtNumber: string; readonly ddtDate: string; readonly note: string }

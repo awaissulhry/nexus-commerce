@@ -254,7 +254,14 @@ function RepairDialog({ dialog, model, record, actions }: Props<'repair'>) {
           <option value="ALTERATION">{t('repair.kindALTERATION')}</option>
         </Select>
       </Field>
-      <Field label={t('repair.problem')} hint={t('repair.problemHint')} required>
+      <div>
+        <p className="fw-svc-hint">{t('repair.caseWords')}</p>
+        <p>{record.problem}</p>
+        <Button size="sm" onClick={() => change({ problem: record.problem.slice(0, 2000) })}>
+          {t('repair.takeWords')}
+        </Button>
+      </div>
+      <Field label={t('repair.problem')} hint={t('repair.problemHint')}>
         <Textarea value={dialog.draft.problem} rows={4} maxLength={2000} onChange={(event) => change({ problem: event.target.value })} />
       </Field>
       <Field label={t('repair.work')} hint={t('repair.workHint')}>

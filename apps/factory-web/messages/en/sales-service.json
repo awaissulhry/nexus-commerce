@@ -523,15 +523,14 @@
     "kindREPAIR": "Repair",
     "kindALTERATION": "Alteration",
     "problem": "Problem",
-    "problemHint": "The case's words, 2000 characters. The customer reads this text: take out what is not for them.",
+    "problemHint": "The customer reads what you write here. Empty: they read nothing here, and the workshop has the case’s words.",
     "work": "Work wanted",
     "received": "The customer brought the garment now",
     "done": "Repair {number} opened and linked.",
     "open": "Open {number}",
-    "held": {
-      "problem": "Say what is wrong."
-    },
-    "workHint": "The customer reads this too."
+    "workHint": "The customer reads this too.",
+    "caseWords": "The case’s words. Only the office and the workshop read them:",
+    "takeWords": "Take these words for the customer"
   },
   "return": {
     "purpose": "What for",

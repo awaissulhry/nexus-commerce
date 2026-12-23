@@ -430,7 +430,16 @@
     "viewOnly": "You can view, not change.",
     "when": "When",
     "words": "Customer’s description",
-    "problemHint": "The customer reads this text. If they asked in the portal, they keep reading what they sent."
+    "officeWords": "Only the office reads these words:",
+    "takeWords": "Take these words for the customer",
+    "problemNew": "The customer reads what you write here. Empty: nothing changes.",
+    "problemSent": "For the office. The customer keeps reading what they sent.",
+    "readsThis": "The customer reads this.",
+    "readsNone": "Only the office reads this. The customer reads nothing here.",
+    "readsOther": "Only the office reads this. The customer reads: “{words}”",
+    "fitting": "What the fitting of {day} found",
+    "fittingHeld": "It stands on the fitting. People who may read measures see it.",
+    "problemHint": "The customer reads this text."
   },
   "kind": {
     "ALTERATION": "Alteration",

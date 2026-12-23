@@ -523,15 +523,14 @@
     "kindREPAIR": "Riparazione",
     "kindALTERATION": "Modifica",
     "problem": "Problema",
-    "problemHint": "Le parole del caso, 2000 caratteri. Il cliente legge questo testo: togli quello che non è per lui.",
+    "problemHint": "Il cliente legge quello che scrivi qui. Vuoto: qui non legge nulla, e il laboratorio ha le parole del caso.",
     "work": "Lavoro richiesto",
     "received": "Il cliente ha portato il capo ora",
     "done": "Riparazione {number} aperta e collegata.",
     "open": "Apri {number}",
-    "held": {
-      "problem": "Di' cosa non va."
-    },
-    "workHint": "Il cliente legge anche questo."
+    "workHint": "Il cliente legge anche questo.",
+    "caseWords": "Le parole del caso. Le leggono solo l’ufficio e il laboratorio:",
+    "takeWords": "Usa queste parole per il cliente"
   },
   "return": {
     "purpose": "Per cosa",

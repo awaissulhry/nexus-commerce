@@ -340,15 +340,15 @@ describe('the words of a repair on its customer\'s page are their own', { timeou
     expect([before.problem, before.workWanted]).toEqual(['The left shoulder seam opened after a slide.', expect.stringMatching(/^Re-sew the seam/)])
     const seen = (await ok(desk, `/sales/repairs/${asked.id}`)).repair
     const changed = await done(await send(desk, 'PATCH', `/sales/repairs/${asked.id}`, { version: seen.version, problem: 'MADE-UP office words.', workWanted: 'MADE-UP office work.' }))
-    expect(changed.repair.problem).toBe('MADE-UP office words.')
+    expect(changed.repair).toMatchObject({ problem: 'MADE-UP office words.', customerReads: { asSent: true } })
     const after = await read(asked.id)
     expect(after.repair).toMatchObject({ problem: before.problem, workWanted: before.workWanted })
     expect(JSON.stringify(after)).not.toContain('MADE-UP')
   })
   it('made or written in the office since its fields say who reads them: that text; one that was filled from elsewhere is never shown', async () => {
-    const made = (await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'REPAIR', styleId: null, size: '50', problem: 'The lining is loose, you told us on the phone.' }), 201)).repair
+    const made = (await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'REPAIR', styleId: null, size: '50', problem: 'The lining is loose, you told us on the phone.', customerReads: ['problem'] }), 201)).repair
     expect((await read(made.id)).repair).toMatchObject({ problem: 'The lining is loose, you told us on the phone.', workWanted: null })
-    const now = await done(await send(desk, 'PATCH', `/sales/repairs/${made.id}`, { version: made.version, workWanted: 'Sew the lining again.' }))
+    const now = await done(await send(desk, 'PATCH', `/sales/repairs/${made.id}`, { version: made.version, workWanted: 'Sew the lining again.', customerReads: ['workWanted'] }))
     expect((await read(made.id)).repair).toMatchObject({ problem: 'The lining is loose, you told us on the phone.', workWanted: 'Sew the lining again.' })
     // A row of before, filled by the app: its history names nobody who wrote for the customer.
     await admin(`UPDATE "RepairOrder" SET problem = 'MADE-UP: chest +2.0 cm, a remark of the fitter.' WHERE id = $1`, [now.repair.id])
@@ -356,6 +356,15 @@ describe('the words of a repair on its customer\'s page are their own', { timeou
     const old = await read(made.id)
     expect(old.repair).toMatchObject({ problem: null, workWanted: null })
     expect(JSON.stringify(old)).not.toContain('MADE-UP')
+    // The office is told who reads what. One letter put right does not hand the text to the customer; the window's own word does, also for the same words.
+    const office = (await ok(desk, `/sales/repairs/${made.id}`)).repair
+    expect(office).toMatchObject({ problem: 'MADE-UP: chest +2.0 cm, a remark of the fitter.', customerReads: { problem: null, asSent: false }, fitting: null })
+    const letter = (await done(await send(desk, 'PATCH', `/sales/repairs/${made.id}`, { version: office.version, problem: 'MADE-UP: chest +2.0 cm, a remark of the fitter!' }))).repair
+    expect(letter.customerReads).toMatchObject({ problem: null })
+    expect(JSON.stringify(await read(made.id))).not.toContain('MADE-UP')
+    const given = (await done(await send(desk, 'PATCH', `/sales/repairs/${made.id}`, { version: letter.version, problem: letter.problem, customerReads: ['problem'] }))).repair
+    expect(given.customerReads).toMatchObject({ problem: letter.problem })
+    expect((await read(made.id)).repair.problem).toBe(letter.problem)
   })
 })
 
@@ -425,7 +434,7 @@ describe("PR-1d: a repair the office made for another customer of a garment of P
   it("its customer's portal reads the repair without P1's style or colour; P1's portal reads its own style as before", async () => {
     const otherParty = (await one<{ partyId: string }>(`SELECT "partyId"::text AS "partyId" FROM "User" WHERE "tenantId" = $1 AND email = $2`, [T, people.other])).partyId
     const style = await one<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [T])
-    const made = await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: otherParty, kind: 'REPAIR', styleId: style.id, size: '50', problem: 'MADE-UP-PR1D: the zip came off.' }), 201)
+    const made = await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: otherParty, kind: 'REPAIR', styleId: style.id, size: '50', problem: 'MADE-UP-PR1D: the zip came off.', customerReads: ['problem'] }), 201)
     expect(made.repair.garment.style.code).toBe('SEED-JKT-02')
     const read = await ok(browsers.other, `/portal/repairs/${made.repair.id}`)
     expect(JSON.stringify(read)).not.toContain('SEED-JKT-02')

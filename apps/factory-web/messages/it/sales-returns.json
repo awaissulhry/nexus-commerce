@@ -430,7 +430,16 @@
     "viewOnly": "Puoi vedere, non modificare.",
     "when": "Quando",
     "words": "Descrizione del cliente",
-    "problemHint": "Il cliente legge questo testo. Se ha chiesto dal portale, continua a leggere quello che ha inviato."
+    "officeWords": "Solo l’ufficio legge queste parole:",
+    "takeWords": "Usa queste parole per il cliente",
+    "problemNew": "Il cliente legge quello che scrivi qui. Vuoto: non cambia nulla.",
+    "problemSent": "Per l’ufficio. Il cliente continua a leggere quello che ha inviato.",
+    "readsThis": "Il cliente legge questo.",
+    "readsNone": "Solo l’ufficio legge questo. Qui il cliente non legge nulla.",
+    "readsOther": "Solo l’ufficio legge questo. Il cliente legge: “{words}”",
+    "fitting": "Cosa ha trovato la prova del {day}",
+    "fittingHeld": "È sulla prova. Lo vede chi può leggere le misure.",
+    "problemHint": "Il cliente legge questo testo."
   },
   "kind": {
     "ALTERATION": "Modifica",
