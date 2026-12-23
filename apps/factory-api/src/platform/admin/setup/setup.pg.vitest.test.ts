@@ -320,6 +320,11 @@ describe('POST /admin/setup/fill', () => {
     expect((await fill('owner', { stations: true })).made).toEqual({ ...NOTHING, stations: 5 })
     const names = (await admin(`SELECT name FROM "Station" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()
     expect(names).toEqual(seen.departments.missingStations.filter((row: Json) => row.siteCode === 'NEW').map((row: Json) => row.name).sort())
+    // One language, the company's own (here Italian), for both, before the press and after it: also where two departments share the work (Pattern and Cutting).
+    const italian = ['Controllo qualità', 'Cucitura', 'Imballaggio', 'Patchwork e stampa', 'Taglio']
+    expect(names).toEqual(italian)
+    expect(seen.departments.missingCentres.map((row: Json) => row.name).sort()).toEqual(italian)
+    expect((await admin(`SELECT name FROM "WorkCentre" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()).toEqual(italian)
     expect((await setup('owner')).departments.missingStations).toEqual([])
   })
 
