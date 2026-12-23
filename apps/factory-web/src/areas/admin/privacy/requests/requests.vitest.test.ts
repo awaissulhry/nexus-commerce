@@ -170,6 +170,11 @@ describe('retention rules', () => {
     expect(ruleDraftHeld({ ...draft, companyId: 'c1' }, types, manage)).toBe('dp.ret.form.held.group')
     expect(ruleDraftHeld({ ...draft, keepMonths: '0' }, types, manage)).toBe('dp.ret.form.held.months')
     expect(ruleDraftHeld({ ...draft, keepMonths: '1201' }, types, manage)).toBe('dp.ret.form.held.months')
+    // The proof of an answer: never shorter than the ten years of the law.
+    const proof = [{ ...types[0]!, recordType: 'LinkEvidence', companyScoped: true, actions: ['ANONYMISE' as const] }]
+    const kept = { ...draft, recordType: 'LinkEvidence', companyId: 'c1', thenAction: 'ANONYMISE' as const }
+    expect(ruleDraftHeld({ ...kept, keepMonths: '119' }, proof, manage)).toBe('dp.ret.form.held.law')
+    expect(ruleDraftHeld({ ...kept, keepMonths: '120' }, proof, manage)).toBeNull()
     expect(ruleDraftHeld({ ...draft, thenAction: 'ARCHIVE' }, types, manage)).toBe('dp.ret.form.held.action')
     expect(ruleDraftHeld({ ...draft, recordType: 'ExportJob', companyId: 'c1', thenAction: '' }, types, manage)).toBe('dp.ret.form.held.noAction')
     expect(ruleDraftHeld({ ...draft, legalReason: 'no' }, types, manage)).toBe('dp.ret.form.held.reason')

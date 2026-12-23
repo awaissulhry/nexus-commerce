@@ -3,7 +3,7 @@ import type { ScanRead } from '../scan/scan-model'
 import { codeOfStop, num, openStops, stopHeld, stopKey, stopOfScan, takesWhole, type StopHeld, type Walk, type WalkStop } from '../tasks/issue/picklist/model'
 import { codeKey } from '../tasks/shared/as-of'
 import type { QueueItem } from '../queue/model'
-import type { GiveRow, WarehouseHome } from './api'
+import type { GiveRow, WarehouseHome, PalletRow } from './api'
 
 /**
  * The warehouse on a phone, the rules without a screen or a network: the ONE list of what to do now in its order, the lines of "Give",
@@ -19,6 +19,8 @@ export type Todo =
   | { readonly kind: 'delivery'; readonly row: NonNullable<WarehouseHome['comesIn']>['rows'][number] }
   /** What a customer gives for its own order: by the order's number, never by the customer's name. */
   | { readonly kind: 'customer'; readonly row: { readonly id: string; readonly number: string; readonly things: number; readonly first: string } }
+  /** A pallet between our plants: on its way here, or ready to leave. */
+  | { readonly kind: 'pallet'; readonly comes: boolean; readonly row: PalletRow }
   | { readonly kind: 'comesBack'; readonly count: number }
   | { readonly kind: 'putAway'; readonly count: number; readonly first: NonNullable<WarehouseHome['putAway']>['tasks'][number]; readonly more: boolean }
   | { readonly kind: 'send'; readonly boxes: number; readonly more: boolean }
@@ -35,6 +37,8 @@ export function todoOf(home: WarehouseHome): Todo[] {
     ...give.filter((row) => !row.nothingHere).map((row): Todo => ({ kind: 'give', row })),
     ...(home.comesIn?.rows ?? []).map((row): Todo => ({ kind: 'delivery', row })),
     ...(home.comesIn?.customers ?? []).map((row): Todo => ({ kind: 'customer', row })),
+    ...(home.transfers?.comes.rows ?? []).map((row): Todo => ({ kind: 'pallet', comes: true, row })),
+    ...(home.transfers?.goes.rows ?? []).map((row): Todo => ({ kind: 'pallet', comes: false, row })),
     ...(home.comesBack ? [{ kind: 'comesBack', count: home.comesBack } as const] : []),
     ...(tasks.length > 0 ? [{ kind: 'putAway', count: tasks.length, first: tasks[0]!, more: home.putAway!.more } as const] : []),
     ...(home.send && home.send.boxes > 0 ? [{ kind: 'send', boxes: home.send.boxes, more: home.send.more } as const] : []),

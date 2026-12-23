@@ -10,7 +10,8 @@ import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } fr
  * dead door): the Factory designer, who opens neither Orders nor Shipping, sees fewer tabs. Every area that holds none of the person's
  * tabs is a row of the person menu on a phone (as the portal, owb-po-lm5); an area that holds a tab's page is reached from that page's
  * heading button (its sub-sidebar). A place left empty in the bar is filled with the first pages of the person's own work (`OWN_WORK`,
- * by the right that work needs), never with a page they may only look at. A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
+ * by the right that work needs), never with a page they may only look at. Who keeps the stock has Stock fourth, and finds Orders in the
+ * menu. A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
  *
  * owr-b-12 (12.5 B-2; the Owner's O13 pick "follow the design", OWNER-YES 2026-11-30 00:49: a Design area, the Design desk, for the
  * designer): the designer opens no Today page, and the design's bar draws her the same Today tab (ui.js:177 ['today', 'Today', 'home']),
@@ -55,6 +56,9 @@ export interface PhonePlace {
 /** How many tabs the bar has room for. */
 const ROOM = 4
 
+/** Warehouse › Stock: the fourth tab of who keeps the stock or buys for it. */
+export const STOCK = '/warehouse/stock'
+
 /**
  * What fills an empty place of the bar: the page somebody's own work is on, told by the right that work needs (to look at a page is not to
  * work on it). The first ones of this list whose page the person may open.
@@ -73,8 +77,12 @@ export const OWN_WORK: ReadonlyArray<{ readonly href: string; readonly right: st
   { href: '/plant/machines', right: 'plant.machines.manage' },
   { href: '/products/materials', right: 'product.materials.manage' },
   { href: '/products/styles', right: 'product.styles.manage' },
+  // Who buys looks at what lies there before anything else (what they buy comes first).
+  { href: STOCK, right: 'purchasing.manage' },
 ])
-export const ownWorkOf = (can: (right: string) => boolean): string[] => OWN_WORK.filter((entry) => can(entry.right)).map((entry) => entry.href)
+/** Whose work is the stock itself, and who writes no order: they only look at Orders, so Stock, the first of their own work, has its place in a bar that is full. */
+const stockIsWork = (can: (right: string) => boolean): boolean => can('inventory.adjust') && !can('orders.manage')
+export const ownWorkOf = (can: (right: string) => boolean): string[] => [...new Set([...(stockIsWork(can) ? [STOCK] : []), ...OWN_WORK.filter((entry) => can(entry.right)).map((entry) => entry.href)])]
 
 /** The area of the person's navigation that holds a page (a row or a row under a row with exactly that address), or null. */
 function areaHolding(nav: AreaNav, href: string): AreaNavArea | null {
@@ -93,7 +101,9 @@ const navPageOf = (area: AreaNavArea, href: string): AreaNavItem | null => (area
 export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) => key, own: readonly string[] = []): { readonly bar: AreaNav; readonly places: readonly PhonePlace[] } {
   // owr-b-12 (12.5 B-2): the Today tab opens the Design desk for a person who opens the desk and not Today (the designer).
   const hrefOf = (tab: PhoneTab): string => (tab.id === 'today' && !areaHolding(nav, tab.href) && areaHolding(nav, DESIGN_DESK) ? DESIGN_DESK : tab.href)
-  const open = PHONE_TABS.map((tab) => ({ tab, href: hrefOf(tab), area: areaHolding(nav, hrefOf(tab)) })).filter((entry): entry is { tab: PhoneTab; href: string; area: AreaNavArea } => entry.area !== null)
+  const every = PHONE_TABS.map((tab) => ({ tab, href: hrefOf(tab), area: areaHolding(nav, hrefOf(tab)) })).filter((entry): entry is { tab: PhoneTab; href: string; area: AreaNavArea } => entry.area !== null)
+  // A full bar makes room for Stock where the stock is the person's own work: Orders, which they only look at, is in the menu then.
+  const open = every.length === ROOM && own[0] === STOCK && areaHolding(nav, STOCK) ? every.filter((entry) => entry.tab.id !== 'orders') : every
   if (open.length === 0) {
     // None of the four (the two-factor row is the person's whole navigation): their own `tab` areas, the rest as places.
     const tabs = nav.areas.filter((area) => area.phone === 'tab').map(({ sections: _sections, ...area }) => area)

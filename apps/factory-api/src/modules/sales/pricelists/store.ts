@@ -97,6 +97,18 @@ export function priceListWall(actor: Actor): Prisma.PriceListWhereInput {
 /** Whether they see this list (above). */
 export const seesPriceList = async (db: Reader, actor: Actor, listId: string): Promise<boolean> => (await db.priceList.count({ where: { AND: [{ id: listId }, priceListWall(actor)] } })) === 1
 
+/** Whether they see the list this version is of (its files, platform/files). */
+export async function opensPriceListVersion(caller: CommandCaller, versionId: string): Promise<boolean> {
+  const actor = actorOf(officeContextOf(caller))
+  return isUuid(versionId) && (await caller.withClient((client) => client.priceListVersion.count({ where: { id: versionId, list: { is: priceListWall(actor) } } }))) === 1
+}
+
+/** The prices of a version this person sees: another customer's product is not there. */
+export const seenPrices = (actor: Actor): Prisma.PriceListEntryWhereInput => {
+  const brand = styleBrandWhere(actor, PRICE_LISTS_VIEW)
+  return Object.keys(brand).length > 0 ? { style: { is: brand } } : {}
+}
+
 /** The list the caller may see (else 404). */
 export async function readListFor(caller: CommandCaller, listId: string): Promise<ListRow> {
   const context = officeContextOf(caller)
@@ -151,7 +163,7 @@ export const versionViewOf = (row: ListVersionRow, entries: number) => ({
 export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], today: BusinessDate) {
   const ids = lists.map((row) => row.id)
   const versions = await versionsOf(db, ids)
-  const counts = ids.length === 0 ? [] : await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((row) => row.id) } }, _count: { _all: true } })
+  const counts = ids.length === 0 ? [] : await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((row) => row.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((row) => [row.versionId, row._count._all]))
   const customers = ids.length === 0 ? [] : await db.party.groupBy({ by: ['priceListId'], where: { AND: [{ priceListId: { in: ids } }, theirCustomers(actor)] }, _count: { _all: true } })
   const customersOf = new Map(customers.map((row) => [row.priceListId!, row._count._all]))

@@ -231,7 +231,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
   return { id: draft.id, number: issued.formatted }
 }
 
-const personRow = (person: PersonInput): PersonRow => ({
+export const personRow = (person: PersonInput): PersonRow => ({
   id: newId(),
   involvement: person.involvement,
   employeeId: person.employeeId ?? null,
@@ -327,8 +327,9 @@ async function floorPeople(tools: CommandTools, context: FloorContext, people: r
       rows.push(personRow({ ...injury, outsideName: (person.outsideName ?? '').trim() || UNNAMED_COLLEAGUE, colleague: true }))
       continue
     }
+    // Whatever their sign-in is today: a report kept on a phone comes later, and who was hurt was there then.
     const workerId = person.who === 'ME' ? context.actorId : person.workerId
-    const worker = workerId && isUuid(workerId) ? await tools.tx.worker.findFirst({ where: { id: workerId, siteId: context.siteId, status: 'ACTIVE' }, select: { employeeId: true, displayName: true } }) : null
+    const worker = workerId && isUuid(workerId) ? await tools.tx.worker.findFirst({ where: { id: workerId, siteId: context.siteId }, select: { employeeId: true, displayName: true } }) : null
     if (!worker) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, message: 'A worker of this site.' }])
     rows.push(personRow(worker.employeeId ? { ...injury, employeeId: worker.employeeId } : { ...injury, outsideName: worker.displayName, colleague: true }))
   }

@@ -4,7 +4,7 @@ import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { answerOf, byApi, day, dialog, pickDate, press, routerActivity } from './_harness/ui'
+import { answerOf, byApi, day, dialog, pickDate, png, press, routerActivity } from './_harness/ui'
 import { chooseFromMenu, pdf } from './_harness/ui' // F-OF T.2: a card's ⋯, the made-up files of step 16
 import { exactly, startsWith, words } from './_harness/words'
 import { changesBar, expectNoMoney, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
@@ -1387,8 +1387,8 @@ export default defineStage({
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       // Two looks wait beside the changed order. The window that answers several at once holds the looks alone, from the order's page and from the
       // list: its one yes never answers the changed order, whose sums are not on that screen.
-      // Sales adds their two files on the Files tab and asks with them.
-      const looks = [pdf('Made-up photos of the sample, TH9'), pdf('Made-up photos of the colour, TH9')]
+      // Sales adds their two pictures on the Files tab and asks with them (an ask with a PDF is not answered with others: it is read alone, whole).
+      const looks = [png('made-up-photo-of-the-sample-th9.png', [120, 72, 40]), png('made-up-photo-of-the-colour-th9.png', [150, 24, 32])]
       await sales.go(`/sales/orders/${world.order.id}?tab=files`)
       const add = sales.page.locator('#files').getByRole('button', { name: FV('tiles.add'), exact: true })
       await seen(add, 60_000)

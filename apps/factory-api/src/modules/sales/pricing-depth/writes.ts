@@ -53,13 +53,13 @@ async function lockedDraft(tools: CommandTools, listId: string, versionId: strin
 
 const rulesAnswer = async (tools: CommandTools, list: ListRow, versionId: string) => {
   const version = await tools.tx.priceListVersion.findUniqueOrThrow({ where: { id: versionId }, select: VERSION_COLUMNS })
-  return rulesViewOf(tools.tx, list, version)
+  return rulesViewOf(tools.tx, actorOf(tools.context), list, version)
 }
 
 /** The version's Breaks & surcharges tab as GET …/rules reads it: the answer of a write that changed nothing. */
 async function rulesNow(caller: CommandCaller, listId: string, versionId: string) {
   const { list, version } = await readVersionFor(caller, listId, versionId)
-  return caller.withClient((client) => rulesViewOf(client, list, version))
+  return caller.withClient((client) => rulesViewOf(client, actorOf(officeContextOf(caller)), list, version))
 }
 
 // ---- quantity breaks (SAL-166) -------------------------------------------------------------------------------------------

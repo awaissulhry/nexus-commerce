@@ -27,7 +27,7 @@ export const FLOOR_PAGES: readonly string[] = ['/floor', '/floor/scan', '/floor/
   '/floor/chat',
   // The warehouse on a phone: give material to one work.
   '/floor/give',
-  '/floor/delivery']
+  '/floor/delivery', '/floor/pallet']
 
 /** While online the pages are asked for again this often: Next keeps what it holds, and fetches what went stale or failed. */
 export const PREFETCH_EVERY_MS = 10 * 60_000

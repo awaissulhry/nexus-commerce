@@ -125,6 +125,9 @@ model TransferOrder {
   trackingRef       String?
   trackingUrl       String?
   /// From SHIPPED on: when it left and who shipped it.
+  /// The paper (the DDT, with its number) was made before it left; null: with the leaving, in one press.
+  preparedAt        DateTime?      @db.Timestamptz(3)
+  preparedById      String?        @db.Uuid
   shippedAt         DateTime?      @db.Timestamptz(3)
   shippedById       String?        @db.Uuid
   /// RECEIVED exactly: when the last of it was received, and by whom.

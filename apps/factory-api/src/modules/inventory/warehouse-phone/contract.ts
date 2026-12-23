@@ -46,7 +46,12 @@ export const callRow = output({
 
 const delivery = output({ id: id(), number: z.string(), supplier: z.string(), due: businessDate().nullable(), late: z.boolean(), things: z.number().int(), startedBefore: z.boolean() })
 
-export const PARTS = ['calls', 'give', 'comesIn', 'comesBack', 'putAway', 'send', 'count'] as const
+const transferRows = output({
+  rows: z.array(output({ id: id(), number: z.string(), plant: z.string(), things: z.number().int(), first: z.string(), packages: z.number().int().nullable(), due: businessDate().nullable(), late: z.boolean(), startedBefore: z.boolean() })),
+  more: z.number().int(),
+})
+
+export const PARTS = ['calls', 'give', 'comesIn', 'comesBack', 'putAway', 'send', 'count', 'transfers'] as const
 
 export const homeContract = defineContract({
   response: {
@@ -61,6 +66,8 @@ export const homeContract = defineContract({
       putAway: output({ tasks: z.array(taskView), more: z.boolean() }).nullable(),
       send: output({ boxes: z.number().int(), more: z.boolean() }).nullable(),
       count: output({ places: z.array(output({ countId: id(), number: z.string(), locationId: id(), code: z.string(), name: z.string(), things: z.number().int() })), more: z.number().int() }).nullable(),
+      /** Pallets between our plants: on their way here, and ready to leave (their paper is made). */
+      transfers: output({ comes: transferRows, goes: transferRows }).nullable(),
       /** Parts that could not be read now: the phone says so and never "nothing to do". */
       /** Boxes a customer sends back that the site expects; the grading is the office's. */
       comesBack: z.number().int().nullable(),
@@ -167,3 +174,38 @@ export const takeCustomerGoodsInContract = defineContract({
 const hideParams = input({ hideId: id() })
 export const holeContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable(), undoUntil: instant() }) } })
 export const holeBackContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable() }) } })
+
+// ---- a pallet between our plants ---------------------------------------------------------------------------------------------------------
+
+const transferParams = input({ transferId: id() })
+export const transferContract = defineContract({
+  params: transferParams,
+  response: {
+    200: output({
+      transfer: output({ id: id(), number: z.string(), version: z.number().int(), side: z.enum(['COMES', 'GOES']), plant: z.string(), /** The number of its paper. */ paper: z.string().nullable(), packages: z.number().int().nullable(), due: businessDate().nullable() }),
+      closed: z.boolean(),
+      /** `code`: the label on it now. `shelf`: only where it lies in this plant. */
+      lines: z.array(output({ id: id(), name: z.string(), colour: z.string().nullable(), uom: z.string(), quantity: z.string(), hide: z.boolean(), code: z.string().nullable(), shelf: z.string().nullable() })),
+    }),
+  },
+})
+const versionBody = input({ version: z.number().int().min(1) })
+const said = output({ transferId: id(), number: z.string() })
+export const leftContract = defineContract({ params: transferParams, body: versionBody, response: { 200: output({ transferId: id(), number: z.string(), plant: z.string(), undoUntil: instant() }) } })
+export const cameContract = defineContract({
+  params: transferParams,
+  body: input({ version: z.number().int().min(1), less: z.array(input({ id: id(), came: z.string().regex(/^\d{1,9}(\.\d{1,4})?$/) })).max(200) }),
+  response: {
+    200: output({
+      transferId: id(),
+      number: z.string(),
+      things: z.number().int(),
+      toMark: z.array(output({ name: z.string(), code: z.string(), place: z.string().nullable(), /** The label it came with. */ old: z.string().nullable() })),
+      placed: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+      missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
+      labels: z.number().int().nullable(),
+      undoUntil: instant(),
+    }),
+  },
+})
+export const transferBackContract = defineContract({ params: transferParams, body: input({}), response: { 200: said } })

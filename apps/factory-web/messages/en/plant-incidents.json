@@ -514,7 +514,9 @@
     "WHERE_OTHER_SITE": "The station or machine is one of this site’s.",
     "CALL_HAS_REPORT": "This call has its report already.",
     "HAS_OTHER_CALL": "This report came from another call.",
-    "CALL_OPEN": "The call is still open: first somebody goes there."
+    "CALL_OPEN": "The call is still open: first somebody goes there.",
+    "REFUSED_REPORT_DONE": "Somebody was here before you: this report was made already, or put away.",
+    "PERSON_NOT_NAMED": "It stays open while somebody who was hurt is not named: say who it was first."
   },
   "reopen": {
     "body": "It becomes open again: actions and filings can change.",
@@ -681,7 +683,8 @@
     "ownPhone": "From an own phone"
   },
   "hurtCall": {
-    "title": "{count, plural, one {A call for a hurt person has no report yet} other {# calls for a hurt person have no report yet}}",
+    "title_one": "A call for a hurt person has no report yet",
+    "title_other": "{count} calls for a hurt person have no report yet",
     "calledAt": "Called on {at} · {place}",
     "called": "Called on {at}",
     "late": "Late",
@@ -736,5 +739,24 @@
     "byHand": "Not in the staff list",
     "save": "Save the name",
     "said": "Written: {name}."
+  },
+  "refused": {
+    "title_one": "A report from the floor did not arrive",
+    "title_other": "{count} reports from the floor did not arrive",
+    "sentAt": "Sent on {at}",
+    "fromTablet": "From a tablet",
+    "hurt": "Says who was hurt or was there",
+    "thrownAway": "Thrown off the device, nobody of the safety people read it",
+    "open": "Read it",
+    "make": "Make the report",
+    "noneOf": "No report of the one sent on {at}",
+    "reason": {
+      "HERE_ALREADY": "It is here already",
+      "MISTAKE": "It was sent by mistake"
+    },
+    "saidAway": "Put away: no report is made of it.",
+    "windowTitle": "A report that did not arrive",
+    "sender": "Sent by",
+    "why": "Why it was not taken"
   }
 }

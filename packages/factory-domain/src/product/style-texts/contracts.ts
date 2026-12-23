@@ -101,7 +101,7 @@ export const privateLabelView = output({
    * The tick "For every customer": each finds the product and may ask for it, also without a price list. `stop`: why it cannot be ticked;
    * `portals`: the customers with a portal today, of those the person may read (all their number, the first names).
    */
-  everyCustomer: output({ on: z.boolean(), stop: z.enum(EVERY_CUSTOMER_STOPS).nullable(), portals: output({ count: z.number().int(), names: z.array(z.string()) }) }),
+  everyCustomer: output({ on: z.boolean(), stop: z.enum(EVERY_CUSTOMER_STOPS).nullable(), portals: output({ count: z.number().int(), names: z.array(z.string()) }), only: output({ name: z.string().nullable() }).nullable() }),
   /** Who sends its declaration of conformity (Owner 11-09 question 3). */
   declarationSender: z.enum(DECLARATION_SENDERS),
   /**
