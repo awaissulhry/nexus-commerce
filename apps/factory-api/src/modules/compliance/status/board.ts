@@ -9,6 +9,7 @@ import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
@@ -198,7 +199,7 @@ export async function readMatrix(db: Reader, context: OfficeContext, query: Boar
       })
       const brand = style.brandPartyId ? brands.get(style.brandPartyId) : undefined
       const row: MatrixRow = {
-        style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId, ppeCategory: style.ppeCategory, productType: style.productType, brand: brand ? { id: brand.id, code: brand.code, name: brand.tradeName ?? brand.legalName } : null, soldUnderOurName: style.soldUnderOurName, marketCodes: [...style.marketCodes] },
+        style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId, ppeCategory: categorySaid(style), productType: style.productType, brand: brand ? { id: brand.id, code: brand.code, name: brand.tradeName ?? brand.legalName } : null, soldUnderOurName: style.soldUnderOurName, marketCodes: [...style.marketCodes] },
         cells,
         // B-W2b-288 (FU2:02): ready and blocked over the markets it is sold in.
         ...rowStateOf(cells),
@@ -213,7 +214,7 @@ export async function readMatrix(db: Reader, context: OfficeContext, query: Boar
   return { now, day, markets, rows, shown: shown.slice(0, limit), missingLanguages, more: more || shown.length > limit, unread: more, cellLines }
 }
 
-const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true, ppeCategory: true, productType: true, marketCodes: true } as const satisfies Prisma.StyleSelect
+const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true, ppeCategory: true, protectionSaid: true, productType: true, marketCodes: true } as const satisfies Prisma.StyleSelect
 type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 
 /** Shipments not gone yet with a shipment refusal of the last 30 days and no override in force (the "held by a gate" tile). */
@@ -300,7 +301,7 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
     const standing = standingOf(marketCodes, market.code)
     if (standing === 'NOT_SOLD_THERE') {
       return {
-        style: { id: style.row.id, code: style.row.code, name: style.row.name, ppeCategory: style.row.ppeCategory, productType: style.row.productType, marketCodes: [...marketCodes] },
+        style: { id: style.row.id, code: style.row.code, name: style.row.name, ppeCategory: categorySaid(style.row), productType: style.row.productType, marketCodes: [...marketCodes] },
         market: { code: market.code, name: market.name, switchedOn: market.switchedOn },
         standing,
         cell: cellView(market.code, notSoldCell()),
@@ -318,7 +319,7 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
     const cell = cellOf(lines)
     const owner = (requirement: RequirementRow) => ownerOf(requirement)
     return {
-      style: { id: style.row.id, code: style.row.code, name: style.row.name, ppeCategory: style.row.ppeCategory, productType: style.row.productType, marketCodes: [...marketCodes] },
+      style: { id: style.row.id, code: style.row.code, name: style.row.name, ppeCategory: categorySaid(style.row), productType: style.row.productType, marketCodes: [...marketCodes] },
       market: { code: market.code, name: market.name, switchedOn: market.switchedOn },
       standing,
       cell: cellView(market.code, cell),

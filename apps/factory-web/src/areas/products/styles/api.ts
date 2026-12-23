@@ -167,8 +167,9 @@ export interface NewStyleInput {
   sizes: string[]
   baseSize: string | null
   ppeCategory: StyleView['ppeCategory']
-  ppeStandard: string | null
-  ppeClass: string | null
+  /** Left out: what the factory's own kind says with the category. */
+  ppeStandard?: string | null
+  ppeClass?: string | null
   mtmAllowed: boolean
   /** Its colours, made with it. */
   colourways?: { code: string; name: string }[]

@@ -5,7 +5,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE } from './model'
+import { coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -123,13 +123,26 @@ describe('from a customer’s design', () => {
 })
 
 describe('empty', () => {
-  it('asks a name and a kind, nothing else', () => {
+  it('asks a name, a kind and if it protects the rider, nothing else; no answer is chosen for the person', () => {
     const form = withWay(newForm(), 'EMPTY', OFFER)
     expect(heldOf(form, OFFER, NONE)).toBe('held.name')
     expect(heldOf({ ...form, name: '¿?' }, OFFER, NONE)).toBe('held.letters')
     expect(heldOf({ ...form, name: 'New hood' }, OFFER, NONE)).toBe('held.kind')
-    expect(heldOf({ ...form, name: 'New hood', kindId: 'k' }, OFFER, { kinds: 1, scales: 0 })).toBe('held.scale')
+    expect(form.protects).toBeNull()
+    expect(heldOf({ ...form, name: 'New hood', kindId: 'k' }, OFFER, { kinds: 1, scales: 1 })).toBe('held.protects')
+    for (const protects of [true, false]) expect(heldOf({ ...form, name: 'New hood', kindId: 'k', protects }, OFFER, { kinds: 1, scales: 1 })).toBeNull()
+    expect(heldOf({ ...form, name: 'New hood', kindId: 'k', protects: false }, OFFER, { kinds: 1, scales: 0 })).toBe('held.scale')
+    expect(drawn({ form })).toContain('Does it protect the rider?')
+    expect(drawn({ form: { ...form, name: 'New hood', kindId: 'k' }, held: 'Say if it protects the rider first.', heldAt: 'PROTECTS', tried: true })).toContain('Say if it protects the rider first.')
     expect(drawn({ form })).not.toContain('Comes along from')
+  })
+
+  it('the answer is what it says: the category of the factory\u2019s own kind, else category II; "no" is not protective', () => {
+    const plain = { ppeStandard: null, ppeClass: null }
+    expect(protectionOf(true, undefined)).toEqual({ ppeCategory: 'CATEGORY_II', ...plain })
+    expect(protectionOf(true, { says: 'CATEGORY_III' })).toEqual({ ppeCategory: 'CATEGORY_III' })
+    expect(protectionOf(true, { says: 'NOT_PPE' })).toEqual({ ppeCategory: 'CATEGORY_II', ...plain })
+    expect(protectionOf(false, { says: 'CATEGORY_II' })).toEqual({ ppeCategory: 'NOT_PPE', ...plain })
   })
 
   it('what its fields show is what it gets: the first size list with its middle as the base, or made to measure with no size', () => {

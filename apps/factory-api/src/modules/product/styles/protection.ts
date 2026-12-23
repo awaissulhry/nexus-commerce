@@ -11,7 +11,7 @@ import { mayWrite } from '../materials/store'
  * One that was sold before this app shows itself by its papers: a declaration of conformity that was issued, an entry in the register of
  * protective clothing, a safety report, a line of the accident log, a complaint, a service case, a repair, a recall.
  */
-async function madeOrSold(tx: Pick<CommandTx, 'salesOrderLine' | 'workOrder' | 'stockMove' | 'complianceDocument' | 'ppeRegisterEntry' | 'productSafetyReport' | 'complaint' | 'repairOrder' | 'recallAction' | 'serviceCase' | 'accidentLogEntry'>, styleId: string): Promise<boolean> {
+export async function madeOrSold(tx: Pick<CommandTx, 'salesOrderLine' | 'workOrder' | 'stockMove' | 'complianceDocument' | 'ppeRegisterEntry' | 'productSafetyReport' | 'complaint' | 'repairOrder' | 'recallAction' | 'serviceCase' | 'accidentLogEntry'>, styleId: string): Promise<boolean> {
   if (await tx.salesOrderLine.findFirst({ where: { styleId, order: { is: { status: { notIn: ['PENDING_APPROVAL', 'CANCELLED'] } } } }, select: { id: true } })) return true
   if (await tx.workOrder.findFirst({ where: { styleId, status: { notIn: ['DRAFT', 'CANCELLED'] } }, select: { id: true } })) return true
   if (await tx.stockMove.findFirst({ where: { item: { is: { variant: { is: { styleId } } } } }, select: { id: true } })) return true

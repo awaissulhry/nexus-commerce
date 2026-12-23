@@ -430,6 +430,7 @@
     "product": "Prodotto"
   },
   "ppe": {
+    "NOT_SAID": "Non ancora detto se protegge",
     "NOT_PPE": "Non DPI",
     "CATEGORY_I": "DPI di categoria I",
     "CATEGORY_II": "DPI di categoria II",

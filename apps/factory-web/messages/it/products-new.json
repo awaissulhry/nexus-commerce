@@ -98,11 +98,19 @@
   "guess": "la proposta dell’app, stesso tipo",
   "another": "Un altro…",
   "noGuess": "Nessun prodotto di questo tipo è ancora in uso. Scegli il più vicino.",
+  "protects": {
+    "ask": "Protegge chi lo indossa?",
+    "yes": "Sì, protegge",
+    "yesLine": "Giacche, pantaloni, tute, guanti da moto. Serve un certificato prima della prima stampa.",
+    "no": "No",
+    "noLine": "Una maglietta, un berretto, altri articoli."
+  },
   "held": {
     "product": "Prima scegli il prodotto a cui assomiglia.",
     "name": "Prima scrivi il suo nome.",
     "letters": "Dagli un nome con lettere o numeri.",
     "kind": "Prima scegli il suo tipo.",
+    "protects": "Prima di’ se protegge chi lo indossa.",
     "scale": "Non c’è ancora una lista di taglie: creane una in Taglie.",
     "design": "Prima scegli il disegno.",
     "like": "Prima scegli il prodotto a cui assomiglia."
@@ -148,6 +156,7 @@
     "waitsLine": "Prendi percorso e materiali da un prodotto simile",
     "fill": "Compilalo…",
     "thing": {
+      "PROTECTION": "Protegge chi lo indossa?",
       "CLASS": "Classe di protezione",
       "LEATHER": "Pelle principale",
       "CHECK": "Qualcosa non va",
@@ -165,6 +174,7 @@
       "COLOURWAY": "Colore"
     },
     "line": {
+      "PROTECTION": "Nessuno lo ha ancora detto. La prima stampa e il rilascio aspettano la risposta",
       "CLASS": "L’abbigliamento protettivo ha bisogno della sua classe",
       "LEATHER": "L’abbigliamento protettivo ha bisogno della sua pelle principale",
       "CERTIFICATE": "Abbigliamento protettivo: senza non si stampa",

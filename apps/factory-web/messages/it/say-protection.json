@@ -1,0 +1,46 @@
+{
+  "ask": "Protegge chi lo indossa?",
+  "hint": "Giacche, pantaloni, tute e guanti da moto proteggono. Una maglietta o un berretto no.",
+  "yes": "Sì, protegge",
+  "no": "No",
+  "busy": "Un momento",
+  "who": "Risponde chi può modificare i prodotti.",
+  "more_one": "{names} e {count} altro",
+  "more_other": "{names} e altri {count}",
+  "said": {
+    "yes_one": "{name} protegge chi lo indossa.",
+    "yes_other": "{count} prodotti proteggono chi li indossa.",
+    "no_one": "{name} non protegge chi lo indossa.",
+    "no_other": "{count} prodotti non proteggono chi li indossa."
+  },
+  "left": {
+    "SAID": "Già risposto: {names}.",
+    "ARCHIVED": "Archiviati, quindi restano come sono: {names}.",
+    "EDIT": "Non puoi modificare: {names}.",
+    "DECLARATIONS": "Ci sono già capi in giro, quindi risponde chi tiene le dichiarazioni di conformità: {names}."
+  },
+  "undone_one": "La domanda è di nuovo aperta.",
+  "undone_other": "Le {count} domande sono di nuovo aperte.",
+  "undoneSome": "Di nuovo aperta, ma non per: {names}. Rispondi lì di nuovo.",
+  "problem": {
+    "lost": "Nessuna risposta. Premi di nuovo: niente si fa due volte.",
+    "failed": "Non è salvato. Riprova.",
+    "changed": "Il prodotto è cambiato nel frattempo. Rispondi di nuovo sulla sua pagina.",
+    "declarations": "Risponde chi tiene le dichiarazioni di conformità."
+  },
+  "many": {
+    "act_one": "Protegge?",
+    "act_other": "Proteggono?",
+    "title_one": "Protegge chi lo indossa?",
+    "title_other": "Questi {count} prodotti proteggono chi li indossa?",
+    "lead": "Una risposta per tutti quelli con la spunta. Togli la spunta dove la risposta è un’altra.",
+    "yes_one": "Protegge",
+    "yes_other": "Questi {count} proteggono",
+    "no_one": "Non protegge",
+    "no_other": "Questi {count} non proteggono",
+    "tickFirst": "Prima metti una spunta",
+    "work_one": "{count} di loro è già stato ordinato o fatto. Se protegge, i suoi capi aspettano un certificato; se non protegge, scrivi come lo sai.",
+    "work_other": "{count} di loro sono già stati ordinati o fatti. Se proteggono, i loro capi aspettano un certificato; se non proteggono, scrivi come lo sai.",
+    "began": "già ordinato o fatto"
+  }
+}

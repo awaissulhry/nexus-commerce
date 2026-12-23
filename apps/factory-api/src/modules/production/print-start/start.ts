@@ -21,6 +21,7 @@ import {
   MATERIAL_REASON_WORDS,
   PRINT_REFUSED_WORDS,
   printProblems,
+  protectionNotSaidWords,
   revisionObsoleteWords, // FR-2 (R2 #16)
   sameSizeTwice,
   sameSizeTwiceWords,
@@ -386,6 +387,17 @@ export async function printChecksInCommand(
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
     checks.push({ workOrderNumber: workOrder.number, product: { id: header.styleId, code: facts.style.code }, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
+  }
+  // Nobody said yet if the product protects its rider: that is asked first and alone, for what it needs by law follows from the answer.
+  const styleIds = [...new Set(drafts.map((draft) => draft.styleId))]
+  const notSaid = new Map((styleIds.length === 0 ? [] : await tx.style.findMany({ where: { id: { in: styleIds }, protectionSaid: false }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })).map((style) => [style.id, style]))
+  for (const style of notSaid.values()) {
+    const said = protectionNotSaidWords(style.name)
+    refusals.push({ code: 'PROTECTION_NOT_SAID', workOrderNumber: null, product: { id: style.id, code: style.code }, words: said.en, said })
+  }
+  for (const [index, entry] of checks.entries()) {
+    if (!notSaid.has(drafts[index]!.styleId)) continue
+    checks[index] = { ...entry, checklist: { ...entry.checklist, checks: entry.checklist.checks.map((check) => (check.code === 'CERTIFICATE' && check.state === 'BLOCKED' ? { ...check, state: 'NOT_REQUIRED', problems: [] } : check)) } }
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   const numbers = can(actorOf(context), CERTIFICATES_VIEW, { companyId: current.companyId, partyId: current.partyId })

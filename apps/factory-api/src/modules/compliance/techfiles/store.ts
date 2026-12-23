@@ -57,7 +57,7 @@ export const ITEM_SELECT = {
 } as const satisfies Prisma.TechnicalFileItemSelect
 export type ItemRow = Prisma.TechnicalFileItemGetPayload<{ select: typeof ITEM_SELECT }>
 
-export const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, ppeCategory: true, ppeStandard: true, ppeClass: true, status: true, measurementTemplateId: true } as const satisfies Prisma.StyleSelect
+export const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, status: true, measurementTemplateId: true } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 
 export const CERTIFICATE_SELECT = { id: true, number: true, standard: true, status: true, validFrom: true, validTo: true, notifiedBodyName: true, notifiedBodyNumber: true, companyId: true } as const satisfies Prisma.CertificateSelect

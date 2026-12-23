@@ -1,0 +1,113 @@
+import type { Prisma } from '@nexus/factory-db'
+import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { designerMayWrite } from '@nexus/factory-domain/product/drafts/refusals'
+import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
+import { maySayBack, sayPlan, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
+import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { mayDesign, mayManage } from '../drafts/may-edit'
+import { mayWrite } from '../materials/store'
+import { madeOrSold } from './protection'
+import { contextOf } from './store'
+import { styleWall } from './styles'
+
+/**
+ * POST /product/styles/say-protection: "Does it protect the rider?", for one product or for many, in one command (factory-domain
+ * product/styles/say-protection decides). Who may edit a product answers for it. Products somebody answered for meanwhile, and those this
+ * person may not answer for, stay as they are and are named; one reason counts for all of a press. It is no change of the product (nobody
+ * had said it), so the edit rule of its lifecycle does not ask for a change order.
+ *
+ * POST /product/styles/say-protection/undo takes that answer back, by who gave it, while nothing of the product changed since.
+ */
+
+export const SAY_PROTECTION = 'product.styles.sayProtection'
+
+const COLUMNS = { id: true, code: true, name: true, companyId: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
+
+async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
+  const { tx, context } = tools
+  await tx.$queryRaw`SELECT 1 FROM "Style" WHERE "id" = ANY(${[...ids].sort()}::uuid[]) ORDER BY "id" FOR UPDATE`
+  const rows = await tx.style.findMany({ where: { AND: [styleWall(actorOf(context)), { id: { in: [...ids] } }] }, select: COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  if (rows.length < ids.length) throw new NotFoundError('Style not found.')
+  return rows
+}
+
+export interface SayBody {
+  readonly styleIds: readonly string[]
+  readonly protects: boolean
+  readonly override?: OverrideInput | undefined
+}
+
+type SayAnswer = { said: { id: string; code: string; name: string; version: number }[]; left: { id: string; code: string; name: string; because: SayLeft }[] }
+/** Nothing was left to answer: the command ends without a change (and without a row in the history), and says what stays open. */
+class NothingToSay extends Error {
+  constructor(readonly answer: SayAnswer) {
+    super('nothing to say')
+  }
+}
+
+export async function sayProtection(caller: CommandCaller, body: SayBody, idempotencyKey?: string): Promise<SayAnswer> {
+  const context = contextOf(caller)
+  const { result } = await command(caller, { name: SAY_PROTECTION, idempotencyKey, input: body }, async (tools) => {
+    const { tx, now } = tools
+    const styles = await lockedStyles(tools, [...new Set(body.styleIds)])
+    const newest = new Map<string, string>()
+    for (const row of await tx.styleRevision.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { styleId: true, status: true }, orderBy: { revision: 'asc' } })) newest.set(row.styleId, row.status)
+    const rows = []
+    for (const style of styles) {
+      const mayEdit = mayManage(context, style.companyId) || (mayDesign(context, style.companyId) && designerMayWrite((newest.get(style.id) ?? null) as Parameters<typeof designerMayWrite>[0]))
+      rows.push({ ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: !body.protects && !style.protectionSaid && (await madeOrSold(tx, style.id)) })
+    }
+    const plan = sayPlan(rows, body.protects)
+    if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.')
+    await passChecks(tools, plan.check ? [plan.check] : [], body.override)
+    const ppeCategory: PpeCategory = body.protects ? 'CATEGORY_II' : 'NOT_PPE'
+    const left = plan.left.map(({ row, because }) => ({ id: row.id, code: row.code, name: row.name, because }))
+    if (plan.say.length === 0) throw new NothingToSay({ said: [], left })
+    await tx.style.updateMany({ where: { id: { in: plan.say.map((row) => row.id) } }, data: { protectionSaid: true, ppeCategory, version: { increment: 1 }, updatedAt: now } })
+    for (const row of plan.say) {
+      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: false }, after: { ppeCategory, protectionSaid: true } })
+      tools.emit({ type: 'style.updated', subject: row.id, companyId: row.companyId, payload: { styleId: row.id, code: row.code, fields: ['ppeCategory', 'protectionSaid'] } })
+    }
+    return { said: plan.say.map((row) => ({ id: row.id, code: row.code, name: row.name, version: row.version + 1 })), left }
+  }).catch((error: unknown) => {
+    if (error instanceof NothingToSay) return { result: error.answer }
+    throw error
+  })
+  return result
+}
+
+export interface SayBackBody {
+  readonly styles: readonly { readonly id: string; readonly version: number }[]
+}
+
+export async function sayProtectionBack(caller: CommandCaller, body: SayBackBody, idempotencyKey?: string) {
+  const { result } = await command(caller, { name: 'product.styles.sayProtectionBack', idempotencyKey, input: body }, async (tools) => {
+    const { tx, now, context } = tools
+    if (context.audience !== 'office') throw new ForbiddenError()
+    const asked = new Map(body.styles.map((entry) => [entry.id, entry.version]))
+    const styles = await lockedStyles(tools, [...asked.keys()])
+    const answers = await tx.auditLog.findMany({ where: { action: SAY_PROTECTION, recordType: 'Style', recordId: { in: styles.map((style) => style.id) }, actorId: context.actorId }, select: { recordId: true, before: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+    const beforeOf = new Map(answers.map((row) => [row.recordId, (row.before as { ppeCategory?: PpeCategory } | null)?.ppeCategory ?? null]))
+    const open: typeof styles = []
+    const kept: typeof styles = []
+    for (const style of styles) {
+      const before = beforeOf.get(style.id) ?? null
+      const back = before !== null && style.protectionSaid && style.version === asked.get(style.id) && maySayBack({ ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass }, before)
+      ;(back ? open : kept).push(style)
+    }
+    if (open.length === 0) throw new ConflictError('It was changed since: answer it again on the product’s page.')
+    for (const style of open) {
+      const ppeCategory = beforeOf.get(style.id)!
+      await tx.style.update({ where: { id: style.id }, data: { protectionSaid: false, ppeCategory, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+      tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { ppeCategory: style.ppeCategory, protectionSaid: true }, after: { ppeCategory, protectionSaid: false } })
+      tools.emit({ type: 'style.updated', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: style.code, fields: ['ppeCategory', 'protectionSaid'] } })
+    }
+    const named = (rows: typeof styles) => rows.map((row) => ({ id: row.id, code: row.code, name: row.name }))
+    return { open: named(open), kept: named(kept) }
+  })
+  return result
+}

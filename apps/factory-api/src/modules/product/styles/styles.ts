@@ -148,7 +148,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
       customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
       type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
       status: null, // statusWhere, below
-      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> }, protectionSaid: true }),
+      ppe: ({ values }) => ({ OR: [{ protectionSaid: true, ppeCategory: { in: values.filter((value) => value !== 'NOT_SAID') as NonNullable<ListStylesQuery['ppeCategory']> } }, ...(values.includes('NOT_SAID') ? [{ protectionSaid: false }] : [])] }),
       season: ({ values }) => ({ season: { in: [...values] } }),
       family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
       sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
