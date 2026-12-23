@@ -338,7 +338,7 @@ describe('MES-098 a skipped operation: WARN (the default) counts and tells the t
       const approve = (more: Json) => call('supervisor', 'POST', `/production/scans/corrections/${request.id}/approve`, more, clientId())
       const unseen = await approve({})
       expect([unseen.statusCode, unseen.json().error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['override/CHECK_POINTS_NOT_TICKED']])
-      await ok('supervisor', 'POST', `/production/scans/corrections/${request.id}/refuse`, { note: 'Look at them first' })
+      await ok('supervisor', 'POST', `/production/scans/corrections/${request.id}/refuse`, { note: 'Look at them first' }, 201)
       await ok('qc', 'POST', `/production/scans/${none.id}/undo`, { clientScanId: clientId() }, 201)
       await allGood('qc', BN.skip[1]!.code)
       const scan = await reported('qc', scanBody(BN.skip[1]!, 5))
