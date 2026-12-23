@@ -149,7 +149,7 @@ const said = (name: string): string => name.trim().toLocaleLowerCase('en')
 export function cutInstead(
   leather: { readonly valueId: string; readonly itemId: string | null; readonly name: string; readonly isDefault: boolean },
   list: readonly ListLineFacts[],
-  /** What the value does to the list: a material put in the place of another, or added. */
+  /** What the value does to the list: a material put in the place of another, or a leather added (a thread that matches is no leather). */
   effects: readonly { readonly valueId: string; readonly targetItemId: string | null; readonly adds: boolean }[],
 ): readonly string[] | null {
   if (list.length === 0) return null

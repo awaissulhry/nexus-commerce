@@ -232,6 +232,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
       promiseDate: true,
       priority: true,
       takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: no new work order makes it
+      closedShortAt: true,
     },
   })
   const lines = found.filter(isGoodsLine)
@@ -242,6 +243,9 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     where: { salesOrderLineId: { in: lines.map((line) => line.id) }, workOrder: { status: { not: 'CANCELLED' }, kind: { not: 'REPAIR' } }, ...(exceptWorkOrderId ? { workOrderId: { not: exceptWorkOrderId } } : {}) },
     _sum: { quantity: true },
   })
+  // Of a closed line: what the work order that is changed holds already.
+  const closedIds = lines.filter((line) => line.closedShortAt !== null).map((line) => line.id)
+  const holds = closedIds.length === 0 || exceptWorkOrderId === undefined ? [] : await db.workOrderSize.findMany({ where: { workOrderId: exceptWorkOrderId, salesOrderLineId: { in: closedIds } }, select: { salesOrderLineId: true, size: true, quantity: true } })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
   // A part-shipped order makes work orders only of what was never started: before its first print, the rest of a first piece that left, and a
   // line that stayed without any work when the others were started.
@@ -269,6 +273,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           // else of the size its product starts from, else "to measure".
           sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes({ kind: line.kind, baseSize: line.baseSize ?? styles.get(line.styleId) ?? null }) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
           onWorkOrders,
+          ...(line.closedShortAt === null ? {} : { closed: Object.fromEntries(holds.filter((row) => row.salesOrderLineId === line.id).map((row) => [row.size, row.quantity])) }),
         },
       ]
     }),

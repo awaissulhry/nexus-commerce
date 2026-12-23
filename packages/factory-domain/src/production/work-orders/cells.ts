@@ -55,6 +55,11 @@ export interface OrderLineFacts {
   readonly quantity: number
   /** Pieces of each size already on OTHER work orders that are not CANCELLED. */
   readonly onWorkOrders: Readonly<Record<string, number>>
+  /**
+   * The line is closed: the customer does not want what is left of it, so no more of it is made. Its pieces of each size that the work order
+   * read here holds already: they may stay or go down. Absent: it is open. Reopened, all of it counts again.
+   */
+  readonly closed?: Readonly<Record<string, number>> | undefined
 }
 
 /** The work order the cells are for. */
@@ -118,10 +123,11 @@ export interface OpenSize {
 }
 
 /** The line's sizes with what is still open on each, in the line's order. */
-export function openSizes(line: Pick<OrderLineFacts, 'sizes' | 'onWorkOrders'>): OpenSize[] {
+export function openSizes(line: Pick<OrderLineFacts, 'sizes' | 'onWorkOrders' | 'closed'>): OpenSize[] {
   return line.sizes.map(({ size, quantity }) => {
     const taken = line.onWorkOrders[size] ?? 0
-    return { size, ordered: quantity, onWorkOrders: taken, open: Math.max(0, quantity - taken) }
+    const open = Math.max(0, quantity - taken)
+    return { size, ordered: quantity, onWorkOrders: taken, open: line.closed ? Math.min(open, line.closed[size] ?? 0) : open }
   })
 }
 
@@ -158,6 +164,7 @@ export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'sty
   if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
   const open = openSizes(line).find((entry) => entry.size === size)
   if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${size}.` }]
+  if (quantity > open.open && line.closed) return [{ path: `${path}/quantity`, message: `${label} is closed: no more of it is made. Reopen the line first.` }]
   if (quantity > open.open) {
     return [
       {

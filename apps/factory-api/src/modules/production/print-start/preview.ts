@@ -55,7 +55,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const db = client as unknown as CommandTx
     const prints = await printsOf(db, order.id)
     const first = prints.find((row) => row.kind === 'FIRST') ?? null
-    const lines = await goodsLinesOf(db, order.id)
+    const lines = await goodsLinesOf(db, order.id, first === null)
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const workOrders = await workOrdersOf(db, lines.map((line) => line.id))
     const groups = await draftGroupsOf(db, order, lines)
@@ -196,7 +196,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       const current = await orderNow(tools.tx, orderId)
       // A printed order: the press refuses it as PRINTED (the state says so); nothing to check.
       if ((await printsOf(tools.tx, current.id)).some((row) => row.kind === 'FIRST')) throw new DryRunAnswer([], [])
-      const at = await linesAtStart(tools.tx, current, await goodsLinesOf(tools.tx, current.id), false)
+      const at = await linesAtStart(tools.tx, current, await goodsLinesOf(tools.tx, current.id, true), false)
       const { lines } = at
       let found: Awaited<ReturnType<typeof printChecksInCommand>>
       try {

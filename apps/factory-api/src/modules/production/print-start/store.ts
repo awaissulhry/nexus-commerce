@@ -71,9 +71,10 @@ export interface PrintLine {
   readonly label: string
 }
 
-export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLine[]> {
+/** `toMake`: without the closed ones, of which the customer wants nothing more; else every line, for the papers of what was printed. */
+export async function goodsLinesOf(db: Reader, orderId: string, toMake = false): Promise<PrintLine[]> {
   const rows = await db.salesOrderLine.findMany({
-    where: { takenOut: false, orderId, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId, kind: { not: 'FEE' }, ...(toMake ? { closedShortAt: null } : {}) },
     select: { id: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, quoteLineId: true, style: { select: { code: true } }, colourway: { select: { code: true } } },
     orderBy: { seq: 'asc' },
   })

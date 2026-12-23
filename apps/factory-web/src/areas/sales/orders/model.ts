@@ -1022,7 +1022,7 @@ export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => ord
 
 /** Of a printed order that goes on: the lines no work was started for (they had no size then, or came later). */
 export const linesNeverStarted = (order: Pick<Order, 'status' | 'lines' | 'chain'>): number =>
-  order.chain.printedAt && ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'].includes(order.status) ? order.lines.filter((line) => !line.takenOut && !line.feeKind && !line.closedShort && line.progress.inWorkOrders === 0).length : 0
+  order.chain.printedAt && ['CONFIRMED', 'IN_PRODUCTION', 'PARTLY_SHIPPED'].includes(order.status) ? order.lines.filter((line) => !line.takenOut && !line.feeKind && !line.closedShort && line.progress.inWorkOrders === 0).length : 0
 
 // ---- the deposit card (Q12: an acconto paid by bank transfer) ---------------------------------------------------------------
 

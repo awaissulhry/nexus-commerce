@@ -26,7 +26,7 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
     const scope = order ? { companyId: order.companyId, partyId: order.partyId } : null
     if (!scope || !can(actor, WORKORDERS_VIEW, scope)) throw new NotFoundError('Sales order not found.')
     const current = await orderNow(db, orderId)
-    const lines = await goodsLinesOf(db, orderId)
+    const lines = await goodsLinesOf(db, orderId, true)
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const groups = await draftGroupsOf(db, current, lines)
     const printed = (await printsOf(db, orderId)).some((row) => row.kind === 'FIRST')

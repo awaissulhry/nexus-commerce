@@ -425,6 +425,78 @@ describe('a line that had no size at the print stayed without work: one press st
   })
 })
 
+describe('what "Start the rest" never starts, and what it asks although it has no window', () => {
+  /** A printed order whose last line had no size then; its sizes are there now. */
+  async function withLateLine(number: string) {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    const id = await orderId(number)
+    const lines = await admin<{ id: string; seq: number }>(`SELECT id::text AS id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq`, [id])
+    const late = lines.at(-1)!
+    const kept = (await admin<{ row: Json }>(`SELECT to_jsonb(s) AS row FROM "SalesOrderLineSize" s WHERE "lineId" = $1`, [late.id])).map((entry) => entry.row)
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [late.id])
+    const first = await ok('sales', 'POST', start(id), { version: await versionOf(id), materialReason: 'Test: leather on its way' })
+    for (const row of kept) await force(`INSERT INTO "SalesOrderLineSize" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLineSize", $1::jsonb)`, [JSON.stringify(row)])
+    return { id, running: lines[0]!, late, first, pieces: kept.reduce((sum, row) => sum + Number(row.quantity), 0), rest: `/production/orders/${id}/make-the-rest` }
+  }
+  const close = (line: string, closed: boolean) =>
+    force(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = ${closed ? 'quantity' : 'NULL'}, "closedShortAt" = ${closed ? 'now()' : 'NULL'}, "closedShortById" = $2, "closeShortReason" = ${closed ? "'Test: they do not want it'" : 'NULL'} WHERE id = $1`, [line, closed ? newId() : null])
+  const madeOf = async (line: string) => (await admin<{ n: number }>(`SELECT coalesce(sum(c.quantity), 0)::int AS n FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = $1 AND w.status NOT IN ('DRAFT', 'CANCELLED')`, [line]))[0]!.n
+  const asked = async (rest: string, body: Json = {}) => ((await refused('sales', 'POST', rest, body, 409)).issues as Json[]).map((issue) => issue)
+  const passing = async (rest: string) => ({ override: { reason: 'Test: they want it now', codes: (await asked(rest)).map((issue) => String(issue.path).replace('override/', '')) } })
+
+  it('a line that was closed: neither the rest nor the first print nor a work order by hand makes it; reopened, it counts again', async () => {
+    const { id, late, rest, pieces } = await withLateLine('SO-REST-CLOSED')
+    await close(late.id, true)
+    expect(((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === id)).toMatchObject({ toStart: 0, leftOut: 0 })
+    expect((await asked(rest)).map((issue) => issue.path)).toEqual(['refusal/PRINTED'])
+    const byHand = await call('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: late.id }] })
+    expect(byHand.statusCode, byHand.body).toBeGreaterThanOrEqual(400)
+    expect(await madeOf(late.id)).toBe(0)
+    await close(late.id, false)
+    await ok('sales', 'POST', rest, await passing(rest))
+    expect(await madeOf(late.id)).toBe(pieces)
+
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-FIRST-CLOSED'))
+    const other = await orderId('SO-FIRST-CLOSED')
+    const [wanted, unwanted] = [...(await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq`, [other]))]
+    await close(unwanted!.id, true)
+    await ok('sales', 'POST', start(other), { version: await versionOf(other), materialReason: 'Test: leather on its way' })
+    expect(await madeOf(wanted!.id)).toBeGreaterThan(0)
+    expect(await madeOf(unwanted!.id)).toBe(0)
+  })
+
+  it('the design still waits for the customer: asked with a tick, in both languages; the history keeps it', async () => {
+    const { id, late, rest, pieces } = await withLateLine('SO-REST-DESIGN')
+    const [so] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`,
+      [newId(), A.tenant, so!.companyId, id, so!.partyId],
+    )
+    const issues = await asked(rest)
+    expect(issues.find((issue) => issue.path === 'override/DESIGN_WAITS')!.words).toEqual({ en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' })
+    expect(await madeOf(late.id)).toBe(0)
+    const codes = issues.map((issue) => String(issue.path).replace('override/', ''))
+    const done = await ok('sales', 'POST', rest, { override: { reason: 'Test: they want it now', codes } })
+    expect(await madeOf(late.id)).toBe(pieces)
+    const audits = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.printAndStart' ORDER BY at DESC, id DESC`, [id])
+    const audit = audits.find((row) => row.after.printId === done.printId)!
+    expect((audit.after.warnings as Json[]).filter((warning) => warning.code === 'DESIGN_WAITS')).toHaveLength(1)
+    expect(audit.after.overridden.codes).toContain('DESIGN_WAITS')
+  })
+
+  it('one prepared work order with the late line and more pieces of one in work: only the late line starts, the others stay prepared', async () => {
+    const { id, running, late, rest, pieces, first } = await withLateLine('SO-REST-MIXED')
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = quantity + 3 WHERE id = (SELECT id FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size LIMIT 1)`, [running.id])
+    const draft = (await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: late.id }, { salesOrderLineId: running.id }] }, 201)).workOrder
+    const before = await madeOf(running.id)
+    const done = await ok('sales', 'POST', rest, await passing(rest))
+    expect([await madeOf(late.id), await madeOf(running.id)]).toEqual([pieces, before])
+    expect(done.baskets).toBe(first.baskets === 0 ? 0 : pieces)
+    expect(await admin(`SELECT w.status::text AS status, sum(c.quantity)::int AS pieces FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $1 GROUP BY 1`, [draft.id])).toEqual([{ status: 'DRAFT', pieces: 3 }])
+    expect(await admin(`SELECT count(*)::int AS n FROM "SalesOrder" WHERE id = $1`, [id])).toEqual([{ n: 1 }])
+  })
+})
+
 describe('2.2 print and start (sales, without workorders.manage)', () => {
   // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit never stops the print. The order
   // is not pressed here: the print sheet's test below reads it as never printed.

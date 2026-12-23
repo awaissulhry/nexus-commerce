@@ -57,7 +57,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
       command(caller, { name: 'production.makeOneFirst', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
         const { tx } = tools
         const current = await orderNow(tx, order.id)
-        const lines = await goodsLinesOf(tx, current.id)
+        const lines = await goodsLinesOf(tx, current.id, true)
         const line = lines.find((row) => row.id === body.salesOrderLineId)
         if (!line) throw new NotFoundError('Order line not found.')
         // One at a time of a product in a colour: it speaks for all of its lines. The others may be started already; its own rest may not.

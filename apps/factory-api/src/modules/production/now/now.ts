@@ -10,6 +10,7 @@ import { mostFloorDays, type Late } from '@nexus/factory-domain/production/late'
 import { workLeftOf } from '@nexus/factory-domain/production/now/pace'
 import { compareNow, nowDepartments, nowRowOf, type NowBasket, type NowPlace, type NowRead } from '@nexus/factory-domain/production/now/rows'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
+import { PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -209,7 +210,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     /** The sites where this reader may see who has a basket, and so give one to a person. */
     const namesHere = new Set(sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open && can(actor, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id })).map((site) => site.id))
     // What waits for the yes to its own first piece is said by that piece.
-    const left = await leftWithoutWork(db, orders.filter((order) => order.prints.length > 0).map((order) => ({ id: order.id, lines: notSpokenFor(order.lines, firsts.get(order.id) ?? []) })))
+    const left = await leftWithoutWork(db, orders.filter((order) => order.prints.length > 0 && PRINT_START_ORDER_STATUSES.includes(order.status)).map((order) => ({ id: order.id, lines: notSpokenFor(order.lines, firsts.get(order.id) ?? []) })))
 
     const rowOf = ({ key, order, facts: own, work: works }: Piece) => {
       const workIds = new Set(works.map((row) => row.id))
