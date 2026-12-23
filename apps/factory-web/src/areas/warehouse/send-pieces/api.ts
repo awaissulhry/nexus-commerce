@@ -30,6 +30,8 @@ const partSchema = z.object({
   package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   takenBackAt: z.string().nullable(),
   back: held,
+  /** Its box label was not printed yet (false too when another label says where it goes). */
+  labelMissing: z.boolean().optional(),
   /** Its own customs papers, over a customs border. */
   customs: z
     .object({ invoice: z.object({ documentId: z.string() }).nullable(), postalForm: z.object({ documentId: z.string() }).nullable(), postal: z.boolean(), asked: z.object({ name: z.string().nullable(), at: z.string() }).nullable() })

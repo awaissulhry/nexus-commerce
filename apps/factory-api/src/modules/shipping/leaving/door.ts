@@ -10,6 +10,7 @@ import { labelsOwedOn } from '../../production/serials/owed'
 import { labelsDue, readBench } from '../cartons/store'
 import { lawPapersChecks } from '../documents/law'
 import type { ShipmentHeader } from '../store'
+import { newLabelsOf } from '../warehouse-leg/new-labels'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 
 /**
@@ -47,9 +48,12 @@ export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces
   }, 0)
 }
 
-/** The boxes whose printed label is not true any more: printed on a printer or as a PDF, and due again since. */
-async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status'>): Promise<{ seq: number; printedBefore: boolean }[]> {
-  const due = labelsDue(await readBench(tx, shipment.id), { status: shipment.status, office: true })
+/**
+ * The boxes whose printed label is not true any more: printed on a printer or as a PDF, and due again since. Out of our own warehouse the label
+ * says that warehouse: every box needs a new one (../warehouse-leg/new-labels).
+ */
+async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean): Promise<{ seq: number; printedBefore: boolean }[]> {
+  const due = onward ? ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good) : labelsDue(await readBench(tx, shipment.id), { status: shipment.status, office: true })
   if (due.length === 0) return []
   const jobs = await tx.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: due.map((box) => box.id) }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true, scanId: true, labelKind: true } })
   const pdfs = await tx.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.marksPdf' }, select: { after: true } })
@@ -70,7 +74,7 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   // First what nobody passes: a rule of the market the goods go to. Then nobody answers a question for nothing (withGateRecords keeps the refusal).
   await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   const labels = labelsOwedCheck(await labelsOwedAtDoor(tx, shipment.id, door.pieces))
-  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment)) : null
+  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined)) : null
   const stops = inDoorOrder([
     ...(await lawPapersChecks(tx, shipment.id, { ...door.law, styleIds })),
     ...(labels ? [labels] : []),

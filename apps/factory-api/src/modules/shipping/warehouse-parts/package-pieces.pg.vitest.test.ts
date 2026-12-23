@@ -154,3 +154,94 @@ describe('one suit of a box in our warehouse, asked in a package', () => {
     expect(await told('shipment.part_sent')).toEqual(['portal.shipment.part_sent'])
   })
 })
+
+describe('a package of a box from the factory and one suit from our warehouse', () => {
+  it('while the box is on the road, a suit sent by mistake and taken back in the first seconds is no news; one the customer heard of is, and of that box only', async () => {
+    const id = await w.boxInWarehouse(true, false)
+    const asked = await w.people.buyer.post('/portal/packages', askOf([{ shipmentId: id, salesOrderLineId: w.lines.alpha2.BLK, size: '50', quantity: 1 }]))
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    const pack = asked.body.package.id as string
+    expect((await w.office('answerer', 'POST', `/shipping/packages/${pack}/yes`, {})).status).toBe(200)
+    // Its box from the factory left on Monday, and the customer heard of it.
+    const cell = await w.release(w.lines.alpha2.BLK, '50', 1)
+    const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+    expect(made.status, made.text).toBe(201)
+    await w.force(`UPDATE "Shipment" SET "packageId" = $2, status = 'SHIPPED', "packedAt" = now() - interval '1 day', "shippedAt" = now() - interval '1 day' WHERE id = $1`, [made.body.shipment.id, pack])
+    await w.force(`INSERT INTO "Notification" SELECT (jsonb_populate_record(n, jsonb_build_object('id', gen_random_uuid(), 'recordId', $1::uuid, 'messageKey', 'portal.package.box_left', 'eventId', gen_random_uuid(), 'createdAt', now() - interval '1 day'))).* FROM "Notification" n WHERE n."recordType" = 'Package' AND n."partyId" = $2 LIMIT 1`, [pack, w.alpha])
+    const suit = async (): Promise<string> => {
+      const { goods } = (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/warehouse-parts`)).body
+      const sent = await post(`/shipping/shipments/${id}/warehouse-parts`, { pieces: [{ shipmentLineId: (goods as Json[]).find((good) => good.size === '50')!.shipmentLineId, quantity: 1 }], packageId: pack, to: { name: 'x', line1: 'x', postalCode: '1', city: 'x', country: 'IT' }, transportBy: 'SENDER', carrierName: null, packages: 1, grossWeightKg: '2' })
+      expect(sent.status, sent.text).toBe(201)
+      return sent.body.partId as string
+    }
+    const back = async (part: string) => expect((await post(`/shipping/warehouse-parts/${part}/take-back`, { reason: 'The wrong suit' })).status).toBe(200)
+    // The package was agreed with a courier: what the page sends does not change it.
+    const first = await suit()
+    expect((await w.admin<Json>(`SELECT "transportBy"::text AS by, "carrierName" AS name FROM "ShipmentWarehousePart" WHERE id = $1`, [first]))[0]).toEqual({ by: 'CARRIER', name: 'Seed Courier' })
+    await back(first)
+    expect(await told('shipment.part_taken_back')).toEqual([])
+    const second = await suit()
+    expect(await told('shipment.part_sent')).toEqual(['portal.package.left'])
+    await back(second)
+    expect(await told('shipment.part_taken_back')).toEqual(['portal.package.box_not_left'])
+  })
+})
+
+describe('three suits, sent one by one', () => {
+  const statusOf = async (id: string) => (await w.admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [id]))[0]!.status
+  const arrived = (part: string, came: boolean, who: 'warehouse' | 'answerer' = 'warehouse') => w.office(who, 'POST', `/shipping/warehouse-parts/${part}/arrived`, { arrived: came })
+
+  it('the last one that arrives delivers the shipment; one that did not arrive after all puts it on its way again', async () => {
+    const id = await w.boxInWarehouse(true, false)
+    const at = `/shipping/shipments/${id}/warehouse-parts`
+    const parts: string[] = []
+    for (const quantity of [1, 1, 1]) {
+      const { goods } = (await w.office('warehouse', 'GET', at)).body
+      const sent = await post(at, { pieces: [{ shipmentLineId: goods[0].shipmentLineId, quantity }], packageId: null, to: { name: 'Made-up Rider', line1: 'Demo Lane 2', postalCode: '20121', city: 'Milano', country: 'IT' }, transportBy: 'SENDER', packages: 1, grossWeightKg: '2' })
+      expect(sent.status, sent.text).toBe(201)
+      parts.push(sent.body.partId)
+    }
+    expect((await arrived(parts[0]!, true)).status).toBe(200)
+    expect((await arrived(parts[1]!, true)).status).toBe(200)
+    expect(await statusOf(id)).toBe('SHIPPED')
+    expect((await arrived(parts[2]!, true)).status).toBe(200)
+    expect(await statusOf(id)).toBe('DELIVERED')
+    // Said too early: the delivery the app wrote goes back with it.
+    const wrong = await arrived(parts[1]!, false)
+    expect(wrong.status, wrong.text).toBe(200)
+    expect(await statusOf(id)).toBe('SHIPPED')
+    expect((await arrived(parts[1]!, true)).status).toBe(200)
+    expect(await statusOf(id)).toBe('DELIVERED')
+    // Later, only who may take a delivery back; and a delivery somebody said in another way is not taken back from here.
+    await w.force(`UPDATE "TrackingEvent" SET "recordedAt" = "recordedAt" - interval '1 hour' WHERE "shipmentId" = $1`, [id])
+    expect(refusal(await arrived(parts[1]!, false, 'answerer'))).toBe('refusal/OVER')
+    await w.force(`UPDATE "TrackingEvent" SET "carrierStatusCode" = NULL WHERE "shipmentId" = $1`, [id])
+    expect(refusal(await arrived(parts[1]!, false))).toBe('refusal/OVER')
+    expect(await statusOf(id)).toBe('DELIVERED')
+  })
+})
+
+describe('the whole box beside packages', () => {
+  it('waits for the answer to a package that asks for a piece of it; no note for the whole meanwhile', async () => {
+    const id = await w.boxInWarehouse()
+    const asked = await w.people.buyer.post('/portal/packages', askOf([{ shipmentId: id, salesOrderLineId: w.lines.alpha2.BLK, size: '50', quantity: 1 }]))
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    expect(refusal(await post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null }))).toBe('refusal/ANSWER_FIRST')
+    expect(refusal(await post(`/shipping/shipments/${id}/ddt`, {}))).toBe('refusal/ANSWER_FIRST')
+    expect((await w.office('answerer', 'POST', `/shipping/packages/${asked.body.package.id}/yes`, {})).status).toBe(200)
+    expect(refusal(await post(`/shipping/shipments/${id}/ddt`, {}))).toBe('refusal/WHOLE_ASKED')
+  })
+
+  it('a whole box the customer fetches there: who takes it is asked at the door, and the history keeps it', async () => {
+    const id = await w.boxInWarehouse(true, false)
+    const asked = await w.people.buyer.post('/portal/packages', askOf([], { boxes: [id], courier: { kind: 'COLLECTS', name: null } }))
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    expect((await w.office('answerer', 'POST', `/shipping/packages/${asked.body.package.id}/yes`, {})).status).toBe(200)
+    const forward = (more: Json = {}) => post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null, printsLabels: true, ...more })
+    expect(refusal(await forward())).toBe('override/COLLECTION_INCOMPLETE')
+    const gone = await forward({ collectedBy: { name: ' Made-up Driver ', plate: 'ab 123 cd' } })
+    expect(gone.status, gone.text).toBe(200)
+    const [row] = await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.warehouseLeg.forwarded'`, [id])
+    expect(row!.after.collectedBy).toEqual({ name: 'Made-up Driver', plate: 'AB 123 CD' })
+  })
+})

@@ -19,6 +19,7 @@ import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
 import { carriageOf } from '../packages/settle'
 import { piecesAskedOf, readPackages, shipToOfPackage, type AskedPiece } from '../packages/store'
+import { labelledParts } from './label'
 import { askedOfLines, pieceOfLines } from './package'
 import { PART_SELECT, partLinesOf, partNumber } from './store'
 
@@ -137,7 +138,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const goodOf = new Map(goods.map((row) => [row.id, { name: row.workOrderSize.workOrder.style.name, colour: row.workOrderSize.colourway.name, size: row.size }]))
     const parts = await client.shipmentWarehousePart.findMany({
       where: { shipmentId: shipment!.id },
-      select: { ...PART_SELECT, lines: { select: { shipmentLineId: true, quantity: true, serials: true }, orderBy: { id: 'asc' } }, ddt: { select: { id: true, number: true, cancellations: { select: { id: true }, take: 1 } } }, packageLines: { select: { package: { select: { id: true, customerSeq: true } } }, take: 1 } },
+      select: { ...PART_SELECT, lines: { select: { shipmentLineId: true, quantity: true, serials: true }, orderBy: { id: 'asc' } }, ddt: { select: { id: true, number: true, cancellations: { select: { id: true }, take: 1 } } }, packageLines: { select: { package: { select: { id: true, customerSeq: true, courier: true, labelFileId: true } } }, take: 1 } },
       orderBy: { seq: 'desc' },
     })
     const site = leg ? await client.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { id: true, name: true, address: true } }) : null
@@ -151,6 +152,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const asked = await piecesAskedOf(client, shipment!.id)
     const names = await pieceOfLines(client, shipment!.id)
     const packages = await packagesOf(client, asked, lines, names)
+    const labelled = await labelledParts(client, shipment!.id)
     const customsOf = new Map<string, Awaited<ReturnType<typeof customsOfPart>>>()
     for (const part of parts) if (part.takenBackAt === null) customsOf.set(part.id, await customsOfPart(client, shipment!, { number: partNumber(part), shipTo: part.shipTo, ...border }))
     return {
@@ -195,6 +197,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
           takenBackAt: part.takenBackAt ? toUtcIso(part.takenBackAt) : null,
           back: back ? held(back) : null,
           customs: customsOf.get(part.id) ?? null,
+          labelMissing: part.takenBackAt === null && part.arrivedAt === null && part.labelFileId === null && !(part.packageLines[0]?.package.courier === 'OWN_LABEL' && part.packageLines[0].package.labelFileId !== null) && !labelled.has(part.id),
         }
       }),
     }

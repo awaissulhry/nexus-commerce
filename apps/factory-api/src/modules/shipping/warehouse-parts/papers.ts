@@ -5,6 +5,7 @@ import { pdfFileIdOf } from '../ddt/store'
 import { fileAsPdf, joinPapers, PAPER_FILE } from '../finish/papers'
 import { officeContextOf } from '../access'
 import { customsDocumentsOf, makeCommercialInvoice, makePostalForm, seesValuesOf } from '../customs/papers'
+import { hasOtherLabel, keepPartLabel, partLabelPdf } from './label'
 import { readPart } from './read'
 import { partNumber } from './store'
 
@@ -15,8 +16,8 @@ export async function partCustomsPaper(files: FilesRuntime, caller: CommandCalle
 }
 
 /**
- * POST /shipping/warehouse-parts/:partId/papers: the courier's label, the delivery note and the customs papers of these pieces, as ONE PDF for
- * any printer. The customs papers say what goods cost: only for who sees that.
+ * POST /shipping/warehouse-parts/:partId/papers: the label (the courier's or the customer's own; else our box label with their address,
+ * ./label.ts), the delivery note and the customs papers of these pieces, as ONE PDF for any printer. The customs papers say what goods cost: only for who sees that.
  */
 export async function partPapers(files: FilesRuntime, caller: CommandCaller, partId: string): Promise<{ pdf: Buffer; fileName: string }> {
   const part = await readPart(caller, partId)
@@ -27,11 +28,16 @@ export async function partPapers(files: FilesRuntime, caller: CommandCaller, par
   })
   const theirs = label ? await fileAsPdf(files, caller, label) : []
   if (asked && asked.id !== label?.id) theirs.push(...(await fileAsPdf(files, caller, asked)))
-  const ours = note ? await fileAsPdf(files, caller, note) : []
+  // Nobody else's label says where they go: our box label does.
+  const box = part.takenBackAt === null && !(await caller.withClient((client) => hasOtherLabel(client, part)))
+  const ours: Uint8Array[] = box ? [await partLabelPdf(caller, part)] : []
+  if (note) ours.push(...(await fileAsPdf(files, caller, note)))
   for (const file of customs) ours.push(...(await fileAsPdf(files, caller, file)))
   const words = 'There is no paper of these pieces.'
   if (theirs.length + ours.length === 0) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
-  return joinPapers(`${partNumber(part)} label and note`, theirs, ours)
+  const papers = joinPapers(`${partNumber(part)} label and note`, theirs, ours)
+  if (box) await keepPartLabel(caller, part)
+  return papers
 }
 
 /** The customer's own label, when these pieces are of a package that goes with one (../packages: courier OWN_LABEL). */

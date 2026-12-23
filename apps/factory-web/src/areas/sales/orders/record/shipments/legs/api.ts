@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
-import type { ApiClient } from '../../../../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../../../../lib/api/client'
 
 /**
  * owb-ss3 (S3 web A; design plan § 5n + § 7 "Shipping: three ways", the word table "At our warehouse") — the calls of "to our
@@ -41,6 +41,8 @@ export const legSchema = z.object({
   leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   /** What it meets on its way to the customer: a customs border, or another state of the EU (absent on an older answer). */
   border: borderSchema.optional(),
+  /** The new box labels with the customer's address: how many, which are not on paper yet, whether the warehouse's printer makes them (null: none is needed). */
+  newLabel: z.object({ boxes: z.number(), missing: z.array(z.object({ parcelId: z.string(), seq: z.number() })), prints: z.boolean() }).nullable().optional(),
 })
 export type Leg = z.infer<typeof legSchema>
 
@@ -107,15 +109,30 @@ export interface ForwardBody {
   readonly overrides?: readonly OrderWarningKind[]
   /** The papers of the law that are not on file, passed with a reason where that may be. */
   readonly override?: OverrideInput
+  /** The customer fetches it there: who takes it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string }
 }
 
+const forwardedSchema = z.object({
+  shipmentId: z.string(),
+  forwardedAt: z.string(),
+  forwardedWithoutLabel: z.boolean(),
+  version: z.number(),
+  newLabels: z.object({ boxes: z.number(), missing: z.array(z.object({ seq: z.number() })), problem: z.string().nullable() }).nullable().optional(),
+})
+export type Forwarded = z.infer<typeof forwardedSchema>
+
 /** Send on to the customer (shipping.manage): after it arrived, once; without the customer's label it goes on with a logged warning. */
-export function forwardShipment(api: ApiClient, shipmentId: string, body: ForwardBody): Promise<{ shipmentId: string; forwardedAt: string; forwardedWithoutLabel: boolean; version: number }> {
+export function forwardShipment(api: ApiClient, shipmentId: string, body: ForwardBody): Promise<Forwarded> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/forward`, {
-    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
-    schema: z.object({ shipmentId: z.string(), forwardedAt: z.string(), forwardedWithoutLabel: z.boolean(), version: z.number() }),
+    // The new labels come with this press: from the warehouse's printer, else as one PDF (newLabelsPdf).
+    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, printsLabels: true, ...(body.collectedBy ? { collectedBy: body.collectedBy } : {}), ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
+    schema: forwardedSchema,
   })
 }
+
+/** The new labels that are not on paper yet, as one PDF for any printer (shipping.pack). */
+export const newLabelsPdf = (api: ApiClient, shipmentId: string): Promise<Uint8Array> => api.bytes(`/shipping/packing/${enc(shipmentId)}/cartons/marks/pdf`, { method: 'POST', body: {}, idempotencyKey: newIdempotencyKey() })
 
 /** The kinds of warning the web knows (the domain's list). */
 export const WARNING_KINDS: readonly OrderWarningKind[] = ORDER_WARNING_KINDS

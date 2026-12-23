@@ -121,6 +121,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { LegActWindow } from '../../../sales/orders/record/shipments/legs/LegActWindow'
 import { legActsOf, legByShipment, shipRightsOf, type LegAct } from '../../../sales/orders/record/shipments/legs/model'
 import { useOrderLegs } from '../../../sales/orders/record/shipments/legs/use-legs'
+import { newLabelsPdf } from '../../../sales/orders/record/shipments/legs/api'
 import { LegBanner } from '../../../sales/orders/record/shipments/legs/view/LegBanner'
 import { withLegReason } from './doors'
 import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // owr-b-69 (BLOCKS D44, D47)
@@ -531,6 +532,13 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
 
   // ---- owb-ss3 step 3.3: the shipment's leg (GET /shipping/warehouse-legs of its order, read again with each version) ----
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
+  // The new labels that did not come out at our warehouse, as a PDF; then the red line goes.
+  const newLabel = () => {
+    if (!value) return
+    openPdfWhenMade(() => newLabelsPdf(api, value.id), `${value.number}.pdf`)
+      .then(() => void load())
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error).detail ?? null }))
+  }
   const legs = useOrderLegs(api, value?.salesOrderId ?? null, value ? `${value.status}:${value.version}` : null)
   const leg = value ? (legByShipment(legs.legs).get(value.id) ?? null) : null
   // The first leg travels as a TRANSFER (preset, read only); after it arrived, the usual SALE. The draft is read again with it.
@@ -799,7 +807,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       leg={
         value && leg ? (
           <>
-            <LegBanner leg={leg} status={value.status} acts={legActsOf(leg, rights)} onAct={setLegAct} />
+            <LegBanner leg={leg} status={value.status} acts={legActsOf(leg, rights)} onAct={setLegAct} {...(can.pack ? { onNewLabel: newLabel } : {})} />
             {legAct ? <LegActWindow open act={legAct} salesOrderId={value.salesOrderId} shipmentId={value.id} onClose={() => setLegAct(null)} onDone={() => void load()} /> : null}
           </>
         ) : null

@@ -13,7 +13,7 @@ import type { Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { PAPERS_NS } from '../papers-needed/model'
 import { makeCustomsPaper, piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
-import { bodyOf, crossesBorder, draftOf, packageOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
+import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 
 /**
@@ -79,10 +79,9 @@ function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentI
       if (facts.customs.mine && crossesBorder(facts, draft)) await makeCustomsPaper(api, sent.partId, 'customs-invoice').catch((error: unknown) => (noInvoice = piecesProblem(error)))
       return piecesPapers(api, sent.partId)
     }
-    const printed = facts.note || file !== null || packageOf(facts, draft)?.ownLabel?.came === true
     try {
-      if (printed) await openPdfWhenMade(run, `${facts.shipment.number}.pdf`)
-      else await run().catch((error: unknown) => (sent ? undefined : Promise.reject(error)))
+      // There is always a paper: their label or ours with this address, and the note.
+      await openPdfWhenMade(run, `${facts.shipment.number}.pdf`)
     } catch (error) {
       failed = error
     } finally {
@@ -103,7 +102,7 @@ function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentI
     // It left, whatever became of the print; Undo takes all of it back.
     onDone?.()
     onClose()
-    const words = [t(done.left > 0 ? 'done.sent' : 'done.last', { count: done.pieces, left: t('pieces', { count: done.left }) }), done.note ? t('done.note', { number: done.note }) : null, failed ? t('done.notOpened') : null, border].filter(Boolean).join(' ')
+    const words = [t(done.left > 0 ? 'done.sent' : 'done.last', { count: done.pieces, left: t('pieces', { count: done.left }) }), done.note ? t('done.note', { number: done.note }) : null, failed ? t('done.notOpened') : t('done.over'), border].filter(Boolean).join(' ')
     doneWithUndo({
       message: words,
       undo: async (undoKey) => void (await takePiecesBack(api, done.partId, t('back.undo'), undoKey)),
