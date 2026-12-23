@@ -132,7 +132,7 @@ export function AnywayDialog({ model, send }: { model: AnywayModel | null; send:
           />
         </div>
       ) : model ? (
-        <div className="fw-floor-dialog-body fw-cut-anyway">
+        <div className="fw-floor-dialog-body fw-cut-anyway fw-anyway">
           {summary}
           {model.problem === 'note' ? (
             <TaskLine tone="danger" icon={<MessageSquareText />} alert>
