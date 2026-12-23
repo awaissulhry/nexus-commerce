@@ -21,8 +21,8 @@ const EMPTY = { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, row
 
 describe('what waits', () => {
   it('goods first, then a no of the tax office, "I paid", late ones, drafts; an empty group is not there', () => {
-    expect(kinds()).toEqual(['goods', 'refused', 'said', 'late', 'draft'])
-    expect(groupsOf({ ...WORK, refused: { count: 0, rows: [] }, late: null }, []).map((group) => group.kind)).toEqual(['goods', 'said', 'draft'])
+    expect(kinds()).toEqual(['goods', 'vat', 'refused', 'said', 'late', 'draft'])
+    expect(groupsOf({ ...WORK, refused: { count: 0, rows: [] }, late: null }, []).map((group) => group.kind)).toEqual(['goods', 'vat', 'said', 'draft'])
   })
   it('a press on its way stands on top and waits for nobody; a mail that did not go waits', () => {
     expect(kinds([PRESS, UNSENT]).slice(0, 2)).toEqual(['press', 'unsent'])

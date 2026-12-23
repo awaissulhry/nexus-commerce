@@ -88,7 +88,7 @@ async function issuedInvoice(net: number): Promise<{ id: string; number: string 
   const number = `T-W2B393-${invoiceId.slice(0, 6).toUpperCase()}`
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) =>
     client.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(...insertSql('Invoice', { id: invoiceId, companyId: A.company, buyerPartyId: A.P1, docType: 'TD01', priceBasis: 'NET', billTo: BILL_TO, netTotal: net, vatTotal: vat, grossTotal: net + vat, vatSummary: [{ rate: '22.00', nature: null, taxable: net, vat, rounding: 0 }] }))
+      await tx.$executeRawUnsafe(...insertSql('Invoice', { id: invoiceId, companyId: A.company, buyerPartyId: A.P1, docType: 'TD01', priceBasis: 'NET', billTo: BILL_TO, netTotal: net, vatTotal: vat, grossTotal: net + vat, vatSummary: [{ rate: '22.00', nature: null, legalRef: null, taxable: net, vat, rounding: 0 }] }))
       await tx.$executeRawUnsafe(...insertSql('InvoiceLine', { id: randomUUID(), invoiceId, buyerPartyId: A.P1, seq: 1, kind: 'GOODS', description: 'Test jacket', quantity: '1', unitPrice: `${net / 100}`, netAmount: net, vatRatePct: '22.00' }))
       await tx.$executeRawUnsafe(
         ...insertSql('NumberAllocation', { id: randomUUID(), companyId: A.company, seriesId: receivables.money.invoiceSeriesId, kind: 'INVOICE', value: 500_000 + ++keys, formatted: number, documentDate: YESTERDAY, recordType: 'Invoice', recordId: invoiceId, allocatedAt: new Date().toISOString(), allocatedById: A.actor, requestId: `test-${invoiceId.slice(0, 8)}` }),
@@ -317,6 +317,24 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     expect(sum(await month())).toEqual(sum(before))
     expect((await ok('finance', 'GET', `/payments/unapplied?companyId=${A.company}`)).payments.some((entry: Json) => entry.id === loose)).toBe(true)
     await admin(`UPDATE "ReceivablesSettings" SET "writeOffToleranceAmount" = 100 WHERE "tenantId" = $1 AND "companyId" IS NULL`, [A.tenant])
+  })
+
+  it('the bank kept 0.60: money written down with the tick closes its invoice, everywhere; taken back, it is open again', async () => {
+    const invoice = await issuedInvoice(10_000)
+    const read = async () => (await ok('finance', 'GET', `/invoicing/invoices/${invoice.id}`)).invoice
+    const listed = async () => (await ok('finance', 'GET', `/invoicing/invoices?partyId=${A.P1}&limit=100`)).invoices.find((row: Json) => row.id === invoice.id)
+    const asked = async () => (await ok('finance', 'GET', `/payments/open-items?companyId=${A.company}&partyId=${A.P1}`)).items.find((row: Json) => row.id === invoice.id)
+    expect((await ok('finance', 'GET', `/payments/open-items?companyId=${A.company}&partyId=${A.P1}`)).closeWithin).toBe(100)
+    const money = (amount: number, reference: string) => ({ companyId: A.company, partyId: A.P1, amount, currency: 'EUR', receivedOn: YESTERDAY, externalRef: reference, notTheSame: true, closeShort: true, allocations: [{ invoiceId: invoice.id, amount }] })
+    // Two euros are more than the company's limit, and nothing missing is nothing to close: then nothing is written at all.
+    for (const [amount, code] of [[12_000, 'OVER_TOLERANCE'], [12_200, 'NOTHING_LEFT']] as const) expect((await refused('finance', 'POST', '/payments', money(amount, `TEST-SHORT-${amount}`), 409)).issues[0].path).toBe(`writeOff/${code}`)
+    expect((await asked()).openAmount).toBe(12_200)
+    const { payment } = await ok('finance', 'POST', '/payments', money(12_140, 'TEST-SHORT-1'), 201)
+    expect(await read()).toMatchObject({ paidAmount: 12_140, writtenOffAmount: 60, openAmount: 0, refundDueAmount: 0 })
+    expect(await listed()).toMatchObject({ paidAmount: 12_140, openAmount: 0 })
+    expect(await asked()).toBeUndefined()
+    await ok('finance', 'POST', `/payments/${payment.id}/take-back`, { reason: 'Test: of another customer' })
+    expect(await read()).toMatchObject({ paidAmount: 0, writtenOffAmount: 0, openAmount: 12_200 })
   })
 
   it('money out: the seeded suggestion of the supplier invoice is accepted without a payment', async () => {

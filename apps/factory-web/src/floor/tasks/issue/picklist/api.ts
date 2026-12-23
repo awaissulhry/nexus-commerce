@@ -55,7 +55,9 @@ const line = z.object({
   toPick: z.string(),
   covered: z.boolean(),
   /** The substitutes of the line: how much each one was approved for (the substitute's base unit). */
-  substitutes: z.array(z.object({ id: z.string(), status: z.string(), baseQuantity: z.string() })).optional(),
+  substitutes: z.array(z.object({ id: z.string(), status: z.string(), baseQuantity: z.string(), left: z.string().optional(), substitute: z.object({ item: z.object({ name: z.string(), baseUom: z.string() }), colour: z.object({ code: z.string() }).nullable() }).optional() })).optional(),
+  /** What of it is here and may not be given, with why. */
+  held: z.array(z.object({ reason: z.string(), onHand: z.string() })).optional(),
 })
 
 const walkSchema = z.object({

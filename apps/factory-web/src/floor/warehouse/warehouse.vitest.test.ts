@@ -12,11 +12,11 @@ import { mayBeAtWarehouse } from '../model'
 import type { QueueItem } from '../queue/model'
 import { readScan } from '../scan/scan-model'
 import { WALK } from '../tasks/issue/picklist/fixtures'
-import { stopKey, type Walk } from '../tasks/issue/picklist/model'
+import { stopKey, type Walk, type WalkStop } from '../tasks/issue/picklist/model'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { BUSY, call, CUTTING, give, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
-import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, leftHere, refusedWords, shownFirst, togetherBody, togetherOf, todoOf, worksToHold } from './model'
+import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, leftHere, refusedWords, shownFirst, todoOf, worksToHold } from './model'
 import { amount, unitAlone } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
@@ -51,6 +51,15 @@ describe('one list, the most urgent first', () => {
   it('says each thing in words: what, where to, and what is not here', () => {
     const words = text(home())
     for (const said of ['Stitching waits for material', 'zip 60', 'Ran out', '4 minutes', 'Give it', 'Give material: B-0042', 'to Cutting', 'Not here: Lining (2.5 m)', 'A delivery is late', 'Demo Leather', 'Put away 1 thing', 'to B-02', '2 boxes to pack', 'Count shelf C-01', 'Not here: Zip 60 cm red (9 pcs)', '2 deliveries come on another day.']) expect(words, said).toContain(said)
+  })
+
+  it('two deliveries of one supplier show their number; what waits for Quality is not "not here"; what came without an order has its door', () => {
+    const row = BUSY.comesIn!.rows[0]!
+    const busy = { ...BUSY, comesIn: { ...BUSY.comesIn!, rows: [{ ...row, id: 'a', number: 'PO-1' }, { ...row, id: 'b', number: 'PO-2' }] }, give: { rows: [give('w-9', { missing: [{ itemId: 'i-1', name: 'Demo leather', colour: null, quantity: '148.0000', uom: 'FT2', waitsForQuality: true }] })], more: 0 } }
+    const words = text(home({ home: busy, all: true }))
+    for (const said of ['PO-1', 'PO-2', 'Here, but waits for Quality: Demo leather', 'Something came without an order']) expect(words, said).toContain(said)
+    expect(words).not.toContain('Not here')
+    expect(words).not.toContain('148')
   })
 
   it('a call is only read: no "I am coming", no "Solved" at the warehouse', () => {
@@ -95,12 +104,33 @@ describe('give: a scan gives', () => {
 
   it('counts what is here, what is short and why', () => {
     const lines = giveLines(WALK, none)
-    const armour = lines.find((line) => line.name.startsWith('Protezione'))!
-    // 80 of its own to pick, on hold; an approved substitute of 40 lies there and is to give beside it.
-    expect(armour).toMatchObject({ quantity: 120, short: 80, held: 'onHold', done: false })
-    expect(linesInOrder(lines).map((line) => line.stops.length > 0)).toEqual([true, true, true])
+    const armour = lines.find((line) => line.name.startsWith('Protezione') && line.insteadOf === null)!
+    // 80 of its own to pick, on hold; the approved substitute of 40 that lies there has a row of its own.
+    expect(armour).toMatchObject({ quantity: 80, short: 80, held: 'onHold', done: false })
+    expect(lines.find((line) => line.insteadOf === armour.name)).toMatchObject({ name: 'Protezione spalla EN 1621-1 L2 (demo)', quantity: 40, short: 0, done: false })
+    expect(linesInOrder(lines).map((line) => line.stops.length > 0)).toEqual([true, true, true, false])
     const all: Walk = { ...WALK, stops: [], lines: WALK.lines.map((line) => ({ ...line, covered: true, toPick: '0.0000' })) }
     expect(doneOf(giveLines(all, none))).toEqual({ done: 3, all: 3 })
+  })
+
+  it('a substitute in another unit is never added to the own material; what is all replaced has only its substitute', () => {
+    const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
+    const line = WALK.lines.find((entry) => entry.key === sub.lineKey)!
+    const leather = { ...sub, itemName: 'Demo goatskin', baseUom: 'FT2', quantity: '14.0000' }
+    const walk = (extra: object): Walk => ({ ...WALK, lines: [{ ...line, itemName: 'Demo lining', baseUom: 'M', toIssue: '2.4000', substituted: '0.0000', toPick: '2.4000', covered: false, substitutes: [{ id: sub.substitutionId!, status: 'APPROVED', baseQuantity: '14.0000' }], ...extra }], stops: [leather] })
+    expect(giveLines(walk({}), none).map((row) => [row.name, row.quantity, row.uom, row.insteadOf])).toEqual([['Demo lining', 2.4, 'M', null], ['Demo goatskin', 14, 'FT2', 'Demo lining']])
+    const all = giveLines(walk({ substituted: '2.4000', toPick: '0.0000', covered: true }), none)
+    expect(all.map((row) => [row.name, row.done])).toEqual([['Demo goatskin', false]])
+    expect(giveLines(walk({ substituted: '2.4000', toPick: '0.0000', covered: true }), new Set([stopKey(leather)])).map((row) => row.done)).toEqual([true])
+    // Given and read back: the office names it without a stop.
+    const given = { ...walk({ substituted: '2.4000', toPick: '0.0000', covered: true, substitutes: [{ id: sub.substitutionId!, status: 'ISSUED', baseQuantity: '14.0000', substitute: { item: { name: 'Demo goatskin', baseUom: 'FT2' }, colour: null } }] }), stops: [] }
+    expect(giveLines(given, none).map((row) => [row.name, row.done])).toEqual([['Demo goatskin', true]])
+  })
+
+  it('what is here and waits for Quality is said beside what is short', () => {
+    const line = WALK.lines[0]!
+    const walk: Walk = { ...WALK, stops: [], lines: [{ ...line, covered: false, toPick: '100.0000', substitutes: [], held: [{ reason: 'CR_VI_PENDING', onHand: '315.0000' }, { reason: 'REJECTED', onHand: '9.0000' }] }] }
+    expect(giveLines(walk, none)[0]).toMatchObject({ short: 100, waiting: 315 })
   })
 
   it('what lies at a workshop is no shelf to walk to: it is short, the place by name, and its code is asked at the office', () => {
@@ -114,37 +144,28 @@ describe('give: a scan gives', () => {
 
   it('an approved substitute nobody brought yet is still to give, also when the own material is all given', () => {
     const covered: Walk = { ...WALK, lines: WALK.lines.map((line) => ({ ...line, covered: true, toPick: '0.0000' })) }
-    const armour = giveLines(covered, none).find((line) => line.name.startsWith('Protezione'))!
-    expect(armour).toMatchObject({ quantity: 40, short: 0, done: false })
+    const of = (rows: ReturnType<typeof giveLines>) => rows.find((line) => line.insteadOf !== null)!
+    expect(of(giveLines(covered, none))).toMatchObject({ quantity: 40, short: 0, done: false })
     const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
-    expect(giveLines(covered, new Set([stopKey(sub)])).find((line) => line.name.startsWith('Protezione'))!.done).toBe(true)
+    expect(of(giveLines(covered, new Set([stopKey(sub)]))).done).toBe(true)
   })
 
-  it('a substitute goes in one press, all of it: its hides together, a lot with its whole quantity', () => {
+  it('of a substitute a part may be given: what is left is asked, what this phone gave goes off it, and it is done when nothing is left', () => {
     const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
-    const one = togetherOf(WALK, sub.substitutionId!)!
-    expect(one).toMatchObject({ total: 40, hides: false, held: null })
-    expect(togetherBody(one)).toEqual({ code: sub.lotCode, quantity: '40.0000', fromLocationId: sub.location.id })
-    const with3 = (extra: (at: number) => object): Walk => ({ ...WALK, stops: [...WALK.stops.filter((stop) => stop !== sub), ...[1, 2, 3].map((at) => ({ ...sub, turn: 10 + at, quantity: '10.0000', ...extra(at) }))] })
-    const hides = togetherOf(with3((at) => ({ lotId: 'lot-h', hideId: `h-${at}`, hideCode: `HD-${at}`, tracking: 'HIDE' })), sub.substitutionId!)!
-    expect(hides).toMatchObject({ total: 30, hides: true, held: null })
-    expect(togetherBody(hides)).toEqual({ hideIds: ['h-1', 'h-2', 'h-3'] })
-    // On three shelves: from wherever it lies, still one press with all of it.
-    const shelves = togetherOf(with3((at) => ({ location: { ...sub.location, id: `p-${at}` } })), sub.substitutionId!)!
-    expect(togetherBody(shelves)).toEqual({ code: sub.lotCode, quantity: '30.0000' })
-    // Never a part: less than was approved is here, a part is on hold, or it lies in several lots.
-    const approved = (walk: Walk, baseQuantity: string): Walk => ({ ...walk, lines: walk.lines.map((line) => (line.key === sub.lineKey ? { ...line, substitutes: [{ id: sub.substitutionId!, status: 'APPROVED', baseQuantity }] } : line)) })
-    expect(togetherOf(approved(WALK, '40.0000'), sub.substitutionId!)!.held).toBeNull()
-    expect(togetherOf(approved(WALK, '55.0000'), sub.substitutionId!)!.held).toBe('notAll')
-    expect(togetherOf(with3((at) => ({ location: { ...sub.location, id: `p-${at}` }, issuable: at !== 2 })), sub.substitutionId!)!.held).toBe('notAll')
-    expect(togetherOf(with3((at) => ({ lotId: `lot-${at}` })), sub.substitutionId!)!.held).toBe('lots')
-  })
-
-  it('a substitute kept on the phone takes all its shelves from the list', () => {
-    const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
-    const walk: Walk = { ...WALK, stops: [...WALK.stops, { ...sub, turn: 20, location: { ...sub.location, id: 'p-2' } }] }
-    const kept = { clientEventId: 's', seq: 1, kind: 'inventory.substitute.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { substitutionId: sub.substitutionId, hideIds: ['h-1'] } } as unknown as QueueItem
-    expect(leftHere(walk, [kept]).taken.size).toBe(2)
+    const id = sub.substitutionId!
+    const asked = (left: string, stops: readonly WalkStop[]): Walk => ({ ...WALK, stops, lines: WALK.lines.map((line) => (line.key === sub.lineKey ? { ...line, substitutes: [{ id, status: 'APPROVED', baseQuantity: '40.0000', left }] } : line)) })
+    const of = (walk: Walk, taken: ReadonlySet<string> = none) => giveLines(walk, taken).find((line) => line.insteadOf !== null)!
+    // 15 of 40 went before: 25 are asked, and 25 lie there.
+    const rest = { ...sub, quantity: '25.0000' }
+    expect(of(asked('25.0000', [rest]))).toMatchObject({ quantity: 25, short: 0, done: false })
+    // Only 10 of them are here: the rest is short, not forgotten.
+    expect(of(asked('25.0000', [{ ...sub, quantity: '10.0000' }]))).toMatchObject({ quantity: 25, short: 15, done: false })
+    // A part kept on the phone without network.
+    const kept = { clientEventId: 's', seq: 1, kind: 'inventory.substitute.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { substitutionId: id, code: sub.lotCode, fromLocationId: sub.location.id, quantity: '5.0000' } } as unknown as QueueItem
+    const here = leftHere(asked('25.0000', [rest]), [kept])
+    expect(of(here.walk!, here.taken)).toMatchObject({ quantity: 20, short: 0, done: false })
+    const all = leftHere(asked('25.0000', [rest]), [{ ...kept, payload: { ...kept.payload, quantity: '25.0000' } } as QueueItem])
+    expect(of(all.walk!, all.taken)).toMatchObject({ quantity: 0, done: true })
   })
 
   it('a part given with no network leaves the rest to give, on the same shelf', () => {
@@ -174,14 +195,14 @@ describe('the page Give', () => {
   const model = (extra: Partial<GiveViewModel> = {}): GiveViewModel => ({ frame: phoneFrame(), state: 'ready', head: { name: 'B-0042', product: 'Demo jacket', pieces: 12, to: CUTTING }, notOpen: false, lines, progress: doneOf(lines), said: null, scanHeld: false, open: null, other: null, told: {}, online: true, last: null, ...extra })
   const page = (extra: Partial<GiveViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => text(draw(locale, createElement(GiveView, { model: model({ frame: phoneFrame({ locale }), ...extra }), onAction: nothing })))
 
-  it('a substitute is said before it is given, because it does not come back', () => {
+  it('a substitute is said before it is given', () => {
     const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
     expect([shownFirst(sub), shownFirst(WALK.stops[0]!)]).toEqual([true, false])
   })
 
   it('says how far it is, the shelf of each thing, and at what is short what one can do', () => {
     const words = page()
-    for (const said of ['0 of 3', 'Bring it to', 'A1-STORE-01', '80 pairs not here.', 'It is on hold', 'Another lot', 'Tell the office', '3 more things']) expect(words, said).toContain(said)
+    for (const said of ['0 of 4', 'instead of Protezione spalla EN 1621-1 L1', 'Bring it to', 'A1-STORE-01', '80 pairs not here.', 'It is on hold', 'Another lot', 'Tell the office', '4 more things']) expect(words, said).toContain(said)
   })
 
   it('"saved" is not "given": with no network it says so, and Undo waits', () => {

@@ -33,8 +33,8 @@ export function lineAnswerProblems(line: Pick<PackageLineFacts, 'quantity' | 'pl
   const push = (field: string, message: string) => problems.push({ path: `${at}/${field}`, message })
   const whole = (value: number) => Number.isSafeInteger(value) && value >= 0
   if (!whole(answer.keeps) || answer.keeps > line.quantity) push('keeps', `From 0 to ${line.quantity} of the asked pieces go now.`)
-  if (line.place === 'OUR_WAREHOUSE' && answer.answer !== 'KEEP' && answer.answer !== 'LEFT_OUT') push('answer', 'Goods in our warehouse go on as they are, the whole box, or not at all.')
-  if (line.place === 'OUR_WAREHOUSE' && answer.answer === 'LEFT_OUT' && answer.keeps !== 0) push('keeps', 'A box in our warehouse goes on whole, or not at all.')
+  if (line.place === 'OUR_WAREHOUSE' && answer.answer !== 'KEEP' && answer.answer !== 'LEFT_OUT') push('answer', 'Goods in our warehouse go on as they were asked, or not at all.')
+  if (line.place === 'OUR_WAREHOUSE' && answer.answer === 'LEFT_OUT' && answer.keeps !== 0) push('keeps', 'What was asked from our warehouse goes all together, or not at all.')
   const replaces = answer.answer === 'SAME_PIECE' || answer.answer === 'REPLACED'
   if (answer.answer === 'KEEP' && answer.keeps !== line.quantity) push('keeps', 'The asked pieces all go: this is no change.')
   if (answer.answer !== 'KEEP' && answer.keeps >= line.quantity) push('keeps', 'All asked pieces go: nothing is missing.')

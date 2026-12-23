@@ -12,7 +12,7 @@ import type { CommandTools } from '../../../core/command'
 import { NothingChanged } from '../../../core/nothing-changed'
 import { tenantOf } from '../cells'
 import { NO_ANSWER, NOT_ANSWERED, rewriteLines, writeLines, type AskPlan } from './ask'
-import { customerPieces, type CustomerPieces } from './pieces'
+import { customerPieces, type CustomerPieces, freeInBox, warehouseBoxes, wholeIsFree } from './pieces'
 import { answerOf, freeFor, keepAll, otherWays, outlookOf, type LineOutlook } from './propose'
 import { payerOpenOf, ruleOf } from './rule'
 import { chargeOnce, settleShipments } from './settle'
@@ -237,6 +237,8 @@ export async function answerPackage(tools: CommandTools, packageId: string, body
     return outlook ? { ...answer, offers: otherWays(outlook, answer) } : answer
   })
   const answers = checkedAnswers(pack, pieces, outlooks, asked)
+  // Pieces that left our warehouse are gone: nothing is answered about them any more.
+  if (answers.some((answer) => answer.answer !== 'KEEP' && pack.lines.some((line) => line.id === answer.lineId && line.warehousePartId !== null))) refused('LEFT')
   const after = pack.lines.map((line) => {
     const answer = answers.find((entry) => entry.lineId === line.id)
     return answer ? { ...lineFacts(line), answer: answer.answer, keeps: answer.keeps, instead: answer.instead, waitUntil: answer.waitUntil, offers: (answer.offers ?? []).map((offer) => ({ ...offer, id: '' })) } : { ...lineFacts(line), answer: 'KEEP' as const, keeps: line.quantity, instead: null, waitUntil: null, offers: [] }
@@ -382,8 +384,14 @@ async function assertStillFree(tools: CommandTools, pack: PackageRow, locale: Lo
     const held = (row?.inPackages ?? []).reduce((sum, entry) => sum + entry.quantity, 0)
     if (!row || held > row.open + pieceOnBoxes(pieces, line)) refused('NOT_ENOUGH', locale)
   }
-  const boxes = pack.lines.flatMap((line) => (line.warehouseShipmentId ? [line.warehouseShipmentId] : []))
-  if (boxes.length > 0 && pieces.packages.some((other) => other.id !== pack.id && other.lines.some((line) => line.warehouseShipmentId !== null && boxes.includes(line.warehouseShipmentId)))) refused('NOT_ENOUGH', locale)
+  const boxIds = [...new Set(pack.lines.flatMap((line) => (line.warehouseShipmentId ? [line.warehouseShipmentId] : [])))]
+  const there = boxIds.length > 0 ? new Map((await warehouseBoxes(tools.tx, { companyId: pack.companyId, partyId: pack.partyId }, pieces.packages, boxIds)).map((box) => [box.shipmentId, box])) : new Map<string, never>()
+  for (const line of pack.lines) {
+    if (line.warehouseShipmentId === null) continue
+    const box = there.get(line.warehouseShipmentId)
+    const row = box?.lines.find((entry) => pieceKey(entry) === pieceKey(line))
+    if (!box || !row || (line.boxPieces ? line.quantity > freeInBox(box, row, pack.id) : !wholeIsFree(box, pack.id))) refused('NOT_ENOUGH', locale)
+  }
 }
 const pieceOnBoxes = (pieces: CustomerPieces, piece: { readonly salesOrderLineId: string; readonly size: string }): number =>
   [...pieces.boxes.values()].flat().reduce((sum, box) => (box.place === 'FACTORY' && (box.status === 'DRAFT' || box.status === 'PACKED') ? sum + box.lines.reduce((inner, line) => inner + (pieceKey(line) === pieceKey(piece) ? line.quantity : 0), 0) : sum), 0)
@@ -588,6 +596,7 @@ export async function proposeAnswer(tools: CommandTools, packageId: string, body
     lines: pack.lines.map((row) => ({
       ...lineFacts(row),
       warehouseShipmentId: row.warehouseShipmentId,
+      boxPieces: row.boxPieces,
       answeredBy: row.answeredBy,
       ...(row.id === answer!.lineId ? { answer: answer!.answer, keeps: answer!.keeps, instead: answer!.instead, waitUntil: null, answeredBy: 'FLOOR' as const } : {}),
     })),

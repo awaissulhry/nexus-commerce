@@ -46,7 +46,10 @@ export function isoWeek(weekStart: string): number {
 }
 
 /** A candidate that may join a new proposal (in no other live proposal). Held ones (no verified account) may, and hold its approval. */
-export const pickable = (row: ProposalCandidate): boolean => row.inProposal === null
+export const pickable = (row: ProposalCandidate): boolean => row.inProposal === null && !row.covered
+
+/** The credit notes without a yes of a draft's invoices: the approver says that they are paid whole. */
+export const creditsWaitingOf = (proposal: Pick<Proposal, 'status' | 'lines'>): string[] => (proposal.status === 'DRAFT' ? proposal.lines.flatMap((line) => line.creditsWaiting) : [])
 
 /** Picked by default: every free candidate with a usable account. */
 export const defaultPicks = (rows: readonly ProposalCandidate[]): string[] => rows.filter((row) => pickable(row) && !row.held).map((row) => row.invoiceId)

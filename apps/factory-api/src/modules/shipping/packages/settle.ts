@@ -51,7 +51,7 @@ export interface Settled {
 const lockRow = (tx: CommandTx, shipmentId: string) => tx.shipment.update({ where: { id: shipmentId }, data: { version: { increment: 1 } }, select: { id: true } })
 
 /** What a package says of who carries it; null: the factory picks and has not said: the site's own default. */
-function carriageOf(pack: PackageRow): { transportBy: 'SENDER' | 'RECIPIENT' | 'CARRIER'; carrierCode: string | null; carrierName: string | null } | null {
+export function carriageOf(pack: Pick<PackageRow, 'courier' | 'courierName'>): { transportBy: 'SENDER' | 'RECIPIENT' | 'CARRIER'; carrierCode: string | null; carrierName: string | null } | null {
   if (pack.courierName) return { transportBy: 'CARRIER', carrierCode: courierCodeOf(pack.courierName), carrierName: pack.courierName }
   const by = transportByOf(pack.courier)
   return by === null ? null : { transportBy: by, carrierCode: null, carrierName: null }

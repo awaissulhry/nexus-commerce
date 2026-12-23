@@ -26,11 +26,11 @@ describe('owr-gh-s2-print-words — every print problem code has words in both l
     expect([...PROBLEM_WORD_CODES].sort()).toEqual([...Object.keys(CHECK_CLASS), ...RELEASE_OVERRIDABLE].sort())
   })
 
-  it('en and it name every code (SIZES_TO_FOLLOW by its plural forms)', () => {
+  it('en and it name every code (what is counted by its plural forms)', () => {
     for (const lang of ['en', 'it'] as const) {
       const said = words(lang).start.problem
       for (const code of PROBLEM_WORD_CODES) {
-        if (code === 'SIZES_TO_FOLLOW') expect([said.SIZES_TO_FOLLOW_one, said.SIZES_TO_FOLLOW_other].every(Boolean)).toBe(true)
+        if (code === 'SIZES_TO_FOLLOW' || code === 'FIRST_YES_WAITS') expect([said[`${code}_one`], said[`${code}_other`]].every(Boolean), `${lang} ${code}`).toBe(true)
         else expect(said[code], `${lang} ${code}`).toBeTruthy()
       }
     }

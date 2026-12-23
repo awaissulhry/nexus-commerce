@@ -525,7 +525,9 @@ describe('one press', () => {
     const [message] = await admin(`SELECT m."bodyText" AS text FROM "Message" m JOIN "EmailOutbound" o ON o."messageId" = m.id WHERE o.id = $1`, [sent.emailId])
     const text = message!.text as string
     expect(text).toMatch(/Deposit paid on .*: €200\.00\./)
-    expect(text).toContain('Still to pay: €640.00.')
+    // The later 50 are in the one sum too: 840 less 250.
+    expect(text).toMatch(/€590\.00/)
+    expect(text).not.toContain('€640.00')
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {

@@ -7,8 +7,11 @@ import { deductionProblems, planDeductions } from '@nexus/factory-domain/invoici
 import { ddtInvoiceProblems, type DdtFacts } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { amountText, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
 import { treatmentKey } from '@nexus/factory-domain/tax/vat-treatment'
-import { waitingDepositsOf } from '../../payments/deposit-waiting'
+import { depositPlacesOf, waitingDepositsOf } from '../../payments/deposit-waiting'
+import { serverClock } from '../../../core/time'
+import { orderVatOf } from '../order-vat/facts'
 import type { InvoiceRow, LineRow, Reader } from '../store'
+import { storedSourceOf, termsOfOrders } from '../terms'
 import { creditedInvoiceOf, depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, readDdts, shippedOf } from './store'
 import { returnCreditIssueProblems } from '../credit-note/checks'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
@@ -24,6 +27,9 @@ import { depthRelatedOf } from '../self-invoices/hooks'
  *                    net less their credit notes (from-shipment/deductions);
  *   DEPOSIT_NOT_OFF  a warning: a deposit of the orders of its goods could still come off this invoice and does not (a draft made
  *                    before the deposit was paid, or its deduction removed), or money of it still waits for its own invoice;
+ *   VAT_DIFFERS      a warning: Italian VAT although the order says VAT 0 (the customer's number is not proven now);
+ *   DEPOSIT_TWICE    a TD02 of money that belongs on the goods' invoice (a warning);
+ *   TERMS_DIFFER, PRICE_ZERO  warnings: its orders have different payment terms; goods at a price of zero;
  *   CREDIT_*         a TD04: its reason, the invoice it credits (issued, not rejected, not a credit note) and what is still
  *                    creditable (credit-note).
  *   CHARGE_FREIGHT_* B-W2a-54: a FREIGHT charge naming a DDT — billed once per shipment (no other issued invoice bills
@@ -93,6 +99,15 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
       problems.push(...deductionProblems(invoice.companyId, deducted, new Map(deposits.map((deposit) => [deposit.id, deposit])), invoice.currency))
     }
     problems.push(...(await depositNotOff(db, invoice, lines)))
+    problems.push(...(await termsDiffer(db, invoice, lines)))
+    const free = lines.filter((line) => line.kind === 'GOODS' && line.netAmount === 0)
+    if (free.length > 0) problems.push({ code: 'PRICE_ZERO', path: `lines/${lines.indexOf(free[0]!)}/unitPrice`, message: `${free.length === 1 ? `Line ${free[0]!.seq} (${free[0]!.description.slice(0, 80)}) is` : `${free.length} lines are`} invoiced at 0.00: a gift, or a price nobody typed?` })
+  }
+  problems.push(...(await vatDiffers(db, invoice, lines)))
+  if (invoice.docType === 'TD02' && invoice.depositRequestId) {
+    const places = await depositPlacesOf(db, invoice.depositRequestId)
+    const own = places.reduce((sum, place) => sum + (place.goes === 'OWN_INVOICE' ? place.amount : 0), 0)
+    if (own < invoice.grossTotal && places.some((place) => place.goes !== 'OWN_INVOICE')) problems.push({ code: 'DEPOSIT_TWICE', path: 'depositRequest', message: "The goods left or were invoiced before this money: their invoice asks for the whole price, and this one would ask for the same money again. Delete this draft: the money goes onto the goods' invoice." })
   }
   if (invoice.docType === 'TD04') {
     const credited = invoice.creditOfId ? await creditedInvoiceOf(db, invoice.creditOfId, invoice.id) : null
@@ -103,11 +118,38 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
   return problems
 }
 
+/** Italian VAT on an invoice of goods (or of their deposit) whose order says VAT 0: nobody said that to the customer (domain invoicing/order-vat). */
+async function vatDiffers(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
+  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24' && invoice.docType !== 'TD02') return []
+  if (!lines.some((line) => line.kind === 'GOODS' && line.vatNature === null && line.netAmount > 0)) return []
+  const orderIds = invoice.docType === 'TD02' ? (invoice.salesOrderId ? [invoice.salesOrderId] : []) : await ordersOfGoods(db, lines)
+  for (const orderId of orderIds) {
+    const vat = await orderVatOf(db, orderId, serverClock.now())
+    if (vat?.words) return [{ code: 'VAT_DIFFERS', path: 'party/taxIdentity', message: vat.words.en }]
+  }
+  return []
+}
+
+/** Orders of different payment terms on one paper: it falls due by the customer's, unless a person typed how it is paid. */
+async function termsDiffer(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
+  if (storedSourceOf(invoice.paymentTerms)?.kind !== 'TERMS') return []
+  const orderIds = await ordersOfGoods(db, lines)
+  const terms = await termsOfOrders(db, orderIds)
+  const ids = [...new Set(terms.values())]
+  if (ids.length < 2) return []
+  const names = new Map((await db.paymentTerms.findMany({ where: { id: { in: ids.filter(Boolean) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+  return [{ code: 'TERMS_DIFFER', path: 'payment', message: `Its orders are paid by different terms (${ids.map((id) => names.get(id) ?? 'none').join(', ')}): this invoice falls due by the customer's own. Look at the day.` }]
+}
+
+const ordersOfGoods = async (db: Reader, lines: readonly LineRow[]): Promise<string[]> => {
+  const orderLineIds = [...new Set(lines.flatMap((line) => (line.kind === 'GOODS' && line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+  return orderLineIds.length === 0 ? [] : [...new Set((await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { orderId: true } })).map((line) => line.orderId))]
+}
+
 /** The deposit of its goods that this invoice should take off and does not (see the file's comment). */
 async function depositNotOff(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
-  const orderLineIds = [...new Set(lines.flatMap((line) => (line.kind === 'GOODS' && line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
-  if (orderLineIds.length === 0) return []
-  const orderIds = [...new Set((await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { orderId: true } })).map((line) => line.orderId))]
+  const orderIds = await ordersOfGoods(db, lines)
+  if (orderIds.length === 0) return []
   const again = 'Delete this draft and make it again from the goods: the deposit comes off by itself.'
   const waiting = (await waitingDepositsOf(db, orderIds)).filter((deposit) => deposit.companyId === invoice.companyId)
   if (waiting.length > 0) {

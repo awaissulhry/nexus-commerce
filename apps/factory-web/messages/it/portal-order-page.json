@@ -335,7 +335,12 @@
     "copied": "Copiato.",
     "notCopied": "Il browser non l’ha copiato. Selezionate il testo e copiatelo.",
     "toFollow": "Il prezzo seguirà",
-    "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare."
+    "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare.",
+    "transport": {
+      "ALL": "Il trasporto, {amount} senza IVA, si aggiunge in fattura.",
+      "DELIVERY": "Il trasporto si aggiunge in fattura: {amount} senza IVA per ogni consegna.",
+      "BOX": "Il trasporto si aggiunge in fattura: {amount} senza IVA per ogni collo."
+    }
   },
   "shipments": {
     "report": "Segnalate un reclamo o un reso…"

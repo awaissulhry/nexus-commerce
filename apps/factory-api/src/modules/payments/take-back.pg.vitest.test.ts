@@ -84,6 +84,16 @@ describe('money without the words of the bank', () => {
     expect((await refused('clerk', '/payments', money({ amount: 900 }), 409)).issues[0].path).toBe('body/externalRef/SAME_MONEY')
     await ok('clerk', 'POST', '/payments', money({ amount: 900, notTheSame: true }), 201)
   })
+
+  it('two people book one envelope in the same second: one goes in, the other is asked; the same press again gets its own answer', async () => {
+    const press = (session: string, key: string) => app.inject({ method: 'POST', url: '/payments', headers: { 'x-test-session': session, 'idempotency-key': key }, payload: money({ amount: 910 }) as object })
+    const both = await Promise.all([press('finance', 'envelope-one'), press('clerk', 'envelope-two')])
+    expect(both.map((answer) => answer.statusCode).sort()).toEqual([201, 409])
+    const [went] = both.filter((answer) => answer.statusCode === 201)
+    const again = went === both[0] ? await press('finance', 'envelope-one') : await press('clerk', 'envelope-two')
+    expect([again.statusCode, again.json().payment.id], again.body).toEqual([201, went!.json().payment.id])
+    expect(await admin(`SELECT id FROM "Payment" WHERE amount = 910`)).toHaveLength(1)
+  })
 })
 
 describe('the customer’s "I paid" answered by the money', () => {

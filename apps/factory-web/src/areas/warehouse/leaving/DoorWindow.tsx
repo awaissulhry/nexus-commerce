@@ -1,0 +1,235 @@
+'use client'
+
+import { useState, type ReactElement, type ReactNode } from 'react'
+import { Check, DoorOpen, Printer } from 'lucide-react'
+import { Banner, Field, useToast } from '@nexus/ui/components'
+import { Button, Checkbox, FilterChip, Input } from '@nexus/ui/primitives'
+import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
+import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
+import { Textarea } from '../../../lib/i18n/ds-parts'
+import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { companyPrefix } from '../../../lib/session/session'
+import { tickKeyOf, warningWordsIn } from '../../../lib/window-shell/override'
+import { StopAnswer } from '../../../lib/window-shell/view/StopAnswer'
+import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
+import { useWindowWords } from '../../../lib/window-shell/words'
+import { WithMessages } from '../../../record-panels/i18n'
+import { readLabelsOwed } from '../../../record-panels/labels-owed/api'
+import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
+import { useStepUp } from '../../quality/_shared/hooks'
+import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
+import { openPdfWhenMade } from '../box-labels/open-pdf'
+import { BorderPapers } from '../papers-needed/BorderPapers'
+import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
+import { asksLaw, asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayGo, nameOf, PAPERS_NOT_ON_FILE, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { byCustomer, LEAVING_NS, numbers } from './model'
+import { OpenPoints } from './view/OpenPoints'
+import '../pack-window/pack-window.css'
+
+/**
+ * The ONE window of every door the goods leave by: all that is still open about them, the most important first, each line with its way to put
+ * it right (the paper, the labels, the price), one reason for those that need one, and one press. A line that was put right turns green and
+ * needs no answer. Of several, those that wait for a paper of the law stay, and the button says how many go.
+ *
+ *   {asked ? <DoorWindow items={[{ id, number, stops: asked }]} act={t('sendOn')} busy={busy} onClose={…} onGo={(draft) => send(passedOf(item, draft))} /> : null}
+ */
+export interface DoorWindowProps {
+  readonly items: readonly DoorItem[]
+  readonly busy: boolean
+  /** The door's own words for its button; left out: "It left". */
+  readonly act?: string | undefined
+  /** What stands in it when it opens; left out: nothing. */
+  readonly start?: DoorDraft | undefined
+  readonly onClose: () => void
+  /** `going`: those that leave with this press. */
+  readonly onGo: (draft: DoorDraft, going: readonly DoorItem[]) => void
+}
+
+/** Where the labels of these goods are read and printed: their shipment, or each order it will be made of. */
+const labelledBy = (item: DoorItem): { readonly shipmentId?: string; readonly orderId?: string }[] => (item.id ? [{ shipmentId: item.id }] : (item.orderIds ?? []).map((orderId) => ({ orderId })))
+
+export const DoorWindow = (props: DoorWindowProps): ReactElement => (
+  <WithMessages namespaces={[LEAVING_NS]}>
+    <Door {...props} />
+  </WithMessages>
+)
+
+const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
+
+function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWindowProps): ReactElement {
+  const t = useT(LEAVING_NS)
+  const w = useWindowWords()
+  const locale = useLocale()
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const { toast } = useToast()
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
+  const [draft, setDraft] = useState<DoorDraft>(start)
+  const [printing, setPrinting] = useState(false)
+  const lines = doorLines(items, draft)
+  const going = mayGo(items, draft)
+  const held = doorHeld(items, draft)
+  const law = asksLaw(items, draft)
+  const open = lines.filter((line) => !line.done)
+  const prefix = session.company ? companyPrefix(session.company.code) : ''
+  const solve = (item: DoorItem, code: string, solved: boolean) =>
+    setDraft((now) => ({ ...now, solved: solved ? [...new Set([...now.solved, solvedKey(item, code)])] : now.solved.filter((key) => key !== solvedKey(item, code)) }))
+
+  /** The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. */
+  const print = async (line: DoorLine, asPdf: boolean) => {
+    if (printing) return
+    setPrinting(true)
+    try {
+      for (const { item, solved } of line.of) {
+        if (solved) continue
+        const due = async () => (await readBoxLabel(api, item.id)).due.map((box) => box.parcelId)
+        if (asPdf) await openPdfWhenMade(async () => labelsPdf(api, item.id, await due()), `${item.number}-box-labels.pdf`)
+        else await printLabels(api, item.id, await due())
+        solve(item, BOX_LABEL_AGAIN, true)
+      }
+    } catch {
+      toast(t(asPdf ? 'door.box.notOpened' : 'door.box.notPrinted'), 'danger')
+    } finally {
+      setPrinting(false)
+    }
+  }
+  // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
+  const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0)), () => undefined)
+
+  const wordsOf = (line: DoorLine): ReactNode => {
+    const said = line.of.filter(({ solved }) => !solved || line.done).map(({ item, stop }) => (items.length > 1 ? `${item.number}: ${warningWordsIn(stop, locale)}` : warningWordsIn(stop, locale)))
+    return said.length === 1 ? said[0] : <ul>{said.map((words) => <li key={words}>{words}</li>)}</ul>
+  }
+  const draw = (line: DoorLine): ReactElement => {
+    const { code } = line
+    const waiting = line.of.filter(({ solved }) => !solved).map(({ item }) => item)
+    if (code === PAPERS_NOT_ON_FILE)
+      return (
+        <section key={code} className="fw-door-line">
+          <strong>{t('door.title.papers')}</strong>
+          {line.of.map(({ item }) => (
+            <div key={nameOf(item)}>
+              {items.length > 1 ? <span>{item.number}</span> : null}
+              {item.id ? <BorderPapers shipmentId={item.id} prefix={prefix} law styleIds={item.styleIds} onRead={(missing) => (draft.stuck.includes(solvedKey(item, code)) ? undefined : solve(item, code, missing === 0))} /> : <p>{t('door.papersBehind')}</p>}
+            </div>
+          ))}
+          {law ? (
+            <>
+              <label className="fw-pww-tick is-warning">
+                <Checkbox checked={draft.law.yes} onChange={(event) => setDraft({ ...draft, law: { ...draft.law, yes: event.target.checked } })} />
+                <span>
+                  <strong>{t('door.law.yes')}</strong>
+                </span>
+              </label>
+              {draft.law.yes ? (
+                <Field label={t('door.law.why')} hint={t('door.whyHint')}>
+                  <Textarea rows={2} maxLength={LAW_MAX} value={draft.law.reason} onChange={(event) => setDraft({ ...draft, law: { ...draft.law, reason: event.target.value } })} />
+                </Field>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      )
+    if (code === GARMENT_LABELS_OWED)
+      return (
+        <section key={code} className="fw-door-line">
+          <StopAnswer done={line.done} words={line.done ? t('door.labels.done') : wordsOf(line)} />
+          {waiting.map((item) =>
+            item.gone ? (
+              // They left the factory: a label printed there is on none of them.
+              <p key={nameOf(item)}>{t('door.labels.gone')}</p>
+            ) : (
+              labelledBy(item).map((on) => <LabelsOwed key={on.shipmentId ?? on.orderId} on={on} guard={guard} onChanged={() => labelsRead(item)} />)
+            ),
+          )}
+        </section>
+      )
+    if (code === BOX_LABEL_AGAIN)
+      return (
+        <StopAnswer key={code} done={line.done} words={line.done ? t('door.box.done') : wordsOf(line)}>
+          {line.done ? null : (
+            <>
+              <Button size="sm" variant="primary" disabled={printing} onClick={() => void print(line, false)}>
+                <Printer size={14} aria-hidden /> {t('door.box.print')}
+              </Button>
+              <Button size="sm" disabled={printing} onClick={() => void print(line, true)}>
+                {t('door.box.pdf')}
+              </Button>
+            </>
+          )}
+        </StopAnswer>
+      )
+    if (line.way === 'WHO')
+      return (
+        <section key={code} className="fw-door-line">
+          {lines.length > 1 ? <strong>{t('took.title')}</strong> : null}
+          <Field label={t('took.name')}>
+            <Input value={draft.who.name} maxLength={COLLECTION_LIMITS.name} autoComplete="off" onChange={(event) => setDraft({ ...draft, who: { ...draft.who, name: event.target.value } })} />
+          </Field>
+          <Field label={t('took.plate')} hint={t('took.plateHint')}>
+            <Input value={draft.who.plate} maxLength={COLLECTION_LIMITS.plate} autoComplete="off" onChange={(event) => setDraft({ ...draft, who: { ...draft.who, plate: event.target.value } })} />
+          </Field>
+          <p>{t('took.later')}</p>
+        </section>
+      )
+    if (code === 'PAYMENT_DUE_AT_SHIP')
+      return (
+        <section key={code} className="fw-door-line">
+          {lines.length > 1 ? <strong>{t('unpaid.title')}</strong> : null}
+          <ul className="fw-leaving-notes">
+            {byCustomer(line.of.map(({ item }) => item)).map(({ customer, rows }) => (
+              <li key={customer}>{customer ? t('unpaid.of', { customer, numbers: numbers(rows) }) : numbers(rows)}</li>
+            ))}
+          </ul>
+        </section>
+      )
+    if (line.way === 'PASS') return <OpenPoints key={code} kinds={[code as Parameters<typeof OpenPoints>[0]['kinds'][number]]} shipmentIds={line.of.map(({ item }) => item.id).filter((id) => id !== '')} />
+    const ticked = draft.ticks[code] === true
+    return <StopAnswer key={code} done={line.way === 'TICK' ? ticked : draft.reason.trim().length >= OVERRIDE_REASON.min} words={wordsOf(line)} {...(line.way === 'TICK' ? { tick: { words: w(tickKeyOf(code)), checked: ticked, onTick: (yes: boolean) => setDraft((now) => ({ ...now, ticks: { ...now.ticks, [code]: yes } })) } } : {})} />
+  }
+
+  const why = asksWhy(items, draft)
+  const ready = lines.filter((line) => !line.done && (line.code === GARMENT_LABELS_OWED || line.code === BOX_LABEL_AGAIN)).map((line) => t(line.code === GARMENT_LABELS_OWED ? 'door.ready.labels' : 'door.ready.box'))
+  const count = going.length
+  const onlyWho = open.length > 0 && open.every((line) => line.way === 'WHO')
+  const words = act ?? (open.length === 0 ? t('act.left') : onlyWho ? t('took.go', { count }) : count > 0 && count < items.length ? t('door.some', { count }) : t('unpaid.go', { count: Math.max(count, 1) }))
+  return (
+    <>
+      <WindowShell
+        open
+        onClose={onClose}
+        icon={DoorOpen}
+        tone={lines.some((line) => line.way === 'STOP' && !line.done) ? 'red' : 'orange'}
+        title={t(lines.length === 1 ? (TITLES[lines[0]!.code] ?? 'open.title') : 'open.title')}
+        subtitle={[...new Set(items.map((item) => item.customer).filter((name): name is string => Boolean(name)))].length === 1 ? `${items[0]!.customer} · ${numbers(items)}` : numbers(items)}
+        act={{ words, onAct: () => (held === null && !printing ? onGo({ ...draft, law: { ...draft.law, name: t('door.law.name') } }, going) : undefined), held: held === null ? null : t(held), busy, icon: <Check size={14} aria-hidden /> }}
+      >
+        <div className="fw-leaving">
+          {lines.map(draw)}
+          {why ? (
+            <>
+              {ready.length > 0 ? (
+                <span className="fw-leaving-chips">
+                  {ready.map((reason) => (
+                    <FilterChip key={reason} pressed={draft.reason === reason} onClick={() => setDraft({ ...draft, reason })}>
+                      {reason}
+                    </FilterChip>
+                  ))}
+                </span>
+              ) : null}
+              <Field label={t('door.why')} hint={t('door.whyHint')}>
+                <Textarea rows={2} maxLength={law ? WHY_MAX : OVERRIDE_REASON.max} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} />
+              </Field>
+            </>
+          ) : null}
+          {count > 0 && count < items.length ? <Banner tone="info" title={t('door.stay', { count: items.length - count, numbers: numbers(items.filter((item) => !going.includes(item))) })} /> : null}
+          {open.some((line) => line.way === 'PASS') ? <p>{t('unpaid.what')}</p> : null}
+        </div>
+      </WindowShell>
+      <QualityMessages>
+        <StepUpDialog state={stepUp} onSubmit={(code) => void submitStepUp(code)} onCancel={cancelStepUp} />
+      </QualityMessages>
+    </>
+  )
+}

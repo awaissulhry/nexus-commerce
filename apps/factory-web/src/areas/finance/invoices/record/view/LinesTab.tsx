@@ -297,6 +297,7 @@ function TotalsCard({ invoice, model, actions }: { invoice: Invoice; model: Invo
       ? [
           ...((invoice.creditedAmount ?? 0) > 0 ? [{ id: 'credited', label: t('totals.credited'), value: m(-(invoice.creditedAmount ?? 0)) }] : []),
           { id: 'paid', label: t('totals.paid'), value: m((invoice.paidAmount ?? 0) > 0 ? -(invoice.paidAmount ?? 0) : 0) },
+          ...((invoice.writtenOffAmount ?? 0) > 0 ? [{ id: 'writtenOff', label: t('totals.writtenOff'), value: m(-(invoice.writtenOffAmount ?? 0)) }] : []),
           { id: 'open', label: t('totals.open'), value: m(invoice.openAmount), total: true },
         ]
       : []),
