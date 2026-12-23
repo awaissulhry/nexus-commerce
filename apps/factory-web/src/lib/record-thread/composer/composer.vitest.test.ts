@@ -599,7 +599,7 @@ describe('tw- W1.4 — a reply to an office note never takes its quote to the cu
 // ---- end tw- W1.4
 
 // ---- tw- W2.3 (THE THREAD REBUILD; 10-design §10, S9; P0-B2, D5, Z3, P6): the composer in one row ----------------------------------
-import { enterSends, hintName, withoutLink } from './model'
+import { enterSends, hintName, sameFileAsked, sameFileSaid, withoutLink } from './model'
 import { ClipMenu } from '../attachments/view/AttachmentTray'
 
 describe('the box at rest: the reader’s tabs, then ONE row — + · the words · the camera · the voice (or Send)', () => {
@@ -1057,5 +1057,25 @@ describe('the empty box stays one line, however long the customer’s name is', 
     expect(hintName('Seed Grandissima Manifattura Internazionale S.r.l.')).toBe('Seed Grandissima')
     expect(hintName('Seed & Sons, Outfitters of Seedville')).toBe('Seed & Sons')
     expect(hintName('Seedverylongnamewithoutanyspace')).toBe('Seedverylongnamewith')
+  })
+})
+
+describe('a file the factory has already', () => {
+  const context: ComposerContext = { party: { id: 'p', name: 'Seed Racing' }, closed: null, offline: false, can: { post: true, email: true, manage: false, price: false }, people: [], portal: true, record: 'SO', prospect: null } as unknown as ComposerContext
+  const draft: ComposerDraft = { mode: 'portal', body: 'Made-up words', forFloor: false }
+  const asked = { ...context, sameFile: { word: 'ASK' as const, key: 'a,b' } }
+
+  it('is asked about before the press, once, for these files: other files are asked about again', () => {
+    expect(heldReason(draft, context)).toBeNull()
+    expect(heldReason(draft, asked)).toEqual({ key: 'held.sameFile', params: { party: 'Seed Racing' } })
+    expect(heldReason({ ...draft, sameFileOk: 'a,b' }, asked)).toBeNull()
+    expect(heldReason({ ...draft, sameFileOk: 'a' }, asked)).toMatchObject({ key: 'held.sameFile' })
+    expect([sameFileSaid({ ...draft, sameFileOk: 'a,b' }, asked), sameFileSaid(draft, asked), sameFileSaid({ ...draft, sameFileOk: 'a,b' }, context)]).toEqual([true, false, false])
+  })
+  it('one that stays has no tick; the office and the floor are asked nothing', () => {
+    const stays = { ...context, sameFile: { word: 'STAYS' as const, key: 'a' } }
+    expect(heldReason({ ...draft, sameFileOk: 'a' }, stays)).toEqual({ key: 'held.sameFileStays' })
+    expect(heldReason({ ...draft, mode: 'note' }, stays)).toBeNull()
+    expect(sameFileAsked({ mode: 'portal', forFloor: true }, stays)).toBeNull()
   })
 })

@@ -258,7 +258,7 @@ export function healthView(face: Face, input: HealthInput, short = false): Healt
   const floorSays = face === 'office' && !input.daysLate ? (input.floorSays ?? 0) : 0
   const words =
     state !== 'LATE' || short
-      ? phrase(`parts.health.${state}`)
+      ? phrase(state === 'AT_RISK' && face === 'customer' ? 'parts.health.customerAtRisk' : `parts.health.${state}`)
       : input.daysLate && input.daysLate > 0
         ? phrase('parts.health.lateBy', { count: input.daysLate })
         : floorSays > 0

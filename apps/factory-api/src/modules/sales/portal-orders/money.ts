@@ -88,6 +88,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found
     const shares = facts.invoicesOf(order.id)
     const ids = shares.map((share) => share.id)
     const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, paymentTerms: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
+    const ordersOn = await ordersOnInvoices(client, order.partyId, ids)
     const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, seq: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
     const requestIds = [...new Set([...deposits.map((row) => row.id), ...milestones.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
     // PR-22 (video helper 12-21): the order's ISSUED deposit invoices (TD02 on its deposit requests; a draft is never the customer's) — the
@@ -104,7 +105,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found
     const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = facts.goodsMoneyOf(order.id, parts)
-    return { vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id), transport: await transportToCome(client, order), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
+    return { vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id), transport: await transportToCome(client, order), lines, parts, neverBilledFees, shares, invoices, ordersOn, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -183,10 +184,24 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found
         const paid = row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0
         return { id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - paid - credited), documentId: row.pdfFileId }
       }),
-      ...read.invoices.map((row) => ({ id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: openOf(row), documentId: row.pdfFileId })),
+      ...read.invoices.map((row) => ({ id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: openOf(row), documentId: row.pdfFileId, orders: Math.max(1, read.ordersOn.get(row.id) ?? 1) })),
       ...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: 0, documentId: row.pdfFileId })),
     ],
   }
+}
+
+/** How many of the party's own orders each invoice bills: one bill for two orders shows its whole sum on both, so the page says it. */
+async function ordersOnInvoices(client: Parameters<typeof transportToCome>[0], partyId: string, invoiceIds: readonly string[]): Promise<Map<string, number>> {
+  if (invoiceIds.length === 0) return new Map()
+  const billed = await client.invoiceLine.findMany({ where: { invoiceId: { in: [...invoiceIds] }, salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true } })
+  const lines = await client.salesOrderLine.findMany({ where: { id: { in: [...new Set(billed.flatMap((row) => (row.salesOrderLineId ? [row.salesOrderLineId] : [])))] }, order: { partyId } }, select: { id: true, orderId: true } })
+  const orderOf = new Map(lines.map((line) => [line.id, line.orderId]))
+  const on = new Map<string, Set<string>>()
+  for (const row of billed) {
+    const orderId = row.salesOrderLineId ? orderOf.get(row.salesOrderLineId) : undefined
+    if (orderId) on.set(row.invoiceId, (on.get(row.invoiceId) ?? new Set()).add(orderId))
+  }
+  return new Map([...on].map(([id, orders]) => [id, orders.size]))
 }
 
 /** owr-s1-money: an invoice's due day as Finance's open items read it (payments/open-items.ts): its terms' first instalment with a day. */

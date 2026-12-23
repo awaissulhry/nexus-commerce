@@ -201,7 +201,7 @@ describe('B-PR-31 (F-PR-15): a gate and a final inspection, each at the level th
     // The bell says it in the customer's words, by its own number.
     const bell = await alphaBuyer.browser.send('GET', '/portal/notifications?limit=50')
     const item = ((bell.body as Json).items as Json[]).find((entry) => entry.group.ids.includes(passed[0]!.id))!
-    expect(item.sentence.en).toBe(`A gate of your order ${await seqOf(orders.a1)} is passed: PP sample`)
+    expect(item.sentence.en).toBe(`A step of your order ${await seqOf(orders.a1)} is done: PP sample`)
     expect(item.sentence.it).toBe(`Una tappa per il vostro ordine ${await seqOf(orders.a1)} è superata: Campione di pre-produzione`)
   })
 

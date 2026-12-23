@@ -18,7 +18,7 @@ import { portalProjectSchema } from '../projects/api' // B-TH-253
 
 const words = z.object({ it: z.string(), en: z.string() })
 const style = z.object({ id: z.string(), code: z.string(), name: z.string() })
-const roundRef = z.object({ id: z.string(), number: z.string(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number(), label: words })
+const roundRef = z.object({ id: z.string(), order: words.nullable(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number(), label: words })
 
 export const techPackSchema = z.object({
   id: z.string(),
@@ -56,7 +56,7 @@ export const styleSchema = z.object({
   name: z.string(),
   season: z.string().nullable(),
   stage: z.enum(STYLE_STAGES).catch('IN_DEVELOPMENT'),
-  latestRound: z.object({ id: z.string(), number: z.string(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number(), status: z.enum(BRAND_ROUND_STATUSES) }).nullable(),
+  latestRound: z.object({ id: z.string(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number(), status: z.enum(BRAND_ROUND_STATUSES) }).nullable(),
   nextDate: z.string().nullable(),
   waiting: z.number(),
   openRounds: z.number(),
@@ -67,7 +67,7 @@ export type StyleRead = z.infer<typeof styleSchema>
 
 export const roundSchema = z.object({
   id: z.string(),
-  number: z.string(),
+  order: words.nullable(),
   kind: z.enum(SAMPLE_KINDS),
   roundNo: z.number(),
   label: words,

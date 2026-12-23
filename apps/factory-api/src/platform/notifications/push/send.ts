@@ -4,7 +4,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { processSecrets } from '../../secrets/service'
 import { readSecret } from '../../secrets/store'
-import type { PushRuntime } from './service'
+import type { PushRoad, PushRuntime } from './service'
 import { pushRequest, type DeviceKeys, type PushUrgency } from './web-push'
 
 /** The purpose of the sealed keys of a phone or a browser (its PushSubscription, or a floor phone's PhoneAlarm). */
@@ -22,6 +22,8 @@ export interface PushSending {
   readonly urgency: PushUrgency
   /** How long the push service keeps it for a phone it does not reach now. */
   readonly ttlSeconds: number
+  /** ALARM: a call for help; every other push is a notice. */
+  readonly road?: PushRoad
 }
 
 /** A topic the push service keeps one of per device (≤ 32 base64url characters): pushes of one record replace each other. */
@@ -37,7 +39,7 @@ export async function sendPush(caller: CommandCaller, runtime: PushRuntime, targ
   try {
     const keys = JSON.parse(await caller.withClient((client) => readSecret(client, processSecrets(), { id: target.keysSecretId, tenantId: target.tenantId, purpose: PUSH_PURPOSE }))) as DeviceKeys
     const request = pushRequest({ vapid: runtime.vapid, endpoint: target.endpoint, device: keys, payload: sending.message, ttlSeconds: sending.ttlSeconds, urgency: sending.urgency, topic: topicOf(sending.message.tag), now: serverClock.now() })
-    status = await runtime.transport.send(request, caller)
+    status = await runtime.transport.send(request, caller, sending.road ?? 'NOTICE')
   } catch {
     status = 0
   }

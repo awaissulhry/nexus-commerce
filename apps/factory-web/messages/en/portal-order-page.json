@@ -185,6 +185,7 @@
     },
     "notify": "I paid it: tell the factory",
     "invoices": "Invoices & credit notes",
+    "invoiceOrders": "for {count} orders",
     "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
       "INVOICE": "Invoice",

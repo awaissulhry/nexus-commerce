@@ -350,8 +350,8 @@ describe("the customer's own number on its papers (Q2 = A)", () => {
   it('a quote and an order confirmation print the own number and the version, the same in Italian and English', () => {
     expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
     expect(customerPaperNumber('ORDER', 12, 1)).toBe('#12 v1')
-    // The same "#3" the portal, the brand book and the DDT show ("Your quote 3" / "Il vostro preventivo 3").
-    expect(customerNumberOf('QUOTE', 3)).toEqual({ seq: 3, words: { en: 'Your quote 3', it: 'Il vostro preventivo 3' } })
+    // The same "#3" the portal, the brand book and the DDT show ("Your quote 3" / "La vostra offerta 3").
+    expect(customerNumberOf('QUOTE', 3)).toEqual({ seq: 3, words: { en: 'Your quote 3', it: 'La vostra offerta 3' } })
     // Not given yet: "—", never a made-up number or the office's.
     expect(customerPaperNumber('QUOTE', null, 2)).toBe('— v2')
     expect(customerPaperNumber('ORDER', undefined, 1)).toBe('— v1')

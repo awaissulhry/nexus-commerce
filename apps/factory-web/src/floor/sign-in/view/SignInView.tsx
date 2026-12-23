@@ -25,8 +25,8 @@ import './pin-step.css'
 export type SignInStep =
   | { kind: 'badge' }
   | { kind: 'names'; letter: string | null }
-  /** `forName`: the name picked; null: the badge just scanned. */
-  | { kind: 'pin'; forName: string | null }
+  /** `forName`: the name picked; null: the badge just scanned. `afterFirst`: they chose their first PIN a moment ago; left alone, this pad goes back too. */
+  | { kind: 'pin'; forName: string | null; afterFirst?: true }
   /** A new PIN after a reset: the office's PIN (when not typed at sign-in), the new one, then again. */
   /** `first`: the badge's person never had one, and chooses it now. */
   /** `first`: the badge chooses its person's first PIN; their name stands big over the pad, so nobody chooses it for somebody else. */
@@ -216,7 +216,8 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
             {/* Said short over the keys; why, and who helps, here. */}
             {model.problem === 'wrong' ? <p className="fw-floor-center-text">{t('signIn.problem.wrong')}</p> : null}
             {signedOut}
-            {model.switchingFrom ? null : <p className="fw-floor-center-text">{t('signIn.pin.none')}</p>}
+            {/* The words of a refused PIN say it already. */}
+            {model.switchingFrom || model.problem === 'wrong' ? null : <p className="fw-floor-center-text">{t('signIn.pin.none')}</p>}
             <div className="fw-floor-row-actions">
               {own ? null : model.switchingFrom ? (
                 <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => send({ type: 'cancel-switch' })}>

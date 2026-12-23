@@ -278,6 +278,7 @@ function HomeContainer() {
     prefix,
     locale,
     allOrders,
+    mayTell: can('portal.salesOrders.ask'),
   })
   const states: readonly Async[] = [tasks.model.state, orders.state, approvals.state]
   const waitingState: Async = states.includes('loading') ? 'loading' : states.includes('error') ? 'error' : 'ready'

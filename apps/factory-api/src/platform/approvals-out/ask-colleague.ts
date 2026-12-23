@@ -10,7 +10,7 @@ import { asPerson } from '../portal/tasks/as-person'
 import { commandOn } from '../portal/tasks/clock'
 import { partyReaders } from '../portal/tasks/people'
 import { portalWho, sees } from './answer'
-import { readPartner, RECORD } from './store'
+import { readPartner, RECORD, REQUEST_GONE } from './store'
 
 /**
  * "Ask Bianca": a person of the customer reads a question with an amount in it, but their role sees no prices, so they cannot answer it. One
@@ -37,7 +37,7 @@ export async function askColleague(app: FastifyInstance, request: FastifyRequest
   const who = portalWho(request)
   if (who.preview || !who.userId) throw new ForbiddenError('A preview reads the portal; it asks nobody.')
   const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
-  if (!row || row.partyId !== who.partyId || row.companyId !== who.companyId || !sees(request, row)) throw new NotFoundError('Approval request not found.')
+  if (!row || row.partyId !== who.partyId || row.companyId !== who.companyId || !sees(request, row)) throw new NotFoundError(REQUEST_GONE)
   if (row.status !== 'OPEN') throw new InvalidStateError(WORDS.GONE[who.locale])
   const { userId } = who
   const own = asPerson(request, { ...who, userId })

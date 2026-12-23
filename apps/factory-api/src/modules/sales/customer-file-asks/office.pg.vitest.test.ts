@@ -130,6 +130,21 @@ describe('ANSWER', () => {
     await move('AVAILABLE')
   })
 
+  it('another customer\'s content never goes with an answer: refused in words, nothing is shared or answered; never whose it is', async () => {
+    const [order, twin] = [newId(), newId()]
+    const planted = (sql: string) => w.admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    // The same picture uploaded on another customer's order: no copy, so no source names it.
+    await planted(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || jsonb_build_object('id', '${order}', 'number', 'SEED-SO-9098', 'customerSeq', 9098, 'partyId', '${w.ids.p4}') FROM "SalesOrder" o WHERE o.id = '${w.ids.so1}'));
+      INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', '${twin}', 'recordId', '${order}', 'storageKey', 'made-up/${twin}') FROM "StoredFile" f WHERE f.id = '${FILE.officeOnly}'))`)
+    const refused = await answer('answerer', ASK.other, FILE.officeOnly)
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.json().error.issues).toEqual([expect.objectContaining({ path: 'refusal/SAME_FILE_HERE', words: { en: expect.stringContaining('already'), it: expect.stringContaining('già') } })])
+    expect(refused.body).not.toContain(order)
+    expect((await w.admin<Json>(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [FILE.officeOnly]))[0]).toEqual({ visibility: ['OFFICE'] })
+    expect((await w.admin<Json>(`SELECT "answeredFileId" FROM "CustomerFileAsk" WHERE id = $1`, [ASK.other]))[0]).toEqual({ answeredFileId: null })
+    await planted(`DELETE FROM "StoredFile" WHERE id = '${twin}'; DELETE FROM "SalesOrder" WHERE id = '${order}'`)
+  })
+
   it('owr-s2-9b: an office-only file of THIS order answers the ask and is shared with THE ASK\'S customer in the same command (files.upload)', async () => {
     const done = await answer('answerer', ASK.other, FILE.officeOnly)
     expect(done.statusCode, done.body.slice(0, 300)).toBe(200)

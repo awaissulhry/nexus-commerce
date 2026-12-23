@@ -1,3 +1,6 @@
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
+import { ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { KIND_RULES, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
@@ -52,9 +55,10 @@ import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds,
 const day = (value: Date | null): string | null => (value ? toUtcIso(value).slice(0, 10) : null)
 const iso = (value: Date | null): string | null => (value ? toUtcIso(value) : null)
 
-const roundWords = (round: Pick<RoundRow, 'number' | 'kind' | 'roundNo'>) => ({
-  it: `${round.number} · ${roundLabel(round.kind as SampleKind, round.roundNo, 'it')}`,
-  en: `${round.number} · ${roundLabel(round.kind as SampleKind, round.roundNo, 'en')}`,
+/** "Pre-production · round 1": what a round is; the order it is for stands beside it, never our own number of it. */
+const roundWords = (round: Pick<RoundRow, 'kind' | 'roundNo'>) => ({
+  it: roundLabel(round.kind as SampleKind, round.roundNo, 'it'),
+  en: roundLabel(round.kind as SampleKind, round.roundNo, 'en'),
 })
 
 type Words = { it: string; en: string }
@@ -65,7 +69,7 @@ interface WaitingRow {
   recordId: string
   label: Words
   style: { id: string; code: string; name: string } | null
-  round: { id: string; number: string; kind: SampleKind; roundNo: number; label: Words } | null
+  round: { id: string; order: Words | null; kind: SampleKind; roundNo: number; label: Words } | null
   swatch: { id: string; kind: SwatchKind } | null
   question: string
   askedAt: string
@@ -105,13 +109,20 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
 
   // The tenant's: the styles named and the party's own, their revisions and tech pack versions.
   const named = new Set<string>([...rounds.map((round) => round.styleId), ...swatches.map((swatch) => swatch.styleId), ...requests.filter((row) => row.recordType === 'Style').map((row) => row.recordId)])
-  const { styles, own, revisions, versions } = await reader.inTenant(async (client) => {
+  const { styles, own, revisions, versions, orderOfRound, refs } = await reader.inTenant(async (client) => {
     const own = await readBrandStyles(client, partyId, companyId)
     const styles = await readStyles(client, [...named].filter((id) => !own.some((style) => style.id === id)))
     const revisions = await readRevisions(client, own.map((style) => style.id))
     const versions = await readTechPackVersions(client, revisions.map((revision) => revision.id))
-    return { styles: [...own, ...styles], own, revisions, versions }
+    const orderOfRound = await ordersOfRounds(client, partyId, rounds.map((round) => round.id))
+    // A question the office typed may name our own numbers: the customer reads theirs.
+    const refs = await partnerRefsOf(client, partyId, requests.map((row) => ({ type: row.recordType, id: row.recordId })))
+    return { styles: [...own, ...styles], own, revisions, versions, orderOfRound, refs }
   })
+  const orderWords = (roundId: string): Words | null => {
+    const own = customerNumberOf('ORDER', orderOfRound.get(roundId)?.customerSeq)
+    return own ? { it: own.words.it, en: own.words.en } : null
+  }
   const styleOf = new Map<string, StyleRow>(styles.map((style) => [style.id, style]))
   // The style of a round or a swatch, named only when the brand may read it (brandNamesStyle); else null: the page's neutral word.
   const namedStyleOf = (styleId: string) => {
@@ -136,7 +147,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
     const waitingRequestId = openRequestOf.get(round.id) ?? null
     return {
       id: round.id,
-      number: round.number,
+      order: orderWords(round.id),
       kind: round.kind,
       roundNo: round.roundNo,
       label: roundWords(round),
@@ -159,12 +170,12 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
   const waiting = requests.flatMap((row): WaitingRow[] => {
     if (!isWaitingRecord(row.recordType)) return []
     const kindName = KIND_RULES[row.kind].name
-    const base = { requestId: row.id, kind: row.kind, recordType: row.recordType as WaitingRecordType, recordId: row.recordId, question: row.question, askedAt: toUtcIso(row.createdAt), dueAt: toUtcIso(row.dueAt), version: row.version }
+    const base = { requestId: row.id, kind: row.kind, recordType: row.recordType as WaitingRecordType, recordId: row.recordId, question: refs.own(row.question), askedAt: toUtcIso(row.createdAt), dueAt: toUtcIso(row.dueAt), version: row.version }
     if (row.recordType === 'SampleRound') {
       const round = roundById.get(row.recordId)
       if (!round) return []
       const words = roundWords(round)
-      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: namedStyleOf(round.styleId), round: { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
+      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: namedStyleOf(round.styleId), round: { id: round.id, order: orderWords(round.id), kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
     }
     if (row.recordType === 'SampleSwatch') {
       const swatch = swatchOf.get(row.recordId)
@@ -177,7 +188,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
           ...base,
           label: { it: `${kindName.it} · ${of}`, en: `${kindName.en} · ${of}` },
           style,
-          round: round ? { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: roundWords(round) } : null,
+          round: round ? { id: round.id, order: orderWords(round.id), kind: round.kind, roundNo: round.roundNo, label: roundWords(round) } : null,
           swatch: { id: swatch.id, kind: swatch.kind },
           receivedAt: null,
         },
@@ -208,7 +219,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
         name: nameIn(style, locale),
         season: style.season,
         stage: styleStageOf(style, mine),
-        latestRound: latest ? { id: latest.id, number: latest.number, kind: latest.kind, roundNo: latest.roundNo, status: roundRows.find((row) => row.id === latest.id)!.status } : null,
+        latestRound: latest ? { id: latest.id, kind: latest.kind, roundNo: latest.roundNo, status: roundRows.find((row) => row.id === latest.id)!.status } : null,
         nextDate: nextDateOf([...open.map((round) => day(round.dueDate)), ...waitingHere.map((row) => row.dueAt)]),
         waiting: waitingHere.length,
         openRounds: open.length,

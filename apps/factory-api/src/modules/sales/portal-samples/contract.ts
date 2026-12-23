@@ -16,7 +16,7 @@ import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 const words = output({ it: z.string(), en: z.string() })
 const style = output({ id: id(), code: z.string(), name: z.string() })
-const roundRef = output({ id: id(), number: z.string(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number().int(), label: words })
+const roundRef = output({ id: id(), order: words.nullable(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number().int(), label: words })
 
 const techPack = output({
   /** The GeneratedDocument (a BRAND version of the style revision). */
@@ -65,7 +65,7 @@ const styleRow = output({
   name: z.string(),
   season: z.string().nullable(),
   stage: z.enum(STYLE_STAGES),
-  latestRound: output({ id: id(), number: z.string(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number().int(), status: z.enum(BRAND_ROUND_STATUSES) }).nullable(),
+  latestRound: output({ id: id(), kind: z.enum(SAMPLE_KINDS), roundNo: z.number().int(), status: z.enum(BRAND_ROUND_STATUSES) }).nullable(),
   /** The earliest of an open round's due day and a waiting request's due day. */
   nextDate: businessDate().nullable(),
   waiting: z.number().int(),
@@ -77,7 +77,8 @@ const styleRow = output({
 
 const roundRow = output({
   id: id(),
-  number: z.string(),
+  /** The order it is for, by the customer's own number; null: none yet. */
+  order: words.nullable(),
   kind: z.enum(SAMPLE_KINDS),
   roundNo: z.number().int(),
   label: words,

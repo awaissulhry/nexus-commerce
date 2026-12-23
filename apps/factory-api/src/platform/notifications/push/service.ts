@@ -18,9 +18,12 @@ import { vapidProblem, type PushRequest, type VapidKeys } from './web-push'
  * The office's phones are quiet at night and on days off (`quiet`, ./quiet.ts).
  */
 
+/** ALARM: a call for help. It has a way of its own, which no notice can fill, pause or break. */
+export type PushRoad = 'ALARM' | 'NOTICE'
+
 export interface PushTransport {
   /** Hands one request to the push service, for the tenant of `from`; the HTTP status it answered, 0: not reached. */
-  send(request: PushRequest, from: CommandCaller): Promise<number>
+  send(request: PushRequest, from: CommandCaller, road?: PushRoad): Promise<number>
 }
 
 /** The FAKE push service (local and test only): every request kept in memory; answers 201 unless told otherwise per endpoint. */

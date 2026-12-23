@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { gainsCustomer, passKnownContent } from '../../../platform/files/known-content'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -86,7 +88,7 @@ export const FILE_NOT_READY = 'The file is still being checked. Answer the ask w
 export const FILE_REMOVED = 'This file is removed: put it back first, or send another one.'
 
 /** POST /sales/customer-file-asks/:askId/answer { fileId, version } (see the file's head). */
-export async function answerCustomerAsk(caller: CommandCaller, askId: string, body: { readonly fileId: string; readonly version: number }, idempotencyKey?: string): Promise<{ ask: OfficeFileAskView }> {
+export async function answerCustomerAsk(caller: CommandCaller, askId: string, body: { readonly fileId: string; readonly version: number; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<{ ask: OfficeFileAskView }> {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const ask = await caller.withClient(async (db) => {
@@ -121,6 +123,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
     // owr-s2-9b: the share first (the ask's guard wants the file shared with its customer), at the file's version read; audited as the
     // platform audits a share, with the same live event and quiet line.
     if (sharing !== null) {
+      if (gainsCustomer(file, sharing)) await passKnownContent(tools, [file], sharing.partyId, body.override)
       const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE', supersededAt: null }, data: { visibility: [...sharing.visibility], partyId: sharing.partyId, version: { increment: 1 }, updatedAt: tools.now } })
       if (moved.count === 0) throw new ConflictError('The file changed since you chose it. Choose it again.')
       tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, floorSiteId: file.floorSiteId, partyId: file.partyId }, after: { visibility: [...sharing.visibility], floorSiteId: file.floorSiteId, partyId: sharing.partyId, forAskId: ask.id } })

@@ -130,7 +130,7 @@ export const ACCEPT_WORDS = Object.freeze({
   sizesInSheet: (seq: number) => `Name the sizes for line ${seq}: its people are in the measurement sheet on the request.`,
   sizesOfTotal: (seq: number, total: number) => `Name the sizes for line ${seq}: it asks ${total} pieces in all, not yet by size.`,
   pieces: (seq: number, asked: number, made: number, as: AcceptAs): Words => ({
-    it: `La riga ${seq} chiedeva ${asked} pezzi; ${as === 'ORDER' ? 'l’ordine' : 'il preventivo'} ne fa ${made}.`,
+    it: `La riga ${seq} chiedeva ${asked} pezzi; ${as === 'ORDER' ? 'l’ordine' : 'l’offerta'} ne fa ${made}.`,
     en: `Line ${seq} asked ${asked} pieces; the ${as === 'ORDER' ? 'order' : 'quote'} makes ${made}.`,
   }),
 })

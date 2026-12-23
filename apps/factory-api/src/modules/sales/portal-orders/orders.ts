@@ -44,6 +44,8 @@ import { systemCallerOf } from '../../../platform/files/files'
 // owb-po-lms1 (web B's ask): the design state, the lines' mockups, the order it remakes, the ship way.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
+import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
+import { partyReaders } from '../../../platform/portal/tasks/people'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // S3's legs (imported)
 import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): the sheet's ONE "waits for your label" rule
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
@@ -304,10 +306,11 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // B-OP-044 (order page N6): a shared shipment is on every order it carries.
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
     const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
-    const promiseDate = dayOrNull(order.promiseDate)
-    const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+    // A day the factory did not say yes to is no promise: it is not sent.
+    const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
+    const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
     return {
-      sortKey: promiseDate ?? '9999-12-31',
+      sortKey: dayOrNull(order.promiseDate) ?? '9999-12-31',
       styles: lines.map((line) => line.styleId),
       // fix-portal-numbers-1 (B-TH-303, plan §0.5): the office's number is only matched (it is printed on the order confirmation)
       // and sorts; the row answers the customer's own number (`yourNumber`) and never the office's series (as the sheet, B-TH-061).
@@ -534,7 +537,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     message: await messageOf(client, { door: 'portal', preview: reader.session.preview, actor: reader.actor }, { orderId: order.id, partyId: reader.session.partyId }),
     waits: waitsView((await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [order.id] })).get(order.id)),
   }))
-  const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
+  const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments, now)
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): the open returns and complaints of this order, by kind (who may read them).
   const openClaims = ((await claimsOf(reader, order)) ?? []).filter((claim) => claim.state === 'OPEN').map((claim) => claim.kind)
   // N16 (D1): the step shown — a hand step the office showed, as a plain word; its day on "Where your order is" is when it was set.
@@ -549,8 +552,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const at = tenant.history.reached.get(key)
     return at ? businessDate(at) : null
   }
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  // A day the factory did not say yes to is no promise: it is not sent.
+  const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
+  const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
   const milestones = milestonesOf({
     status,
     requestedOn: read.sent ? businessDate(read.sent) : dayOf(order.orderDate),
@@ -607,7 +611,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       netAmount: asMoney('price', line.netAmount),
       vatAmount: asMoney('price', line.vatAmount),
       requestedDate: dayOrNull(line.requestedDate),
-      promiseDate: dayOrNull(line.promiseDate),
+      promiseDate: status === 'REQUESTED' ? null : dayOrNull(line.promiseDate),
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       takenOut: line.takenOut, // s2-lines-tabs (R6)
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
@@ -632,6 +636,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       subject: read.subject, // owb- po2 (S1 lead add)
       requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
       designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
+      designWaitsFor: more.designWaitsFor,
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
       design: more.design,
       remakeOf: more.remakeOf,
@@ -703,7 +708,7 @@ type ShipWay = 'ALONE' | 'TOGETHER' | 'WAREHOUSE'
  *              warehouse (S3's legs, atWarehouseOf), TOGETHER when one carries another order of the customer (B-OP-044), else
  *              ALONE; no shipment yet: null.
  */
-async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }, lineIds: readonly string[], shipments: readonly { readonly id: string; readonly salesOrderId: string }[]) {
+async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }, lineIds: readonly string[], shipments: readonly { readonly id: string; readonly salesOrderId: string }[], now: Date) {
   const partyId = reader.session.partyId
   const readsApprovals = can(reader.actor, PORTAL_APPROVALS_VIEW, { companyId: order.companyId, partyId })
   return reader.inTenant(async (client) => {
@@ -713,6 +718,9 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // owr-s2-2 (web C's ask, P5): the oldest design approval that waits for this person — its id for the design window (this party's).
     const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
     const waiting = waitingApproval ? 1 : 0
+    // Who may only look reads whose yes it waits for, never "your approval".
+    const place = { companyId: order.companyId, partyId }
+    const designWaitsFor = waiting === 0 || can(reader.actor, PORTAL_APPROVE, place) ? null : (await partyReaders(client, reader.session.tenantId, partyId, order.companyId, now)).filter((person) => can(person.actor, PORTAL_APPROVE, place)).map((person) => person.displayName)
     const mockupOf = await lineMockupsOf(client, partyId, lineIds, reader.seesPrices) // owr-s4-f2b: the ONE rule (./line-mockups.ts)
     // owr-s2-1: the remake rule in ONE place (./remakes.ts; the sheet's rows read it too).
     const remake = (await remakesOf(client, partyId, { orderIds: [order.id], requestIds: [] })).get(order.id) ?? null
@@ -729,6 +737,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     return {
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
+      designWaitsFor,
       mockupOf,
       remakeOf: remake,
       delivery,

@@ -1,3 +1,4 @@
+import { FILE_STORE_LIMITS } from '../../files/store'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -182,7 +183,7 @@ export async function makeFirstCompany(
 
     const filesAccountId = newId()
     await tx.integrationAccount.create({
-      data: { id: filesAccountId, companyId: null, provider: 'R2', code: 'files', label: "Files (this server's own folder)", mode: 'FAKE', status: 'ACTIVE', createdById: ownerId },
+      data: { id: filesAccountId, companyId: null, provider: 'R2', code: 'files', label: "Files (this server's own folder)", mode: 'FAKE', status: 'ACTIVE', ...FILE_STORE_LIMITS, createdById: ownerId },
       select: { id: true },
     })
     audit({ recordType: 'IntegrationAccount', recordId: filesAccountId, after: { provider: 'R2', code: 'files', mode: 'FAKE' } })

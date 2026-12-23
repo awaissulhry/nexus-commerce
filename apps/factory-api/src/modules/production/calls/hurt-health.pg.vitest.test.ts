@@ -294,6 +294,15 @@ describe('the health in a call for a person who is hurt', () => {
       await noReport(old)
     })
 
+    it('after a shift its caller takes it back as a mistake: it asks for nothing any more, and its bells go away', async () => {
+      const [old, anew] = await oldAndNew('9 hours')
+      await cron()
+      expect(await bells(old)).toBeGreaterThan(0)
+      await takeBack(old)
+      expect([await asks(old), await bells(old), await waiting(old)]).toEqual([false, 0, undefined])
+      await takeBack(anew)
+    })
+
     it('an old call and a real new one are two accidents: two reports, each with its own time', async () => {
       const [old, anew] = await oldAndNew('75 hours')
       await solve(anew)
