@@ -110,6 +110,8 @@ enum PartnerTaskKind {
   RECONFIRM_ORDER
   /// Our price for one order to accept (an ApprovalRequest of kind ORDER_PRICE).
   ACCEPT_PRICE
+  /// The goods of a return we said yes to, to send back to us by its day.
+  SEND_GOODS_BACK
 }
 
 /// OPEN → DONE | CANCELLED; the office may reopen either (OPEN again).

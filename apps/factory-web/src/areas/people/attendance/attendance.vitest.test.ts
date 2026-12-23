@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -97,6 +98,14 @@ describe('the right to the page', () => {
 })
 
 describe('the legal gate', () => {
+  it('shut: the button leads to the switch, for who may see it; never to the papers that are done', () => {
+    const source = readFileSync(new URL('./view/parts.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("<Link href={`${prefix}/people/settings?card=switches`}>{t(can.switches ? 'gate.closed.open' : 'gate.closed.see')}</Link>")
+    // Who may only look is told so: the switch is the Owner's.
+    expect([attendanceCan(['people.privacy.view', 'people.privacy.manage']).switches, attendanceCan(['people.privacy.view']).switches]).toEqual([true, false])
+    expect(readFileSync(new URL('../../../app/(office)/w/[company]/people/settings/page.tsx', import.meta.url), 'utf8')).toContain("<OneCardOfAddress cards={['switches']}>")
+  })
+
   it('opens only on a read that says open, and shuts on any later refusal', () => {
     expect(gateOf({ status: 'ready', sight: { open: true } }, false)).toBe('open')
     expect(gateOf({ status: 'ready', sight: { open: false } }, false)).toBe('closed')

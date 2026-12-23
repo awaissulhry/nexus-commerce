@@ -338,6 +338,8 @@ export interface NewReturnBody {
   ownerId?: string | null
   internalNote?: string | null
   goodsDueBy?: string | null
+  /** The parcel lies here already: the customer is not asked to send it. */
+  goodsHere?: boolean
   lines: NewReturnLine[]
 }
 

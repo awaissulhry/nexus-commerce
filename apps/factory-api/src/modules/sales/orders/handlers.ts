@@ -2,6 +2,7 @@ import { deliveryFollowWaitMs } from '@nexus/factory-domain/shipping/box-receipt
 import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
+import { returnGoodsHandlers } from '../portal-returns/send-task'
 import { followDesignsOnFloor } from './floor-designs'
 import { followOrder } from './moves'
 import { followDepositInCommand } from './schedule'
@@ -48,7 +49,9 @@ const isUndone = (move: { readonly from?: string | null; readonly to: string }):
 
 export function orderHandlers(): EventHandler[] {
   return [
-    ...askHandlers(), // owr-s3-asks
+    ...askHandlers(),
+    // The goods of a return we said yes to: the customer's task follows it.
+    ...returnGoodsHandlers(), // owr-s3-asks
     defineHandler({
       name: 'sales.ordersFollowWorkOrders',
       events: ['workorder.released'],

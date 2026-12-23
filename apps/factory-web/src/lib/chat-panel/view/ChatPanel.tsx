@@ -162,6 +162,16 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     return () => window.removeEventListener('resize', measure)
   }, [layout])
 
+  // Beside: the office's body draws the page and the panel side by side (chat-panel.css). A mark, not `:has()`: see lib/door-mark.
+  useLayoutEffect(() => {
+    const body = aside.current?.parentElement
+    if (layout !== 'beside' || !body) return
+    body.dataset.chat = 'beside'
+    return () => {
+      delete body.dataset.chat
+    }
+  }, [layout])
+
   // Big: it stands in the page's place. The page keeps its state under it, and nobody tabs or reads into what they do not see.
   useEffect(() => {
     if (layout !== 'big') return

@@ -22,6 +22,7 @@ import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
 import { bankSaysOf, type BankSays } from './bank-says'
+import { claimsBeside } from './claims'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -78,6 +79,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const lists = new Map((ids.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: ids }, proposal: { status: { in: ['DRAFT', 'APPROVED'] } } }, select: { supplierInvoiceId: true, proposal: { select: { id: true, weekStart: true, status: true } } } })).map((row) => [row.supplierInvoiceId, { id: row.proposal.id, weekStart: dayOf(row.proposal.weekStart)!, approved: row.proposal.status === 'APPROVED' }]))
     const creditNotes = await openCreditsOf(db, ids)
     const bank = await bankSaysOf(db, shown, creditNotes)
+    const claims = await claimsBeside(db, shown)
     const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
     const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
@@ -130,6 +132,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             account: accounts.get(`${row.partyId}|${row.currency}`) ?? null,
             inList: lists.get(row.id) ?? null,
             creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
+            claims: (claims.get(row.id) ?? []).map((claim) => ({ id: claim.id, number: claim.number, status: claim.status, net: asMoney('cost', claim.net), gross: asMoney('cost', claim.gross) })),
             transfer: asMoney('cost', transferOf(row, creditNotes.get(row.id) ?? [])),
             bankSays: bankView(bank.get(row.id), context, row),
           },

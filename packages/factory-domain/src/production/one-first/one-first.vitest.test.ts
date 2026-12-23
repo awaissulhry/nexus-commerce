@@ -49,7 +49,7 @@ describe('one piece first', () => {
 
   it('Production › Now: a call goes first, then the answer; one ready piece is never an order that is ready', () => {
     const basket = { bundleId: 'b1', departmentId: null, ready: true, state: 'WAITING' as const, given: false, held: false, since: null }
-    const row: NowFacts = { calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, baskets: [basket] }
+    const row: NowFacts = { calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, officeGives: true, leftToStart: 0, baskets: [basket] }
     expect(nowRowOf(row).reason).toBe('READY')
     expect(nowRowOf({ ...row, first: 'WAITS' })).toMatchObject({ reason: 'FIRST_WAITS', act: 'FIRST', group: 'DO' })
     expect(nowRowOf({ ...row, first: 'WAITS' }).filters).not.toContain('READY')

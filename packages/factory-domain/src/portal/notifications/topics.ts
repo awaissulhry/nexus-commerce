@@ -51,7 +51,7 @@ export const TOPIC_WORDS: Readonly<Record<PartnerEmailTopic, { readonly it: stri
   DATES: { it: 'Date cambiate', en: 'Dates changed' },
   SHIPPED: { it: 'Spedizioni', en: 'Shipped' },
   INVOICES: { it: 'Fatture', en: 'Invoices' },
-  CLAIMS: { it: 'Reclami', en: 'Claims' },
+  CLAIMS: { it: 'Resi e reclami', en: 'Returns and claims' },
   DOCUMENTS: { it: 'Documenti pronti', en: 'Documents ready' },
   MESSAGES: { it: 'Messaggi', en: 'Messages' },
   REMINDERS: { it: 'Promemoria', en: 'Reminders' },

@@ -494,6 +494,27 @@
     "named": "È per la fattura {number}: si toglie da quello che paghiamo.",
     "namedNone": "Ora non è per nessuna fattura."
   },
+  "claims": {
+    "withVat": "{amount} con IVA",
+    "withoutVat": "{amount} senza IVA",
+    "title": "Merce difettosa: questa fattura la chiede tutta",
+    "SENT": "Il reclamo {number} di {amount} è dal fornitore. Non ha ancora risposto.",
+    "SENTPlain": "Il reclamo {number} è dal fornitore. Non ha ancora risposto.",
+    "ACCEPTED": "Il fornitore ha detto sì al reclamo {number}: {amount}. La sua nota di credito si toglie quando arriva.",
+    "ACCEPTEDPlain": "Il fornitore ha detto sì al reclamo {number}. La sua nota di credito si toglie quando arriva.",
+    "open": "Apri {number}",
+    "isIt": "Questa nota di credito è per il reclamo {number}?",
+    "fits": "L’importo torna: {amount}.",
+    "differs": "Il reclamo chiede {amount}, un importo diverso da questa nota di credito.",
+    "sameOrder": "È dello stesso ordine.",
+    "closes": "Con un sì il reclamo si chiude e chi ha comprato la merce lo sa. Non si può annullare.",
+    "askWho": "Lo dice chi segue i reclami.",
+    "yes": "Sì, per {number}",
+    "which": "Quale reclamo",
+    "done": "Il reclamo {number} è chiuso con questa nota di credito.",
+    "doneMatched": "Questa nota di credito è del reclamo {number}, già chiuso prima.",
+    "failed": "Non è riuscito. Guarda di nuovo: il reclamo o la nota di credito è cambiato nel frattempo."
+  },
   "refusal": {
     "NOT_RECEIVED": "Si approva solo una fattura ricevuta.",
     "OWN_INVOICE": "Hai inserito tu questa fattura, quindi la approva un'altra persona.",

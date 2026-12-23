@@ -24,7 +24,7 @@
  */
 
 /* ── the scrim: the design's colour at .45, blurred 3 px, fading in (base.css:218, v2.css:609) ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop:has(> .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-backdrop:has(> .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) {
   background: rgb(var(--nds-shadow-rgb) / 0.45);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
@@ -34,24 +34,24 @@
 /* ── the window: corner 16, a subtle line, the design's shadow; its text the door's body size (v2.css:848; base.css:219 + v2.css:413
    `font-size: var(--d-body)`: the office 13 px, the portal 16 px — the DS density token of the page: PortalShell puts `comfortable`
    on <body> while the portal is shown, so a window drawn on <body> reads it too) ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
   border: 1px solid var(--nds-border-subtle);
   border-radius: 16px;
   box-shadow: 0 24px 64px rgb(var(--nds-shadow-rgb) / 0.28), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.12);
   font-size: var(--nds-density-font-body);
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
   font-size: var(--nds-density-font-body);
 }
 
 /* ── the head: the name 17 px, line 1.25, -.005em; the line under it 12.5 px, weight 500, the second text colour (v2.css:849
    `.mhead h2`, `.msub`) ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
   font-size: 17px;
   line-height: 1.25;
   letter-spacing: -0.005em;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-medium);
   color: var(--nds-text-2);
@@ -60,46 +60,46 @@
 /* ── the foot: GREY (the raised surface), its buttons corner 9 px, weight 600, the door's label size (v2.css:851 `.mfoot`,
    `.mfoot .btn`; base.css:131 `.btn{font-size:var(--d-label)}`); with no foot the body draws no line at the window's bottom
    (the design's line is the foot's top) ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
   background: var(--nds-surface-raised);
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
   min-height: 38px;
   padding: 0 16px;
   border-radius: 9px;
   font-size: var(--nds-density-font-label);
   font-weight: 600;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b:last-child {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b:last-child {
   border-bottom: 0;
 }
 
 /* ── the room: head 16 / 20 (centred with Close, gap 12), body 18 / 20, foot 14 / 20 with a 10 px gap, at most the screen less 32 px
    (base.css:219-222, v2.css:849-851) — not a detail or a table window (the DS's own room) ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
   max-height: calc(100vh - 32px);
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h {
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
   margin-top: 0;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
   margin-top: 1px;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
   padding: 18px 20px;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
   gap: 10px;
   padding: 14px 20px;
 }
 /* Close: 34 px, corner 9 px (v2.css:850 `.mhead .ibtn`). On a phone the DS keeps its own Close (44 px to touch on a sheet). */
 @media (min-width: 720px) {
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h .nds-modal-x {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h .nds-modal-x {
     width: 34px;
     height: 34px;
     border-radius: 9px;
@@ -108,7 +108,7 @@
 
 /* ── the entrance: the window rises in .16 s (v2.css:609 `modalin`); none when the reader asks for less motion (v2.css:861) ── */
 @media (prefers-reduced-motion: no-preference) {
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
     animation: fw-win-in 0.16s ease;
   }
 }
@@ -117,11 +117,11 @@
    no line at its bottom, no grab bar (the design draws none), the foot's buttons stacked — the act on top, each the full width,
    46 px high (v2.css:860, the whole rule). Every window, whether or not it asked the DS for `sheet`. ── */
 @media (max-width: 719px) {
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop:has(> .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet))) {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-backdrop:has(> .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet))) {
     align-items: flex-end;
     padding: 0;
   }
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
     width: 100%;
     max-width: none;
     max-height: 92vh;
@@ -129,34 +129,34 @@
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop.sheet > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) > .nds-modal-grab {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-backdrop.sheet > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) > .nds-modal-grab {
     display: none;
   }
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
     flex-direction: column-reverse;
     align-items: stretch;
   }
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f > .grow:empty {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f > .grow:empty {
     display: none;
   }
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
     width: 100%;
     min-height: 46px;
     justify-content: center;
   }
   /* WindowShell's `full` window is the whole phone screen there (window-shell.css): no frame line around the screen. */
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog'].fw-wsh-full {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog'].fw-wsh-full {
     border: 0;
   }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
     animation: fw-win-sheetin 0.2s ease;
   }
 }
 /* A detail and a table window are a full screen on a phone (the DS, under 761 px): no corner, no frame line there. */
 @media (max-width: 760px) {
-  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full):is(.detail, .xxl) {
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full):is(.detail, .xxl) {
     border: 0;
     border-radius: 0;
   }
@@ -173,7 +173,7 @@
    window's own rule (a lane's 34 or 40 px, e.g. the Teams windows' `.fld` 40 px, q-office.css:60) wins at any weight. A window whose
    design draws 40 (the Confirm window, q-office.css:117-118; the New order window, q-portal.css:24) is its own file's (S2's, named in
    build/notes/owr-b-35-a.md). ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) :where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .nds-datefield > .nds-listbox-btn, .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn) {
+:where([data-fw-door='office'], [data-fw-door='portal']) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) :where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .nds-datefield > .nds-listbox-btn, .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn) {
   min-height: 38px;
 }
 
@@ -185,7 +185,7 @@
    already the full pill (17 px on 34). WHO: the chips of a group a DS field label names (`.nds-field-lbl` + `[role='group']`, the
    design's `.mfield > span + .chips`) in an office or portal window; a lane's own chip rule (another structure) is untouched. WEIGHT
    (0,3,0): over the DS's `.nds-fchip.md` (0,2,0). ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) .nds-field-lbl + [role='group'] > .nds-fchip {
+:where([data-fw-door='office'], [data-fw-door='portal']) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) .nds-field-lbl + [role='group'] > .nds-fchip {
   height: 34px;
   padding: 0 13px;
   font-size: var(--nds-font-size-sm-plus);
@@ -202,16 +202,16 @@
    Modal.tsx puts it on every window that opens dark, lib/opens-dark.ts; the dark tokens then resolve on it). A field with a problem keeps its red edge
    (`.nds-field-w.invalid`, components.css). WHERE: every office and portal window (the LOOK scope), never the floor's (its own ring,
    owr-b-32); the page's fields keep the DS ring (not asked). ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
   border-color: var(--nds-border);
   box-shadow: none;
   outline: 2px solid var(--nds-info);
   outline-offset: 2px;
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field-w.invalid > .nds-field, .nds-field-w.invalid > .nds-field-row > .nds-field):focus-within {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field-w.invalid > .nds-field, .nds-field-w.invalid > .nds-field-row > .nds-field):focus-within {
   border-color: var(--nds-danger);
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full).dark :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full).dark :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
   outline-color: var(--nds-text-link);
 }
 
@@ -225,24 +225,24 @@
    WHERE: on the danger button itself (as owr-b-13's success pill): `--nds-danger-strong` also paints notices, rules and icons in the
    office (receivables, chains, the thread card …), which keep the DS's strong red. The page scope is the office and the portal (the
    floor's design draws no solid danger button — its `.fbtn2.red` is an outline, v2.css:338 — and floor/floor.css keeps its own kit);
-   a window or menu opened outside the frame is reached through `:root:has(…)`.
+   a window or menu opened outside the frame is reached through the mark on the document (lib/door-mark).
    HOVER: the design's danger fill does not change on hover (base.css:132 `.btn:hover` loses to v2.css:835 by order, same weight), so the
    DS's `filter: brightness(0.92)` (primitives.css:96, weight 0,3,0) is lifted by one step more weight.
    CONTRAST (owr-b-15, the OWNER's pick 2026-11-30, "B"): white on the design's #e5484d is 3.91:1 — under AA's 4.5:1 for text of this
    size (12.5 / 14 px semibold). So the fill is the DS's darker `--nds-red-700` (#c0392b, tokens.css:58, one value in both themes):
    white on it is 5.44:1. The only place the button leaves the design; written in LF2/OWNER-YES.md. DS tokens only, no raw colour;
    packages/ui untouched. ── */
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-btn.danger {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-btn.danger {
   --nds-danger-strong: var(--nds-red-700);
   --nds-text-inverse: var(--nds-white);
 }
-:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-btn.danger:hover:not(:disabled) {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-btn.danger:hover:not(:disabled) {
   filter: none;
 }
 
 /* ── the PORTAL's foot buttons: 44 px high at every width (v2.css:414 `#modal-root.d-comfortable .mfoot .btn{min-height:44px}` outweighs
    v2.css:851 and v2.css:860). Last: same weight as the rules above, so it wins. ── */
-:where(:root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+:where([data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
   min-height: 44px;
 }
 

@@ -268,8 +268,8 @@
     "held": "Gli importi sono diversi: guarda le due cifre, poi spunta che è questa."
   },
   "leftOut": {
-    "CLOSED_MONTH": "La fattura {number} è rimasta fuori: il suo mese è chiuso. Accetta il suo movimento da solo e scrivi perché.",
-    "AMOUNT": "La fattura {number} è rimasta fuori: la banca ha pagato un altro importo. Guarda il suo movimento da solo."
+    "CLOSED_MONTH": "La fattura {number} è rimasta fuori: il suo mese è chiuso. Accetta quel movimento a parte e scrivi perché.",
+    "AMOUNT": "La fattura {number} è rimasta fuori: la banca ha pagato un altro importo. Guarda quel movimento a parte."
   },
   "acceptedNow": {
     "customers_one": "{count} incasso di un cliente registrato e collocato.",
@@ -277,8 +277,8 @@
     "PAID_one": "{count} fattura di un fornitore è pagata, nel giorno della banca.",
     "PAID_other": "{count} fatture di fornitori sono pagate, nel giorno della banca.",
     "PAID_TWICE": "La fattura {number} risultava già pagata il {day}. Il fornitore ha ricevuto i soldi due volte?",
-    "IN_LIST_one": "{count} fattura di un fornitore è nella lista dei pagamenti di una settimana già approvata: segnala pagata lì.",
-    "IN_LIST_other": "{count} fatture di fornitori sono nella lista dei pagamenti di una settimana già approvata: segnale pagate lì.",
+    "IN_LIST_one": "{count} fattura di un fornitore è nella lista dei pagamenti di una settimana già approvata: si segna come pagata lì.",
+    "IN_LIST_other": "{count} fatture di fornitori sono nella lista dei pagamenti di una settimana già approvata: si segnano come pagate lì.",
     "WAITS_YES_one": "{count} fattura di un fornitore aspetta ancora un sì: di’ di sì, poi che è pagata con questo movimento.",
     "WAITS_YES_other": "{count} fatture di fornitori aspettano ancora un sì: di’ di sì, poi che sono pagate con questi movimenti.",
     "AMOUNT_one": "{count} fattura di un fornitore chiede un importo diverso da quello pagato dalla banca: è ancora da pagare. Guarda le due cifre.",

@@ -92,6 +92,20 @@ describe('the one task list (B-W2b-167, COL-043)', () => {
     expect(askProblems({ kind: 'UPLOAD_DOCUMENT', dueAt: new Date(now.getTime() + 181 * DAY_MS) }, now)[0]?.path).toBe('body/dueAt')
   })
 
+  it('the goods of a return: one reminder within 2 days before the day, and never one after it', () => {
+    const due = new Date('2026-11-10T22:59:59.999Z')
+    const at = (offsetHours: number) => new Date(due.getTime() + offsetHours * 3_600_000)
+    const goods = { status: 'OPEN' as const, kind: 'SEND_GOODS_BACK' as const, dueAt: due, createdAt: at(-24 * 20), remindedAt: null as Date | null }
+    expect(reminderDue(goods, at(-49))).toBe(false)
+    expect(reminderDue(goods, at(-47))).toBe(true)
+    expect(reminderDue({ ...goods, remindedAt: at(-47) }, at(-2))).toBe(false)
+    for (const hours of [1, 48, 24 * 9]) {
+      expect(reminderDue({ ...goods, remindedAt: at(-47) }, at(hours)), String(hours)).toBe(false)
+      expect(reminderDue(goods, at(hours)), String(hours)).toBe(false)
+      expect(reminderDue({ ...goods, kind: 'UPLOAD_DOCUMENT' }, at(hours)), String(hours)).toBe(true)
+    }
+  })
+
   it('reminds once within 2 days before the due date, once when past, then weekly for 30 days, never twice a day', () => {
     const due = new Date('2026-11-10T12:00:00Z')
     const created = new Date('2026-11-01T08:00:00Z')

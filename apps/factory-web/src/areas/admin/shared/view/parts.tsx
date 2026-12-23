@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Check, Search, X } from 'lucide-react'
+import { Check, Search } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { Button, Input, Kbd, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
@@ -266,24 +266,26 @@ function KeysHelp({ open, onClose, keys, selection }: { open: boolean; onClose: 
   )
 }
 
-/** What money a person or a role sees: price · cost · margin · wages, each ticked or crossed, in words. */
+/** What money a person or a role sees: each kind they see, ticked and in words; else that they see none. */
 export function GrainChips({ grains, label }: { grains: readonly string[]; label?: string }) {
   const t = useT('admin')
   const held = new Set(grains)
   return (
     <span className="fw-adm-grains" role="list" aria-label={label ?? t('grains.label')}>
-      {GRAINS.map((grain: Grain) => {
-        const sees = held.has(grain)
-        return (
-          <span key={grain} role="listitem">
-            <Tag tone={sees ? 'success' : 'neutral'}>
-              {sees ? <Check size={11} aria-hidden className="fw-adm-grain-icon" /> : <X size={11} aria-hidden className="fw-adm-grain-icon" />}
-              <span className="fw-adm-sr">{t(sees ? 'grains.sees' : 'grains.doesNotSee')} </span>
-              {t(`grains.short.${grain}`)}
-            </Tag>
-          </span>
-        )
-      })}
+      {GRAINS.filter((grain: Grain) => held.has(grain)).map((grain: Grain) => (
+        <span key={grain} role="listitem">
+          <Tag tone="success">
+            <Check size={11} aria-hidden className="fw-adm-grain-icon" />
+            <span className="fw-adm-sr">{t('grains.sees')} </span>
+            {t(`grains.short.${grain}`)}
+          </Tag>
+        </span>
+      ))}
+      {GRAINS.every((grain: Grain) => !held.has(grain)) && (
+        <span role="listitem">
+          <Tag tone="neutral">{t('grains.none')}</Tag>
+        </span>
+      )}
     </span>
   )
 }

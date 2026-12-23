@@ -48,8 +48,8 @@ function rulesOf(css: string): Rule[] {
 
 const css = source('./window-frame.css')
 const rules = rulesOf(css)
-const PAGE = ':where(:root:has(.fw-office), :root:has(.fw-portal))'
-const PORTAL = ':where(:root:has(.fw-portal))'
+const PAGE = `:where([data-fw-door='office'], [data-fw-door='portal'])`
+const PORTAL = `:where([data-fw-door='portal'])`
 /** The LOOK: every office / portal window, DetailModal and the table windows too; not the media viewer, the floor, the More sheet. */
 const LOOK = ".nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)"
 /** The ROOM: as LOOK, less a detail and a table window (the DS's own room). */

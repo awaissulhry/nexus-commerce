@@ -144,6 +144,8 @@ export const invoiceSchema = z.object({
     })
     .nullable(),
   creditOf: z.object({ id: z.string(), number: z.string(), issueDate: z.string() }).nullable(),
+  /** A credit note: the claim it settles, once somebody said which. */
+  claim: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish(),
   credits: z.array(z.object({ id: z.string(), number: z.string(), issueDate: z.string(), status: z.enum(INVOICE_STATUSES) })),
   files: z.object({ xml: fileRef.nullable(), pdf: fileRef.nullable() }),
   registeredBy: person.nullable(),

@@ -110,6 +110,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.NOT_SENT': 'Nobody sent invoice {number} for {customer} to the tax office. Send it by {deadlineDate}.',
   'INVOICE_SDI.NOT_SENT_LATE': 'Nobody sent invoice {number} for {customer} to the tax office. It was due on {deadlineDate}: send it now.',
   'INVOICE_SDI.NOT_SENT.blocks': 'The customer has no valid invoice yet.',
+  'INVOICE_SDI.CREDIT_DRAFT': 'The credit note for {customer} on invoice {number} is written and nobody sent it: look at it and issue it.',
+  'INVOICE_SDI.CREDIT_DRAFT_FREE': 'A credit note for {customer} is written and nobody sent it: look at it and issue it.',
+  'INVOICE_SDI.CREDIT_DRAFT.blocks': 'Until then it does not count for the customer.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -146,11 +149,13 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
 
   'PRIVACY_DUTY.OPEN_one': '{company}: {count} privacy duty open ({privacyDuties}).',
   'PRIVACY_DUTY.OPEN_other': '{company}: {count} privacy duties open ({privacyDuties}).',
-  'PRIVACY_DUTY.REQUESTS_LATE_one': '{company}: {count} person asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
-  'PRIVACY_DUTY.REQUESTS_LATE_other': '{company}: {count} people asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
-  'PRIVACY_DUTY.REQUESTS_SOON_one': '{company}: {count} person asked for their data or to be forgotten. The answer must go out by {dueDate}.',
-  'PRIVACY_DUTY.REQUESTS_SOON_other': '{company}: {count} people asked for their data or to be forgotten. The first answer must go out by {dueDate}.',
-  'PRIVACY_DUTY.blocksRequests': 'The law gives one month; after it they may turn to the authority.',
+  'DATA_ASKED.LATE_one': '{company}: {count} person asked about their own data, and the time the law gives is over. Answer now.',
+  'DATA_ASKED.LATE_other': '{company}: {count} people asked about their own data, and the time the law gives is over. Answer now.',
+  'DATA_ASKED.SOON_one': '{company}: {count} person asked about their own data. The answer must go out by {dueDate}.',
+  'DATA_ASKED.SOON_other': '{company}: {count} people asked about their own data. The first answer must go out by {dueDate}.',
+  'DATA_ASKED.moreSoon_one': 'And {count} more by {dueDate}.',
+  'DATA_ASKED.moreSoon_other': 'And {count} more, the first by {dueDate}.',
+  'DATA_ASKED.blocks': 'The law gives one month; after it they may turn to the authority.',
   'PRIVACY_DUTY.blocksFloor': 'Floor work that records workers stays off until the worker notice and the DPIA are in place.',
   'PRIVACY_DUTY.blocksPeople': 'People are not told what the system keeps about them.',
 
@@ -183,6 +188,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_one': 'Order request {number} from {customer} waits for your decision: {count} piece on 1 line.',
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on 1 line.',
   'PORTAL_ORDER_REQUEST.blocks': 'It is not an order until you make the order or a quote from it; the customer waits for the answer.',
+  // A return a customer asked for.
+  'RETURN_REQUEST.ASKED_one': '{customer} asks to send back {count} piece. Say yes or no.',
+  'RETURN_REQUEST.ASKED_other': '{customer} asks to send back {count} pieces. Say yes or no.',
+  'RETURN_REQUEST.TOLD': '{customer} tells us about a problem and keeps the goods. Answer them.',
+  'RETURN_REQUEST.blocks': 'The customer sends nothing before your yes, and waits for your answer.',
   // B-W2b-183: a customer's change or cancel request from the portal.
   'ORDER_CHANGE_REQUEST.CHANGE_one': '{customer} asks to change {count} size of order {number}.',
   'ORDER_CHANGE_REQUEST.CHANGE_other': '{customer} asks to change {count} sizes of order {number}.',
@@ -345,7 +355,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.REGISTER_DUTY.compliance_register_manage': "You keep this company's PPE register.",
   'why.REGISTER_DUTY.follow': 'You follow this entry up.',
   'why.PRIVACY_DUTY.privacy_manage': "You keep this company's privacy paperwork.",
-  'why.PRIVACY_DUTY.privacy_requests_manage': 'You answer what people ask about their data.',
+  'why.DATA_ASKED.privacy_requests_manage': 'You answer what people ask about their data.',
   'why.STYLE_COMPLIANCE.compliance_declarations_manage': "You file the styles' Declarations of Conformity and leaflets.",
   'why.STYLE_COMPLIANCE.compliance_certificates_manage': 'You keep the type-examination certificates.',
   'why.STYLE_COMPLIANCE.compliance_labels_manage': 'You keep the garment label templates.',
@@ -353,6 +363,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.MAIL_TO_SORT.email_triage': "You sort this company's received mail.",
   'why.NCR_DECISION.quality_ncr_approve': "You approve NCR decisions at this site, and someone else decided it.",
   'why.PORTAL_ORDER_REQUEST.orders_manage': "You take this customer's orders.",
+  'why.RETURN_REQUEST.sales_returns_manage': "You answer this customer's returns.",
   'why.ORDER_CHANGE_REQUEST.orders_manage': "You manage this customer's orders.",
   // B-PR-26: each kind goes to the people who answer it.
   'why.ORDER_CHANGE_REQUEST.production_brand_manage': "You answer this customer's production asks.",
@@ -458,10 +469,12 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+/** CREDIT_DRAFT: a credit note that is written (by a decided return, or by hand) and not issued yet. */
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'CREDIT_DRAFT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
-  const base = { number: facts.number, customer: facts.customer }
+export function invoiceSdiWords(facts: { /** CREDIT_DRAFT: the number of the invoice it credits; null: it names none. */ readonly number: string | null; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
+  if (facts.state === 'CREDIT_DRAFT') return { sentence: facts.number === null ? phrase('INVOICE_SDI.CREDIT_DRAFT_FREE', { customer: facts.customer }) : phrase('INVOICE_SDI.CREDIT_DRAFT', { number: facts.number, customer: facts.customer }), blocks: phrase('INVOICE_SDI.CREDIT_DRAFT.blocks') }
+  const base = { number: facts.number ?? '', customer: facts.customer }
   const sentence =
     facts.state === 'REJECTED'
       ? facts.deadline
@@ -542,10 +555,14 @@ export function privacyDutyWords(facts: { readonly company: string; readonly dut
   }
 }
 
-/** What people asked about their own data and the time the law gives for the answer: how many, never who. */
-export function privacyRequestsWords(facts: { readonly company: string; readonly late: number; readonly soon: number; readonly dueDate: BusinessDate }): RowWords {
-  const sentence = facts.late > 0 ? phrase('PRIVACY_DUTY.REQUESTS_LATE', { company: facts.company, count: facts.late }) : phrase('PRIVACY_DUTY.REQUESTS_SOON', { company: facts.company, count: facts.soon, dueDate: facts.dueDate })
-  return { sentence, blocks: phrase('PRIVACY_DUTY.blocksRequests') }
+/**
+ * What people asked about their own data and the time the law gives for the answer: how many, never who. The time is over for `late` of them;
+ * `soon` more have until `dueDate`, the first of them (said only when there are some).
+ */
+export function dataAskedWords(facts: { readonly company: string; readonly late: number; readonly soon: number; readonly dueDate: BusinessDate }): RowWords {
+  const { company, late, soon, dueDate } = facts
+  if (late === 0) return { sentence: phrase('DATA_ASKED.SOON', { company, count: soon, dueDate }), blocks: phrase('DATA_ASKED.blocks') }
+  return { sentence: phrase('DATA_ASKED.LATE', { company, count: late }), blocks: soon > 0 ? phrase('DATA_ASKED.moreSoon', { count: soon, dueDate }) : phrase('DATA_ASKED.blocks') }
 }
 
 export function styleComplianceWords(facts: { readonly style: string; readonly checks: readonly string[]; readonly steps: readonly string[]; readonly orders: number; readonly workOrders: number }): RowWords {
@@ -601,6 +618,12 @@ export function portalOrderRequestWords(facts: { readonly number: string; readon
   const base = { number: facts.number, customer: facts.customer, count: facts.pieces }
   const sentence = facts.lines === 1 ? phrase('PORTAL_ORDER_REQUEST.SENT_ONE_LINE', base) : phrase('PORTAL_ORDER_REQUEST.SENT', { ...base, lines: facts.lines })
   return { sentence, blocks: phrase('PORTAL_ORDER_REQUEST.blocks') }
+}
+
+/** A return a customer asked for (`pieces`: what comes back; 0: they only tell us, and keep the goods). */
+export function returnRequestWords(facts: { readonly customer: string; readonly pieces: number }): RowWords {
+  const base = { customer: facts.customer }
+  return { sentence: facts.pieces === 0 ? phrase('RETURN_REQUEST.TOLD', base) : phrase('RETURN_REQUEST.ASKED', { ...base, count: facts.pieces }), blocks: phrase('RETURN_REQUEST.blocks') }
 }
 
 /**

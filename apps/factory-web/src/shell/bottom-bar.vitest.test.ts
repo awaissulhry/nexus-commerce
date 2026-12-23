@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
-const SELECTOR = ':where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-bottombar .nds-bottombar-tab.on::before'
+const SELECTOR = `:where([data-fw-door='office'], [data-fw-door='portal']) .nds-bottombar .nds-bottombar-tab.on::before`
 
 const ruleOf = (selector: string): string | null => {
   const at = css.indexOf(`${selector} {`)
@@ -38,8 +38,8 @@ describe('owr-b-32 32.10 — the bottom bar’s open tab: the primary words and 
   })
 
   it('the office AND the portal, never the floor (its own bar)', () => {
-    expect(SELECTOR).toContain(':root:has(.fw-office)')
-    expect(SELECTOR).toContain(':root:has(.fw-portal)')
+    expect(SELECTOR).toContain("[data-fw-door='office']")
+    expect(SELECTOR).toContain("[data-fw-door='portal']")
     expect(SELECTOR).not.toContain('floor')
   })
 })

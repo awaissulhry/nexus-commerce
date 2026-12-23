@@ -20,6 +20,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { startHarness, type Harness } from '../../platform/auth/sessions/testing/harness'
+import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 
 /**
  * Home › Today (B-W1-52; ANA-037; A2 SCR-029, SCR-031 W1) on the local stack: a throwaway PostgreSQL 17 database from the
@@ -241,7 +242,7 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
-describe('the owner: everything that waits, from every area and company, ranked', () => {
+describe('the owner: everything that waits, from every area and company, ranked', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('each seeded state is one row of its kind, with why it is mine and what waits on it', async () => {
     const answer = await today('owner')
     expect(kindsOf(answer)).toEqual(
@@ -312,7 +313,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // (B-W2b-F13b: a delivery address a customer added, decided on the customer's record.)
     // (B-W2b-307: a change order, an SMV change and an inspection plan version, each decided on its own page.)
     // (B-SA-044: a work-order change waiting to be applied, decided on the work order.)
-    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK', 'SUPPLIER_INVOICE_YES'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
+    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK', 'SUPPLIER_INVOICE_YES'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
     expect(answer.counts.now).toBe((answer.items as Json[]).filter((item) => item.group === 'NOW').length)
     for (const [category, count] of [['APPROVAL', approvals], ['ALERT', alerts]] as const) {
       const pressed = await ok('owner', `/home/today?limit=200&category=${category}`)
@@ -344,7 +345,9 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + CUSTOMER_LATE (a customer late with a payment, and nobody reminds them).
     // + RETURN_TO_INSPECT (a customer's goods are here and nobody looked at them).
     // + OUTSIDE_ASKS (the accountant, a supplier or a workshop wrote and waits for our answer).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(43)
+    // + DATA_ASKED (people who asked for their own data and wait for an answer).
+    // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(45)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -449,7 +452,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {
@@ -475,6 +478,20 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     expect(itemOf(answer, ids.quote)).toMatchObject({ kind: 'QUOTE_APPROVAL', why: "You approve this customer's quotes, and someone else asked." })
     expect(itemOf(answer, ids.rejectedInvoice)).toMatchObject({ kind: 'INVOICE_SDI', why: "You issue and send this customer's invoices." })
     expect((answer.items as Json[]).some((item) => item.kind === 'INVOICE_TO_ISSUE')).toBe(true)
+  })
+
+  it('a credit note that is written and not issued is said to who issues invoices, once, and is gone with its draft', async () => {
+    const draft = newId()
+    await admin(
+      `INSERT INTO "Invoice" SELECT (jsonb_populate_record(NULL::"Invoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'docType', 'TD04', 'status', 'DRAFT', 'number', NULL, 'numberSeriesId', NULL, 'year', NULL, 'issueDate', NULL, 'issuedAt', NULL, 'issuedById', NULL, 'dueDate', NULL, 'xmlFileId', NULL, 'pdfFileId', NULL, 'seller', NULL, 'partyId', NULL, 'creditOfId', i.id))).* FROM "Invoice" i WHERE i.id = $1`,
+      [ids.rejectedInvoice, draft],
+    )
+    const [credited] = await admin<{ number: string }>('SELECT number FROM "Invoice" WHERE id = $1', [ids.rejectedInvoice])
+    const row = itemOf(await today('finance'), draft)
+    expect(row).toMatchObject({ kind: 'INVOICE_SDI', state: 'CREDIT_DRAFT', severity: 'MEDIUM', due: null, words: { sentence: { key: 'INVOICE_SDI.CREDIT_DRAFT', params: { number: credited!.number } } } })
+    expect(itemOf(await today('sales'), draft)).toBeUndefined()
+    await admin('DELETE FROM "Invoice" WHERE id = $1', [draft])
+    expect(itemOf(await today('finance'), draft)).toBeUndefined()
   })
 
   it('a company wall: an owner limited to company A never sees company B', async () => {

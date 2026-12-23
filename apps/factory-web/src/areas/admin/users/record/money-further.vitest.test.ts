@@ -80,7 +80,7 @@ describe('the words', () => {
     expect(banner({ ...done, still })).toContain('Made-up Nina still sees money (price) everywhere “Reads every order” reaches, because of “Prices of some”.')
     expect(banner({ ...done, still })).toContain('It is the same for 2 more people.')
     expect(banner({ ...done, still: { ...still, more: 0 } })).not.toMatch(/It is the same/)
-    expect(banner({ ...done, still }, 'it')).toContain('Made-up Nina vede ancora i soldi (prezzi) ovunque arriva “Reads every order”, per via di “Prices of some”.')
+    expect(banner({ ...done, still }, 'it')).toContain('Made-up Nina vede ancora i soldi (prezzi) ovunque vale “Reads every order”, per via di “Prices of some”.')
     expect(banner({ ...done, still: null })).not.toMatch(/still sees/)
     for (const locale of LOCALES) expect((messagesFor(locale, ['people-by-customer'])['people-by-customer'] as Record<string, string>)['refused.moneyFurther']).toEqual(expect.any(String))
   })
