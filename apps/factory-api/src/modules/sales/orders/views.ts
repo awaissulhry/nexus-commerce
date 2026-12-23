@@ -531,7 +531,8 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   const parts = orderMoneyPartsOf(orderFacts)
   // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
   // so "How it adds up" names pieces and charges each in its own row.
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, charged: facts.chargedOf(order.id).gross, vatLater: facts.vatOf(order.id).later, transport: await transportToCome(db, order) }
+  const transport = await transportToCome(db, order)
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, charged: facts.chargedOf(order.id).gross, vatLater: facts.vatOf(order.id).later, transport: transport && { ...transport, amount: asMoney('price', transport.amount) } }
 }
 // ── end B-OM-002 ──
 
