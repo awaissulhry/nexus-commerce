@@ -72,6 +72,8 @@ describe('what a scanned bundle opens', () => {
 
   it('a basket that waits for its final inspection is no refusal: nothing is wrong, nothing is to press', () => {
     expect(openingOf(card({ next: null, hint: { code: 'WAITS_INSPECTION', message: 'm', fix: 'f' } }))).toEqual({ kind: 'waits', code: 'WAITS_INSPECTION', message: 'm', fix: 'f' })
+    // Nobody looked at it yet, or it came back and is signed again: calm too, and its own page is the way on.
+    for (const code of ['CHECK_POINTS', 'SIGN_AGAIN']) expect(openingOf(card({ next: null, hint: { code, message: 'm', fix: 'f' } }))).toEqual({ kind: 'waits', code, message: 'm', fix: 'f' })
   })
 
   it('another hint (nothing to do here, the operation before missing) is a refusal with its words', () => {

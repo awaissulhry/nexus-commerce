@@ -109,6 +109,9 @@ export function nextOpen(card: BundleCard): CardOperation | null {
   return card.operations.find((operation) => operation.scanRequired && operation.state !== 'DONE') ?? null
 }
 
+/** Nothing is wrong with the basket, it waits for its check: by the inspection's own page, or on the basket's page. */
+const WAITS_FOR_CHECK: ReadonlySet<string> = new Set(['WAITS_INSPECTION', 'CHECK_POINTS', 'SIGN_AGAIN'])
+
 export function openingOf(card: BundleCard, picked: string | null = null): Opening {
   if (card.refusal) return { kind: 'refused', code: card.refusal.code, message: card.refusal.message, fix: null }
   const byId = (id: string) => card.operations.find((operation) => operation.id === id) ?? null
@@ -129,7 +132,7 @@ export function openingOf(card: BundleCard, picked: string | null = null): Openi
     const operation = doneHere(card)
     if (operation?.report) return { kind: 'already', operation, report: operation.report }
   }
-  if (card.hint?.code === 'WAITS_INSPECTION') return { kind: 'waits', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
+  if (card.hint && WAITS_FOR_CHECK.has(card.hint.code)) return { kind: 'waits', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   if (card.hint) return { kind: 'refused', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   return { kind: 'refused', code: 'NO_OPERATION_HERE', message: '', fix: null }
 }
@@ -393,6 +396,7 @@ export const KNOWN_REFUSALS = [
   // a product with a final inspection on a page of its own
   'WAITS_INSPECTION',
   'SIGN_AGAIN',
+  'CHECK_POINTS',
   'NOT_CHECKED',
   'REPLACED',
   'VOIDED',

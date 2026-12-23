@@ -25,7 +25,7 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
+import { checkedOnItsPage, marksOf, notReleasedWords, openTiles, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -842,6 +842,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     switch (action.type) {
       case 'tick':
         return onceWorking(() => tickStep(action.code, action.marks ? { points: action.marks, notOnIt: action.notOnIt ?? [] } : {}))
+      case 'allGood':
+        return onceWorking(() => openTiles(tiles).forEach((step) => tickStep(step.code, { points: marksOf(step, []), notOnIt: [] })))
       case 'takeOff':
         return tickStep(action.code, { off: true })
       case 'points':

@@ -48,6 +48,11 @@
       "message": "{code} came back to Quality.",
       "fix": "Open its page: who checks it ticks the points and signs again."
     },
+    "CHECK_POINTS": {
+      "message": "Nobody looked at {code} yet.",
+      "fix": "Open its page: look at the garment, then press All good.",
+      "open": "Open the basket"
+    },
     "NOT_CHECKED": {
       "message": "{code} is not checked yet.",
       "fix": "Take it to Quality first. It is packed after its check."
@@ -476,7 +481,7 @@
     "notOnTablet": "{code} is not on this tablet: report it when the network is back.",
     "pick": "{code} has two operations here: report it alone.",
     "already": "{code} is already reported here.",
-    "waits": "{code} waits for its final inspection.",
+    "waits": "{code} waits for its check at Quality.",
     "refused": "{code} cannot be reported here: scan it alone to see why.",
     "twice": "{code} is on the stack already.",
     "full": "The stack is full: finish these first.",

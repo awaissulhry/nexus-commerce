@@ -1265,8 +1265,17 @@ describe('a basket that came back to Quality', () => {
   it('takes no plain Done there: the ticket and the press say that it is signed again, it stays, and the signature moves it on', async () => {
     const six = BASKETS.quick[5]!
     const done = async () => bench.send('POST', '/production/scans', { clientScanId: press(), code: six.code, workOrderOperationId: opOf('quick', 30), good: 1 })
-    // The first time a plain Done says that the step is done; its release asks for the signature.
+    const ticket = () => as(bench, 'GET', `/production/scans/card?code=${six.code}`)
+    // The first time a plain Done says that the step is done, once somebody looked at the garment; its release asks for the signature.
+    expect(await ticket()).toMatchObject({ next: null, hint: { code: 'CHECK_POINTS' } })
+    const early = await done()
+    expect([early.status, pathsOf(early.body.error)[0], early.body.error.message]).toEqual([409, 'refusal/CHECK_POINTS', expect.stringMatching(/Not looked at yet: .*Zips/)])
+    await tickAll(six, ['ZIPS'])
+    const half = (await done()).body.error.message
+    expect(half).toMatch(/Not looked at yet: /)
+    expect(half).not.toMatch(/Zips/)
     await tickAll(six)
+    expect((await ticket()).hint).toBeNull()
     const first = await done()
     expect(first.status, JSON.stringify(first.body)).toBe(201)
     expect((await basketRead(bench, six)).inspection).toBeNull()
@@ -1275,7 +1284,7 @@ describe('a basket that came back to Quality', () => {
     await tickAll(six)
     const again = await done()
     expect([again.status, pathsOf(again.body.error)[0]]).toEqual([409, 'refusal/SIGN_AGAIN'])
-    expect(await as(bench, 'GET', `/production/scans/card?code=${six.code}`)).toMatchObject({ next: null, hint: { code: 'SIGN_AGAIN' } })
+    expect(await ticket()).toMatchObject({ next: null, hint: { code: 'SIGN_AGAIN' } })
     // Who may sign it reads no stop on its page: the points and the press are there.
     const page = await basketRead(bench, six)
     expect([page.place.operationId, page.inspection, page.check.rights.mayPass]).toEqual([opOf('quick', 30), null, true])

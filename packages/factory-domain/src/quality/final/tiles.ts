@@ -199,6 +199,19 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
 
+/**
+ * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
+ * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
+ */
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly fix: string } | null {
+  const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
+  return answers.ok ? null : { message: answers.message, fix: answers.fix }
+}
+
+/** The code of a Done at the quality step entered for a person, over points nobody ticked: a warning, passed with a reason. */
+export const CHECK_POINTS_NOT_TICKED = 'CHECK_POINTS_NOT_TICKED'
+export const firstLookCheck = (open: string): CheckResult => ({ code: CHECK_POINTS_NOT_TICKED, words: `${open} Look at the garment, or say why it goes on without.`, overridable: true })
+
 /** The packing points nobody ticked, when a team leader or the office enters the Done for someone: a warning, passed with a reason. */
 export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): CheckResult => ({
   code: PACK_POINTS_NOT_TICKED,

@@ -241,6 +241,7 @@ export type OperationAction =
   | { type: 'retry' }
   | { type: 'home' }
   | { type: 'inspection'; code: string }
+  | { type: 'basket'; code: string }
   | { type: 'leave'; leave: boolean }
   // B-W2b-69
   | { type: 'start' }
@@ -489,8 +490,8 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
       const { code } = step.card.bundle
       const words = refusalWords({ code })(step.code)
       const fix = words?.fix ?? step.fix
-      // The final inspection sends the basket on: its page is one press away.
-      actions = model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code }) }] : [home, scanAnother]
+      // The final inspection sends the basket on, or the check on the basket's own page: that page is one press away.
+      actions = step.code !== 'WAITS_INSPECTION' ? [scanAnother, { label: t('refusal.CHECK_POINTS.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'basket', code }) }] : model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code }) }] : [home, scanAnother]
       body = (
         <>
           <FloorState tone="info" icon={<Hourglass />} title={words?.message ?? step.message} alert>

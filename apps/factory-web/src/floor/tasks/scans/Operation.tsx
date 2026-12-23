@@ -1,5 +1,6 @@
 'use client'
 
+import { basketPath } from '../../basket/model'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { FeedbackKind } from '@nexus/ui/floor'
@@ -1114,6 +1115,8 @@ export function FloorOperation() {
         return router.push('/floor')
       case 'inspection':
         return store.openWith(TASK_ROUTES.final, action.code)
+      case 'basket':
+        return router.push(basketPath(action.code))
       case 'leave': {
         const code = leave
         setLeave(null)

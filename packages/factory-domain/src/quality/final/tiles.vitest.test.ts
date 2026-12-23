@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -194,5 +194,17 @@ describe('a garment that is checked before its label is on it', () => {
     expect(labelNotLookedAt([...checklist, { code: 'ZIPS', ok: true }])).toBe(true)
     expect(labelNotLookedAt(checklist.map((answer) => (answer.code === 'SIZE_LABEL' ? { ...answer, ok: true } : answer)))).toBe(false)
     expect(labelNotLookedAt([])).toBe(false)
+  })
+})
+
+describe('the first look at a garment', () => {
+  const tiles = withTiles([], CHECK_TILES, 'en') as TileStep[]
+  it('asks for every point but the label, whoever ticked them; the open ones by their names', () => {
+    expect(firstLookOpen(tiles, [])?.message).toMatch(/Not looked at yet: .*Zips/)
+    const zips = tick('ZIPS', ['ZIPS', 'REFLECTIVES'])
+    expect(firstLookOpen(tiles, [zips])?.message).not.toMatch(/Zips/)
+    // Another person looked at the armour: two people may share the first look.
+    expect(firstLookOpen(tiles, [zips, tick('ARMOUR', ['ARMOUR_FITTED'], { workerId: 'w2' })])).toBeNull()
+    expect(firstLookCheck('Not looked at yet: Zips.')).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips.') })
   })
 })
