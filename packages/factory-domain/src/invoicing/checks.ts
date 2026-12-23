@@ -40,9 +40,10 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * VAT_ZERO_HOME — VAT 0 on goods that were delivered in Italy: whether that is right is for the adviser; a person says why.
  * PRICE_ZERO — goods at a price of zero: a gift, or a price nobody typed.
  * GOODS_START: the goods left from another country than the one the company stands in: a question for the adviser, passed with a reason.
+ * NO_TAX_NUMBER: a business customer of a company outside Italy without a tax number: a person says they have none, once for each customer.
  * BANK_MISSING: an invoice of a company outside Italy that names no account to pay to: said before the press, passed with a reason.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS', 'VAT_ZERO_HOME', 'BANK_MISSING', 'GOODS_START'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS', 'VAT_ZERO_HOME', 'BANK_MISSING', 'GOODS_START', 'NO_TAX_NUMBER'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

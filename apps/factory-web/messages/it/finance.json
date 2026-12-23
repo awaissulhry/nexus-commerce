@@ -92,7 +92,7 @@
     "SELF_INVOICE_KIND": "L’app non può fare questo tipo di autofattura.",
     "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
     "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo.",
-    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura.",
+    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura. Scrivilo. Oppure vai avanti e scrivi che non ce l’ha: si chiede una volta sola.",
     "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
     "COMPANY_REGIME": "La nostra azienda ha ancora un regime fiscale italiano, ma il suo paese non è l’Italia. Correggi uno dei due.",
     "COMPANY_VAT_NUMBER": "La nostra azienda ha ancora una partita IVA italiana, ma il suo paese non è l’Italia. Correggi uno dei due.",

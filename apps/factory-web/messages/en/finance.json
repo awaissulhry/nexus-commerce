@@ -92,7 +92,7 @@
     "SELF_INVOICE_KIND": "The app cannot make this kind of self-invoice.",
     "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
     "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself.",
-    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice.",
+    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice. Type it. Or press on, and say that they have none: you are asked only once.",
     "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
     "COMPANY_REGIME": "Our company still has an Italian tax regime, but its country is not Italy. Correct one of the two.",
     "COMPANY_VAT_NUMBER": "Our company still has an Italian VAT number, but its country is not Italy. Correct one of the two.",
