@@ -110,7 +110,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
     paperCausale: printedCausale(invoice.causale, invoice, rate, paperLanguage),
     ...said,
     // Kept at the issue; a draft shows what is paid now.
-    paidBefore: kept ? paidBeforeKept(kept) : standIn && abroad ? await paidBeforeOf(db, invoice, lines) : undefined,
+    paidBefore: kept ? paidBeforeKept(kept) : standIn ? await paidBeforeOf(db, invoice, lines) : undefined,
     purchaseOrders: purchaseOrdersOf(invoice.documentRefs),
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),

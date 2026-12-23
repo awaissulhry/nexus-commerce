@@ -42,9 +42,9 @@ describe('which pieces go', () => {
 
 describe('back, weight and words', () => {
   it('is taken back once, and never after the shipment arrived', () => {
-    expect(partBackHeld({ takenBack: false }, 'SHIPPED')).toBeNull()
-    expect(partBackHeld({ takenBack: true }, 'SHIPPED')).toBe('TAKEN_BACK')
-    expect(partBackHeld({ takenBack: false }, 'DELIVERED')).toBe('OVER')
+    expect(partBackHeld({ takenBack: false, arrived: false }, 'SHIPPED')).toBeNull()
+    expect(partBackHeld({ takenBack: true, arrived: false }, 'SHIPPED')).toBe('TAKEN_BACK')
+    expect(partBackHeld({ takenBack: false, arrived: false }, 'DELIVERED')).toBe('OVER')
   })
   it('its share of the weight, rounded up to a tenth', () => {
     expect(partWeightKg(24_000, 12, 1)).toBe('2.0')
@@ -54,7 +54,7 @@ describe('back, weight and words', () => {
   })
   it('every refusal has words in both languages; the paper says where it starts', () => {
     for (const code of PART_REFUSALS) for (const locale of ['en', 'it'] as const) expect(PART_WORDS[code][locale].length, code).toBeGreaterThan(10)
-    expect(partRemark({ name: 'Seedport warehouse', city: 'Seedport' }, 'en')).toBe('It leaves from our warehouse Seedport warehouse, Seedport')
+    expect(partRemark({ name: 'Seedport warehouse', city: 'Seedport' }, 'en')).toBe('It leaves from Seedport warehouse, Seedport')
   })
 })
 

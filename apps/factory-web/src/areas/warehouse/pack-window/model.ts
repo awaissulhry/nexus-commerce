@@ -1,3 +1,4 @@
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { NewShipmentBody } from '../shipments/api'
@@ -126,7 +127,7 @@ export function packHeld(input: { readonly target: PackFor; readonly facts: Pack
   if (open >= 0) return draft.boxes.length > 1 ? { key: 'held.weightOf', params: { box: open + 1 } } : { key: 'held.weight' }
   const missing = facts.numbers.reduce((sum, need) => sum + need.missing, 0)
   if (draft.serials.length < missing) return { key: 'held.numbers', params: { count: missing - draft.serials.length } }
-  if (leavesWith(facts, draft) && facts.notPaid.length > 0 && !draft.unpaid) return { key: 'held.unpaid' }
+  if (leavesWith(facts, draft) && asksOf(facts).length > 0 && !draft.unpaid) return { key: facts.notPaid.length > 0 ? 'held.unpaid' : 'held.open' }
   return null
 }
 
@@ -135,7 +136,9 @@ const transportOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'tra
   if (draft.kind !== 'COURIER') return { transport: { kind: draft.kind } }
   return { transport: { kind: 'COURIER', courierCode: draft.courier.code, courierName: draft.courier.name.trim(), trackingNumber: draft.number.trim() || null } }
 }
-const passedOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'overrides'> => (facts.notPaid.length > 0 && draft.unpaid ? { overrides: ['PAYMENT_DUE_AT_SHIP'] } : {})
+/** What is asked when it leaves: a payment, or something about the price, is still open. One tick passes all that the window says. */
+export const asksOf = (facts: Pick<PackFacts, 'notPaid' | 'leavingAsks'>): OrderWarningKind[] => facts.leavingAsks ?? (facts.notPaid.length > 0 ? ['PAYMENT_DUE_AT_SHIP'] : [])
+const passedOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'overrides'> => (asksOf(facts).length > 0 && draft.unpaid ? { overrides: asksOf(facts) } : {})
 
 /** What one press sends for a shipment, or for one new shipment. One box: the app puts everything in by itself. */
 export function bodyOf(facts: PackFacts, draft: PackDraft): FinishInput {
@@ -161,12 +164,11 @@ export function createsOf(target: PackFor & { kind: 'orders' }, draft: Pick<Pack
   if (draft.way === 'EACH') return target.orders.map((order) => ({ salesOrderId: order.id, destination, lines: order.lines }))
   return [{ salesOrderId: first.id, ...(target.orders.length > 1 ? { salesOrderIds: target.orders.map((order) => order.id) } : {}), destination, lines: target.orders.flatMap((order) => order.lines) }]
 }
-/** One by one: each order in one box of its own weight. */
+/** One by one: each order in one box of its own weight. What the window says of a payment or a price is read of the first order only, so nothing of it is passed: each order asks at the door. */
 export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): FinishInput => ({
   boxes: [{ grossWeightKg: weightOf(draft.weights[orderId] ?? '') ?? '0' }],
   ...transportOf(facts, { ...draft, number: '' }),
   ...(leavesWith(facts, draft) ? { leaves: true } : {}),
-  ...passedOf(facts, draft),
 })
 
 /** The words of a refusal the window knows by its code; `detail`: the server's own sentence where the code says too little. */
@@ -193,12 +195,13 @@ export function packProblem(error: unknown): PackProblem {
 
 /**
  * What the message says of the papers after the press, never more than is true: what the printers took, what they did not take (then it says
- * where to print it), or that the papers opened as a PDF. `opened`: null when they were to print by themselves.
+ * where to print it), or that the papers opened as a PDF. `opened`: null when they were to print by themselves, `note` when only the delivery
+ * note is left to print (`labelsCame`).
  */
-export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'notReady' | 'no' | null): string {
+export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'note' | 'notReady' | 'no' | null): string {
   // Who may not make the note reads who does; a label that did not come out is said here too.
   if (done.some((entry) => entry.note.state === 'OFFICE')) return done.some((entry) => entry.labels.due && !entry.labels.printed) ? 'done.packedNoLabel' : 'done.packed'
-  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
+  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'note' ? 'done.openedNote' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
   const label = { due: done.some((entry) => entry.labels.due), missing: done.some((entry) => entry.labels.due && !entry.labels.printed) }
   const note = { due: done.some((entry) => entry.note.id !== null), missing: done.some((entry) => entry.note.id !== null && !entry.note.printed) }
   if (note.missing && label.missing) return 'done.nothingPrinted'
@@ -206,6 +209,13 @@ export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], o
   if (label.missing) return 'done.labelNotPrinted'
   return note.due && label.due ? 'done.printed' : note.due ? 'done.notePrinted' : label.due ? 'done.labelPrinted' : 'done.packedOnly'
 }
+
+/** After these words a paper still has to be printed: the message carries the one button that does it. */
+const STILL_TO_PRINT: readonly string[] = ['done.opened', 'done.openedNote', 'done.notOpened', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted']
+export const printsNext = (papers: string): boolean => STILL_TO_PRINT.includes(papers)
+
+/** The label printer took every box label: the PDF does not hold them a second time, or a box gets two. */
+export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.labels.due && entry.note.id !== null) && done.every((entry) => !entry.labels.due || entry.labels.printed)
 
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {

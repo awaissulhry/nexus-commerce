@@ -30,6 +30,8 @@ export interface Whereabouts {
   readonly lineId: string | null
   /** The device's own station: a fixed tablet's (the station's waiting books only there). */
   readonly deviceStationId: string | null
+  /** Where they stood in their last session on their own phone and have not said today (./store.ts): asked, never named as the place of a call. */
+  readonly notSaid: { readonly departmentId: string; readonly stationId: string | null } | null
   /** They said that they are at the warehouse. */
   readonly atWarehouse?: true
 }
@@ -49,7 +51,7 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
       stations: said && session.stationId ? await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: STATION }) : [],
     }
   })
-  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId, ...(warehouse ? { atWarehouse: true as const } : {}) }
+  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId, notSaid: session.notSaid, ...(warehouse ? { atWarehouse: true as const } : {}) }
 
   const known: SiteStation[] = stations.map(({ workCentre, status, ...station }) => ({ ...station, kind: workCentre.kind, active: status === 'ACTIVE' }))
   const own = stationsOfDepartment(department, context.siteId, known)
@@ -66,7 +68,7 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
     }
   }
   const picked = taken && taken.id !== (await byItself()) ? { id: taken.id, code: taken.code, name: taken.name } : null
-  return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId }
+  return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId, notSaid: null }
 }
 
 /**

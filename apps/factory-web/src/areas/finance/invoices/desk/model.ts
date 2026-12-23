@@ -5,6 +5,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
 import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
+import type { OrderVat } from '../../../_shared/vat-check/api'
 
 /**
  * The page Invoices, pure: its four lists, what is picked, what the side shows, what a press answers. Everything a person sees is a key of
@@ -46,6 +47,7 @@ export type Row =
   | { readonly kind: 'press'; readonly key: string; readonly row: Press }
   | { readonly kind: 'unsent'; readonly key: string; readonly row: Press }
   | { readonly kind: 'goods'; readonly key: string; readonly row: GoodsRow }
+  | { readonly kind: 'vat'; readonly key: string; readonly row: OrderVat }
   | { readonly kind: 'refused'; readonly key: string; readonly row: RefusedRow }
   | { readonly kind: 'notSent'; readonly key: string; readonly row: NotSentRow }
   | { readonly kind: 'said'; readonly key: string; readonly row: SaidRow }
@@ -66,6 +68,7 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
     { kind: 'press', count: away.length, rows: away.map((row) => ({ kind: 'press', key: `press|${row.id}`, row })) },
     { kind: 'unsent', count: notSent.length, rows: notSent.map((row) => ({ kind: 'unsent', key: `unsent|${row.id}`, row })) },
     ...(work?.goods ? [{ kind: 'goods' as const, count: work.goods.count, rows: work.goods.rows.map((row) => ({ kind: 'goods' as const, key: row.key, row })) }] : []),
+    ...(work?.vat ? [{ kind: 'vat' as const, count: work.vat.count, rows: work.vat.rows.map((row) => ({ kind: 'vat' as const, key: `vat|${row.order.id}`, row })) }] : []),
     ...(work?.refused ? [{ kind: 'refused' as const, count: work.refused.count, rows: work.refused.rows.map((row) => ({ kind: 'refused' as const, key: `refused|${row.id}`, row })) }] : []),
     ...(work?.notSent ? [{ kind: 'notSent' as const, count: work.notSent.count, rows: work.notSent.rows.map((row) => ({ kind: 'notSent' as const, key: `notSent|${row.id}`, row })) }] : []),
     ...(work?.said ? [{ kind: 'said' as const, count: work.said.count, rows: work.said.rows.map((row) => ({ kind: 'said' as const, key: `said|${row.id}`, row })) }] : []),
@@ -92,7 +95,7 @@ export function mayTick(row: Row, can: Pick<FinanceAbilities, 'issueInvoices' | 
 export const goodsOf = (row: GoodsRow): Goods => (row.ddtId ? { ddtIds: [row.ddtId] } : { shipmentId: row.shipmentId!, ...(row.salesOrderId ? { salesOrderId: row.salesOrderId } : {}) })
 /** The invoices the ticked goods become, and the reminders the ticked late ones are (one reminder may name several invoices). */
 export function picksOf(rows: readonly Row[]): { readonly invoices: (Goods & { readonly seen?: { readonly goods: number } })[]; readonly reminders: { id: string; version: number }[] } {
-  const goods = rows.flatMap((row) => (row.kind === 'goods' ? [{ companyId: row.row.companyId, partyId: row.row.party.id, currency: row.row.currency, ddtId: row.row.ddtId, shipmentId: row.row.shipmentId, salesOrderId: row.row.salesOrderId, leftOn: row.row.leftOn }] : []))
+  const goods = rows.flatMap((row) => (row.kind === 'goods' ? [{ companyId: row.row.companyId, partyId: row.row.party.id, currency: row.row.currency, ddtId: row.row.ddtId, shipmentId: row.row.shipmentId, salesOrderId: row.row.salesOrderId, leftOn: row.row.leftOn, terms: row.row.terms }] : []))
   const reminders = new Map(rows.flatMap((row) => (row.kind === 'late' && row.row.reminder ? [[row.row.reminder.id, { id: row.row.reminder.id, version: row.row.reminder.version }] as const] : [])))
   // What the picked rows showed goes with the press: a sum that changed since then is looked at again.
   const seenOf = (ask: Goods): { readonly goods: number } | undefined => {
@@ -121,7 +124,7 @@ export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts
 /** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
 export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
 /** What the side says before the press: every stop, and what would leave the customer without a way to pay. */
-export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START'].includes(problem.code))
+export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START', 'NO_TAX_NUMBER'].includes(problem.code))
 
 /** An invoice of a company outside Italy (no tax office) with no day to pay by: said before the press, it stops nobody. */
 export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType'>): boolean => look.taxOffice === null && look.dueDate === null && look.docType !== 'TD04'
@@ -139,9 +142,9 @@ export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly p
 /** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
 
-const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
+const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
-const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
+const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'DAY_CHANGED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
 /** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */
 const HOLD = 'HOLD_'
 export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.length)}`

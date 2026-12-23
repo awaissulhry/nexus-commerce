@@ -165,12 +165,15 @@ export const MESSAGE_TEMPLATES = {
   'notifications.counts.second': { en: '{actor} asks you for the second yes: count {record} of {title}', it: '{actor} ti chiede il secondo sì: conteggio {record} di {title}' },
   'notifications.counts.apply': { en: '{actor} counted {title}. Look at count {record} and write it into the stock', it: '{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza' },
   'notifications.counts.approved': { en: '{actor} said yes to count {record} of {title}: write it into the stock', it: '{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza' },
+  'notifications.counts.takenBack': { en: '{actor} took back count {record} of {title}: the stock is as it was before', it: '{actor} ha annullato il conteggio {record} di {title}: la giacenza è come prima' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
   'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
+  // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
+  'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before

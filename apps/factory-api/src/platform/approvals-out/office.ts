@@ -24,6 +24,7 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
+import { takeQuestionFilesBack } from '../files/question-files'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
@@ -43,7 +44,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
-import { orderPicturesOf, pictureMovedSince } from './picture-before'
+import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
@@ -208,8 +209,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const marked = rows.filter((row) => row.markupFileId !== null)
   const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
-  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sourceFileId: true, id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
-  const pictures = await orderPicturesOf(client, rows)
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, visibility: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const before = await askedAboutBefore(client, rows)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -224,7 +225,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
-      pictureBefore: pictureMovedSince(row, pictures.get(`${row.recordType}:${row.recordId}`), files.filter((file) => file.recordId === row.id)),
+      pictureBefore: before.has(row.id),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
@@ -281,6 +282,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
       withdraw: status === 'OPEN',
+      takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
       decideForParty: overrides && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
       reverse: overrides && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
     },
@@ -592,6 +594,9 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
+      // The customer said no, and now another one is asked: what they did not want is the office's again (it may never have been theirs). Their no stays.
+      const refused = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'REFUSED', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } })
+      for (const { id } of refused) await takeQuestionFilesBack(tools, id)
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
       if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
@@ -641,6 +646,26 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
 }
 
 /**
+ * POST /approvals-out/:requestId/take-files-back: the files of a question that is over are the office's again. The customer said "this is not ours", or a
+ * wrong picture was seen late: they open it no more; what they answered, when and by whom stays. A question that still waits is withdrawn instead.
+ */
+export async function takeFilesBack(request: FastifyRequest, requestId: string, body: { readonly version: number }, idempotencyKey?: string) {
+  const { actor } = officeOf(request)
+  const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
+  const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
+  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask')
+  await command(request, { name: 'partners.approvals.takeFilesBack', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
+    const current = await lockRequest(tools.tx, requestId, body.version)
+    if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.')
+    const taken = await takeQuestionFilesBack(tools, requestId)
+    if (taken > 0) tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, after: { filesTakenBack: taken } })
+    return null
+  })
+  return officeRequest(request, requestId)
+}
+
+/**
  * An OPEN request withdrawn inside the calling command (the office's Withdraw; owr-ov-a7 BLOCKS A47: the request a new one
  * replaces): WITHDRAWN with when, by whom and why, its live links revoked, its partner task cancelled, audit and event.
  */
@@ -661,6 +686,7 @@ async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId:
   if (problem) throw new InvalidStateError(problem)
   await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   const revoked = await revokeLinksInCommand(tools, current, byId)
+  await takeQuestionFilesBack(tools, current.id) // a wall: what was sent by mistake opens for the customer no more
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
   tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
   await designWithdrawn(tools, current.id, byId) // the designer's wall: the design that went with it waits again

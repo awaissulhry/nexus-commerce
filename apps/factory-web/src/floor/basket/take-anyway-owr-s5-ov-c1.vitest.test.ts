@@ -5,7 +5,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { basketRead, FRAME, STITCHING } from './fixtures'
-import { helpTakeBasket, takeNeedsReason, takeReasonReady } from './help-take'
+import { helpTakeBasket, takeNeedsReason } from './help-take'
 import { deptOf, dockOf, elsewhereOf, qualityOf, stepBarOf, viewOf } from './model'
 import { BasketPageView, type BasketPageViewModel } from './page/view/BasketPageView'
 import { STEPS_READY } from './steps'
@@ -65,12 +65,6 @@ describe('owr-s5-ov-c1 (C47) — the take answers a warning: the window asks why
     expect(takeNeedsReason({ kind: 'offline' })).toBe(false)
   })
 
-  it('sends a few words: blank or two letters hold the button', () => {
-    expect(takeReasonReady('')).toBe(false)
-    expect(takeReasonReady('  ab  ')).toBe(false)
-    expect(takeReasonReady('The team is short.')).toBe(true)
-  })
-
   it('the take sends the reason (trimmed) only when there is one, each time with a fresh client id', async () => {
     const request = vi.fn(async () => ({ bundleId: 'bnd-0431', code: 'BN-7K-000431-Q', already: false }))
     const api = { get: vi.fn(async () => undefined), request } as unknown as ApiClient
@@ -85,15 +79,13 @@ describe('owr-s5-ov-c1 (C47) — the take answers a warning: the window asks why
 })
 
 describe('owr-s5-ov-c1 (C47) — the Help: take it window on the other team\'s card', () => {
-  it('draws the warning, the reason field, "Take it anyway" (held until a few words) and Back; the dock\'s words are not drawn twice', () => {
-    const html = draw(createElement(BasketPageView, { model: pageModel({ takeAnyway: { words: '' }, dock: { ...pageModel().dock, problem: 'This cannot be done now.' } }), onAction: () => undefined }))
+  it('draws the warning, three ready answers and "Other", "Take it anyway" (held until one is picked) and Cancel: no empty box to type in', () => {
+    const html = draw(createElement(BasketPageView, { model: pageModel({ takeAnyway: true, dock: { ...pageModel().dock, problem: 'This cannot be done now.' } }), onAction: () => undefined }))
     expect(html).toContain('data-window="open"')
     expect(html).toContain('Take it anyway?')
     expect(html).toContain('Your skills do not fully cover this step yet.')
-    expect(html).toContain('Why')
-    expect(html.split('Take it anyway').length - 1).toBeGreaterThanOrEqual(2)
-    expect(html).toContain('Write why first.')
-    expect(html).toContain('Back')
+    for (const answer of ['Somebody who knows this work is there too', 'This work is known from before', 'Nobody else is free', 'Other (say why)']) expect(html, answer).toContain(answer)
+    expect(html).not.toContain('<textarea')
     // The take's own problem: inside the window in the place of the card's line (as often as with the window closed).
     const said = (page: string) => page.split('This cannot be done now.').length - 1
     const shut = draw(createElement(BasketPageView, { model: pageModel({ dock: { ...pageModel().dock, problem: 'This cannot be done now.' } }), onAction: () => undefined }))
@@ -102,13 +94,13 @@ describe('owr-s5-ov-c1 (C47) — the Help: take it window on the other team\'s c
     // Closed: no window, the card as before.
     const closed = draw(createElement(BasketPageView, { model: pageModel(), onAction: () => undefined }))
     expect(closed).not.toContain('data-window="open"')
-    expect(closed).toContain('Help: take it')
+    expect(closed).toContain('Take it for the other team')
   })
 
   it('in Italian too (the floor says "tu")', () => {
-    const html = draw(createElement(BasketPageView, { model: pageModel({ takeAnyway: { words: 'Manca una persona.' } }), onAction: () => undefined }), 'it')
+    const html = draw(createElement(BasketPageView, { model: pageModel({ takeAnyway: true }), onAction: () => undefined }), 'it')
     expect(html).toContain('Prenderlo comunque?')
     expect(html).toContain('Prendilo comunque')
-    expect(html).not.toContain('Prima scrivi il perché.')
+    expect(html).toContain('Nessun altro è libero')
   })
 })

@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
+import { samePrice } from '../../pricing/agreed'
 import { LINE_CHANGE_STATUSES, MAX_REASON, type SalesOrderStatus } from '../orders/orders'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, type SalesLineKind } from '../quotes/quotes'
 import type { LinePick } from '../configurator/rules'
@@ -87,6 +88,18 @@ export function snapshotOf(header: SnapshotHeader, lines: readonly SnapshotLine[
     header: { ...header },
     lines: [...lines].sort((a, b) => a.seq - b.seq).map((line) => ({ ...line, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice })) })),
   }
+}
+
+/** Did a price of a line move (its own, or one of its sizes'): a new day, an address or other pieces move none. A price that was to come is none yet. */
+export function pricesMoved(before: Pick<OrderSnapshot, 'lines'>, after: Pick<OrderSnapshot, 'lines'>): boolean {
+  const was = new Map(before.lines.map((line) => [line.id, line]))
+  const own = (line: SnapshotLine, size: SnapshotSize) => size.unitPrice ?? line.unitPrice
+  return after.lines.some((line) => {
+    const old = was.get(line.id)
+    if (!old || old.priceToFollow) return false
+    if (!samePrice(old.unitPrice, line.unitPrice)) return true
+    return line.sizes.some((size) => { const same = old.sizes.find((one) => one.size === size.size); return same !== undefined && !samePrice(own(old, same), own(line, size)) })
+  })
 }
 
 // ---- the difference -------------------------------------------------------------------------------------------------

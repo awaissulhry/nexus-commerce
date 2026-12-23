@@ -13,7 +13,7 @@ import { optionWords, withOptions } from './options-block'
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
 import { abroadReasonWords, isTaxName, taxNumberName, type TaxNumberField } from '../tax/abroad'
 import { abroadWords, sizeInWords, unitInWords } from './abroad'
-import { addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
+import { addressComplete, addressLine, companyCountry, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
 import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
 import { lookOf, type AttachedLook } from './look/attached'
 import { withRequired, type DesignColumn } from './look/design'
@@ -317,9 +317,9 @@ function validZone(zone: string): boolean {
   }
 }
 
-function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage, abroad: boolean): string[] {
+function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage, abroad: boolean, home: string | null): string[] {
   const lines = [party.name.trim()]
-  if (party.address) lines.push(addressLine(party.address, language, abroad))
+  if (party.address) lines.push(addressLine(party.address, language, home))
   // The paper of a company outside Italy names a tax number as its own country does, not as an Italian one.
   const nameOf = (field: TaxNumberField): string => (abroad ? taxNumberName(party.address?.country ?? '', field, party[field] ?? '', language) : field === 'vatNumber' ? words.party.vat : words.party.fiscalCode)
   const tax = [filled(party.vatNumber) ? `${nameOf('vatNumber')} ${party.vatNumber.trim()}` : null, filled(party.fiscalCode) ? `${nameOf('fiscalCode')} ${party.fiscalCode.trim()}` : null].filter(
@@ -333,9 +333,9 @@ function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWor
   return lines
 }
 
-const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage, abroad: boolean): string[] => [
+const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage, home: string | null): string[] => [
   ...(filled(place.name) ? [place.name.trim()] : []),
-  addressLine(place, language, abroad),
+  addressLine(place, language, home),
 ]
 
 /** What a line is, with its size in words where the description does not name it and no column does. */
@@ -545,22 +545,24 @@ function blocks(input: DocumentInput, words: DocumentWords, look = false): Compo
   const abroad = !inItaly(input.company)
   // B-W2b-GB02 (G150): a self-invoice's party is its supplier, the seller.
   const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : look && input.type === 'INVOICE_COPY' ? (input.invoice?.kind === 'TD04' ? LOOK_WORDS[language].creditNoteTo : LOOK_WORDS[language].invoiceTo) : words.headings.party[input.type]
-  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language, abroad) }]
-  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language, abroad) })
+  // A company abroad names Italy too; a paper of the customs names every country.
+  const home = input.type === 'COMMERCIAL_INVOICE' ? null : companyCountry(input.company)
+  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language, abroad, home) }]
+  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language, home) })
   if (input.type === 'DDT') {
     const transport = input.transport!
-    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language, abroad) })
+    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language, home) })
     if (transport.transportBy === 'CARRIER' && transport.carrier) {
       const carrier = transport.carrier
       result.push({
         heading: words.headings.carrier,
-        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language, abroad)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
+        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language, home)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
       })
     }
   }
   // A look says on a bill where the goods went, when that is another place.
-  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language, abroad) })
-  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language, abroad) })
+  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language, home) })
+  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language, home) })
   return result
 }
 
@@ -579,13 +581,13 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
     const exempt = filled(entry.nature) && parseDecimal(entry.rate)?.isZero() === true
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
-  if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
-  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
+  if (totalsOf.vatLater === true) rows.push({ label: inItaly(input.company) ? words.totals.vatLater.label : abroadWords(input.language).tax, value: words.totals.vatLater.value, strong: false })
+  rows.push({ label: totalsOf.vatLater === true ? (inItaly(input.company) ? words.totals.vatLater.total : abroadWords(input.language).noTax) : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
   const paidBefore = totalsOf.paidBefore ?? []
   for (const paid of paidBefore) {
     const said = abroadWords(input.language)
-    rows.push({ label: `${paid.takenOff ? said.paid : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
+    rows.push({ label: `${paid.takenOff ? said.paid : paid.over ? said.over : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
   }
   if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: paidBefore.length > 0 ? abroadWords(input.language).toPay : words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows
@@ -594,7 +596,7 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
 /** B-W2b-391: a proforma is never a tax document; then what its purpose says (values for customs, no commercial value, a payment request). */
 function proformaNotices(input: DocumentInput, words: DocumentWords): string[] {
   const proforma = input.proforma!
-  const purpose = proforma.purpose === 'PREPAYMENT' ? words.proforma.prepayment : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
+  const purpose = proforma.purpose === 'PREPAYMENT' ? (inItaly(input.company) ? words.proforma.prepayment : words.proforma.prepaymentAbroad) : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
   return [words.proforma.notice, purpose]
 }
 

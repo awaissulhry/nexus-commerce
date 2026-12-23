@@ -27,7 +27,7 @@ import { PackWindow } from '../pack-window/PackWindow'
 import { useLive } from '../shipments/hooks'
 import { useToast } from '@nexus/ui/components'
 import { OurWarehousesPage } from '../our-warehouses/OurWarehousesPage'
-import { ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
+import { newLabelsPdf, ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab } from './model'
 import { askedByOrder } from '../packages/model'
@@ -212,6 +212,15 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         toast(said.detail ?? w(said.key), 'danger')
       })
   }
+  // The printer of the warehouse did not make them: as a PDF they come out of any printer.
+  const newLabel = (row: ShipmentLine) => {
+    openPdfWhenMade(() => newLabelsPdf(api, row.id), `${row.number}.pdf`)
+      .then(loadShipments)
+      .catch((error: unknown) => {
+        const said = packProblem(error)
+        toast(said.detail ?? w(said.key), 'danger')
+      })
+  }
   const [opening, setOpening] = useState<ShipmentLine | null>(null)
   const paperBack = async (row: ShipmentLine) => {
     setBusy(true)
@@ -316,6 +325,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         onTakeBack: (row) => (row.status === 'PACKED' ? setOpening(row) : leaving.takeBack(row)),
         onDelivered: (shipmentId) => setRowAct({ shipmentId, act: 'delivered' }),
         onArrived: (shipmentId) => setRowAct({ shipmentId, act: 'arrived' }),
+        onNewLabel: newLabel,
       }}
     />
     {packing ? (

@@ -225,6 +225,22 @@ describe('every design case draws in both languages with no key left on screen',
   }
 })
 
+describe('"For every customer", in the open', () => {
+  const page = (id: string) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === id)!.model, 'en')
+  const facts = (html: string) => /<section id="pd-facts"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+  it('one switch in Product facts, once on the page; a product of one brand has none', () => {
+    const html = page('owner')
+    expect(facts(html)).toContain('aria-label="For every customer"')
+    expect(html.match(/aria-label="For every customer"/g)).toHaveLength(1)
+    expect(page('private-label')).not.toContain('aria-label="For every customer"')
+  })
+  it('one customer alone has it until now: said beside the tick, which stays free', () => {
+    expect(facts(page('only-one'))).toContain('Until now only Moto Esempio Bologna (demo) has it.')
+    expect(facts(page('only-one'))).toMatch(/<input[^>]*aria-label="For every customer"(?![^>]*disabled)|aria-label="For every customer"(?![^>]*disabled)/)
+    expect(facts(page('owner'))).not.toContain('Until now only')
+  })
+})
+
 describe('no money anywhere in the depth', () => {
   // owb-pd-f1d: since owb-pd4 the Overview has its own "Agreed prices" section (#pd-prices, design § 5q; only with the price grain —
   // the Owner's cases have it). The depth's parts still draw no money: the page is checked without that one section.

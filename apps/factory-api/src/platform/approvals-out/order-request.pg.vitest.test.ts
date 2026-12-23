@@ -314,6 +314,22 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect(((await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]).filter((card) => card.orderId === orderId)).toEqual([])
     expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
   })
+
+  it('a new drawing of one line after the yes: the list, the band and the print say that the yes was for the picture before; the same drawing under another name says nothing', async () => {
+    const line = (await one<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq LIMIT 1`, [orderId])).id
+    /** Planted: a line's drawing comes in by an upload of the browser, which no test here can make. */
+    const drawing = async (originalName: string, body: Buffer) => {
+      const file = await storeGeneratedFile(h.files, system(), { companyId: world.companyA, recordType: 'SalesOrderLine', recordId: line, kind: 'PHOTO', originalName, contentType: 'image/png', body })
+      await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET category = 'ARTWORK' WHERE id = '${file.id}'; COMMIT`)
+    }
+    const said = async () => [(await sheetRow())?.news.design, (await orderList())[0]?.pictureBefore, (await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designBefore]
+    h.clock.advance(60_000)
+    // What the customer said yes to, put on the line as a file of its own with another name.
+    await drawing('Made-up, another name.png', PNG)
+    expect(await said()).toEqual(['APPROVED', false, false])
+    await drawing('Made-up, another drawing.png', Buffer.concat([PNG, Buffer.from('Made-up')]))
+    expect(await said()).toEqual(['BEFORE', true, true])
+  })
 })
 
 describe('owr-s1-r5-3 the office doors of a Draft order’s design', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

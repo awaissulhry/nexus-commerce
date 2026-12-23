@@ -54,6 +54,8 @@ export const askInvoicesContract = defineContract({
           contactId: id().optional(),
           /** What the person saw (VAT included beside the list, the goods alone on a ticked row): another sum now is refused, "look again". */
           seen: money.price(input({ gross: z.number().int().optional(), goods: z.number().int().optional() })).optional(),
+          /** The day the person saw on it: another day is another date and another number. */
+          seenDay: businessDate().optional(),
         }),
       )
       .min(1)
@@ -87,6 +89,12 @@ export const checkInvoiceContract = defineContract({
       /** The number it will get if nobody is faster. */
       numberPreview: z.string().nullable(),
       /** The deposit's own invoices the press makes first, with the numbers they will get: this one takes them off. */
+      /** What they paid for these goods before that is not placed on an invoice (a deposit without one of its own): the mail does not ask for it again. */
+      paidBefore: money.price(z.number().int()),
+      /** What they paid before that this invoice does not take: it stays for the next one. */
+      depositKept: money.price(z.number().int()),
+      /** No invoice comes after this one: what stays is more than the order asks. */
+      depositIsOver: z.boolean(),
       depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),
@@ -95,6 +103,8 @@ export const checkInvoiceContract = defineContract({
       mail: output({ contacts: z.array(contactView), problem: mailProblem.nullable() }),
       /** `none`: no connection; `practice`: linked, nothing leaves; `linked`. Null: a company outside Italy, no file is made. */
       taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+      /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
+      depositsUnsent: z.array(z.string()),
       /** From a company outside the EU: the EU country whose import VAT the customer pays at the customs. */
       importVatIn: z.string().nullable(),
       /** The paper as the customer will see it (factory-domain documents: the screen draws it by the same rules as the PDF). */

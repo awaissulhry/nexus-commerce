@@ -255,7 +255,25 @@
     "shownToLabel": "Chi lo vede nel portale",
     "shown": {
       "BRAND_ONLY": "Solo le persone di {brand}",
-      "EVERY_CUSTOMER": "Ogni cliente a cui il catalogo lo offre"
+      "EVERY_CUSTOMER": "Tutti i clienti",
+      "WHO_HAS_IT": "Chi lo ha in un listino, ha un prezzo concordato o lo ha ordinato"
+    },
+    "every": {
+      "title": "Per tutti i clienti",
+      "yes": "Sì: ogni cliente lo trova",
+      "no": "No",
+      "what": "Con la spunta ogni cliente lo trova e può chiederlo, anche senza listino: poi il prezzo lo dici tu.",
+      "who_one": "{count} cliente ha un portale oggi: {names}.",
+      "who_other": "{count} clienti hanno un portale oggi: {names}.",
+      "on": "Ora ogni cliente lo trova.",
+      "off": "Non è più per tutti i clienti. Ciò che è ordinato resta ordinato.",
+      "stop": {
+        "BRAND": "È fatto per un solo marchio: lo vede solo quel marchio.",
+        "DRAFT": "È una bozza: prima rendilo attivo.",
+        "ARCHIVED": "È archiviato: non è offerto a nessuno."
+      },
+      "only": "Finora ce l'ha solo {name}. È il suo? Allora dagli il suo marchio, non questa spunta.",
+      "onlyOne": "Finora ce l'ha un solo cliente. È il suo? Allora dagli il suo marchio, non questa spunta."
     },
     "soldUnder": "Venduto con il nostro nome",
     "soldToggle": "Venduto con il nostro nome",

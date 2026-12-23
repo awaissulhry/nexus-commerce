@@ -66,7 +66,7 @@ export const listLabelTemplates = (api: ApiClient, signal?: AbortSignal): Promis
 
 // ---- "Changed by" -------------------------------------------------------------------------------------------------------
 
-const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string(), after: z.unknown(), actorName: z.string().nullable() })
+const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string().nullable(), after: z.unknown(), actorName: z.string().nullable() })
 export type AuditEntry = z.infer<typeof auditEntry>
 
 /** The newest audited writes of a record (or of every record of a type), newest first (audit.read). */

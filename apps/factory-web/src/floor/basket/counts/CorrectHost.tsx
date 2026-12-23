@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ChevronLeft, CircleAlert, History, Hourglass, MessageCircleQuestion, Pencil, SearchCheck, Send, Tags } from 'lucide-react'
+import { ChevronLeft, CircleAlert, History, Hourglass, MessageCircleQuestion, Pencil, SearchCheck, Send, Tags } from 'lucide-react'
 import { FloorButton, FloorList, FloorListRow, useConfirmFeedback } from '@nexus/ui/floor'
 import type { ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -12,10 +12,12 @@ import { FloorState } from '../../frame/view/FloorState'
 import { useFloorFormatLocale } from '../../use-floor-locale'
 import { fetchMine } from '../../tasks/scans/api'
 import { CORRECTION_REASONS, totalOfTarget, type CorrectionReason, type CorrectionTarget } from '../../tasks/scans/model'
+import { queuedView } from '../../tasks/shared/queued'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import { basketNameOf } from '../model'
 import { useFloorWindowLabels } from '../parts'
 import { correctDoor } from './correct-door'
+import { CorrectionSent } from './CorrectionSent'
 import { correctHeld, correctPayload, counted, draftOf, type CountDraft } from './model'
 import { useCountReasons } from './use-reasons'
 import { CountsBody, type ReasonAsk } from './view/CountsBody'
@@ -30,13 +32,13 @@ type Step =
   | { readonly kind: 'loading'; readonly scanId: string | null }
   | { readonly kind: 'list'; readonly rows: readonly CorrectionTarget[] }
   | { readonly kind: 'one'; readonly target: CorrectionTarget; readonly rows: readonly CorrectionTarget[]; readonly draft: CountDraft; readonly why: CorrectionReason | null; readonly busy: boolean }
-  | { readonly kind: 'sent' }
+  | { readonly kind: 'sent'; readonly clientEventId: string }
   | { readonly kind: 'problem'; readonly offline: boolean }
 
 const WHY_ICON: Readonly<Record<CorrectionReason, ReasonTile['icon']>> = { count: <History />, reason: <Tags />, found: <SearchCheck />, other: <MessageCircleQuestion /> }
 
 export function CorrectHost() {
-  const { api, me, online, queue, sessionEnded } = useFloor()
+  const { api, me, online, queue, queueSnapshot, sessionEnded } = useFloor()
   const t = useT('floor-counts')
   const labels = useFloorWindowLabels()
   const locale = useFloorFormatLocale()
@@ -73,9 +75,9 @@ export function CorrectHost() {
     if (step.kind !== 'one' || step.busy || step.why === null || correctHeld(step.target, step.draft, step.why)) return
     setStep({ ...step, busy: true })
     try {
-      await queue.enqueue('production.scan.ask', correctPayload(step.target, step.draft, t(`why.${step.why}`)))
+      const item = await queue.enqueue('production.scan.ask', correctPayload(step.target, step.draft, t(`why.${step.why}`)))
       feedback('success')
-      setStep({ kind: 'sent' })
+      setStep({ kind: 'sent', clientEventId: item.clientEventId })
     } catch {
       feedback('error')
       setStep({ kind: 'problem', offline: false })
@@ -100,14 +102,11 @@ export function CorrectHost() {
         </FloorState>
       )
       break
-    case 'sent':
+    case 'sent': {
       title = t('correct.title')
-      body = (
-        <FloorState tone="success" icon={<Check />} title={t('correct.sent')}>
-          <p className="fw-floor-state-text">{t('correct.stays')}</p>
-        </FloorState>
-      )
+      body = <CorrectionSent view={queuedView(queueSnapshot, step.clientEventId)} online={online} />
       break
+    }
     case 'list':
       body =
         step.rows.length === 0 ? (

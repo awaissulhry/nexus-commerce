@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
-import { askAnswer, noApproverWords, replacesOwn, standingTotal, stillOpen, type SubstituteKind } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { askAnswer, noApproverWords, replacesOwn, standingTotal, standsFor, stillOpen, type SubstituteKind } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { NOT_COUNTED_WORDS, usabilityOf } from '@nexus/factory-domain/planning/usable'
 import type { AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -74,9 +74,10 @@ export function ratioOf(loaded: Pick<Loaded, 'line' | 'own'>, kind: SubstituteKi
 }
 
 /** What standing substitutions of the line stand for, of its own material (base unit). */
-export async function standingOf(db: Reader, loaded: Pick<Loaded, 'standing'>): Promise<Decimal> {
+export async function standingOf(db: Reader, loaded: Pick<Loaded, 'standing' | 'line'>): Promise<Decimal> {
   const views = await substitutionViews(db, loaded.standing)
-  return new Dec(standingTotal(views.map((view) => ({ status: view.status, replaces: view.replaces?.quantity ?? null }))))
+  const own = (view: (typeof views)[number]): boolean => view.kind === 'OWN_MATERIAL' && loaded.line.colourIds.includes(view.substitute.colour?.id ?? null)
+  return new Dec(standingTotal(views.map((view) => ({ status: view.status, replaces: standsFor({ replaces: view.replaces?.quantity ?? null, left: view.left, ownInLineColour: own(view) }) }))))
 }
 
 /** Who would approve a request with these facts: the first switched-on rule that holds (a dry run of the engine's choice). */

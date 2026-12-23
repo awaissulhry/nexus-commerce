@@ -158,7 +158,7 @@ async function assertFinding(db: Pick<Reader, 'defectCode'>, kind: InProcessKind
   const problems = findingProblems(kind, finding)
   if (problems.length > 0) throw invalid('The finding is not valid.', problems, prefix)
   const defect = await defectOf(db, finding.defectCodeId, prefix)
-  if (defect?.critical && kind === 'ROVING' && finding.outcome !== 'RED') throw invalid('A critical defect is red.', [{ path: 'outcome', message: 'A critical defect (safety or compliance) is red, whatever the count (QHS-002).' }], prefix)
+  if (defect?.critical && kind === 'ROVING' && finding.outcome !== 'RED') throw invalid('A critical defect is red.', [{ path: 'outcome', message: 'A critical defect (safety or compliance) is red, whatever the count.' }], prefix)
 }
 
 /** The APPROVED version a check runs on: the one named (of the stage and company), else the plan that applies. */
@@ -433,7 +433,7 @@ async function planBlockers(db: Reader, row: CheckRow): Promise<{ readonly missi
 function planStops(blockers: Awaited<ReturnType<typeof planBlockers>>, mayConcede: boolean): readonly CheckResult[] {
   if (blockers.missing) refuse({ code: 'PLAN_RESULTS', message: blockers.missing, fix: 'Answer the plan first, or record what failed.' })
   if (!blockers.failed) return []
-  if (!mayConcede) refuse({ code: 'PLAN_RESULTS', message: `Critical check ${blockers.failed.code} (${blockers.failed.label}) failed: the check cannot pass (QHS-002).`, fix: 'Answer the plan first, or record what failed.' })
+  if (!mayConcede) refuse({ code: 'PLAN_RESULTS', message: `Critical check ${blockers.failed.code} (${blockers.failed.label}) failed: the check cannot pass.`, fix: 'Answer the plan first, or record what failed.' })
   return [criticalFailedCheck(blockers.failed)]
 }
 

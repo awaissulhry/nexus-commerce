@@ -6,7 +6,7 @@ import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 // F-OP-121: the join verdict's codes.
 import { JOIN_PROBLEM_CODES } from '@nexus/factory-domain/shipping/shipments'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds' // owb-ss3
+import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds' // owb-ss3
 
 /**
  * Every call of the shipping office screens (SCR-066 the shipments list, SCR-067 a shipment), with the answer's shape
@@ -46,7 +46,7 @@ export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number]
 export const EVIDENCE_KINDS = ['CMR', 'CARRIER_INVOICE', 'POD', 'OTHER'] as const
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number]
 /** B-W2a-48 (LOG-105): factory-domain shipping/shipments/freight FREIGHT_BASES (why the site's rule gives what it gives). */
-export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
+export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'PRICE_TO_FOLLOW', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
 export type FreightBasis = (typeof FREIGHT_BASES)[number]
 /** DOCUMENT_VIEW's longest (packages/factory-domain links/purposes). */
 export const LINK_EXPIRY_DAYS = 365
@@ -136,6 +136,7 @@ export const shipmentRowSchema = z.object({
   leg: z.object({ warehouseName: z.string(), state: z.enum(['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON']), arrivedAt: instant.nullable(), forwardedAt: instant.nullable() }).nullable().optional(),
   /** It goes straight to the brand's own customer (the order's delivery address). */
   deliverDirectly: z.boolean().optional(),
+  newLabelsMissing: z.array(z.number()).optional(),
 })
 export type ShipmentRow = z.infer<typeof shipmentRowSchema>
 
@@ -385,6 +386,7 @@ export const shipmentSchema = z.object({
    * order it carries, and the goods would leave to the customer — the window's yellow line BEFORE Ship it (absent: the 409 says it).
    */
   paymentDue: z.boolean().optional(),
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 const oneShipment = z.object({ shipment: shipmentSchema })
@@ -966,6 +968,10 @@ export const evidenceSchema = z.object({
   note: z.string().nullable(),
   neededBySale: z.boolean(),
   toCountry: z.string().nullable().optional(),
+  /** Asked again for goods that left later: papers filed until then prove nothing of them. */
+  papersCountSince: z.string().nullable().optional(),
+  /** Pieces that went on their own and are not proven yet: of whom a paper is still to come. */
+  toProve: z.array(z.object({ partId: z.string(), name: z.string().nullable(), city: z.string().nullable(), country: z.string().nullable(), pieces: z.number(), sentAt: z.string() })).optional(),
   papers: z.array(evidencePaperSchema),
 })
 export type Evidence = z.infer<typeof evidenceSchema>

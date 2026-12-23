@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { TRANSPORT_BY } from '@nexus/factory-domain/shipping/shipments'
@@ -30,12 +31,20 @@ const partView = output({
   transportBy: z.enum(TRANSPORT_BY),
   carrierName: z.string().nullable(),
   trackingNumber: z.string().nullable(),
+  /** Who fetched them; null: a courier or our driver took them, or nobody was named. */
+  collectedByName: z.string().nullable(),
   /** Its delivery note; null: it travels without one. `live` false: annulled, a new one is still to be made. */
   note: output({ id: id(), number: z.string(), live: z.boolean() }).nullable(),
   sentAt: instant(),
+  /** It came to the one it was for; null: nobody said so. */
+  arrivedAt: instant().nullable(),
+  /** The customer's package it left with. */
+  package: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
   takenBackAt: instant().nullable(),
   /** Why the reader can not take it back (null: they can). */
   back: held.nullable(),
+  /** Its box label, with the address of these pieces, was not printed yet (false too when another label says where they go). */
+  labelMissing: z.boolean(),
   /** Over a customs border from the warehouse: its own customs papers (null: it crosses none, or was taken back). */
   customs: output({
     invoice: output({ documentId: id() }).nullable(),
@@ -57,16 +66,22 @@ export const partsContract = defineContract({
       /** Why nothing may be sent now; `may`: the reader's own right. */
       held: held.nullable(),
       may: z.boolean(),
-      goods: z.array(output({ shipmentLineId: id(), orderId: id(), order: z.string(), styleId: id(), name: z.string(), colour: z.string(), size: z.string(), left: z.number().int(), serials: z.array(z.string()) })),
+      goods: z.array(output({ shipmentLineId: id(), orderId: id(), order: z.string(), styleId: id(), name: z.string(), colour: z.string(), size: z.string(), left: z.number().int(), /** How many no package asks for. */ free: z.number().int(), serials: z.array(z.string()) })),
+      /** Packages of the customer that wait for some pieces of this box, agreed by both sides: they leave with their address and courier. */
+      packages: z.array(output({ id: id(), seq: z.number().int().nullable(), pieces: z.array(output({ shipmentLineId: id(), quantity: z.number().int() })), to: addressView, transportBy: z.enum(TRANSPORT_BY).nullable(), carrierName: z.string().nullable(), ownLabel: output({ came: z.boolean() }).nullable() })),
       /** It travels with a delivery note, made in the same press. */
       note: z.boolean(),
       /** The courier the window starts with; null: none is usual. */
     courier: z.string().nullable(),
     paymentDue: z.boolean(),
+      /** All that the press asks about it before it leaves, the payment among it. */
+      leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
       /** Where it may go: the order's address first, then the customer's others. */
       addresses: z.array(addressView),
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */
       boxGrams: z.number().int().nullable(),
+      /** How many boxes it lies in: all that is there goes in as many. */
+      boxes: z.number().int(),
       labelFiles: z.array(output({ id: id(), name: z.string() })),
       /** `mine`: the reader makes our customs papers and sees what goods cost; `sees`: opens them. */
       customs: output({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY), mine: z.boolean(), sees: z.boolean() }),
@@ -80,10 +95,14 @@ export const sendPartContract = defineContract({
   body: input({
     version,
     pieces: z.array(input({ shipmentLineId: id(), quantity: z.number().int().min(1), serials: z.array(words(80)).max(500).optional() })).min(1).max(200),
+    /** The customer's package these pieces are for: exactly its pieces, to its address (`to` fills what it leaves open). */
+    packageId: id().nullable().optional(),
     to: addressInput,
     transportBy: z.enum(TRANSPORT_BY),
     carrierName: z.string().trim().max(120).nullable().optional(),
     trackingNumber: z.string().trim().max(100).nullable().optional(),
+    /** The customer fetches them: who takes them, and the plate. */
+    collectedBy: input({ name: z.string().trim().max(COLLECTION_LIMITS.name), plate: z.string().trim().max(COLLECTION_LIMITS.plate * 2).nullish() }).optional(),
     packages: z.number().int().min(1).max(999),
     grossWeightKg: kg,
     labelFileId: id().nullable().optional(),
@@ -98,6 +117,12 @@ export const partBackContract = defineContract({
   params: partParams,
   body: input({ version, reason: z.string().trim().min(3).max(500) }),
   response: { 200: output({ shipmentId: id(), pieces: z.number().int(), left: z.number().int(), note: z.string().nullable(), version: z.number().int() }) },
+})
+
+export const partArrivedContract = defineContract({
+  params: partParams,
+  body: input({ version, arrived: z.boolean() }),
+  response: { 200: output({ shipmentId: id(), version: z.number().int() }) },
 })
 
 export const partNumberContract = defineContract({

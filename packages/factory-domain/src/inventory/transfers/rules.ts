@@ -9,7 +9,8 @@ import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
  * (factory-db warehouse-depth guards, B-W2b-277) holds the same rules as the last word.
  *
  *   DRAFT            lines are added, changed and removed; it is shipped (its goods move onto the transit place of the
- *                    sending site with a TRANSFER each, the DDT number is taken) or cancelled
+ *                    sending site with a TRANSFER each, the DDT number is taken) or cancelled. Or its paper is made first (`prepared`: the DDT
+ *                    with its number; nothing on it changes any more) and it leaves with it later, by one press of the office or the floor
  *   SHIPPED          in transit: the goods are the SENDING site's stock on its transit place until they are received
  *   PARTLY_RECEIVED  part of it arrived (more may come)
  *   RECEIVED         every line arrived in full or says why not (its difference's reason); what is still on the transit
@@ -31,17 +32,18 @@ export const isInTransit = (status: TransferStatus): boolean => IN_TRANSIT_STATU
 export const isOpenTransfer = (status: TransferStatus): boolean => status !== 'RECEIVED' && status !== 'CANCELLED'
 
 /** The state a person reads (the list's column, the record, the Export file, the filter bar): in transit once shipped; received in full is RECEIVED while a difference waits to be settled, CLOSED with none left. */
-export const TRANSFER_LIFECYCLES = ['DRAFT', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'] as const
+export const TRANSFER_LIFECYCLES = ['DRAFT', 'PREPARED', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'] as const
 export type TransferLifecycle = (typeof TRANSFER_LIFECYCLES)[number]
 
-export function transferLifecycle(status: TransferStatus, openDifferences: number): TransferLifecycle {
+export function transferLifecycle(status: TransferStatus, openDifferences: number, prepared = false): TransferLifecycle {
+  if (status === 'DRAFT' && prepared) return 'PREPARED'
   if (status === 'SHIPPED') return 'IN_TRANSIT'
   if (status === 'RECEIVED') return openDifferences > 0 ? 'RECEIVED' : 'CLOSED'
   return status
 }
 
 /** The states a person reads of one status (N33: an older link says the status). */
-export const lifecyclesOfStatus = (status: TransferStatus): readonly TransferLifecycle[] => [...new Set([transferLifecycle(status, 1), transferLifecycle(status, 0)])]
+export const lifecyclesOfStatus = (status: TransferStatus): readonly TransferLifecycle[] => [...new Set([transferLifecycle(status, 1), transferLifecycle(status, 0), transferLifecycle(status, 0, true)])]
 
 /** The design's tiles (saved filters): In transit, Arriving today, With differences (a difference not settled yet). */
 export const TRANSFER_TILES = ['IN_TRANSIT', 'ARRIVING_TODAY', 'WITH_DIFFERENCES'] as const
@@ -91,6 +93,9 @@ export const TRANSFER_REFUSALS = [
   'NOT_A_TRANSIT_PLACE',
   'PLACE_NOT_USABLE',
   'NOT_DRAFT',
+  'PAPER_MADE',
+  'NO_PAPER',
+  'UNDO_OVER',
   'NOT_IN_TRANSIT',
   'NOT_SHIPPED',
   'NO_LINES',
@@ -134,6 +139,9 @@ export const TRANSFER_REFUSAL_WORDS: Readonly<Record<TransferRefusal, string>> =
   NOT_A_TRANSIT_PLACE: 'The goods travel on a transit place of the sending site that is not archived.',
   PLACE_NOT_USABLE: 'A place to pick from or to put into is a place of its site, not archived and not a transit place.',
   NOT_DRAFT: 'Only a draft transfer changes its lines, ships or is cancelled.',
+  PAPER_MADE: 'Its paper is made with its number: nothing on it changes. If it is wrong, cancel the transfer and write a new one.',
+  NO_PAPER: 'The office makes its paper first.',
+  UNDO_OVER: 'Only who said “It left” takes it back, within five minutes.',
   NOT_IN_TRANSIT: 'Goods are received while the transfer is in transit (shipped or partly received).',
   NOT_SHIPPED: 'Nothing of this transfer left yet.',
   NO_LINES: 'A transfer ships once it has a line.',
@@ -158,7 +166,7 @@ export const TRANSFER_REFUSAL_WORDS: Readonly<Record<TransferRefusal, string>> =
   NO_TRANSFER_SERIES: 'The sending company has no transfer series: an administrator sets it up under numbering.',
   NO_LOT_SERIES: 'The receiving company has no lot series: an administrator sets it up under numbering.',
   DDT_NOT_PRINTABLE: 'The DDT cannot be printed as it stands (the companies’ legal data or addresses).',
-  NO_DDT: 'This transfer has no DDT yet: it gets one when it is shipped.',
+  NO_DDT: 'This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.',
   NO_RIGHT_FROM: 'This needs the right to keep transfers at the sending site.',
   NO_RIGHT_TO: 'This needs the right to keep transfers at the receiving site.',
 })
@@ -294,6 +302,8 @@ export interface LineDraftFacts {
   readonly quantity: Decimal
   /** What the place holds of that stock key now (null: not read). */
   readonly available: Decimal | null
+  /** The lot is a customer's own goods (also of a thing we keep without lots). */
+  readonly lotOwned?: boolean
   /** A hide named on another line of a transfer that has not left. */
   readonly hideElsewhere: boolean
 }
@@ -302,7 +312,7 @@ export interface LineDraftFacts {
 export function lineProblems(facts: LineDraftFacts): TransferProblem[] {
   const problems: TransferProblem[] = []
   const lots = facts.tracking === 'LOT' || facts.tracking === 'HIDE'
-  if (!lots && (facts.lotId || facts.hideId)) problems.push(problem('NOT_TRACKED'))
+  if (!lots && ((facts.lotId && !facts.lotOwned) || facts.hideId)) problems.push(problem('NOT_TRACKED'))
   if (lots && !facts.lotId) problems.push(problem(facts.tracking === 'HIDE' ? 'HIDE_REQUIRED' : 'LOT_REQUIRED'))
   if (facts.tracking === 'HIDE' && facts.lotId && !facts.hideId) problems.push(problem('HIDE_REQUIRED'))
   if (facts.lotStatus === 'BLOCKED' || facts.lotStatus === 'REJECTED') problems.push(problem('LOT_NOT_SENT'))
@@ -416,6 +426,8 @@ export interface TransferAction {
 
 export interface ActionFacts {
   readonly status: TransferStatus
+  /** Its paper is made, it did not leave yet. */
+  readonly prepared: boolean
   readonly lines: number
   /** Lines without a place to pick from (neither theirs nor the transfer's). */
   readonly unplacedLines: number
@@ -433,22 +445,19 @@ const held = (refusal: TransferRefusal): TransferAction => ({ allowed: false, re
 /** Each step of the record, allowed or held with its reason (the first that holds). */
 export function transferActions(facts: ActionFacts) {
   const draft = facts.status === 'DRAFT'
+  const open = draft && !facts.prepared
+  const shut: TransferRefusal = draft ? 'PAPER_MADE' : 'NOT_DRAFT'
+  const goods: TransferRefusal | null = facts.lines === 0 ? 'NO_LINES' : facts.unplacedLines > 0 ? 'NO_PICK_PLACE' : facts.shortLines > 0 ? 'NOT_ENOUGH_STOCK' : null
   const from = (when: boolean, refusal: TransferRefusal) => (!facts.manageFrom ? held('NO_RIGHT_FROM') : when ? allowed : held(refusal))
   const to = (when: boolean, refusal: TransferRefusal) => (!facts.manageTo ? held('NO_RIGHT_TO') : when ? allowed : held(refusal))
   return {
-    edit: from(draft, 'NOT_DRAFT'),
-    lines: from(draft, 'NOT_DRAFT'),
-    ship: !facts.manageFrom
-      ? held('NO_RIGHT_FROM')
-      : !draft
-        ? held('NOT_DRAFT')
-        : facts.lines === 0
-          ? held('NO_LINES')
-          : facts.unplacedLines > 0
-            ? held('NO_PICK_PLACE')
-            : facts.shortLines > 0
-              ? held('NOT_ENOUGH_STOCK')
-              : allowed,
+    edit: from(open, shut),
+    lines: from(open, shut),
+    ship: from(open && goods === null, open ? (goods ?? shut) : shut),
+    /** Its paper with its number, before it leaves. */
+    prepare: from(open && goods === null, open ? (goods ?? shut) : shut),
+    /** It leaves with the paper made before. */
+    leave: from(draft && facts.prepared && goods === null, !draft ? 'NOT_DRAFT' : !facts.prepared ? 'NO_PAPER' : (goods ?? 'NO_PAPER')),
     cancel: from(draft, 'NOT_DRAFT'),
     receive: to(isInTransit(facts.status), facts.status === 'DRAFT' ? 'NOT_SHIPPED' : 'NOT_IN_TRANSIT'),
     settle: to(facts.openDifferences > 0, 'NOTHING_TO_SETTLE'),

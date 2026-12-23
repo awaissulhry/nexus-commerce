@@ -19,6 +19,7 @@ import { readCancelFacts } from './impact'
 import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-023 (order page plan N5): each shipment's carrier, tracking, DDT and whether its number may be typed in place.
+import { buysLabelsOf } from './buys-labels'
 import { readShipmentDetails, type ShipmentDetails, type ShipmentLink } from './store'
 // B-OS-001 (order shipments tab): each row's contents, holds, split and merge, parcels and what the reader may do there.
 import type { ShipmentDetailRow } from './store'
@@ -45,7 +46,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
 import type { BasketPictureView } from '../../production/baskets/pictures-contract'
-import { orderLinesArtwork } from '../configurator/artwork'
+import { orderLinesArtwork } from '../configurator/line-designs'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -71,6 +72,7 @@ import { askedColourwaysOf, lineStateView, readLineStates } from './line-states'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
+import { transportToCome } from './transport'
 import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
 
 /**
@@ -528,9 +530,10 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   const facts = await orderMoneyFactsOf(db, [order.id], lines)
   const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status })
   const parts = orderMoneyPartsOf(orderFacts)
+  const transport = await transportToCome(db, order)
   // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
   // so "How it adds up" names pieces and charges each in its own row.
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, charged: facts.chargedOf(order.id).gross, vatLater: facts.vatOf(order.id).later, transport: transport && { ...transport, amount: asMoney('price', transport.amount) } }
 }
 // ── end B-OM-002 ──
 
@@ -546,7 +549,7 @@ const NO_TRACKING_RIGHT: MayTrack = { allowed: false, code: 'NO_RIGHT', why: NO_
  * reader of the order; the carrier and its tracking only with shipping.view over its site (else withheld); and whether the reader
  * may type its tracking number here — the shipment's own refusal first (the warehouse's rule), then the right.
  */
-function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Actor | null, own: OwnLines /* B-OS-001 */) {
+function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Actor | null, own: OwnLines /* B-OS-001 */, buysLabels: ReadonlySet<string>) {
   // Read in the same client as the order's chain: every shipment of the chain is there.
   const row = details.shipments.get(link.id)!
   const place = { companyId: row.companyId, siteId: row.siteId }
@@ -572,6 +575,7 @@ function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Act
     expectedDeliveryAt: row.expectedDeliveryAt ? toUtcIso(row.expectedDeliveryAt) : null,
     ddt: details.ddts.get(link.id) ?? null,
     mayTypeTracking,
+    buysLabels: buysLabels.has(row.id),
     withheld: sees ? [] : ['shipments.detail' as const],
     ...shipmentRowAdditions(row, details, viewer, sees, parcels, own), // B-OS-001
   }
@@ -714,6 +718,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const promiseDate = dayOrNull(order.promiseDate)
   const approvals = await openApprovalsOf(db, order.id, office) // B-OP-020
   const shipmentDetails = await readShipmentDetails(db, facts.shipments.map((row) => row.id)) // B-OP-023
+  const buysLabels = await buysLabelsOf(db, shipmentDetails.shipments.values())
   const ownLines = ownLinesOf(facts.lines) // B-OS-001: this order's lines (a shared shipment counts the others' apart)
   const money = await orderMoneyRead(db, order, viewer) // B-OM-002
 
@@ -853,7 +858,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         status: row.status,
         shippedAt: instantOrNull(row.shippedAt),
         deliveredAt: instantOrNull(row.deliveredAt),
-        ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */),
+        ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */, buysLabels),
         // ── B-OP-043 (order page N6): every order it carries, how it was made, the paper DDT of one made elsewhere ──
         orders: [...row.orders], // op-fx1: the contract's array (the store's is readonly)
         origin: row.origin,

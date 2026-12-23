@@ -19,7 +19,7 @@ import { decidedVat, insertDraft, type PaymentInput, type PreparedLine } from '.
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail, type Reader } from '../store'
 import { orderTermsSource } from '../terms'
 import { companiesAbroad, refusedFor, refuseOtherStart } from '../abroad'
-import { draftPlanOf, goingTo, shipToAddress, vatFor } from './draft'
+import { draftPlanOf, goingTo, vatFor } from './draft'
 import { changeFeeLinesFor } from './fees'
 import { lockInvoicing } from './locks'
 import { depositInvoicesFirst } from '../../payments/deposit-invoice'
@@ -34,6 +34,7 @@ import { chooseAbroad, chooseInvoiceType, presetDeadline, type ShipInvoiceType }
 import { PAPER_DDT_REF } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { citableOnInvoice } from '@nexus/factory-domain/shipping/elsewhere'
+import { shipToAddress } from '@nexus/factory-domain/tax/special-territories'
 
 /**
  * Goods shipped WITHOUT a DDT (B-W2b-GB02, G148; B-W1-51's gap "a shipment shipped without a DDT is not in the list"):
@@ -413,7 +414,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
       // B-OP-033: the paper DDT beside the customer's POs (FatturaPA DatiDDT, the copy).
       documentRefs: refs.length > 0 || paper ? ([...refs.map((number) => ({ kind: 'PURCHASE_ORDER', number })), ...(paper ? [{ kind: PAPER_DDT_REF, number: paper.number, date: paper.date }] : [])] as Prisma.InputJsonValue) : null,
       payment: body.payment ?? null,
-      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, partyId: scope.partyId }),
+      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, orderIds, partyId: scope.partyId }),
       internalNote: blankToNull(body.internalNote),
     },
     lines,

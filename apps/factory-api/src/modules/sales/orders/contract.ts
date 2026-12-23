@@ -328,6 +328,10 @@ export const orderView = output({
       depositsPaid: z.number().int(),
       /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
       vatInvoiced: z.number().int(),
+      /** What its invoices ask beside its lines (transport, packing, a change's fee), VAT included. */
+      charged: z.number().int(),
+      /** The transport no invoice asks yet, without VAT: a known sum (ALL), or the site's price for each delivery or box. Null: none is to come. */
+      transport: output({ amount: money.price(z.number().int()), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullable(),
       vatLater: z.boolean(),
     }).nullable(),
   ),
@@ -390,6 +394,8 @@ export const orderView = output({
          * site — "a warehouse person adds it"); `why` in words.
          */
         mayTypeTracking: output({ allowed: z.boolean(), code: z.enum([...OWN_TRANSPORT_REFUSALS, 'NO_RIGHT']).nullable(), why: z.string().nullable() }),
+        /** A packed shipment by carrier whose label is bought here (a connection to a carrier). false: the carrier brings its own label. */
+        buysLabels: z.boolean(),
         withheld: z.array(z.enum(['shipments.detail'])),
         // ── end B-OP-023 ──
         // ── B-OP-043 (order page N6, lines-derived): a shipment is on the order when it carries its garments (or was made for it) ──

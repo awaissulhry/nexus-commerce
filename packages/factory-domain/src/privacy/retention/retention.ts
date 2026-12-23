@@ -56,16 +56,29 @@ export function periodWords(months: number): string {
 }
 
 export interface RuleInput {
+  /** The record type, where it has a least time of its own (LEAST_KEEP_MONTHS). */
+  readonly recordType?: string
   readonly keepMonths: number
   readonly thenAction: string
   readonly legalReason: string
 }
 
-/** A rule's own mistakes, in words: 1-1200 whole months, an action the record type takes, a legal reason of 3-1000 characters. */
+/**
+ * The least time of a record type, where the law has one: the proof of an answer (who pressed, from where) belongs to the paper it decided and is
+ * kept as long as that paper (c.c. art. 2220: ten years). No rule is shorter; the database refuses it too (factory_retention_rule_guard).
+ */
+export const LEAST_KEEP_MONTHS = Object.freeze({ ApprovalRequest: 120, LinkEvidence: 120 } as const)
+export const LEAST_KEEP_WORDS = 'The law keeps such a proof for ten years. Ask your adviser before it is shorter.'
+/** The fewest months a rule of this record type may say. */
+export const leastMonthsOf = (recordType: string | undefined): number => (recordType !== undefined && Object.hasOwn(LEAST_KEEP_MONTHS, recordType) ? LEAST_KEEP_MONTHS[recordType as keyof typeof LEAST_KEEP_MONTHS] : RULE_LIMITS.minMonths)
+
+/** A rule's own mistakes, in words: 1-1200 whole months, never under the law's time, an action the type takes, a legal reason of 3-1000 characters. */
 export function ruleProblems(input: RuleInput, actions: readonly RetentionAction[]): Issue[] {
   const problems: Issue[] = []
   if (!Number.isInteger(input.keepMonths) || input.keepMonths < RULE_LIMITS.minMonths || input.keepMonths > RULE_LIMITS.maxMonths) {
     problems.push({ path: 'keepMonths', message: `Keep it for whole months, from ${RULE_LIMITS.minMonths} to ${RULE_LIMITS.maxMonths} (100 years).` })
+  } else if (input.keepMonths < leastMonthsOf(input.recordType)) {
+    problems.push({ path: 'keepMonths', message: LEAST_KEEP_WORDS })
   }
   if (!actions.includes(input.thenAction as RetentionAction)) {
     problems.push({ path: 'thenAction', message: actions.length === 0 ? 'This record type is kept: no sweep may delete, anonymise or archive it.' : `This record type can only be: ${actions.map((action) => ACTION_WORDS[action]).join(', ')}.` })
@@ -163,9 +176,10 @@ export const RULE_HELD_WORDS: Readonly<Record<RuleHeld, string>> = Object.freeze
 /**
  * B-TH-053 (threads plan TH-3, L2-G20): the period the Owner picked for a record type (2026-11-17: "your recommendations for
  * all"), UNVERIFIED until the privacy consultant confirms it: a rule for it starts from this, and only reports until a person
- * switches it on. Inquiry: the prospects of closed requests, 24 months after the close.
+ * switches it on. Inquiry: the prospects of closed requests, 24 months after the close. ApprovalRequest, LinkEvidence: the hashed address and
+ * the browser of an answer, ten years, as the papers it decides (c.c. art. 2220).
  */
-export const SUGGESTED_KEEP_MONTHS = Object.freeze({ Inquiry: 24, HelpCall: 120 } as const)
+export const SUGGESTED_KEEP_MONTHS = Object.freeze({ Inquiry: 24, HelpCall: 120, ApprovalRequest: 120, LinkEvidence: 120 } as const)
 
 /** Every period here is made up until the privacy paperwork is signed (GATE-PRIVACY): the screen says UNVERIFIED. */
 export const PERIODS_UNVERIFIED = true

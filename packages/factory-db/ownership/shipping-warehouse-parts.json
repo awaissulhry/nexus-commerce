@@ -25,6 +25,9 @@
             "party"
           ],
           "hiddenColumns": [
+            "arrivedById",
+            "collectedByName",
+            "vehiclePlate",
             "sentById",
             "takenBackById",
             "takenBackWhy"

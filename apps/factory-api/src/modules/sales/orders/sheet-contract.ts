@@ -123,7 +123,8 @@ const sheetRow = output({
     sentAsText: z.boolean(),
     remakeOf: output({ id: id(), number: z.string() }).nullable(),
     withDesigner: z.boolean(),
-    design: z.enum(['WAITS', 'APPROVED', 'CHANGE']).nullable(),
+    /** BEFORE: the customer's yes was for the picture before. */
+    design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
     problems: z.number().int(),
     late: z.boolean(),
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, CircleAlert, UserCheck, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, RotateCcw, UserCheck, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -12,6 +12,7 @@ import { DockChip } from '../dock/BasketDock'
 import { basketNameOf } from '../model'
 import { useFloorWindowLabels } from '../parts'
 import { allGood, balanced, countsOf, notAllGoodHeld, type CountDraft } from './model'
+import { joinTold, type Told } from './tell'
 import { useCountReasons } from './use-reasons'
 import { CountsBody, type ReasonAsk } from './view/CountsBody'
 
@@ -23,12 +24,14 @@ import { CountsBody, type ReasonAsk } from './view/CountsBody'
  * Nothing good in it: the basket goes nowhere, the team leader is told what is wrong (./tell.ts). A basket of ONE garment, the usual one,
  * counts nothing: one tap on what is wrong tells it.
  */
-export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, problem, onClose, onSend, onTell }: {
+export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, next, busy, problem, onClose, onSend, onTell }: {
   readonly open: boolean
   readonly code: string
   readonly size: string | null
   /** Made to measure: its size is only the one the pattern starts from. */
   readonly toMeasure: boolean
+  /** It came back: its count stands already, so the new one goes to the team leader and the basket stays until their yes. */
+  readonly cameBack: boolean
   /** How many reached this step. */
   readonly garments: number
   /** Where the good ones go; null: ready to ship. */
@@ -37,8 +40,8 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
   readonly problem: string | null
   readonly onClose: () => void
   readonly onSend: (counts: ReturnType<typeof countsOf>) => void
-  /** Nothing is good: the reason, in English and as it was tapped. */
-  readonly onTell: (inEnglish: string, asTapped: string) => void
+  /** Nothing is good: what is wrong, in English and as it was tapped. */
+  readonly onTell: (told: Told) => void
 }) {
   const t = useT('floor-counts')
   const fw = useFloorWords('floor-counts')
@@ -56,11 +59,18 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
   ]
   const one = garments === 1
   const noReasons = (one ? reasons.tiles('REWORK').length + reasons.tiles('SCRAP').length === 0 : asks.some((ask) => ask.tiles.length === 0)) && reasons.state !== 'loading'
-  const tell = (list: 'REWORK' | 'SCRAP', reason: string | null) => {
-    const tile = reasons.tiles(list).find((entry) => entry.id === reason)
-    if (tile) onTell(`${t(list === 'REWORK' ? 'one.office.repair' : 'one.office.bad')}: ${reasons.inEnglish(list, tile.id) ?? tile.label}`, tile.label)
+  /** Each kind with its reason, and its number where there are several: a basket of three torn and two to repair says both. */
+  const wordsOf = (kinds: readonly { readonly list: 'REWORK' | 'SCRAP'; readonly reason: string | null; readonly count: number | null }[]): Told | null => {
+    const parts = kinds.flatMap(({ list, reason, count }) => {
+      const tile = reasons.tiles(list).find((entry) => entry.id === reason)
+      return tile ? [{ count, inEnglish: `${t(list === 'REWORK' ? 'one.office.repair' : 'one.office.bad')}: ${reasons.inEnglish(list, tile.id) ?? tile.label}`, asTapped: tile.label }] : []
+    })
+    return parts.length > 0 ? joinTold(parts) : null
   }
+  const tell = (told: Told | null) => (told ? onTell(told) : undefined)
   const none = draft.good === 0 && !one
+  const counted = () =>
+    wordsOf([...(draft.bad > 0 ? [{ list: 'SCRAP' as const, reason: draft.badReason, count: draft.bad }] : []), ...(draft.repair > 0 ? [{ list: 'REWORK' as const, reason: draft.repairReason, count: draft.repair }] : [])])
   return (
     <Modal
       open={open}
@@ -72,55 +82,64 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
       labels={labels}
       footer={
         one ? undefined : (
-          <FloorButton size="lg" variant={none ? 'primary' : 'success'} block icon={none ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tell(draft.repair > 0 ? 'REWORK' : 'SCRAP', draft.repair > 0 ? draft.repairReason : draft.badReason) : onSend(countsOf(draft)))}>
-            {none ? t('sendNone') : t('send', { count: draft.good })}
-            {none ? null : <DockChip dept={next} ready={t('ready')} />}
+          <FloorButton size="lg" variant={none || cameBack ? 'primary' : 'success'} block icon={none || cameBack ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tell(counted()) : onSend(countsOf(draft)))}>
+            {none ? t('sendNone') : cameBack ? t('sendBack') : t('send', { count: draft.good })}
+            {none || cameBack ? null : <DockChip dept={next} ready={t('ready')} />}
           </FloorButton>
         )
       }
     >
-      <p className="fw-cnt-sub">{[basketNameOf(code), toMeasure ? t('toMeasure') : size ? t('size', { size }) : null, t('pieces', { count: garments })].filter(Boolean).join(' · ')}</p>
-      {one ? (
-        <>
-          <p className="fw-floor-dialog-line">{t('one.stays')}</p>
-          {(['REWORK', 'SCRAP'] as const).map((list) =>
-            reasons.tiles(list).length > 0 ? (
-              <section key={list} className="fw-floor-section" aria-labelledby={`fw-cnt-one-${list}`}>
-                <h3 id={`fw-cnt-one-${list}`} className="fw-floor-subtitle">
-                  {fw(list === 'REWORK' ? 'one.repair' : 'one.bad')}
-                </h3>
-                <div className="fw-cnt-why">
-                  {reasons.tiles(list).map((tile) => (
-                    <FloorButton key={tile.id} size="md" variant="secondary" icon={tile.icon} heldReason={busy ? t('sending') : null} onClick={() => tell(list, tile.id)}>
-                      {tile.label}
-                    </FloorButton>
-                  ))}
-                </div>
-              </section>
-            ) : null,
-          )}
-        </>
-      ) : (
-        <CountsBody
-          draft={draft}
-          fixed={['good']}
-          most={garments}
-          notes={{ good: next ? t('note.goes', { dept: next.shortName }) : t('note.ready'), bad: t('note.bad'), repair: t('note.repair') }}
-          asks={asks}
-          onStep={(row, by) => row !== 'good' && setDraft((now) => balanced(now, row, by, garments))}
-          onReason={(ask, reason) => setDraft((now) => (ask === 'whyBad' ? { ...now, badReason: reason } : { ...now, repairReason: reason }))}
-        />
-      )}
-      {noReasons ? (
-        <TaskLine tone="warning" icon={<WifiOff />}>
-          {t('noReasons')}
-        </TaskLine>
-      ) : null}
-      {problem ? (
-        <TaskLine tone="danger" icon={<CircleAlert />} alert>
-          {problem}
-        </TaskLine>
-      ) : null}
+      <div className="fw-floor-dialog-body">
+        <p className="fw-cnt-sub">{[basketNameOf(code), toMeasure ? t('toMeasure') : size ? t('size', { size }) : null, t('pieces', { count: garments })].filter(Boolean).join(' · ')}</p>
+        {one ? (
+          <>
+            <p className="fw-floor-dialog-line">{t('one.stays')}</p>
+            {(['REWORK', 'SCRAP'] as const).map((list) =>
+              reasons.tiles(list).length > 0 ? (
+                <section key={list} className="fw-floor-section" aria-labelledby={`fw-cnt-one-${list}`}>
+                  <h3 id={`fw-cnt-one-${list}`} className="fw-floor-subtitle">
+                    {fw(list === 'REWORK' ? 'one.repair' : 'one.bad')}
+                  </h3>
+                  <div className="fw-cnt-why">
+                    {reasons.tiles(list).map((tile) => (
+                      <FloorButton key={tile.id} size="md" variant="secondary" icon={tile.icon} heldReason={busy ? t('sending') : null} onClick={() => tell(wordsOf([{ list, reason: tile.id, count: null }]))}>
+                        {tile.label}
+                      </FloorButton>
+                    ))}
+                  </div>
+                </section>
+              ) : null,
+            )}
+          </>
+        ) : (
+          <>
+            {cameBack ? (
+              <TaskLine tone="info" icon={<RotateCcw />}>
+                {t('cameBack')}
+              </TaskLine>
+            ) : null}
+            <CountsBody
+              draft={draft}
+              fixed={['good']}
+              most={garments}
+              notes={{ good: cameBack ? t('note.stays') : next ? t('note.goes', { dept: next.shortName }) : t('note.ready'), bad: t('note.bad'), repair: t('note.repair') }}
+              asks={asks}
+              onStep={(row, by) => row !== 'good' && setDraft((now) => balanced(now, row, by, garments))}
+              onReason={(ask, reason) => setDraft((now) => (ask === 'whyBad' ? { ...now, badReason: reason } : { ...now, repairReason: reason }))}
+            />
+          </>
+        )}
+        {noReasons ? (
+          <TaskLine tone="warning" icon={<WifiOff />}>
+            {t('noReasons')}
+          </TaskLine>
+        ) : null}
+        {problem ? (
+          <TaskLine tone="danger" icon={<CircleAlert />} alert>
+            {problem}
+          </TaskLine>
+        ) : null}
+      </div>
     </Modal>
   )
 }

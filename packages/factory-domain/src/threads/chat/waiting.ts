@@ -48,10 +48,10 @@ export const waitIsDue = (wait: { readonly state: ChatWaitState; readonly goesAt
   wait.state === 'WAITS' ? wait.goesAt.getTime() <= now.getTime() : wait.state === 'GOING' && wait.updatedAt.getTime() + CHAT_WAIT_STUCK_MS <= now.getTime()
 
 /**
- * Whether who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to
- * share every file. A right of people, so the owner of the factory says it: OFF until then. ONE place turns it on, for the server and for the box.
+ * Who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to share every
+ * file (isOwnNewFile says which; each one is written down by its writer's name). ONE place turns it off, for the server and for the box.
  */
-export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: false }
+export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: true }
 
 /** How old a file "of a moment ago" may be: the time a person writes the words beside it. */
 export const OWN_FILE_FOR_MS = 60 * 60_000
@@ -86,6 +86,18 @@ export const isOwnNewFile = (file: OwnFile, writerId: string, now: Date): boolea
   file.sourceFileId === null &&
   file.seriesId === null &&
   !file.onAMessage
+
+/**
+ * A file with the same content that lies in the factory already. It holds the new one back, whatever its name is now: a priced paper or a measurement sheet
+ * that is taken down, renamed and put into the box is still that paper, also when somebody at the customer may open it. Any other one holds nothing when this
+ * customer has it already, or when it is the writer's own plain upload that went nowhere yet (the same photo put into the box twice).
+ */
+export interface TwinFile extends OwnFile {
+  readonly measures: boolean
+  readonly withThisCustomer: boolean
+}
+export const twinHolds = (twin: TwinFile, writerId: string): boolean =>
+  twin.priced || twin.measures || (!twin.withThisCustomer && !isOwnNewFile(twin, writerId, twin.createdAt))
 
 /** The switch and the file together. */
 export const mayOwnFileGo = (file: OwnFile, writerId: string, now: Date): boolean => CHAT_SWITCHES.writerSendsOwnFiles && isOwnNewFile(file, writerId, now)

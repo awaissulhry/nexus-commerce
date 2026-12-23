@@ -3,6 +3,7 @@
   "emergency": {
     "title": "Someone badly hurt?",
     "callFirst": "Call first:",
+    "ambulance": "the ambulance",
     "numberLabel": "Emergency number {number}",
     "callNow": "Call now",
     "aidersUnknown": "The first aiders’ names come with the network. Call your team leader.",
@@ -20,6 +21,7 @@
     "helpCalled": "Help called: {call}",
     "helpRefused": "The call for help was not taken: {call}",
     "helpFailed": "It did not go. Call {number}, and call out loud.",
+    "helpFailedAmbulance": "It did not go. Call the ambulance, and call out loud.",
     "helpFollow": "Follow the call",
     "helpOpen": {
       "SENT": "Help is called: {call}.",
@@ -27,7 +29,9 @@
       "ON_THE_WAY": "Help is called: {call}. Someone is on the way."
     },
     "line": "Emergency: call {number}.",
+    "lineAmbulance": "Emergency: call the ambulance.",
     "lineInjury": "Someone badly hurt? Call {number} first.",
+    "lineInjuryAmbulance": "Someone badly hurt? Call the ambulance first.",
     "lineAiders_one": "{count} first aider on site.",
     "lineAiders_other": "{count} first aiders on site."
   },

@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { CommandTx } from '../../../core/command'
 import { askedAddressOf } from '../packages/store'
 import type { ShipmentHeader } from '../store'
+import { partsStand } from '../warehouse-parts/store'
 import { legOf } from './store'
 
 /**
@@ -17,10 +19,38 @@ export interface Way {
   readonly since: Date | null
 }
 
+/** Where the customer wants them, behind our warehouse: a package the customer asked for says it; else the order does. */
+export const customerAddressOf = async (db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>): Promise<unknown> =>
+  (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
+
+/** The address of the press that sent them on, by shipment; none for goods that did not go on, or went before it was kept. The office's and the system's read. */
+export const sentToOf = async (db: CommandTx, shipmentIds: readonly string[]): Promise<Map<string, unknown>> =>
+  new Map((shipmentIds.length === 0 ? [] : await db.shipmentWarehouseLeg.findMany({ where: { shipmentId: { in: [...shipmentIds] }, forwardedAt: { not: null } }, select: { shipmentId: true, sentTo: true } })).flatMap((leg) => (leg.sentTo === null ? [] : [[leg.shipmentId, leg.sentTo as unknown] as const])))
+
+const PARTS = ['name', 'line1', 'line2', 'postalCode', 'city', 'province', 'country'] as const
+
+/** What the history keeps of the address a label says: enough to see that it is another one, never the address itself. */
+export function addressMark(address: unknown): string {
+  const said = address !== null && typeof address === 'object' ? (address as Record<string, unknown>) : {}
+  return createHash('sha256').update(JSON.stringify(PARTS.map((part) => String(said[part] ?? '').trim().toLowerCase()))).digest('hex').slice(0, 24)
+}
+
 export async function wayOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'siteId' | 'shipTo' | 'salesOrderId' | 'shippedAt'>): Promise<Way> {
   const leg = await legOf(db, shipment.id)
   if (!leg?.arrivedAt) return { siteId: shipment.siteId, shipTo: shipment.shipTo, leftAt: shipment.shippedAt, since: null }
-  // A package the customer asked for says where these goods go; else the order does.
-  const shipTo = (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
-  return { siteId: leg.warehouseSiteId, shipTo, leftAt: leg.forwardedAt, since: leg.arrivedAt }
+  // On the road it goes where it was sent, whatever the order's address became since.
+  const sent = leg.forwardedAt ? (await sentToOf(db, [shipment.id])).get(shipment.id) : undefined
+  return { siteId: leg.warehouseSiteId, shipTo: sent ?? (await customerAddressOf(db, shipment)), leftAt: leg.forwardedAt, since: leg.arrivedAt }
+}
+
+/**
+ * Whether a customs paper made at that moment is for the border the goods cross NOW. One made for the way to our warehouse names another
+ * address and another value: at the border behind it, it is a wrong paper. Once pieces left our warehouse on their own, each has papers of its
+ * own and none is for the whole. EVERY reader of a shipment's customs papers asks it: the list of papers, the driver's pack, the broker's
+ * pack and link, the export page.
+ */
+export async function forThisBorder(db: CommandTx, shipment: Parameters<typeof wayOf>[1]): Promise<(madeAt: Date) => boolean> {
+  if (await partsStand(db, shipment.id)) return () => false
+  const { since } = await wayOf(db, shipment)
+  return (madeAt) => since === null || madeAt.getTime() >= since.getTime()
 }

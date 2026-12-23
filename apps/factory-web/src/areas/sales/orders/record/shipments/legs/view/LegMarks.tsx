@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { CheckCircle2, Hourglass, Truck, Warehouse } from 'lucide-react'
+import { CheckCircle2, Hourglass, Printer, Truck, Warehouse } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../../lib/i18n/provider'
 import { StateChip } from '../../../../../../../lib/order-cells/view/StateChip'
@@ -15,7 +15,7 @@ import '../legs.css'
  * (the order life's own chip) with the customer's label here or awaited · sent on to the customer; and the act it offers this reader
  * now (by the server's `may` and the pack-and-send right: a planner sees none). Draws its input; fetches nothing.
  */
-export function LegMarks({ leg, status = null, acts, onAct }: { leg: Leg; /* the shipment's status */ status?: string | null; acts: readonly LegAct[]; onAct?: (act: LegAct) => void }): ReactElement {
+export function LegMarks({ leg, status = null, acts, onAct, onNewLabel }: { leg: Leg; /* the shipment's status */ status?: string | null; acts: readonly LegAct[]; onAct?: (act: LegAct) => void; /** Prints the new labels that did not come out. */ onNewLabel?: () => void }): ReactElement {
   const t = useT('ship-ways')
   const chip = legChipOf(leg, status)
   return (
@@ -39,6 +39,19 @@ export function LegMarks({ leg, status = null, acts, onAct }: { leg: Leg; /* the
         </>
       ) : null}
       {chip.kind === 'sentOn' ? <Tag tone="neutral">{chip.withoutLabel ? t('leg.chip.sentOnNoLabel') : t('leg.chip.sentOn')}</Tag> : null}
+      {chip.kind === 'sentOn' && leg.takenBy ? <span>{t(leg.takenBy.plate ? 'leg.takenByPlate' : 'leg.takenBy', { name: leg.takenBy.name, plate: leg.takenBy.plate ?? '' })}</span> : null}
+      {chip.kind === 'sentOn' && leg.newLabel && leg.newLabel.missing.length > 0 ? (
+        <>
+          <Tag tone="danger">
+            <Printer size={12} aria-hidden /> {t('leg.newLabel.tag', { count: leg.newLabel.missing.length, boxes: leg.newLabel.missing.map((box) => box.seq).join(', ') })}
+          </Tag>
+          {onNewLabel ? (
+            <Button size="sm" onClick={onNewLabel}>
+              {t('leg.newLabel.print')}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
       {acts.map((act) => (
         <Button key={act} size="sm" onClick={() => onAct?.(act)}>
           {act === 'ARRIVED' ? t('leg.act.arrived') : t('leg.act.sendOn')}

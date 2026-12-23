@@ -822,7 +822,7 @@
     "alsoBills": "Fattura anche",
     "alsoBillsHidden_one": "e {count} altro ordine che non puoi aprire",
     "alsoBillsHidden_other": "e altri {count} ordini che non puoi aprire",
-    "freight": "Il trasporto {amount} è in fattura, in nessun ordine",
+    "freight": "Con {amount} di trasporto e altre spese",
     "allMoney": "Tutti gli importi di {customer} ›"
   },
   "docType": {
@@ -2841,7 +2841,7 @@
       },
       "refused": {
         "hide": "{material} si gestisce pelle per pelle: si riceve con un ricevimento d'acquisto, non come lotto del cliente.",
-        "lot": "{material} non si gestisce a lotti: non può essere un lotto del cliente.",
+        "lot": "{material} si gestisce pezzo per pezzo: non può entrare come merce del cliente.",
         "quantity": "{material}: una quantità sopra 0 con al massimo 4 decimali.",
         "place": "Quel posto ora non prende merce: scegline un altro.",
         "right": "Registrare la merce del cliente in questo stabilimento richiede il diritto di ricevere merce."
@@ -3041,7 +3041,8 @@
       "until": "Finché non rispondono, la riga resta in Tocca a {customer}.",
       "go": "Chiedi a {customer}",
       "doneEmail": "Chiesto a {customer}: è partita un'e-mail a {email}, e il compito è nel suo portale.",
-      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio."
+      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "doneAfterYes": "Prima risponde sul prezzo una seconda persona della fabbrica. A {customer} si chiede da solo, dopo il suo sì."
     },
     "menu": {
       "label": "Altro per questa riga",
@@ -3157,12 +3158,16 @@
       "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "plainAfterYes": "Salvato. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",
       "changedPortal": "Salvato · ordini di lavoro cambiati: {changed} · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "changedAfterYes": "Salvato · ordini di lavoro cambiati: {changed}. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "waitsEmail": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "waitsPortal": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "waitsAfterYes": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "bothEmail": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "bothPortal": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "bothAfterYes": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "askedAlready": "{customer} è già stato interpellato: la richiesta aspetta in Tocca a {customer}."
     },
     "request": {
@@ -3248,7 +3253,9 @@
         "cancelled": "l'ordine è annullato",
         "writtenOff": "{amount} abbuonati",
         "next": "prossimo: {what}, {date}",
-        "due": "scade il {date}"
+        "due": "scade il {date}",
+        "charged": "con {amount} di trasporto e altre spese",
+        "and": "{first} · {second}"
       },
       "adds": {
         "title": "Come si arriva al totale",
@@ -3261,7 +3268,8 @@
         "writtenOff": "Abbuonato",
         "paidTooMuch": "Pagato in più",
         "still": "Ancora da pagare",
-        "freight": "Trasporto in fattura, in nessun ordine"
+        "lines": "Quello che è stato ordinato",
+        "charged": "Trasporto e altre spese in fattura"
       },
       "fact": {
         "terms": "{terms}",
@@ -3281,6 +3289,11 @@
         "depositDueWords": "Aperto, scade il {date}",
         "notNeededExtra": "Non serve · aggiuntivo {amount} aperto, scade il {date}",
         "notNeededExtraWords": "Non serve · è aperto un acconto aggiuntivo, scade il {date}"
+      },
+      "transport": {
+        "ALL": "il trasporto, {amount} senza IVA, arriva in fattura",
+        "DELIVERY": "il trasporto arriva in fattura: {amount} senza IVA per ogni consegna",
+        "BOX": "il trasporto arriva in fattura: {amount} senza IVA per ogni collo"
       }
     },
     "payments": {

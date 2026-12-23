@@ -63,7 +63,7 @@ import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 export function transferChanged(
   tools: Pick<CommandTools, 'emit'>,
   row: Pick<TransferRowData, 'id' | 'number' | 'companyId' | 'fromSiteId' | 'toSiteId' | 'toCompanyId'>,
-  change: 'CREATED' | 'EDITED' | 'LINES' | 'SHIPPED' | 'RECEIVED' | 'SETTLED' | 'PRINTED' | 'CANCELLED',
+  change: 'CREATED' | 'EDITED' | 'LINES' | 'PREPARED' | 'SHIPPED' | 'SHIPPED_BACK' | 'RECEIVED' | 'RECEIVED_BACK' | 'SETTLED' | 'PRINTED' | 'CANCELLED',
   status: TransferStatus,
   previousStatus: TransferStatus | null,
   extra: { readonly ddtNumber?: string | null; readonly lineId?: string | null; readonly resolution?: 'ADJUSTMENT' | 'CARRIER_CLAIM' | 'SENT_BACK' | null } = {},
@@ -364,6 +364,7 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
   const draftOnly = (['transitLocationId', 'fromLocationId', 'shipOn'] as const).filter((field) => body[field] !== undefined)
   const openOnly = (['expectedOn', 'toLocationId', 'trackingRef', 'trackingUrl'] as const).filter((field) => body[field] !== undefined)
   if (!draft && draftOnly.length > 0) refuse([problem('NOT_DRAFT', `Once it left, ${draftOnly.join(', ')} never change.`)])
+  if (draft && before.preparedAt && draftOnly.length > 0) refuse([problem('PAPER_MADE')])
   if (!isOpenTransfer(status) && openOnly.length > 0) refuse([problem('NOT_IN_TRANSIT', `The transfer is ${status}: only its note changes.`)])
   const checked = await caller.withClient(async (client) => {
     const toSite = await client.site.findUnique({ where: { id: before.toSiteId }, select: { code: true } })
@@ -401,16 +402,16 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
 async function lineFacts(client: Reader, row: TransferRowData, body: { itemId: string; itemColourId?: string | null | undefined; lotId?: string | null | undefined; hideId?: string | null | undefined }) {
   const item = await client.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, tracking: true, baseUom: true, status: true } })
   if (!item) throw new ValidationError('The material was not found.', [{ path: 'body/itemId', message: 'Not a material of the library.' }])
-  let lot: { id: string; itemColourId: string | null; qualityStatus: string } | null = null
+  let lot: { id: string; itemColourId: string | null; qualityStatus: string; ownerPartyId: string | null } | null = null
   if (body.lotId) {
-    lot = await client.lot.findFirst({ where: { id: body.lotId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, itemColourId: true, qualityStatus: true } })
+    lot = await client.lot.findFirst({ where: { id: body.lotId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
     if (!lot) throw new ValidationError('The lot is not a lot of this material at the sending site.', [{ path: 'body/lotId', message: 'Not a lot of this material at the sending site.' }])
   }
   let hide: { id: string; lotId: string } | null = null
   if (body.hideId) {
     hide = await client.hide.findFirst({ where: { id: body.hideId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, lotId: true } })
     if (!hide) throw new ValidationError('The hide is not a hide of this material at the sending site.', [{ path: 'body/hideId', message: 'Not a hide of this material at the sending site.' }])
-    if (!lot) lot = await client.lot.findFirst({ where: { id: hide.lotId }, select: { id: true, itemColourId: true, qualityStatus: true } })
+    if (!lot) lot = await client.lot.findFirst({ where: { id: hide.lotId }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
     if (lot && hide.lotId !== lot.id) throw new ValidationError('The hide is of another lot.', [{ path: 'body/hideId', message: 'The hide is of another lot.' }])
   }
   const colour = lot ? lot.itemColourId : (body.itemColourId ?? null)
@@ -446,7 +447,7 @@ async function lineCheck(client: Reader, row: TransferRowData, facts: Awaited<Re
     ? (await client.transferLine.count({ where: { hideId: facts.hide.id, transfer: { status: 'DRAFT' }, ...(skipLineId ? { id: { not: skipLineId } } : {}) } })) > 0
     : false
   const held = place !== null && (await heldAtPlaces(client, [{ locationId: place, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null }])).size > 0
-  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null, lotStatus: held ? 'BLOCKED' : (facts.lot?.qualityStatus ?? null), quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
+  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, lotOwned: facts.lot?.ownerPartyId != null, hideId: facts.hide?.id ?? null, lotStatus: held ? 'BLOCKED' : (facts.lot?.qualityStatus ?? null), quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
 }
 
 /** A line of a draft (from the stock picker): its material, lot and hide, where it is picked and how much (a hide: whole). */
@@ -456,6 +457,7 @@ export async function addLine(caller: CommandCaller, transferId: string, body: A
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
     if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+    if (row.preparedAt) refuse([problem('PAPER_MADE')])
     const count = await client.transferLine.count({ where: { transferId } })
     if (count >= TRANSFER_LIMITS.lines) refuse([problem('TOO_MANY_LINES')])
     const facts = await lineFacts(client, row, body)
@@ -510,6 +512,7 @@ export async function updateLine(caller: CommandCaller, transferId: string, line
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
     if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+    if (row.preparedAt) refuse([problem('PAPER_MADE')])
     const line = isUuid(lineId) ? await client.transferLine.findFirst({ where: { id: lineId, transferId }, select: LINE_SELECT }) : null
     if (!line) throw new NotFoundError('Line not found.')
     const facts = await lineFacts(client, row, { itemId: line.itemId, itemColourId: line.itemColourId, lotId: line.lotId, hideId: line.hideId })
@@ -547,6 +550,7 @@ export async function removeLine(caller: CommandCaller, transferId: string, line
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   mustManage(context, row, 'from')
   if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+  if (row.preparedAt) refuse([problem('PAPER_MADE')])
   await command(caller, { name: 'inventory.transfers.removeLine', idempotencyKey, input: { transferId, lineId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.transferLine.findFirst({ where: { id: lineId, transferId }, select: { id: true, seq: true, itemId: true, lotId: true, hideId: true, baseQuantity: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')

@@ -45,6 +45,7 @@ export const MAIL_NOT_SENT = {
   NO_PAPER: 'The PDF is not made yet.',
   NO_RIGHT: 'The person who pressed may not write e-mails.',
   REFUSED: 'The e-mail was not taken.',
+  CAME_BACK: 'The e-mail came back: the address does not take it.',
 } as const
 export type MailNotSent = keyof typeof MAIL_NOT_SENT
 export const MAIL_STATES = ['NOT_ASKED', 'QUEUED', 'NOT_SENT'] as const
@@ -66,6 +67,7 @@ export const PRESS_REFUSED = {
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
   FAILED: 'It could not be done, and nothing went out. Press again.',
+  DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 
@@ -88,6 +90,8 @@ export interface PickedGoods {
   readonly salesOrderId?: string | null
   /** The day they left (YYYY-MM-DD): one invoice holds the delivery notes of one month. */
   readonly leftOn: string
+  /** The payment terms their orders were made with: goods sold on 90 days do not fall due with goods sold on 30. */
+  readonly terms?: string | undefined
 }
 export interface GoodsAsk {
   readonly ddtIds?: readonly string[]
@@ -95,7 +99,8 @@ export interface GoodsAsk {
   readonly salesOrderId?: string
 }
 /**
- * One invoice for each customer of what was picked: their delivery notes of one month together (one deferred invoice holds one month);
+ * One invoice for each customer of what was picked: their delivery notes of one month and of the same payment terms together (one deferred
+ * invoice holds one month);
  * goods that left without a delivery note each their own (the law asks an immediate invoice for them). In the order they were picked.
  */
 export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
@@ -103,7 +108,7 @@ export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
   const asks: (GoodsAsk | { readonly key: string })[] = []
   for (const row of picked) {
     if (row.ddtId) {
-      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}`
+      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}|${row.terms ?? ''}`
       const ids = together.get(key)
       if (ids) {
         if (!ids.includes(row.ddtId)) ids.push(row.ddtId)
@@ -132,13 +137,20 @@ export interface InvoiceMailFacts {
   readonly issueDate: string
   readonly total: MinorUnits
   readonly currency: string
-  readonly dueDate: string | null
+  /** The parts of it that are still asked, each with its day (document `partsStillAsked`). */
+  readonly payBy: readonly { readonly dueDate: string; readonly amountMinor: MinorUnits }[]
   /** What is left to pay (0: nothing is asked for). */
   readonly open: MinorUnits
   /** Money they paid for these goods that is not placed on the invoice yet (a deposit without an invoice of its own): it is not asked again. */
   readonly before?: MinorUnits
   /** What is placed on it already. */
   readonly paid?: MinorUnits
+  /** What credit notes took off it. */
+  readonly credited?: MinorUnits
+  /** What they paid before that this invoice does not take: it stays for the next one. */
+  readonly kept?: MinorUnits
+  /** Nothing of the order is left to invoice: what stays is more than it asks, and theirs. */
+  readonly keptIsOver?: boolean
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -167,18 +179,36 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const before = Math.min(Math.max(0, facts.before ?? 0), facts.open)
   const left = facts.open - before
   const already = before + Math.max(0, facts.paid ?? 0)
-  // The deposits the paper takes off, each with its day; none is told once its money is no longer there (given back since).
-  const onPaper = (facts.paidBefore ?? []).filter((deposit) => deposit.takenOff)
+  // The deposits the paper takes off, each with its day; when their money is no longer there, that is told instead (the paper stays as it was).
+  const onPaper = facts.creditNote ? [] : (facts.paidBefore ?? []).filter((deposit) => deposit.takenOff)
   const onPaperSum = onPaper.reduce((sum, deposit) => sum + deposit.amountMinor, 0)
-  const deposits = facts.creditNote || already < onPaperSum ? [] : onPaper.map((deposit) => (it ? `Acconto pagato il ${day(deposit.day)}: ${money(deposit.amountMinor)}.` : `Deposit paid on ${day(deposit.day)}: ${money(deposit.amountMinor)}.`))
-  const rest = deposits.length > 0 && already === onPaperSum ? (it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`) : it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`
-  const paid = facts.creditNote || already <= 0 ? null : left > 0 ? rest : it ? 'È già pagata: grazie.' : 'It is paid already: thank you.'
-  const pay = facts.creditNote || left <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
+  const credited = Math.max(0, facts.credited ?? 0)
+  const deposits = onPaper.map((deposit) => (it ? `Acconto pagato il ${day(deposit.day)}: ${money(deposit.amountMinor)}.` : `Deposit paid on ${day(deposit.day)}: ${money(deposit.amountMinor)}.`))
+  const rest = it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`
+  const said = (): string[] => {
+    const lines: string[] = []
+    if (onPaperSum > already) lines.push(it ? `Dell'acconto scritto sulla fattura ${money(onPaperSum - already)} non è più contato qui.` : `${money(onPaperSum - already)} of the deposit on the invoice is no longer counted here.`)
+    else lines.push(...deposits)
+    if (credited > 0) lines.push(it ? `Nota di credito: ${money(credited)}.` : `Credit note: ${money(credited)}.`)
+    if (left <= 0) lines.push(already > 0 ? (it ? 'È già pagata: grazie.' : 'It is paid already: thank you.') : it ? 'Non c’è più niente da pagare.' : 'Nothing is left to pay.')
+    else if (onPaperSum > 0 && already > onPaperSum) lines.push(it ? `In tutto avete pagato ${money(already)}, acconto compreso. ${rest}` : `In all you paid ${money(already)}, the deposit included. ${rest}`)
+    else if (onPaperSum === 0 && already > 0) lines.push(it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`)
+    else lines.push(rest)
+    return lines
+  }
+  const paid = facts.creditNote || (already === 0 && credited === 0 && onPaperSum === 0) ? [] : said()
+  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? [] 
+    : facts.keptIsOver
+      ? [it ? `Avete pagato ${money(facts.kept!)} in più di quanto chiede l'ordine: diteci se restituirli o tenerli per il prossimo ordine.` : `You paid ${money(facts.kept!)} more than the order asks: tell us if we send it back or keep it for your next order.`]
+      : [it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`]
+  const parts = facts.creditNote || left <= 0 ? [] : facts.payBy
+  const by = parts.length === 1 ? (it ? `Da pagare entro il ${day(parts[0]!.dueDate)}.` : `Please pay it by ${day(parts[0]!.dueDate)}.`) : `${it ? 'Da pagare' : 'Please pay'}: ${parts.map((part) => (it ? `${money(part.amountMinor)} entro il ${day(part.dueDate)}` : `${money(part.amountMinor)} by ${day(part.dueDate)}`)).join(', ')}.`
+  const pay = parts.length === 0 ? null : `${by} ${it ? 'Il conto è sulla fattura.' : 'The account stands on the invoice.'}`
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(paid ? ['', ...deposits, paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...(paid.length + stays.length > 0 ? ['', ...paid, ...stays] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

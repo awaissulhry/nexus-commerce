@@ -21,7 +21,7 @@ export const giveRow = output({
   /** The materials that still wait to be given. */
   things: z.number().int(),
   /** What cannot be given now, by name. */
-  missing: z.array(thing),
+  missing: z.array(thing.extend({ /** Some of it is here and waits for Quality's yes. */ waitsForQuality: z.boolean() })),
   nothingHere: z.boolean(),
 })
 
@@ -46,7 +46,12 @@ export const callRow = output({
 
 const delivery = output({ id: id(), number: z.string(), supplier: z.string(), due: businessDate().nullable(), late: z.boolean(), things: z.number().int(), startedBefore: z.boolean() })
 
-export const PARTS = ['calls', 'give', 'comesIn', 'comesBack', 'putAway', 'send', 'count'] as const
+const transferRows = output({
+  rows: z.array(output({ id: id(), number: z.string(), plant: z.string(), things: z.number().int(), first: z.string(), packages: z.number().int().nullable(), due: businessDate().nullable(), late: z.boolean(), startedBefore: z.boolean() })),
+  more: z.number().int(),
+})
+
+export const PARTS = ['calls', 'give', 'comesIn', 'comesBack', 'putAway', 'send', 'count', 'transfers'] as const
 
 export const homeContract = defineContract({
   response: {
@@ -56,10 +61,13 @@ export const homeContract = defineContract({
       calls: z.array(callRow).nullable(),
       give: output({ rows: z.array(giveRow), more: z.number().int() }).nullable(),
       /** Expected today or before; `later`: how many come on another day. */
-      comesIn: output({ rows: z.array(delivery), later: z.number().int() }).nullable(),
+      /** `customers`: what a customer gives for its own order, by the order's number; never who the customer is. */
+      comesIn: output({ rows: z.array(delivery), later: z.number().int(), customers: z.array(output({ id: id(), number: z.string(), things: z.number().int(), first: z.string() })), customersMore: z.number().int() }).nullable(),
       putAway: output({ tasks: z.array(taskView), more: z.boolean() }).nullable(),
       send: output({ boxes: z.number().int(), more: z.boolean() }).nullable(),
       count: output({ places: z.array(output({ countId: id(), number: z.string(), locationId: id(), code: z.string(), name: z.string(), things: z.number().int() })), more: z.number().int() }).nullable(),
+      /** Pallets between our plants: on their way here, and ready to leave (their paper is made). */
+      transfers: output({ comes: transferRows, goes: transferRows }).nullable(),
       /** Parts that could not be read now: the phone says so and never "nothing to do". */
       /** Boxes a customer sends back that the site expects; the grading is the office's. */
       comesBack: z.number().int().nullable(),
@@ -101,6 +109,28 @@ export const deliveryContract = defineContract({
   },
 })
 
+const takenIn = output({
+  receiptId: id(),
+  number: z.string(),
+  things: z.number().int(),
+  /** What lies at the door now and waits for its shelf. */
+  atDoor: z.number().int(),
+  /** What waits for its test or its paper: it is at the hold place already, by itself. */
+  waiting: output({ things: z.number().int(), place: z.string() }).nullable(),
+  onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+  /** What has no label of its own: the books say it lies there already, so that is where to put it. */
+  placed: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+  /** What got a number and no label that prints: the number is written on it, or nobody can put it away by its scan. */
+  toMark: z.array(output({ name: z.string(), code: z.string(), place: z.string().nullable() })),
+  /** What the order still waits for after this. */
+  missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
+  /** What is not good stands on the receipt with its fault: the office has it. False: it was not written, so the phone tells it. */
+  faultsWritten: z.boolean(),
+  /** Labels sent to the site's label printer; null: it has none. */
+  labels: z.number().int().nullable(),
+  undoUntil: instant(),
+})
+
 export const takeInContract = defineContract({
   params: orderParams,
   body: input({
@@ -119,23 +149,7 @@ export const takeInContract = defineContract({
       .max(200),
   }),
   response: {
-    201: output({
-      receiptId: id(),
-      number: z.string(),
-      things: z.number().int(),
-      /** What lies at the door now and waits for its shelf. */
-      atDoor: z.number().int(),
-      /** What waits for its test or its paper: it is at the hold place already, by itself. */
-      waiting: output({ things: z.number().int(), place: z.string() }).nullable(),
-      onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
-      /** What the order still waits for after this. */
-      missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
-      /** What is not good stands on the receipt with its fault: the office has it. False: it was not written, so the phone tells it. */
-      faultsWritten: z.boolean(),
-      /** Labels sent to the site's label printer; null: it has none. */
-      labels: z.number().int().nullable(),
-      undoUntil: instant(),
-    }),
+    201: takenIn,
   },
 })
 
@@ -145,3 +159,53 @@ export const deliveryBackContract = defineContract({ params: input({ receiptId: 
     /** The bad delivery the supplier heard of already, by its number: it stays, and a person of the office closes it. */
     supplierKnows: z.string().nullable(),
   }) } })
+
+const customerLine = z.string().trim().min(3).max(120)
+export const customerGoodsContract = defineContract({
+  params: orderParams,
+  response: { 200: output({ order: output({ id: id(), number: z.string(), version: z.number().int() }), closed: z.boolean(), /** What the office has to take in: it is not kept by lots, so no lot says whose it is. */ forOffice: z.array(z.string()), lines: z.array(output({ id: z.string(), name: z.string(), colour: z.string().nullable(), uom: z.string(), ordered: z.string(), open: z.string() })) }) },
+})
+export const takeCustomerGoodsInContract = defineContract({
+  params: orderParams,
+  body: input({ version: z.number().int().min(0), lines: z.array(input({ id: customerLine, came: z.string().regex(/^\d{1,9}(\.\d{1,4})?$/) })).min(1).max(100) }),
+  response: { 201: takenIn },
+})
+
+const hideParams = input({ hideId: id() })
+export const holeContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable(), undoUntil: instant() }) } })
+export const holeBackContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable() }) } })
+
+// ---- a pallet between our plants ---------------------------------------------------------------------------------------------------------
+
+const transferParams = input({ transferId: id() })
+export const transferContract = defineContract({
+  params: transferParams,
+  response: {
+    200: output({
+      transfer: output({ id: id(), number: z.string(), version: z.number().int(), side: z.enum(['COMES', 'GOES']), plant: z.string(), /** The number of its paper. */ paper: z.string().nullable(), packages: z.number().int().nullable(), due: businessDate().nullable() }),
+      closed: z.boolean(),
+      /** `code`: the label on it now. `shelf`: only where it lies in this plant. */
+      lines: z.array(output({ id: id(), name: z.string(), colour: z.string().nullable(), uom: z.string(), quantity: z.string(), hide: z.boolean(), code: z.string().nullable(), shelf: z.string().nullable() })),
+    }),
+  },
+})
+const versionBody = input({ version: z.number().int().min(1) })
+const said = output({ transferId: id(), number: z.string() })
+export const leftContract = defineContract({ params: transferParams, body: versionBody, response: { 200: output({ transferId: id(), number: z.string(), plant: z.string(), undoUntil: instant() }) } })
+export const cameContract = defineContract({
+  params: transferParams,
+  body: input({ version: z.number().int().min(1), less: z.array(input({ id: id(), came: z.string().regex(/^\d{1,9}(\.\d{1,4})?$/) })).max(200) }),
+  response: {
+    200: output({
+      transferId: id(),
+      number: z.string(),
+      things: z.number().int(),
+      toMark: z.array(output({ name: z.string(), code: z.string(), place: z.string().nullable(), /** The label it came with. */ old: z.string().nullable() })),
+      placed: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+      missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
+      labels: z.number().int().nullable(),
+      undoUntil: instant(),
+    }),
+  },
+})
+export const transferBackContract = defineContract({ params: transferParams, body: input({}), response: { 200: said } })

@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/api/errors'
 import { LOCALES, type Locale } from '../../lib/i18n/locales'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { orderWaitingFor, waitWords } from '../../areas/quality/check/model'
+import { eachPaper, orderWaitingFor, waitWords } from '../../areas/quality/check/model'
 import { ADD_PAPER_NS, fileProblem, otherOf, refusalWords, slotsOf, uploadHeld, wentOutWords } from './model'
 import { AddPaperBody, type AddPaperModel } from './view/AddPaperView'
 
@@ -133,9 +133,9 @@ describe('the window', () => {
 
 describe('Quality check', () => {
   const wait = { code: 'DOCUMENTS', styleId: 'style-1', papers: ['USER_INFORMATION'], label: null } as never
-  it('names the one paper that is missing; two are said together', () => {
+  it('names each paper that is missing, one line for each', () => {
     expect(waitWords(wait)).toBe('wait.USER_INFORMATION')
-    expect(waitWords({ code: 'DOCUMENTS', label: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] } as never)).toBe('wait.DOCUMENTS')
+    expect(eachPaper({ code: 'DOCUMENTS', label: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] } as never).map(waitWords)).toEqual(['wait.DECLARATION_OF_CONFORMITY', 'wait.USER_INFORMATION'])
   })
 
   it('asks the window for the order whose pieces wait: of the baskets chosen, else of the last press', () => {

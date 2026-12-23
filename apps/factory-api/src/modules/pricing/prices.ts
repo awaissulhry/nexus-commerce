@@ -36,7 +36,7 @@ import { PORTAL_PRICE_WORDS } from '../sales/brand-prices/portal'
 import { mayOn } from '../sales/orders/access' // owr-s4-20d: the office orders sheet's production wall (orders.view OR workorders.view)
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '../sales/portal-orders/departments' // owr-s4-20d: S2's ONE rule
-import { basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
+import { asCustomerSees, basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
 import { lineMockupsOf } from '../sales/portal-orders/line-mockups' // owr-s4-f2b
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
 import { orderSubjects, shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it); owr-s4-f11: S2's ONE subject rule
@@ -514,13 +514,15 @@ export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: st
 /**
  * owr-s4-f6 (PRODUCTS row 17; prototype sheet.js:105 `where` on a piece row): each order line's SLOWEST basket (the least of its route
  * done: progress done / total) — the department number it is at, and whether one of the line's baskets has an open problem (S5's
- * basketFacts: the ACTIVE baskets of released work, each at its step's department). Lines without a basket in work: none.
+ * basketFacts: the ACTIVE baskets of released work, each at its step's department). Lines without a basket in work: none. The customer reads
+ * each basket where asCustomerSees has it (the place of its bar on the same page), so a line never walks back.
  */
-async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id' | 'partyId'>[], now: Date): Promise<Map<string, { department: number | null; problem: boolean }>> {
+async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id' | 'partyId'>[], now: Date, reads: 'office' | 'customer' = 'office'): Promise<Map<string, { department: number | null; problem: boolean }>> {
   const out = new Map<string, { department: number | null; problem: boolean }>()
   if (orders.length === 0) return out
-  const { facts } = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
-  const far = (fact: (typeof facts)[number]) => fact.progress.done / (fact.progress.total || 1)
+  const found = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
+  const facts = reads === 'office' ? found.facts : found.facts.map((fact) => asCustomerSees(fact, found.departments))
+  const far = (fact: (typeof facts)[number]) => (reads === 'office' ? fact.progress.done / (fact.progress.total || 1) : fact.routeDepartmentIds.indexOf(fact.department?.id ?? '') / (fact.routeDepartmentIds.length || 1))
   const byLine = new Map<string, (typeof facts)[number][]>()
   for (const fact of facts) if (fact.salesOrderLineId && !fact.ready) byLine.set(fact.salesOrderLineId, [...(byLine.get(fact.salesOrderLineId) ?? []), fact])
   for (const [lineId, baskets] of byLine) {
@@ -576,7 +578,7 @@ async function portalLineWhere(reader: PortalReader, orders: readonly BuiltOrder
   if (orders.length === 0) return new Map<string, { department: number | null; problem: boolean }>()
   if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) return new Map<string, { department: number | null; problem: boolean }>()
   const own = orders.filter((order) => order.partyId === reader.session.partyId)
-  return reader.inTenant((client) => lineWhereIn(client, own, now))
+  return reader.inTenant((client) => lineWhereIn(client, own, now, 'customer'))
 }
 
 /** The portal's bars: from share level PROGRESS on, the session's party's own orders only (the portal orders list's read). */

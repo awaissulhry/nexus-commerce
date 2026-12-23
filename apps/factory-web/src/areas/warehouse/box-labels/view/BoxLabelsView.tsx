@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { ImagePlus, Plus, Printer } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { saysField } from '@nexus/factory-domain/shipping/cartons/marks'
 import { MARK_LOGOS_MAX, MARK_ROW_NAME_MAX, MARK_ROW_TEXT_MAX, type MarkTemplateRow } from '@nexus/factory-domain/shipping/packaging/rules'
 import { Listbox, Modal, OrderedList } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -195,6 +196,8 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
             onFits={onFits}
           />
           <p className="fw-bxl-note">{t('liveNote')}</p>
+          {/* What every stranger on the way reads: the product's name only where somebody chose it. */}
+          <p className="fw-bxl-note">{t(saysField(form.rows, 'STYLE') ? 'stranger.reads' : 'stranger.not')}</p>
           {!fits && <Banner tone="warning" title={t('tooMuch')} />}
         </div>
         <div className="fw-bxl-panel" onKeyDown={onKeys}>

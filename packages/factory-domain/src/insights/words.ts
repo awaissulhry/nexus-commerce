@@ -282,6 +282,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
+  'PAPER_MISSING.box.DECLARATION': 'Box {number} for {customer} is packed and can not leave: the EU declaration of {style} is missing.',
+  'PAPER_MISSING.box.USER_INFORMATION': 'Box {number} for {customer} is packed and can not leave: the paper for the user of {style} is missing.',
+  'PAPER_MISSING.box.BOTH': 'Box {number} for {customer} is packed and can not leave: the EU declaration and the paper for the user of {style} are missing.',
+  'PAPER_MISSING.box.pieces': 'Pieces in the box: {pieces}.',
+  'PAPER_MISSING.box.more': 'Pieces in the box: {pieces}. More packed boxes that wait for it: {more}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
@@ -607,8 +612,13 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 }
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string }): RowWords {
-  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+  const { box, moreBoxes = 0, papers, style } = facts
+  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  return {
+    sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),
+    blocks: moreBoxes === 0 ? phrase('PAPER_MISSING.box.pieces', { pieces: box.pieces }) : phrase('PAPER_MISSING.box.more', { pieces: box.pieces, more: moreBoxes }),
+  }
 }
 
 /** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */

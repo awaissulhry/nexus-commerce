@@ -38,6 +38,8 @@ const card = z.object({
   step: z.object({ operationId: z.string().nullable().optional(), department: department.nullable().optional() }).nullable().optional(),
   state: z.string().nullable().optional(),
   flags: z.object({ first: z.boolean().optional(), late: z.boolean().optional(), problem: z.object({ callId: z.string() }).passthrough().nullable().optional(), newDesign: z.boolean().optional() }).nullable().optional(),
+  /** Sent back to be worked again. */
+  sentBack: z.boolean().optional(),
   team: z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() }).nullable().optional(),
   /** owr-s5-f4 (look18 N11): every team the basket is with (two teams together: both). Absent: an older answer (its one `team`). */
   teams: z.array(z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() })).optional(),
@@ -45,6 +47,9 @@ const card = z.object({
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
   label: z.string().nullable().optional(),
   pieces: z.number().int().nullable().optional(),
+  size: z.string().nullable().optional(),
+  /** Made to measure: said in the place of the size. */
+  toMeasure: z.object({ paper: z.boolean() }).nullable().optional(),
   /**
    * owb-fl-lm11 (look row 26): what the basket is made of (its cell's colourway's name, the order page's Material); null: it names
    * nothing (the card says "Leather not decided"); absent: an older answer (the card says the customer's code only).

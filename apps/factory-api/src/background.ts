@@ -25,6 +25,7 @@ import { sdiArchiveHandler } from './modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from './modules/invoicing/sdi/copy'
 import { pressHandlers } from './modules/invoicing/presses/go'
 import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
+import { moneySweepCron } from './modules/invoicing/presses/sweep'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
 import { emailInHandlers } from './platform/email-in/handlers'
@@ -498,6 +499,8 @@ if (mode === 'worker') {
   crons.push(ladderCron({ database, log }))
   // B-W2a-62: every 15 minutes, the supplier invoices SDI delivered (per company whose SDI intermediary is chosen: the FAKE locally).
   crons.push(sdiPickupCron({ database, log }))
+  // Every minute: a money press or a deposit's invoice whose job was lost is done all the same.
+  crons.push(moneySweepCron({ database, log }))
   // B-W2a-66: the certificate renewal stages (the 180- and 90-day CERTIFICATE_EXPIRING rules, made once per tenant).
   crons.push(renewalStagesCron({ database, log }))
   // B-W2b-15: the nightly reservation clean-up (SCM-211): reservations whose demand is done, released by the system.

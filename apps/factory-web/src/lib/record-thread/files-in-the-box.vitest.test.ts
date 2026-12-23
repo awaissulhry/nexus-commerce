@@ -57,9 +57,9 @@ describe('the pictures and files that wait for Send', () => {
 
 /** Who may write to a customer but not show a file to them reads it before Send, never as a refusal after it; the office and the floor take the files as ever. */
 describe('a person whose files stay the office’s', () => {
-  const thread = (over: { files?: readonly DraftFile[]; mode?: 'note' | 'portal'; showsFiles?: boolean }) => {
+  const thread = (over: { files?: readonly DraftFile[]; mode?: 'note' | 'portal'; showsFiles?: boolean | 'OWN' }) => {
     const base = dockedThread().thread
-    const context = { ...base.composer.context, portal: true, ...(over.showsFiles === false ? { showsFiles: false } : {}) }
+    const context = { ...base.composer.context, portal: true, ...(over.showsFiles === false || over.showsFiles === 'OWN' ? { showsFiles: over.showsFiles } : {}) }
     const model = { ...base, composer: { ...base.composer, context, draft: { mode: over.mode ?? 'portal', body: '', forFloor: false } as const, files: over.files ?? [] } }
     return render(createElement(RecordThread, { model, actions: new Proxy({}, { get: () => () => undefined }) as never }))
   }
@@ -80,6 +80,20 @@ describe('a person whose files stay the office’s', () => {
       expect(textOf(html)).not.toContain('needs the right to share files')
       expect(html).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
     }
+  })
+  it('who may send only what they put in themselves: their photo and their voice go; another file of the record or a measurement sheet waits and says why', () => {
+    const own = thread({ showsFiles: 'OWN' })
+    expect(own).toContain('aria-label="Take a photo"')
+    expect(own).toContain('Record a voice message')
+    expect(thread({ showsFiles: 'OWN', files: [file({ key: 'one', preview: 'blob:one' })] })).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+    for (const over of [{ source: 'record' }, { sheet: true }] as const) {
+      const held = thread({ showsFiles: 'OWN', files: [file({ key: 'one', name: 'Seed plan.pdf', ...over })] })
+      expect(textOf(held)).toContain('“Seed plan.pdf” is a file of this record.')
+      expect(held).toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+      expect(thread({ showsFiles: 'OWN', mode: 'note', files: [file({ key: 'one', ...over })] })).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+    }
+    // The customer has it already: anybody may send it again.
+    expect(thread({ showsFiles: 'OWN', files: [file({ key: 'one', source: 'record', audience: 'PARTY' })] })).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
   })
   it('the menu says it at its rows', () => {
     const menu = readFileSync(new URL('./attachments/view/AttachmentTray.tsx', import.meta.url), 'utf8')

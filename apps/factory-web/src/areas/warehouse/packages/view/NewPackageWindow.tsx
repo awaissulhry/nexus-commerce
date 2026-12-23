@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, MapPin, Package, Plus } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { Check, Package } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import type { OfficeAddress, OfficePieces } from '../api'
-import { countOf, NO_PLACE, pieceName, placeReady, rowKeyOf, rowsFound, type NewDraft } from '../model'
+import { boxKeyOf, countOf, NO_PLACE, pickSome, pieceName, placeReady, rowKeyOf, rowsFound, tickBox, type NewDraft } from '../model'
 import { placeWords, type OfficeWords } from '../words'
 import { PiecePicture } from './PackageCard'
 import { AddressFields, CourierPick, WindowPart } from './windows'
@@ -124,14 +124,36 @@ export function NewPackageWindow({
                     )
                   })}
                   {pieces.boxes.map((box) => (
-                    <li key={box.shipmentId}>
-                      <Checkbox checked={draft.boxes.includes(box.shipmentId)} disabled={box.inPackage !== null} aria-label={t('new.box', { place: box.placeName })} onChange={() => onDraft({ ...draft, boxes: draft.boxes.includes(box.shipmentId) ? draft.boxes.filter((id) => id !== box.shipmentId) : [...draft.boxes, box.shipmentId] })} />
-                      <PiecePicture piece={box.shares[0]?.piece ?? { picture: null }} />
-                      <span>
-                        <strong>{t('new.box', { place: box.placeName })}</strong>
-                        <span>{[...box.shares.map((share) => `${share.quantity} × ${pieceName(share.piece)}`), box.inPackage ? t('new.boxTaken', { seq: box.inPackage.seq ?? '' }) : null].filter(Boolean).join(' · ')}</span>
-                      </span>
-                    </li>
+                    <Fragment key={box.shipmentId}>
+                      <li>
+                        <Checkbox checked={draft.boxes.includes(box.shipmentId)} disabled={!box.whole} aria-label={t('new.box', { place: box.placeName })} onChange={() => onDraft(tickBox(draft, box.shipmentId))} />
+                        <PiecePicture piece={box.shares[0]?.piece ?? { picture: null }} />
+                        <span>
+                          <strong>{t('new.box', { place: box.placeName })}</strong>
+                          <span>{box.inPackage ? t('new.boxTaken', { seq: box.inPackage.seq ?? '' }) : box.whole ? t('new.boxPieces', { count: box.shares.reduce((sum, share) => sum + share.quantity, 0) }) : t('new.boxPart')}</span>
+                        </span>
+                      </li>
+                      {box.inPackage
+                        ? null
+                        : box.shares
+                            .filter((share) => share.free > 0)
+                            .map((share) => {
+                              const name = pieceName(share.piece)
+                              const many = draft.some[boxKeyOf(box.shipmentId, share.piece)] ?? 0
+                              const put = (next: number) => onDraft(pickSome(draft, box.shipmentId, share.piece, next))
+                              return (
+                                <li key={boxKeyOf(box.shipmentId, share.piece)} className="is-single">
+                                  <Checkbox checked={many > 0} aria-label={name} onChange={() => put(many > 0 ? 0 : 1)} />
+                                  <PiecePicture piece={share.piece} />
+                                  <span>
+                                    <strong>{name}</strong>
+                                    <span>{[share.piece.order.number, t('new.there', { count: share.free })].join(' · ')}</span>
+                                  </span>
+                                  {many > 0 && share.free > 1 ? <Input type="number" inputMode="numeric" min={1} max={share.free} aria-label={t('new.many', { piece: name })} value={many} onChange={(event) => put(Math.max(1, Math.min(share.free, Math.trunc(Number(event.target.value) || 1))))} /> : null}
+                                </li>
+                              )
+                            })}
+                    </Fragment>
                   ))}
                 </ul>
               </>
@@ -144,9 +166,9 @@ export function NewPackageWindow({
                 {known.length > 0 ? (
                   <div className="fw-opk-reasons" role="radiogroup" aria-label={t('new.to')}>
                     {known.map((place) => (
-                      <RadioCard key={place.id} name="new-to" selected={!typed && draft.to === place.to} checked={!typed && draft.to === place.to} onChange={() => (setTyping(false), onDraft({ ...draft, to: place.to }))} title={place.to.name} description={`${placeWords(place.to)} · ${t(`new.${place.from}`)}`} leading={<MapPin size={16} aria-hidden />} />
+                      <RadioCard key={place.id} name="new-to" selected={!typed && draft.to === place.to} checked={!typed && draft.to === place.to} onChange={() => (setTyping(false), onDraft({ ...draft, to: place.to }))} title={place.to.name} description={`${placeWords(place.to)} · ${t(`new.${place.from}`)}`} />
                     ))}
-                    <RadioCard name="new-to" selected={typed} checked={typed} onChange={() => (setTyping(true), onDraft({ ...draft, to: { ...NO_PLACE, name: customer.name } }))} title={t('new.typed')} leading={<Plus size={16} aria-hidden />} />
+                    <RadioCard name="new-to" selected={typed} checked={typed} onChange={() => (setTyping(true), onDraft({ ...draft, to: { ...NO_PLACE, name: customer.name } }))} title={t('new.typed')} />
                   </div>
                 ) : null}
                 {typed ? <AddressFields words={words} to={draft.to ?? NO_PLACE} onChange={(to) => onDraft({ ...draft, to })} /> : null}

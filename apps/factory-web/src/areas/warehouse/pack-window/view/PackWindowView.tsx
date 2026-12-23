@@ -12,7 +12,8 @@ import type { PaperRow } from '../../papers-needed/api'
 import { openPapers } from '../../papers-needed/model'
 import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
-import { leavesNow, leavesWith, anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { OpenPoints } from '../../leaving/view/OpenPoints'
+import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
 import '../pack-window.css'
 
 /**
@@ -177,14 +178,18 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
         </section>
       ) : null}
 
-      {facts.notPaid.length > 0 && (facts.may.leave || leavesWith(facts, draft)) ? (
+      {/* One by one each order asks for itself at the door: what is read here is of the first one only. */}
+      {draft.way !== 'EACH' && asksOf(facts).length > 0 && (facts.may.leave || leavesWith(facts, draft)) ? (
+        <>
+        <OpenPoints kinds={asksOf(facts)} shipmentIds={facts.shipment ? [facts.shipment.id] : []} />
         <label className="fw-pww-tick is-warning">
           <Checkbox checked={draft.unpaid} onChange={(event) => set({ unpaid: event.target.checked })} />
           <span>
-            <strong>{t('unpaid.title', { count: facts.notPaid.length, orders: facts.notPaid.join(', ') })}</strong>
+            <strong>{facts.notPaid.length > 0 ? t('unpaid.title', { count: facts.notPaid.length, orders: facts.notPaid.join(', ') }) : t('open.title')}</strong>
             <small>{t('unpaid.text')}</small>
           </span>
         </label>
+        </>
       ) : null}
     </>
   )

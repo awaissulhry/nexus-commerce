@@ -1,11 +1,12 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { depositInvoiceDecision, depositRuleNow, type DepositInvoiceDecision } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import type { PaymentMethod } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
-import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import type { FilesRuntime } from '../../platform/files/service'
 import { insertDepositDraft, readDepositRequest } from '../invoicing/drafts'
@@ -17,7 +18,9 @@ import { lockMoney } from './locks'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
 import { allocateInCommand, checkPayment, insertPayment, recordingCommand } from './payments'
 import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type PaymentDetail } from './store'
-import { goodsLeftAt } from './deposit-waiting'
+import { orderVatOf, type OrderVat } from '../invoicing/order-vat/facts'
+import { goodsInvoicedOf, goodsLeftAt } from './deposit-waiting'
+import { paidOnDeposit } from './paid-on-deposit'
 
 /**
  * "Deposit received" (B-W1-28; FIN-066, FIN-121; Q12: an acconto paid by bank transfer; A2 SCR-082 "Record a payment"
@@ -65,6 +68,9 @@ export interface DepositReceivedAnswer {
   }
 }
 
+/** An invoice whose VAT would not be the one the order says is not made by itself: the money is written down, a person decides (deposit-invoice.ts). */
+const vatDecision = (decision: DepositInvoiceDecision, vat: OrderVat | null): DepositInvoiceDecision & { readonly held?: boolean } => (decision.required && vat?.words ? { ...decision, reason: vat.words.en, held: true } : decision)
+
 /** The day the order's first goods left (a shipment SHIPPED or later), or null. */
 const goodsLeftOn = async (db: CommandTx, orderId: string | null): Promise<string | null> => (await goodsLeftAt(db, orderId))?.on ?? null
 
@@ -75,20 +81,23 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   const seller = await caller.withClient((client) => sellerAbroadOf(client, request!.companyId))
   // A company outside Italy makes no deposit invoice, whatever its request said when it was asked.
   const current = seller ? { ...request!, fiscalDocument: 'NONE' as const, fiscalRule: 'COMPANY_OUTSIDE_ITALY' } : request!
-  if (current.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
-  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote })
+  // The same press after a lost answer gets the first answer again, not "it is paid".
+  const again = await answeredBefore(caller, 'payments.depositReceived', idempotencyKey)
+  if (current.status !== 'OPEN' && !again) throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
+  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote }, again)
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
   const plan = await caller.withClient(async (client) => {
-    const allocated = (await client.paymentAllocation.aggregate({ where: { depositRequestId: current.id }, _sum: { amount: true } }))._sum.amount ?? 0
+    const allocated = await paidOnDeposit(client, current.id)
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
-    const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId) })
+    const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId), goods: await goodsInvoicedOf(client, current) })
     const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now(), current.companyId)
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
-    return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
+    const vat = current.orderId ? await orderVatOf(client, current.orderId, serverClock.now(), facts) : null
+    return { paidAmount, decision: vatDecision(decision, vat), ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })
-  if (plan.paidAmount <= 0) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
-  const issuing = plan.decision.required && body.issueDepositInvoice !== false
+  if (plan.paidAmount <= 0 && !again) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
+  const issuing = plan.decision.required && plan.decision.held !== true && body.issueDepositInvoice !== false
   if (issuing) {
     if (!mayOn(context, INVOICES_ISSUE, { companyId: current.companyId, partyId: current.partyId })) {
       // B-W2b-F55: without it the TD02 follows by itself right after (deposit-invoice.ts); the words say so.
@@ -103,9 +112,9 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
       // Allocate BEFORE issuing: the payment's lock, then the request's (allocateInCommand), then the series.
       const [allocation] = await allocateInCommand(tools, payment, [{ depositRequestId: current.id }], 'body/allocations', { settle: false })
-      const decision: DepositInvoiceDecision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId) })
+      const decision: DepositInvoiceDecision & { readonly held?: boolean } = vatDecision(depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId), goods: await goodsInvoicedOf(tools.tx, current) }), current.orderId ? await orderVatOf(tools.tx, current.orderId, tools.now) : null)
       let invoiceId: string | null = null
-      if (decision.required && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, allocation!.amount, checked.receivedOn, body.periodLockOverride)
+      if (decision.required && decision.held !== true && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, decision.amount, checked.receivedOn, body.periodLockOverride)
       const status = (await tools.tx.depositRequest.findUnique({ where: { id: current.id }, select: { status: true } }))!.status
       // B-W1-51: the order's settlement, announced at the end (after the TD02's series).
       await settleOrders(tools, current.orderId ? [current.orderId] : [])
@@ -132,12 +141,12 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
  * B-W2b-F48: also the worker's, for a deposit paid online or through an accepted bank line (deposit-invoice.ts): one code
  * makes every TD02 of a payment.
  */
-export async function issueDeposit(tools: CommandTools, request: NonNullable<Awaited<ReturnType<typeof readDepositRequest>>>, amount: number, paidOn: string, periodLockOverride?: PeriodLockOverride): Promise<string> {
+export async function issueDeposit(tools: CommandTools, request: NonNullable<Awaited<ReturnType<typeof readDepositRequest>>>, amount: number, paidOn: string, periodLockOverride?: PeriodLockOverride, override?: OverrideInput): Promise<string> {
   await lockMoney(tools.tx, tools.context, 'deposit', request.id)
   if ((await seriesKindFor(tools.tx, request.companyId, 'TD02')) === null) {
     throw refusal([{ code: 'SERIES', path: 'numbering', message: 'This company has no active deposit invoice or invoice number series: an admin sets it up under numbering.' }])
   }
   const invoiceId = await insertDepositDraft(tools, request, amount, paidOn)
-  await issueInCommand(tools, invoiceId, periodLockOverride)
+  await issueInCommand(tools, invoiceId, periodLockOverride, override)
   return invoiceId
 }

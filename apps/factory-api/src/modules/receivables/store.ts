@@ -11,6 +11,7 @@ import { REMINDER_REFUSALS, type InterestRule, type KnownReminder, type OpenInvo
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { depositsToCarry } from '../payments/deposit-money'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;
@@ -163,7 +164,8 @@ const ibanOf = (terms: unknown): string | null => {
  * UNDERPAYMENT write-offs, the same sums as payments' open items), oldest first, each with its instalments and what is open on them. Row-level security
  * keeps them the tenant's; the caller filters by its grants (can()).
  *
- * B-W2b-21 (B-W2a-61's note): `depositToCarry` marks an invoice of an order (its own salesOrderId, or the order of one of
+ * `depositToCarry` (payments' `depositsToCarry`): also money of a deposit that came after the goods left or were invoiced.
+ * B-W2b-21 (B-W2a-61's note): it marks an invoice of an order (its own salesOrderId, or the order of one of
  * its lines) that has a PAID deposit request issuing no deposit invoice (NONE: an EU business with a VIES proof) whose
  * allocations still hold money — the deposit is not carried onto an invoice yet (payments' carry reverses the request's
  * allocation and places the same money on the invoice, netting the request to 0). The ladder holds such an invoice.
@@ -193,7 +195,7 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
        AND (${ids}::uuid[] IS NULL OR i.id = ANY(${ids}::uuid[]))
        AND i."grossTotal" - coalesce(c.credited, 0) - coalesce(a.allocated, 0) - coalesce(w.written, 0) > 0
      ORDER BY i."issueDate", i.number, i.id`
-  const carrying = await ordersWithDepositToCarry(db, rows.flatMap((row) => [...(row.salesOrderId ? [row.salesOrderId] : []), ...(row.lineOrderIds ?? [])]))
+  const carrying = await depositsToCarry(db, rows.flatMap((row) => [...(row.salesOrderId ? [row.salesOrderId] : []), ...(row.lineOrderIds ?? [])]))
   return rows.map((row) => {
     const issueDate = businessDate(row.issueDate, 'UTC')
     const settled = Number(row.credited ?? 0n) + Number(row.allocated ?? 0n) + Number(row.written ?? 0n)
@@ -215,18 +217,6 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
       depositToCarry: [row.salesOrderId, ...(row.lineOrderIds ?? [])].some((orderId) => orderId !== null && carrying.has(orderId)),
     }
   })
-}
-
-/** The orders with a PAID NONE deposit request whose allocations still hold money (not carried onto an invoice yet). */
-async function ordersWithDepositToCarry(db: Reader, orderIds: readonly string[]): Promise<Set<string>> {
-  const wanted = [...new Set(orderIds)]
-  if (wanted.length === 0) return new Set()
-  // One query at a time: a transaction client runs one statement at a time.
-  const requests = await db.depositRequest.findMany({ where: { orderId: { in: wanted }, fiscalDocument: 'NONE', status: 'PAID' }, select: { id: true, orderId: true } })
-  if (requests.length === 0) return new Set()
-  const held = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((request) => request.id) } }, _sum: { amount: true } })
-  const holding = new Set(held.filter((entry) => (entry._sum.amount ?? 0) > 0).map((entry) => entry.depositRequestId!))
-  return new Set(requests.filter((request) => holding.has(request.id)).map((request) => request.orderId!))
 }
 
 // ---- reminders -------------------------------------------------------------------------------------------------------------

@@ -1,11 +1,14 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { Ambulance, CircleAlert, Footprints, VolumeX } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { HURT_WINDOW } from '../use-on-top'
 import { useStray } from '../use-stray'
+import { EmergencyLine } from './EmergencyLine'
 import '../hurt-screen.css'
 
 export interface HurtScreenModel {
@@ -18,6 +21,8 @@ export interface HurtScreenModel {
   readonly elapsed: string
   /** The emergency number of the site. */
   readonly number: string
+  /** It took the page at once from another call: whoever just answered that one must see that this is a different one. */
+  readonly another: boolean
   readonly nobodyThere: boolean
   /** "I am coming" is offered (somebody has said it already: the call says how to go on). */
   readonly mayCome: boolean
@@ -33,10 +38,16 @@ export interface HurtScreenModel {
  */
 export function HurtScreenView({ model, actions }: { model: HurtScreenModel; actions: { readonly onCome: () => void; readonly onOpen: () => void; readonly onClose: () => void } }) {
   const t = useT('office-hurt-alarm')
-  const said = useStray(model.key)
+  const said = useStray(model.key, actions.onClose)
+  // On a low screen it may stand below the edge: who pressed must read that it did not go.
+  const failed = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Never given back: new browsers answer with a promise, and React would take it for the end of the effect.
+    if (model.failed) void failed.current?.scrollIntoView({ block: 'nearest' })
+  }, [model.failed])
   const come = model.mayCome ? (
     <Button variant="danger" className="fw-hurt-come" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome}>
-      <Footprints size={18} aria-hidden /> {t('come')}
+      <Footprints size={18} aria-hidden /> {model.busy ? t('busy') : t('come')}
     </Button>
   ) : null
   const others = (
@@ -55,7 +66,7 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
       size="full"
       // The page itself takes the cursor: its title is read, and no key stands on an answer.
       initialFocus="dialog"
-      className="fw-hurt-screen"
+      className={HURT_WINDOW}
       title={t('title')}
       onClose={actions.onClose}
       footer={
@@ -67,20 +78,27 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
     >
       <div className="fw-hurt" role="alert">
         <Ambulance className="fw-hurt-icon" aria-hidden />
+        {model.another ? <p className="fw-hurt-another">{t('another')}</p> : null}
         <p className="fw-hurt-where">{model.place === null ? t('unknown') : t('where', { place: model.place })}</p>
         {model.who ? <p className="fw-hurt-line">{t('who', { name: model.who })}</p> : null}
         <p className="fw-hurt-line">{model.nobodyThere ? t('sinceThere') : t('since', { time: model.elapsed })}</p>
+        <EmergencyLine number={model.number} />
         {/* A touch screen: here, and not at the foot, where the keyboard of a person who types had its Enter (hurt-screen.css shows one of the two). */}
         <div className="fw-hurt-touch">
           {come}
           {others}
         </div>
-        <p className="fw-hurt-line">{t('call', { number: model.number })}</p>
-        {model.failed ? <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} /> : null}
+        {model.failed ? (
+          <div ref={failed}>
+            <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} />
+          </div>
+        ) : null}
         {model.silent ? <Banner tone="warning" icon={<VolumeX size={16} aria-hidden />} title={t('sound')} /> : null}
         {/* Whoever pressed and nothing happened reads how. Its place is kept, so nothing moves under a finger. */}
         <p className="fw-hurt-line fw-hurt-how" role="status">
-          {said ? t('how') : null}
+          {said ? <span className="fw-hurt-desk-only">{t('how')}</span> : null}
+          {/* A phone has no Tab. */}
+          {said ? <span className="fw-hurt-touch-only">{t('howTouch')}</span> : null}
         </p>
         <p className="fw-hurt-note">{t('closeHint')}</p>
       </div>

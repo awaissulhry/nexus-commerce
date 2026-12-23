@@ -7,21 +7,25 @@ import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/co
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
+import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { sellerAbroadOf } from '../invoicing/abroad'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { markDepositPaid } from '../sales/deposits/deposits'
-import { lockAll, lockMoney } from './locks'
+import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
+import { closeShortInCommand } from './write-offs/write-offs'
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
+import { paidOnDeposit } from './paid-on-deposit'
+import { depositUndoVerdict } from './undo'
 
 /**
  * Payments received (B-W1-28; FIN-121, FIN-122; Q12: bank transfers; A2 SCR-082): record a transfer (its bank reference
@@ -90,7 +94,7 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
       if (request.status !== 'OPEN') issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is ${request.status}: payments go to an OPEN request.` })
       else if (request.currency !== payment.currency) issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is in ${request.currency}, the payment in ${payment.currency}.` })
       else {
-        const allocated = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: request.id }, _sum: { amount: true } }))._sum.amount ?? 0
+        const allocated = await paidOnDeposit(tx, request.id)
         requests.set(request.id, { amount: request.amount, orderId: request.orderId })
         planned.push({ target: 'DEPOSIT_REQUEST', targetId: request.id, open: openOnDeposit(request.amount, allocated), amount: ask.amount, path: at, label })
       }
@@ -142,7 +146,7 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
     written.push({ allocationId: id, ...allocation })
   }
   for (const [requestId, request] of requests) {
-    const allocated = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
+    const allocated = await paidOnDeposit(tx, requestId)
     if (allocated >= request.amount) await markDepositPaid(tools, { id: requestId, companyId: payment.companyId, partyId: payment.partyId, orderId: request.orderId })
   }
   // B-W1-51: the orders these targets are about may become settled (the balance paid), announced at the end. A caller that
@@ -174,6 +178,8 @@ export interface RecordPaymentInput {
   readonly allocations?: readonly AllocationInput[] | undefined
   /** The customer's "I paid" this money answers. */
   readonly noticeId?: string | undefined
+  /** The bank kept the little that is missing: the invoices this money goes on are closed with it, within the company's limit. */
+  readonly closeShort?: boolean | undefined
   /** B-W2a-F8: the reason a payment dated inside a SOFT-locked month goes in anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
@@ -189,6 +195,8 @@ export interface CheckedPayment {
   readonly externalRef: string
   readonly method: PaymentMethod
   readonly internalNote: string | null
+  /** Written without the bank's words and not said to be other money: the same money is asked about once more under its lock. */
+  readonly askSame?: boolean
 }
 
 /**
@@ -198,7 +206,7 @@ export interface CheckedPayment {
  * and amount instead: the same three booked already is asked about first (409, `body/externalRef/SAME_MONEY`), so two people who book one
  * envelope book it once.
  */
-export async function checkPayment(caller: CommandCaller, body: Omit<RecordPaymentInput, 'allocations'>): Promise<CheckedPayment> {
+export async function checkPayment(caller: CommandCaller, body: Omit<RecordPaymentInput, 'allocations'>, again = false): Promise<CheckedPayment> {
   const method = body.method ?? 'BANK_TRANSFER'
   const refusal = manualMethodRefusal(method)
   if (refusal) throw new ValidationError(PAYMENT_REFUSALS[refusal], [{ path: `body/method/${refusal}`, message: PAYMENT_REFUSALS[refusal] }])
@@ -221,9 +229,11 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
     const currency = body.currency ?? company.currency
     // A company outside Italy is paid in the money of its invoices.
     if (currency !== 'EUR' && !(await sellerAbroadOf(client, company.id))) throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
+    // `again`: the same press after a lost answer; what is booked already is its own money.
+    if (again) return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
     if (bankWords !== null) await refuseCountedReference(client, company.id, externalRef)
     else if (!body.notTheSame) await refuseSameMoney(client, { companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn })
-    return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
+    return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote), askSame: bankWords === null && !body.notTheSame }
   })
 }
 
@@ -250,6 +260,11 @@ export async function insertPayment(tools: CommandTools, payment: CheckedPayment
   await honourPeriodLocks(tools, [
     { companyId: payment.companyId, day: payment.receivedOn, refused: `the payment received on ${dayWords(payment.receivedOn)} (${isOwnReference(payment.externalRef) ? payment.externalRef : `bank reference ${payment.externalRef}`}) is not recorded`, path: 'body/receivedOn', record: { type: 'Payment', id } },
   ], periodLockOverride)
+  if (payment.askSame) {
+    // Two people with one envelope in the same second: the second waits here, then reads the first one's payment.
+    await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.money.same', ${tenantOf(tools.context)}::uuid, ${payment.companyId}::uuid, ${payment.partyId}::uuid, ${payment.receivedOn}::text, ${payment.amount}::text), 0))`
+    await refuseSameMoney(tools.tx, payment)
+  }
   await tools.tx.payment.create({
     data: { id, companyId: payment.companyId, partyId: payment.partyId, method: payment.method, amount: payment.amount, currency: payment.currency, receivedOn: dateValue(payment.receivedOn), externalRef: payment.externalRef, internalNote: payment.internalNote, createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
     select: { id: true },
@@ -273,11 +288,17 @@ export async function recordingCommand<Result>(work: () => Promise<Result>): Pro
 export async function recordPayment(caller: CommandCaller, body: RecordPaymentInput, idempotencyKey?: string): Promise<{ payment: PaymentDetail }> {
   const context = officeContextOf(caller)
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
-  const checked = await checkPayment(caller, body)
+  if (body.closeShort) assertMay(context, PAYMENTS_VIEW, PAYMENTS_WRITE_OFF, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
+  const checked = await checkPayment(caller, body, await answeredBefore(caller, 'payments.record', idempotencyKey))
   return recordingCommand(async () => {
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
-      await allocateInCommand(tools, payment, body.allocations ?? [])
+      const placed = await allocateInCommand(tools, payment, body.allocations ?? [], 'body/allocations', { settle: false })
+      if (body.closeShort) await closeShortInCommand(tools, payment, placed)
+      await settleOrders(tools, [
+        ...(await ordersOfInvoices(tools.tx, placed.flatMap((row) => (row.target === 'INVOICE' ? [row.targetId] : [])))),
+        ...(await ordersOfRequests(tools.tx, placed.flatMap((row) => (row.target === 'DEPOSIT_REQUEST' ? [row.targetId] : [])))),
+      ])
       await answerNoticeWith(tools, payment, body.noticeId)
       return { payment: await paymentDetail(tools.tx, (await readPayment(tools.tx, payment.id))!) }
     })
@@ -395,9 +416,12 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
   const note = blankToNull(body.note)
   if (!note) throw new ValidationError('Say why the allocation is taken back.', [{ path: 'body/note', message: 'Required.' }])
   const { result } = await command(caller, { name: 'payments.reverseAllocation', idempotencyKey, input: { paymentId, allocationId, note }, record: { type: 'Payment', id: payment.id } }, async (tools) => {
-    const original = isUuid(allocationId) ? await tools.tx.paymentAllocation.findFirst({ where: { id: allocationId, paymentId: payment.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true } }) : null
+    const original = isUuid(allocationId) ? await tools.tx.paymentAllocation.findFirst({ where: { id: allocationId, paymentId: payment.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFrom: { select: { depositRequestId: true } } } }) : null
     if (!original) throw new NotFoundError('Allocation not found.')
     await lockMoney(tools.tx, tools.context, 'payment', payment.id)
+    // Money of a deposit that moved onto this invoice: one step back puts it on the deposit again.
+    const from = original.invoiceId ? (original.carriedFrom?.depositRequestId ?? null) : null
+    if (from) await lockMoney(tools.tx, tools.context, 'deposit', from)
     if (original.invoiceId) await lockMoney(tools.tx, tools.context, 'invoice', original.invoiceId)
     else await lockMoney(tools.tx, tools.context, 'deposit', original.depositRequestId!)
     if (original.reversalOfId) throw new InvalidStateError('This row is a reversal itself; it is not taken back.')
@@ -407,12 +431,25 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
       // B-W2b-21: a PAID deposit that issues no deposit invoice moves onto its order's invoice only by the carry (it reverses and places in one command).
       if (request?.status === 'PAID' && request.fiscalDocument === 'NONE' && request.orderId) throw new InvalidStateError("The deposit request is PAID with this payment and issues no deposit invoice: carry it onto the order's invoice (POST /payments/deposit-requests/:id/carry) instead of taking it back.")
       if (request?.status === 'PAID') throw new InvalidStateError('The deposit request is PAID with this payment: its allocations stay (a refund is a credit note and a refund, W2).')
+      // A part of it that its own invoice says stays too: a credit note first.
+      const verdict = request ? await depositUndoVerdict(tools.tx, { id: original.depositRequestId, status: request.status, fiscalDocument: request.fiscalDocument }, false, original.amount) : null
+      if (verdict && !verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
     }
     const id = newId()
     await tools.tx.paymentAllocation.create({
       data: { id, companyId: payment.companyId, partyId: payment.partyId, paymentId: payment.id, invoiceId: original.invoiceId, depositRequestId: original.depositRequestId, amount: -original.amount, reversalOfId: original.id, note, createdAt: tools.now, createdById: actorIdOf(tools) },
       select: { id: true },
     })
+    const deposit = from ? await tools.tx.depositRequest.findUnique({ where: { id: from }, select: { id: true, status: true } }) : null
+    if (deposit && (deposit.status === 'OPEN' || deposit.status === 'PAID')) {
+      // The customer paid it on the deposit: it lies there again, for the right invoice. Naming this reversal keeps it off this one (deposit-waiting notOntoOf).
+      const backId = newId()
+      await tools.tx.paymentAllocation.create({
+        data: { id: backId, companyId: payment.companyId, partyId: payment.partyId, paymentId: payment.id, depositRequestId: deposit.id, amount: original.amount, carriedFromId: id, note, createdAt: tools.now, createdById: actorIdOf(tools) },
+        select: { id: true },
+      })
+      tools.audit({ action: 'payments.backOnDeposit', recordType: 'PaymentAllocation', recordId: backId, companyId: payment.companyId, after: { paymentId: payment.id, depositRequestId: deposit.id, reversalId: id, notOntoInvoiceId: original.invoiceId, amount: markMoney('price', original.amount) }, reason: note })
+    }
     // B-W1-51: taking money back unsettles a settled order (order.unsettled), announced at the end.
     await settleOrders(tools, original.invoiceId ? await ordersOfInvoices(tools.tx, [original.invoiceId]) : await ordersOfRequests(tools.tx, [original.depositRequestId!]))
     const target: AllocationTarget = original.invoiceId ? 'INVOICE' : 'DEPOSIT_REQUEST'

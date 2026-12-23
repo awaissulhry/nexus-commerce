@@ -155,7 +155,7 @@ async function handSet(salesOrderId: string, stage: 'CUTTING' | 'SEWING' | 'QUAL
   const key = `brand-production:${salesOrderId}`
   const before = await one<{ stage: string; stageAt: Date }>('SELECT stage::text, "stageAt" FROM "BrandOrderProduction" WHERE key = $1', [key])
   await admin(
-    `UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = now(), "stageSet" = $2::"BrandStage", "stageSetReason" = 'OUTAGE', "stageSetNote" = $3,
+    `UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = now(), "stageSet" = $2::"BrandStage", "farthestStage" = NULL, "farthestAt" = NULL, "stageSetReason" = 'OUTAGE', "stageSetNote" = $3,
        "stageSetAt" = now(), "stageSetById" = $4, version = version + 1
      WHERE key = $1`,
     [key, stage, OFFICE_WORDS.handNote, office.supervisorId],

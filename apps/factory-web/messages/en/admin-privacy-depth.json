@@ -317,6 +317,7 @@
         "MEASUREMENTS": "The measurements a garment was made to, for the legal guarantee (D.Lgs. 206/2005 art. 132: 26 months); their photos go on their own date.",
         "ALREADY_ERASED": "Already anonymised earlier: nothing of the person is left in it.",
         "NOTICE_PROOF": "The proof the person was given the privacy notice (GDPR arts. 5(2), 13): it names the notice's version, not the person's data.",
+        "ANSWER_PROOF": "The answer the person signed and its proof (name, time, scrambled address, browser): they belong to the paper it decided and are kept as long as that paper (c.c. art. 2220: 10 years; GDPR art. 17(3)(b), (e)). After that the address and the browser go.",
         "LEGAL_HOLD": "The file is on legal hold (a dispute, an inspection or a claim needs it as it is; GDPR art. 17(3)(e)).",
         "RETAINED": "Kept until its retention date: the law or a contract keeps the file until then (GDPR art. 17(3)(b))."
       },
@@ -338,6 +339,9 @@
         "EmailOutbound": "Mails sent to them",
         "AuditLog": "History of their record",
         "StoredFile": "Files attached to what they sent",
+        "ApprovalRequest": "Answers they signed",
+        "ApprovalAnswerHold": "Answers they could still take back",
+        "LinkEvidence": "What was done with their links",
         "other": "Other records"
       },
       "historyScope": "History: the changes to the person's own records are blanked; a mention of them in another record's history is not searched (each erasure record says what was blanked).",
@@ -373,6 +377,13 @@
         "before": "values before",
         "after": "values after",
         "envelopeFrom": "envelope sender",
+        "typedName": "name signed with",
+        "signedAs": "name signed with",
+        "answer": "words of the answer",
+        "answerIpHash": "scrambled address",
+        "answerUserAgent": "browser",
+        "ipHash": "scrambled address",
+        "userAgent": "browser",
         "other": "other details"
       },
       "held": {
@@ -575,6 +586,33 @@
             "ARCHIVE": "A request cannot be archived by a sweep: only its prospect is erased."
           }
         },
+        "HelpCall": {
+          "name": "Calls for a hurt person",
+          "countsFrom": "From when the call was closed (never due: an open call, one an accident report was made of, one with a file on hold, and every other kind of call). Suggested: 120 months, as the accident records, until the privacy consultant confirms.",
+          "does": {
+            "ANONYMISE": "Erases the health in a closed call for a hurt person for good: who called and from which device, the words, the photos and the voice notes. When it was, at which station, and who came stay.",
+            "DELETE": "A call for help is never deleted by a sweep: only the health in it is erased.",
+            "ARCHIVE": "A call for help cannot be archived by a sweep: only the health in it is erased."
+          }
+        },
+        "ApprovalRequest": {
+          "name": "Proof of signed answers",
+          "countsFrom": "From when the customer or supplier answered (an open, withdrawn or expired request holds no answer). Suggested: 120 months, as the papers it decides, until the privacy consultant confirms.",
+          "does": {
+            "ANONYMISE": "Empties the scrambled address and the browser of an answer. Who signed it, when, and what they answered stay with the record it decided.",
+            "DELETE": "An answer is never deleted by a sweep: only its address and browser are emptied.",
+            "ARCHIVE": "An answer cannot be archived by a sweep: only its address and browser are emptied."
+          }
+        },
+        "LinkEvidence": {
+          "name": "Proof of what was done with a link",
+          "countsFrom": "From when the link was opened or used. Suggested: 120 months, as the papers the links are for, until the privacy consultant confirms.",
+          "does": {
+            "ANONYMISE": "Empties the scrambled address and the browser. What was done with the link, when, and the name typed stay.",
+            "DELETE": "This proof is never deleted by a sweep: only the address and the browser are emptied.",
+            "ARCHIVE": "This proof cannot be archived by a sweep: only the address and the browser are emptied."
+          }
+        },
         "other": {
           "name": "Other records",
           "countsFrom": "The sweep knows nothing of this record type.",
@@ -596,6 +634,7 @@
           "type": "Pick the record type.",
           "group": "These records belong to the whole group: pick Every company.",
           "months": "Keep it for whole months, from 1 to 1200.",
+          "law": "The law keeps such a proof for ten years (120 months). Ask your adviser before it is shorter.",
           "noAction": "No sweep may delete, anonymise or archive this record type: the rule can only report.",
           "action": "Pick what happens after the period.",
           "reason": "Say the legal reason (3 characters or more).",

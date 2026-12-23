@@ -155,10 +155,10 @@ describe('a PACKING rule opens a final inspection with no inspector, due its hou
     const created = await ok('keeper', 'POST', '/quality/inspection-triggers', { companyId: A.companyA, event: 'PACKING', planId: A.final, frequency: 'EVERY_LOT', dueHours: 8 }, 201)
     refs.packingRule = created.rule.id
     expect(created.rule).toMatchObject({ event: 'PACKING', recordKind: 'FINAL', recordKindWords: { en: 'Final inspection' }, dueHours: 8, dueWords: { it: 'Da fare entro 8 h', en: 'Due within 8 h' } })
-    // Planted: the seed's open inspections and releases of SEED-WO-0001 set aside, its second bundle made one of whole
+    // Planted: the seed's inspections and releases of SEED-WO-0001 set aside (one that passed has judged its garments), its second bundle made one of whole
     // garments (the seed's are sleeves), and both bundles reported through inspection (30) and packing (40), the whole
     // garments first at packing: two finished garments wait for a final inspection.
-    await force(`UPDATE "Inspection" SET status = 'CANCELLED' WHERE "workOrderId" = '${A.workOrder}' AND status = 'OPEN'; DELETE FROM "QualityReleaseReversal" WHERE "releaseId" IN (SELECT r.id FROM "QualityRelease" r JOIN "WorkOrderSize" c ON c.id = r."workOrderSizeId" WHERE c."workOrderId" = '${A.workOrder}'); DELETE FROM "QualityRelease" WHERE "workOrderSizeId" IN (SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = '${A.workOrder}'); UPDATE "Bundle" SET part = NULL WHERE id = '${A.bundles[1]}'`)
+    await force(`UPDATE "Inspection" SET status = 'CANCELLED' WHERE "workOrderId" = '${A.workOrder}' AND status IN ('OPEN', 'PASSED'); DELETE FROM "QualityReleaseReversal" WHERE "releaseId" IN (SELECT r.id FROM "QualityRelease" r JOIN "WorkOrderSize" c ON c.id = r."workOrderSizeId" WHERE c."workOrderId" = '${A.workOrder}'); DELETE FROM "QualityRelease" WHERE "workOrderSizeId" IN (SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = '${A.workOrder}'); UPDATE "Bundle" SET part = NULL WHERE id = '${A.bundles[1]}'`)
     await report(A.bundles[0], A.opQc)
     refs.qcScan = await report(A.bundles[1], A.opQc, 2)
     const scanId = await report(A.bundles[1], A.opPack, 2)

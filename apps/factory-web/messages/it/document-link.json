@@ -88,5 +88,11 @@
     "title": "Questo documento di trasporto non vale più",
     "another": "È stato annullato. Quello valido è nella lista qui sopra.",
     "wait": "È stato annullato. Quello nuovo arriva con la merce."
+  },
+  "replaced": {
+    "row": "Sostituito il {date}",
+    "title": "Questo documento è stato sostituito il {date}",
+    "another": "Era sbagliato. Quello giusto è nella lista qui sopra.",
+    "wait": "Era sbagliato. Quello giusto arriva qui."
   }
 }

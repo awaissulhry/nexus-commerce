@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_SWITCHES, CHAT_WAIT_GIVE_UP_MS, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
 import { command, type CommandCaller } from '../../../core/command'
 import { readOfficeOrderFiles } from '../../../modules/sales/orders/order-files'
 import { useServerClock } from '../../../core/time'
@@ -10,7 +10,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
-import { listFiles, storeGeneratedFile } from '../../files/files'
+import { getFile, listFiles, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
 import { fanOut } from '../../notifications/fan-out'
@@ -163,7 +163,7 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     await undoWaiting(plain, waiting.id)
   })
 
-  it('once the factory allows it, who may write to the customer sends the file they just put into the box: audited, with its message; never another one', async () => {
+  it('who may write to the customer sends the file they just put into the box: audited, with its message; never another one', async () => {
     const plain = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage')))
     const made = (caller: CommandCaller, bytes: string, over: { recordId?: string } = {}) =>
       storeGeneratedFile(processFiles(), caller, { companyId: world.companyA, recordType: 'SalesOrder', recordId: over.recordId ?? order, kind: 'PHOTO', originalName: `Made-up ${newId().slice(-6)}.jpg`, contentType: 'image/jpeg', body: Buffer.from(bytes), visibility: ['OFFICE'] })
@@ -177,10 +177,29 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     expect(other).toBeDefined()
     await made(owner(), words, { recordId: other!.id })
     const again = await made(plain, words)
+    CHAT_SWITCHES.writerSendsOwnFiles = false
     await refused(mine.id)
     CHAT_SWITCHES.writerSendsOwnFiles = true
     try {
       for (const id of [theirs.id, again.id]) await refused(id)
+      // A paper that lies in the factory already, taken down, renamed and put into the box: one with prices, a body's measures, or any file of the order.
+      const lies = async (set: string | null) => {
+        const bytes = `lies here ${newId()}`
+        const paper = await made(owner(), bytes)
+        if (set) await planted(h, [{ sql: `UPDATE "StoredFile" SET ${set} WHERE id = $1`, values: [paper.id] }])
+        return (await made(plain, bytes)).id
+      }
+      const theCustomers = `visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = '${world.p1}'`
+      for (const set of [null, `priced = true, ${theCustomers}`, `category = 'MEASUREMENTS', ${theCustomers}`]) await refused(await lies(set))
+      // What this customer has already goes, and so does the same photo put into the box a second time.
+      const twice = `twice ${newId()}`
+      await made(plain, twice)
+      for (const id of [await lies(theCustomers), (await made(plain, twice)).id]) await undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [id] }, `wait-${newId()}`)).waiting.id)
+      // Who writes to the customer but manages no orders (the money desk, the planner, the warehouse) writes words.
+      const speaker = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage' && permission !== 'orders.manage')))
+      const theirOwn = await made(speaker, `theirs alone ${newId()}`)
+      await expect(writeToCustomer(speaker, ORDER(), { body: 'Made-up: see', attachments: [theirOwn.id] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/NO_SHARE_RIGHT' })]) })
+      await undoWaiting(speaker, (await writeToCustomer(speaker, ORDER(), { body: 'Made-up: words alone' }, `wait-${newId()}`)).waiting.id)
       await expect(writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [priced.id] })).rejects.toMatchObject({ code: 'validation_failed' })
       const { waiting } = await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [mine.id] }, `wait-${newId()}`)
       const sight = async () => (await adminOf(h)<{ visibility: string[] }>(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.visibility
@@ -192,10 +211,11 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       await refused((await made(owner(), `theirs ${newId()}`)).id)
       const back = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: look', attachments: [second.id] }, `wait-${newId()}`)).waiting
       await undoWaiting(plain, back.id)
-    } finally {
       CHAT_SWITCHES.writerSendsOwnFiles = false
+      await refused(second.id)
+    } finally {
+      CHAT_SWITCHES.writerSendsOwnFiles = true
     }
-    await refused(second.id)
   })
 
   it('every refusal of a reply comes at the press: another customer named, words that look like a price, a designer who may not write to the customer, another customer’s order', async () => {
@@ -338,6 +358,27 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
       await planted(h, [{ sql: `UPDATE "Thread" SET status = 'OPEN' WHERE "recordId" = $1`, values: [order] }])
     }
     expect(await howMany('Made-up: gone already.')).toBe(1)
+  })
+
+  it('the worker was away for long, it goes at the first try and the word that it went fails once: it is not called "not sent" either', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: late, but there.' }, `wait-${newId()}`)
+    later(CHAT_WAIT_MS + CHAT_WAIT_GIVE_UP_MS + 1)
+    let failed = false
+    const once = shaky(() => false)
+    const caller: CommandCaller = {
+      factoryContext: once.factoryContext,
+      withClient: async (work) => {
+        if (!failed && (await howMany('Made-up: late, but there.')) === 1) {
+          failed = true
+          throw new Error('the database is away')
+        }
+        return once.withClient(work)
+      },
+    }
+    expect(await sendDue(caller, waiting.id)).toBe('SENT')
+    expect(failed).toBe(true)
+    expect((await rowOf(waiting.id))?.state).toBe('SENT')
+    expect(await howMany('Made-up: late, but there.')).toBe(1)
   })
 
   it('a customer’s message the same: the sweep sends it as their own post', async () => {
@@ -633,6 +674,10 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
       expect(answer.status, path).toBe(200)
       expect(JSON.stringify(answer.body), path).not.toContain(mine.id)
     }
+    // By its id it opens for its writer alone: not for the colleague, not for the office.
+    for (const path of [`/files/${mine.id}`, `/files/${mine.id}/preview`]) expect((await colleague.get(path)).status, path).toBe(404)
+    await expect(getFile(owner(), mine.id)).rejects.toMatchObject({ code: 'not_found' })
+    expect((await buyer.get(`/files/${mine.id}`)).status).toBe(200)
     await act(waiting.id, 'undo')
     expect(await inList()).toBe(false)
     expect((await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.status).toBe('DELETED')

@@ -8,6 +8,7 @@ import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { QueueItem } from '../queue/model'
 import { FLOOR_GIVE_KIND, FLOOR_ROUTE_KIND, myRecordOf, RECORD_MAX, RECORD_WHATS, recordNamedNow, recordWhatOf, sentAskOf, type RecordRow, type SentAction } from './record'
+import { sentEntryOf } from './sent-log'
 import { MeView, type MeModel } from './view/MeView'
 
 /**
@@ -81,6 +82,15 @@ describe('the rows: this person\'s last 12 on this phone', () => {
     expect(myRecordOf([item(1)], 'w-1')[0]!.code).toBe('B-0401')
     expect(myRecordOf([item(1, { kind: 'production.baskets.move', payload: { bundleIds: ['b-1'], toOperationId: null, kind: 'TAKEN_HERE' } })], 'w-1')[0]!.code).toBeNull()
     expect(myRecordOf([item(1, { kind: 'floor.suggestion', payload: { kind: 'IDEA', withName: true } })], 'w-1')[0]!.code).toBeNull()
+  })
+
+  it('a person hurt: "Someone is hurt", never the code of the call in the place of a basket — kept on the phone, and gone at once', () => {
+    const kept = myRecordOf([item(1, { kind: 'andon.call.send', payload: { code: 'SAFETY' } })], 'w-1')[0]!
+    expect([kept.code, kept.problemKind]).toEqual([null, 'SAFETY'])
+    const went = sentEntryOf('andon.call.send', { code: 'SAFETY' }, 'call-1', 'w-1', new Date(0))
+    expect(went).toMatchObject({ code: null, typeCode: 'SAFETY' })
+    expect(myRecordOf([], 'w-1', [went])[0]).toMatchObject({ code: null, problemKind: 'SAFETY' })
+    expect(CATALOGUE.en['floor-help2']!['problem.code.SAFETY']).toBe('Someone is hurt')
   })
 })
 

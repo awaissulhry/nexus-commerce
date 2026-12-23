@@ -73,7 +73,9 @@ export interface PromiseAsk {
   readonly colourwayId: string
   readonly revisionId?: string | null | undefined
   readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
-  readonly madeToMeasure?: boolean
+  readonly madeToMeasure?: boolean | undefined
+  /** The revision of the measures it is cut to (made to measure). */
+  readonly measurementProfileId?: string | null | undefined
   readonly wantedDate: BusinessDate | null
   /**
    * An order line already in the plan: its own pieces no work order makes yet are asked (the sizes' quantities), read from
@@ -340,7 +342,7 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
   const todayOf = new Map<string, Map<string, SizeCertificate>>()
   for (const styleId of new Set(prepared.map((entry) => entry.facts.style.id))) {
     const ofStyle = [...prepared.entries()].filter(([, entry]) => entry.facts.style.id === styleId)
-    todayOf.set(styleId, await certificatesOn(db, { styleId, styleCode: ofStyle[0]![1].facts.style.code, asks: ofStyle.flatMap(([index, entry]) => entry.sizes.map((size) => ({ key: `${index}|${size.size}`, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: size.size }))), market: where.market, destination: where.destination, day: today, now }, memo.certificates))
+    todayOf.set(styleId, await certificatesOn(db, { styleId, styleCode: ofStyle[0]![1].facts.style.code, asks: ofStyle.flatMap(([index, entry]) => entry.sizes.map((size) => ({ key: `${index}|${size.size}`, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: size.size, madeToMeasure: entry.ask.madeToMeasure, measurementProfileId: entry.ask.measurementProfileId }))), market: where.market, destination: where.destination, day: today, now }, memo.certificates))
   }
   for (const [index, entry] of prepared.entries()) {
     const certificates = todayOf.get(entry.facts.style.id)!
@@ -496,7 +498,7 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     const days = [...new Set(sizeDates.flatMap((entry) => (entry.ready && entry.ready > today ? [entry.ready] : [])))].sort()
     for (const day of days) {
       const onDay = sizeDates.filter((candidate) => candidate.ready === day)
-      const certificates = await certificatesOn(db, { styleId: entry.facts.style.id, styleCode: entry.facts.style.code, asks: onDay.map((candidate) => ({ key: candidate.size.size, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: candidate.size.size })), market: where.market, destination: where.destination, day, now }, memo.certificates)
+      const certificates = await certificatesOn(db, { styleId: entry.facts.style.id, styleCode: entry.facts.style.code, asks: onDay.map((candidate) => ({ key: candidate.size.size, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: candidate.size.size, madeToMeasure: entry.ask.madeToMeasure, measurementProfileId: entry.ask.measurementProfileId })), market: where.market, destination: where.destination, day, now }, memo.certificates)
       for (const candidate of onDay) {
         const answer = certificates.get(candidate.size.size) ?? null
         if (answer) candidate.size.certificate = answer

@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import {
   certificateGate,
   type BodyMeasures,
+  type Compared,
   type GateCover,
   type GateReason,
   type GateRequest,
@@ -51,6 +52,8 @@ export interface GateAnswer {
   readonly coverageId: string | null
   readonly message: string | null
   readonly reasons: GateReason[]
+  /** A garment that names a record of measures: what of it was compared with the certificate (./of-cell). */
+  readonly compared?: Compared | null
 }
 
 type Reader = FactoryClient | CommandTx
@@ -93,11 +96,12 @@ export function labelMeasuresOf(value: unknown): LabelBodyMeasures | null {
 }
 
 /** The body measures of a style's sizes as the made-to-measure question asks them, and the sizes nobody of the maker looked at yet. */
-export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[] }> {
+export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[]; /** Named with one end only ("from 98"). */ readonly openRanges: string[] }> {
   const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { usualMeasures: true } })
   const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: [...style.sizes] } }, select: { code: true, bodyMeasures: true } })
   return {
     sizeMeasures: Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)])),
+    openRanges: [...new Set(sizes.flatMap((size) => Object.keys(labelMeasuresOf(size.bodyMeasures) ?? {}).filter((point) => bodyMeasuresOf(size.bodyMeasures)?.[point] === undefined)))],
     notLookedAt: sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as SizeMeasures | null })).map((size) => size.code),
   }
 }
@@ -200,6 +204,7 @@ export function answerOf(question: GateQuestion, date: BusinessDate, result: Gat
     coverageId: result.outcome === 'covered' ? result.coverageId : null,
     message: result.outcome === 'not_required' ? result.message : null,
     reasons: result.outcome === 'refused' ? [...result.reasons] : [],
+    ...(result.outcome === 'covered' && result.compared ? { compared: result.compared } : {}),
   }
 }
 

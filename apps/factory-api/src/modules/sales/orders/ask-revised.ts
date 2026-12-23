@@ -16,6 +16,7 @@ import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { systemCallerOf } from '../../../platform/files/files'
 import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out/outbound'
 import { partnerRecordWords, partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
+import { priceYesOpen } from '../orders-depth/approval'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
 import { openRevisedAsks } from './waiting-changes'
@@ -89,7 +90,7 @@ export interface RevisedAsked {
   readonly mail: Parameters<typeof requestMail>[1]
 }
 
-/** In the accept's command, after the amendment: the ask, when the order waits and its newest version was not asked yet; null: nothing to ask. */
+/** In the accept's command, after the amendment: the ask, when the order waits and its newest version was not asked yet; null: nothing to ask now. */
 export async function askRevisedInCommand(tools: CommandTools, context: OfficeContext, orderId: string, ask: RevisedAsk, putBack?: number): Promise<RevisedAsked | null> {
   const { tx, now } = tools
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { number: true, companyId: true, partyId: true, status: true, reapprovalNeededAt: true } })
@@ -99,6 +100,12 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
   const open = await openRevisedAsks(tx, orderId)
   for (const old of open.filter((row) => row.recordId !== latest.id)) await withdrawOpenInCancel(tools, old.id, context.actorId, orderChangedAgain(latest.revision, ask.locale))
   if (open.some((row) => row.recordId === latest.id)) return null
+  // Our own second person answers first. What the customer was asked before is of an older version; this one goes out after that yes
+  // (order-price/after-yes), and never at a price they refused.
+  if ((await priceYesOpen(tx, orderId)) !== null) {
+    await withdrawPriceQuestions(tools, orderId, latest.revision, context.actorId, ask.locale)
+    return null
+  }
   // The address only when it may be written to now (it bounced, or it is not this customer's: the portal asks all the same).
   const to = ask.to !== null && (await suppressedAmong(tx, [ask.to])).size === 0 ? ask.to : null
   const sentOutside = to ? await checkRecipientRule(tx, { recordParty: order.partyId, to: [to], pathOf: () => 'contactId' }) : []
@@ -131,6 +138,16 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
     putBack,
   })
   return { requestId: ask.requestId, outboundId, mail }
+}
+
+/**
+ * One order, one question: a changed order shows every price of it and its yes is a yes to them, so a question about the prices alone
+ * (sales/order-price: on the order, or on the request it was made from) has nothing left to ask.
+ */
+export async function withdrawPriceQuestions(tools: CommandTools, orderId: string, revision: number, byId: string | null, locale: ApprovalLocale): Promise<void> {
+  const requests = await tools.tx.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true } })
+  const prices = await tools.tx.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', status: 'OPEN', recordId: { in: [orderId, ...requests.map((entry) => entry.id)] } }, select: { id: true } })
+  for (const ask of prices) await withdrawOpenInCancel(tools, ask.id, byId, orderChangedAgain(revision, locale))
 }
 
 /** After the command: the link's mail sent (a mail that fails stays in the outbox, as every ask's). */

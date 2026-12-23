@@ -70,9 +70,17 @@
     "change": "Cambia…",
     "customer": "Cliente",
     "day": "Giorno",
-    "deposit": "La fattura dell’acconto parte da sola tra 10 minuti. Fino ad allora puoi annullare i soldi.",
+    "deposit": "La fattura dell’acconto prende il suo numero da sola tra 10 minuti. Fino ad allora puoi annullare i soldi. All’Agenzia delle Entrate va con la fattura della merce, o quando la invii da Fatture.",
+    "depositLeft": "La merce è già partita: questi soldi si tolgono dalla sua fattura. Non si fa la fattura d’acconto.",
+    "depositNone": "Non serve una fattura d’acconto: questi soldi si tolgono dalla fattura della merce.",
+    "depositOnto": "La merce è già fatturata: fra 10 minuti questi soldi vanno da soli sulla fattura {number}, fin dove è aperta. Il resto aspetta la prossima fattura.",
+    "depositVat": "L’ordine dice IVA 0 e la partita IVA non è controllata: la fattura d’acconto non parte da sola. Decide una persona in Fatture.",
     "done": {
-      "deposit": "La fattura dell’acconto parte tra 10 minuti.",
+      "deposit": "La fattura dell’acconto prende il numero tra 10 minuti.",
+      "depositLeft": "Si toglie dalla fattura della merce.",
+      "depositNone": "Si toglie dalla fattura della merce.",
+      "depositOnto": "Fra 10 minuti va sulla fattura {number}, fin dove è aperta.",
+      "depositVat": "La sua fattura aspetta una parola sull’IVA.",
       "none": "{amount} di {customer} è registrato. Non ha ancora un posto.",
       "on_one": "{amount} di {customer} è registrato su {count} documento.",
       "on_other": "{amount} di {customer} è registrato su {count} documenti."
@@ -95,6 +103,7 @@
       "day": "Scegli il giorno. Non può essere nel futuro.",
       "places": "Guarda i posti: sono più dei soldi.",
       "reading": "Leggo i documenti aperti.",
+      "which": "Di’ quale dei documenti è pagato.",
       "words": "Le parole della banca sono troppo corte."
     },
     "nobody": "Nessun cliente con questo nome.",
@@ -114,7 +123,9 @@
     "stays": "{amount} restano aperti.",
     "title": "Sono arrivati soldi",
     "way": "Come",
-    "words": "Parole della banca (può restare vuoto)"
+    "which": "{count} documenti chiedono esattamente {amount}. Quale è pagato?",
+    "words": "Parole della banca (può restare vuoto)",
+    "kept": "{amount} li ha tenuti la banca: chiudi la fattura"
   },
   "list": {
     "all": "Tutti",
@@ -168,6 +179,7 @@
   },
   "paid": {
     "hide": "Nascondi",
+    "of": "di {whole}, meno le sue note di credito",
     "show_one": "Mostra {count}",
     "show_other": "Mostra {count}"
   },
@@ -190,7 +202,8 @@
     "no": {
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
-      "CREDIT_NOTE_WAITS": "una sua nota di credito non ha ancora il sì: approvala prima, o paga la fattura intera",
+      "CREDITS_OVER": "le sue note di credito superano la fattura: pagala per intero, oppure fatti restituire i soldi dal fornitore",
+      "CREDIT_NOTE_WAITS": "una nota di credito non ha ancora il sì, o non dice per quale fattura è: prima sistema questo, o paga la fattura intera",
       "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",
       "HARD_LOCKED": "il mese è chiuso per sempre",
       "IN_PAYMENT_LIST": "è nella lista dei pagamenti della settimana, già approvata: segnala lì come pagata",
@@ -210,6 +223,8 @@
   },
   "row": {
     "credit": "{whole} meno la nota di credito {number} ({amount})",
+    "creditNameless": "la nota di credito {number} di questo fornitore è aperta e non si toglie da nessuna fattura: aprila e scegli per quale è",
+    "creditOther": "la nota di credito {number} è in {currency}: non si toglie da questa fattura",
     "creditPlain": "si toglie la nota di credito {number}",
     "creditWaits": "la nota di credito {number} non ha ancora il sì",
     "creditWaitsOf": "la nota di credito {number} ({amount}) non ha ancora il sì",

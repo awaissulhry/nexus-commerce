@@ -1,11 +1,10 @@
-import { deflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { expectNothingOf, pageWords } from './_harness/brand-scan'
 import { COMPANY, seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { pdf } from './_harness/ui'
+import { pdf, png } from './_harness/ui'
 import { words } from './_harness/words'
 import { homeHeading } from './_harness/portal-home'
 import { openOrdersSheet, sheetRequestRow } from './_harness/portal-sheet'
@@ -53,37 +52,6 @@ const BETA_PHOTO = 'beta-vest-photo.png'
 
 type Json = Record<string, any>
 type Upload = { name: string; mimeType: string; buffer: Buffer }
-
-// ---- made-up files: a real 1×1 PNG (any reader decodes it) and the harness's one-page PDF ----------------------------------------
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  return c >>> 0
-})
-const crc32 = (bytes: Buffer): number => {
-  let c = 0xffffffff
-  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
-const chunk = (type: string, data: Buffer): Buffer => {
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(data.length)
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
-  const crc = Buffer.alloc(4)
-  crc.writeUInt32BE(crc32(body))
-  return Buffer.concat([length, body, crc])
-}
-/** A 1×1 RGB PNG of one colour (each photo its own colour, so each has its own bytes). */
-function png(name: string, rgb: readonly [number, number, number]): Upload {
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(1, 0)
-  header.writeUInt32BE(1, 4)
-  header.set([8, 2, 0, 0, 0], 8)
-  const pixels = deflateSync(Buffer.from([0, ...rgb]))
-  const buffer = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))])
-  return { name, mimeType: 'image/png', buffer }
-}
 
 // ---- the screens ------------------------------------------------------------------------------------------------------------
 

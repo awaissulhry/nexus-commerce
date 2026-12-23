@@ -71,6 +71,8 @@ describe('the floor reads every code that the app prints', () => {
       expect(readScan(number.replace(/-/g, ''), TAG)).toMatchObject({ kind: 'free' })
     }
     expect(readable('WO-2026-03942')).toEqual({ kind: 'free', code: 'WO-2026-03942' })
+    // The batch number of a garment's label, with and without its hyphens.
+    for (const code of ['BT-2026-04417', 'BT202604417']) expect(readable(code), code).toEqual({ kind: 'free', code })
   })
 
   it("two suits of one work order: each page's code opens its own basket; a line with several baskets is read with its number", async () => {

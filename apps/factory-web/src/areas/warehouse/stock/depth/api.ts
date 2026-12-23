@@ -41,6 +41,7 @@ const whySchema = z.object({
   addsUp: z.boolean(),
   gap: z.string(),
   onHandNow: z.string(),
+  ofCustomers: z.string(),
   moves: z.number(),
   last: z.array(
     z.object({

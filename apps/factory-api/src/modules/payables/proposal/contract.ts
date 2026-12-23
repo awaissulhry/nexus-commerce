@@ -26,6 +26,9 @@ const lineView = output({
   supplier,
   amount: money.cost(z.number().int()),
   discountAmount: money.cost(z.number().int()),
+  /** Taken off by its credit notes with a yes; and the numbers of those that have none yet. */
+  creditsOff: money.cost(z.number().int()),
+  creditsWaiting: z.array(z.string()),
   account: account.nullable(),
   held: z.boolean(),
   heldWords: words.nullable(),
@@ -84,7 +87,7 @@ export const candidatesContract = defineContract({
       weekEnd: businessDate(),
       week: z.number().int(),
       currency: z.string(),
-      items: z.array(output({ invoiceId: id(), number: z.string(), supplier, issueDate: businessDate(), dueDate: businessDate().nullable(), due: z.enum(DUE_BUCKETS), grossTotal: money.cost(z.number().int()), payable: money.cost(z.number().int()), account: account.nullable(), held: z.boolean(), inProposal: output({ id: id(), status: z.string() }).nullable() })),
+      items: z.array(output({ invoiceId: id(), number: z.string(), supplier, issueDate: businessDate(), dueDate: businessDate().nullable(), due: z.enum(DUE_BUCKETS), grossTotal: money.cost(z.number().int()), payable: money.cost(z.number().int()), creditsOff: money.cost(z.number().int()), creditsWaiting: z.array(z.string()), covered: notMoney(z.boolean()), account: account.nullable(), held: z.boolean(), inProposal: output({ id: id(), status: z.string() }).nullable() })),
       waiting: z.array(output({ invoiceId: id(), number: z.string(), supplier, dueDate: businessDate().nullable(), due: z.enum(DUE_BUCKETS), status: z.string(), words })),
       totals: notMoney(output({ invoices: z.number().int(), held: z.number().int(), payable: money.cost(z.number().int()) })),
     }),
@@ -99,7 +102,8 @@ export const getProposalContract = defineContract({ params, response: one })
 export const putLinesContract = defineContract({ params, body: input({ version: version(), lines: z.array(lineInput).max(PROPOSAL_LIMITS.lines), note: z.string().trim().max(PROPOSAL_LIMITS.note).nullish() }), response: one })
 export const approveProposalContract = defineContract({
   params,
-  body: input({ version: version(), note: z.string().trim().max(PROPOSAL_LIMITS.note).nullish() }),
+  // `whole`: paid as they are although a credit note has no yes yet (it stays open).
+  body: input({ version: version(), note: z.string().trim().max(PROPOSAL_LIMITS.note).nullish(), whole: z.boolean().optional() }),
   response: { 200: output({ proposal: proposalView, step: z.enum(DUAL_STEPS) }) },
 })
 export const reasonProposalContract = defineContract({ params, body: input({ version: version(), reason: reason() }), response: one })

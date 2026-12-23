@@ -1,4 +1,5 @@
 import type { DataSubjectKind } from '@nexus/factory-domain/privacy/retention/requests'
+import { signedAnswers } from './answers'
 import { ownRecords } from './own'
 import { accountRecords, contactRecords, personalValues, rosterRecords, workRecords } from './records'
 import { attachments, history, mails, messages, unsentMessages } from './shared'
@@ -16,6 +17,8 @@ export const PERSON_SOURCES: readonly PersonSource[] = [
   personalValues,
   workRecords,
   accountRecords,
+  // What they answered in the portal or through a link.
+  signedAnswers,
   messages,
   unsentMessages,
   mails,

@@ -23,7 +23,8 @@ import { readEdits, readMoves, type MoveRow } from './store'
  *                     ship, the last step being reported). The report answers 200 with `moved: true` and the step.
  *                     owr-s5-13 (W-93): after "Work again" the step may start again; the stretch still open at the step is
  *                     closed first by a HAND_BACK (terminal/redo-close.ts: its own subject, no pieces, no pay, no cost), so
- *                     nobody is left "running" there.
+ *                     nobody is left "running" there. A Done that names bad garments is no second Done: scans.ts makes it an ask to
+ *                     correct the count that stands (the count would lose them), and the basket waits for the yes.
  *
  * The move names the worker only where the site's floor rules name workers (floorRecordSubjectFor), its device, and the
  * report's clientScanId as its client event id (a resend is answered by the command's receipt). owb-fl-lm16: a report the office

@@ -136,7 +136,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
         select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true, currency: true, ...(withCost ? { standardCost: true } : {}) },
       }),
       client.itemColour.findMany({ where: { id: { in: [...new Set(balances.flatMap((balance) => (balance.itemColourId ? [balance.itemColourId] : [])))] } }, select: { id: true, code: true, name: true } }),
-      client.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true, qualityStatus: true, crViStatus: true, supplier: { select: PARTY_SELECT } } }),
+      client.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true, qualityStatus: true, crViStatus: true, ownerPartyId: true, supplier: { select: PARTY_SELECT } } }),
       client.hide.findMany({ where: { id: { in: [...new Set(balances.flatMap((balance) => (balance.hideId ? [balance.hideId] : [])))] } }, select: { id: true, code: true } }),
       client.location.findMany({ where: { id: { in: [...new Set(balances.map((balance) => balance.locationId))] } }, select: { id: true, code: true, name: true } }),
       client.site.findMany({ where: { id: { in: [...new Set(balances.map((balance) => balance.siteId))] } }, select: { id: true, code: true } }),
@@ -163,7 +163,10 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
     )
 
     const lotCosts = new Map<string, Decimal | null>()
+    /** What a customer gave is theirs: it cost us nothing and is worth nothing to us. */
+    const ofCustomer = (balance: Balance): boolean => balance.lotId !== null && lotOf.get(balance.lotId)?.ownerPartyId != null
     const unitCostOf = (balance: Balance): Decimal | null => {
+      if (ofCustomer(balance)) return null
       if (balance.lotId) {
         const key = `${balance.siteId}|${balance.lotId}`
         if (!lotCosts.has(key)) {
@@ -195,6 +198,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
         item: { id: item.id, code: item.code, name: item.name, baseUom: item.baseUom, tracking: item.tracking },
         colour: balance.itemColourId ? (colourOf.get(balance.itemColourId) ?? null) : null,
         lot: lot ? { id: lot.id, code: lot.code, qualityStatus: lot.qualityStatus } : null,
+        ofCustomer: ofCustomer(balance),
         hide: balance.hideId ? (hideOf.get(balance.hideId) ?? null) : null,
         // N33
         materialKind: item.kind,
@@ -212,7 +216,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
       const item = itemOf.get(total.itemId)!
       const value = withCost
         ? shown
-            .filter((balance) => balance.itemId === total.itemId && balance.itemColourId === total.itemColourId)
+            .filter((balance) => balance.itemId === total.itemId && balance.itemColourId === total.itemColourId && !ofCustomer(balance))
             .reduce<number | null>((sum, balance) => {
               const one = valueOf(balance)
               return one === null || sum === null ? null : sum + one.value
@@ -228,13 +232,14 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
             const key = keyOfSite({ siteId, itemId: total.itemId, itemColourId: total.itemColourId })
             const parts = shown
               .filter((balance) => keyOfSite(balance) === key)
-              .map((balance) => ({ lotId: balance.lotId, hideId: balance.hideId, onHand: balance.onHand, held: quality.holds(balance) || (balance.lotId !== null && isHeld(statusOf(balance.lotId))) }))
+              .map((balance) => ({ lotId: balance.lotId, hideId: balance.hideId, onHand: balance.onHand, held: quality.holds(balance) || (balance.lotId !== null && isHeld(statusOf(balance.lotId))), ownerPartyId: balance.lotId ? (lotOf.get(balance.lotId)?.ownerPartyId ?? null) : null }))
             return sum.plus(availabilityOf(parts, reservedNow.held.get(key) ?? []).available)
           }, ZERO)
         : null
       return {
         ...total,
         held: asOf ? null : total.held,
+        ofCustomers: quantityText(shown.filter((balance) => balance.itemId === total.itemId && balance.itemColourId === total.itemColourId && ofCustomer(balance)).reduce<Decimal>((sum, balance) => sum.plus(balance.onHand), ZERO)),
         available: available ? quantityText(available) : null,
         reserved: reserved ? quantityText(reserved) : null,
         overReserved: available ? available.isNegative() : null,

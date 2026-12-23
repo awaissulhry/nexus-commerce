@@ -2,7 +2,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
-import { STANDING_STATUSES } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { standsFor, STANDING_STATUSES } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { giveRows, materialKey, nothingHere, urgentFirst } from '@nexus/factory-domain/inventory/warehouse-phone/give'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -37,7 +37,10 @@ export async function giveList(db: Reader, context: FloorContext) {
   const itemIds = [...new Set([...needs.values()].flatMap((rows) => rows.filter((row) => row.planned.gt(row.given)).map((row) => row.itemId)))]
   const stock = new Map<string, Decimal>()
   const free = new Set<string>()
+  const waiting = new Set<string>()
   for (const part of itemIds.length === 0 ? [] : await lyingAt(db, context.siteId, { itemId: { in: itemIds } })) {
+    // It came and nobody may take it yet: said, or who put it there himself does not believe the list.
+    if (part.hold && ['TEST_WAITS', 'CHECK', 'HOLD'].includes(part.hold.why) && !part.place.away) waiting.add(materialKey(part.balance.itemId, part.balance.itemColourId, part.lot?.ownerPartyId ?? null))
     if (part.hold !== null || part.place.away || part.place.blocked) continue
     const key = materialKey(part.balance.itemId, part.balance.itemColourId, part.lot?.ownerPartyId ?? null)
     stock.set(key, (stock.get(key) ?? ZERO).plus(part.balance.onHand))
@@ -81,7 +84,7 @@ export async function giveList(db: Reader, context: FloorContext) {
         things: row.things,
         missing: row.short.map((part) => {
           const need = own.find((entry) => materialKey(entry.itemId, entry.itemColourId) === part.key)!
-          return { itemId: need.itemId, name: items.get(need.itemId)?.name ?? '', colour: need.itemColourId ? (colours.get(need.itemColourId) ?? null) : null, quantity: part.missing, uom: items.get(need.itemId)?.baseUom ?? '' }
+          return { itemId: need.itemId, name: items.get(need.itemId)?.name ?? '', colour: need.itemColourId ? (colours.get(need.itemColourId) ?? null) : null, quantity: part.missing, uom: items.get(need.itemId)?.baseUom ?? '', waitsForQuality: waiting.has(part.key) }
         }),
         nothingHere: nothingHere(row),
       }
@@ -109,7 +112,7 @@ async function reservedFor(db: Reader, siteId: string, itemIds: readonly string[
 }
 
 /** What each work needs and got, material by material; what an approved substitute stands for is needed no more. */
-async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Promise<Map<string, Need[]>> {
+export async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Promise<Map<string, Need[]>> {
   if (ids.length === 0) return new Map()
   const among = { workOrderId: { in: [...ids] } }
   const planned = await db.workOrderMaterial.groupBy({ by: ['workOrderId', 'itemId', 'itemColourId'], where: among, _sum: { baseQuantity: true } })
@@ -132,10 +135,12 @@ async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Prom
     for (const view of await substitutionViews(db, substitutes, { requests: false })) {
       const row = substitutes.find((entry) => entry.id === view.id)
       const line = row ? lines.get(`${row.workOrderId}|${row.bomLineId}`) : undefined
-      if (row && row.status === 'APPROVED') substitute.push({ workOrderId: row.workOrderId, itemId: row.toItemId, itemColourId: row.toItemColourId, planned: new Dec(row.baseQuantity.toString()), given: ZERO })
+      if (row && row.status === 'APPROVED') substitute.push({ workOrderId: row.workOrderId, itemId: row.toItemId, itemColourId: row.toItemColourId, planned: new Dec(view.left), given: ZERO })
       if (!line || !view.replaces) continue
       const key = `${line.workOrderId}|${materialKey(line.itemId, line.itemColourId)}`
-      instead.set(key, (instead.get(key) ?? ZERO).plus(view.replaces.quantity))
+      // Another lot of the line's own material is in what was given already, so only what is left of it is taken off.
+      const ownInLineColour = view.kind === 'OWN_MATERIAL' && (view.substitute.colour?.id ?? null) === line.itemColourId
+      instead.set(key, (instead.get(key) ?? ZERO).plus(standsFor({ replaces: view.replaces.quantity, left: view.left, ownInLineColour })))
     }
   }
   const result = new Map<string, Need[]>()

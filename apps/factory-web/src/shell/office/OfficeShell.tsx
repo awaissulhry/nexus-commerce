@@ -8,11 +8,11 @@ import { browserApi } from '../../lib/api/browser'
 import { signOut } from '../../lib/api/office'
 import { readCookie, writeCookie } from '../../lib/cookies'
 import { LOCALE_COOKIE } from '../../lib/i18n/locales'
-import { useLocale } from '../../lib/i18n/provider'
+import { ReaderProvider, useLocale } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
 import { HurtScreen } from '../../areas/production/calls/alarm/HurtScreen'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
-import { companyPrefix, permissionCheck, splitOfficePath, usesPart, type OfficeSession } from '../../lib/session/session'
+import { companyPrefix, permissionCheck, sellsAbroad, splitOfficePath, usesPart, type OfficeSession } from '../../lib/session/session'
 import { recordAddress } from '../../lib/records/record-links'
 import { ToastPlace } from '../../lib/undo/place'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
@@ -194,6 +194,8 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   // office layout's session, whose company is null in a tenant of several companies (app/(office)/layout.tsx). One provider, one host.
   return (
     <OfficeSessionProvider session={session}>
+      {/* A company outside Italy reads its own words where the shared ones name an Italian thing. */}
+      <ReaderProvider reader={sellsAbroad(session.company) ? 'abroad' : 'office'}>
       {moneyEye && <MoneyMask person={personKey} />}
       <OfficeShellView
         model={{
@@ -268,6 +270,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           </Suspense>
         )}
       </OfficeShellView>
+      </ReaderProvider>
     </OfficeSessionProvider>
   )
 }

@@ -293,7 +293,7 @@ export const events = [
       status: z.enum(STOCK_COUNT_STATUSES),
       /** The state before (the same when only the header changed). */
       previousStatus: z.enum(STOCK_COUNT_STATUSES).nullable(),
-      change: z.enum(['CREATED', 'STARTED', 'EDITED', 'SUBMITTED', 'APPROVED', 'SENT_BACK', 'CANCELLED']),
+      change: z.enum(['CREATED', 'STARTED', 'EDITED', 'SUBMITTED', 'APPROVED', 'SENT_BACK', 'CANCELLED', 'TAKEN_BACK']),
       /** Its lines (after a start: the frozen snapshot's). */
       lines: z.number().int().min(0),
       /** From SUBMITTED on: whether a second person approves (the value is a cost and never travels here). */

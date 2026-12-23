@@ -52,6 +52,10 @@ model BrandOrderProduction {
   /// here: a reader that needs it reads the floor's facts.
   stage                BrandStage    @default(PREPARING)
   stageAt              DateTime      @default(now()) @db.Timestamptz(3)
+  /// The farthest stage its pieces reached and since when, for the customer: its picture never walks back while a piece is mended (a release
+  /// taken back moves `stage` back, not this); new pieces to make do. The keeper writes both. Null: none kept, or a stage set by hand stands.
+  farthestStage        BrandStage?
+  farthestAt           DateTime?     @db.Timestamptz(3)
   // ── T-MS-001: the stage set by hand (set-the-stage-by-hand plan, design A; review R10, R11, R21) ──
   /// The stage an office person set by hand where the work really is (T-SC-001, stage control B: any of the five, forward or
   /// back of the floor's, Ready to ship too); while it stands, `stage` equals it. It ends when the floor agrees or moves on

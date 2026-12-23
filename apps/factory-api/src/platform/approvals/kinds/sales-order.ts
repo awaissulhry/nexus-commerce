@@ -115,8 +115,7 @@ export const SALES_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
     return rows.map((row) => row.id)
   },
   async onApproved(tools: CommandTools, task: TaskRef) {
-    await approvedInCommand(tools, task)
-    await afterPriceYesInCommand(tools, task.recordId)
+    if (await approvedInCommand(tools, task)) await afterPriceYesInCommand(tools, task.recordId)
   },
   onRejected: (tools: CommandTools, task: TaskRef) => rejectedInCommand(tools, task),
 })

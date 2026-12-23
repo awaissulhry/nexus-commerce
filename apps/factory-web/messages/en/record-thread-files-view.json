@@ -179,7 +179,7 @@
     },
     "block": {
       "shipped": "Shipped {date}",
-      "ddt": "DDT {number}"
+      "ddt": "Delivery note {number}"
     }
   },
   "card": {

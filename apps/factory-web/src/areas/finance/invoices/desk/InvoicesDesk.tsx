@@ -7,6 +7,7 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { PageRefused } from '../../../../list-frame/ListRefused'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
+import { VatCheck } from '../../../_shared/vat-check/VatCheck'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { saveBytes } from '../../../../lib/order-lines/save-bytes'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -32,7 +33,7 @@ import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMai
 import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
-import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
+import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
 
@@ -166,6 +167,18 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const asking = useRef<string | null>(null)
   asking.current = goodsKey
   useEffect(() => void look(), [look])
+  // An invoice went out and took its number: the open one gets the next, and what a person typed beside it stays.
+  const going = presses.filter((press) => press.kind === 'INVOICE_SEND' && press.status === 'WAITING').length
+  const wereGoing = useRef(0)
+  useEffect(() => {
+    const went = going < wereGoing.current
+    wereGoing.current = going
+    if (!went || !goodsKey) return
+    const { version: _seen, ...goods } = JSON.parse(goodsKey) as Goods
+    lookBefore(api, goods)
+      .then((seen) => asking.current === goodsKey && setPanel((now) => (now.look ? { ...now, look: seen } : now)))
+      .catch(() => undefined)
+  }, [api, going, goodsKey])
 
   const sideKey = picked && (picked.kind === 'late' || picked.kind === 'unsent') ? picked.key : null
   const reminderId = picked?.kind === 'late' ? (picked.row.reminder?.id ?? null) : null
@@ -244,7 +257,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (!goodsPicked || !before || !seen) return
       const key = newIdempotencyKey()
       await ensureFresh('stepUp.sentence.issue')
-      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, seenDay: seen.issueDate, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
       setAnyway(null)
       const row = asked.results[0]!
       if (!row.press) {
@@ -464,6 +477,12 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           />
         )
       }
+      case 'vat':
+        return (
+          <VatPanel row={picked.row} href={`${prefix}/sales/orders/${picked.row.order.id}?tab=money`} onClose={close}>
+            <VatCheck vat={picked.row} onDone={() => void read()} />
+          </VatPanel>
+        )
       case 'refused':
         return <RefusedPanel row={picked.row} href={invoiceHref(picked.row.id, '?tab=sdi')} onClose={close} />
       case 'notSent': {

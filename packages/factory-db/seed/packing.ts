@@ -148,7 +148,7 @@ export async function seed(context: SeedContext): Promise<PackingSeed> {
           {
             id: M.defaultA,
             companyId: companyA,
-            fields: [ShippingMarkField.SHIP_TO, ShippingMarkField.SENDER, ShippingMarkField.ORDER_NUMBER, ShippingMarkField.STYLE, ShippingMarkField.COLOUR, ShippingMarkField.SIZES, ShippingMarkField.QUANTITY, ShippingMarkField.CARTON_NUMBER, ShippingMarkField.GROSS_WEIGHT],
+            fields: [ShippingMarkField.SHIP_TO, ShippingMarkField.SENDER, ShippingMarkField.ORDER_NUMBER, ShippingMarkField.COLOUR, ShippingMarkField.SIZES, ShippingMarkField.QUANTITY, ShippingMarkField.CARTON_NUMBER, ShippingMarkField.GROSS_WEIGHT],
             language: 'it',
             ...stamp(T.replaced),
           },

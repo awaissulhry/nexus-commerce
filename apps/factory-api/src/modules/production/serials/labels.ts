@@ -3,6 +3,7 @@ import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { basketsOfPrint, labelsOfBasket, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import {
   assignBundles,
@@ -14,15 +15,15 @@ import {
   type GarmentSerialStatus,
   type GarmentTracking,
   type LabelRefusal,
+  type FinishedBundle,
 } from '@nexus/factory-domain/production/serials/rules'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import type { PrintJobView } from '../../../platform/print/contract'
 import { queueModuleLabel } from '../../../platform/print/jobs'
 import { holdOnLabels } from '../../quality/holds/checks'
 import { deviceStationOf, scanWorkOrderLock } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
-import { releasedPerCell } from '../../quality/final/store'
 import {
   assertFloorReady,
   batchIdentification,
@@ -31,7 +32,8 @@ import {
   labelPrinter,
   labelSize,
   labelWorkOrder,
-  languagesOf,
+  type ForWhom,
+  forWhomOf,
   mayLabel,
   printDay,
   probeIdentification,
@@ -44,7 +46,7 @@ import {
   type CellFacts,
   type Worker,
 } from './facts'
-import { payFailedPrints, recordLabelLog } from './label-log'
+import { jobOfEntry, labelsAfter, labelTallies, payFailedPrints, recordLabelLog, releaseEvents } from './label-log'
 import { takeSerials } from './numbers'
 import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type LabelPrinterRow, type SerialRow } from './store'
 import { cellStateView, serialView } from './views'
@@ -114,6 +116,8 @@ export interface PrintedLine {
   readonly size: string
   readonly count: number
   readonly batchNumber: string
+  /** BATCH: the basket the labels are for; null: none that is known. */
+  readonly bundleId?: string | null
   /** SERIAL: one label each. */
   readonly serials: readonly PrintedSerial[]
 }
@@ -124,7 +128,7 @@ export interface QueuedLabel {
   readonly problem: string | null
 }
 
-async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label: RenderedLabel, job: { recordType: string; recordId: string; copies: number; scanId: string }, key: string): Promise<QueuedLabel> {
+async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label: RenderedLabel, job: { recordType: string; recordId: string; copies: number; scanId: string; jobId?: string }, key: string): Promise<QueuedLabel> {
   const size = label.fit ? labelSize(label.fit) : null
   try {
     const queued = await queueModuleLabel(
@@ -133,6 +137,7 @@ async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label
         printerId: printer.id,
         recordType: job.recordType,
         recordId: job.recordId,
+        ...(job.jobId ? { jobId: job.jobId } : {}),
         copies: job.copies,
         labelKind: 'GARMENT',
         scanId: job.scanId,
@@ -178,6 +183,7 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
         cellId: line.workOrderSizeId,
         quantity,
         batchNumber: line.batchNumber,
+        bundleId: line.bundleId ?? null,
         serialIds: serials.map((serial) => serial.id),
         printerId: printer.id,
         deviceId: deviceOf(tools.context as Worker),
@@ -192,7 +198,7 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
 
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
-  const languages = await languagesOf(caller, [...cells.values()])
+  const forWhom = await forWhomOf(caller, header, [...cells.values()])
   const date = printDay(serverClock.now())
   const statusOf = new Map<string, GarmentSerialStatus>()
   const serialIds = lines.flatMap((line) => line.serials.map((serial) => serial.id))
@@ -203,9 +209,9 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
   for (const line of lines) {
     const cell = cells.get(line.workOrderSizeId)!
     if (line.serials.length === 0) {
-      const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, languages))
+      const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
-      const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber }, `garment-labels:${line.entryId}`)
+      const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber, jobId: jobOfEntry(line.entryId) }, `garment-labels:${line.entryId}`)
       answers.push({ ...line, serials: [], ...queued })
       continue
     }
@@ -216,7 +222,7 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
         serials.push({ ...serial, job: null, problem: `Serial ${serial.serial} is ${status === undefined ? 'not found' : status.toLowerCase()}: its label is not printed.` })
         continue
       }
-      const label = await caller.withClient((client) => renderCell(client, header, cell, serialIdentification(header, serial), date, languages))
+      const label = await caller.withClient((client) => renderCell(client, header, cell, serialIdentification(header, serial), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'GarmentSerial', recordId: serial.id, copies: 1, scanId: serial.serial }, `garment-label:${serial.id}:${line.entryId}`)
       serials.push({ ...serial, ...queued })
@@ -241,6 +247,10 @@ export interface PrintInput {
  */
 export interface ForBasket {
   readonly bundleId: string | null
+  /** The garments of that basket that are released with this print. */
+  readonly garments?: number
+  /** The baskets that leave now with this print, and their garments, of a size. */
+  readonly leaves?: (cellId: string) => ReadonlyMap<string, number>
   /** The labels released garments are owed: printed also after the work order was closed. */
   readonly owed?: boolean
 }
@@ -250,6 +260,15 @@ export interface PrintResult {
   readonly tracking: GarmentTracking
   readonly printed: PrintedLine[]
   readonly refused: LabelRefusal[]
+}
+
+/** The baskets of a cell as a print shares its labels out: finished (the oldest first) or released, each with the labels it has. */
+async function basketsOfCell(tx: CommandTx, cellId: string, finished: readonly FinishedBundle[], gone: ForWhom['gone']) {
+  const tally = (await labelTallies(tx, [cellId])).get(cellId)!
+  const released = (await releaseEvents(tx, [cellId])).get(cellId)!
+  const sum = (events: readonly OfBasket[], basketId: string) => events.filter((event) => event.basketId === basketId).reduce((total, event) => total + event.quantity, 0)
+  const ids = [...new Set([...finished.map((bundle) => bundle.bundleId), ...released.flatMap((event) => event.basketId ?? [])])]
+  return ids.map((basketId) => ({ basketId, finished: finished.find((bundle) => bundle.bundleId === basketId)?.finished ?? 0, released: sum(released, basketId), labelled: labelsOfBasket(tally, basketId), gone: gone.get(basketId) ?? 0 }))
 }
 
 /** B-W2b-254: the work order as the compliance gate reads it (its frozen label template). */
@@ -268,7 +287,7 @@ async function refuseHeldLabels(tools: CommandTools, workOrderId: string): Promi
  * The labels INSIDE their command. `forBasket`: part of the release of one basket — who may check and release it prints its labels (the
  * command checked those rights; no production.serials asked), on the floor or in the office, and new serials are that basket's.
  */
-export async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, languages: ReadonlyMap<string, string>, compliance?: LabelGate, forBasket?: ForBasket): Promise<PrintResult> {
+export async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, forWhom: ForWhom, compliance?: LabelGate, forBasket?: ForBasket): Promise<PrintResult> {
   const context = tools.context as Worker
   const { tx } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
@@ -282,8 +301,8 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
 
   const facts = await labelFacts(tx, header)
   const tracking = facts.style.tracking
-  // A released garment is there, also where its last step was never reported: the labels it is owed ask nothing of the reports.
-  const asked = new Map((forBasket?.owed ? (body.cells ?? []) : []).map((cell) => [cell.workOrderSizeId, cell.count ?? 0]))
+  // A garment that is released, now or before, is there, also where its last step was never reported: its label asks nothing of the reports.
+  const asked = new Map((forBasket ? (body.cells ?? []) : []).map((cell) => [cell.workOrderSizeId, cell.count ?? 0]))
   const cells = facts.cells.map((cell) => (asked.has(cell.cellId) ? { ...cell, finished: Math.max(cell.finished ?? 0, cell.labelled + asked.get(cell.cellId)!) } : cell))
   const plan = planLabels({ workOrder: facts.workOrder, tracking, cells, asks: body.cells ? body.cells.map((cell) => ({ cellId: cell.workOrderSizeId, count: cell.count })) : null, ...(forBasket?.owed ? { owed: true } : {}) })
   if (!plan.ok) return refuse(plan.refusal)
@@ -297,7 +316,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
     const cell = byId.get(line.cellId)!
     const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, context.tenantId)
     // B-W2b-254: W1's certificate gate first (its words), then the requirements that block label print.
-    const refusal = gateRefusal(cell, await renderCell(tx, header, cell, identification, date, languages)) ?? compliance?.refusalFor(cell.cellId) ?? null
+    const refusal = gateRefusal(cell, await renderCell(tx, header, cell, identification, date, forWhom)) ?? compliance?.refusalFor(cell.cellId) ?? null
     if (refusal) refused.push(refusal)
     else printable.push({ cell, count: line.count })
   }
@@ -326,11 +345,15 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
       printed.push({ entryId: newId(), workOrderSizeId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, count, batchNumber: header.batchNumber!, serials })
     }
   } else {
-    for (const { cell, count } of printable) printed.push({ entryId: newId(), workOrderSizeId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, count, batchNumber: header.batchNumber!, serials: [] })
+    for (const { cell, count } of printable) {
+      // Each basket's labels are an entry of their own (and a job of their own): a label is on the basket it was printed for.
+      const parts = basketsOfPrint({ count, press: forBasket?.bundleId ? { basketId: forBasket.bundleId, garments: forBasket.garments ?? 0 } : null, ...(forBasket?.leaves ? { leaves: forBasket.leaves(cell.cellId) } : {}), baskets: await basketsOfCell(tx, cell.cellId, facts.bundles.get(cell.cellId) ?? [], forWhom.gone) })
+      for (const part of parts) printed.push({ entryId: newId(), workOrderSizeId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, count: part.count, batchNumber: header.batchNumber!, bundleId: part.basketId, serials: [] })
+    }
+    for (const { cell } of printable) await payFailedPrints(tools, { ...scope, workOrderId: header.id, cellId: cell.cellId, batchNumber: header.batchNumber!, printerId: body.printerId ?? null, deviceId: deviceOf(context), createdById })
   }
 
   for (const line of printed) {
-    if (tracking === 'BATCH') await payFailedPrints(tools, { ...scope, workOrderId: header.id, cellId: line.workOrderSizeId, batchNumber: line.batchNumber, printerId: body.printerId ?? null, deviceId: deviceOf(context), createdById })
     await recordLabelLog(tools, {
       id: line.entryId,
       kind: 'PRINT',
@@ -340,6 +363,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
       cellId: line.workOrderSizeId,
       quantity: line.count,
       batchNumber: line.batchNumber,
+      bundleId: line.bundleId ?? null,
       serialIds: line.serials.map((serial) => serial.id),
       printerId: body.printerId ?? null,
       deviceId: deviceOf(context),
@@ -369,7 +393,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
  */
 export async function labelBasketInCommand(
   tools: CommandTools,
-  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly languages: ReadonlyMap<string, string>; readonly compliance: LabelGate },
+  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly forWhom: ForWhom; readonly compliance: LabelGate },
 ): Promise<{ readonly serialIds: string[]; readonly printed: PrintedLine[]; readonly refusal: LabelRefusal | null }> {
   const { tx } = tools
   const context = tools.context as Worker
@@ -380,23 +404,28 @@ export async function labelBasketInCommand(
   const facts = await labelFacts(tx, header)
   let ready: string[] = []
   let missing: number
+  /** What these garments lack themselves: only that holds their release. */
+  let lacks: number
   if (facts.style.tracking === 'SERIAL') {
     const free = (await readSerials(tx, header.id)).filter((serial) => serial.workOrderSizeId === work.cellId && serial.status === 'MADE' && serial.shipmentLineId === null)
     // Its own first; then ones given before any basket was named (printed at a station that names none).
     ready = [...free.filter((serial) => serial.bundleId === work.bundleId), ...free.filter((serial) => serial.bundleId === null)].slice(0, work.garments).map((serial) => serial.id)
     missing = work.garments - ready.length
+    lacks = missing
   } else {
-    const counts = (await releasedPerCell(tx, [work.cellId])).get(work.cellId) ?? { released: 0, reversed: 0 }
-    missing = Math.max(0, counts.released - counts.reversed + work.garments - (facts.cells.find((cell) => cell.cellId === work.cellId)?.labelled ?? 0))
+    // Its own, and those of the garments of this size that were released without: they can still go on before the goods leave.
+    const labels = await labelsAfter(tx, work.cellId, { basketId: work.bundleId, garments: work.garments })
+    missing = labels.owed
+    lacks = labels.lacks
   }
   if (missing === 0) return { serialIds: ready, printed: [], refusal: null }
-  if (!work.printer) return { serialIds: ready, printed: [], refusal: work.noPrinter }
+  if (!work.printer) return { serialIds: ready, printed: [], refusal: lacks > 0 ? work.noPrinter : null }
   try {
-    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.languages, work.compliance, { bundleId: work.bundleId })
+    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.forWhom, work.compliance, { bundleId: work.bundleId, garments: work.garments })
     return { serialIds: [...ready, ...printed.flatMap((line) => line.serials.map((serial) => serial.id))], printed, refusal: null }
   } catch (error) {
     // Refused before anything was written (the plan and the gate come first): the check stands, the release waits.
-    if (error instanceof LabelRefusedError) return { serialIds: ready, printed: [], refusal: error.refusal }
+    if (error instanceof LabelRefusedError) return { serialIds: ready, printed: [], refusal: lacks > 0 ? error.refusal : null }
     throw error
   }
 }
@@ -407,13 +436,13 @@ export async function printLabels(caller: CommandCaller, workOrderId: string, bo
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   // B-W2b-254: decided before the step with the tenant's system client (the floor role reads less); the refused sizes' GateEvents after it.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
   const outcome = await withGateRecords(
     caller,
     idempotencyKey,
-    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id }, languages, compliance)),
+    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id }, forWhom, compliance)),
     (done) => (done.replayed ? [] : compliance.pendingFor(done.result.refused)),
     (error) => (error instanceof LabelRefusedError ? compliance.pendingFor([error.refusal, ...error.others]) : []),
   )
@@ -437,13 +466,14 @@ export interface ReprintCellInput {
   readonly printerId?: string | undefined
 }
 
-/** A BATCH cell's labels printed again with the batch number (at most those printed), with a reason. */
-export async function reprintCellLabels(caller: CommandCaller, workOrderId: string, body: ReprintCellInput, idempotencyKey?: string) {
+/** A BATCH cell's labels printed again with the batch number (at most those printed), with a reason. `checked`: the caller checked its own right over the work order (./owed.ts). */
+export async function reprintCellLabels(caller: CommandCaller, workOrderId: string, body: ReprintCellInput, idempotencyKey?: string, options: { readonly checked?: boolean; /** The basket whose labels they are. */ readonly bundleId?: string | undefined } = {}) {
   const context = workerOf(caller)
-  const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
+  const header = options.checked ? await caller.withClient((client) => readHeader(client, workOrderId)) : await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
+  if (!header) throw new NotFoundError('Work order not found.')
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header), [body.workOrderSizeId])
@@ -451,7 +481,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     const { tx } = tools
     await scanWorkOrderLock(tx, context.tenantId, workOrderId)
     const current = await readHeader(tx, workOrderId)
-    if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.')
+    if (!current || !(options.checked || mayLabel(context, PRODUCTION_SERIALS, current))) throw new NotFoundError('Work order not found.')
     await refuseHeldLabels(tools, current.id)
     await lockLabelCells(tx, context.tenantId, current.siteId, [body.workOrderSizeId])
     const createdById = await namedBy(tools, current.siteId)
@@ -459,11 +489,11 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     const cell = facts.cells.find((row) => row.cellId === body.workOrderSizeId)
     const refusal = batchReprintRefusal({ workOrder: current, tracking: facts.style.tracking, cell, cellId: body.workOrderSizeId, count: body.count })
     if (refusal) refuse(refusal)
-    const gate = gateRefusal(cell!, await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), languages)) ?? compliance.refusalFor(cell!.cellId)
+    const gate = gateRefusal(cell!, await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell!.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()
-    await recordLabelLog(tools, { id: entryId, kind: 'REPRINT', tracking: 'BATCH', ...scope, workOrderId: current.id, cellId: cell!.cellId, quantity: body.count, batchNumber: current.batchNumber!, serialIds: [], printerId: printer.id, deviceId: deviceOf(context), createdById, reason })
+    await recordLabelLog(tools, { id: entryId, kind: 'REPRINT', tracking: 'BATCH', ...scope, workOrderId: current.id, cellId: cell!.cellId, quantity: body.count, batchNumber: current.batchNumber!, bundleId: options.bundleId ?? null, serialIds: [], printerId: printer.id, deviceId: deviceOf(context), createdById, reason })
     tools.audit({ recordType: 'WorkOrder', recordId: current.id, ...scope, after: { garmentLabelsReprinted: { entryId, workOrderSizeId: cell!.cellId, count: body.count } }, reason })
     tools.emit({
       type: 'production.garment_labels_reprinted',
@@ -493,7 +523,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
   const { header } = await namedSerial(caller, serialId, options.checked)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
@@ -508,7 +538,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
     const createdById = await namedBy(tools, current.siteId)
     const facts = await labelFacts(tx, current)
     const cell = facts.cells.find((row) => row.cellId === serial.workOrderSizeId)!
-    const gate = gateRefusal(cell, await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), languages)) ?? compliance.refusalFor(cell.cellId)
+    const gate = gateRefusal(cell, await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()

@@ -6,8 +6,10 @@ import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/pay
 import { failureWords, pickAccount, unavailableWords, type AccountRefusal, type IntentMethod, type IntentStatus, type IntentTarget, type OnlineLocale, type StartRefusal } from '@nexus/factory-domain/payments/online/rules'
 import { instalmentsOf, firstOpenDueDate, openInstalments } from '@nexus/factory-domain/receivables/ledger'
 import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
-import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
+import { customerOrderRefOf, customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 import type { CommandTx } from '../../../core/command'
+import { paidOnDeposit } from '../paid-on-deposit'
+import { underpaymentWrittenOff } from '../write-offs/sums'
 
 /**
  * Paying online, the reads (B-W2b-185): the intent's columns and views, what a deposit request or an invoice still asks
@@ -112,21 +114,21 @@ const day = (value: Date | null): string | null => (value ? businessDate(value, 
 
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
-/** An order as its customer names it: its own number ("#12"), else its PO, else null (never the office's SO-…). */
-const ownOrderOf = (order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null | undefined): string | null =>
-  order ? (customerRefOf('ORDER', order.customerSeq) ?? (order.customerRef?.trim() || null)) : null
+/** An order as its customer names it, as on every paper and mail to it: its PO, else its own number ("#12"), else null (never the office's SO-…). */
+const ownOrderOf = (order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null | undefined): string | null => (order ? customerOrderRefOf(order) : null)
 
 /**
  * owr-s3-11 (plan § 5 walls): a deposit request's words as the customer reads them (the portal's To pay, the pay link, the card
- * provider's description) — its order by the customer's own number ("Acconto per il vostro ordine 12", customerNumberOf), its PO
- * when the order has no number of its own; never the office series (SO-…). A quote's deposit by the customer's own quote number
+ * provider's description) — its order by the customer's PO ("Acconto per il vostro ordine PO-7"), by its own number when it gave none
+ * ("… 12", customerNumberOf); never the office series (SO-…). A quote's deposit by the customer's own quote number
  * ("Acconto per il vostro preventivo 3"), never the office's QT-… (the office keeps it, and the bank reference); none: the plain word.
  */
 export function depositLabelOf(order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null, quote: { readonly customerSeq: number | null } | null): { readonly it: string; readonly en: string } {
   if (order) {
+    const po = order.customerRef?.trim()
+    if (po) return { it: `Acconto per il vostro ordine ${po}`, en: `Deposit for your order ${po}` }
     const own = customerNumberOf('ORDER', order.customerSeq)
-    if (own) return { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` }
-    return order.customerRef ? { it: `Acconto per il vostro ordine ${order.customerRef}`, en: `Deposit for your order ${order.customerRef}` } : { it: 'Acconto', en: 'Deposit' }
+    return own ? { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` } : { it: 'Acconto', en: 'Deposit' }
   }
   const own = customerNumberOf('QUOTE', quote?.customerSeq)
   return own ? { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` } : { it: 'Acconto', en: 'Deposit' }
@@ -138,7 +140,7 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
   if (target === 'DEPOSIT_REQUEST') {
     const row = await db.depositRequest.findUnique({ where: { id }, select: { id: true, companyId: true, partyId: true, currency: true, amount: true, dueDate: true, status: true, kind: true, fiscalDocument: true, fiscalRule: true, orderId: true, quoteVersionId: true, createdById: true } })
     if (!row) return null
-    const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
+    const allocated = await paidOnDeposit(db, row.id)
     // owr-s3-11: + the customer's own number and PO (the label's words); the office's number stays for the bank reference only.
     const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, customerSeq: true, customerRef: true } }) : null
     const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quoteId: true } }) : null
@@ -176,7 +178,7 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
   const allocated = (await db.paymentAllocation.aggregate({ where: { invoiceId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const issueDate = day(row.issueDate)
   const payable = row.docType === 'TD01' || row.docType === 'TD24'
-  const open = payable && row.status !== 'REJECTED' ? openOnInvoice(row.grossTotal, credited, allocated) : 0
+  const open = payable && row.status !== 'REJECTED' ? openOnInvoice(row.grossTotal, credited, allocated + (await underpaymentWrittenOff(db, row.id))) : 0
   const { instalments } = instalmentsOf(row.paymentTerms, row.grossTotal, issueDate ?? businessDate(new Date()))
   const dueDate = firstOpenDueDate(openInstalments(instalments, credited + allocated)) ?? instalments[0]?.dueDate ?? issueDate
   const number = row.number ?? ''

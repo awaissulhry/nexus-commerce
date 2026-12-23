@@ -1,7 +1,7 @@
 import { leftToGive } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
-import { changed, givenOf, lockSubstitution, SUBSTITUTION_COLUMNS, type SubstitutionRow } from './store'
+import { changed, endedShort, givenOf, lockSubstitution, SUBSTITUTION_COLUMNS, type SubstitutionRow } from './store'
 
 /**
  * Of a given substitute taken back, whole or in part. Its material goes back where it came from by the pick's own reversal (../issue
@@ -18,6 +18,8 @@ export async function givenBy({ tx }: Pick<CommandTools, 'tx'>, moveIds: readonl
 /** After these moves are reversed: approved again, without them; with the lot it was approved for (none, when any lot of the material would do). */
 export async function reopenGiven(tools: CommandTools, given: SubstitutionRow, reversed: readonly string[], companyId: string, note: string): Promise<void> {
   const { tx, now } = tools
+  // Ended short, it stays ended: what is back counts for nothing any more, and the line asks for its own material.
+  if (await endedShort(tx, given)) return
   const moveIds = given.moveIds.filter((id) => !reversed.includes(id))
   // Given before the row kept the lot of its yes, it names the one it took: which lot the yes was for stands in the audit of the ask (a tablet reads none).
   const [asked] = tools.context.audience === 'floor' ? [] : await tx.auditLog.findMany({ where: { recordType: 'MaterialSubstitution', recordId: given.id, action: 'inventory.substitute' }, select: { after: true }, take: 1 })
@@ -41,7 +43,7 @@ export async function settleGiven(tools: CommandTools, of: { readonly workOrderI
   for (const { id } of found) {
     const row = (await lockSubstitution(tx, id))!
     const given = (await givenOf(tx, [row])).get(id) ?? ZERO
-    const opens = row.status === 'ISSUED' && given.lte(ZERO)
+    const opens = row.status === 'ISSUED' && given.lte(ZERO) && !(await endedShort(tx, row))
     if (!opens && !(row.status === 'APPROVED' && leftToGive('APPROVED', row.baseQuantity.toString(), given).lte(ZERO))) continue
     const after = await tx.materialSubstitution.update({ where: { id }, data: { status: opens ? 'APPROVED' : 'ISSUED', issuedAt: opens ? null : now, version: { increment: 1 }, updatedAt: now }, select: SUBSTITUTION_COLUMNS })
     tools.audit({ action: opens ? 'inventory.substituteBack' : 'inventory.issueSubstitute', recordType: 'MaterialSubstitution', recordId: id, companyId: of.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: after.status } })

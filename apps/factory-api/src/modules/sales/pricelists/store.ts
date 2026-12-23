@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -20,7 +20,7 @@ import { styleBrandWhere } from '../../product/styles/store'
 /**
  * The price lists' reads (factory-db pricing.prisma PriceList, PriceListVersion, PriceListEntry): the columns every read
  * names, who may see and change a list (office only; can() on its company: a list of every company is seen with any
- * grant that holds the permission and changed only by a grant over every company), the locks every write takes (the
+ * grant that holds the permission and changed only by a grant over every company) and its customers (`priceListWall`), the locks every write takes (the
  * list's row first, then a version's compare-and-set: one order, so two writers never deadlock), a version's prices
  * with today's standard cost and margin (only for a caller who holds the cost or the margin grain), and the price chain
  * a quote line reads its list price from.
@@ -76,11 +76,44 @@ export const versionFactsOf = (row: ListVersionRow): VersionFacts => ({ id: row.
 
 export const mayOnList = (context: OfficeContext, permission: Permission, companyId: string | null): boolean => can(actorOf(context), permission, companyId === null ? {} : { companyId })
 
+/** The customers of a list this person's right reaches; everybody for who reaches every customer. */
+const theirCustomers = (actor: Actor): Prisma.PartyWhereInput => scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput
+
+/**
+ * The lists this person sees: of the companies of their right, as before. Who is kept to some customers sees, there, the lists that price one of
+ * theirs, the lists that are nobody's (no customer, nor one before that is not theirs) and the usual list of the house (BASE), which prices
+ * who has no list of their own. Any other list is one that is not there: by its id, in a search, in a sheet, and to give to a customer.
+ */
+export function priceListWall(actor: Actor): Prisma.PriceListWhereInput {
+  const grants = grantsFor(actor, PRICE_LISTS_VIEW)
+  const theirs = (ids: readonly string[]): Prisma.PriceListWhereInput => {
+    const mine = { partyId: { in: [...ids] } }
+    return { OR: [{ kind: 'BASE' }, { parties: { some: { id: mine.partyId } } }, { partyCompanyTerms: { some: mine } }, { parties: { none: {} }, partyCompanyTerms: { none: {} }, assignments: { every: mine } }] }
+  }
+  const byGrant = grants.map((grant): Prisma.PriceListWhereInput => ({ AND: [grant.companies === 'all' ? {} : { OR: [{ companyId: null }, { companyId: { in: [...grant.companies] } }] }, grant.parties === 'all' ? {} : theirs(grant.parties)] }))
+  return { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput, ...(grants.every((grant) => grant.parties === 'all') ? [] : [{ OR: byGrant }])] }
+}
+
+/** Whether they see this list (above). */
+export const seesPriceList = async (db: Reader, actor: Actor, listId: string): Promise<boolean> => (await db.priceList.count({ where: { AND: [{ id: listId }, priceListWall(actor)] } })) === 1
+
+/** Whether they see the list this version is of (its files, platform/files). */
+export async function opensPriceListVersion(caller: CommandCaller, versionId: string): Promise<boolean> {
+  const actor = actorOf(officeContextOf(caller))
+  return isUuid(versionId) && (await caller.withClient((client) => client.priceListVersion.count({ where: { id: versionId, list: { is: priceListWall(actor) } } }))) === 1
+}
+
+/** The prices of a version this person sees: another customer's product is not there. */
+export const seenPrices = (actor: Actor): Prisma.PriceListEntryWhereInput => {
+  const brand = styleBrandWhere(actor, PRICE_LISTS_VIEW)
+  return Object.keys(brand).length > 0 ? { style: { is: brand } } : {}
+}
+
 /** The list the caller may see (else 404). */
 export async function readListFor(caller: CommandCaller, listId: string): Promise<ListRow> {
   const context = officeContextOf(caller)
-  const row = isUuid(listId) ? await caller.withClient((client) => client.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS })) : null
-  if (!row || !mayOnList(context, PRICE_LISTS_VIEW, row.companyId)) throw new NotFoundError('Price list not found.')
+  const row = isUuid(listId) ? await caller.withClient((client) => client.priceList.findFirst({ where: { AND: [{ id: listId }, priceListWall(actorOf(context))] }, select: LIST_COLUMNS })) : null
+  if (!row) throw new NotFoundError('Price list not found.')
   return row
 }
 
@@ -126,15 +159,15 @@ export const versionViewOf = (row: ListVersionRow, entries: number) => ({
   updatedAt: toUtcIso(row.updatedAt),
 })
 
-/** One list as the list screen reads it: its state today, the version in force (or next), its customers, its prices. */
-export async function listRowsOf(db: Reader, lists: readonly ListRow[], today: BusinessDate) {
+/** One list as the list screen reads it: its state today, the version in force (or next), its customers (those the reader reaches), its prices. */
+export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], today: BusinessDate) {
   const ids = lists.map((row) => row.id)
   const versions = await versionsOf(db, ids)
-  const counts = ids.length === 0 ? [] : await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((row) => row.id) } }, _count: { _all: true } })
+  const counts = ids.length === 0 ? [] : await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((row) => row.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((row) => [row.versionId, row._count._all]))
-  const customers = ids.length === 0 ? [] : await db.party.groupBy({ by: ['priceListId'], where: { priceListId: { in: ids } }, _count: { _all: true } })
+  const customers = ids.length === 0 ? [] : await db.party.groupBy({ by: ['priceListId'], where: { AND: [{ priceListId: { in: ids } }, theirCustomers(actor)] }, _count: { _all: true } })
   const customersOf = new Map(customers.map((row) => [row.priceListId!, row._count._all]))
-  const bases = new Map((await db.priceList.findMany({ where: { id: { in: [...new Set(lists.flatMap((row) => (row.baseListId ? [row.baseListId] : [])))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
+  const bases = new Map((await db.priceList.findMany({ where: { AND: [{ id: { in: [...new Set(lists.flatMap((row) => (row.baseListId ? [row.baseListId] : [])))] } }, priceListWall(actor)] }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return lists.map((row) => {
     const own = versions.filter((version) => version.listId === row.id)
     const facts = own.map(versionFactsOf)
@@ -151,7 +184,7 @@ export async function listRowsOf(db: Reader, lists: readonly ListRow[], today: B
       currency: row.currency,
       // B-W2b-325 (SAL-170)
       showDiscount: row.showDiscount,
-      baseList: row.baseListId ? (bases.get(row.baseListId) ?? { id: row.baseListId, code: '', name: '' }) : null,
+      baseList: row.baseListId ? (bases.get(row.baseListId) ?? null) : null,
       state: listStateOf(row.status as 'ACTIVE' | 'ARCHIVED', facts, today),
       status: row.status as 'ACTIVE' | 'ARCHIVED',
       /** The version in force today, else the last active one, else the newest draft. */

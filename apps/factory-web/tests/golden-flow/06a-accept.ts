@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { CUSTOMER } from './01-customer'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
@@ -53,8 +53,8 @@ export default defineStage({
     const order = await flow.step('the order is there, made from the accepted version', async () => {
       const { orders } = await flow.read(sales.page, `/sales/orders?partyId=${flow.state.party.id}`)
       expect(orders.length).toBe(1)
-      // The customer's own number of the order ("#1"): the pay page names it, never the office's SO- number.
-      const own = customerRefOf('ORDER', orders[0].customerSeq as number | null)
+      // The customer's own number of the order: the one they wrote themselves, else their count ("#1"). The pay page names it, never the office's SO- number.
+      const own = customerOrderRefOf({ customerRef: orders[0].customerRef as string | null, customerSeq: orders[0].customerSeq as number | null })
       expect(own, 'the order has a number of the customer’s own').toBeTruthy()
       return { id: orders[0].id as string, number: orders[0].number as string, own: own! }
     })

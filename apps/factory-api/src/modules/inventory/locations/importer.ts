@@ -12,8 +12,7 @@ import { checkWorkshops, workshopCodesOf, workshopForWrite } from '../../../plat
 import { checkCustomers, customerForWrite } from '../../../platform/imports/importers/locations-customer'
 import { LOCATION_KIND_PROFILES } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import type { ImportAdapter, ImportScope } from '../../../platform/imports/registry'
-import { reachesEveryCustomer } from '../../../platform/imports/who'
-import { EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
+import { asksEveryCustomer } from '../../../platform/imports/who'
 import { keepsItsHold, locationChanged } from './locations'
 
 /**
@@ -53,8 +52,7 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
   permission: INVENTORY_LOCATIONS_MANAGE,
   viewPermission: INVENTORY_LOCATIONS_VIEW,
   // The places are of every customer, some of one of them: the import asks what the page asks (locations.ts).
-  authorize: (actor, job) =>
-    ([INVENTORY_LOCATIONS_VIEW, INVENTORY_LOCATIONS_MANAGE] as const).every((right) => reachesEveryCustomer(actor, right, job.companyId)) ? [] : [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }],
+  authorize: (actor, job) => asksEveryCustomer(actor, [INVENTORY_LOCATIONS_VIEW, INVENTORY_LOCATIONS_MANAGE], job.companyId),
   // B-W2b-289: the workshops of Subcontractor rows and the customers of Customer rows (each row's issues together).
   check: async (client, rows, scope) => {
     const workshops = await checkWorkshops(client, rows, scope)

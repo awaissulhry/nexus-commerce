@@ -92,7 +92,7 @@
     "SELF_INVOICE_KIND": "L’app non può fare questo tipo di autofattura.",
     "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
     "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo.",
-    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura.",
+    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura. Scrivilo. Oppure vai avanti e scrivi che non ce l’ha: si chiede una volta sola.",
     "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
     "COMPANY_REGIME": "La nostra azienda ha ancora un regime fiscale italiano, ma il suo paese non è l’Italia. Correggi uno dei due.",
     "COMPANY_VAT_NUMBER": "La nostra azienda ha ancora una partita IVA italiana, ma il suo paese non è l’Italia. Correggi uno dei due.",
@@ -100,7 +100,13 @@
     "GOODS_START_COUNTRY": "La sede da cui è partita la merce non ha ancora un paese. Scrivi il suo indirizzo: quel paese decide l’imposta.",
     "HOME_TAX_CHANGED": "L’aliquota della nostra azienda è cambiata dopo questa bozza. Elimina la bozza e rifalla.",
     "HOME_TAX": "Una vendita nel nostro stesso paese ha bisogno della sua aliquota. La scrive una volta chi gestisce l’azienda.",
-    "BANK_MISSING": "La fattura non dice dove pagare: la nostra azienda non ha ancora un conto bancario."
+    "BANK_MISSING": "La fattura non dice dove pagare: la nostra azienda non ha ancora un conto bancario.",
+    "DEPOSIT_TWICE": "La merce è partita o è stata fatturata prima di questi soldi. Questa fattura li chiederebbe due volte: elimina la bozza. I soldi vanno sulla fattura della merce.",
+    "PRICE_ZERO": "C’è merce a prezzo zero: un omaggio, o un prezzo che nessuno ha scritto?",
+    "TERMS_DIFFER": "Gli ordini di questa fattura hanno termini di pagamento diversi: scade secondo quelli del cliente. Guarda il giorno.",
+    "VAT_CHANGED": "Queste righe hanno IVA 0 come per un’azienda di un altro Stato UE, ma secondo i dati fiscali di oggi il cliente non lo è. Rifai la bozza dalla merce, oppure metti l’IVA sulle righe.",
+    "VAT_DIFFERS": "L’ordine dice IVA 0 e la partita IVA del cliente non è provata: questa fattura ha l’IVA italiana. Prima controlla il numero, oppure scrivi perché va così.",
+    "VAT_ZERO_HOME": "La merce è stata consegnata in Italia, e questa fattura ha IVA 0. Prima chiedi al consulente, oppure scrivi perché va bene così."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
@@ -563,7 +569,8 @@
     "td02Draft": "Fattura di acconto (bozza)",
     "td02PaidBy": "Una fattura di acconto si paga tramite la sua richiesta di acconto.",
     "td02Waits": "La fattura di acconto attende il pagamento",
-    "title": "Acconti e incassi"
+    "title": "Acconti e incassi",
+    "writtenOff": "{amount} abbuonati"
   },
   "natura": {
     "N1": "Esclusa (art. 15)",
@@ -1260,7 +1267,8 @@
     "summary": "Riepilogo IVA",
     "taxable": "Imponibile",
     "title": "Totali",
-    "vat": "IVA"
+    "vat": "IVA",
+    "writtenOff": "Abbuonato"
   },
   "vat": {
     "otherCode": "Natura {code} (vedi la norma stampata in fattura).",

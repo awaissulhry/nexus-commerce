@@ -42,6 +42,19 @@ describe('the baskets of a printed design page', () => {
     }
   })
 
+  it("a garment's label carries the batch number of its work order: the same baskets", async () => {
+    const one = await day.basket()
+    const [before] = await day.admin<{ batch: string | null }>('SELECT "batchNumber" AS batch FROM "WorkOrder" WHERE id = $1', [day.ids.wo1])
+    await day.replica('UPDATE "WorkOrder" SET "batchNumber" = $2 WHERE id = $1', [day.ids.wo1, 'BT-2026-04417'])
+    try {
+      const page = await ofPage('worker', number)
+      for (const typed of ['BT-2026-04417', 'bt-2026-04417', 'BT202604417']) expect(await ofPage('worker', typed), typed).toEqual(page)
+      expect(codesOf(page)).toContain(one.code)
+    } finally {
+      await day.replica('UPDATE "WorkOrder" SET "batchNumber" = $2 WHERE id = $1', [day.ids.wo1, before!.batch])
+    }
+  })
+
   it("a page of a line with several baskets names its line: only that line's baskets", async () => {
     const one = await day.basket()
     const [line] = await day.admin<{ seq: number }>('SELECT l.seq FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [one.id])

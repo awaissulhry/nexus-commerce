@@ -62,6 +62,8 @@ export interface ProposeInput {
   readonly mine: readonly OpenReservation[]
   /** Every other demand's ACTIVE reservations of this material at the site (open demands only). */
   readonly others: readonly OpenReservation[]
+  /** The lots that this work's customer gave: they go first, and nobody else's reservation stands on them. */
+  readonly theirs?: ReadonlySet<string>
 }
 
 /** One proposed pick: a whole hide, a quantity of a lot, or a quantity from any lot; where it lies. */
@@ -108,8 +110,17 @@ export function proposePicks(input: ProposeInput): Proposal {
     if (row.lotId === null) anyLot = anyLot.plus(dec(row.open))
     else if (lotFree.has(row.lotId)) lotFree.set(row.lotId, lotFree.get(row.lotId)!.minus(dec(row.open)))
   }
-  let keyFree = [...lotFree.values()].reduce<Decimal>((sum, free) => sum.plus(positive(free)), onHandOf(input.sources.filter((source) => source.lotId === null))).minus(anyLot)
+  const isTheirs = (lotId: string | null): boolean => lotId !== null && (input.theirs?.has(lotId) ?? false)
+  let keyFree = [...lotFree].reduce<Decimal>((sum, [lotId, free]) => (isTheirs(lotId) ? sum : sum.plus(positive(free))), onHandOf(input.sources.filter((source) => source.lotId === null))).minus(anyLot)
   const picks: ProposedPick[] = []
+  // What the customer gave goes first, a stop for each of their lots: named, so that it is never taken for ours.
+  for (const lotId of new Set(input.tracking === 'HIDE' ? [] : input.sources.flatMap((source) => (isTheirs(source.lotId) ? [source.lotId!] : [])))) {
+    const places = input.sources.filter((source) => source.lotId === lotId)
+    const take = Dec.min(need, positive(lotFree.get(lotId) ?? ZERO))
+    if (!take.gt(0)) continue
+    picks.push({ kind: 'LOT', lotId, lotCode: places[0]!.lotCode, hideId: null, hideCode: null, quantity: quantityText(take), locations: places.map(placeOf).sort(byCode) })
+    need = need.minus(take)
+  }
   if (need.gt(0) && input.tracking === 'HIDE') {
     const hides = new Map<string, PickSource[]>()
     for (const source of input.sources) if (source.hideId && !takenHides.has(source.hideId)) hides.set(source.hideId, [...(hides.get(source.hideId) ?? []), source])
@@ -118,15 +129,15 @@ export function proposePicks(input: ProposeInput): Proposal {
       const first = places[0]!
       const quantity = onHandOf(places)
       const lotLeft = first.lotId ? (lotFree.get(first.lotId) ?? ZERO) : keyFree
-      if (!quantity.gt(0) || quantity.gt(lotLeft) || quantity.gt(keyFree)) continue
+      if (!quantity.gt(0) || quantity.gt(lotLeft) || (!isTheirs(first.lotId) && quantity.gt(keyFree))) continue
       picks.push({ kind: 'HIDE', lotId: first.lotId, lotCode: first.lotCode, hideId, hideCode: first.hideCode, quantity: quantityText(quantity), locations: places.map(placeOf).sort(byCode) })
       need = need.minus(quantity)
-      keyFree = keyFree.minus(quantity)
+      if (!isTheirs(first.lotId)) keyFree = keyFree.minus(quantity)
       if (first.lotId) lotFree.set(first.lotId, lotLeft.minus(quantity))
     }
   } else if (need.gt(0) && input.tracking === 'LOT') {
     const lots = new Map<string, PickSource[]>()
-    for (const source of input.sources) if (source.lotId) lots.set(source.lotId, [...(lots.get(source.lotId) ?? []), source])
+    for (const source of input.sources) if (source.lotId && !isTheirs(source.lotId)) lots.set(source.lotId, [...(lots.get(source.lotId) ?? []), source])
     for (const [lotId, places] of lots) {
       if (!need.gt(0)) break
       const take = Dec.min(need, positive(lotFree.get(lotId) ?? ZERO), positive(keyFree))
@@ -139,7 +150,7 @@ export function proposePicks(input: ProposeInput): Proposal {
   } else if (need.gt(0)) {
     const take = Dec.min(need, positive(keyFree))
     if (take.gt(0)) {
-      picks.push({ kind: 'ANY', lotId: null, lotCode: null, hideId: null, hideCode: null, quantity: quantityText(take), locations: input.sources.map(placeOf).sort(byCode) })
+      picks.push({ kind: 'ANY', lotId: null, lotCode: null, hideId: null, hideCode: null, quantity: quantityText(take), locations: input.sources.filter((source) => source.lotId === null).map(placeOf).sort(byCode) })
       need = need.minus(take)
     }
   }

@@ -48,7 +48,9 @@
     "ownWords": "Type it in your own words",
     "takeWords": "Use these words",
     "backToList": "Back to the list",
-    "reading": "Reading your products…"
+    "reading": "Reading your products…",
+    "spoken": "A list is open. The arrow keys move in it, Enter takes, Tab or Escape leaves it as it was.",
+    "spokenSheet": "A list is open. The arrow keys move in it, Enter takes, Escape closes it as it was."
   },
   "cell": {
     "choose": "Choose or type…",

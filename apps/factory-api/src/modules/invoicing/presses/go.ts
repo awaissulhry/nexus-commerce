@@ -1,6 +1,7 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { holdChecks } from '@nexus/factory-domain/receivables/reminders'
 import { PRESS_REFUSED, pressWaitMs, type PressOutcome, type PressRefused } from '@nexus/factory-domain/invoicing/presses/rules'
 import { events as pressEvents } from '@nexus/factory-domain/invoicing-presses/events'
@@ -15,6 +16,7 @@ import { approveReminder, holdsNow } from '../../receivables/reminders'
 import { filesAfterIssue, issueInCommand } from '../issue'
 import { processSdi, type SdiRuntime } from '../sdi/runtime'
 import { sendToSdi } from '../sdi/send'
+import { depositsUnsentOf } from '../tax-office'
 import { mayOn, readInvoice } from '../store'
 import { mailInvoice, MailNotSentError } from './mail'
 import { asPerson, lockPress, movePress, outcomeOf, PRESS_RIGHT, problemRows, readPress, type PressProblem, type PressRow } from './store'
@@ -44,6 +46,8 @@ class NotWaiting extends Error {
 }
 
 interface Asked {
+  /** The day it had when it was pressed. */
+  readonly day?: string
   readonly mail?: boolean
   readonly taxOffice?: boolean
   readonly contactId?: string
@@ -84,6 +88,8 @@ async function actOnInvoice(person: CommandCaller, row: PressRow, causationId: s
   await command(person, { name: 'invoices.pressIssue', idempotencyKey: `press-issue.${row.id}`, input: { pressId: row.id }, causationId, record: { type: 'Invoice', id: row.recordId, expectedVersion: row.recordVersion } }, async (tools) => {
     const press = await lockPress(tools, row.id)
     if (press.status !== 'WAITING') throw new NotWaiting()
+    // The number, the date and the year are those of this moment: over midnight they are not the ones that were seen.
+    if (asked.day && asked.day !== businessDate(tools.now)) throw new DomainError('conflict', PRESS_REFUSED.DAY_CHANGED, [{ path: 'press/DAY_CHANGED', message: PRESS_REFUSED.DAY_CHANGED }])
     const issued = await issueInCommand(tools, press.recordId, asked.periodLockOverride, asked.override)
     await movePress(tools, press, 'ACTED', { outcome: { number: issued.number } })
     return { number: issued.number }
@@ -124,6 +130,12 @@ async function followInvoice(runtime: PressRuntime, person: CommandCaller, start
   if (asked.taxOffice && !outcomeOf(row).taxOffice) {
     let taxOffice: PressOutcome['taxOffice']
     try {
+      // The deposit's invoice first: this one takes it off. One that cannot go keeps this one here too, where a person finds both.
+      for (const deposit of await person.withClient((db) => depositsUnsentOf(db, start.recordId))) {
+        await filesAfterIssue(runtime.files, person, deposit.id)
+        const { sdi } = await sendToSdi(runtime.files, runtime.sdi, person, deposit.id, {}, `press-sdi.${row.id}.${deposit.id}`, () => undefined)
+        if (sdi.sends.at(-1)?.status === 'FAILED') throw new DomainError('conflict', `Deposit invoice ${deposit.number} did not reach the tax office.`, [{ path: 'press/DEPOSIT_NOT_SENT', message: `Deposit invoice ${deposit.number} did not reach the tax office.` }])
+      }
       const { sdi } = await sendToSdi(runtime.files, runtime.sdi, person, row.recordId, {}, `press-sdi.${row.id}`, () => undefined)
       const failed = sdi.sends.at(-1)?.status === 'FAILED'
       taxOffice = { state: failed ? 'NOT_SENT' : 'SENT', problem: failed ? 'NO_ANSWER' : null }
@@ -180,10 +192,18 @@ export async function goPress(runtime: PressRuntime, system: CommandCaller, pres
 }
 
 /** The job's last try failed too: a press that still waits is refused in words (nothing of it was done); one that acted stands as late. */
-async function giveUp(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
+export async function giveUp(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
   const row = await system.withClient((db) => readPress(db, pressId))
   if (row?.status !== 'WAITING' || pressWaitMs(row.goesAt, runtime.clock.now()) > 0) return
   await refuse(await asPerson(system, row.createdById, row.companyId, runtime.clock.now()), pressId, why('FAILED'), causationId)
+}
+
+/** It has its number, and half a day later its paper or its mail still cannot go: closed as "the mail did not go", which stands in To do. */
+export async function letGo(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
+  const row = await system.withClient((db) => readPress(db, pressId))
+  if (row?.status !== 'ACTED') return
+  const asked = askedOf(row)
+  await keep(await asPerson(system, row.createdById, row.companyId, runtime.clock.now()), pressId, asked.mail && !outcomeOf(row).mail ? { mail: { state: 'NOT_SENT', problem: 'NO_PAPER' } } : {}, true, causationId)
 }
 
 const TRIES = 8

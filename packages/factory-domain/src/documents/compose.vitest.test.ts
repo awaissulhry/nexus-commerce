@@ -361,11 +361,23 @@ describe('a company outside Italy', () => {
     expect(paper.footer.legal).toBe('Seed Leather Works (made up) · Registered office: Plot 0, Made-up Road, Sialkot, Pakistan · NTN 0000000-0 · Company register SECP-0')
     expect(composeDocument(invoice({ language: 'en', company: abroad, invoice: { kind: 'TD04' } })).title).toBe('Credit note')
     expect(composeDocument(ddt({ language: 'en', company: abroad })).title).toBe('Delivery note')
+    // Its note names the country of a customer in Italy; between two addresses in Italy nobody needs it.
+    const italy = { ...CUSTOMER, address: { line1: 'Via Esempio 9', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' } }
+    const partyOf = (company: CompanyLegal) => composeDocument(ddt({ language: 'en', company, party: italy })).blocks[0]!.lines.join(' ')
+    expect(partyOf(abroad)).toContain('Via Esempio 9, 20121 Milano (MI), Italy')
+    expect(partyOf(COMPANY)).not.toContain('Italy')
+    // Any country has its name, not only the ones of the short list.
+    expect(composeDocument(ddt({ language: 'en', party: { ...italy, address: { ...italy.address, country: 'PK' } } })).blocks[0]!.lines.join(' ')).toContain('Pakistan')
   })
 
   it('a proforma and a customs invoice of it name no Italian law', () => {
     const proforma = composeDocument({ ...invoice({ language: 'en', company: abroad }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'CUSTOMS' } })
-    expect(proforma.notices).toEqual(['Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.', 'Values stated for customs purposes.'])
+    expect(proforma.notices).toEqual(['Proforma invoice: this document is not an invoice. The invoice is issued when the goods leave.', 'Values stated for customs purposes.'])
+    const later = composeDocument({ ...invoice({ language: 'it', company: abroad }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'PREPAYMENT' }, totals: { netMinor: 1000, vat: [], grossMinor: 1000, vatLater: true } })
+    expect(later.totals.slice(1).map((row) => row.label)).toEqual(['Imposta', 'Totale senza imposta'])
+    // No deposit invoice follows: its money comes off the goods' invoice.
+    const asked = (language: 'en' | 'it') => composeDocument({ ...invoice({ language, company: abroad }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'PREPAYMENT' } }).notices[1]
+    expect([asked('en'), asked('it')]).toEqual(['Payment request: what is paid is taken off the invoice of the goods.', 'Richiesta di pagamento: quanto pagato sarà tolto dalla fattura della merce.'])
     const customs = composeDocument({ ...invoice({ language: 'en', company: abroad }), type: 'COMMERCIAL_INVOICE', invoice: null, customs: { exporterEori: 'IT00000000000', reason: 'SALE_OF_GOODS', destinationCountry: 'CH', nonTaxableExport: true } })
     expect(customs.notices).toEqual(['Values declared for customs purposes.'])
   })

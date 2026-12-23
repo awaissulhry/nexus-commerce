@@ -10,7 +10,8 @@ import type { ShipmentStatus, TransportBy } from '../shipments'
  *            characters), the vehicle's plate (capitals, digits, spaces or hyphens, 1 to 20; typed in any case, kept in
  *            capitals) and the DDT signed by the driver (a file of the shipment: the scan or photo of the signed copy, or the
  *            signature drawn on the tablet). Each may be corrected until the goods leave; then fixed (the database's guard).
- *   leave    the goods leave (W1's "Mark handed over", or the DDT issued with it) only with all three: the collection IS
+ *   leave    the goods leave (W1's "Mark handed over", or the DDT issued with it) only with all three where Italy's delivery note
+ *            travels with them; from any other country with the name of who took them (partsAsked): the collection IS
  *            the delivery under EXW / FCA at our premises (the risk passes when the customer's carrier takes the goods), so
  *            the shipment is DELIVERED at that moment, in the same command (a MANUAL tracking event of the whole shipment;
  *            the order follows, as for a delivery typed by hand).
@@ -82,11 +83,16 @@ export interface CollectionFacts {
   readonly collectedByName: string | null
   readonly vehiclePlate: string | null
   readonly signatureFileId: string | null
+  /** The country the goods leave from (ISO 3166-1 alpha-2). */
+  readonly leavesFrom: string
 }
 
-/** The parts still missing (in their order). */
-export function missingParts(facts: Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId'>): CollectionPart[] {
-  return COLLECTION_PARTS.filter((part) => (part === 'NAME' ? facts.collectedByName === null : part === 'PLATE' ? facts.vehiclePlate === null : facts.signatureFileId === null))
+/** What the note of the country the goods leave from needs before they go: Italy's names the vehicle and is signed by who takes them; elsewhere who took them is enough. */
+export const partsAsked = (leavesFrom: string): readonly CollectionPart[] => (leavesFrom === 'IT' ? COLLECTION_PARTS : ['NAME'])
+
+/** The parts still missing (in their order), of those the country asks. */
+export function missingParts(facts: Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId' | 'leavesFrom'>): CollectionPart[] {
+  return partsAsked(facts.leavesFrom).filter((part) => (part === 'NAME' ? facts.collectedByName === null : part === 'PLATE' ? facts.vehiclePlate === null : facts.signatureFileId === null))
 }
 
 /** The parts a record asks (undefined: left as it is; null: cleared), as they would be kept (collectorOf, plateOf). */
@@ -116,10 +122,10 @@ export function fillsOnly(facts: Pick<CollectionFacts, 'collectedByName' | 'vehi
  * collection with a part still missing may have it filled — `asked`: the record asked (only fills, fillsOnly); none: the record
  * as a door (a part is missing).
  */
-export function recordRefusal(facts: Pick<CollectionFacts, 'status' | 'transportBy'> & Partial<Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId'>>, asked?: CollectionAsk): { code: CollectionRefusalCode; message: string } | null {
+export function recordRefusal(facts: Pick<CollectionFacts, 'status' | 'transportBy' | 'leavesFrom'> & Partial<Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId'>>, asked?: CollectionAsk): { code: CollectionRefusalCode; message: string } | null {
   if (facts.status === 'CANCELLED') return { code: 'CANCELLED', message: COLLECTION_WORDS.CANCELLED }
   if (facts.status === 'SHIPPED' || facts.status === 'DELIVERED' || facts.status === 'RETURNED') {
-    const kept = { collectedByName: facts.collectedByName ?? null, vehiclePlate: facts.vehiclePlate ?? null, signatureFileId: facts.signatureFileId ?? null }
+    const kept = { collectedByName: facts.collectedByName ?? null, vehiclePlate: facts.vehiclePlate ?? null, signatureFileId: facts.signatureFileId ?? null, leavesFrom: facts.leavesFrom }
     const fills = facts.transportBy === 'RECIPIENT' && (asked === undefined ? missingParts(kept).length > 0 : fillsOnly(kept, asked))
     return fills ? null : { code: 'LEFT', message: COLLECTION_WORDS.LEFT }
   }
@@ -133,6 +139,7 @@ export function leaveRefusal(facts: CollectionFacts): { code: CollectionRefusalC
   if (facts.transportBy !== 'RECIPIENT') return null
   const missing = missingParts(facts)
   if (missing.length === 0) return null
+  if (facts.leavesFrom !== 'IT') return { code: 'INCOMPLETE', message: 'The customer fetches these goods: say who takes them before they leave.' }
   return { code: 'INCOMPLETE', message: `${COLLECTION_WORDS.INCOMPLETE} Still missing: ${missing.map((part) => COLLECTION_PART_WORDS[part]).join(', ')}.` }
 }
 

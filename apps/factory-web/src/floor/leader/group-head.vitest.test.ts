@@ -98,6 +98,8 @@ describe('the team rows (look G6)', () => {
   it('take the row\'s own person ("Mine" for the leader), what the basket is and its new design; else the holder Who has what names', () => {
     const look = rowLookOf(TEAM.orders[0]!.baskets[0]!, 'en', 'Somebody Else')
     expect(look).toMatchObject({ worker: 'Tilde Team-leader', mine: true, label: 'Race suit No. 19', pieces: null, newDesign: true })
+    // Sent back by Quality: the leader's row says it, as the worker's own list does.
+    expect([look.sentBack, rowLookOf({ ...first!, sentBack: true }, 'en').sentBack]).toEqual([false, true])
     const plain = rowLookOf(first!, 'en', 'Ada Demo')
     expect(plain).toMatchObject({ worker: 'Ada Demo', mine: false, label: null, pieces: null, newDesign: false })
   })

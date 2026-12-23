@@ -409,7 +409,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     for (const row of page.slice(0, PROGRESS_ROWS)) {
       if (row.kind !== 'ORDER' || !isStillToShip(row.status)) continue
       const lines = read.lines.filter((line) => line.orderId === row.id)
-      row.progressPercent = (await progressFor(reader, row.id, lines, now)).view.percent
+      row.progressPercent = (await progressFor(reader, row.id, lines, now)).shown.percent
     }
   }
   // owr-s2-23 (S4's ask; design prod.js:80): each row of the page with its picture, by the ONE order picture rule (./pictures.ts).
@@ -462,7 +462,7 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   // `neverBilled` — the Money tab's NEVER_BILLED row (pieces closed short and credited charges; the page names each part by its lines), and
   // the charges the factory credited (the same lines the rule read), so each line can say so (`feeCredited`).
   const creditedFees = new Set(lines.filter((line) => line.kind === 'FEE' && line.feeCreditedAt !== null).map((line) => line.id))
-  return { paidOn: await paidOnDeposits(client, requestIds), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
+  return { paidOn: await paidOnDeposits(client, requestIds), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id) }
 }
 // ── end B-OM-005 ──
 
@@ -647,10 +647,11 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,
-      netAmount: asMoney('price', order.netAmount),
+      // What its invoices ask beside its lines (transport, a change's fee) is in the total, as on the Money tab.
+      netAmount: asMoney('price', order.netAmount + (tenant.money?.charged.net ?? 0)),
       // An order without tax details: its invoices add the VAT.
-      vatAmount: asMoney('price', order.vatAmount + (tenant.money?.vat.invoiced ?? 0)),
-      grossAmount: asMoney('price', order.grossAmount + (tenant.money?.vat.invoiced ?? 0)),
+      vatAmount: asMoney('price', order.vatAmount + (tenant.money ? tenant.money.vat.invoiced + tenant.money.charged.gross - tenant.money.charged.net : 0)),
+      grossAmount: asMoney('price', order.grossAmount + (tenant.money ? tenant.money.vat.invoiced + tenant.money.charged.gross : 0)),
       vatLater: tenant.money ? tenant.money.vat.later : order.taxMode === null,
       reconfirmNeeded: order.reapprovalNeededAt !== null,
       cancelledOn: order.status === 'CANCELLED' && order.closedAt ? businessDate(order.closedAt) : null,
