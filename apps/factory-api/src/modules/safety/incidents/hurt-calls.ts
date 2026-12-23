@@ -215,6 +215,9 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
   })
 }
 
+/** Nothing to do any more (seen behind the call's lock): nothing written. */
+class NotNow extends Error {}
+
 /** The open calls that may be forgotten: sent longer ago than a shift. */
 const openSince = (now: Date) => ({ healthErasedAt: null, status: { in: [...OPEN_CALL_STATUSES] }, sentAt: { lt: new Date(now.getTime() - SHIFT_MS) } }) satisfies Prisma.HelpCallWhereInput
 
@@ -299,12 +302,14 @@ export async function ringForgotten(caller: CommandCaller, settings: CommandSett
     try {
       await runCommand(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call-open:${call.id}`, input: { callId: call.id } }, async (tools) => {
         const again = await lockHurtCall(tools.tx, call.id)
-        if (isForgotten(again, again.comers, tools.now)) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
+        // Closed or pressed again this moment: nothing to say.
+        if (!isForgotten(again, again.comers, tools.now)) throw new NotNow()
+        await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
         return { callId: call.id }
       }, settings)
       count++
     } catch (error) {
-      onError(error, call.id)
+      if (!(error instanceof NotNow)) onError(error, call.id)
     }
   }
   return count
@@ -330,15 +335,17 @@ export async function hurtCallClosed(caller: CommandCaller, payload: { readonly 
   if (caller.factoryContext?.audience !== 'system') return false
   const found = await caller.withClient(async (db) => {
     const row = await db.helpCall.findUnique({ where: { id: payload.callId }, select: CALL_SELECT })
-    return row && row.type.code === SAFETY_CODE && !row.incident ? { call: row, before: await beforeEndOf(db, [row]) } : null
+    if (!row || row.type.code !== SAFETY_CODE || row.incident) return null
+    // One that nobody had closed in a whole shift has its bells already (ringForgotten).
+    const rings = await db.dueTimer.findFirst({ where: { recordType: TIMER_RECORD, recordId: row.id }, select: { id: true } })
+    return { call: row, before: await beforeEndOf(db, [row]), rings: rings !== null }
   })
   if (!found || !isOver(found.call, found.before)) return false
+  if (found.rings) return true
   const { call } = found
   await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
     const again = await lockHurtCall(tools.tx, call.id)
-    // One that nobody had closed has its bells already.
-    const rings = await tools.tx.dueTimer.findFirst({ where: { recordType: TIMER_RECORD, recordId: call.id }, select: { id: true } })
-    if (!again.incident && !rings) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
+    if (!again.incident) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
     return { callId: call.id }
   })
   return true
