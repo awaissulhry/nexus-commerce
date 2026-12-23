@@ -1,4 +1,5 @@
-import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { FLOOR_SESSION, timingProblems } from '@nexus/factory-domain/auth/floor/session'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { NUMBERING_MANAGE } from '@nexus/factory-domain/numbering/permissions'
 import { PLANNING_SETTINGS_MANAGE } from '@nexus/factory-domain/planning/settings/permissions'
@@ -23,9 +24,10 @@ import { ensureWorkCentres, writeReady } from '../../../modules/production/depar
 import { ensureStations } from '../../../modules/production/departments/stations'
 import { basketsAtPrintOnInCommand } from '../../../modules/production/settings/floor-rules'
 import { usualCartonsInCommand } from '../../../modules/shipping/usual-cartons'
+import { shiftEndsInCommand } from '../../auth/floor/shift-ends'
 import { missingSeriesInCommand } from '../../numbering/start'
 import type { FillBody, FillPart, FillResult } from './contract'
-import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from './read'
+import { DEVICES_MANAGE, mayKeepPlaces, missingMachines, missingScales, officeContextOf } from './read'
 
 /**
  * POST /admin/setup/fill — "Fill in the usual things" in ONE command: the number series an order needs, the usual size lists, the
@@ -41,6 +43,7 @@ import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from '
  *   places       inventory.locations.manage at the site, over every customer
  *   morningRun   planning.settings.manage at the site
  *   helpCalls    production.calls.manage at the site (the usual calls it lacks, SAFETY first; SAFETY switched off is switched on again)
+ *   shiftEnds    devices.manage at the site (only a site that names none; the times are the ones the person saw)
  *   machines     plant.machines.manage over every company
  *   cartons      shipping.packaging.manage for the company (the usual cartons, only while it has no carton or box in use)
  *
@@ -57,7 +60,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
       return false
     })
 
-  const wantedSites = [...new Set([...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? [])])]
+  const wantedSites = [...new Set([...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? []), ...(body.shiftEnds ?? []).map((entry) => entry.siteId)])]
   const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true, name: true } }))
   if (sites.length !== wantedSites.length) throw new NotFoundError('Site not found.')
 
@@ -77,15 +80,19 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const places = allowed('places', at(body.places), (site) => mayKeepPlaces(actor, site))
   const morningRun = allowed('morningRun', at(body.morningRun), mayAt(PLANNING_SETTINGS_MANAGE))
   const helpCalls = allowed('helpCalls', at(body.helpCalls), mayAt(PRODUCTION_CALLS_MANAGE))
+  const endsAt = new Map((body.shiftEnds ?? []).map((entry) => [entry.siteId, entry.ends] as const))
+  const badEnds = (body.shiftEnds ?? []).flatMap((entry, index) => timingProblems({ idleMinutes: FLOOR_SESSION.defaultIdleMinutes, shiftEnds: entry.ends }).map((issue) => ({ path: `body/shiftEnds/${index}/ends`, message: issue.message })))
+  if (badEnds.length > 0) throw new ValidationError('The ends of the shifts are not valid.', badEnds)
+  const shiftEnds = allowed('shiftEnds', at([...endsAt.keys()]), mayAt(DEVICES_MANAGE))
   const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
   const cartons = allowed('cartons', companies, (company) => can(actor, SHIPPING_PACKAGING_MANAGE, { companyId: company.id }))
-  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [baskets, places, morningRun, helpCalls, cartons].every((part) => part.length === 0) && !machines) {
-    throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the machines or the packaging.')
+  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [baskets, places, morningRun, helpCalls, shiftEnds, cartons].every((part) => part.length === 0) && !machines) {
+    throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the devices, the machines or the packaging.')
   }
 
   const { result } = await command(caller, { name: 'setup.fill', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }
+    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
 
     for (const { companyId, starts } of [...numbers].sort((a, b) => (a.companyId < b.companyId ? -1 : 1))) {
       if (!(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -116,6 +123,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     for (const site of baskets) if (await basketsAtPrintOnInCommand(tools, site)) made.baskets++
     for (const site of places) made.places += await usualPlacesInCommand(tools, site)
     for (const site of morningRun) if (await morningRunOnInCommand(tools, site)) made.morningRun++
+    for (const site of shiftEnds) if (await shiftEndsInCommand(tools, site, endsAt.get(site.id)!)) made.shiftEnds++
     const called: { siteId: string; name: string; added: NamedCall[]; safetyOn: boolean }[] = []
     for (const site of helpCalls) {
       const { added, safetyOn } = await usualCallsInCommand(tools, site)

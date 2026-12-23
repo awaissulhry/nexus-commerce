@@ -59,7 +59,7 @@ describe('sign-in, me and sign-out', () => {
       user: { id: user.id, email: 'ada@example.com' },
       tenant: { id: tenant.id, slug: 'alpha' },
       company: { id: tenant.companies[0]!.id, code: 'C1' },
-      mfa: { enabled: false, required: false, satisfied: true, recoveryCodesLeft: 0 },
+      mfa: { enabled: false, required: false, satisfied: true, recoveryCodesLeft: 0, setupWaits: false },
       permissions: [],
     })
 
@@ -192,6 +192,9 @@ describe('two-factor', () => {
     const browser = new Browser(h.app)
     await browser.signIn('alpha', user.email, user.password)
     const setup = await browser.post('/auth/office/totp/setup')
+    // A page that is read again hears that a set-up waits, never its key.
+    const waiting = await browser.get('/auth/office/me')
+    expect([waiting.body.mfa.setupWaits, JSON.stringify(waiting.body).includes(setup.body.secret)]).toEqual([true, false])
     const confirm = await browser.post('/auth/office/totp/confirm', { code: codeAt(h.clock, setup.body.secret) })
     const codes = confirm.body.recoveryCodes as string[]
     expect(codes).toHaveLength(10)
@@ -201,7 +204,7 @@ describe('two-factor', () => {
     expect((await new Browser(h.app).signIn('alpha', user.email, user.password, used)).status).toBe(200)
     expect((await new Browser(h.app).signIn('alpha', user.email, user.password, codes[3])).status).toBe(401)
     const me = await (await signedInAs(user.email, user.password, codes[4]!)).get('/auth/office/me')
-    expect(me.body.mfa.recoveryCodesLeft).toBe(8)
+    expect(me.body.mfa).toMatchObject({ recoveryCodesLeft: 8, setupWaits: false })
   })
 
   it('an owner holds no permission until two-factor is set up and proved on the session', async () => {
