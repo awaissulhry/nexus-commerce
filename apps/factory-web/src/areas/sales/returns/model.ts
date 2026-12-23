@@ -348,21 +348,24 @@ export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair
 export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings' | 'stillRuns'>, can?: ReturnsCan): ReturnStep | null {
   const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
   const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
-  const waits: readonly (ReturnStep | false)[] = [
-    rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null) && 'inspect',
-    may('makeReplacement') && 'makeReplacement',
-    leaves('REPAIR_WITHOUT_ORDER') && 'makeRepair',
-    leaves('BACK_WITHOUT_DDT') && 'returnNote',
-    may('receive') && 'receive',
-    // A repair, a credit note or a replacement still runs: nothing to press here now ("Close…" is in the menu).
-    may('close') && rma.stillRuns.length === 0 && 'close',
+  const here = rma.lines.filter((line) => line.receivedQuantity > 0)
+  // Each act that waits, and the right that does it.
+  const waits: readonly (readonly [boolean, ReturnStep, ReturnsAbility])[] = [
+    [here.some((line) => line.grade === null), 'inspect', 'inspect'],
+    [here.some((line) => line.grade !== null && line.disposition === null), 'inspect', 'decide'],
+    [may('makeReplacement'), 'makeReplacement', 'decide'],
+    [leaves('REPAIR_WITHOUT_ORDER'), 'makeRepair', 'repairsManage'],
+    [leaves('BACK_WITHOUT_DDT'), 'returnNote', 'ddtIssue'],
+    [may('receive'), 'receive', 'receive'],
   ]
-  const steps = waits.filter((step) => step !== false)
+  const acts = waits.filter(([waiting]) => waiting)
   // The first act that is the reader's own; where none is, the first of all, held with its reason.
-  return steps.find((step) => !can || STEP_RIGHTS[step].some((right) => can[right])) ?? steps[0] ?? null
+  const act = acts.find(([, , right]) => !can || can[right]) ?? acts[0]
+  if (act) return act[1]
+  // "Close…" only when no act waits, for nobody: it would take the others' acts off their Today. A repair, a credit note or a replacement still
+  // runs: nothing to press here now (it is in the menu).
+  return may('close') && rma.stillRuns.length === 0 ? 'close' : null
 }
-/** Any one of these rights does the step. */
-const STEP_RIGHTS: Readonly<Record<ReturnStep, readonly ReturnsAbility[]>> = { inspect: ['inspect', 'decide'], makeReplacement: ['decide'], makeRepair: ['repairsManage'], returnNote: ['ddtIssue'], receive: ['receive'], close: ['manage'] }
 /** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 

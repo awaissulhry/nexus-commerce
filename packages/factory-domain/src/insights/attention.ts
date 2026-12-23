@@ -640,7 +640,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: SALES_REPAIRS_VIEW,
     act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP],
     decide: 'OPEN',
-    live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed'],
+    live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed', 'production.scan_recorded'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({

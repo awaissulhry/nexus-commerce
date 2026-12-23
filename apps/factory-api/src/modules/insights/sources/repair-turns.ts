@@ -27,8 +27,12 @@ export const repairTurns: Source = async ({ caller, viewer }) =>
     const ids = found.map((row) => row.id)
     if (ids.length === 0) return { kind: 'REPAIR_TURN', candidates: [], complete: true }
     const orders = new Map((await db.workOrder.findMany({ where: { id: { in: found.flatMap((row) => row.workOrderId ?? []) }, status: { not: 'CANCELLED' } }, select: { id: true, status: true, number: true, createdAt: true, updatedAt: true } })).map((row) => [row.id, row]))
-    // Has the floor finished every piece? Asked of the work orders in work only.
-    const inWork = found.flatMap((row) => { const order = row.stage === 'IN_REPAIR' && row.workOrderId ? orders.get(row.workOrderId) : undefined; return order?.status === 'IN_PROGRESS' ? [{ id: order.id, siteId: row.siteId }] : [] })
+    // Has the floor finished every piece? Asked only of work orders in work that this reader completes.
+    const inWork = found.flatMap((row) => {
+      const order = row.stage === 'IN_REPAIR' && row.workOrderId ? orders.get(row.workOrderId) : undefined
+      const mine = REPAIR_TURN_RIGHTS.COMPLETE.every((right) => can(viewer.actor, right, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }))
+      return order?.status === 'IN_PROGRESS' && mine ? [{ id: order.id, siteId: row.siteId }] : []
+    })
     const works = inWork.length > 0 ? await wipForWorkOrders(db, inWork) : new Map()
     const estimates = await db.repairEstimate.findMany({ where: { repairId: { in: ids } }, select: { repairId: true, revision: true, status: true } })
     const fitted = new Set((await db.fittingResult.findMany({ where: { alterationRepairId: { in: ids } }, select: { alterationRepairId: true } })).map((row) => row.alterationRepairId))
