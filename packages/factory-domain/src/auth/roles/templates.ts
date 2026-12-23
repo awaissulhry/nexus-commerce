@@ -1778,7 +1778,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
     name: 'Factory designer',
     description: 'Works on logos, artwork and samples for the office; sees no money, reaches customers only through the office.',
     requireMfa: false,
-    permissions: ['home.view', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view', /* the Owner's yes 2026-12-23: name, code and colours of a material, no price */ 'product.materials.pick', 'views.save', 'production.calls.answer'],
+    permissions: ['home.view', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view', /* name, code and colours of a material: no price, no supplier */ 'product.materials.pick', 'views.save', 'production.calls.answer'],
     grains: [],
   }),
   // ── end B-CP-016 ──

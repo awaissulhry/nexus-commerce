@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isOfAnotherBrand, MATERIAL_CHOICES_MAX, type BrandName, type MaterialChoice, type MaterialTies } from '@nexus/factory-domain/product/materials/pick'
+import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_MATERIALS_PICK, PRODUCT_MATERIALS_VIEW } from '@nexus/factory-domain/product/materials/permissions'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -80,8 +81,9 @@ export async function materialChoices(caller: CommandCaller, product: Product, q
   })
 }
 
-/** Reads the library itself: every material, with its supplier and its days. */
-export const readsLibrary = (context: RequestContext, companyId: string | null): boolean => can(actorOf(context), PRODUCT_MATERIALS_VIEW, { companyId })
+/** Reads every material, with its supplier and its days: who reads the library, and who keeps the lists of materials (they say on a line who supplies it). */
+export const readsLibrary = (context: RequestContext, companyId: string | null): boolean =>
+  can(actorOf(context), PRODUCT_MATERIALS_VIEW, { companyId }) || can(actorOf(context), PRODUCT_BOM_MANAGE, { companyId })
 
 /** A line names a material: who does not read the library takes only what the search would find for this product, else it is as unknown as a wrong id. */
 export async function mayTake({ tx, context }: Pick<CommandTools, 'tx' | 'context'>, product: Product, materialId: string): Promise<boolean> {
