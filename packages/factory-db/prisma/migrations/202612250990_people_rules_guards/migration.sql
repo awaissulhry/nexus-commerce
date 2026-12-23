@@ -32,12 +32,13 @@ $$;
 
 -- A person of an accident written by hand may be one of the factory (IncidentPerson.colleague). The office says later who it was, so the mark
 -- changes with the name, and never stands beside a staff record. REPLACED: factory_incident_person_guard (..._protected_safety_w2b_guards), its
--- text word for word, with the mark among what may change and one rule more.
+-- text word for word, with the mark among what may change and one rule more. Two columns of a neighbouring block (noDaysReportAt, noDaysReportById:
+-- "no day was lost") may change too: named here, so that this function is written in one place; a name of no column changes nothing.
 
 CREATE OR REPLACE FUNCTION "factory_incident_person_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   kept CONSTANT text[] := ARRAY['tenantId', 'siteId'];
-  movable CONSTANT text[] := ARRAY['involvement', 'employeeId', 'outsideName', 'colleague', 'bodyParts', 'bodySide', 'nature', 'firstAidGiven', 'sentToHospital', 'version', 'updatedAt'];
+  movable CONSTANT text[] := ARRAY['involvement', 'employeeId', 'outsideName', 'colleague', 'bodyParts', 'bodySide', 'nature', 'firstAidGiven', 'sentToHospital', 'noDaysReportAt', 'noDaysReportById', 'version', 'updatedAt'];
   incident record;
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW IS NOT DISTINCT FROM OLD THEN
