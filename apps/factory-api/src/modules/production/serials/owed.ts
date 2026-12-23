@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledReleased, labelsOfBasket, labelsOwed, labelsToLookAt, notesTakenBack, openFailures, owedAmong, saysItWasSewnIn, type BareRelease, type LabelNoteKind, type LabelTally, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type Standing } from '@nexus/factory-domain/production/serials/owed'
+import { labelledReleased, labelsOfBasket, labelsOwed, labelsToLookAt, notesTakenBack, openFailures, owedAmong, saysItWasSewnIn, type BareRelease, type LabelNoteKind, type LabelTally, owedOnShipment, releasedAsTheyLeft, unlookedHere, standingOf, type Leaving, type Standing } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -111,15 +111,13 @@ async function standOf(db: Reader, cellIds: readonly string[], left: Left, leave
       const released = releasedAsTheyLeft(events.get(id)!, [...leavings, ...(leaves.get(id) ?? [])])
       const sum = (parts: readonly { readonly quantity: number }[]) => parts.reduce((total, part) => total + part.quantity, 0)
       const net = sum(released)
-      return [id, { ...standingOf({ tally, released, leavings }), tally, inHouse: Math.max(0, net - sum(leavings)), unlabelled: labelsOwed(net, labelledReleased(tally, released)), printerFailed: openFailures(tally).length > 0 }]
+      return [id, { ...standingOf({ tally, released, leavings }), tally, unlabelled: labelsOwed(net, labelledReleased(tally, released)), printerFailed: openFailures(tally).length > 0 }]
     }),
   )
 }
 /** How a cell stands, with its labels. */
 interface Stand extends Standing {
   readonly tally: LabelTally
-  /** Garments in the house. */
-  readonly inHouse: number
   /** Without a label, here or gone. */
   readonly unlabelled: number
   readonly printerFailed: boolean
@@ -192,8 +190,13 @@ interface Look extends BareRelease {
   /** Looked at: the entry that says so, and when. */
   readonly said: (SaidLook & { readonly id: string }) | null
 }
+interface CellLooks {
+  readonly looks: readonly Look[]
+  /** Garments in the house whose label nobody looked at (factory-domain unlookedHere). */
+  readonly unlooked: number
+}
 /** Of BATCH cells: the releases that went without their label, the oldest first, and what was said of it since. */
-async function looksOf(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>, left: Left): Promise<Map<string, Look[]>> {
+async function looksOf(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>, left: Left): Promise<Map<string, CellLooks>> {
   const gone = new Map([...cellIds].flatMap((id) => [...byBasket(left.get(id) ?? [])]))
   const ids = [...cellIds]
   const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: ids } }, select: { id: true, workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true } }, inspection: { select: { checklist: true } } }, orderBy: [{ releasedAt: 'asc' }, { id: 'asc' }] })
@@ -203,19 +206,27 @@ async function looksOf(db: Reader, cellIds: readonly string[], since: ReadonlyMa
   // What was looked at in one press with "from elsewhere" goes with that word: taken back, the label is not there.
   const takenBack = new Set(entries.filter((row) => row.kind === 'ELSEWHERE' && missing.has(takenBackId(row.id))).map((row) => `${row.workOrderSizeId}|${row.createdAt.getTime()}`))
   const out = new Map<string, Look[]>(ids.map((id) => [id, []]))
+  // Every release, as its garments leave: also those that were looked at with their check, and those from before labels were counted here.
+  const all = new Map<string, { at: number; garments: number; lookedAt: number | null }[]>(ids.map((id) => [id, []]))
   for (const release of releases) {
-    if (release.releasedAt < (since.get(release.workOrderSizeId) ?? release.releasedAt) || !labelNotLookedAt(checklistAnswers(release.inspection.checklist))) continue
+    const at = release.releasedAt.getTime()
+    const garments = Math.max(0, release.quantity - release.reversals.reduce((sum, entry) => sum + entry.quantity, 0) - (release.bundleId ? (gone.get(release.bundleId) ?? 0) : 0))
+    if (release.releasedAt < (since.get(release.workOrderSizeId) ?? release.releasedAt) || !labelNotLookedAt(checklistAnswers(release.inspection.checklist))) {
+      all.get(release.workOrderSizeId)!.push({ at, garments, lookedAt: at })
+      continue
+    }
     let turn = 0
     while (said.has(lookedId(release.id, turn))) turn += 1
     const last = turn === 0 ? null : { id: lookedId(release.id, turn - 1), ...said.get(lookedId(release.id, turn - 1))! }
     const stands = last !== null && !said.has(lookedBackId(last.id)) && !takenBack.has(`${release.workOrderSizeId}|${last.at.getTime()}`)
-    out.get(release.workOrderSizeId)!.push({ releaseId: release.id, basketId: release.bundleId, garments: Math.max(0, release.quantity - release.reversals.reduce((sum, entry) => sum + entry.quantity, 0) - (release.bundleId ? (gone.get(release.bundleId) ?? 0) : 0)), looked: stands, next: lookedId(release.id, turn), said: stands ? last : null })
+    all.get(release.workOrderSizeId)!.push({ at, garments, lookedAt: stands ? Math.max(at + 1, last!.at.getTime()) : null })
+    out.get(release.workOrderSizeId)!.push({ releaseId: release.id, basketId: release.bundleId, garments, looked: stands, next: lookedId(release.id, turn), said: stands ? last : null })
   }
-  return out
+  return new Map(ids.map((id) => [id, { looks: out.get(id)!, unlooked: unlookedHere(all.get(id)!, (left.get(id) ?? []).filter((part) => part.basketId === null)) }]))
 }
 /** Those of a cell that somebody can look at now. */
-function toLookAt(looks: readonly Look[], stand: Stand): Look[] {
-  const ready = labelsToLookAt({ releases: looks, owedHere: stand.here, here: stand.inHouse, hasOwn: (release) => release.basketId !== null && labelsOfBasket(stand.tally, release.basketId) >= release.garments })
+function toLookAt({ looks, unlooked }: CellLooks, stand: Stand): Look[] {
+  const ready = labelsToLookAt({ releases: looks, owedHere: stand.here, here: unlooked, hasOwn: (release) => release.basketId !== null && labelsOfBasket(stand.tally, release.basketId) >= release.garments })
   return looks.filter((look) => ready.some((one) => one.releaseId === look.releaseId))
 }
 
@@ -261,7 +272,7 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
       printerFailed: stand.printerFailed,
       serials: [],
       elsewhere: elsewhere.get(cell.id) ?? [],
-      ...looksSaid(looks.get(cell.id) ?? [], released.get(cell.id)!, on.bundleId ? new Set([on.bundleId]) : shipment ? lookedOn(shipment, cell.id, looks.get(cell.id) ?? []) : null),
+      ...looksSaid(looks.get(cell.id)!, released.get(cell.id)!, on.bundleId ? new Set([on.bundleId]) : shipment ? lookedOn(shipment, cell.id, looks.get(cell.id)!.looks) : null),
     }
   })
   const open = lines.filter((line) => line.owed > 0 || line.left > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0).sort((a, b) => a.workOrder.number.localeCompare(b.workOrder.number, undefined, { numeric: true }) || a.colourway.code.localeCompare(b.colourway.code) || a.size.localeCompare(b.size, undefined, { numeric: true }))
@@ -277,10 +288,10 @@ function lookedOn(shipment: OnShipment, cellId: string, looks: readonly Look[]):
   return new Set([...mine, ...looks.map((look) => look.basketId).filter((basketId) => basketId === null || !others.has(basketId))])
 }
 /** Of a cell, of one basket of it, or of a shipment: how many are to be looked at, and what was said press by press. */
-function looksSaid(looks: readonly Look[], stand: Stand, baskets: ReadonlySet<string | null> | null): Pick<OwedLine, 'toLook' | 'looks' | 'looked'> {
+function looksSaid(cell: CellLooks, stand: Stand, baskets: ReadonlySet<string | null> | null): Pick<OwedLine, 'toLook' | 'looks' | 'looked'> {
   const of = (look: Look) => baskets === null || baskets.has(look.basketId)
-  const said = looks.filter(of).flatMap((look) => (look.said && look.garments > 0 ? [{ said: look.said, garments: look.garments }] : []))
-  return { toLook: toLookAt(looks, stand).filter(of).reduce((sum, look) => sum + look.garments, 0), looks: [], looked: pressesOf(said) }
+  const said = cell.looks.filter(of).flatMap((look) => (look.said && look.garments > 0 ? [{ said: look.said, garments: look.garments }] : []))
+  return { toLook: toLookAt(cell, stand).filter(of).reduce((sum, look) => sum + look.garments, 0), looks: [], looked: pressesOf(said) }
 }
 const serialsSaid = (looks: readonly SerialLook[]): Pick<OwedLine, 'toLook' | 'looks' | 'looked'> => {
   const open = looks.filter((look) => look.said === null).map(({ id, serial }) => ({ id, serial }))
@@ -304,8 +315,8 @@ const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['
 const reaches = (context: ReturnType<typeof inspectorOf>, permission: Permission, workOrder: OwedLine['workOrder']): boolean =>
   (context.audience === 'office' || context.siteId === workOrder.siteId) && reachesWorkOrder(actorOf(context), permission, workOrder)
 
-/** Who looks at the garments, puts the labels on, or releases them. */
-const mayLook = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean => ([QUALITY_INSPECTIONS_RECORD, QUALITY_GARMENTS_RELEASE, PRODUCTION_SERIALS] as const).some((permission) => reaches(context, permission, workOrder))
+/** Who looks at the garments, puts the labels on, releases them, or has them in the hands before they leave. */
+const mayLook = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean => ([QUALITY_INSPECTIONS_RECORD, QUALITY_GARMENTS_RELEASE, PRODUCTION_SERIALS, SHIPPING_PACK] as const).some((permission) => reaches(context, permission, workOrder))
 
 const LATELY_MS = 24 * 3_600_000
 
@@ -519,13 +530,14 @@ async function noteLooks(tools: CommandTools, header: LabelHeader, cellId: strin
 /** The releases of a cell that went without a label and have none yet. */
 async function withoutLabel(db: Reader, cellId: string, left: Left): Promise<ReadonlySet<string>> {
   const stand = (await standOf(db, [cellId], left)).get(cellId)!
-  const looks = (await looksOf(db, [cellId], await countedFrom(db, [cellId]), left)).get(cellId)!.filter((look) => !look.looked)
-  const there = new Set(toLookAt(looks, stand).map((look) => look.releaseId))
+  const cell = (await looksOf(db, [cellId], await countedFrom(db, [cellId]), left)).get(cellId)!
+  const looks = cell.looks.filter((look) => !look.looked)
+  const there = new Set(toLookAt(cell, stand).map((look) => look.releaseId))
   return new Set(looks.map((look) => look.releaseId).filter((id) => !there.has(id)))
 }
 /** What was said at that moment is taken back: those labels are looked at again. */
 async function takeBackLooks(tools: CommandTools, header: LabelHeader, cellId: string, at: number): Promise<number> {
-  const looks = (await looksOf(tools.tx, [cellId], await countedFrom(tools.tx, [cellId]), new Map())).get(cellId)!.filter((look) => look.said?.at.getTime() === at && look.garments > 0)
+  const looks = (await looksOf(tools.tx, [cellId], await countedFrom(tools.tx, [cellId]), new Map())).get(cellId)!.looks.filter((look) => look.said?.at.getTime() === at && look.garments > 0)
   for (const look of looks) await recordLabelNote(tools, header, { id: lookedBackId(look.said!.id), kind: 'LOOKED', cellId, quantity: look.garments, reason: 'Taken back: the label is looked at again.', bundleId: look.basketId })
   return looks.reduce((sum, look) => sum + look.garments, 0)
 }

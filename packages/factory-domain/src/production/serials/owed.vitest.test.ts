@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket, splitAsksLabels } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, unlookedHere, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket, splitAsksLabels } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -200,6 +200,21 @@ describe('labels to look at', () => {
     expect(ids(labelsToLookAt({ releases: [release('left', 0), release('here', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['here'])
     // Nobody can say which ones left: of two whole baskets one is in the house.
     expect(ids(labelsToLookAt({ releases: [release('a', 2), release('b', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['a'])
+  })
+
+  it('of garments that left without a basket\'s name, those that were looked at left first: nobody is asked twice, and none is forgotten', () => {
+    const first = (lookedAt: number | null) => ({ at: 1, garments: 2, lookedAt })
+    const second = (lookedAt: number | null) => ({ at: 3, garments: 2, lookedAt })
+    const gone = [{ at: 5, quantity: 2 }]
+    // The first one was looked at and left; the second one is here and is asked for.
+    expect(unlookedHere([first(2), second(null)], gone)).toBe(2)
+    // Nobody looked at the two that left; the two here were looked at since.
+    expect(unlookedHere([first(null), second(6)], gone)).toBe(0)
+    expect(unlookedHere([first(null), second(null)], gone)).toBe(2)
+    // Looked at at the check itself, and nothing left.
+    expect([unlookedHere([first(1), second(null)], []), unlookedHere([first(1), second(3)], [])]).toEqual([2, 0])
+    // One label is missing here: no whole basket is there to look at.
+    expect(ids(labelsToLookAt({ releases: [release('left', 2), release('here', 2)], owedHere: 1, here: 2, hasOwn: nobodys }))).toEqual([])
   })
 
   it('of two baskets with one label missing it is asked of the one that has its own', () => {

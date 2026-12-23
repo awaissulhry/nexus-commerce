@@ -345,13 +345,29 @@ export interface BareRelease {
   readonly looked: boolean
 }
 /**
+ * How many garments of a size are in the house whose label nobody looked at. Garments that left without a box that names their basket (`left`)
+ * were none of any basket for sure: those that were looked at leave first, as the door asks for the others. `releases`: the garments of each,
+ * less what was taken back and what left by its basket; `lookedAt`: at the check itself (its own moment), later with one press, or never (null).
+ */
+export function unlookedHere(releases: readonly { readonly at: number; readonly garments: number; readonly lookedAt: number | null }[], left: readonly { readonly at: number; readonly quantity: number }[]): number {
+  let open = 0
+  let looked = 0
+  const steps = [
+    ...releases.map((release) => ({ at: release.at, turn: 0, go: () => { if (release.lookedAt !== null && release.lookedAt <= release.at) looked += release.garments; else open += release.garments } })),
+    ...releases.flatMap((release) => (release.lookedAt !== null && release.lookedAt > release.at ? [{ at: release.lookedAt, turn: 1, go: () => { const now = Math.min(open, release.garments); open -= now; looked += now } }] : [])),
+    ...left.map((leaving) => ({ at: leaving.at, turn: 2, go: () => { const first = Math.min(looked, leaving.quantity); looked -= first; open = Math.max(0, open - (leaving.quantity - first)) } })),
+  ]
+  for (const step of steps.sort((a, b) => a.at - b.at || a.turn - b.turn)) step.go()
+  return open
+}
+/**
  * The releases whose label is there now and still to be looked at. A basket is looked at whole: while one of its garments is owed a label
  * nobody is asked. The labels name no garment, so of a size with labels missing it is asked for as many as must have theirs, those whose own
  * basket has them first; and never for more than are in the house. `releases`: the oldest first.
  */
-export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Of those in the house, without a label. */ readonly owedHere: number; /** Garments of the size in the house. */ readonly here: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
+export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Of those in the house, without a label. */ readonly owedHere: number; /** Garments in the house whose label nobody looked at (unlookedHere). */ readonly here: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
   const open = cell.releases.filter((release) => !release.looked && release.garments > 0)
-  let there = Math.min(cell.here, open.reduce((sum, release) => sum + release.garments, 0) - cell.owedHere)
+  let there = Math.min(cell.here, open.reduce((sum, release) => sum + release.garments, 0)) - cell.owedHere
   return [...open.filter(cell.hasOwn), ...open.filter((release) => !cell.hasOwn(release))].filter((release) => {
     if (release.garments > there) return false
     there -= release.garments
