@@ -296,7 +296,8 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
                     key={kind}
                     icon={KIND_ICON[kind]}
                     label={t(`kind.${kind}`)}
-                    hint={t(`kindHint.${kind}`)}
+                    // Held: why stands where its hint would, for everybody to read.
+                    hint={t(held ? `kindHeld.${held}` : `kindHint.${kind}`)}
                     count={count}
                     countLabel={count ? t('kinds.waiting', { count }) : undefined}
                     tone={kind === 'FIRST_PIECE' && count ? 'warning' : 'neutral'}
