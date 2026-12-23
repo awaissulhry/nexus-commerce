@@ -1,3 +1,4 @@
+import { customerSaid } from '@nexus/factory-domain/compliance/recall/register-words'
 import { REGISTER_LIMITS } from '@nexus/factory-domain/compliance/register/rules'
 import { isSafetyReturn, type ReturnCause } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandTools } from '../../../core/command'
@@ -69,7 +70,7 @@ export async function openSafetyEntries(tools: CommandTools, rma: Pick<RmaRow, '
       continue
     }
     const why = line.cause ? `found ${line.cause.toLowerCase().replace('_', ' ')} at the inspection` : `returned for ${line.reasonCode.toLowerCase().replace(/_/g, ' ')}`
-    const sentence = `Line ${line.seq}: ${line.description}, ${why}.${line.reasonNote ? ` The customer: ${line.reasonNote}` : ''}`
+    const sentence = `Line ${line.seq}: ${line.description}, ${why}.${line.reasonNote ? customerSaid(line.reasonNote) : ''}`
     safety.push({ line, styleId: facts.style.id, shipmentId: shipment.shipmentId, sentence })
   }
 
