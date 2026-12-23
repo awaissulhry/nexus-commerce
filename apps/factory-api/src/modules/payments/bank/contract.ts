@@ -32,8 +32,10 @@ export const matchViewSchema = output({
   paymentId: id().nullable(),
   payment: output({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: id().nullable(),
-  /** `beside`: what the bank paid beside what the invoice asks. */
-  supplierInvoice: output({ number: z.string(), status: z.string(), beside: z.enum(LINE_BESIDE) }).nullable(),
+  /** The supplier's invoices it names (several: one transfer for all of them). */
+  supplierInvoices: z.array(output({ id: id(), number: z.string(), status: z.string() })),
+  /** What the bank paid beside what they ask together; null: it names none. */
+  beside: z.enum(LINE_BESIDE).nullable(),
   /** What accepting this suggestion now leaves: the leftover (OVERPAYMENT) or the invoice left short (UNDERPAYMENT). */
   difference: output({ kind: z.enum(WRITE_OFF_KINDS), amount: money.price(z.number().int()), writable: z.boolean(), refusal: output({ code: z.enum(WRITE_OFF_REFUSALS), words: z.string() }).nullable() }).nullable(),
   /** An item it names has nothing left to pay (paid meanwhile): it cannot be accepted; the next look removes it. */

@@ -11,8 +11,9 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, partyRef, type PartyRef, type Reader } from '../store'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
-import { lineBeside } from '@nexus/factory-domain/payables/to-pay/rules'
+import { asksTogether, lineBeside } from '@nexus/factory-domain/payables/to-pay/rules'
 import { openCreditsOf, transferOf } from '../../payables/pay-with'
+import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
 
 /**
  * The bank's reads (B-W2b-393; factory-db bank.prisma BankAccount, BankStatement, BankLine, BankMatch): who may see a
@@ -70,6 +71,7 @@ export const MATCH_COLUMNS = {
   depositRequestIds: true,
   paymentId: true,
   supplierInvoiceId: true,
+  moreSupplierInvoiceIds: true,
   confidence: true,
   reasons: true,
   acceptedAt: true,
@@ -104,7 +106,7 @@ export async function matchContext(db: Reader, matches: readonly MatchRow[], ope
   const invoiceIds = [...new Set(matches.flatMap((row) => row.invoiceIds))]
   const requestIds = [...new Set(matches.flatMap((row) => row.depositRequestIds))]
   const paymentIds = [...new Set(matches.flatMap((row) => (row.paymentId ? [row.paymentId] : [])))]
-  const supplierIds = [...new Set(matches.flatMap((row) => (row.supplierInvoiceId ? [row.supplierInvoiceId] : [])))]
+  const supplierIds = [...new Set(matches.flatMap(invoicesOfMatch))]
   const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true } })
   const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
@@ -141,7 +143,8 @@ export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currenc
     if (!stale && found.kind !== null) difference = { kind: found.kind, amount: asMoney('price', found.amount), writable: found.refusal === null, refusal: found.refusal === null ? null : { code: found.refusal, words: WRITE_OFF_REFUSAL_WORDS[found.refusal] } }
   }
   const payment = row.paymentId ? context.payments.get(row.paymentId) : undefined
-  const supplier = row.supplierInvoiceId ? context.supplierInvoices.get(row.supplierInvoiceId) : undefined
+  const named = invoicesOfMatch(row)
+  const suppliers = named.flatMap((id) => (context.supplierInvoices.has(id) ? [{ id, ...context.supplierInvoices.get(id)! }] : []))
   return {
     id: row.id,
     version: row.version,
@@ -155,7 +158,8 @@ export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currenc
     paymentId: row.paymentId,
     payment: payment ? { externalRef: payment.externalRef, receivedOn: day(payment.receivedOn)!, status: payment.status } : null,
     supplierInvoiceId: row.supplierInvoiceId,
-    supplierInvoice: supplier ? { number: supplier.number, status: supplier.status, beside: lineBeside(-line.amount, supplier) } : null,
+    supplierInvoices: suppliers.map(({ id, number, status }) => ({ id, number, status })),
+    beside: suppliers.length > 0 ? lineBeside(-line.amount, asksTogether(suppliers)) : null,
     difference,
     stale,
     acceptedAt: row.acceptedAt ? toUtcIso(row.acceptedAt) : null,
