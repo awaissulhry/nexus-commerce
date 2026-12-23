@@ -182,8 +182,8 @@ export const meContract = defineContract({
        * draws the rail of the party's.
        */
       party: output({ id: id(), name: z.string(), code: z.string(), kinds: z.array(z.string()) }),
-      /** B-W2b-173: `legal` = the company's legal block (c.c. art. 2250) in each language, for the portal's foot. */
-      company: output({ id: id(), code: z.string(), name: z.string(), legal: output({ it: legalBlock, en: legalBlock }) }),
+      /** B-W2b-173: `legal` = the company's legal block (c.c. art. 2250) in each language, for the portal's foot; `timeZone` = its clock, the one of its papers. */
+      company: output({ id: id(), code: z.string(), name: z.string(), timeZone: z.string(), legal: output({ it: legalBlock, en: legalBlock }) }),
       session: sessionTimes.extend({ id: id(), createdAt: instant(), stepUpUntil: instant().nullable(), /** "Keep me signed in" on this device. */ kept: z.boolean() }),
       /** An office person previewing this portal (read-only; B-W2b-162). */
       preview: z.boolean(),

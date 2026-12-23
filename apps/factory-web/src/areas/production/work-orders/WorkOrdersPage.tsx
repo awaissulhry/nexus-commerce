@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -44,6 +43,7 @@ import { NOTES_NS, openHeld, targetsOfRows as noteTargetsOfRows } from '../_shar
 import { useNoteDialog } from '../_shared/notes/use-note-dialog'
 // F-SA-283: the one picture part's batch read (the work orders' style pictures, B-SA-074).
 import { pictureReader } from '../../../lib/record-picture/api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/production/work-orders` (SCR-069): reads the work orders of the saved view (`?view=`, default open) and
@@ -64,7 +64,7 @@ import { pictureReader } from '../../../lib/record-picture/api'
  */
 const MODES: readonly ListMode[] = ['table', 'board', 'calendar', 'cards']
 /** Today in the site's zone (YYYY-MM-DD): the calendar's today and the days late after a save. */
-const romeDay = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const romeDay = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 export function WorkOrdersPage() {
   return (
     <WithMessages namespaces={['production', DAILY_NAMESPACE, SHIFT_NAMESPACE, 'lists', /* F-PR-21 */ SUPERVISOR_NS, /* F-PR-22 */ NOTES_NS]}>

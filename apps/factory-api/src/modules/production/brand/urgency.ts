@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 import { assertOneParty, urgencyChangedEvent, type URGENCY_CHANGES } from '@nexus/factory-domain/production-brand/events'
@@ -54,6 +54,7 @@ import { readCuts } from '../../sales/change-requests/store'
 import { officeContextOf } from '../work-orders/access'
 import { dayOf, type Reader } from '../work-orders/store'
 import { isKeptState, KEEPER_ORDER_STATES } from './facts'
+import { companyZone } from '../../../core/zones'
 
 /**
  * B-PR-22a — the customer's urgency of its orders, the command core (production plan §3 "Customer urgency", §5 Portal › My
@@ -224,8 +225,8 @@ export function useOf(rows: readonly UrgencyOrderRow[], partyId: string, max: nu
 }
 
 /** A time of day in company time (hh:mm) for "Changed at 10:42". */
-export const clockWords = (at: Date): string =>
-  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: BUSINESS_TIME_ZONE }).format(at)
+export const clockWords = (at: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(at)
 
 // ---- the writes ---------------------------------------------------------------------------------------------------------------
 
@@ -523,7 +524,7 @@ export async function urgentOrderInCommand(tools: CommandTools, input: UrgentOrd
     if (latest) {
       // ── F-PR-11: the path says who (US: we; YOU: its own side) and when (hh:mm, company time), so the portal writes "Changed by us
       // at 10:42" in the person's language — never a name.
-      const time = clockWords(latest.setAt!)
+      const time = clockWords(latest.setAt!, await companyZone(tools.tx, input.companyId))
       const byUs = latest.setBy === 'FACTORY'
       const words = byUs ? changedByUsAtWords(time) : changedAtWords(time)
       throw new DomainError('conflict', words.en, [{ path: `body/orderIds/CHANGED_SINCE/${byUs ? 'US' : 'YOU'}/${time}`, message: words.en }, ...problems])

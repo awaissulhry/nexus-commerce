@@ -4,6 +4,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { STOCK_VALUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { VALUATION_CATEGORIES, type CompanyMethod, type LayerKey, type Valuation, type ValuationCategory, type ValuationRow } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Reports › Stock valuation (SCR-239): the pure rules — who may see what (the stock with inventory.stock.view,
@@ -79,7 +80,7 @@ export const printHref = (prefix: string, address: ValuationAddress): string => 
 
 /** Today in Rome (the sites' default zone), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 // ---- rows -----------------------------------------------------------------------------------------------------------------

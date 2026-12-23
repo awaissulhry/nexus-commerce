@@ -314,7 +314,7 @@ describe('a work order from order lines (MES-001, MES-002)', () => {
       dueDate: '2026-12-10',
       release: null,
       nextActions: ['RELEASED', 'CANCELLED'],
-      orders: [{ id: order.orderId, number: order.number, partyId: A.brand, depositRequired: false }],
+      orders: [{ id: order.orderId, number: order.number, partyId: A.brand }],
       pieces: 5,
       progress: { counted: false },
     })

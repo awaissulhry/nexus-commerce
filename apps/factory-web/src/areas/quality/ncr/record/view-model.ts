@@ -36,6 +36,7 @@ import { instantOf, localOf, type NcrCan, type RecordTab, type Say } from '../mo
 import type { NcrNotice } from '../parts'
 import type { CloseDialogModel } from '../view/CloseNcrDialog'
 import type { EscalateActions, EscalateModel } from '../view/EscalateDialog'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The NCR record's view model (SCR-145; `?tab=problem|containment|disposition|cost|linked`, B-TH-266) and its pure rules: the
@@ -44,7 +45,6 @@ import type { EscalateActions, EscalateModel } from '../view/EscalateDialog'
  * in groups, a record's address. No React, no API client.
  */
 
-export const TIME_ZONE = 'Europe/Rome'
 export const ZONES = GARMENT_ZONES.map((zone) => zone.id)
 
 /** A read of something a dialog picks from: null items = still reading. */
@@ -79,7 +79,7 @@ export interface ProblemDraft {
   readonly containmentDueAt: string
 }
 
-export function draftOf(ncr: NcrRecord['ncr'], timeZone = TIME_ZONE): ProblemDraft {
+export function draftOf(ncr: NcrRecord['ncr'], timeZone = pageTimeZone()): ProblemDraft {
   return {
     causeCodeId: ncr.cause?.id ?? '',
     title: ncr.title,
@@ -108,7 +108,7 @@ export const quantityValue = (value: string): string => value.trim().replace(','
 export const isQuantity = (value: string, positive = true): boolean => QUANTITY.test(value.trim()) && (!positive || Number(quantityValue(value)) > 0)
 
 /** What changed between the saved NCR and the draft: the PATCH body's fields (empty = nothing to save). */
-export function changesOf(ncr: NcrRecord['ncr'], draft: ProblemDraft, timeZone = TIME_ZONE): NcrContent {
+export function changesOf(ncr: NcrRecord['ncr'], draft: ProblemDraft, timeZone = pageTimeZone()): NcrContent {
   const saved = draftOf(ncr, timeZone)
   const body: NcrContent = {}
   if (draft.causeCodeId !== saved.causeCodeId) body.causeCodeId = draft.causeCodeId || null
@@ -602,7 +602,7 @@ export function askDraftHeld(draft: ConcessionDraft): string | null {
 }
 
 /** Why the answer cannot be recorded yet (an `ncr-record` key), or null. */
-export function answerDraftHeld(draft: ConcessionAnswerDraft, timeZone = TIME_ZONE): string | null {
+export function answerDraftHeld(draft: ConcessionAnswerDraft, timeZone = pageTimeZone()): string | null {
   if (!draft.answeredBy.trim()) return 'concession.heldAnsweredBy'
   if (draft.status === 'REFUSED' && !draft.answer.trim()) return 'concession.heldWhy'
   if (!instantOf(draft.answeredAt, timeZone)) return 'concession.heldWhen'

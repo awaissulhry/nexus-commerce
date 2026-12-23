@@ -875,6 +875,25 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(codesOf(read)).not.toContain('DESIGN_NO')
   })
 
+  it('a yes that the office took back is no yes: nothing of it prints, and each door asks with a tick', async () => {
+    const { order, companyId } = await orderWithPicture('SO-PICTURE-BACK', 'COMPANY')
+    await designAsk({ id: order, order, companyId }, 'APPROVED', ['a'])
+    expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
+    await force(`UPDATE "ApprovalRequest" SET "reversedAt" = now(), "reversedById" = $2, "reverseReason" = 'Test: they never saw it' WHERE "recordId" = $1`, [order, newId()])
+    const read = await printOf(order)
+    expect(read).toMatchObject({ drawing: null, designWaits: false, designBefore: false })
+    expect(read.overrideCodes).toContain('DESIGN_NO')
+    expect((read.problems as Json[]).find((problem) => problem.code === 'DESIGN_NO')!.said).toEqual({ en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' })
+    const no = await refused('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL }, 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toContain('problem/DESIGN_NO')
+    expect(await workOrdersOf(order)).toEqual([])
+    // Asked again, and a new yes: nothing is asked any more.
+    await designAsk({ id: order, order, companyId }, 'APPROVED', ['b'])
+    expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
+    // Out of the way: later cases count what every open order needs.
+    await force(`UPDATE "SalesOrder" SET status = 'CANCELLED' WHERE id = $1`, [order])
+  })
+
   it('a yes to the proof of ONE line says nothing about the picture of the order', async () => {
     const { order, companyId } = await orderWithPicture('SO-PICTURE-LINE', 'COMPANY')
     const [line] = await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])

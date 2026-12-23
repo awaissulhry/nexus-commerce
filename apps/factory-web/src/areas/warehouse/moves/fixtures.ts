@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { LedgerCounts, LedgerRow, MoveDetail } from '../../_shared/stock/api'
-import { at, canFor, COLOURS, DEVICES, inShell, ITEMS, ledgerRow, LOCATIONS, LOTS, named, NOW, PEOPLE, PREFIX, RECEIPTS, ROLE_PERMISSIONS, SITE, SITE_SOUTH, TIME_ZONE, uid, WORK_ORDERS, type RoleCase } from '../../_shared/stock/fixtures'
+import { at, canFor, COLOURS, DEVICES, inShell, ITEMS, ledgerRow, LOCATIONS, LOTS, named, NOW, PEOPLE, PREFIX, RECEIPTS, ROLE_PERMISSIONS, SITE, SITE_SOUTH, uid, WORK_ORDERS, type RoleCase } from '../../_shared/stock/fixtures'
 import { blankDraft, type AdjustDialogModel } from '../stock/adjust/model'
 import type { WriteOffDialogModel } from '../stock/daily/dialog-model'
 import { blankWriteOff, type WriteOffTarget } from '../stock/daily/model'
@@ -14,6 +14,7 @@ import { MovesView } from './view/MovesView'
 import type { Why } from '../stock/depth/api'
 import { POSTING_OK, RULES, WAITING, WAITING_DOWN } from '../stock/depth/demo/fixtures'
 import { approvalNoticeOf } from '../stock/depth/model'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * SCR-064 — Movements (design warehouse.moves; Owner answer W2 B) with made-up data only: the ledger of one nappa hide
@@ -111,7 +112,7 @@ function page(role: RoleCase, over: Partial<MovesPageModel> = {}, address: Parti
       asOf: NOW,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       notice: null,
       detail: null,
       reverse: null,

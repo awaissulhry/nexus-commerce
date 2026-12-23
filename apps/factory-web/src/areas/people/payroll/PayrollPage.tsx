@@ -12,7 +12,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { downloadStored } from '../../finance/accounting/download'
 import { liveMatches } from '../../quality/_shared/hooks'
-import { readProblem, todayIn, TIME_ZONE, csvText } from '../_shared/model'
+import { readProblem, todayIn, csvText } from '../_shared/model'
 import type { Loaded, Notice } from '../_shared/parts'
 import {
   archiveLayout,
@@ -64,6 +64,7 @@ import {
 import { useExportDialogs } from './use-export-dialogs'
 import { MAKING_IDLE, PREVIEW_IDLE, type CellMark, type CodesView, type ColumnsDialog, type ConfirmDialog, type MakingState, type PayrollActions, type PayrollModel, type PreviewState, type ShowDialog } from './view-model'
 import { PayrollView } from './view/PayrollView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 const SLOW_MS = 1000
 const OWN_MS = 5000
@@ -347,7 +348,7 @@ function Page() {
     onRetryExports: () => void readExports(),
     onShowUpdates: () => void readExports(),
     onExportCsv: (rows) => {
-      const place = { locale, timeZone: TIME_ZONE }
+      const place = { locale, timeZone: pageTimeZone() }
       const when = (at: string | null) => (at ? formatDateTime(at, place) : '')
       const text = csvText(
         ['period', 'company', 'format', 'version', 'number', 'status', 'made', 'at', 'sent', 'downloaded', 'seal'].map((name) => t(`csv.${name}`)),

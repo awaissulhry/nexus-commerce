@@ -29,13 +29,34 @@ import { dialogProblem, exitClock, exitHeld, exportState, invoiceHeld, linkHeld,
 import { designScreen as paperScreen } from '../export/window/fixtures'
 import { draftSchema } from './api'
 import { designScreen as pickupScreen } from './fixtures'
-import { bookBody, bookHeld, cardPickup, formOf, formProblems, moveHeld, PICKUP_MAX, PICKUP_REFUSALS, PICKUP_STATUSES, PICKUP_VIAS, pickupsByCarrier, viaHeld } from './model'
+import { bookBody, bookHeld, cardPickup, formOf, formProblems, moveHeld, PICKUP_MAX, PICKUP_REFUSALS, PICKUP_STATUSES, PICKUP_VIAS, pickupsByCarrier, readyOnSite, viaHeld } from './model'
+import { ReadyField } from './view/PickupDialog'
+import { momentOf } from '../../../../lib/zoned-moment/model'
 import { dispatchAbilitiesOf, DISPATCH_NS, wallOf } from './dispatch'
 
 /** B-W2b-412 — pickups, the day's close, export and shipping settings on screen: the rules, the fixtures as API answers, every case in it and en. */
 
 const caseOf = <M,>(screen: { cases: readonly { id: string; model: M }[] }, id: string): M => screen.cases.find((entry) => entry.id === id)!.model
 const conflict = (code: string) => new ApiError('conflict', 409, 'conflict', 'refused', null, [{ path: `refusal/${code}`, message: 'x' }])
+
+describe('the time a pickup is asked for', () => {
+  it('17:00 typed for a site in Lahore reads 17:00 there, whoever types it, and is booked for that moment', () => {
+    const read = caseOf(pickupScreen, 'live').draft
+    if (read.state !== 'ready') throw new Error('the made-up draft is ready')
+    const draft = { ...read.value, site: { ...read.value.site, timeZone: 'Asia/Karachi' } }
+    // What the field hands over for the day and the time picked (its clock is the site's: view/PickupDialog ReadyField).
+    const readyAt = momentOf('2026-12-28', '17:00', '09:00', null, null, draft.site.timeZone)
+    const form = { ...formOf(draft), readyAt }
+    expect(readyOnSite(form, draft.site.timeZone)).toEqual({ day: '2026-12-28', time: '17:00' })
+    expect(bookBody(form, draft)).toMatchObject({ readyAt: '2026-12-28T12:00:00.000Z' })
+    const page = renderToString(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DISPATCH_NS]) }, createElement(ReadyField, { draft, form, error: undefined })),
+    )
+    expect(page).toContain('17:00')
+    expect(page).toContain('Asia/Karachi (GMT+5)')
+    expect(page).not.toContain('Europe/Rome')
+  })
+})
 
 describe('the lists mirror the server-only domain modules', () => {
   it('pickups and day sheets say the same codes as factory-domain', () => {

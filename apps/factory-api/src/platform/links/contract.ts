@@ -106,6 +106,8 @@ export const openLinkContract = defineContract({
         record: output({ type: z.string(), id: id() }),
         expiresAt: instant(),
         usesLeft: z.number().int(),
+        /** The clock of the company that sent it (IANA): the page writes every time on it, as the paper does. */
+        timeZone: z.string(),
         /** What the holder may answer, and what the page must ask first. */
         answers: z.array(
           output({

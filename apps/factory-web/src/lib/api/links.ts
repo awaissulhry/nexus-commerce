@@ -12,6 +12,8 @@ export const openedLinkSchema = z.object({
     record: z.object({ type: z.string(), id: z.string() }),
     expiresAt: z.string(),
     usesLeft: z.number(),
+    /** The sender's clock (IANA), the one of its papers; absent: not answered. */
+    timeZone: z.string().optional(),
     answers: z.array(
       z.object({
         action: z.string(),

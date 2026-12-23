@@ -40,6 +40,7 @@ import { DEPTH_NAMESPACE as ALLOCATION_DEPTH_NAMESPACE, type Words as Allocation
 import { decorateCards, decorateWorkshopLanes, depthProblemRows, DEPTH_NAMESPACE, gatedOrders, triedCards, whatIfCardParts, workshopDropHeld, type DepthWords } from '../depth/model'
 import { ChangesSection, DepthProblems, WhatIfSection } from '../depth/view/DepthSections'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../depth/depth.css'
 
 /**
@@ -74,7 +75,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
   const locale = useLocale()
   const kit = useBoardWords()
   const board = model.read.status === 'ready' ? model.read.value : null
-  const timeZone = board?.site.timeZone ?? 'Europe/Rome'
+  const timeZone = board?.site.timeZone ?? pageTimeZone()
   const words = useMemo<Words>(() => ({ t, locale, timeZone, td }), [t, locale, timeZone, td])
   const dwords = useMemo<DepthWords>(() => ({ t: td, locale, timeZone }), [td, locale, timeZone])
   const aw = useMemo<AllocationWords>(() => ({ t: ta, locale }), [ta, locale])

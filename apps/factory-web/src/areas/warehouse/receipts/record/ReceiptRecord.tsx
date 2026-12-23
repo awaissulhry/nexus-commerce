@@ -63,8 +63,8 @@ import { useHeldReceipt } from '../held/use-held-receipt'
 import { CancelHeldDialog, HeldBanner } from '../held/view/HeldBanner'
 // ---- B-TH-264: the receipt on RecordFrame (the docked thread beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/warehouse/receipts/<id>` (SCR-063; `?tab=lines|lots|documents|discrepancies`, `?open=<discrepancy>`; B-TH-264: an old
@@ -265,12 +265,12 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
   const value = receipt.status === 'ready' ? receipt.value : null
   // B-W2b-300: the reception report (⋯) and goods without a PO (their banner and dialogs).
   const depthT = useT(DEPTH)
-  const depth = useReceiptDepth({ api, receipt: value, prefix, timeZone: TIME_ZONE, label: depthT('reception.menu'), onChanged: () => void reloadReceipt() })
+  const depth = useReceiptDepth({ api, receipt: value, prefix, timeZone: pageTimeZone(), label: depthT('reception.menu'), onChanged: () => void reloadReceipt() })
   const held = useHeldReceipt({
     api,
     receipt: value,
     prefix,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     receive: can.receive,
     approvalsView: session.permissions.includes('approvals.view'),
     offline: live === 'offline',
@@ -459,7 +459,7 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
   }
 
   const dailyModel: ReceiptDailyModel = { can: dCan, discrepancies, reasons, dialog: daily, busy: dailyBusy, problem: dailyProblem, notice: dailyNotice, open: openId, photos, ddtStep, uploading }
-  const model: ReceiptRecordModel = { prefix, can, tab, receipt, lots, live, personId: session.user.id, changed, notice, notes: null, busy, dialog, dialogProblem, timeZone: TIME_ZONE, daily: dailyModel }
+  const model: ReceiptRecordModel = { prefix, can, tab, receipt, lots, live, personId: session.user.id, changed, notice, notes: null, busy, dialog, dialogProblem, timeZone: pageTimeZone(), daily: dailyModel }
   // B-TH-264: the receipt's ONE thread, docked beside every tab — its supplier is the only party it may reach ("Request from
   // supplier" and the discrepancy report write their mails in it).
   const receiptRef = value ? { type: 'GoodsReceipt', id: value.id, companyId: value.companyId, siteId: value.siteId } : null

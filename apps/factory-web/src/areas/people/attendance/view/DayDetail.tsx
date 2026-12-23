@@ -8,12 +8,12 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../_shared/model'
 import type { AbsenceCode, DayCorrections, DayRecord } from '../api'
 import { ANOMALY_LAW, anomalyWords, dayLong, eventWords, FIGURES, hoursWords, openAnomalies, plainReason, plannedText, stripOf, timeOf } from '../model'
 import type { DayActions, DayState } from '../use-day'
 import { DayDialogs } from './DayDialogs'
 import { DayPill, RulePopover, said, useAttendanceWords, type AttendanceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 export interface DayDetailProps {
   state: DayState
@@ -153,7 +153,7 @@ function Strip({ value, now }: { value: DayRecord; now: number }) {
       events={strip.events.map((event) => ({ id: event.id, at: event.at, kind: event.kind, flagged: event.flagged, label: said(t, event.words) }))}
       anomalies={words}
       locale={locale === 'it' ? 'it-IT' : 'en-GB'}
-      timeZone={TIME_ZONE}
+      timeZone={pageTimeZone()}
       labels={ds.dayStrip}
     />
   )

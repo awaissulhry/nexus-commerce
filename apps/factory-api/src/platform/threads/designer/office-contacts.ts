@@ -137,11 +137,11 @@ async function designIsApproved(client: Client, linked: readonly { readonly type
   const orderIds = linked.filter((record) => record.type === 'SalesOrder').map((record) => record.id)
   const lines = orderIds.length === 0 ? [] : await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, takenOut: false }, select: { id: true } })
   const records = linked.map((record) => ({ recordType: record.type, recordId: record.id }))
-  const asks = await client.approvalRequest.findMany({ where: { kind: { in: [...DESIGN_KINDS] }, status: { not: 'WITHDRAWN' }, OR: [...records, { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordType: true, recordId: true, kind: true, status: true } })
+  const asks = await client.approvalRequest.findMany({ where: { kind: { in: [...DESIGN_KINDS] }, status: { not: 'WITHDRAWN' }, OR: [...records, { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordType: true, recordId: true, kind: true, status: true, reversedAt: true } })
   const newest = new Map<string, string>()
   for (const ask of asks) {
     const design = `${ask.recordType === 'SalesOrderLine' ? ask.recordId : 'order'}:${ask.kind}` // an order and the sent order it came from have one design
-    if (!newest.has(design)) newest.set(design, ask.status)
+    if (!newest.has(design)) newest.set(design, ask.reversedAt === null ? ask.status : 'BACK')
   }
   if (newest.size === 0 || [...newest.values()].some((status) => status !== 'APPROVED')) return false
   return (await client.designerPass.findFirst({ where: { kind: 'DESIGN', state: 'WAITS', OR: records }, select: { id: true } })) === null

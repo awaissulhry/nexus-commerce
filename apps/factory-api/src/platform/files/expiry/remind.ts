@@ -10,6 +10,7 @@ import { activeTenants, systemContext } from '../../outbox/system'
 import { closeOne, openTaskInCommand } from '../../portal/tasks/store'
 import { openExpiryTasks, seriesAnswered } from './answered'
 import { expirySourceKey } from './source'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Expiry reminders (COL-049; B-W2b-177; plan: "a scheduler job reminds the record's owner and, for a partner's file, the
@@ -78,7 +79,7 @@ async function remindOne(caller: CommandCaller, fileId: string, expiresOn: strin
               kind: 'UPLOAD_DOCUMENT',
               record: { type: row.recordType, id: row.recordId, label: `${row.originalName} (${expiresOn})` },
               sourceKey: expirySourceKey(root, expiresOn),
-              dueAt: businessDayStart(expiresOn),
+              dueAt: businessDayStart(expiresOn, await companyZone(tx, row.companyId)),
               askedBy: null,
             })
           : null

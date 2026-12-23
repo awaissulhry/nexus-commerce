@@ -335,6 +335,8 @@ model BankMatch {
   paymentId         String?               @db.Uuid
   /// Money out: the supplier invoice the line paid.
   supplierInvoiceId String?               @db.Uuid
+  /// Money out, one transfer for several invoices of the same supplier: the further ones (the first is `supplierInvoiceId`).
+  moreSupplierInvoiceIds String[]         @default([]) @db.Uuid
   confidence        BankMatchConfidence
   /// Why, each once, at least one (the words come from the codes).
   reasons           BankMatchReason[]

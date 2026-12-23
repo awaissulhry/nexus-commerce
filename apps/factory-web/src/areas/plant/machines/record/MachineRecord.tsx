@@ -15,12 +15,13 @@ import { depthProblemOf, groupHeld, releases, weekStart } from '../depth/model'
 import { tagMachineOf, useTags } from '../depth/use-tags'
 import type { DocumentsState } from '../depth/view/DocumentsTab'
 import type { StatusDialogState } from '../depth/view/StatusDialog'
-import { costMinorOf, costTextOf, fieldOf, plantCan, problemOf, readProblem, TIME_ZONE, yearOf } from '../../_shared/model'
+import { costMinorOf, costTextOf, fieldOf, plantCan, problemOf, readProblem, yearOf } from '../../_shared/model'
 import type { Loaded, Notice } from '../../_shared/parts'
 import { machineTabOf, type MachineDraft, type MachineRecordModel, type MachineTab, type RecordDepth } from '../view-model'
 import { MachineRecordView } from './view/MachineRecordView'
 // ---- B-TH-265: the docked thread on the machine (RecordFrame; new: the API had this thread, the page showed none) ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 // ---- end B-TH-265
 
 /**
@@ -331,7 +332,7 @@ export function MachineRecord({ machineId }: { machineId: string }) {
     }
   }, [api, value, load])
 
-  const model: MachineRecordModel = { prefix, can, tab, loaded, timeZone: TIME_ZONE, live, asOf, sites, classes, edit, suppliers, busy, field, retire, notice, depth, personId: session.user.id /* B-TH-265 */ }
+  const model: MachineRecordModel = { prefix, can, tab, loaded, timeZone: pageTimeZone(), live, asOf, sites, classes, edit, suppliers, busy, field, retire, notice, depth, personId: session.user.id /* B-TH-265 */ }
 
   // B-TH-265: the machine's thread docked beside every tab (notes only: a machine's supplier is no party of its maintenance; its company
   // and site), with threads.read; its tools are in the thread's "⋯" (R-ACT).

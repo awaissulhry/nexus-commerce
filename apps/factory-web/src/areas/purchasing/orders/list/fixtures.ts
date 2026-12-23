@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { at, canOf, inShell, PREFIX, ROLES, SITE, SITE_SOUTH, SUPPLIER_LIST, SUPPLIERS, TIME_ZONE, type Role } from '../../../_shared/buying/fixtures'
+import { at, canOf, inShell, PREFIX, ROLES, SITE, SITE_SOUTH, SUPPLIER_LIST, SUPPLIERS, type Role } from '../../../_shared/buying/fixtures'
 import { order, ORDER_ROWS, ORDER_SUMMARY } from '../demo/fixtures'
 import { SEND_CARDS, SEND_OUTCOMES } from '../demo/daily/fixtures'
 import { NO_NEW_ORDER, type OrdersListModel, type SendManyModel } from '../model'
@@ -12,6 +12,7 @@ import { OrdersListView } from './view/OrdersListView'
 // B-TH-240: Supplier replies and the New messages column (made-up conversations).
 import type { WaitingReply } from '../api'
 import { repliesByOrder } from './supplier-replies'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /** B-W2b-24: a made-up next purchase order number (the series' next, not reserved). */
 const NUMBER_PREVIEW = { companyId: '0190f0e2-6161-7000-8000-000000000001', kind: 'PURCHASE_ORDER' as const, date: '2026-10-31', code: 'MAIN', scopeKey: '2026', number: 'PO-2026-00018', fiscal: false, newPeriod: false, held: null }
@@ -36,7 +37,7 @@ function listCase(role: Role, over: Partial<OrdersListModel> = {}): OrdersCase {
   const rows = can.cost ? ORDER_ROWS : ORDER_ROWS.map(({ netAmount: _net, ...row }) => row)
   return {
     role,
-    model: { prefix: PREFIX, can, view: 'all', q: '', rows: { items: rows, more: false, problem: null }, summary: ORDER_SUMMARY, sites: [SITE], asOf: NOW, live: 'live', updates: 0, notice: null, newOrder: null, timeZone: TIME_ZONE, now: NOW, ...over },
+    model: { prefix: PREFIX, can, view: 'all', q: '', rows: { items: rows, more: false, problem: null }, summary: ORDER_SUMMARY, sites: [SITE], asOf: NOW, live: 'live', updates: 0, notice: null, newOrder: null, timeZone: DEFAULT_TIME_ZONE, now: NOW, ...over },
   }
 }
 

@@ -35,6 +35,7 @@ import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filter
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Tone } from '../../quality/_shared/model'
 import { LIST_TILES, type Assessment, type EvidenceState, type FileSummary, type Item, type ListTile, type Pack, type Report, type RiskRow, type Tiles } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Compliance › Technical files (SCR-120, B-W2b-269): the pure rules of the list, the record and its pop-ups, so the tests hold
@@ -636,7 +637,7 @@ export function csvRows(rows: readonly FileSummary[], t: (key: string, params?: 
 
 /** Today in Rome (YYYY-MM-DD): the API's days are the site's. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** Which Annex III points a record type usually proves (the evidence finder's own grouping). */

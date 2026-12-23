@@ -55,6 +55,8 @@ export interface PaperCompany {
   readonly lines: readonly string[]
   /** documents/legal legalFooter. */
   readonly legal: string
+  /** The clock its times are written on. */
+  readonly timeZone?: string
 }
 
 /** The count's header as the papers print it (names already resolved by the API). */
@@ -114,7 +116,7 @@ const WORDS = {
 
 export const COUNT_PAPER_WORDS = WORDS
 
-function headerFacts(count: PaperCount, language: DocumentLanguage, lines: number): PaperFact[] {
+function headerFacts(count: PaperCount, language: DocumentLanguage, lines: number, timeZone: string): PaperFact[] {
   const words = WORDS[language]
   const facts: PaperFact[] = [
     { label: words.facts.kind, value: words.kind[count.kind] },
@@ -122,7 +124,7 @@ function headerFacts(count: PaperCount, language: DocumentLanguage, lines: numbe
     { label: words.facts.scope, value: count.scope ?? words.facts.wholeSite },
   ]
   if (count.inventoryDate) facts.push({ label: words.facts.inventoryDate, value: formatDate(count.inventoryDate, language) })
-  if (count.snapshotAt) facts.push({ label: words.facts.snapshot, value: formatDateTime(count.snapshotAt, BUSINESS_TIME_ZONE, language) })
+  if (count.snapshotAt) facts.push({ label: words.facts.snapshot, value: formatDateTime(count.snapshotAt, timeZone, language) })
   if (count.countTeam) facts.push({ label: words.facts.team, value: count.countTeam })
   facts.push({ label: words.facts.lines, value: String(lines) })
   return facts
@@ -191,7 +193,7 @@ export function countSheetPaper(count: PaperCount, lines: readonly SheetLine[], 
     number: count.number,
     issuer: { name: company.name, lines: company.lines },
     banner: null,
-    facts: headerFacts(count, language, lines.length),
+    facts: headerFacts(count, language, lines.length, company.timeZone ?? BUSINESS_TIME_ZONE),
     table: { columns, rows },
     totals: [],
     notes: [options.withExpected ? null : words.blind, lines.length === 0 ? words.empty : null].filter((note): note is NonNullable<typeof note> => note !== null),
@@ -365,8 +367,8 @@ export function valuedListPaper(count: PaperCount, list: ValuedList, company: Pa
     ...list.kinds.map((kind) => ({ label: words.totalKind(kind.kind), value: formatMoney(kind.value, list.currency, language), strong: false })),
     { label: words.total, value: formatMoney(list.total, list.currency, language), strong: true },
   ]
-  const facts = headerFacts(count, language, list.rows.length)
-  if (options.signedOff) facts.push({ label: words.facts.signedOff, value: `${formatDateTime(options.signedOff.at, BUSINESS_TIME_ZONE, language)} · ${options.signedOff.by}` })
+  const facts = headerFacts(count, language, list.rows.length, company.timeZone ?? BUSINESS_TIME_ZONE)
+  if (options.signedOff) facts.push({ label: words.facts.signedOff, value: `${formatDateTime(options.signedOff.at, company.timeZone ?? BUSINESS_TIME_ZONE, language)} · ${options.signedOff.by}` })
   const notes = [
     words.basis,
     list.unvalued > 0 ? words.unvalued(list.unvalued) : null,

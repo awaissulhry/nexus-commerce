@@ -18,6 +18,7 @@ import type { ReviewEntry } from '../api'
 import { decisionHeld, differenceText, leftOutWeight, operationLabel, REVIEW_BAR, reviewHeld, reviewUnder, standardText, styleLabel } from '../model'
 import type { BulkState, EfficiencyActions, EfficiencyModel } from './EfficiencyView'
 import { idleWordsKey, SectionFailed } from './FiguresPanels'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 type Props = { model: EfficiencyModel; actions?: EfficiencyActions | undefined; onHelp: () => void }
 
@@ -44,7 +45,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
       operation: rowChoices(value?.queue ?? [], (row) => ({ value: row.operation.id, label: operationLabel(row) })),
     },
   })
-  const rows = useMemo(() => (value ? reviewUnder(value.queue, term, todayIn(model.timeZone)) : read.status === 'error' ? [] : null), [value, term, read.status, model.timeZone])
+  const rows = useMemo(() => (value ? reviewUnder(value.queue, term, todayIn(SERVER_DAY_ZONE)) : read.status === 'error' ? [] : null), [value, term, read.status])
   const [selected, setSelected] = useState<string[]>([])
   const picked = (rows ?? []).filter((row) => selected.includes(row.routingOperationId))
   const weight = value ? leftOutWeight(value) : 'none'

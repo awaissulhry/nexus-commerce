@@ -106,10 +106,10 @@ describe('the permission and its roles (B-W2b-183)', () => {
     // th2-backend step 7 (#1549, threads plan §0.5): the notice names the order by the customer's own number (the API's
     // orderNamed: chip "#12", params yourKind/yourSeq), never the office's SO-… series; "per" reads right before "il vostro ordine".
     const notice = { messageKey: 'portal.order.change_refused', recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
-    expect(partnerSentence(notice, 'it', 'Demo')).toBe('La vostra richiesta di modifica per il vostro ordine 12 non è stata accettata')
-    expect(partnerSentence(notice, 'en', 'Demo')).toBe('Your change request on your order 12 was not accepted')
+    expect(partnerSentence(notice, 'it', 'Demo', 'Europe/Rome')).toBe('La vostra richiesta di modifica per il vostro ordine 12 non è stata accettata')
+    expect(partnerSentence(notice, 'en', 'Demo', 'Europe/Rome')).toBe('Your change request on your order 12 was not accepted')
     for (const key of ['portal.order.change_accepted', 'portal.order.change_refused', 'portal.order.cancel_accepted', 'portal.order.cancel_refused'] as const)
-      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ ...notice, messageKey: key }, locale, 'Demo'), `${key} ${locale}`).not.toMatch(/SO-|#12/)
+      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ ...notice, messageKey: key }, locale, 'Demo', 'Europe/Rome'), `${key} ${locale}`).not.toMatch(/SO-|#12/)
   })
 })
 
@@ -786,9 +786,9 @@ describe('B-SA-046: a design change of some lines, open while the customer\'s as
   it('the customer is told it was received, and of our answer, by its own order number', () => {
     for (const key of ['portal.order.design_received', 'portal.order.design_accepted', 'portal.order.design_refused'] as const) {
       expect(PARTNER_MESSAGE_TEMPLATES[key].topic).toBe('ORDERS')
-      expect(partnerSentence({ messageKey: key, recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, 'en', 'Demo')).not.toMatch(/SO-|#12/)
+      expect(partnerSentence({ messageKey: key, recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, 'en', 'Demo', 'Europe/Rome')).not.toMatch(/SO-|#12/)
     }
-    expect(partnerSentence({ messageKey: 'portal.order.design_received', recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, 'it', 'Demo')).toBe('La vostra richiesta di modifica del design per il vostro ordine 12 è arrivata')
+    expect(partnerSentence({ messageKey: 'portal.order.design_received', recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }, 'it', 'Demo', 'Europe/Rome')).toBe('La vostra richiesta di modifica del design per il vostro ordine 12 è arrivata')
     expect(DESIGN_ASK_WORDS).toEqual({ it: 'Modifica del design', en: 'Design change' })
   })
 })

@@ -17,8 +17,8 @@ import type { AllocModel } from './view/CutDialogs'
 import { CuttingView, type CuttingModel } from './view/CuttingView'
 // F-PR-02: the customer filter.
 import { useProductionParty } from '../_shared/customer/use-customers'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
 const LIVE_CUTS = /^production\.(cut_|hide_|bundle|replacement_)|^workorder\./
 const LIVE_ORDERS = /^(cut_order|cut_ticket|lay|cut_consumption)\./
@@ -293,7 +293,7 @@ function Container() {
     live,
     updates,
     slow,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     notice,
     newOrder: address.newCut ? { groups: groups.value, problem: groups.problem, stations, draft, busy: creating.busy, error: creating.error } : null,
     customers: customers.state,

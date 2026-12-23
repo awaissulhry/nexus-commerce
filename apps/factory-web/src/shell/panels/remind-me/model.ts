@@ -1,7 +1,7 @@
 import { cleanNote, REMINDER_LIMITS, type ReminderKind } from '@nexus/factory-domain/reminders/rules'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { MORNING_TIME, plusDays, snoozeOptions, zonedInstant, type SnoozeChoice } from '../../../areas/home/today/snooze'
 import type { Reminder } from './api'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * Remind me (B-W2b-388; COL-041; design shell.panels popup remind-me "Later today 16:00 · Tomorrow 08:00 · Monday 08:00 · Pick a
@@ -22,7 +22,7 @@ export interface RemindOption {
 }
 
 /** Remind me's choices at this moment. */
-export function remindOptions(now: number, timeZone: string = DEFAULT_TIME_ZONE): RemindOption[] {
+export function remindOptions(now: number, timeZone: string = pageTimeZone()): RemindOption[] {
   return snoozeOptions(now, { untilChange: true, timeZone }).map((option) => ({ choice: option.choice, kind: option.choice === 'UNTIL_CHANGE' ? 'ON_CHANGE' : 'AT_TIME', remindAt: option.until }))
 }
 
@@ -46,7 +46,7 @@ export function noteProblem(note: string): string | null {
  * "Remind me the day before" a day (coming up's item): 08:00 the day before, in the site's zone. Null when that moment has
  * passed already (the item is today or tomorrow after 08:00): the control says why instead.
  */
-export function dayBeforeAt(day: string, now: number, timeZone: string = DEFAULT_TIME_ZONE): string | null {
+export function dayBeforeAt(day: string, now: number, timeZone: string = pageTimeZone()): string | null {
   const at = zonedInstant(plusDays(day, -1), MORNING_TIME, timeZone)
   return at > now ? new Date(at).toISOString() : null
 }

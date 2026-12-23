@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
-import { TIME_ZONE, todayIn } from '../../_shared/model'
+import { todayIn } from '../../_shared/model'
 import { readRoster, type Roster } from '../api'
 import { rangeOf, readProblem, ROSTER_BAR, shiftsAddressOf, shiftsCan } from '../model'
 import { RosterPrintView } from './view/RosterPrintView'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/people/shifts/print?from=&to=&f=` (an older `?line=&team=` too) (design people.shifts tab:roster-pdf "Week per line for the notice
@@ -21,7 +22,7 @@ export function RosterPrint() {
   const params = useSearchParams()
   const can = useMemo(() => shiftsCan(session.permissions), [session.permissions])
   const address = useMemo(() => shiftsAddressOf(params), [params])
-  const range = useMemo(() => rangeOf(address, todayIn(TIME_ZONE)), [address])
+  const range = useMemo(() => rangeOf(address, todayIn(SERVER_DAY_ZONE)), [address])
   const term = ROSTER_BAR.term(address) // N33: the paper is the sheet under its bar
   const [at] = useState(() => new Date().toISOString())
   const [roster, setRoster] = useState<{ value: Roster | null; problem: string | null }>({ value: null, problem: null })

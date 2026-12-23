@@ -216,6 +216,9 @@ describe('the two lists', () => {
     expect(point('departments', setup(lone), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noStation', params: { count: 1, sites: 'DN1' } } })
     const plan = fillPlanOf(lone, [])
     expect(partsOf(plan)).toContain('stations')
+    // The window says a work centre by the name that the server makes it with, as it says a station.
+    const both: SetupAnswer = { ...lone, departments: { ...lone.departments!, missingCentres: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING', name: 'Cucitura' }] } }
+    expect(fillPlanOf(both, []).centres.map((row) => row.name)).toEqual(fillPlanOf(both, []).stations.map((row) => row.name))
     expect(fillBodyOf(plan, firstDraft(plan))).toMatchObject({ stations: true })
     expect(fillBodyOf(plan, { ...firstDraft(plan), off: ['stations'] })).not.toHaveProperty('stations')
     expect(point('departments', own({ may: false, departments: [], missingCentres: [], missingStations: [] }), 6).detail.key).toBe('detail.departments.notMine')

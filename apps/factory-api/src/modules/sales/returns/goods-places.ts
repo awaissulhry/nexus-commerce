@@ -1,5 +1,5 @@
 import { STOCK_OUTCOMES, type GoodsOutcome } from '@nexus/factory-domain/sales/returns/rules'
-import { finishedPlaces } from '../../inventory/finished/post'
+import { placesWithArea } from '../../inventory/locations-depth/areas'
 import type { Reader } from './store'
 
 /** A place of the site a decision may name for its goods. */
@@ -21,12 +21,11 @@ const LIST_MAX = 300
 export async function goodsPlaces(db: Reader, siteId: string, outcome: GoodsOutcome): Promise<GoodsPlace[]> {
   if (!STOCK_OUTCOMES.includes(outcome)) return []
   const pick = ({ id, code, name }: GoodsPlace): GoodsPlace => ({ id, code, name })
-  if (outcome === 'QUARANTINE') return (await db.location.findMany({ where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' }, take: LIST_MAX })).map(pick)
-  const finished = (await finishedPlaces(db, siteId)).filter((place) => place.status === 'ACTIVE')
-  if (outcome === 'RESTOCK') return finished.map(pick)
-  const good = new Set(finished.map((place) => place.id))
-  const shelves = await db.location.findMany({ where: { siteId, status: 'ACTIVE', kind: { in: [...SHELVES] } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' }, take: LIST_MAX })
-  return shelves.filter((place) => !good.has(place.id)).map(pick)
+  const places = (await placesWithArea(db, { siteId })).filter((place) => place.status === 'ACTIVE')
+  if (outcome === 'QUARANTINE') return places.filter((place) => place.kind === 'QUARANTINE').slice(0, LIST_MAX).map(pick)
+  if (outcome === 'RESTOCK') return places.filter((place) => place.area.finished).map(pick)
+  // A shelf inside a hold place holds what lies on it: none for second quality.
+  return places.filter((place) => isShelf(place.kind) && !place.area.finished && !place.area.hold).slice(0, LIST_MAX).map(pick)
 }
 
 /** Where second quality went the last time at this site, while that place still stands: named once, then it is known. */

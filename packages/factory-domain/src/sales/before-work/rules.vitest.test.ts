@@ -21,6 +21,11 @@ describe('the design of an order before its work starts', () => {
     expect(designStepOf(facts({ ask: { ...yes, status: 'REFUSED' } }))).toBe('CHANGE')
     expect(designStepOf(facts({ ask: yes, handedOver: at(12) }))).toBe('OFFICE')
   })
+  it('an answer that the office took back is none: it asks again, whatever the answer was', () => {
+    for (const status of ['APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED']) expect(designStepOf(facts({ withDesigner: true, ask: { status, at: at(10), passedAt: null, back: true, pictureBefore: true } })), status).toBe('BACK')
+    expect(designReady('BACK')).toBe(false)
+    expect(designStepOf(facts({ ask: { status: 'APPROVED', at: at(10), passedAt: null, back: true }, handedOver: at(12) }))).toBe('OFFICE')
+  })
   it('a wanted change is the office’s until it is passed on; then the designer has it; their new design is the office’s again', () => {
     const refused = { status: 'REFUSED', at: at(10), passedAt: null }
     expect(designStepOf(facts({ withDesigner: true, ask: refused }))).toBe('CHANGE')

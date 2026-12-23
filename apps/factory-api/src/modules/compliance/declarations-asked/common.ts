@@ -36,5 +36,5 @@ export async function personName(db: Reader, actorId: string): Promise<string> {
   return (await peopleNames(db as FactoryClient, [actorId])).get(actorId) ?? 'Our office'
 }
 
-/** A partner task is due at the end of the request's due day (Europe/Rome). */
-export const taskDueAt = (dueOn: BusinessDate): Date => new Date(businessDayRange(dueOn).end.getTime() - 60_000)
+/** A partner task is due at the end of the request's due day, on the clock of the company that asks. */
+export const taskDueAt = (dueOn: BusinessDate, timeZone: string): Date => new Date(businessDayRange(dueOn, timeZone).end.getTime() - 60_000)

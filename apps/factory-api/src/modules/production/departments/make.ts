@@ -1,7 +1,7 @@
 import type { WorkCentreKind } from '@nexus/factory-domain/product/routing/operations'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { freeCentreCode, missingReady, readyNames, readySeq, WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
+import { centreNameOf, freeCentreCode, missingReady, readyNames, readySeq, WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
 import { defaultOperationCode, departmentRefusalWords, nextDepartmentNumber, type DepartmentRefusal } from '@nexus/factory-domain/production/departments/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 
@@ -104,17 +104,19 @@ export interface MissingCentre {
   readonly siteId: string
   readonly siteCode: string
   readonly kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>
+  /** What it will be called, in the company's language. */
+  readonly name: string
 }
 
 /** The kinds each active plant (or this one site) has no active work centre of (an outside workshop's kind stands at no site). */
 export async function missingCentres(db: Pick<CommandTx, 'site' | 'workCentre'>, kinds: readonly string[], siteId?: string): Promise<MissingCentre[]> {
   const wanted = [...new Set(kinds)].filter((kind): kind is MissingCentre['kind'] => Object.hasOwn(WORK_CENTRE_OF_KIND, kind))
   if (wanted.length === 0) return []
-  const sites = await db.site.findMany({ where: siteId === undefined ? { kind: 'PLANT', status: 'ACTIVE' } : { id: siteId }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true } })
+  const sites = await db.site.findMany({ where: siteId === undefined ? { kind: 'PLANT', status: 'ACTIVE' } : { id: siteId }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true, company: { select: { locale: true } } } })
   if (sites.length === 0) return []
   const centres = await db.workCentre.findMany({ where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE', kind: { in: wanted } }, select: { siteId: true, kind: true } })
   const there = new Set(centres.map((centre) => `${centre.siteId}|${centre.kind}`))
-  return sites.flatMap((site) => wanted.filter((kind) => !there.has(`${site.id}|${kind}`)).map((kind) => ({ companyId: site.companyId, siteId: site.id, siteCode: site.code, kind })))
+  return sites.flatMap((site) => wanted.filter((kind) => !there.has(`${site.id}|${kind}`)).map((kind) => ({ companyId: site.companyId, siteId: site.id, siteCode: site.code, kind, name: centreNameOf(kind, site.company.locale) })))
 }
 
 /** Makes the work centres `missingCentres` names; how many. */
@@ -129,7 +131,7 @@ export async function ensureWorkCentres(tools: CommandTools, kinds: readonly str
     const code = freeCentreCode(centre.kind, taken)
     codes.set(centre.siteId, taken.add(code))
     const id = newId()
-    const name = WORK_CENTRE_OF_KIND[centre.kind].name
+    const { name } = centre
     await tx.workCentre.create({ data: { id, companyId: centre.companyId, siteId: centre.siteId, code, name, kind: centre.kind, createdAt: now, updatedAt: now, createdById: officeActor(tools) }, select: { id: true } })
     tools.audit({ action: 'org.createWorkCentre', recordType: 'WorkCentre', recordId: id, companyId: centre.companyId, siteId: centre.siteId, after: { code, name, kind: centre.kind, status: 'ACTIVE' } })
   }

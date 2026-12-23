@@ -16,6 +16,7 @@ import { calendarKinds, gridDaysOf, hoursOf, scopeNamer, weekBaseOf, type DayKin
 import { chainOf, weekdayName, weekdaysWords } from '../../calendars/model'
 import { PLANNING_SETTINGS_NAMESPACES } from '../../model'
 import { ReadFailed } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../print.css'
 
 export interface LaneDays {
@@ -56,7 +57,7 @@ function Sheet({ model }: { model: CalendarPrintModel }) {
   const intl = INTL_LOCALE[locale]
   const words = useCalendarWords()
   const kinds = calendarKinds(t)
-  const timeZone = model.site?.timeZone ?? 'Europe/Rome'
+  const timeZone = model.site?.timeZone ?? pageTimeZone()
   const ready = model.load.status === 'ready' ? model.load : null
   const yearHref = (year: number) => `${model.prefix}/planning/settings/calendar-print?site=${encodeURIComponent(model.site?.id ?? '')}&year=${year}`
   const dayText = (date: string) => new Intl.DateTimeFormat(intl, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))

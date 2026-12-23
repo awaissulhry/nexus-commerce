@@ -55,6 +55,8 @@
     "acceptedPlain": "La banca l’ha pagata il {day}. Qui non è ancora scritto.",
     "other": "La banca ha pagato {amount} il {day} e nomina questa fattura. Gli importi sono diversi.",
     "otherPlain": "La banca ha un pagamento del {day} che nomina questa fattura. Gli importi sono diversi.",
+    "together_one": "Un solo bonifico, insieme alla fattura {numbers}.",
+    "together_other": "Un solo bonifico, insieme alle fatture {numbers}.",
     "yesFirst": "Prima dille di sì.",
     "yes": "Sì, è questa",
     "write": "Scrivila come pagata",

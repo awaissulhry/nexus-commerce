@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { readProblem, writeProblem } from '../../../_shared/buying/model'
 import { useLive } from '../../../_shared/buying/hooks'
@@ -10,6 +9,7 @@ import { cancelAsked, listAsked, type AskedRequest } from './api'
 import { useAskToBuy } from './AskToBuy'
 import { askCan, type MineModel } from './model'
 import { MyRequests } from './view/MyRequests'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Purchasing › Requests to buy for a person who asks but does not buy (purchasing.requests.ask without purchasing.view,
@@ -90,7 +90,7 @@ export function MineContainer({ prefix }: { prefix: string }) {
     }
   }, [api, load, rows.items, takeBack])
 
-  const model: MineModel = { prefix, can, rows, offline, timeZone: DEFAULT_TIME_ZONE, takeBack }
+  const model: MineModel = { prefix, can, rows, offline, timeZone: pageTimeZone(), takeBack }
   return (
     <>
       <MyRequests

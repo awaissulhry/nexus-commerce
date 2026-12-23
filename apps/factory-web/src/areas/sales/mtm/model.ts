@@ -9,6 +9,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Appointment, AppointmentRow, FittingResult, FittingsTab, MtmCheck, ProfileRecord, ProfilesQuery, QuoteProofs, RepeatFacts, Revision, SentRevision, TemplatePoint, Tiles, Unit } from './api'
 import type { TemplateOption } from './api' // F-SA-222
 import { partyOfAddress } from '../_shared/customer-switcher/model' // F-SA-224
+import { momentAt, wallAt } from '../../../lib/i18n/moment'
 
 /**
  * Sales › Made-to-measure (SCR-036, the rider profile, the worksheet tab; B-W2b-362), pure: who may do what, the list's
@@ -715,12 +716,11 @@ export interface BookDraft {
   readonly invite: boolean
 }
 
-/** A fitting tomorrow at 10:00 (local), an hour, the person as fitter, the invite on. */
+/** A fitting tomorrow at 10:00 (the page's clock), an hour, the person as fitter, the invite on. */
 export function bookDraftFor(now: Date): BookDraft {
-  const start = new Date(now)
-  start.setDate(start.getDate() + 1)
-  start.setHours(10, 0, 0, 0)
-  return { startsAt: start.toISOString(), minutes: 60, place: '', fitter: { kind: 'me' }, fitterName: '', notes: '', invite: true }
+  // A day after today's noon is tomorrow, also on a night the clocks change.
+  const tomorrow = wallAt(momentAt(wallAt(now)!.day, '12:00')!.getTime() + 86_400_000)!.day
+  return { startsAt: momentAt(tomorrow, '10:00')!.toISOString(), minutes: 60, place: '', fitter: { kind: 'me' }, fitterName: '', notes: '', invite: true }
 }
 
 export function bookHeld(draft: BookDraft, now: Date): Phrase | null {

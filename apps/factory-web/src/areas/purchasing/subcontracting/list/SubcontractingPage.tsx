@@ -17,8 +17,8 @@ import { SubcontractingView } from './view/SubcontractingView'
 // B-W2b-344: the Balance open tile and its saved view, days out beside the stock.
 import { openBalances, subcontractorAgeing, type Ageing, type OpenBalances } from '../depth/api'
 import { ageingKey, daysOutBy, DEPTH } from '../depth/model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/purchasing/subcontracting` (SCR-128; `?show=stock` SCR-129): the orders of the saved view (`?view=`, the
@@ -356,7 +356,7 @@ function Container() {
     updates,
     notice,
     newOrder: draft,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     slow,
   }
 

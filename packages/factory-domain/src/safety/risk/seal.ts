@@ -28,6 +28,8 @@ export interface SealSignature {
 }
 
 export interface SealInput {
+  /** The clock its times are written on: the company's. */
+  readonly timeZone?: string
   readonly language: DocumentLanguage
   /** When the PDF is made (its metadata only; the text never shows it). */
   readonly createdAt: string
@@ -146,7 +148,7 @@ export function dvrSeal(input: SealInput): DiscrepancyReport {
     { label: w.author, value: `${version.authorName} (${w.authorKinds[version.authorKind]})` },
     { label: w.file, value: version.fileName },
     { label: w.sha, value: version.sha256 },
-    { label: w.frozen, value: formatDateTime(new Date(version.frozenAt), BUSINESS_TIME_ZONE, input.language) },
+    { label: w.frozen, value: formatDateTime(new Date(version.frozenAt), input.timeZone ?? BUSINESS_TIME_ZONE, input.language) },
     { label: w.frozenBy, value: version.frozenBy ?? w.none },
     { label: w.status, value: w.statuses[version.status] },
     { label: w.certain, value: version.certainDateOn ? date(version.certainDateOn) : w.none },

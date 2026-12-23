@@ -28,6 +28,7 @@ import { ENDS_SOON_DAYS, QUOTE_GROUP_TERMS, type QuoteGroupTerm } from '@nexus/f
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -152,7 +153,7 @@ export function daysUntil(day: string, today: string): number {
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 // ---- the list (SCR-034) -------------------------------------------------------------------------------------------------

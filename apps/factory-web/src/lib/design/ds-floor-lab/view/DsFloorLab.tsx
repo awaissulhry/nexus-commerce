@@ -22,9 +22,10 @@ import { DueCell, dueComparator, type DueValue } from '@nexus/ui/components/DueC
 import { DocumentSeal } from '@nexus/ui/components/DocumentSeal/index'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useDsLabels } from '../../../i18n/ds-labels'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../i18n/format'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
+import { DEFAULT_TIME_ZONE } from '../../../i18n/clock'
 import './ds-floor-lab.css'
 
 /**

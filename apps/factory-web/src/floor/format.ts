@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE } from '../lib/i18n/format'
+import { knownTimeZone, pageTimeZone, setPageTimeZone } from '../lib/i18n/clock'
 import { floorLocaleOf, INTL_LOCALE, type FloorLocale } from '../lib/i18n/locales'
 
 /**
@@ -25,26 +25,19 @@ export interface FloorPlace {
 const toDate = (value: Date | string | number): Date => (value instanceof Date ? value : new Date(value))
 
 let siteZone: string | null = null
-const knownZone = (zone: string): boolean => {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone })
-    return true
-  } catch {
-    return false
-  }
-}
 
 /**
  * owr-a-gh7 (glitch hunt 2026-12-07, row A3) — the clock every floor time is shown in: the signed-in device's site (Site.timezone, sent
  * with GET /floor/me and /floor/device), set by the floor app (FloorApp.tsx) before its screens draw; null or a name `Intl` does not
- * know: the default (Europe/Rome). Before, every floor time was Rome time — 4 hours early on a floor in Pakistan in winter. A view that
+ * know: the page's (lib/i18n/clock), which is set here too, for the parts the floor shares with the office. Before, every floor time was Rome time — 4 hours early on a floor in Pakistan in winter. A view that
  * names a zone (a date-only fact in UTC, a model's site zone) keeps it.
  */
 export function setFloorTimeZone(zone: string | null | undefined): void {
-  siteZone = zone && knownZone(zone) ? zone : null
+  siteZone = knownTimeZone(zone) ? zone : null
+  setPageTimeZone(siteZone)
 }
 /** The clock of the floor's times now (the site's, else the default). */
-export const floorTimeZone = (): string => siteZone ?? DEFAULT_TIME_ZONE
+export const floorTimeZone = (): string => siteZone ?? pageTimeZone()
 
 export function floorNumber(value: number, locale: string, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(floorIntlOf(locale), options).format(value)

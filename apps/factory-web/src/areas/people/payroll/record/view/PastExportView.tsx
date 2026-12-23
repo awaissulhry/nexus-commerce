@@ -7,7 +7,6 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
 import { PEOPLE_WAITING, type Loaded, type Notice } from '../../../_shared/parts'
 import type { ExportFile, ExportLink, ExportRecord } from '../../api'
 import { checkState, checkWords, isLatest, monthWords, orderedChecks, payrollHref, recordHref, rowCorrectHeld, type PayrollCan } from '../../model'
@@ -20,6 +19,7 @@ import { FileCard } from '../../view/SendStep'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordWaiting, waitingOf } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-159-record — one past export's view model. */
 export interface PastExportModel {
@@ -139,7 +139,7 @@ function Body({ model, record, actions }: { model: PastExportModel; record: Expo
   const said = useSaid()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const checks = orderedChecks(record.checks)
   return (
     <div className="fw-pp-split">
@@ -232,7 +232,7 @@ function Body({ model, record, actions }: { model: PastExportModel; record: Expo
 function Links({ model, record, actions }: { model: PastExportModel; record: ExportRecord; actions?: PastExportActions }) {
   const t = usePayrollWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   return (
     <Card padded className="fw-pay-card">
       <h3 className="fw-pp-h3">{t('record.links')}</h3>

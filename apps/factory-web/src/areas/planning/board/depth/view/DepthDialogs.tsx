@@ -14,6 +14,7 @@ import type { BoardActions, BoardDialog, BoardViewModel } from '../../view-model
 import { backlogChanges, backlogLeftOut, materialWords, sheetLanes, triedMoveWords, type DepthWords } from '../model'
 import { DaySheetPreview } from './DaySheetPreview'
 import { MultiSelect } from '../../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * The board's W2b pop-ups (SCR-122, B-W2b-337): the material check of a drop ("Leather arrives 14 Nov. Earliest start with
@@ -138,7 +139,7 @@ function SubcontractDialog({ dialog, model, board, actions, words, aw, say, onCl
     >
       <div className="fw-pbd-stack">
         {dialog.done ? (
-          <Banner tone={dialog.done.stayed ? 'warning' : 'success'} title={outsideDoneWords(dialog.done.answer, aw, board?.site.timeZone ?? 'Europe/Rome')}>
+          <Banner tone={dialog.done.stayed ? 'warning' : 'success'} title={outsideDoneWords(dialog.done.answer, aw, board?.site.timeZone ?? pageTimeZone())}>
             {dialog.done.stayed ? t('subcontract.barStayed', { reason: say(dialog.done.stayed) }) : null}
           </Banner>
         ) : null}
@@ -196,7 +197,7 @@ function SubcontractDialog({ dialog, model, board, actions, words, aw, say, onCl
         {timing ? (
           <>
             <Banner tone={timing.late ? 'warning' : 'info'} title={kitSentence(timing, aw)} />
-            <KeyValue columns={2} labelCase="sentence" items={kitFacts(timing, board?.site.timeZone ?? 'Europe/Rome', aw)} />
+            <KeyValue columns={2} labelCase="sentence" items={kitFacts(timing, board?.site.timeZone ?? pageTimeZone(), aw)} />
             <section aria-labelledby="fw-pbd-kit">
               <h3 className="fw-pb-h3" id="fw-pbd-kit">
                 {t('subcontract.kit')}

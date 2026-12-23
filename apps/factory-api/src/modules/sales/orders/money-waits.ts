@@ -15,6 +15,9 @@ const HEARS: readonly Permission[] = [grainPermission('price') as Permission, OR
 export const hearsWaitsWhere = (actor: Actor): Prisma.SalesOrderWhereInput =>
   anyOf(HEARS.map((right) => scopeWhere(actor, right, { company: 'companyId', party: 'partyId' }))) as Prisma.SalesOrderWhereInput
 
+/** Who reads what was typed about an order's price or the customer's credit (a no of a second person, a stop passed): who reads prices, or has the order in hand. */
+export const readsPriceWords = (actor: Actor, scope: { readonly companyId: string; readonly partyId: string }): boolean => can(actor, grainPermission('price'), scope) || can(actor, ORDERS_MANAGE, scope)
+
 /** Whether there is any order of which this person hears it: else nothing is counted for them, not even "0". */
 export const hearsAnyWaits = (actor: Actor): boolean => hearsWaitsWhere(actor) !== NO_ROWS
 

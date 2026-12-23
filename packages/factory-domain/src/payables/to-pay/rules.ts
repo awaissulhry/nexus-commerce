@@ -78,3 +78,6 @@ export const samePayment = (saidOn: string, bankOn: string): boolean => Math.abs
 /** Why a supplier's line is left out of "accept all": the customers' money of the same press goes in all the same. */
 export const LINE_LEFT = ['CLOSED_MONTH', 'AMOUNT'] as const
 export type LineLeft = (typeof LINE_LEFT)[number]
+
+/** One transfer for several invoices: what all of them ask together. */
+export const asksTogether = (invoices: readonly { readonly transfer: number; readonly whole: number }[]): { transfer: number; whole: number } => ({ transfer: invoices.reduce((sum, invoice) => sum + invoice.transfer, 0), whole: invoices.reduce((sum, invoice) => sum + invoice.whole, 0) })

@@ -665,4 +665,52 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     // The database holds the same rule for every login.
     await expect(admin(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])).rejects.toThrow(/no longer changes \(Q31\)/)
   })
+
+  it('a product with pieces out there stops being protective only by who keeps the declarations, with a reason that is kept; before the first piece it is an edit', async () => {
+    const numbered = SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>
+    const session = (permissions: Permission[]): SessionContext => ({ ...numbered, grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] }) as SessionContext
+    SESSIONS.editor = session([VIEW, MANAGE, 'product.styles.editRule.override'])
+    SESSIONS.declarer = session([VIEW, MANAGE, 'product.styles.editRule.override', 'compliance.declarations.manage'])
+    const paths = (error: Json): string[] => (error.issues as Json[]).map((issue) => issue.path)
+    const [{ id }] = (await admin(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-03'`, [numbered.tenantId])) as [{ id: string }]
+    const now = async () => (await ok('declarer', 'GET', `/product/styles/${id}`)).style
+    const style = await now()
+    expect(style.ppeCategory).not.toBe('NOT_PPE')
+    const none = { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409))).toContain('check/PROTECTION_GOES')
+    // A step down to category I: no certificate would be asked any more. The same stop, and it says so.
+    const down = { ppeCategory: 'CATEGORY_I', ppeStandard: null, ppeClass: null }
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, { version: style.version, ...down }, 409))).toContain('check/PROTECTION_GOES')
+    const lower = await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...down }, 409)
+    expect((lower.issues as Json[]).find((issue) => issue.path === 'override/PROTECTION_GOES')!.message).toMatch(/certificate/)
+    const asked = await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none }, 409)
+    expect(paths(asked)).toContain('override/PROTECTION_GOES')
+    const codes = paths(asked).map((path) => path.replace('override/', ''))
+    // The other stops passed, this one not: it is asked still.
+    if (codes.length > 1) expect(paths(await refused('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none, override: { reason: 'Made-up reason, long enough.', codes: codes.filter((code) => code !== 'PROTECTION_GOES') } }, 409))).toContain('override/PROTECTION_GOES')
+    const gone = (await ok('declarer', 'PATCH', `/product/styles/${id}`, { version: style.version, ...none, override: { reason: 'It was entered wrongly: it has no protectors (made-up).', codes } })).style
+    expect(gone.ppeCategory).toBe('NOT_PPE')
+    const [kept] = await admin(`SELECT to_jsonb(a) AS row FROM "AuditLog" a WHERE "recordId" = $1 AND "recordType" = 'Style' ORDER BY "at" DESC, id DESC LIMIT 1`, [id])
+    expect(kept!.row).toMatchObject({ before: { ppeCategory: style.ppeCategory }, after: { ppeCategory: 'NOT_PPE' } })
+    expect(JSON.stringify(kept!.row)).toContain('It was entered wrongly')
+    // Back again: this stop never asks.
+    const back = await call('editor', 'PATCH', `/product/styles/${id}`, { version: gone.version, ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass })
+    expect(back.body).not.toContain('PROTECTION_GOES')
+    // A product nobody made or ordered yet.
+    const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [numbered.tenantId])
+    const fresh = (await ok('editor', 'POST', '/product/styles', { code: 'PPE-NEW-01', name: 'New jacket (made up)', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' }, 201)).style
+    // Sold before this app: no order, no work, no stock, but a paper names it (an entry of the register, planted).
+    const entry = newId()
+    const planted = async (sql: string, values: unknown[]) => {
+      await admin('BEGIN')
+      await admin('SET LOCAL session_replication_role = replica')
+      const rows = await admin(sql, values)
+      await admin('COMMIT')
+      return rows
+    }
+    expect(await planted(`INSERT INTO "PpeRegisterEntry" SELECT (jsonb_populate_record(NULL::"PpeRegisterEntry", to_jsonb(r) || jsonb_build_object('id', $1::text, 'reference', 'TEST-REG-1', 'styleId', $2::text))).* FROM "PpeRegisterEntry" r WHERE r."tenantId" = $3 LIMIT 1 RETURNING id`, [entry, fresh.id, numbered.tenantId])).toHaveLength(1)
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none }, 409))).toContain('check/PROTECTION_GOES')
+    await planted(`DELETE FROM "PpeRegisterEntry" WHERE id = $1`, [entry])
+    expect((await ok('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none })).style.ppeCategory).toBe('NOT_PPE')
+  })
 })

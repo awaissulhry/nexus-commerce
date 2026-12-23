@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import { businessDate, isBusinessDate, type BusinessDate } from '../../core/time'
+import { BUSINESS_TIME_ZONE, businessDate, isBusinessDate, type BusinessDate } from '../../core/time'
 import { csvText } from '../../views/exports'
 
 /**
@@ -106,6 +106,8 @@ export interface ReportContext {
   readonly company: ReportCompany
   /** When it was made (the command's time) and by whom (the office user's name). */
   readonly madeAt: Date
+  /** The clock it is written on: the company's. */
+  readonly timeZone?: string
   readonly madeBy: string
 }
 
@@ -205,10 +207,10 @@ export interface TraceReport {
   readonly counts: { readonly nodes: number; readonly customersExact: number; readonly customersPossible: number; readonly customersByAsOfExact: number; readonly customersByAsOfPossible: number; readonly gaps: number }
 }
 
-/** "12/11/2026 10:42" in Rome time (it) or "2026-11-12 10:42" (en). */
-function stamp(at: Date, language: TraceReportLanguage): string {
+/** "12/11/2026 10:42" on the company's clock (it) or "2026-11-12 10:42" (en). */
+function stamp(at: Date, language: TraceReportLanguage, timeZone: string = BUSINESS_TIME_ZONE): string {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
       .formatToParts(at)
       .map((part) => [part.type, part.value]),
   ) as Record<string, string>
@@ -289,7 +291,7 @@ export function reportFileName(startCode: string, madeOn: BusinessDate, format: 
 export function composeTraceReport(trace: ReportTrace, request: TraceReportRequest, context: ReportContext, format: TraceReportFormat): TraceReport {
   const { language } = context
   const words = WORDS[language]
-  const madeOn = businessDate(context.madeAt)
+  const madeOn = businessDate(context.madeAt, context.timeZone)
   const asOf = request.asOf ?? madeOn
   const reached = reachedBy(trace, asOf)
   const sideOf = (node: ReportNode): string => (node.key === trace.start.key ? (words.side.START ?? 'START') : node.sides.map((side) => words.side[side] ?? side).join(', '))
@@ -315,7 +317,7 @@ export function composeTraceReport(trace: ReportTrace, request: TraceReportReque
     { label: words.facts.start, value: words.start(startKind, trace.start.code) },
     { label: words.facts.direction, value: words.direction[trace.direction] },
     { label: words.facts.asOf, value: day(asOf, language) },
-    { label: words.facts.madeAt, value: stamp(context.madeAt, language) },
+    { label: words.facts.madeAt, value: stamp(context.madeAt, language, context.timeZone) },
     { label: words.facts.madeBy, value: context.madeBy },
     ...(request.note?.trim() ? [{ label: words.facts.note, value: request.note.trim() }] : []),
   ]
@@ -344,7 +346,7 @@ export function composeTraceReport(trace: ReportTrace, request: TraceReportReque
     rows,
     gapsTitle: words.gaps,
     gaps: trace.gaps.length > 0 ? trace.gaps.map((gap) => `${gap.severity} · ${gap.message}`) : [words.noGaps],
-    closing: words.closing(stamp(context.madeAt, language)),
+    closing: words.closing(stamp(context.madeAt, language, context.timeZone)),
     page: words.page,
     counts: {
       nodes: trace.nodes.length,

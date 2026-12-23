@@ -1,12 +1,13 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { at, inShell, LOCATIONS, PREFIX, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { at, inShell, LOCATIONS, PREFIX, ROLE_PERMISSIONS, type RoleCase } from '../../../_shared/stock/fixtures'
 import { NORTH_ALL, overviewOf } from '../demo/fixtures'
 import { locationsCan, type RecordTab } from '../model'
 import { LocationRecordView, type LocationRecordModel } from './view/LocationRecordView'
 // B-W2b-327: the block, the kinds' profiles, Default for, the Labels tab, Print labels.
 import { BIN_LABEL, DEFAULTS, PLACES, PRINTERS, RACK_LABEL } from '../../stock/depth/demo/fixtures'
 import type { PlaceSite } from '../depth/api'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Design cases of SCR-065's Location record (made-up data: ../demo.ts): bin N-MAG-A-01 with three hides, rack A with its
@@ -27,7 +28,7 @@ function base(role: RoleCase, locationId: string, over: Partial<LocationRecordMo
       includeInside: false,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       busy: false,
       conflict: false,
       savedAt: null,

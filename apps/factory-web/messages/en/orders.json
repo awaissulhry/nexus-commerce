@@ -236,6 +236,7 @@
       "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
       "designBefore": "The question to the customer was for the picture before",
+      "designBack": "The customer’s answer about the design was taken back: ask again",
       "designWaits": "The design waits for the customer’s approval",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",

@@ -1,10 +1,10 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import type { NowBasket, NowRow } from '../api'
 import { dueWords, oldest, sinceOf, wordsIn, type Departments } from '../model'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /** The page's sentences, from the facts of a row: said once, for the list and for the panel. */
 
@@ -26,11 +26,11 @@ export const dayWords = (day: string, today: string): string => {
 
 export function sinceWords(iso: string | null, say: Say): string | null {
   if (iso === null) return null
-  const since = sinceOf(iso, say.now, (date) => businessDate(date))
+  const since = sinceOf(iso, say.now, pageDayOf)
   const time = formatTime(iso, { locale: say.locale })
   if (since.kind === 'minutes') return since.minutes < 1 ? say.t('since.now') : say.t('since.minutes', { count: since.minutes })
   if (since.kind === 'time') return say.t('since.time', { time })
-  return since.kind === 'yesterday' ? say.t('since.yesterday', { time }) : say.t('since.day', { day: dayWords(businessDate(new Date(iso)), say.today) })
+  return since.kind === 'yesterday' ? say.t('since.yesterday', { time }) : say.t('since.day', { day: dayWords(pageDayOf(iso), say.today) })
 }
 
 /** The day of a row and what is said under it: "18/12" and "4 days late"; `tone`: how it is drawn. */

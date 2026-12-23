@@ -15,6 +15,7 @@ import { assertNoPayByLink } from '../../../platform/links/pay'
 import { deliverLinkMail, queueLinkMail } from '../deposit-link'
 import { assertMay, officeContextOf } from '../store'
 import { INTENT_COLUMNS, officeIntentView, targetFacts } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The office's side of paying online (B-W2b-185):
@@ -64,10 +65,11 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
   const contact = await contactOf(request, invoice.partyId, body.contactId)
   const party = await request.withClient((db) => db.party.findUnique({ where: { id: invoice.partyId }, select: { language: true } }))
   const locale = party?.language === 'en' ? 'en' : 'it'
+  const timeZone = await request.withClient((db) => companyZone(db, invoice.companyId))
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.partyId, linkId }).value
   const mailFor = (expiresAt: Date, url: string | null) =>
-    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? (locale === 'it' ? invoice.dueDate.split('-').reverse().join('/') : invoice.dueDate) : null, expiresOn: formatExpiry(expiresAt, locale), message: body.message ?? null }, url)
+    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? (locale === 'it' ? invoice.dueDate.split('-').reverse().join('/') : invoice.dueDate) : null, expiresOn: formatExpiry(expiresAt, locale, timeZone), message: body.message ?? null }, url)
 
   const { result, replayed } = await command(request, { name: 'payments.sendPayLink', idempotencyKey, input: { invoiceId, ...body } }, async (tools) => {
     const { tx, now } = tools

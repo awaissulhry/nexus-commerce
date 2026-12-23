@@ -1,5 +1,6 @@
 import type { Locale } from '../../email/rules'
 import type { ShipmentStatus } from '../shipments'
+import { BUSINESS_TIME_ZONE } from '../../core/time'
 
 /**
  * The mail that brings a customer the branded tracking page of a shipment (B-W2b-170; LOG-062), pure: its subject and
@@ -18,11 +19,13 @@ export interface TrackingLinkMail {
   readonly carrierName: string | null
   /** The carrier's expected delivery, while packed or on the way. */
   readonly expectedDeliveryAt: Date | null
+  /** The clock its day is written on: the company's. */
+  readonly timeZone?: string | undefined
   /** Sent because the customer asked for a new link. */
   readonly renewal: boolean
 }
 
-const day = (instant: Date, locale: Locale): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', dateStyle: 'long' }).format(instant)
+const day = (instant: Date, locale: Locale, timeZone: string = BUSINESS_TIME_ZONE): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, dateStyle: 'long' }).format(instant)
 
 const TEXT = {
   it: {
@@ -68,7 +71,7 @@ const TEXT = {
 export function trackingLinkMailValues(input: TrackingLinkMail, url: string | null): Readonly<Record<string, string>> {
   const words = TEXT[input.locale]
   const order = input.customerRef ?? input.orderNumber ?? input.shipmentNumber
-  const expected = input.expectedDeliveryAt ? day(input.expectedDeliveryAt, input.locale) : ''
+  const expected = input.expectedDeliveryAt ? day(input.expectedDeliveryAt, input.locale, input.timeZone) : ''
   const facts = [input.carrierName ? words.carrier(input.carrierName) : null, expected ? words.eta(expected) : null].filter((line): line is string => line !== null)
   return {
     'order.number': order,
@@ -87,7 +90,7 @@ export function trackingLinkMail(input: TrackingLinkMail, url: string | null): {
   const words = TEXT[input.locale]
   const order = input.customerRef ?? input.orderNumber ?? input.shipmentNumber
   const opening = input.renewal ? words.renewal(order, input.shipmentNumber) : words.where(input.status, order, input.shipmentNumber)
-  const facts = [input.carrierName ? words.carrier(input.carrierName) : null, input.expectedDeliveryAt ? words.eta(day(input.expectedDeliveryAt, input.locale)) : null].filter((line): line is string => line !== null)
+  const facts = [input.carrierName ? words.carrier(input.carrierName) : null, input.expectedDeliveryAt ? words.eta(day(input.expectedDeliveryAt, input.locale, input.timeZone)) : null].filter((line): line is string => line !== null)
   const body = [words.hello, opening, ...(facts.length > 0 ? [facts.join('\n')] : []), `${words.follow}\n${url ?? `[${words.kept}]`}`, words.ends].join('\n\n')
   return { subject: words.subject(order, input.companyName), body }
 }

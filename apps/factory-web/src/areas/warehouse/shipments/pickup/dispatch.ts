@@ -1,4 +1,5 @@
 import { DEPTH_NS } from '../queue/shared/depth'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Pickups, the day's close, export and shipping settings on screen (B-W2b-412; SCR-650 … SCR-659): what every part of this
@@ -47,7 +48,7 @@ export function dispatchAbilitiesOf(permissions: readonly string[]): DispatchAbi
 }
 
 /** The wall clock of an instant in a zone: its day (YYYY-MM-DD) and time (HH:MM). */
-export function wallOf(instant: string, timeZone = 'Europe/Rome'): { day: string; time: string } {
+export function wallOf(instant: string, timeZone = pageTimeZone()): { day: string; time: string } {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       .formatToParts(new Date(instant))

@@ -8,13 +8,13 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import type { FaceGate, LogAudience, LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
-import { PAYMENT_ACT_STARTS } from '@nexus/factory-domain/sales/order-log/payments'
+import { PAYMENT_ACT_STARTS, reasonOfMoney } from '@nexus/factory-domain/sales/order-log/payments'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { nameInstead } from '../../brand-privacy/facts'
 import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { hearsWaitsOf } from './money-waits'
+import { hearsWaitsOf, readsPriceWords } from './money-waits'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
 /**
@@ -227,12 +227,16 @@ export async function officeRows(db: Reader, actor: Actor, read: readonly Pick<A
   })
 }
 
+/** A row as this person reads it: what was typed about a price or the credit only for who reads prices or has the order in hand; the row stays. */
+export const forReader = <T extends LogAuditRow>(actor: Actor, place: LogPlace, row: T): T => (row.reason !== null && reasonOfMoney(row) && !readsPriceWords(actor, place) ? { ...row, reason: null } : row)
+
 /** One page of the log, as the office reads it. */
 async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
   const page = await readLogPage(db, records, query, { ...filter, noPayments: !hearsWaitsOf(actor, place) })
+  const read = page.rows.map((row) => forReader(actor, place, row))
   const people = await peopleOf(db, page.rows, 'office')
   const gate: FaceGate = { workerNamesOpen: true }
-  const rows = buildOrderLog(page.rows, { door: 'office', gate, ...people, labels: records.labels })
+  const rows = buildOrderLog(read, { door: 'office', gate, ...people, labels: records.labels })
   return { rows: await officeRows(db, actor, page.rows, rows, () => place), nextCursor: page.nextCursor }
 }
 

@@ -13,6 +13,7 @@ import { useValidityWords } from '../../../_shared/validity/ValidityBar'
 import type { Actions, Board, Expiries, Feed } from '../../api'
 import { boardAsked, marketName, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
 import { cellOfLine, cellWord, lineHead, monthLabel } from '../../view/Panels'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../status.css'
 
 /** SCR-314 — the status board on paper or as a PDF (design tab:cs-print "for a management review; filters written at the top"). */
@@ -54,6 +55,7 @@ function Print({ model }: { model: StatusPrintModel }) {
   const locale = useLocale()
   const ds = useDsWords()
   const validity = useValidityWords()
+  const printed = usePrintedWhen()
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, { locale })
   if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   const { board, actions, feed, expiries } = model
@@ -77,7 +79,7 @@ function Print({ model }: { model: StatusPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={ready ? null : t('print.held')}

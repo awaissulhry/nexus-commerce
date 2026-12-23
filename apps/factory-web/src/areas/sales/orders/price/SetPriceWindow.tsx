@@ -17,6 +17,7 @@ import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type Pr
 import { askStartsOn, bodyOf, fieldOf, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
+import { serverYear } from '../../../../lib/i18n/clock'
 
 /**
  * "Set the price" of one order, for who sees prices: every line with its field, the sum, and two ticks — the customer must say yes (asked on its
@@ -53,7 +54,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
   const held = heldOf(view, typed, asks, busy, why)
   const kept = view ? keepable(view, typed) : []
   const mayKeep = session.permissions.includes('pricelists.manage') && view?.currency === 'EUR' && kept.length > 0
-  const year = new Date().getFullYear()
+  const year = serverYear()
   const number = view?.number ?? p('noNumber')
   const money = (value: number | null) => (value === null || !view ? '—' : formatMoney(value, view.currency, locale))
 

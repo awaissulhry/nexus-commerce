@@ -6,6 +6,7 @@ import { GATE_FEED_FILTERS, STATUS_BOARD_FILTERS } from '@nexus/factory-domain/v
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../list-frame/filters/model'
 import { CELL_STATES, GAP_TYPES, GATES, type ActionLine, type BoardRow, type CellState, type FeedState, type FixPlace, type Gate, type GateEvent, type Market } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The pure rules of Compliance › Status board (B-W2b-266, SCR-119; the print window SCR-314): what this person may open (from the
@@ -291,7 +292,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const latestUntil = (now: Date, maxDays: number): Date => new Date(now.getTime() + Math.min(Math.max(maxDays, 0), OVERRIDE_DAYS_MAX) * DAY_MS)
 
 /** A business day as YYYY-MM-DD in Rome (the site's zone). */
-export const romeDay = (instant: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant)
+export const romeDay = (instant: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant)
 
 /** The end of a day in Rome as an instant (23:59:59 there). */
 export function endOfRomeDay(day: string): Date {

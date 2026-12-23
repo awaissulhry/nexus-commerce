@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { notLeft } from '../baskets/left'
+import { notLeft, stillHere } from '../baskets/left'
 import { NOT_A_REPAIR } from '../work-orders/repair-basket'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { CUSTOMER_PAUSE_REASON } from '@nexus/factory-domain/production-brand/accept'
@@ -75,7 +75,7 @@ export async function basketsNow(db: Reader, actor: Actor, sites: readonly SiteN
       { OR: [{ workOrder: { is: { status: { in: [...LIVE_WORK] } } } }, { AND: [NOT_A_REPAIR, { workOrderSize: { is: { salesOrderLine: { is: { order: { is: { status: { in: [...OPEN_ORDERS] } } } } } } } }] }] },
     ],
   }
-  const read = await basketFacts(db, where, now, { profiles: true }, true)
+  const read = await basketFacts(db, await stillHere(db, where, true), now, { profiles: true }, true)
   return { ...read, facts: await notLeft(db, read.facts, now) }
 }
 

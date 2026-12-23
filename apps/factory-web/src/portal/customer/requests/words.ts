@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The words of the customer's request page (`portal-requests`, B-TH-222) and its writers of days and times (Europe/Rome). */
 export interface RequestWords {
@@ -21,8 +22,8 @@ export function requestWordsFor(t: RequestWords['t'], locale: Locale): RequestWo
     t,
     locale,
     day: (iso) => formatDate(`${iso.slice(0, 10)}T12:00:00Z`, { locale, timeZone: 'UTC' }),
-    at: (iso) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
-    time: (iso) => formatTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
+    time: (iso) => formatTime(iso, { locale, timeZone: pageTimeZone() }),
   }
 }
 

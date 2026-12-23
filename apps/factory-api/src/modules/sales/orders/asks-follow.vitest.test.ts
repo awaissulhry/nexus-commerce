@@ -4,6 +4,7 @@ import { orderEndedWords } from '../../../platform/approvals-out/adapter'
 import { TASK_SOURCES } from '../../../platform/portal/tasks/sources'
 import { noStepUp } from '../change-requests/refuse-agreed'
 import { floorAskKey, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey } from './ask-sources'
+import { reasonForCustomer, TURNED_DOWN_REASON } from '@nexus/factory-domain/sales/orders/turned-down'
 import { askHandlers, endedWhy, payMovesOf, questionAnswered } from './asks-follow'
 import { revisedQuestion } from './ask-revised'
 import { orderHandlers } from './handlers'
@@ -15,40 +16,45 @@ const open = { id: 'a', status: 'OPEN', dueDate: DAY, rest: false }
 const task = (over: Partial<{ sourceKey: string; status: 'OPEN' | 'DONE' | 'CANCELLED'; dueAt: Date | null }> = {}) => ({ sourceKey: 'DepositRequest:a', status: 'OPEN' as const, dueAt: null, ...over })
 
 describe('item 13: one task per deposit or rest asked for', () => {
-  const dueAt = payMovesOf({ status: 'CONFIRMED' }, [open], [])[0]!.dueAt
+  const dueAt = payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [open], [])[0]!.dueAt
 
   it('asked: opened, due at the end of its business day; nothing to do when it stands', () => {
-    expect(payMovesOf({ status: 'CONFIRMED' }, [open], [])).toEqual([{ key: 'DepositRequest:a', do: 'open', dueAt }])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [open], [])).toEqual([{ key: 'DepositRequest:a', do: 'open', dueAt }])
     expect(dueAt!.toISOString()).toBe('2026-12-20T22:59:59.999Z') // Europe/Rome, winter
-    expect(payMovesOf({ status: 'CONFIRMED' }, [open], [task({ dueAt })])).toEqual([])
-    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, rest: true }], [])[0]!.key).toBe('RestRequest:a')
+    // In Lahore the day ends four hours earlier than in Italy, and it is the same day.
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Asia/Karachi' }, [open], [])[0]!.dueAt!.getTime()).toBe(dueAt!.getTime() - 4 * 3_600_000)
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [open], [task({ dueAt })])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [{ ...open, rest: true }], [])[0]!.key).toBe('RestRequest:a')
   })
   it('its day moved: moved; paid: done; waived: cancelled; asked again: reopened', () => {
-    expect(payMovesOf({ status: 'CONFIRMED' }, [open], [task({ dueAt: new Date(0) })])).toEqual([{ key: 'DepositRequest:a', do: 'move', dueAt }])
-    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, status: 'PAID' }], [task()])[0]!.do).toBe('done')
-    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, status: 'WAIVED' }], [task()])[0]!.do).toBe('cancel')
-    expect(payMovesOf({ status: 'CONFIRMED' }, [open], [task({ status: 'CANCELLED' })])[0]!.do).toBe('reopen')
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [open], [task({ dueAt: new Date(0) })])).toEqual([{ key: 'DepositRequest:a', do: 'move', dueAt }])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [{ ...open, status: 'PAID' }], [task()])[0]!.do).toBe('done')
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [{ ...open, status: 'WAIVED' }], [task()])[0]!.do).toBe('cancel')
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [open], [task({ status: 'CANCELLED' })])[0]!.do).toBe('reopen')
   })
   it('"I paid" waits for us: done, not asked again meanwhile; "not found", or a part of it recorded: opened again', () => {
     const said = { ...open, said: true }
-    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [task()])).toEqual([{ key: 'DepositRequest:a', do: 'done', dueAt: null }])
-    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [])).toEqual([])
-    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [task({ status: 'DONE' })])).toEqual([])
-    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, said: false }], [task({ status: 'DONE' })])).toEqual([{ key: 'DepositRequest:a', do: 'reopen', dueAt }])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [said], [task()])).toEqual([{ key: 'DepositRequest:a', do: 'done', dueAt: null }])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [said], [])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [said], [task({ status: 'DONE' })])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [{ ...open, said: false }], [task({ status: 'DONE' })])).toEqual([{ key: 'DepositRequest:a', do: 'reopen', dueAt }])
     expect(askHandlers().find((handler) => handler.name === 'sales.customerPaysDeposit')!.events).toEqual(expect.arrayContaining(['payment_notice.sent', 'payment_notice.answered']))
   })
   it('an order that waits for OUR yes, or that ended, asks for no money', () => {
     for (const status of ['PENDING_APPROVAL', 'CLOSED', 'CANCELLED']) {
-      expect(payMovesOf({ status }, [open], []), status).toEqual([])
-      expect(payMovesOf({ status }, [open], [task()]), status).toEqual([{ key: 'DepositRequest:a', do: 'cancel', dueAt: null }])
+      expect(payMovesOf({ status, timeZone: 'Europe/Rome' }, [open], []), status).toEqual([])
+      expect(payMovesOf({ status, timeZone: 'Europe/Rome' }, [open], [task()]), status).toEqual([{ key: 'DepositRequest:a', do: 'cancel', dueAt: null }])
     }
-    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, status: 'PAID' }], [task({ status: 'DONE' })])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED', timeZone: 'Europe/Rome' }, [{ ...open, status: 'PAID' }], [task({ status: 'DONE' })])).toEqual([])
   })
 })
 
 describe('item 6: an ended order asks nothing', () => {
   it('says why in the customer’s language, one full stop', () => {
     expect(endedWhy('CANCELLED', 'The season was called off.', 'en')).toBe('The order was cancelled: The season was called off.')
+    // Our second person turned it down: the customer reads that the order was cancelled, never our words for it.
+    expect(endedWhy('CANCELLED', reasonForCustomer(TURNED_DOWN_REASON), 'en')).toBe('The order was cancelled.')
+    expect([reasonForCustomer(`${TURNED_DOWN_REASON}: Made-up: too cheap`), reasonForCustomer('The season was called off.')]).toEqual([null, 'The season was called off.'])
     expect(endedWhy('CLOSED', null, 'it')).toBe('L’ordine è stato chiuso.')
     expect(endedWhy('WITHDRAWN', '  ', null)).toBe('L’ordine è stato ritirato.')
     expect(endedWhy('REFUSED', 'x'.repeat(900), 'en').length).toBeLessThanOrEqual(500)

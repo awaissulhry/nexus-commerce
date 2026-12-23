@@ -22,7 +22,7 @@ import { readPapers } from '../papers-needed/read'
 import { draftInCommand, planNewShipment, type CreateShipmentInput } from '../shipments/shipments'
 import { orderRefsOfShipment } from '../shipments/orders-of'
 import { packLineOf, readContents, readShipment, type ShipmentHeader } from '../store'
-import { leavingWarningsOf } from '../warehouse-leg/payment'
+import { leavingWarningsOf, UNPAID_AT_LEAVING } from '../warehouse-leg/payment'
 import { freeSerialsOf, pieceLabel } from './boxes'
 import type { WindowView } from './contract'
 import { courierLabelFilesOf } from './papers'
@@ -66,7 +66,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   const live = await liveDdtOf(db, shipment.id)
   const mayNote = mayOn(context, SHIPPING_DDT_ISSUE, shipment)
   const due = shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? await leavingWarningsOf(db, shipment, { toOurWarehouse: leg !== null }) : []
-  const unpaid = !due.includes('PAYMENT_DUE_AT_SHIP') ? [] : await db.salesOrderMilestone.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, kind: 'BEFORE_SHIPPING', status: 'OPEN' }, select: { orderId: true } })
+  const unpaid = !due.includes('PAYMENT_DUE_AT_SHIP') ? [] : await db.salesOrderMilestone.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, ...UNPAID_AT_LEAVING }, select: { orderId: true } })
   const hold = await holdInForce(db, shipment.id)
 
   // The usual courier first, then what this customer's packages allow, then who carried before.

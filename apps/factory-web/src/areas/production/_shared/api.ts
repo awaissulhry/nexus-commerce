@@ -258,7 +258,7 @@ export const workOrderSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   nextActions: z.array(status),
-  orders: z.array(z.object({ id: z.string(), number: z.string(), customerRef: z.string().nullable(), status: z.string(), partyId: z.string(), partyName: z.string(), depositRequired: z.boolean() })),
+  orders: z.array(z.object({ id: z.string(), number: z.string(), customerRef: z.string().nullable(), status: z.string(), partyId: z.string(), partyName: z.string() })),
   cells: z.array(
     z.object({
       id: z.string(),

@@ -11,7 +11,6 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { getWorkOrder, updateWorkOrder } from '../../../production/_shared/api'
 import { liftProductionHold, listProductionHolds } from '../../../production/work-orders/daily/api'
 import { getOrder } from '../../../sales/orders/api'
@@ -73,6 +72,7 @@ import {
   type RequestDialog,
   type RequestReviewModel,
 } from './model'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * F-PR-08 — the container of a customer request's review window in Home › Approvals (Approvals.tsx mounts it; the view draws
@@ -130,7 +130,7 @@ const loadedOf = <T,>(result: PromiseSettledResult<T>): Loaded<T> => {
 }
 
 /** Today in the company's zone (`YYYY-MM-DD`): the first date a counter-offer may name. */
-export const todayIn = (now: Date, timeZone: string = DEFAULT_TIME_ZONE): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayIn = (now: Date, timeZone: string = SERVER_DAY_ZONE): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 export function useRequestReview(host: RequestReviewHost): { readonly model: RequestReviewModel | null; readonly actions: RequestActions; readonly busy: boolean; readonly refresh: () => void } {
   const { api, openId, openAs } = host

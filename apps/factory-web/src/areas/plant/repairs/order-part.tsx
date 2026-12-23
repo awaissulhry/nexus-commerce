@@ -2,12 +2,12 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { readProblem, todayIn } from '../../_shared/buying/model'
 import { askOptions, askToBuy } from '../../purchasing/requests/ask/api'
 import { askBodyOf, askCan, newDraft, sendHeld, sendRefusal, type AskDraft, type AskModel } from '../../purchasing/requests/ask/model'
 import { AskDialog } from '../../purchasing/requests/ask/view/AskDialog'
 import type { Repair } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * "Order the part…" on a repair: the window every office person asks the buyers with (Purchasing › Ask to buy), opened with the repair's
@@ -40,7 +40,7 @@ export function useOrderPart(input: {
   const open = useCallback(
     (repair: Repair) => {
       key.current = newIdempotencyKey()
-      setState({ repair, draft: { ...newDraft(todayIn(DEFAULT_TIME_ZONE), repair.siteId), reason: reasonOf(repair) }, options: { status: 'loading' }, busy: false, problem: null })
+      setState({ repair, draft: { ...newDraft(todayIn(SERVER_DAY_ZONE), repair.siteId), reason: reasonOf(repair) }, options: { status: 'loading' }, busy: false, problem: null })
       void load(repair.siteId)
     },
     [load, reasonOf],
