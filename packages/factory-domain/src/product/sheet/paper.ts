@@ -41,14 +41,14 @@ export const SHEET_WORDS = Object.freeze({
   sizes: 'Sizes',
   material: 'Material',
   protection: 'Protection',
-  revision: 'Revision',
+  revision: 'Version',
   ourRange: 'Our range',
   factoryRange: 'The factory’s range',
   yourDesign: 'Your design',
   madeToMeasure: 'Made to measure',
   oneSize: 'One size',
   notChosen: 'Not chosen yet',
-  noRevision: 'No revision yet',
+  noRevision: 'No version yet',
   noPrice: 'no price on this page',
 })
 

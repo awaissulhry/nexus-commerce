@@ -40,7 +40,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
     if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', message: 'This is a translation: translate the original.' })
     const taken = await db.complianceDocument.findMany({ where: { styleId: row.styleId, kind: KIND, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
     const wanted = await wantedTranslations(db, { companyId: row.companyId, originalLanguage: row.language, languages, packs, taken: taken.map((entry) => entry.language) })
-    if (wanted.length === 0) throw refused('conflict', { code: 'NOTHING_TO_ADD', message: 'Every language these markets ask has a leaflet of this revision already.' })
+    if (wanted.length === 0) throw refused('conflict', { code: 'NOTHING_TO_ADD', message: 'Every language these markets ask has a leaflet of this version already.' })
     if (wanted.length > LANGUAGES_MAX) throw new ValidationError('The translations are not valid.', [{ path: 'body/packs', message: `At most ${LANGUAGES_MAX} languages in one go.` }])
     const style = await db.style.findUniqueOrThrow({ where: { id: row.styleId }, select: STYLE_SELECT })
     const revision = await readRevision(db, row.styleId, row.revision)
@@ -64,7 +64,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       for (const plan of plans) await insertTranslation(tools, original, reads.get(plan.language)!, plan, style.code)
       return documentId
     },
-    { taken: 'This revision has generated user information in one of these languages already.' },
+    { taken: 'This version has generated user information in one of these languages already.' },
   )
   return leafletAfter(caller, documentId)
 }

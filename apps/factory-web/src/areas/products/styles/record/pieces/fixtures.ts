@@ -89,7 +89,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   title: 'Style studio: Files & patterns (pattern pieces)',
   view: StyleDesign,
   cases: [
-    { id: 'owner', label: 'Pattern pieces (draft revision 3)', model: files(ready(demoPieces())), note: 'Ten pieces, 13 per garment; each cell saves by itself; the grade only on the leather line ("Not leather: no grade" on the lining and the membrane); sizes "All sizes", "54–58", "50, 54".' },
+    { id: 'owner', label: 'Pattern pieces (draft version 3)', model: files(ready(demoPieces())), note: 'Ten pieces, 13 per garment; each cell saves by itself; the grade only on the leather line ("Not leather: no grade" on the lining and the membrane); sizes "All sizes", "54–58", "50, 54".' },
     {
       id: 'saving',
       label: 'Cells saving and refused',
@@ -112,11 +112,11 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
       label: 'Add a piece, filled in',
       model: files(ready(demoPieces(), { dialog: { kind: 'piece', pieceId: null }, draft: { ...draftOf(null), name: 'Taschino', quantity: '2', bomLineId: LINE.leather, minGradeId: GRADE.B, grain: 'ALONG', sizes: ['50', '52'] } })),
     },
-    { id: 'add-taken', label: 'Add a piece: name taken', model: files(ready(demoPieces(), { dialog: { kind: 'piece', pieceId: null }, draft: { ...draftOf(null), name: 'manica' } })), note: 'Held: "Another piece of this revision has this name."' },
+    { id: 'add-taken', label: 'Add a piece: name taken', model: files(ready(demoPieces(), { dialog: { kind: 'piece', pieceId: null }, draft: { ...draftOf(null), name: 'manica' } })), note: 'Held: "Another piece of this version has this name."' },
     { id: 'edit', label: 'Open a piece (Enter, or a card on a phone)', model: files(ready(demoPieces(), { dialog: { kind: 'piece', pieceId: PIECES[7]!.id } })) },
     { id: 'sizes', label: 'Sizes of a piece', model: files(ready(demoPieces(), { dialog: { kind: 'sizes', pieceId: PIECES[7]!.id } })), note: 'Every size (follows the range) or only the sizes ticked.' },
     { id: 'remove', label: 'Remove two pieces', model: files(ready(demoPieces(), { dialog: { kind: 'remove', ids: [PIECES[8]!.id, PIECES[9]!.id] } })) },
-    { id: 'released', label: 'Released revision 2 (frozen)', model: files(ready(demoPieces({ revision: REVISIONS[1] })), released), note: 'owr-s4-8: the face is the design’s (answer line + Pattern pieces chips); in its closed More the lock line says "Revision 2 is released: its pattern pieces are frozen" with Go to the draft, and the cells are drawn as text.' },
+    { id: 'released', label: 'Released version 2 (frozen)', model: files(ready(demoPieces({ revision: REVISIONS[1] })), released), note: 'owr-s4-8: the face is the design’s (answer line + Pattern pieces chips); in its closed More the lock line says "Version 2 is released: its pattern pieces are frozen" with Go to the draft, and the cells are drawn as text.' },
     {
       id: 'no-permission',
       label: 'No edit right (viewer)',
@@ -130,7 +130,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
       model: files(ready(demoPieces({ empty: true }))),
       note: '"No pieces listed" + Add piece; the leather line no piece names is pointed out.',
     },
-    { id: 'empty-new', label: 'A new style (no pieces, revision 1)', model: recordModel('owner', { tab: 'patterns', style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, pieces: ready(demoPieces({ revision: { ...REVISIONS[2]!, status: 'DRAFT' }, empty: true })) }) },
+    { id: 'empty-new', label: 'A new style (no pieces, version 1)', model: recordModel('owner', { tab: 'patterns', style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, pieces: ready(demoPieces({ revision: { ...REVISIONS[2]!, status: 'DRAFT' }, empty: true })) }) },
     { id: 'loading', label: 'Loading', model: files({ ...NO_PIECES, part: { status: 'loading' } }) },
     { id: 'error', label: 'Could not load', model: files({ ...NO_PIECES, part: { status: 'error', problem: 'problem.read.unavailable' } }), note: 'The rest of the record stays usable.' },
   ],

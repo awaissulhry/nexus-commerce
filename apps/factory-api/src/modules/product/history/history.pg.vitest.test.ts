@@ -141,7 +141,7 @@ describe('GET /product/styles/:styleId/history — the lines', () => {
       `SELECT r.id, r."styleId", r.revision, r."releasedAt" FROM "StyleRevision" r JOIN "Style" s ON s.id = r."styleId" WHERE s."tenantId" = $1 AND r."releasedAt" IS NOT NULL ORDER BY r."releasedAt", r.id LIMIT 1`,
       [tenant],
     )
-    expect(released, 'a seeded released revision').toBeDefined()
+    expect(released, 'a seeded released version').toBeDefined()
     const releases = async () => ((await get('otto', `/product/styles/${released!.styleId}/history`)).json() as Json).lines.filter((line: Json) => line.code === 'REVISION_RELEASED' && line.subject === String(released!.revision))
     let lines = await releases()
     expect(lines).toHaveLength(1)

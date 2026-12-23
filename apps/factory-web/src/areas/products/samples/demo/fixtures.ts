@@ -362,7 +362,7 @@ export const WO_OPTIONS: WorkOrderOptions = {
   sites: [{ id: uid('5701', 1), code: 'DEMO-PLANT', name: 'Demo plant' }],
   withoutLine: WITHOUT_LINE,
   blockers: [],
-  warnings: ['Draft revision'],
+  warnings: ['Draft version'],
 }
 /** A charged customer round with no confirmed order line: neither way is open (the refusal said). */
 export const WO_OPTIONS_NONE: WorkOrderOptions = {

@@ -106,7 +106,7 @@ export const designScreen = defineDesignScreen<GroupRecordModel>({
         'styles',
       ),
     },
-    { id: 'add-styles-outcome', label: 'Add styles: one added, one refused', model: dialog({ kind: 'styles', q: 'demo', results: [], picked: [], busy: false, outcome: { added: ['DEMO-JKT-07'], refused: [{ code: 'DEMO-JKT-01', key: 'problem.write.state', message: 'Style DEMO-JKT-01 is released: start a new revision first.' }] } }, 'styles') },
+    { id: 'add-styles-outcome', label: 'Add styles: one added, one refused', model: dialog({ kind: 'styles', q: 'demo', results: [], picked: [], busy: false, outcome: { added: ['DEMO-JKT-07'], refused: [{ code: 'DEMO-JKT-01', key: 'problem.write.state', message: 'Style DEMO-JKT-01 is released: start a new version first.' }] } }, 'styles') },
     { id: 'withdraw', label: 'Withdraw from a style', model: dialog({ kind: 'withdraw', offerId: OFFERS[0]!.id }, 'styles') },
     { id: 'edit-group', label: 'Edit group', model: dialog({ kind: 'edit', form: { mode: 'edit', draft: groupDraftOf(GROUP, null), companies: [], everyCompany: false, busy: false, problem: null, refused: [], messages: [] } }) },
     { id: 'archive-group', label: 'Archive the group', model: dialog({ kind: 'archive' }) },

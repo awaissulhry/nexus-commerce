@@ -28,11 +28,11 @@ export function scopedCellsCheck(check: ReleaseCheck, released: WorkOrderScope |
   if (outside.length === 0) return check
   const labels = outside.map((cell) => cell.label).join(', ')
   const one = outside.length === 1
-  const message = `${labels} ${one ? 'is' : 'are'} not released yet: revision ${released.revision} is released for ${released.words} only. Release more of revision ${released.revision} first (Products › Styles › Release), or take ${one ? 'it' : 'them'} out of the work order.`
+  const message = `${labels} ${one ? 'is' : 'are'} not released yet: version ${released.revision} is released for ${released.words} only. Release more of version ${released.revision} first (Products › Styles › Release), or take ${one ? 'it' : 'them'} out of the work order.`
   return {
     code: check.code,
     state: 'BLOCKED',
     message,
-    problems: outside.map((cell) => ({ path: `cells/${cell.id}/scope`, message: `${cell.label}: not released yet (revision ${released.revision} is released for ${released.words} only).` })),
+    problems: outside.map((cell) => ({ path: `cells/${cell.id}/scope`, message: `${cell.label}: not released yet (version ${released.revision} is released for ${released.words} only).` })),
   }
 }

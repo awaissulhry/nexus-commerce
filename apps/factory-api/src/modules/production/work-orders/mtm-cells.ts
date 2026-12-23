@@ -137,7 +137,7 @@ export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | 
   }
   if (problems.length === 0) {
     if (base.state !== 'OK') return base
-    const made = units.map((unit) => `${unit.label} for ${unit.riderName}, ${unit.garmentType} revision ${unit.revision}`).join('; ')
+    const made = units.map((unit) => `${unit.label} for ${unit.riderName}, ${unit.garmentType} version ${unit.revision}`).join('; ')
     return { ...base, message: `${base.message} Made to measure (${made}), the measures confirmed by the factory review.` }
   }
   const message = base.state === 'BLOCKED' ? `${base.message} ${problems.map((problem) => problem.message).join(' ')}` : problems.map((problem) => problem.message).join(' ')

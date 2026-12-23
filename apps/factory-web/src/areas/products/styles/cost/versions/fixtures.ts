@@ -28,7 +28,7 @@ export const designScreen = defineDesignScreen<CostSheetsModel>({
     { id: 'production', label: 'Production manager: no money', model: model({ task: null }, 'production', DEMO_GRAINS.none), note: 'No cost column, no figure; every write held with the missing right.' },
     { id: 'reader', label: 'A reader (costing.view only)', model: model({}, 'reader') },
     { id: 'left-out', label: 'A draft written with an input left out', model: model({ list: { status: 'ready', value: demoVersions(withV4) }, inView: withV4[3]!, record: { status: 'ready', value: demoRecord(withV4[3]!, { leftOut: true }) }, task: null }) },
-    { id: 'new-dialog', label: 'New version from revision 2', model: model({ dialog: { kind: 'new', from: 'COMPONENTS' }, draft: { piecesPerCarton: '12', targetPrice: '260', targetMarginPct: '42' } }) },
+    { id: 'new-dialog', label: 'New version from version 2', model: model({ dialog: { kind: 'new', from: 'COMPONENTS' }, draft: { piecesPerCarton: '12', targetPrice: '260', targetMarginPct: '42' } }) },
     { id: 'new-refused', label: 'New version refused: inputs missing', model: model({ dialog: { kind: 'new', from: 'COMPONENTS' }, problem: { key: 'verRefusal.INCOMPLETE' } }), note: 'The refusal in words from its code; the typed values stay.' },
     { id: 'copy-dialog', label: 'Copy version 2 as a new version', model: model({ dialog: { kind: 'new', from: 'COPY', basedOnId: rows[1]!.id } }) },
     { id: 'send-dialog', label: 'Send for approval (an input left out)', model: model({ list: { status: 'ready', value: demoVersions(withV4) }, inView: withV4[3]!, record: { status: 'ready', value: demoRecord(withV4[3]!, { leftOut: true }) }, task: null, dialog: { kind: 'send' } }) },

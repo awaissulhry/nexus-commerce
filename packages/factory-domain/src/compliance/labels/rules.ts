@@ -52,8 +52,8 @@ export const isLabelEditable = (status: LabelTemplateStatus): boolean => status 
 /** Why a template out of DRAFT is not edited (design 02 `lb-activate`). */
 export const frozenMessage = (code: string, revision: number, status: LabelTemplateStatus): string =>
   status === 'ACTIVE'
-    ? `Label ${code} r${revision} is active: active labels are never edited, a change is a new revision. Work orders keep the revision they were released with.`
-    : `Label ${code} r${revision} is retired: it is kept as it was, never edited. Start a new revision of it instead.`
+    ? `Label ${code} r${revision} is active: active labels are never edited, a change is a new version. Work orders keep the version they were released with.`
+    : `Label ${code} r${revision} is retired: it is kept as it was, never edited. Start a new version of it instead.`
 
 // ---- codes ---------------------------------------------------------------------------------------------------------------
 

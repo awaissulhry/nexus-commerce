@@ -180,7 +180,7 @@ export function requestEditRefusal(request: RequestFacts, fields: readonly strin
   }
   const locked = fields.filter((field) => field !== 'priority')
   if (request.status === 'ACCEPTED' && locked.length > 0) {
-    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is accepted: what, why and the revision stay as they were accepted (only its priority changes).`)
+    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is accepted: what, why and the version stay as they were accepted (only its priority changes).`)
   }
   return null
 }
@@ -336,10 +336,10 @@ export function submitRefusal(
 ): ChangeRefusal | null {
   if (order.status !== 'DRAFT') return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only a draft is submitted.`)
   if (toRevision === null) {
-    return refusal('NO_DRAFT_REVISION', `Change order ${order.number} has no proposed revision yet: start its draft revision (a copy of the released one), make the change there, then submit.`)
+    return refusal('NO_DRAFT_REVISION', `Change order ${order.number} has no proposed version yet: start its draft version (a copy of the released one), make the change there, then submit.`)
   }
   if (toRevision.status !== 'DRAFT') {
-    return refusal('REVISION_NOT_DRAFT', `Revision ${toRevision.revision} is no longer a draft: ${order.number} proposes a draft revision.`)
+    return refusal('REVISION_NOT_DRAFT', `Version ${toRevision.revision} is no longer a draft: ${order.number} proposes a draft version.`)
   }
   if (!approvals.some((approval) => approval.required)) {
     return refusal('NO_APPROVER', `Name at least one required approver for change order ${order.number}: someone other than its author decides it.`)
@@ -392,7 +392,7 @@ export function releaseRefusal(order: OrderFacts & { readonly effect: ChangeEffe
     return refusal(
       'NOT_APPROVED',
       order.status === 'SUBMITTED' || order.status === 'DRAFT'
-        ? `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its revision is released once the change order is approved.`
+        ? `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its version is released once the change order is approved.`
         : `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not released.`,
     )
   }
@@ -414,7 +414,7 @@ export function sendBackRefusal(order: OrderFacts): ChangeRefusal | null {
 
 /** The stop "Send back to draft" passes, in words (the kit's warning). */
 export function sendBackWords(order: OrderFacts & { readonly revision: number | null }): string {
-  const draft = order.revision === null ? 'its draft revision' : `revision ${order.revision}`
+  const draft = order.revision === null ? 'its draft version' : `version ${order.revision}`
   return `Change order ${order.number} is ${order.status === 'APPROVED' ? 'approved' : 'waiting for approval'}: ${draft} is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.`
 }
 
@@ -492,7 +492,7 @@ export function releaseHoldsRefusal(numbers: readonly string[]): ChangeRefusal {
 
 /** The task a REWORK or SCRAP line leaves on its work order (the words of its title, in the office's English). */
 export function wipTaskTitle(disposition: WipDisposition, workOrder: string, revision: number | null): string {
-  const to = revision !== null ? ` to revision ${revision}` : ''
+  const to = revision !== null ? ` to version ${revision}` : ''
   return disposition === 'REWORK' ? `Open the rework of ${workOrder}${to}` : `Scrap what is made of ${workOrder}, with its own approval`
 }
 // ── end B-SA-049 ──

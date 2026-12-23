@@ -71,10 +71,10 @@ export async function workOrderOptions(caller: CommandCaller, roundId: string) {
     const stage = workOrderRefusal({ number: round.number, stage: round.stage as SampleStage })
     if (stage) blockers.push(stage.message)
     const obsolete = revisionRefusal(revision)
-    if (obsolete) blockers.push(`${obsolete.message} Change the round's revision first (while it is requested).`)
+    if (obsolete) blockers.push(`${obsolete.message} Change the round's version first (while it is requested).`)
     if (!can(actorOf(context), WORKORDERS_MANAGE, { companyId: round.companyId })) blockers.push('Making a sample work order also needs the right to make work orders (the production office).')
     if (!(await hasSeries(db, round.companyId, 'WORK_ORDER'))) blockers.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
-    if (revision.status === 'DRAFT') warnings.push(`Revision ${revision.revision} is a draft: the sample work order is made now, and released once the revision is released.`)
+    if (revision.status === 'DRAFT') warnings.push(`Version ${revision.revision} is a draft: the sample work order is made now, and released once the version is released.`)
 
     const ids = (
       await db.salesOrderLine.findMany({

@@ -29,15 +29,15 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
   const context = officeOf(caller)
   const style = await caller.withClient((client) => readVisibleStyle(client, context, styleId))
   assertMayManage(context, style.companyId)
-  if (!isUuid(revisionId)) throw new NotFoundError('Revision not found.')
+  if (!isUuid(revisionId)) throw new NotFoundError('Version not found.')
 
   const { result } = await labelCommand(caller, { name: 'compliance.labels.assign', idempotencyKey, input: { styleId, revisionId, ...input } }, async ({ tx, audit, emit, now }) => {
     const locked = await lockStyleRow(tx, styleId)
     const before = await findRevision(tx, styleId, revisionId)
     if (before.status !== 'DRAFT') {
-      throw new InvalidStateError(`Revision ${before.revision} of style ${locked.code} is ${before.status.toLowerCase()}: its label is frozen with it. Start a new revision to name another label.`)
+      throw new InvalidStateError(`Version ${before.revision} of style ${locked.code} is ${before.status.toLowerCase()}: its label is frozen with it. Start a new version to name another label.`)
     }
-    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing a revision.`)
+    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing a version.`)
 
     let template: TemplateView | null = null
     let warnings: Issue[] = []
@@ -54,14 +54,14 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
         refusals.push({ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} belongs to another company than style ${fresh.code}.` })
       }
       if (refusals.length > 0) throw new ValidationError('The label is not valid for this style.', refusals)
-      if (row.status === 'RETIRED') throw new InvalidStateError(`Label ${row.code} r${row.revision} is retired: name an active label, or a new revision of it.`)
+      if (row.status === 'RETIRED') throw new InvalidStateError(`Label ${row.code} r${row.revision} is retired: name an active label, or a new version of it.`)
       const problems = markingProblems(row, fresh)
       if (problems.length > 0) {
         throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot mark style ${fresh.code}: ${problems.length} problem(s) to fix first.`, problems)
       }
       warnings = [
         ...styleWarnings(factsOf(row), labelStyleOf(fresh)),
-        ...(row.status !== 'ACTIVE' ? [{ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} is ${(row.status as LabelTemplateStatus).toLowerCase()}: the revision is released only once it is active.` }] : []),
+        ...(row.status !== 'ACTIVE' ? [{ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} is ${(row.status as LabelTemplateStatus).toLowerCase()}: the version is released only once it is active.` }] : []),
       ]
       template = templateView(row, fresh, businessDate(now))
     }
