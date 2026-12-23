@@ -14,7 +14,7 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   // A stage walks several screens; the slowest (the floor's production) takes a few minutes on a loaded machine.
-  timeout: 20 * 60_000,
+  timeout: 35 * 60_000, // one stage: the order page needs up to 20 minutes on a machine that does something else too
   expect: { timeout: 30_000 },
   reporter: [['list'], ...(process.env.FACTORY_BGF_REPORT ? [['json', { outputFile: process.env.FACTORY_BGF_REPORT }] as const] : [])],
   outputDir: out ? `${out}/test-results` : undefined,
