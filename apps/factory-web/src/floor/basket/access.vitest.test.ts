@@ -80,7 +80,7 @@ describe('the lock\'s foot (P/floor.js:53)', () => {
     expect(html).toContain('Only a named worker opens this basket.')
     expect(count(html, 'Ask the team leader')).toBe(1)
     expect(html).not.toContain('fw-bk-asked')
-    expect(html).not.toContain('Help: take it')
+    expect(html).not.toContain('Take it for the other team')
     // Its order: the lock, the number, the words, then the button.
     expect(html.indexOf('B-0431')).toBeLessThan(html.indexOf('Only a named worker opens this basket.'))
     expect(html.indexOf('Only a named worker opens this basket.')).toBeLessThan(html.indexOf('Ask the team leader'))

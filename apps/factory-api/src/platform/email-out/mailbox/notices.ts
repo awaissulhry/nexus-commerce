@@ -16,8 +16,8 @@ import { mailboxOf } from './account'
  */
 
 const changed = emailEvents.find((event) => event.type === 'email.mailbox_changed')!
-const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full', CODES: 'notifications.mailbox.codes', LINKS: 'notifications.mailbox.links', REFUSES: 'notifications.mailbox.refuses' } as const
-const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected', LIMIT_SET: 'notifications.mailbox.limitSet' } as const
+const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full', CODES: 'notifications.mailbox.codes', LINKS: 'notifications.mailbox.links', REFUSES: 'notifications.mailbox.refuses', RETURNS_STOPPED: 'notifications.mailbox.returnsStopped' } as const
+const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected', LIMIT_SET: 'notifications.mailbox.limitSet', RETURNS_ON: 'notifications.mailbox.returnsOn', RETURNS_OFF: 'notifications.mailbox.returnsOff' } as const
 type Payload = { readonly accountId: string; readonly change: string; readonly byId?: string | undefined; readonly dailyLimit?: number | undefined }
 const keyOf = (change: string, byId: string | undefined) => (change in KEYS ? KEYS[change as keyof typeof KEYS] : byId && change in DONE_BY ? DONE_BY[change as keyof typeof DONE_BY] : null)
 
@@ -44,7 +44,7 @@ export const MAILBOX_RULES: readonly FanOutRule[] = Object.freeze([
     async settles(context: RuleContext, raw: unknown): Promise<string[]> {
       const { accountId, change } = changed.payload.parse(raw) as Payload
       // Another limit is another day: what was said of the full one is done. A stop that ended ends all of them.
-      const over = change === 'LIMIT_SET' ? [KEYS.LIMIT, KEYS.CODES, KEYS.LINKS] : change === 'CONNECTED' || change === 'RESUMED' || change === 'DISCONNECTED' ? Object.values(KEYS) : []
+      const over = change === 'LIMIT_SET' ? [KEYS.LIMIT, KEYS.CODES, KEYS.LINKS] : change === 'RETURNS_ON' || change === 'RETURNS_OFF' ? [KEYS.RETURNS_STOPPED] : change === 'CONNECTED' || change === 'DISCONNECTED' ? Object.values(KEYS) : change === 'RESUMED' ? Object.values(KEYS).filter((key) => key !== KEYS.RETURNS_STOPPED) : []
       if (over.length === 0) return []
       return (await openNoticesOn(context.tx, { eventTypes: [changed.type], messageKeys: over, recordType: 'Mailbox', recordIds: [accountId] })).map((row) => row.id)
     },

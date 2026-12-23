@@ -455,6 +455,9 @@ model ShipmentWarehouseLeg {
   /// Sent on without the customer's label (the office said so at Send on). The default is the database's (dbgenerated, as
   /// StoredFile.legalHold's), so a Prisma insert leaves the column out; a cast from text, so Prisma reads it back as written.
   forwardedWithoutLabel Boolean   @default(dbgenerated("('false'::text)::boolean"))
+  /// The customer fetched the whole box there: who took it, and the plate; written with the press that sent it on.
+  collectedByName       String?
+  vehiclePlate          String?
   /// The customer's own label: a CUSTOMER_LABEL file of the shipment (G9), when it came and who gave it (a person of the
   /// customer or of the office); null: none yet.
   customerLabelFileId   String?   @db.Uuid

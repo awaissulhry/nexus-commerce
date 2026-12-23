@@ -15,21 +15,33 @@ describe('the moment follows the leader’s shift', () => {
   })
   it('a site with two shifts: the leader of the second has their morning at 14:00', () => {
     const shifts = [{ start: at('06:00'), end: at('14:00') }, { start: at('14:00'), end: at('22:00') }]
-    const evening = shiftOf(shifts, at('13:40'), at('14:05'))
+    const evening = shiftOf(shifts, [at('13:40')], at('14:05'))
     expect(evening).toBe(shifts[1])
     expect(momentOf(evening, at('14:05'))).toBe('START')
     // The leader of the first still hands over at the same minute.
-    const morning = shiftOf(shifts, at('05:50'), at('14:05'))
+    const morning = shiftOf(shifts, [at('05:50')], at('14:05'))
     expect(morning).toBe(shifts[0])
     expect(momentOf(morning, at('14:05'))).toBe('END')
   })
+  it('a look at the phone at home, hours before, says nothing: the sign-in at the shift does', () => {
+    const shifts = [{ start: at('06:00'), end: at('14:00') }, { start: at('14:00'), end: at('22:00') }, { start: at('22:00'), end: at('06:00', '2026-12-23') }]
+    // The leader of the afternoon, at 14:47 and at 21:47, minutes before the night.
+    expect(shiftOf(shifts, [at('09:00'), at('14:00')], at('14:47'))).toBe(shifts[1])
+    expect(shiftOf(shifts, [at('09:00'), at('13:55')], at('21:47'))).toBe(shifts[1])
+    // The leader of the morning signs in anew just after the end: it is still their morning.
+    expect(shiftOf(shifts, [at('05:50'), at('14:02')], at('14:05'))).toBe(shifts[0])
+    // The leader of the night comes half an hour early.
+    expect(shiftOf(shifts, [at('09:00'), at('21:30')], at('21:47'))).toBe(shifts[2])
+    // Somebody who came late to the morning, and signed in once.
+    expect(shiftOf(shifts, [at('09:00')], at('13:00'))).toBe(shifts[0])
+  })
   it('a night shift that began yesterday; no shift near; no sign-in known', () => {
     const night = { start: at('22:00', '2026-12-21'), end: at('06:00') }
-    expect(shiftOf([night, day], at('21:50', '2026-12-21'), at('05:30'))).toBe(night)
-    expect(shiftOf([day], null, at('02:00'))).toBeNull()
+    expect(shiftOf([night, day], [at('21:50', '2026-12-21')], at('05:30'))).toBe(night)
+    expect(shiftOf([day], [], at('02:00'))).toBeNull()
     expect(momentOf(null, at('02:00'))).toBe('START')
-    expect(shiftOf([day], null, at('18:30'))).toBe(day)
-    expect(shiftOf([day], at('08:00', '2026-12-21'), at('09:00'))).toBe(day)
+    expect(shiftOf([day], [], at('18:30'))).toBe(day)
+    expect(shiftOf([day], [at('08:00', '2026-12-21')], at('09:00'))).toBe(day)
   })
   it('a short shift keeps a middle, and how much is left stays between 0 and 1', () => {
     const short = { start: at('08:00'), end: at('11:00') }

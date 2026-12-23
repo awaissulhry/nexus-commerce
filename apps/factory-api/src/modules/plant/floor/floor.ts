@@ -43,7 +43,9 @@ export async function floorMachines(caller: CommandCaller, query: { readonly cod
   const context = floorOf(caller)
   return caller.withClient(async (client) => {
     // A phone sits at no station: the one its person picked for today, as their calls for help (production/calls/store.ts callPlaceOf).
-    const { stationId } = await callPlaceOf(client, context)
+    // Where they stood yesterday lists its machines too: a report names the machine itself, never the place.
+    const place = await callPlaceOf(client, context)
+    const stationId = place.stationId ?? place.notSaid?.stationId ?? null
     const station = stationId ? await client.station.findUnique({ where: { id: stationId }, select: { id: true, code: true, name: true } }) : null
     const scope = scopeOf(context, PLANT_REPORT) as Prisma.MachineWhereInput
     const rows = stationId ? ((await client.machine.findMany({ where: { AND: [scope, { stationId, status: { not: 'RETIRED' } }] }, orderBy: [{ assetNumber: 'asc' }], select: MACHINE_FLOOR_COLUMNS })) as MachineRow[]) : []

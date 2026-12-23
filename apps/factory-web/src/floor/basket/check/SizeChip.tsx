@@ -18,7 +18,7 @@ export function SizeChip({ size, toMeasure = false, stacked = false }: { readonl
     return (
       <span className="fw-ck-size" data-measure="true" data-stacked={stacked ? 'true' : undefined}>
         <Ruler aria-hidden="true" />
-        <span>{fw('measure.chip')}</span>
+        <span>{fw('design.toMeasure')}</span>
       </span>
     )
   return (

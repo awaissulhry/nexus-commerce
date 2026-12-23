@@ -64,6 +64,8 @@ describe('the window', () => {
     expect(piecesHeld(facts({ paymentDue: true }), ready())).toBe('held.unpaid')
     expect(piecesHeld(facts({ held: { code: 'IN_PACKAGE' } }), ready())).toBe('why.IN_PACKAGE')
     expect(piecesHeld(facts(), ready())).toBeNull()
+    // "Send on": all that is there, and none that a package asks for.
+    expect(draftOf(facts(), 'en', null, true).pieces).toEqual(everything(facts()))
     expect(bodyOf(facts(), ready({ number: ' SEED-1 ' }), 'file-1')).toMatchObject({ version: 7, pieces: [{ shipmentLineId: 'a', quantity: 1 }], to: { name: 'Seed Racing' }, carrierName: 'Seed Courier', trackingNumber: 'SEED-1', grossWeightKg: '1.5', labelFileId: 'file-1' })
     expect(bodyOf(facts({ paymentDue: true }), ready({ unpaid: true }), null).overrides).toEqual(['PAYMENT_DUE_AT_SHIP'])
   })

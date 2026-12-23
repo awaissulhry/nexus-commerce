@@ -3,6 +3,7 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { inspectionLabel, inspectionOverdue, type InspectionStatus } from '@nexus/factory-domain/quality/final/rules'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import { inspectionHold, judgedAgain } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-127: the units counted on a plan (the counter's system entry).
 import { inspectedNow } from '@nexus/factory-domain/quality/final/plan'
@@ -88,8 +89,8 @@ async function viewsOf(db: Reader, rows: readonly InspectionRow[], query: Pick<I
   const orderIds = [...new Set(rows.map((row) => row.workOrderId))]
   const numbers = new Map((await db.workOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   // Each work order's inspections (their place, and the newest decided one).
-  const siblings = new Map<string, Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'createdAt' | 'bundleId' | 'lotSize'>[]>()
-  for (const row of await db.inspection.findMany({ where: { workOrderId: { in: orderIds } }, select: { id: true, workOrderId: true, status: true, decidedAt: true, createdAt: true, bundleId: true, lotSize: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
+  const siblings = new Map<string, Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'createdAt' | 'bundleId' | 'lotSize' | 'lotBaskets'>[]>()
+  for (const row of await db.inspection.findMany({ where: { workOrderId: { in: orderIds } }, select: { id: true, workOrderId: true, status: true, decidedAt: true, createdAt: true, bundleId: true, lotSize: true, lotBaskets: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
     siblings.set(row.workOrderId, [...(siblings.get(row.workOrderId) ?? []), row])
   }
   const releases = await db.qualityRelease.findMany({ where: { inspectionId: { in: rows.map((row) => row.id) } }, select: { id: true, inspectionId: true, quantity: true } })
@@ -130,7 +131,7 @@ async function viewsOf(db: Reader, rows: readonly InspectionRow[], query: Pick<I
     const released = own.reduce((sum, release) => sum + release.quantity, 0)
     const reversed = own.reduce((sum, release) => sum + (reversedOf.get(release.id) ?? 0), 0)
     const since = row.status === 'FAILED' ? row.decidedAt : own.reduce<Date | null>((last, release) => { const at = reversedAt.get(release.id) ?? null; return at && (!last || at > last) ? at : last }, null)
-    const hold = inspectionHold({ status: row.status, reversed, judgedAgain: since === null || judgedAgain({ since, bundleId: row.bundleId, garments: row.status === 'FAILED' ? row.lotSize : reversed }, (checksOf.get(row.workOrderId) ?? []).filter((check) => check.id !== row.id), false) })
+    const hold = inspectionHold({ status: row.status, reversed, judgedAgain: since === null || judgedAgain({ since, bundleId: row.bundleId, baskets: lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId), garments: row.status === 'FAILED' ? row.lotSize : reversed }, (checksOf.get(row.workOrderId) ?? []).filter((check) => check.id !== row.id), false) })
     const toRelease = row.status === 'PASSED' ? Math.max(0, row.lotSize - released) : 0
     const holds = holdsOf.get(row.id) ?? 0
     const ncrs = ncrsOf.get(row.id)?.size ?? 0

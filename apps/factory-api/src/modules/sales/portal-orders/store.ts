@@ -11,6 +11,8 @@ import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/ship
 import { piecesOfLine } from '../portal-ordering/people'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
 
+export { DRAFT_REQUEST, LISTED_REQUEST }
+
 /**
  * The reads of customer orders in the portal (B-W2b-175). Two kinds, never mixed in one query:
  *
@@ -233,8 +235,6 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
   for (const row of rows) if (row.salesOrderId && !subjects.has(row.salesOrderId)) subjects.set(row.salesOrderId, { requestId: row.id, subject: row.subject })
   return subjects
 }
-
-export { DRAFT_REQUEST, LISTED_REQUEST }
 
 /** The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces. */
 export async function sentRequests(db: Reader, companyId: string) {

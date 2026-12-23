@@ -14,7 +14,7 @@ export function HelpedWindow({ open, onHelped, onNotYet }: { readonly open: bool
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   return (
-    <Modal open={open} onClose={onNotYet} title={t('askHelped')} size="sm" className="fw-floor-dialog">
+    <Modal open={open} onClose={onNotYet} title={t('askHelped')} size="sm" className="fw-floor-dialog" help={false}>
       <div className="fw-floor-dialog-body">
         <p className="fw-floor-dialog-line">{fw('helpedMeans')}</p>
         <div className="fw-floor-dialog-actions">

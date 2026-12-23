@@ -43,12 +43,18 @@ export interface SmtpMail {
   readonly raw: string
 }
 
+/** A mail service's server: where it takes mail (MailboxServer), or where a mailbox is read (imap.ts). */
+export interface MailServer {
+  readonly host: string
+  readonly port: number
+}
+
 /** How the client reaches a server. Tests give their own (a made-up server on this machine). */
 export interface SmtpRoad {
   /** A connection to the server: encrypted already when `secure`. */
-  open(server: MailboxServer, secure: boolean, signal: AbortSignal): Promise<Socket>
+  open(server: MailServer, secure: boolean, signal: AbortSignal): Promise<Socket>
   /** The same connection, encrypted (after STARTTLS). */
-  secure(socket: Socket, server: MailboxServer, signal: AbortSignal): Promise<Socket>
+  secure(socket: Socket, server: MailServer, signal: AbortSignal): Promise<Socket>
 }
 
 const OUR_SIDE = new BlockList()
@@ -121,7 +127,7 @@ function opened<S extends Socket>(socket: S, event: 'connect' | 'secureConnect',
 /** The real road: DNS without our side, TLS 1.2 or newer, the certificate good for the server's name. `ca`: tests only. */
 export function internetRoad(options: { readonly lookup?: typeof systemLookup; readonly ca?: string } = {}): SmtpRoad {
   const lookup = outsideLookup(options.lookup)
-  const tls = (server: MailboxServer) => ({ servername: server.host, minVersion: 'TLSv1.2' as const, rejectUnauthorized: true, ...(options.ca ? { ca: options.ca } : {}) })
+  const tls = (server: MailServer) => ({ servername: server.host, minVersion: 'TLSv1.2' as const, rejectUnauthorized: true, ...(options.ca ? { ca: options.ca } : {}) })
   return {
     open: (server, secure, signal) =>
       secure

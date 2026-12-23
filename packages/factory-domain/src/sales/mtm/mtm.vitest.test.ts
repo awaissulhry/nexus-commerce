@@ -112,6 +112,8 @@ describe('made-to-measure started (GATE-MTM, PRD-017) and a unit’s findings', 
     expect(findings[3]!.message).toBe('Line 20 (MADE-JKT BLK): measured on 2025-01-10, 13 months ago: ask for a new measure.')
     const clean = unitFindings({ ...unit, blocks: [], template: { ...on, rulesOn: false }, profile: { ...unit.profile, revision: 2, reviewStatus: 'CONFIRMED', takenOn: '2026-01-10' } })
     expect(clean.map((finding) => finding.code)).toEqual(['MTM_NOT_STARTED'])
+    // What was not compared with the certificate is said, and holds nothing.
+    expect(unitFindings({ ...unit, blocks: [], notCompared: 'Not compared with the certificate: waist, height.' }).filter((finding) => finding.code === 'MTM_NOT_COMPARED')).toEqual([{ code: 'MTM_NOT_COMPARED', severity: 'WARNING', message: 'Line 20 (MADE-JKT BLK): not compared with the certificate: waist, height.' }])
   })
 
   it('its codes are send checks of a quote', () => {

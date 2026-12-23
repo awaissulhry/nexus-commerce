@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
+import { atQuality, freeBaskets } from '../final/waits-inspection'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { parseScanId, tenantTag, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import {
-  garmentsToInspect,
   isMine,
   scanTargets,
   takenOf,
@@ -85,7 +86,7 @@ interface StartOption {
   readonly sampleSize: number | null
   readonly words: Words
   /** How the module opens it. */
-  readonly open: { readonly lotId: string } | { readonly workOrderId: string; readonly lotSize: number; readonly planId: string | null } | { readonly check: StartableCheck; readonly workOrderId: string; readonly bundleId: string | null }
+  readonly open: { readonly lotId: string } | { readonly workOrderId: string; readonly lotSize: number; readonly planId: string | null; readonly basketIds?: readonly string[] } | { readonly check: StartableCheck; readonly workOrderId: string; readonly bundleId: string | null }
 }
 
 interface Answer {
@@ -242,7 +243,13 @@ const finalRef = (row: OpenFinal, viewer: Viewer): Ref => ({
   path: row.planVersionId ? `/quality/inspections/${row.id}/sheet` : `/quality/inspections/${row.id}`,
 })
 
-const OPEN_FINAL_SELECT = { id: true, number: true, lotSize: true, planVersionId: true, inspectorWorkerId: true, inspectorUserId: true, assignedInspectorId: true, assignedInspectorWorkerId: true, version: true, status: true } as const
+/** Whether an open inspection of a lot looks at this basket; one that names none says nothing of which. */
+const looksAt = (lotBaskets: unknown, bundleId: string): boolean => {
+  const named = lotBasketsOf(lotBaskets)
+  return named.length === 0 || named.some((entry) => entry.bundleId === bundleId)
+}
+
+const OPEN_FINAL_SELECT = { id: true, lotBaskets: true, number: true, lotSize: true, planVersionId: true, inspectorWorkerId: true, inspectorUserId: true, assignedInspectorId: true, assignedInspectorWorkerId: true, version: true, status: true } as const
 
 async function finalAnswer(caller: CommandCaller, viewer: Viewer, found: Found, lotSize: number | undefined): Promise<Answer> {
   if (!viewer.views.final) return none({ it: 'Non hai il collaudo finale.', en: 'You do not hold final inspection.' })
@@ -253,20 +260,31 @@ async function finalAnswer(caller: CommandCaller, viewer: Viewer, found: Found, 
   }
   const workOrderIds = found.workOrderIds ?? []
   const answers: Answer[] = []
-  for (const workOrderId of workOrderIds) answers.push(await workOrderFinal(caller, viewer, workOrderId, lotSize))
+  for (const workOrderId of workOrderIds) answers.push(await workOrderFinal(caller, viewer, workOrderId, lotSize, found.bundleId))
   return merge(answers)
 }
 
-async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId: string, lotSize: number | undefined): Promise<Answer> {
+/** `bundleId`: a basket's ticket was scanned. One that waits at the quality step is inspected as it stands there: the lot is that basket. */
+async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId: string, lotSize: number | undefined, bundleId?: string): Promise<Answer> {
   const order = await caller.withClient((db) => db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, number: true, companyId: true, siteId: true } }))
   if (!order) return none(unknownCodeWords(workOrderId))
   const open = await caller.withClient((db) => db.inspection.findMany({ where: { workOrderId, status: 'OPEN' }, select: OPEN_FINAL_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
-  const refs = open.map((row) => finalRef(row, viewer))
+  const state = (await caller.withClient((db) => atQuality(db, [workOrderId])))[0]
+  const basket = bundleId ? [...(state?.baskets ?? []), ...(state?.gone ?? [])].find((row) => row.bundleId === bundleId) : undefined
+  // The ticket of a whole basket that an inspection cannot look at now never opens the one of the baskets beside it.
+  const elsewhere = bundleId && !basket ? await caller.withClient((db) => db.bundle.findFirst({ where: { id: bundleId, status: 'ACTIVE', part: null }, select: { code: true } })) : null
+  if (elsewhere) return none({ it: `Il cesto ${elsewhere.code} non aspetta un collaudo finale: non è ancora al controllo qualità, o è già stato controllato.`, en: `Basket ${elsewhere.code} waits for no final inspection: it is not at Quality yet, or it was checked already.` })
+  // An open inspection of other baskets is not the one of this basket.
+  const refs = open.filter((row) => !basket || looksAt(row.lotBaskets, basket.bundleId)).map((row) => finalRef(row, viewer))
   // B-W2b-213: an inspection a rule opened (nobody's yet) opens like one's own: the scanner takes it, never a second one.
   const mine = refs.filter((ref) => isMine(ref.taken))
   if (mine.length > 0) return { opens: mine, starts: [], nothing: null }
+  // Another inspector looks at this basket: nobody opens a second inspection of the same garments.
+  if (basket && refs[0]) return none({ it: `${refs[0].number ?? 'Un collaudo'} di un altro collaudatore guarda già il cesto ${basket.code}.`, en: `${refs[0].number ?? 'An inspection'} of another inspector looks at basket ${basket.code} already.` })
   const bench = (await benchWorkOrders(caller, { number: order.number, limit: 1 })).workOrders.find((row) => row.id === order.id)
-  const garments = bench ? garmentsToInspect({ finished: bench.finished, released: bench.released, inOpenInspections: open.reduce((sum, row) => sum + row.lotSize, 0) }) : 0
+  // The lot is the scanned basket, or every basket that no open inspection looks at.
+  const lot = basket ? [basket] : freeBaskets(state, open)
+  const garments = lot.reduce((sum, row) => sum + row.garments, 0)
   if (garments <= 0) {
     const others = refs.length > 0 ? { it: ` Il collaudo aperto (${refs.map((ref) => ref.number).join(', ')}) è di un altro collaudatore.`, en: ` The open inspection (${refs.map((ref) => ref.number).join(', ')}) is another inspector's.` } : { it: '', en: '' }
     const state = bench && !bench.ready && bench.finished !== null && bench.finished <= bench.released
@@ -293,7 +311,7 @@ async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId
           it: `Collaudo di ${order.number}: ${size} ${size === 1 ? 'capo' : 'capi'}${suggested?.approved ? ` sul piano ${suggested.code} v${suggested.approved.number}` : ' con la lista fissa'}.`,
           en: `Final inspection of ${order.number}: ${size} ${size === 1 ? 'garment' : 'garments'}${suggested?.approved ? ` on plan ${suggested.code} v${suggested.approved.number}` : ' on the fixed checklist'}.`,
         },
-        open: { workOrderId: order.id, lotSize: size, planId: suggested?.approved ? suggested.id : null },
+        open: { workOrderId: order.id, lotSize: size, planId: suggested?.approved ? suggested.id : null, ...(size === garments ? { basketIds: lot.map((row) => row.bundleId) } : {}) },
       },
     ],
     nothing: null,
@@ -473,7 +491,7 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     const answer = await openCheck(caller, { kind: open.check, workOrderId: open.workOrderId, ...(open.bundleId ? { bundleId: open.bundleId } : {}), ...(body.workOrderOperationId ? { workOrderOperationId: body.workOrderOperationId } : {}) }, idempotencyKey)
     ref = { recordType: 'InProcessCheck', id: answer.check.id, kind: answer.check.kind as QueueKind, number: null, taken: 'MINE', version: answer.check.version, path: CHECK_PATH(answer.check.id) }
   } else {
-    const answer = await openInspection(caller, { workOrderId: open.workOrderId, lotSize: open.lotSize, ...(open.planId ? { planId: open.planId } : {}) }, idempotencyKey)
+    const answer = await openInspection(caller, { workOrderId: open.workOrderId, lotSize: open.lotSize, ...(open.planId ? { planId: open.planId } : {}), ...(open.basketIds ? { basketIds: open.basketIds } : {}) }, idempotencyKey)
     const row = answer.inspection
     ref = { recordType: 'Inspection', id: row.id, kind: 'FINAL', number: row.inspectionNumber, taken: 'MINE', version: row.version, path: row.planVersion ? `/quality/inspections/${row.id}/sheet` : `/quality/inspections/${row.id}` }
   }

@@ -1,3 +1,4 @@
+import { checkPinTyped, keepCheckPin, minutesLeft } from './check-pin'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -15,7 +16,7 @@ import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { refusalWordsOf } from '../refusal'
 import { runReleaseUndo } from '../undo/release'
 import { AheadCard, CheckCard } from './CheckCard'
-import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
+import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords, withoutItsLabel } from './model'
 import { SizeChip } from './SizeChip'
 
 /**
@@ -62,12 +63,24 @@ describe('the tiles and their points', () => {
     expect(takenOff([step!], 'LABELS')[0]).toMatchObject({ done: false, ticked: false, points: LABELS.points })
   })
 
-  it('the card: a done tile stays a button, a tile with points says it opens; "8 of 8" from the steps', () => {
+  it('the card: a done tile stays a button, a tile with several points opens them for what is not on the garment, a tile of one point says it at once; "8 of 8" from the steps', () => {
     const steps = [plain('STITCH', 'Stitching', true), LABELS, ARMOUR]
     const card = draw(createElement(QcCard, { model: { steps, progress: { done: 1, total: 3, complete: false }, back: null, busy: false, tiles: true }, onAction: () => undefined }))
     expect(card).toContain('1 of 3')
-    expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(2)
+    expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(1)
+    expect(card.match(/Not on it/g)).toHaveLength(2)
     expect(card).toMatch(/data-done="true"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-done="true"/)
+  })
+
+  it('an open tile has its points written on it: one tap says that each of them is good, and beside it one opens them for what is not on this garment', () => {
+    const tree = (steps: readonly QualityStep[]) => draw(createElement(QcCard, { model: { steps, progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true }, onAction: () => undefined }))
+    const card = tree([LABELS])
+    for (const words of ['CE marking', 'Size label', 'Care label', 'Fibre composition label', 'Not on it']) expect(card, words).toContain(words)
+    expect(marksOf(LABELS, [])).toEqual(LABELS.points!.map((point) => point.code))
+    // Another person's tick is not the signer's: the tile is open for them, and says so beside its points.
+    const others = tree([{ ...LABELS, ticked: true }])
+    expect(others).toContain('CE marking')
+    expect(others).toContain('Someone else ticked this.')
   })
 })
 
@@ -221,6 +234,27 @@ describe('"Passed and release"', () => {
   })
 })
 
+describe('the tiles while the garment has no label', () => {
+  const tile = (code: string, points: readonly string[], done = false) => ({ code, words: code, required: true, photo: false, done, points: points.map((point) => ({ code: point, answer: done ? ('GOOD' as const) : null })) })
+  const steps = [tile('ZIPS', ['ZIPS', 'REFLECTIVES'], true), tile('LABELS', ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'])]
+  const check: BasketCheck = { ...TILES, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [{ code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_PRINTER' }], labelToCome: true } }
+
+  it('the label asks nothing and holds nothing: its label is still to come', () => {
+    const shown = withoutItsLabel(steps, check, null)
+    expect(shown[0]).toBe(steps[0])
+    expect(shown[1]).toMatchObject({ done: true, toCome: true })
+    expect(shown[1]!.points!.every((point) => point.answer === 'NOT_ON_IT')).toBe(true)
+    expect(withoutItsLabel(steps, check, 'The label goes on before it leaves.')[1]).toMatchObject({ toCome: true })
+  })
+
+  it('on the garment already, or with a label that prints, it is looked at like every other tile', () => {
+    expect(withoutItsLabel(steps, check, 'The label is on the garment already.')).toBe(steps)
+    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, labelToCome: false } }, null)).toBe(steps)
+    // A paper is missing, so the press prints no label yet: nobody can look at it, and no reason is asked for that.
+    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, waits: [] } }, null)[1]).toMatchObject({ toCome: true })
+  })
+})
+
 describe('a checked basket whose release waits', () => {
   const OTTO = { name: 'Otto Owner', where: 'OFFICE' as const }
 
@@ -264,6 +298,12 @@ describe('a checked basket whose release waits', () => {
     expect(dockOfRead(basketRead({ here: elsewhere, check: { way: null, rights: null, standing: { ...STANDING, release: { id: 'rel-1' } } } })).kind).not.toBe('nextBasket')
   })
 
+  it('on a phone with no department picked, who signed it goes on to the next basket; another person sees the step as before', () => {
+    const anywhere = { departmentId: null, sameDepartment: false, onRoute: true, takeHereOperationId: null }
+    const of = (mine: boolean) => dockOfRead(basketRead({ here: anywhere, check: { way: null, rights: null, standing: { ...STANDING, mine } } })).kind
+    expect([of(true), of(false) === 'nextBasket']).toEqual(['nextBasket', false])
+  })
+
   it('a wait the phone has no words for says that something is open, never the server sentence', () => {
     expect(waitWordsOf('CERTIFICATE')).toBe('CERTIFICATE')
     expect(waitWordsOf('QUANTITY')).toBe('other')
@@ -291,5 +331,25 @@ describe('"Not good" and the home', () => {
 
   it('the size stands big', () => {
     expect(draw(createElement(SizeChip, { size: '52' }))).toContain('<bdi>52</bdi>')
+  })
+})
+
+describe('one PIN for ten minutes', () => {
+  it('the minutes left are whole ones, the last one until it is over', () => {
+    const now = Date.parse('2026-12-23T09:00:00.000Z')
+    expect(['2026-12-23T09:10:00.000Z', '2026-12-23T09:09:01.000Z', '2026-12-23T09:00:01.000Z', '2026-12-23T09:00:00.000Z', '2026-12-23T08:00:00.000Z'].map((until) => minutesLeft(until, now))).toEqual([10, 10, 1, 0, 0])
+  })
+
+  it('says whose name a check is signed in, on the points of a basket, never on the ticks of packing', () => {
+    const card = (packing: boolean) => draw(createElement(QcCard, { model: { steps: [LABELS], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing }, onAction: () => undefined }))
+    keepCheckPin({ name: 'Ines Inspector', until: null })
+    expect(card(false)).not.toContain('Ines Inspector')
+    checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
+    expect(card(false)).toContain('Quality: Ines Inspector, 10 minutes left.')
+    expect(card(true)).not.toContain('Ines Inspector')
+    // Gone with the person.
+    keepCheckPin(null)
+    checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
+    expect(card(false)).not.toContain('Ines Inspector')
   })
 })

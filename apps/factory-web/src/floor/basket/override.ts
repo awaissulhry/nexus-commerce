@@ -39,13 +39,14 @@ export function heldActOf(target: OverrideAct, sent: { readonly clientScanId: st
 
 /**
  * The held act sent again with the team leader's sign (online only: the office checks the PIN): a Done to `/production/guards/override`,
- * a Start to `/production/terminal/start/override` — the tablet's calls. The answer names the report it wrote (a Done), for the Undo bar.
+ * a Start to `/production/terminal/start/override` — the tablet's calls. The answer names what it wrote (a Done: its report,
+ * or the move of a basket that came back), for the Undo bar.
  */
-export async function sendHeldAct(api: ApiClient, held: HeldAct, sign: OverrideSign): Promise<TaskOutcome<{ readonly scanId: string | null }>> {
+export async function sendHeldAct(api: ApiClient, held: HeldAct, sign: OverrideSign): Promise<TaskOutcome<{ readonly scanId: string | null; readonly groupId: string | null; readonly countAsked: boolean }>> {
   if (held.target === 'start') {
     const answer = await overrideStart(api, held.clientScanId, held.body, sign)
-    return answer.ok ? { ok: true, value: { scanId: null } } : answer
+    return answer.ok ? { ok: true, value: { scanId: null, groupId: null, countAsked: false } } : answer
   }
   const answer = await overrideReport(api, held.clientScanId, held.body, sign)
-  return answer.ok ? { ok: true, value: { scanId: answer.value.scan.id } } : answer
+  return answer.ok ? { ok: true, value: { scanId: answer.value.scan?.id ?? null, groupId: answer.value.movedGroupId ?? null, countAsked: answer.value.countAsked === true } } : answer
 }

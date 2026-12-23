@@ -27,7 +27,7 @@ const rowSchema = z.object({
   mine: z.boolean(),
   account: z.object({ id: z.string(), masked: z.string(), holder: z.string() }).nullable(),
   inList: z.object({ id: z.string(), weekStart: z.string(), approved: z.boolean() }).nullable(),
-  creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), hasYes: z.boolean() })),
+  creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), currency: z.string().optional(), hasYes: z.boolean() })),
   /** What is transferred now: the amount less the credit notes with a yes. */
   transfer: z.number().optional(),
 })

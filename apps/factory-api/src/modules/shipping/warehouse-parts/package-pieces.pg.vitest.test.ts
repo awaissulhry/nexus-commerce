@@ -232,16 +232,23 @@ describe('the whole box beside packages', () => {
     expect(refusal(await post(`/shipping/shipments/${id}/ddt`, {}))).toBe('refusal/WHOLE_ASKED')
   })
 
-  it('a whole box the customer fetches there: who takes it is asked at the door, and the history keeps it', async () => {
+  it('a whole box the customer fetches there: who takes it is asked at the door and stands on the shipment; the history says only that a name was kept', async () => {
     const id = await w.boxInWarehouse(true, false)
     const asked = await w.people.buyer.post('/portal/packages', askOf([], { boxes: [id], courier: { kind: 'COLLECTS', name: null } }))
     expect(asked.status, JSON.stringify(asked.body)).toBe(201)
     expect((await w.office('answerer', 'POST', `/shipping/packages/${asked.body.package.id}/yes`, {})).status).toBe(200)
     const forward = (more: Json = {}) => post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null, printsLabels: true, ...more })
     expect(refusal(await forward())).toBe('override/COLLECTION_INCOMPLETE')
+    const wrong = await forward({ collectedBy: { name: 'Made-up Driver', plate: '??' } })
+    expect([wrong.status, wrong.body.error.issues[0].path]).toEqual([400, 'body/collectedBy/plate'])
     const gone = await forward({ collectedBy: { name: ' Made-up Driver ', plate: 'ab 123 cd' } })
     expect(gone.status, gone.text).toBe(200)
     const [row] = await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.warehouseLeg.forwarded'`, [id])
-    expect(row!.after.collectedBy).toEqual({ name: 'Made-up Driver', plate: 'AB 123 CD' })
+    expect(row!.after).toMatchObject({ collectedByName: true, vehiclePlate: true })
+    expect(JSON.stringify(row!.after)).not.toMatch(/Driver|123/)
+    const { legs } = (await w.office('warehouse', 'GET', `/shipping/warehouse-legs?salesOrderId=${w.orders.alpha2}`)).body
+    expect(legs.find((leg: Json) => leg.shipmentId === id).takenBy).toEqual({ name: 'Made-up Driver', plate: 'AB 123 CD' })
+    // Written with the press that sent it on: nobody writes another one over it.
+    await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "collectedByName" = 'Somebody else', version = version + 1 WHERE "shipmentId" = $1`, [id])).rejects.toThrow(/never changes/)
   })
 })

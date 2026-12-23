@@ -16,10 +16,17 @@ export const printable = (lines: readonly OwedLine[]): { readonly count: number;
   return { count: own.reduce((sum, line) => sum + line.owed, 0), workOrders: [...new Set(own.map((line) => line.workOrder.id))] }
 }
 
+/** What the card is about: labels to print, labels to look at, or only what was said of them. */
+export const titleOf = (lines: readonly OwedLine[]): 'title' | 'titleLook' | 'titleNone' | 'titleLooked' =>
+  lines.some((line) => line.owed > 0) ? 'title' : lines.some((line) => line.toLook > 0) ? 'titleLook' : lines.some((line) => line.elsewhere.length > 0 || line.left > 0) ? 'titleNone' : 'titleLooked'
+
 export const reasonHeld = (reason: string): boolean => reason.trim().length < REASON_MIN || reason.trim().length > REASON_MAX
 
 /** Of how many garments "from elsewhere" is said first: those still here, else those that left. */
 export const saidOf = (line: Pick<OwedLine, 'owed' | 'left'>): number => (line.owed > 0 ? line.owed : line.left)
+
+/** How many lines stand on the card before "Show all": the company's list may be long. */
+export const LINES_SHOWN = 5
 
 /** "How many" as typed: a whole number from 1 to those without a label; else null. */
 export function quantityOf(text: string, owed: number): number | null {
@@ -32,8 +39,11 @@ export interface OwedRights {
   readonly sizes: boolean
   readonly labels: boolean
   readonly certificates: boolean
+  /** The records of measures of garments made to measure: write one, confirm one. */
+  readonly personRecord: boolean
+  readonly personReview: boolean
 }
-export const owedRightsOf = (permissions: readonly string[]): OwedRights => ({ printers: permissions.includes('print.manage'), sizes: permissions.includes('product.styles.manage'), labels: permissions.includes('compliance.labels.manage'), certificates: permissions.includes('compliance.certificates.manage') })
+export const owedRightsOf = (permissions: readonly string[]): OwedRights => ({ printers: permissions.includes('print.manage'), sizes: permissions.includes('product.styles.manage'), labels: permissions.includes('compliance.labels.manage'), certificates: permissions.includes('compliance.certificates.manage'), personRecord: permissions.includes('sales.mtm.record') && permissions.includes('sales.measurements.view'), personReview: permissions.includes('sales.mtm.review') && permissions.includes('sales.measurements.view') })
 
 /** Why a label does not print now: where it is put right, for who may (`do.<key>`); an order without a label has its own act on the line. */
 export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: OwedRights): { readonly key: string; readonly href: string } | null {
@@ -46,6 +56,15 @@ export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: Owed
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: 'sizes', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'PERSON_NO_POINT':
+      return may.sizes ? { key: 'points', href: `${prefix}/products/sizes?view=templates` } : null
+    case 'NO_PERSON_MEASURES':
+    case 'PERSON_TO_CHECK':
+    case 'PERSON_CHANGED': {
+      // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
+      const review = wait.label === 'PERSON_TO_CHECK'
+      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: 'measures', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
+    }
     case 'CERTIFICATE':
       return may.certificates ? { key: 'certificate', href: `${prefix}/compliance/certificates?view=changes` } : null
     case 'NO_TEMPLATE':

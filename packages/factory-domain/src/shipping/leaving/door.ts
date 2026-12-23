@@ -8,7 +8,7 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  * the customer who fetches). The most important first:
  *
  *   the papers of the law     a stop where the law holds, elsewhere a reason
- *   GARMENT_LABELS_OWED       garments that have no label yet: print them, or a reason
+ *   GARMENT_LABELS_OWED       garments that have no label yet, or one that nobody looked at: put it right, or a reason
  *   BOX_LABEL_AGAIN           a box whose printed label is not true any more (its address changed): print it, or a reason
  *   the others of the door    who fetched them, the customer's answer that is still to come, the bag and the tag
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
@@ -25,15 +25,13 @@ export const inDoorOrder = <T extends { readonly code: string }>(stops: readonly
 
 const check = (code: string, said: { readonly en: string; readonly it: string }): CheckResult => ({ code, words: said.en, said, overridable: true })
 
-/** Garments that leave and have no label yet. Null: every one has its label. */
-export function labelsOwedCheck(garments: number): CheckResult | null {
-  if (garments <= 0) return null
-  return check(
-    GARMENT_LABELS_OWED,
-    garments === 1
-      ? { en: '1 garment has no label yet.', it: '1 capo non ha ancora l’etichetta.' }
-      : { en: `${garments} garments have no label yet.`, it: `${garments} capi non hanno ancora l’etichetta.` },
-  )
+/** Garments that leave and have no label yet, or one that nobody looked at (production/serials/owed: one question for both). Null: every label is on and good. */
+export function labelsOwedCheck(owed: number, toLook = 0): CheckResult | null {
+  if (owed <= 0 && toLook <= 0) return null
+  const none = owed === 1 ? { en: '1 garment has no label yet.', it: '1 capo non ha ancora l’etichetta.' } : { en: `${owed} garments have no label yet.`, it: `${owed} capi non hanno ancora l’etichetta.` }
+  const open = toLook === 1 ? { en: 'Nobody has looked at the label of 1 garment yet.', it: 'Nessuno ha ancora guardato l’etichetta di 1 capo.' } : { en: `Nobody has looked at the labels of ${toLook} garments yet.`, it: `Nessuno ha ancora guardato le etichette di ${toLook} capi.` }
+  const said = [...(owed > 0 ? [none] : []), ...(toLook > 0 ? [open] : [])]
+  return check(GARMENT_LABELS_OWED, { en: said.map((one) => one.en).join(' '), it: said.map((one) => one.it).join(' ') })
 }
 
 /** Boxes whose label was printed and is not true any more. A box nobody printed a label for is not asked about. */

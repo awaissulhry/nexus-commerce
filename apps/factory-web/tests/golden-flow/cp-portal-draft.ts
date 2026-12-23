@@ -173,11 +173,12 @@ export default defineStage({
       await seen(add, 60_000)
       await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: 'the grid’s foot counts its empty rows' }).not.toBeNull()
       const emptyBefore = (await emptyRowsSaid(grid))!
-      // The window opens inside the first row's product list. Who only passes with Tab chooses nothing: Send is a few presses away, and forty of
-      // them make no draft and no line.
+      // The window opens inside the first row's list of products, ready to choose. Who only passes with Tab chooses nothing: Send is a few presses
+      // away, and forty of them make no line and no draft.
       await tabTo(sendOf(page), 12)
       for (let press = 0; press < 40; press += 1) await page.keyboard.press('Tab')
-      await page.waitForTimeout(1_500) // a draft made on a press would be there by now
+      await page.waitForTimeout(1_500) // a line or a draft of those presses would be there by now
+      expect(await emptyRowsSaid(grid), 'Tab alone takes no product: every row is still empty').toBe(emptyBefore)
       expect(page.url(), 'Tab alone starts no draft').not.toMatch(/[?&]draft=/)
       expect(await draftsOfAlpha(), 'Tab alone starts no draft').toEqual(before)
       await tabTo(add)
