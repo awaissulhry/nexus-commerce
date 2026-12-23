@@ -285,6 +285,9 @@ describe('DS-9: what the customer typed over its order holds no way to a person 
       expect(body, url).not.toContain('marta@example.com')
       if (lists.includes(url)) expect(subjects, url).toContain(READ)
     }
+    // The order's page says the name of the request it was made from, the same way.
+    const madeFrom = async (who: string) => (await get(who, `/sales/orders/${seeded.so2}`)).json().order.chain.portalOrder.subject as string
+    expect([await madeFrom('designer'), await madeFrom('sales')]).toEqual([READ, TYPED])
     // Sales reads them as they were typed.
     for (const url of lists.slice(0, 3)) expect((await read('sales', url)).subjects, url).toContain(TYPED)
 

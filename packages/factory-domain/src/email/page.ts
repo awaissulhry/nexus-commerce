@@ -18,9 +18,11 @@ const address = (url: string): string => `<p style="margin:0 0 12px;font-size:12
 /** The link of a mail: its button, and its address small below. */
 export const mailLink = (url: string, label: string): string => button(url, label) + address(url)
 
-const siteOf = (value: string): string | null => {
+/** A link as it goes into a mail: the address the browser reads, never the typed text; null: not an http(s) address. */
+const readAs = (value: string): string | null => {
   try {
-    return new URL(value).origin
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
   } catch {
     return null
   }
@@ -30,16 +32,16 @@ const siteOf = (value: string): string | null => {
 const NAMED_LINK = /^(?!-\s)([^:]{1,60}?)\s?:\s(https?:\/\/\S+)$/
 
 /**
- * A mail's words as HTML: a paragraph at each blank line. A line that is only a link of our own site (`site`: any address of it), or some words
- * and that link, becomes the mail's button; a link of any other site stays words, so nobody can put a button of theirs into our mail.
+ * A mail's words as HTML: a paragraph at each blank line. The line that is the mail's OWN link (`link.url`: the sender made it), or some words
+ * and that link, becomes the mail's button. Every other link in the words stays words, also one of our own site: nobody can put a button of
+ * theirs into our mail.
  */
-export function mailWords(body: string, link: { readonly site: string; readonly label: string } | null): string {
-  const own = link ? siteOf(link.site) : null
-  const linkIn = (line: string): { readonly url: string; readonly label: string } | null => {
+export function mailWords(body: string, link: { readonly url: string; readonly label: string } | null): string {
+  const own = link ? readAs(link.url) : null
+  const linkIn = (line: string): { readonly label: string } | null => {
     if (!link || own === null) return null
     const named = NAMED_LINK.exec(line.trim())
-    const url = named ? named[2]! : line.trim()
-    return /^https?:\/\/\S+$/.test(url) && siteOf(url) === own ? { url, label: named ? named[1]! : link.label } : null
+    return (named ? named[2]! : line.trim()) === link.url.trim() ? { label: named ? named[1]! : link.label } : null
   }
   return body
     .split(/\n{2,}/)
@@ -56,7 +58,7 @@ export function mailWords(body: string, link: { readonly site: string; readonly 
         const found = linkIn(line)
         if (found) {
           flush()
-          out.push(mailLink(found.url, found.label))
+          out.push(mailLink(own!, found.label))
         } else words.push(line)
       }
       flush()

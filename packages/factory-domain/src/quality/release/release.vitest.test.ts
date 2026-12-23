@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { papersInItalian, withItalian } from './checks-it'
 import {
   fourEyesInForce,
   inspectionHold,
@@ -280,5 +281,75 @@ describe('goods on hold (Owner answer Q3 (a))', () => {
     expect(asked(5, true)).toEqual([])
     const rest = reversalImpact({ released: 5, reversed: 0, cell: { netReleased: 5, onDraft: 0, packed: 0, shipped: 2 } })
     expect(reversalProblems({ basket: true, quantity: 3, impact: rest, tracking: 'BATCH', serialIds: [], serialsTo: null })).toEqual([])
+  })
+})
+
+describe('the open checks in Italian, for the bench', () => {
+  const said = (input: ReleaseFacts) => Object.fromEntries(withItalian(releaseChecks(input), input).flatMap((check) => (check.state === 'OPEN' ? [[check.code, check.messageIt]] : [])))
+
+  it('every open check has a sentence of its own, with the numbers that matter; a check that is well has none', () => {
+    const documents = [{ code: 'DECLARATION_OF_CONFORMITY', message: 'x', languages: ['it', 'en'] }, { code: 'USER_INFORMATION', message: 'x' }]
+    const input = facts({
+      workOrder: { number: 'WO-0007', status: 'DRAFT' },
+      quantity: 5,
+      labels: { printed: 3 },
+      certificate: { allowed: false, words: 'Size 58 is not covered.' },
+      documents,
+      lotsOnHold: [{ code: 'L-1', qualityStatus: 'QUARANTINE', crViStatus: 'PASS' }],
+      maker: { made: true, words: 'You made some.' },
+      secondPerson: { reasons: ['ALWAYS'], releaserIsInspector: true },
+    } as Partial<ReleaseFacts>)
+    expect(said(input)).toEqual({
+      WORK_ORDER: 'L’ordine di lavoro WO-0007 non è in lavorazione: ora non si rilascia nessun capo.',
+      QUANTITY: 'Il collaudo vale per un lotto di 6. Ne restano da rilasciare: 4. Richiesti: 5.',
+      LABELS: 'BLK 52: manca l’etichetta di 4 capi.',
+      CERTIFICATE: 'Nessun certificato valido copre BLK 52 oggi.',
+      DOCUMENTS: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); le istruzioni per chi lo usa.',
+      LOTS: 'Materiale fermo: L-1 in quarantena.',
+      MAKER: 'Hai lavorato su questo ordine: lo rilascia un altro ispettore.',
+      SECOND_PERSON: 'Il risultato l’hai firmato tu: lo rilascia una seconda persona.',
+    })
+    expect(withItalian(releaseChecks(facts()), facts()).every((check) => check.messageIt === undefined)).toBe(true)
+    expect(papersInItalian(documents)).toBe(said(input).DOCUMENTS)
+  })
+
+  it('an inspection says why it releases nothing: not signed, not passed, or signed for a basket that went back', () => {
+    const of = (over: Partial<NonNullable<ReleaseFacts['inspection']>>) => said(facts({ inspection: { label: 'WO-0007 · 1', status: 'PASSED', lotSize: 6, releasedFrom: 0, ...over } as ReleaseFacts['inspection'] })).INSPECTION
+    expect([of({ status: 'OPEN' }), of({ status: 'FAILED' }), of({ outdated: 'B-7' })]).toEqual([
+      'WO-0007 · 1 non è ancora firmato.',
+      'WO-0007 · 1 non è superato: questi capi non si rilasciano.',
+      'WO-0007 · 1 non vale più per il cesto B-7: dopo la firma è tornato indietro o è stato ricontrollato.',
+    ])
+    expect(said(facts({ inspection: null })).INSPECTION).toBe('Manca il collaudo finale: prima si controllano i capi.')
+  })
+
+  it('the quantity is said for the same reason as in English, whatever the reason is', () => {
+    const inspection = { label: 'WO-0007 · 1', status: 'PASSED', lotSize: 6, releasedFrom: 0 }
+    const both = (over: Partial<ReleaseFacts>) => {
+      const input = facts(over)
+      const check = withItalian(releaseChecks(input), input).find((entry) => entry.code === 'QUANTITY')!
+      return [check.message, check.messageIt]
+    }
+    const looked = (more: object) => ({ ...inspection, looked: { garments: 3, released: 0, ...more } }) as ReleaseFacts['inspection']
+    const cases: [Partial<ReleaseFacts>, RegExp, RegExp][] = [
+      [{ quantity: 0 }, /at least one garment/, /almeno un capo/],
+      [{ inspection: null }, /BLK 52|judged/, /manca il collaudo/],
+      [{ quantity: null, inspection: { ...inspection, status: 'OPEN' } as ReleaseFacts['inspection'] }, /./, /collaudo valido e superato/],
+      [{ quantity: 7, cell: { label: 'BLK 52', pieces: 5, netReleased: 2 } }, /BLK 52 has 3 garment/, /Di BLK 52 restano da rilasciare: 3\. Richiesti: 7\./],
+      [{ quantity: null, cell: { label: 'BLK 52', pieces: 2, netReleased: 2 } }, /BLK 52 has 0 garment/, /non resta nessun capo/],
+      [{ quantity: 5, inspection: looked({}) }, /looked at 3 garment.*3 of them/, /ha guardato 3 di BLK 52\. Ne restano da rilasciare: 3\. Richiesti: 5\./],
+      [{ quantity: 1, inspection: looked({ garments: 0, nothing: true }) }, /names no basket/, /non dice quali cesti/],
+      [{ quantity: 3, inspection: looked({ before: { garments: 2, release: 'REL-7' } }) }, /2 are released already \(REL-7\): 1 more/, /già rilasciati: 2 \(REL-7\)\. Ne possono uscire ancora: 1\./],
+    ]
+    for (const [over, en, it] of cases) {
+      const [message, messageIt] = both(over)
+      expect(message).toMatch(en)
+      expect(messageIt).toMatch(it)
+    }
+  })
+
+  it('a refusal carries both languages', () => {
+    const input = facts({ labels: { printed: 0 } })
+    expect(releaseRefusalIssues(withItalian(releaseChecks(input), input))[0]).toMatchObject({ path: 'checks/LABELS', words: { it: expect.stringContaining('manca l’etichetta') } })
   })
 })

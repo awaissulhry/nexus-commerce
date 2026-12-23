@@ -279,6 +279,7 @@ describe('every link Security & health builds resolves to a route', () => {
       drill: '/admin/security#backups',
       jobsFailed: '/admin/security#status',
       twoFactorMissing: '/admin/security#sign-in',
+      moneyFurther: '/admin/users/0190f0e2-6262-7000-8000-000000000003?tab=roles',
     }
     const nodes: ReactNode[] = [
       ...twoFactorColumns({ t, locale: 'en', prefix: PREFIX, words: holders }).map((column) => cellNode(column, role({ id: 'r1' }))),

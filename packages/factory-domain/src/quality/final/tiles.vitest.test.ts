@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen, firstLookTiles } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen, firstLookTiles, stepInWords } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -224,5 +224,14 @@ describe('the first look at a garment', () => {
       // One press ticks what is shown, and nothing holds the Done any more.
       expect(firstLookOpen(steps, shown.map((tile) => tick(tile.code, tile.points)))).toBeNull()
     }
+  })
+})
+
+describe("a tile's word", () => {
+  it('is the reader\'s, in whatever language the step was read; words that somebody wrote stay', () => {
+    const zips = withTiles([], CHECK_TILES, 'en').find((step) => step.code === 'ZIPS')!
+    expect([stepInWords(zips, 'it'), stepInWords(zips, 'ur'), stepInWords({ ...zips, words: 'Cerniere' }, 'en')]).toEqual(['Cerniere', 'زپ', 'Zips'])
+    expect(stepInWords({ code: 'LABELS_POINTS', words: 'Labels' }, 'it')).toBe('Etichette')
+    expect([stepInWords({ code: 'ZIPS', words: 'Pull each zip twice' }, 'it'), stepInWords({ code: 'SEAMS', words: 'Labels' }, 'it')]).toEqual(['Pull each zip twice', 'Labels'])
   })
 })

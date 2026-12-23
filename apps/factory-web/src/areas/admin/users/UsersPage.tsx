@@ -163,7 +163,7 @@ export function UsersPage() {
           results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(code ? { code } : {}), ...(codeGone ? { codeGone } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
-          results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })
+          results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' && problemKey(error) !== 'user.held.moneyFurther' ? 'users.invite.exists' : problemKey(error) })
         }
       }
     } catch (error) {

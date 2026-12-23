@@ -10,6 +10,9 @@ import { PRICE_DEPTH_NS } from '../price-depth/model'
 // B-W2b-340: the configurator of the line (configurator/QuoteLineOptions.tsx).
 import { QuoteLineOptions } from '../configurator/QuoteLineOptions'
 import { CONFIGURATOR_NS } from '../configurator/model'
+import { readsLists } from '../../../../../lib/i18n/program-lists'
+
+readsLists(CONFIGURATOR_NS, PRICE_DEPTH_NS)
 
 /**
  * The line drawer's open slot (design pop:quotes.lineDrawer): the parts later steps add to a quote line, each a section

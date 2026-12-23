@@ -10,6 +10,9 @@ import { WithMessages } from '../../record-panels/i18n'
 import { OVERVIEW_NS, STRIPS_SHOWN, type StripTone } from './model'
 import { SectionCount, SectionMark, type SectionTone } from '../record-sections/Kit' // owb-of-lm2: the design's section marks (one look)
 import './record-overview.css'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists(OVERVIEW_NS)
 
 /**
  * F-CO-K1 (customer overview lane: the shared overview kit) — the parts a record page's Overview is drawn with. ONE look on every

@@ -12,6 +12,9 @@ import { getAbout, getResults, getSchedule, type ReportAbout, type ReportResults
 import { EmailMe } from './digest/subscribe/EmailMe'
 import { csvName, csvOf, filtersOfTerm, knownFilters, readProblem, reportAddressOf, reportHref, reportsCanOf, type ReportAddress } from './model'
 import { ReportView } from './view/ReportView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('home-reports')
 
 /**
  * `/w/<company>/home/reports/<key>?tab=results|schedule|about&<filters>&group=` (SCR-104, a report): reads what the report

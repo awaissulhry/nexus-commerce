@@ -401,7 +401,8 @@
         "jobsFailed_one": "1 background event failed for good",
         "jobsFailed_other": "{count} background events failed for good",
         "twoFactorMissing_one": "1 person whose role asks for two-factor has not set it up",
-        "twoFactorMissing_other": "{count} people whose role asks for two-factor have not set it up"
+        "twoFactorMissing_other": "{count} people whose role asks for two-factor have not set it up",
+        "moneyFurther": "{subject} sees more prices or costs than they should: two of their roles do not go together"
       },
       "drill": {
         "none": "No restore drill recorded yet",

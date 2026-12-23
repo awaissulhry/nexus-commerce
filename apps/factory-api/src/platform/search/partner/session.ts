@@ -1,3 +1,4 @@
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { isPartnerKind, partnerKindsOf, type PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
@@ -43,6 +44,6 @@ export async function kindsOfSession(client: FactoryClient, caller: PartnerCalle
 export function partnerReaderOf(request: FastifyRequest, caller: PartnerCaller): PartnerReader {
   const auth = officeAuthOf(request.server)
   // As the portal pages read the tenant's rows (modules/sales/portal-orders/access.ts portalReader): the office scope, as the person.
-  return { userId: caller.context.actorId, actor: caller.actor, inTenant: (work) => auth.inTenant(caller.context.tenantId, caller.context.actorId, work) }
+  return { userId: caller.context.actorId, locale: partnerLocaleOf(caller.session.person.locale), actor: caller.actor, inTenant: (work) => auth.inTenant(caller.context.tenantId, caller.context.actorId, work) }
 }
 // ---- end B-TH-069 / B-TH-073

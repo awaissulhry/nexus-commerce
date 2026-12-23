@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { CATALOGUE } from '../../../lib/i18n/messages'
+import type { Locale } from '../../../lib/i18n/locales'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { editCompany, listCompanies, listUsers } from '../shared/api'
 import { adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { listFloorLanguages, setFloorLanguages } from './api'
-import { completenessOf, floorRefusalOf, type CompanyLanguage, type FloorProblem, type FloorSite } from './model'
+import { floorRefusalOf, type CompanyLanguage, type FloorProblem, type FloorSite } from './model'
 import { LanguagesView } from './view/LanguagesView'
 // B-W2b-432: the languages per partner contact.
 import { PartnerLanguagesSection } from './partner/PartnerLanguagesSection'
@@ -21,12 +21,11 @@ import { PartnerLanguagesSection } from './partner/PartnerLanguagesSection'
  * /org/companies/:id` with the version read (companies.manage), one company at a time; a site's floor languages `PUT
  * /org/sites/:id/floor-languages` with the site's version (sites.manage; B-W2a-41), its refusal in the page's words.
  */
-export function LanguagesPage() {
+export function LanguagesPage({ completeness }: { /** How much of the app is written in each language: counted on the server, which holds every word. */ readonly completeness: Readonly<Record<Locale, number>> }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const completeness = useMemo(() => completenessOf(CATALOGUE), [])
   const [companies, setCompanies] = useState<Loaded<CompanyLanguage>>(loading())
   const [people, setPeople] = useState<Loaded<{ locale: string }> | null>(held.has('users.view') ? loading() : null)
   const [floor, setFloor] = useState<Loaded<FloorSite> | null>(held.has('sites.view') ? loading() : null)

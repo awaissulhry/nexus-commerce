@@ -7,6 +7,9 @@ import { loadOfficeSession, SIGN_IN_PATH } from '../../../lib/session/server'
 import { readMailbox } from './api'
 import { LocalMailbox } from './LocalMailbox'
 import type { LocalMailboxModel } from './model'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('me')
 
 /**
  * `/w/<company>/me/mailbox` — Local mailbox (SCR-007-mailbox; B-W2b-F58), from the person menu on the Owner's local test

@@ -62,6 +62,8 @@ import { carriedRequestsOf, carriedWhere } from '../orders/design-records' // ow
 import {
   dayOf,
   dayOrNull,
+  movesSaid,
+  saidPromise,
   draftRequests,
   firstRelease,
   hasLeft,
@@ -306,9 +308,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // B-OP-044 (order page N6): a shared shipment is on every order it carries.
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
     const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
-    // A day the factory did not say yes to is no promise: it is not sent.
-    const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
-    const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
+    const promiseDate = saidPromise(order.status, order.promiseDate)
+    const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
     return {
       sortKey: dayOrNull(order.promiseDate) ?? '9999-12-31',
       styles: lines.map((line) => line.styleId),
@@ -552,9 +553,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const at = tenant.history.reached.get(key)
     return at ? businessDate(at) : null
   }
-  // A day the factory did not say yes to is no promise: it is not sent.
-  const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
-  const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
+  const promiseDate = saidPromise(order.status, order.promiseDate)
+  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
   const milestones = milestonesOf({
     status,
     requestedOn: read.sent ? businessDate(read.sent) : dayOf(order.orderDate),
@@ -611,7 +611,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       netAmount: asMoney('price', line.netAmount),
       vatAmount: asMoney('price', line.vatAmount),
       requestedDate: dayOrNull(line.requestedDate),
-      promiseDate: status === 'REQUESTED' ? null : dayOrNull(line.promiseDate),
+      promiseDate: saidPromise(order.status, line.promiseDate),
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       takenOut: line.takenOut, // s2-lines-tabs (R6)
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
@@ -672,7 +672,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       neverBilled: asMoney('price', tenant.money?.neverBilled ?? null), // next round Q1 = A: what was cancelled (pieces, credited charges), under the agreed total
     },
     milestones,
-    promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(movesSaid(order.status, tenant.history), (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     deposits: read.deposits.map((row) => ({ id: row.id, kind: row.kind, status: row.status, amount: asMoney('price', row.amount), currency: row.currency, dueDate: dayOf(row.dueDate), paidAt: row.paidAt ? toUtcIso(row.paidAt) : null, /* B-OM-005 */ paidAmount: asMoney('price', tenant.money?.paidOn.get(row.id) ?? 0) })),
     lines,
     pieces: { ordered: progress.totals.ordered, shipped: progress.totals.shipped, open: progress.totals.toShip, closedShort: progress.totals.closedShort },

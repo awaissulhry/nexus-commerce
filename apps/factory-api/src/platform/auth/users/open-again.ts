@@ -7,6 +7,7 @@ import { PARTNER_STATUS_ELSEWHERE } from '../office/password-reset'
 import type { AssignmentInput } from '../roles/contract'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { assertEveryCustomer } from '../every-customer'
+import { moneyRolesTooMany } from '../roles/money-reach'
 
 /**
  * POST /auth/users/:userId/open-again: a closed office login opens again, with the roles it had on the day it was closed.
@@ -17,8 +18,9 @@ import { assertEveryCustomer } from '../every-customer'
  * role that sees prices from the Owner only.
  *
  * Which roles: exactly those that ended in the SAME command as the closing (its audit row and the assignments carry one time). A role
- * somebody took away earlier stays away. A role that ran out meanwhile, or that no longer exists, is not given back; the answer says
- * how many came back and names the ones that did not.
+ * somebody took away earlier stays away. A role that ran out meanwhile, or that no longer exists, is not given back; nor is a money role that
+ * would show further than it was given beside another of theirs (roles/money-reach.ts): the login opens without it. The answer says how many
+ * came back and names the ones that did not.
  */
 
 const CLOSED = 'users.deactivate'
@@ -34,12 +36,14 @@ async function rolesAtClosing(client: FactoryClient, userId: string, now: Date):
   const rows = await client.roleAssignment.findMany({
     where: { userId, endedAt: closing.at },
     orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
-    select: { roleId: true, allCompanies: true, companyIds: true, siteIds: true, partyIds: true, validTo: true, role: { select: { name: true, archivedAt: true } } },
+    select: { id: true, roleId: true, allCompanies: true, companyIds: true, siteIds: true, partyIds: true, validTo: true, role: { select: { name: true, archivedAt: true, requireMfa: true, permissions: true, grains: true } } },
   })
   const roles: AssignmentInput[] = []
   const left: string[] = []
+  const gone = (row: (typeof rows)[number]) => row.role.archivedAt !== null || (row.validTo !== null && row.validTo.getTime() <= now.getTime())
+  const further = await moneyRolesTooMany(client, rows.filter((row) => !gone(row)), now)
   for (const row of rows) {
-    if (row.role.archivedAt !== null || (row.validTo !== null && row.validTo.getTime() <= now.getTime())) {
+    if (gone(row) || further.has(row.id)) {
       left.push(row.role.name)
       continue
     }

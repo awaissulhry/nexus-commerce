@@ -393,6 +393,7 @@
     "unavailable": "No answer from the server. Try again: it is not done twice.",
     "internal": "That did not work. Try again.",
     "ownerPrices": "This role sees prices: only the Owner gives it.",
+    "moneyFurther": "Two roles of this person do not go together: one shows money for some companies, sites or customers only, the other reaches further. Give one role now, then the other on their page, limited in the same way.",
     "ownerOnly": "Only the Owner changes the sign-in of an Owner.",
     "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone.",
     "outOfReach": "This person also works where you do not look after the accounts. Whoever looks after that company does it, or the Owner."

@@ -247,14 +247,23 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
     expect(frame(withChat, { props: PANEL, chat: chatPanel(), thread: false })).not.toContain('Meta+J Control+J')
   })
 
-  it('item 4 — the thread is portaled into the panel inside the frame\'s own FrameContext while the panel shows the record; else held, hidden and inert', () => {
-    const held = frame(baseBand, { props: PANEL, chat: chatPanel({ isOpen: true, showing: ORDER_PANEL }) }) // a server render: never a portal
-    expect(held).toMatch(/<div class="fw-rcf-held" hidden="" inert="" aria-hidden="true"><div class="stand-in-thread">messages<\/div><\/div>/)
-    expect(frame(baseBand, { props: PANEL, chat: chatPanel() })).toContain('class="fw-rcf-held"')
+  it('item 4 — the thread is portaled into the panel inside the frame\'s own FrameContext while the panel shows the record; closed, it is not built', () => {
+    // A server render is never a portal: open or closed, no thread in the page that arrives, so nothing of it is asked before it shows.
+    for (const chat of [chatPanel({ isOpen: true, showing: ORDER_PANEL }), chatPanel()]) {
+      const html = frame(baseBand, { props: PANEL, chat })
+      expect(html).toContain('class="fw-rcf is-panel"')
+      expect(html).not.toContain('stand-in-thread')
+      expect(html).not.toContain('fw-rcf-held')
+    }
     const provider = frameSource('<FrameContext.Provider value={state}>', '</FrameContext.Provider>')
     expect(provider).toContain('createPortal(thread, panel.recordHost)')
     expect(provider).toContain('<div className="fw-rcf-held" hidden inert aria-hidden="true">')
-    // The count, the followers and the draft stay the thread's own: the frame keeps reportNew / reportFollowers on the state.
+    // Hidden, it is held for one thing only: a file that the body opens, shown by the thread's viewer over the page.
+    expect(provider).toContain(': heldForFile')
+    expect(source).toContain('if (!panelShowsHere) startTransition(() => setHeldForFile(true))')
+    // Closed, "Chat · n new" is the frame's own small question.
+    expect(provider).toContain('<ClosedChatCount record={pageRecord} onCount={setFresh} />')
+    // Open, the count, the followers and the draft stay the thread's own: the frame keeps reportNew / reportFollowers on the state.
     expect(source).toContain('reportNew: setFresh,')
     expect(source).toContain('...(hasThread ? { followers, reportFollowers } : {})')
   })

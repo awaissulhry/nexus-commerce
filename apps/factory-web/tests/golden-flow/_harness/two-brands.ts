@@ -69,6 +69,8 @@ async function portalContext(flow: Flow, name: string): Promise<{ context: Brows
   })
   const page = await context.newPage()
   page.on('pageerror', (error) => flow.problems.push(`${flow.stage} ${name}: page error: ${error.message}`))
+  // A word list read before it came (lib/i18n/word-lists.browser.ts): a person would see a key.
+  page.on('console', (message) => message.text().startsWith('words: ') && flow.problems.push(`${flow.stage} ${name}: ${message.text()}`))
   return { context, page }
 }
 

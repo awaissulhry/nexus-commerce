@@ -3,6 +3,9 @@ import { catalogueFor, createTranslator, type Translate } from '../i18n/messages
 import { useLocale, useReader } from '../i18n/provider'
 import type { BackPlace } from './back'
 import { FRAME_NS } from './model'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists(FRAME_NS)
 
 /**
  * owr-b-56 — Back's words, ONE copy for every record band (FINISH row 1; P ui.js:306-311 `backWord`): where it goes ("Orders",

@@ -127,7 +127,8 @@ export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequ
     request.log.info({ kind: (error as Error).name }, 'a confirm link renewal lost to a newer change')
     return 'CHANGED'
   }
-  const outcome = await deliverLinkMail(email, system, outboundId, { text: mail.withLink(auth.link('/l', minted.token)), attachment: { filename: prepared.file.originalName, content: pdf } })
+  const url = auth.link('/l', minted.token)
+  const outcome = await deliverLinkMail(email, system, outboundId, { text: mail.withLink(url), link: url, attachment: { filename: prepared.file.originalName, content: pdf } })
   return outcome === 'sent' ? 'SENT' : 'MAIL_FAILED'
 }
 

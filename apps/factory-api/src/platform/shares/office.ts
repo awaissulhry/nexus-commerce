@@ -266,7 +266,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   if (replayed) return { share, url: null, delivery: null }
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { share, url, delivery: null }
-  const delivery = await deliverMail(systemCallerOf(request)(context.tenantId), result.outboundId, inviteMail(locale, mailFacts, url).body, sender?.name ?? null, auth.clock)
+  const delivery = await deliverMail(systemCallerOf(request)(context.tenantId), result.outboundId, { body: inviteMail(locale, mailFacts, url).body, link: url }, sender?.name ?? null, auth.clock)
   return { share, url: null, delivery }
 }
 

@@ -5,6 +5,7 @@ import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales
 import { OWN_DESIGN_COMPLETED, ownDesignIn } from '@nexus/factory-domain/sales/other-products/own-design'
 import { SIZE_NOT_NAMED, sizeNotNamedIn } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { changeWaitsIn, PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/words'
+import { CHAT_DOOR_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { ApiError, issuePath } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 
@@ -41,6 +42,7 @@ const WORDS_IN: Readonly<Record<string, (words: string, locale: Locale) => strin
   [SIZE_NOT_NAMED]: sizeNotNamedIn,
   PO_NUMBER_REQUIRED: poNumberIn,
   [PACKAGE_CHANGE_WAITS]: changeWaitsIn,
+  SAME_FILE_KNOWN: (_words, locale) => CHAT_DOOR_WORDS.SAME_FILE_ASK.office[locale === 'it' ? 'it' : 'en'],
 }
 
 /** A warning's words in the reader's language where the domain knows them; else as the API says them. */

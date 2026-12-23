@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { LOCALES } from '../../../lib/i18n/locales'
+import { bringWordLists } from '../../../lib/i18n/bring'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -31,7 +32,10 @@ export interface NewCompanyProps {
 }
 
 /** The words of a task in every language of the office: whoever put it there may read another one. */
-const TITLES = LOCALES.map((locale) => createTranslator(locale, CATALOGUE[locale][NS] ?? {}))
+async function titlesOf() {
+  await Promise.all(LOCALES.map((locale) => bringWordLists(locale, [NS])))
+  return LOCALES.map((locale) => createTranslator(locale, CATALOGUE[locale][NS] ?? {}))
+}
 
 export function NewCompany(props: NewCompanyProps) {
   return <WithMessages namespaces={[NS, 'parties', 'settings-page']}>{props.open && <Window {...props} />}</WithMessages>
@@ -75,7 +79,8 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
       if (name) {
         // What already stands on somebody's Today: this window, or an earlier one, put it there.
         const { items } = await listTasks(api, { scope: 'RECORD', record: { type: 'Company', id: madeId } }).catch(() => ({ items: [] }))
-        setAsked(askedOf(items, name, TITLES))
+        const titles = await titlesOf()
+        setAsked(askedOf(items, name, titles))
       }
     } catch {
       setFailed(true)

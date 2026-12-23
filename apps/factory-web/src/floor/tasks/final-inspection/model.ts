@@ -41,6 +41,19 @@ export function groupState(checklist: readonly Answer[], group: ChecklistGroup):
 export const groupsAsked = (checklist: readonly Answer[], packagingAsked = true): readonly ChecklistGroup[] =>
   CHECKLIST_GROUPS.filter((group) => group !== 'PACKAGING' || packagingAsked || checklist.some((answer) => groupOf(answer.code) === group))
 
+/** How many of the inspection's checks are answered (good or not), of how many. */
+export function answeredOf(checklist: readonly { readonly code: string; readonly ok: boolean | null }[], groups: readonly ChecklistGroup[]): { readonly done: number; readonly total: number } {
+  const codes = groups.flatMap((group) => itemsOf(group) as readonly string[])
+  return { done: codes.filter((code) => checklist.some((answer) => answer.code === code)).length, total: codes.length }
+}
+
+/** What stops every release of the order now: the first size with something open, and how much. Null: at least one size can be released. */
+export function releaseWaitsOf(order: { readonly cells: readonly { readonly id: string; readonly held: string | null; readonly checks: readonly { readonly state: string }[] }[] }): { readonly cellId: string; readonly open: number } | null {
+  if (order.cells.some((cell) => cell.held !== 'checks' && cell.held !== 'nothing')) return null
+  const first = order.cells.find((cell) => cell.held === 'checks')
+  return first ? { cellId: first.id, open: first.checks.filter((check) => check.state === 'OPEN').length } : null
+}
+
 /** Groups with every check answered (passed or failed): "2 of 4 groups". */
 export function groupsDone(checklist: readonly Answer[], groups: readonly ChecklistGroup[] = CHECKLIST_GROUPS): number {
   return groups.filter((group) => itemsOf(group).every((code) => checklist.some((answer) => answer.code === code))).length
@@ -198,6 +211,8 @@ export interface Check {
   readonly code: ReleaseCheckCode
   readonly state: 'OK' | 'OPEN' | 'NOT_NEEDED'
   readonly message: string
+  /** The same in Italian, of an open check. */
+  readonly messageIt?: string | undefined
   readonly fix: string | null
 }
 

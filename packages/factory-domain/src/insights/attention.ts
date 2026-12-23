@@ -537,13 +537,13 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
   // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
-  // so it is theirs alone (APPROVAL), never an alert for everybody.
+  // so it is theirs alone (APPROVAL), never an alert for everybody. A purchase order left alone is also for who may send it.
   YES_AGAIN: rule({
     kind: 'YES_AGAIN',
     category: 'APPROVAL',
     label: 'Your requests that must be asked again',
     view: APPROVALS_VIEW,
-    act: [APPROVALS_REQUEST],
+    act: [APPROVALS_REQUEST, PURCHASING_SEND],
     decide: 'OPEN',
     live: ['approval.requested', 'approval.decided', 'approval.withdrawn', 'approval.stale'],
   }),

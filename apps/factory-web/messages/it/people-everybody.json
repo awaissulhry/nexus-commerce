@@ -393,6 +393,7 @@
     "unavailable": "Nessuna risposta dal server. Riprova: non viene fatto due volte.",
     "internal": "Non ha funzionato. Riprova.",
     "ownerPrices": "Questo ruolo vede i prezzi: lo dà solo il titolare.",
+    "moneyFurther": "Due ruoli di questa persona non vanno insieme: uno mostra i soldi solo per alcune aziende, sedi o clienti, l’altro arriva più lontano. Dai adesso un ruolo solo, poi l’altro dalla sua pagina, limitato allo stesso modo.",
     "ownerOnly": "Solo il titolare cambia l'accesso di un titolare.",
     "ownerMoney": "Questa persona vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo.",
     "outOfReach": "Questa persona lavora anche dove tu non segui gli accessi. Lo fa chi segue quell’azienda, o il Titolare."

@@ -35,7 +35,7 @@ export const versionView = fileView.extend({ current: z.boolean() })
 
 export const listVersionsContract = defineContract({ params: fileParams, response: { 200: output({ versions: z.array(versionView) }) } })
 
-export const restoreVersionContract = defineContract({ params: fileParams, response: { 201: output({ file: fileView }) } })
+export const restoreVersionContract = defineContract({ params: fileParams, body: input({ override: overrideField().optional() }).nullish(), response: { 201: output({ file: fileView }) } })
 
 // ── B-OF-010 / B-OF-011 (order files tab): delete a whole document (every version, with a reason); rename (the current version copied
 // as the next one under the new name). Each sends the version of the file it names.

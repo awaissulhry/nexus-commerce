@@ -3,6 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#word-lists": {
+      "browser": "./src/lib/i18n/word-lists.browser.ts",
+      "default": "./src/lib/i18n/word-lists.ts"
+    }
+  },
   "scripts": {
     "dev": "next dev -p 3200",
     "build": "next build",

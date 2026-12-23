@@ -31,6 +31,8 @@ export function attentionWords(item: AttentionItem, t: Translate, locale: Locale
       return t('sec.attention.kind.jobsFailed', { count: item.count ?? 0 })
     case 'twoFactorMissing':
       return t('sec.attention.kind.twoFactorMissing', { count: item.count ?? 0 })
+    case 'moneyFurther':
+      return t('sec.attention.kind.moneyFurther', { subject })
   }
 }
 
