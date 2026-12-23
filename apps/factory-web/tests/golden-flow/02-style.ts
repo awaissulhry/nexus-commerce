@@ -47,8 +47,14 @@ export default defineStage({
       const scale = select(page, 'Size scale')
       if (await scale.count()) await scale.selectOption({ label: 'SEED-EU-JKT · Seed EU jacket 48-56' })
       const sizes = page.getByRole('group', { name: 'Sizes', exact: true })
-      for (const size of STYLE.sizes) await sizes.getByRole('button', { name: size, exact: true }).click()
-      await page.getByRole('group', { name: 'Base size', exact: true }).getByRole('button', { name: '52', exact: true }).click()
+      // A new product starts with every size of its scale ticked: press only those that differ.
+      await expect(sizes.getByRole('button', { name: '52', exact: true })).toBeVisible()
+      for (const button of await sizes.getByRole('button').all()) {
+        const wanted = (STYLE.sizes as readonly string[]).includes((await button.innerText()).trim())
+        if (((await button.getAttribute('aria-pressed')) === 'true') !== wanted) await button.click()
+      }
+      const base = page.getByRole('group', { name: 'Base size', exact: true }).getByRole('button', { name: '52', exact: true })
+      if ((await base.getAttribute('aria-pressed')) !== 'true') await base.click()
       const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(page.getByRole('button', { name: 'Apply' }).first()))
       expect(saved.style).toMatchObject({ sizes: [...STYLE.sizes], baseSize: '52' })
     })
