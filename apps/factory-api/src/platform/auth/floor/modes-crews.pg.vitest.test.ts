@@ -495,6 +495,31 @@ describe('crew mode on one station tablet (PLT-059)', { timeout: 60_000 }, () =>
     expect((await me(station)).body).toMatchObject({ worker: { id: noa.id }, crew: null })
   })
 
+  it('one PIN for ten minutes of normal checks: the crew that waits beside does not end it, somebody else at the tablet does', async () => {
+    const [ines, pia] = [await worker('Made-up Ines'), await worker('Made-up Pia')]
+    const station = await tablet({ stationId: site.loneStationId })
+    expect((await signIn(station, pia)).status).toBe(200)
+    expect((await station.browser.post('/floor/crew/join', { badgeCode: ines.badgeCode, pin: PIN })).status).toBe(200)
+    const holds = async () => ((await me(station)).body as { session: { checkUntil: string | null } }).session.checkUntil
+    const until = await holds()
+    expect(Date.parse(until!) - h.clock.now().getTime()).toBe(10 * 60_000)
+    // Eight minutes of work: Pia's sign-in is kept alive with the crew's, and nobody saw Pia.
+    for (let minute = 0; minute < 8; minute += 2) {
+      h.clock.advance(2 * 60_000)
+      expect(await holds()).toBe(until)
+    }
+    // Pia at the tablet, then Ines again with her PIN: a new ten minutes, and Pia's own are over.
+    expect((await station.browser.post('/floor/crew/switch', { workerId: pia.id, pin: PIN })).status).toBe(200)
+    h.clock.advance(1_000)
+    expect((await station.browser.post('/floor/crew/switch', { workerId: ines.id, pin: PIN })).status).toBe(200)
+    const again = await holds()
+    expect(Date.parse(again!) - h.clock.now().getTime()).toBe(10 * 60_000)
+    // Somebody else was there after that PIN: over at once, whatever is left of it.
+    await admin('UPDATE "FloorSession" SET "lastSeenAt" = $2::timestamptz WHERE id = $1::uuid', [(await crewRows(station.deviceId))[0]!.sessionId, new Date(h.clock.now().getTime() + 1_000)])
+    h.clock.advance(2_000)
+    expect(await holds()).toBeNull()
+  })
+
   it('a revoked device ends its crew; a crew never opens on a line tablet', async () => {
     const [olga, pia] = [await worker('Made-up Olga'), await worker('Made-up Pia')]
     const station = await tablet({ stationId: site.stationId })
