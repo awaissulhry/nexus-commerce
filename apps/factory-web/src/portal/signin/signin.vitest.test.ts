@@ -358,9 +358,9 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     }
     const shell = read('../shell/portal-shell.css')
     const own = read('./signin.css')
-    for (const selectors of [(root: string) => `:root:has(${root})`, (root: string) => `:root:has(${root}) .dark,\n.dark:has(${root})`]) {
-      expect(teal(own, selectors('.fw-psi'))).toContain('--nds-primary:')
-      expect(teal(own, selectors('.fw-psi'))).toBe(teal(shell, selectors('.fw-portal')))
+    for (const selectors of [(door: string) => `:root[data-fw-door='${door}']`, (door: string) => `:root[data-fw-door='${door}'] .dark,\n.dark[data-fw-door='${door}']`]) {
+      expect(teal(own, selectors('portal-signin'))).toContain('--nds-primary:')
+      expect(teal(own, selectors('portal-signin'))).toBe(teal(shell, selectors('portal')))
     }
   })
 

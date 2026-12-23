@@ -23,7 +23,7 @@ describe('owr-b-10 — the dark-mode window accent is the portal’s teal', () =
   })
 
   it('ONE dark rule for the page and for every `.dark` window, menu or popup while the portal is shown', () => {
-    const rule = ruleOf(':root:has(.fw-portal) .dark,\n.dark:has(.fw-portal)')
+    const rule = ruleOf(`:root[data-fw-door='portal'] .dark,\n.dark[data-fw-door='portal']`)
     expect(rule).not.toBeNull()
     expect(rule).toContain('--nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));')
     expect(rule).toContain('--nds-primary-hover:')
@@ -32,11 +32,11 @@ describe('owr-b-10 — the dark-mode window accent is the portal’s teal', () =
   })
 
   it('the light teal stays on the root (a light window inherits it), and the dark rule is the light one’s twin', () => {
-    expect(ruleOf(':root:has(.fw-portal)')).toContain('--nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));')
+    expect(ruleOf(`:root[data-fw-door='portal']`)).toContain('--nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));')
   })
 
   it('DS tokens only: no raw colour in the accent rules', () => {
-    const accent = `${ruleOf(':root:has(.fw-portal)')}${ruleOf(':root:has(.fw-portal) .dark,\n.dark:has(.fw-portal)')}`
+    const accent = `${ruleOf(`:root[data-fw-door='portal']`)}${ruleOf(`:root[data-fw-door='portal'] .dark,\n.dark[data-fw-door='portal']`)}`
     expect(accent).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
   })
 })
