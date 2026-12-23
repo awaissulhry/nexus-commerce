@@ -217,6 +217,7 @@
     "printed": "Printed",
     "madePdf": "Made as a PDF. Is it on the box?",
     "two": "Two labels may come out. The last one is the right one.",
+    "oldComes": "The old label may still come out. Throw it away.",
     "twoPdf": "Two labels may come out. The PDF is the right one.",
     "slow": "It waits at the printer. Is it on?",
     "sent": "Sent to the printer. Nothing came out? Print it again.",

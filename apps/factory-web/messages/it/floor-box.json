@@ -217,6 +217,7 @@
     "printed": "Stampata",
     "madePdf": "Fatta come PDF. È sul collo?",
     "two": "Possono uscire due etichette. È giusta l’ultima.",
+    "oldComes": "Può ancora uscire l'etichetta vecchia. Buttala.",
     "twoPdf": "Possono uscire due etichette. È giusta quella in PDF.",
     "slow": "Aspetta alla stampante. È accesa?",
     "sent": "Inviata alla stampante. Non è uscito niente? Stampala di nuovo.",
