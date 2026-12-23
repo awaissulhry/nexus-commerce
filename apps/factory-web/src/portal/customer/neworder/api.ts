@@ -86,6 +86,10 @@ export type SentRecord = z.infer<typeof sentSchema>
 export const sendDraft = (api: ApiClient, id: string, version: number, idempotencyKey: string = newIdempotencyKey()): Promise<SentRecord> =>
   api.post(`${path(id)}/send`, { body: { version }, schema: sentSchema, idempotencyKey })
 
+/** Who fills a draft and may not send it: the colleagues who may read it in their bell. `again`: they were asked a moment ago. */
+export const askToSend = (api: ApiClient, id: string, idempotencyKey: string = newIdempotencyKey()): Promise<{ readonly names: readonly string[]; readonly again: boolean }> =>
+  api.post(`${path(id)}/ask-to-send`, { schema: z.object({ names: z.array(z.string()), again: z.boolean() }), idempotencyKey })
+
 // ---- F-CP-154 (customer page plan C5; B-CP-075, B-CP-076): described and made-to-measure lines, the people of a by-person line --
 // Every write is a draft command at the DRAFT's version (one rule for all parts; 409 when a colleague changed it). A custom line
 // out is DELETE …/lines/:lineId (removeLine). "Your price" (brandUnitPrice) only from a price holder: a body with it from anyone else

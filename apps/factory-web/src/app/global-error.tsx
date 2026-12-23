@@ -1,7 +1,10 @@
 'use client'
 
+import '@nexus/ui/styles/tokens.css'
 import en from '../../messages/en/shell.json'
 import it from '../../messages/it/shell.json'
+import { FloorProblem } from '../floor/problem/FloorProblem'
+import { isFloorPath, languageHere } from '../floor/problem/here'
 
 /**
  * gh-b-8 (glitch hunt 12-07, BASE B9): the last page when even the root layout threw (it replaces the layout, so no words
@@ -11,6 +14,15 @@ import it from '../../messages/it/shell.json'
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const italian = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('it')
   const words = (italian ? it : en).problem
+  // On a device of the floor: the red Help and the number to call, also now. The colours come with this page (tokens.css), the root brings none.
+  if (typeof window !== 'undefined' && isFloorPath(window.location.pathname))
+    return (
+      <html lang={languageHere()}>
+        <body style={{ margin: 0 }}>
+          <FloorProblem kind="broken" onRetry={reset} />
+        </body>
+      </html>
+    )
   return (
     <html lang={italian ? 'it' : 'en'}>
       <body>

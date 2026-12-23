@@ -19,8 +19,8 @@
       "hint": "Il fascio da cui è tagliato, cucito o fatto il primo capo."
     },
     "cutting": {
-      "label": "Scansiona un fascio del materasso",
-      "hint": "I suoi pezzi si controllano sul modello."
+      "label": "Scansiona un fascio del materasso o il foglio dell'ordine di lavoro",
+      "hint": "I pezzi si controllano sul modello. Se non c'è ancora un fascio: il numero dell'ordine di lavoro."
     },
     "eol": {
       "label": "Scansiona il fascio a fine linea",

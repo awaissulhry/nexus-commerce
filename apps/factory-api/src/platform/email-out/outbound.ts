@@ -506,7 +506,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
 
   // Their own new photo goes by mail as it goes in the chat: the customer is shown it with the mail, never before the mail is written.
   const shown = await showForMail(caller, context, record, scope, body)
-  const { result } = await command(caller, { name: 'email.send', idempotencyKey, input: { recordType: record.type, recordId: record.id, ...body } }, async (tools) => {
+  const { result, replayed } = await command(caller, { name: 'email.send', idempotencyKey, input: { recordType: record.type, recordId: record.id, ...body } }, async (tools) => {
     // B-CP-023 (end-check fix): a sender who is no person of the tenant is refused in words (as the order confirmation's send is), never a 500.
     const user = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     if (!user) throw new NotFoundError('Your user was not found.')
@@ -523,6 +523,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     await hideNotSent(caller, shown)
     throw error
   })
+  if (replayed) await hideNotSent(caller, shown)
   return result
 }
 

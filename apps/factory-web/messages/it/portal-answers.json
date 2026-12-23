@@ -105,6 +105,9 @@
     "gone": "Questo non aspetta più voi.",
     "unknown": "Non è arrivata nessuna conferma. Premete di nuovo: parte una volta sola."
   },
+  "changed": {
+    "why": "La grafica è cambiata nel frattempo. Arriva una nuova domanda."
+  },
   "colleague": {
     "why": "C’è un prezzo: può rispondere {names}.",
     "nobody": "C’è un prezzo: risponde un collega che vede i prezzi.",

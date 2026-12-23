@@ -11,6 +11,7 @@ export interface GoodsPlace {
 
 /** Where garments may lie for good: never the dock, the quality shelf, the line, or a place outside the house. */
 const SHELVES = ['WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE'] as const
+export const isShelf = (kind: string): boolean => (SHELVES as readonly string[]).includes(kind)
 const LIST_MAX = 300
 
 /**

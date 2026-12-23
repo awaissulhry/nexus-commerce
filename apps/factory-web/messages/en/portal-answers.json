@@ -105,6 +105,9 @@
     "gone": "This no longer waits for you.",
     "unknown": "No answer came from the factory’s side. Press again: it goes only once."
   },
+  "changed": {
+    "why": "The design was changed since. A new question comes."
+  },
   "colleague": {
     "why": "A price is in it: {names} can say yes or no.",
     "nobody": "A price is in it: a colleague who sees prices answers it.",

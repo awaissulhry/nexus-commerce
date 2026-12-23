@@ -119,6 +119,7 @@
       "notOpened": "It did not open. Try again.",
       "waits": "On its way to the printer",
       "late": "It did not come out. Print the PDF.",
+      "sent": "It is at the printer. This printer does not say when it is done: have a look.",
       "again": "Try the printer again",
       "onIt": "The label is on the box",
       "said": "You say the label is on the box. The history keeps it.",

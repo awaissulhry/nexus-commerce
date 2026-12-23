@@ -4,7 +4,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
-import { lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
+import { cameOf, lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -190,6 +190,25 @@ describe('a label sent to the printer', () => {
     const read = async () => boxes.map((parcelId, index) => ({ parcelId, state: clock >= (index + 1) * 2_000 ? ('PRINTED' as const) : ('WAITS' as const) }))
     expect(await printerSays(boxes, read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => false })).toBe('PRINTED')
     expect(clock).toBeGreaterThan(2 * COMES_WITHIN_MS)
+  })
+  it('ONE reading for the message and for the door’s window: a printer that never says anything is said when the time is over, never as "did not come out"', async () => {
+    const came = (answers: Parameters<typeof at>[0], stopsAt = Infinity) => {
+      let clock = 0
+      let reads = 0
+      const read = async () => {
+        const answer = answers[Math.min(reads++, answers.length - 1)]!
+        if (answer === 'lost') throw new Error('no network')
+        return answer
+      }
+      return cameOf(['one', 'two'], read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => clock >= stopsAt }).then((said) => [said, clock])
+    }
+    expect(await came([[{ parcelId: 'one', state: 'WAITS' }, { parcelId: 'two', state: 'WAITS' }], []])).toEqual(['SILENT', expect.any(Number)])
+    expect(Number((await came([[]]))[1])).toBeGreaterThanOrEqual(COMES_WITHIN_MS)
+    // A new printer says its first "printed" in that time.
+    expect((await came([waits, [], [], both]))[0]).toBe('CAME')
+    // One of the two is at such a printer: the other one alone counts.
+    expect([(await came([waits, [{ parcelId: 'one', state: 'PRINTED' }]]))[0], (await came([waits]))[0]]).toEqual(['CAME', 'LATE'])
+    expect([(await came(['lost']))[0], (await came([waits, both], 3_000))[0]]).toEqual(['UNREAD', 'STOPPED'])
   })
   it('is not waited for any more when the person took the PDF', async () => {
     expect(await at([waits, both], 3_000).says).toBe('STOPPED')

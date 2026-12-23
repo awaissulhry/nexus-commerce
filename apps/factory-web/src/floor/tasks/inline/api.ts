@@ -92,6 +92,19 @@ export async function fetchCheck(api: ApiClient, checkId: string): Promise<TaskO
   return answer.ok ? { ok: true, value: answer.value.check } : answer
 }
 
+/** The work order a code names, and what the queue says of its checks on the line. The cutting is checked before there are tickets, so its page takes the work order's sheet too. */
+const orderScan = z.object({ outcome: z.string(), found: z.object({ type: z.string(), id: z.string(), code: z.string(), label: z.string().nullable() }).nullable(), words })
+export type ScannedOrder = { readonly id: string; readonly number: string; readonly style: string | null }
+
+/** `closed`: the order is known here and not theirs to check now, in the server's words. null: the code names no work order. */
+export async function fetchOrder(api: ApiClient, code: string): Promise<TaskOutcome<{ readonly order: ScannedOrder; readonly closed: { readonly it: string; readonly en: string } | null } | null>> {
+  const answer = await floorRead(api, '/quality/queue/scan', { query: { code, stage: 'IN_LINE' }, schema: orderScan })
+  if (!answer.ok) return answer
+  const { found, outcome, words: said } = answer.value
+  if (found?.type !== 'WORK_ORDER') return { ok: true, value: null }
+  return { ok: true, value: { order: { id: found.id, number: found.code, style: found.label }, closed: outcome === 'NOTHING' ? said : null } }
+}
+
 export interface Decision {
   readonly outcome: (typeof IN_PROCESS_OUTCOMES)[number]
   readonly pieces: number

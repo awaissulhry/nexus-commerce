@@ -62,10 +62,10 @@
     "done": "La fattura {number} è pagata, il {day}, come dice la banca."
   },
   "claims": {
-    "SENT": "Merce difettosa: il reclamo {number} di {amount} è dal fornitore.",
-    "SENTPlain": "Merce difettosa: il reclamo {number} è dal fornitore.",
-    "ACCEPTED": "Merce difettosa: hanno detto sì al reclamo {number}, {amount}. La loro nota di credito si toglie quando arriva.",
-    "ACCEPTEDPlain": "Merce difettosa: hanno detto sì al reclamo {number}. La loro nota di credito si toglie quando arriva.",
+    "SENT": "Merce difettosa: il fornitore ha il reclamo {number} di {amount}.",
+    "SENTPlain": "Merce difettosa: il fornitore ha il reclamo {number}.",
+    "ACCEPTED": "Merce difettosa: hanno detto sì al reclamo {number}, {amount}. La loro nota di credito si detrae quando arriva.",
+    "ACCEPTEDPlain": "Merce difettosa: hanno detto sì al reclamo {number}. La loro nota di credito si detrae quando arriva.",
     "withVat": "{amount} con IVA",
     "withoutVat": "{amount} senza IVA"
   },

@@ -59,6 +59,7 @@ import { remakesOf } from './remakes'
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S6): a line's leather, the ONE reader
 // owr-s2-23 (S4's ask): the list rows' picture by the ONE order picture rule (POST /portal/sales-orders/pictures).
 import { orderPictures } from './pictures'
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { carriedRequestsOf, carriedWhere } from '../orders/design-records' // owr-s1-r5-2
 import {
   dayOf,
@@ -720,7 +721,9 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // owr-s1-r5-2: + the artwork asked on the Draft / Sent order it was confirmed from (../orders/design-records.ts, read through).
     const fromRequest = readsApprovals ? carriedWhere(await carriedRequestsOf(client, [order.id])) : null
     // owr-s2-2 (web C's ask, P5): the oldest design approval that waits for this person — its id for the design window (this party's).
-    const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
+    const designAsks = readsApprovals ? await client.approvalRequest.findMany({ where: { partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] }, select: { id: true, kind: true, status: true, createdAt: true, recordType: true, recordId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : []
+    const changed = await openAboutBefore(client, designAsks)
+    const waitingApproval = designAsks.find((ask) => !changed.has(ask.id)) ?? null
     const waiting = waitingApproval ? 1 : 0
     // Who may only look reads whose yes it waits for, never "your approval".
     const place = { companyId: order.companyId, partyId }

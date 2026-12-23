@@ -9,7 +9,7 @@ import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { textOf } from '../../../adapters/ses/fake'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
@@ -20,13 +20,14 @@ import { systemContext } from '../../../platform/outbox/system'
 import { partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { remindPartnerTasks } from '../../../platform/portal/tasks/reminders'
+import { openTaskInCommand } from '../../../platform/portal/tasks/store'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { SOURCES } from '../../insights/sources'
 import { decideReturn } from '../returns/decide'
 import { gradeReturn, receiveReturn } from '../returns/dock'
-import { cancelReturn, changeHeader, createReturn } from '../returns/rma'
+import { cancelReturn, changeHeader, changeLine, createReturn } from '../returns/rma'
 import { authoriseReturn, rejectReturn } from './office'
-import { returnGoodsHandlers } from './send-task'
+import { followReturnGoods, returnGoodsHandlers } from './send-task'
 
 /**
  * Somebody is told of a return, on the local stack through the real portal and the real acts of the office and the dock: the customer's ask
@@ -112,6 +113,36 @@ const mailsTo = (email: string) => h.ses.mails.filter((mail) => mail.to[0] === e
 const today = () => businessDate(h.clock.now())
 const versionOf = async (returnId: string) => (await one<{ version: number }>('SELECT version FROM "ReturnAuthorisation" WHERE id = $1', [returnId])).version
 const waiting = async (parties: 'all' | string[] = 'all', now = h.clock.now()) => (await SOURCES.RETURN_REQUEST!({ caller: officeCaller(parties), viewer: { actor: { audience: 'office', tenantId: T, grants: grantsAt(parties) }, now, userId: officeId } } as never)).candidates
+
+/** Holds the return's row until `work` waits at it twice, so both run in the same moment; then what they answered. */
+async function atOnce<T>(returnId: string, run: () => Promise<T>): Promise<T[]> {
+  let both: Promise<T[]> | null = null
+  await admin('BEGIN')
+  try {
+    await admin('SELECT id FROM "ReturnAuthorisation" WHERE id = $1 FOR UPDATE', [returnId])
+    both = Promise.all([run(), run()])
+    both.catch(() => undefined)
+    let waitingNow = 0
+    for (let turn = 0; turn < 100 && waitingNow < 2; turn += 1) {
+      await admin('SELECT pg_stat_clear_snapshot()') // one transaction keeps its first look otherwise
+      waitingNow = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).n
+      if (waitingNow < 2) await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    expect(waitingNow).toBe(2)
+  } finally {
+    await admin('COMMIT')
+  }
+  return both!
+}
+/** Another mail of ours about this record that went to this address a moment ago (a copy of one we sent). */
+async function mailedAbout(record: { type: string; id: string }, email: string, status: 'SENT' | 'FAILED' | 'WITHDRAWN'): Promise<void> {
+  await admin('SET session_replication_role = replica')
+  await admin(
+    `INSERT INTO "EmailOutbound" SELECT (jsonb_populate_record(NULL::"EmailOutbound", to_jsonb(mail) || jsonb_build_object('id', $1::text, 'recordType', $2::text, 'recordId', $3::text, 'to', jsonb_build_array($4::text), 'status', $5::text, 'emailMessageId', $1::text, 'sesMessageId', NULL, 'templateKey', 'thread.message_posted', 'createdAt', now()))).* FROM (SELECT * FROM "EmailOutbound" WHERE "tenantId" = $6 ORDER BY "createdAt" LIMIT 1) mail`,
+    [newId(), record.type, record.id, email, status, T],
+  )
+  await admin('SET session_replication_role = DEFAULT')
+}
 
 /** The buyer asks to send one piece back. */
 async function ask(outcomeWanted: string): Promise<Json> {
@@ -284,6 +315,8 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     const [mail] = mailsTo(people.buyer).slice(-1)
     expect(mail).toContain(`We checked your return ${number.slice(1)}: we repair it and send it back`)
     expect(mail).not.toMatch(/Inner note|zip torn|DAMAGED|defect/i)
+    // "It is here: we look at it now" is over: tomorrow's summary does not say it after today's answer.
+    expect(await admin(`SELECT id FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'portal.return.here' AND "doneAt" IS NULL`, [asked.id])).toEqual([])
     // The viewer hears the result, in Italian.
     expect(await keysOf(userIds.viewer, asked.id)).toEqual(['portal.return.here', 'portal.return.answered'])
     expect(mailsTo(people.viewer).at(-1)).toContain(`Abbiamo controllato il vostro reso ${number.slice(1)}: lo ripariamo e ve lo rispediamo`)
@@ -332,6 +365,71 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
   })
 
+  it('two events of one return at the same moment: one opens the task, the other finds nothing left to do and writes nothing', async () => {
+    const both = await ask('REPAIR')
+    await authoriseReturn(officeCaller(), both.id, { version: await versionOf(both.id) })
+    // Both plan to open the task, and both wait at the return's lock.
+    const did = await atOnce(both.id, () => followReturnGoods(system(), both.id))
+    expect(did.map(String).sort()).toEqual(['null', 'open'])
+    expect(await admin(`SELECT id FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'SEND_GOODS_BACK'`, [both.id])).toHaveLength(1)
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE "recordId" = $1 AND action = 'portalReturns.goodsTask'`, [both.id])).toHaveLength(1)
+    // The piece may come back again for the next one.
+    await cancelReturn(officeCaller(), both.id, { version: await versionOf(both.id), reason: 'Agreed on the phone.' })
+    await work()
+    expect(await taskOf(both.id)).toMatchObject({ status: 'CANCELLED' })
+  })
+
+  it('our yes is mailed also when another mail about the return just went; an order’s own mail still counts, one that failed does not', async () => {
+    const spoken = await ask('REPAIR')
+    await mailedAbout({ type: 'ReturnAuthorisation', id: spoken.id }, people.buyer, 'SENT')
+    await authoriseReturn(officeCaller(), spoken.id, { version: await versionOf(spoken.id) })
+    const before = mailsTo(people.buyer).length
+    await work()
+    expect(mailsTo(people.buyer)).toHaveLength(before + 1)
+    expect(mailsTo(people.buyer).at(-1)).toContain('please send the goods back')
+    await cancelReturn(officeCaller(), spoken.id, { version: await versionOf(spoken.id), reason: 'Agreed on the phone.' })
+    await work()
+
+    // An ask on an order is said by the order's own mail too: that one counts when it went, and not when it failed or was taken back.
+    const order = await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [T])
+    for (const [status, mails] of [['FAILED', 1], ['WITHDRAWN', 1], ['SENT', 0]] as const) {
+      await mailedAbout({ type: 'SalesOrder', id: order.id }, people.buyer, status)
+      const count = mailsTo(people.buyer).length
+      await command(system(), { name: 'test.ask', input: { status } }, async (tools) => {
+        await openTaskInCommand(tools, { companyId: companyA, partyId: P1, kind: 'SEND_MEASUREMENTS', record: { type: 'SalesOrder', id: order.id, label: 'SEED-SO-0002' }, sourceKey: `Ask:${newId()}`, dueAt: null, askedBy: null })
+        return null
+      })
+      await work()
+      expect(mailsTo(people.buyer).length - count, status).toBe(mails)
+    }
+  })
+
+  it('a row changed after our yes: the customer hears when our last word about sending is no longer true, and the task follows', async () => {
+    const row = await ask('REPAIR')
+    const lineId = (await one<{ id: string }>('SELECT id FROM "ReturnLine" WHERE "returnId" = $1', [row.id])).id
+    const wish = async (value: 'REPAIR' | 'REPLACE' | 'NOTICE_ONLY') => {
+      await changeLine(officeCaller(), row.id, lineId, { version: await versionOf(row.id), wish: value })
+      await work()
+      return keysOf(userIds.buyer, row.id)
+    }
+    // Before our yes nothing was said: nothing to put right.
+    expect(await wish('NOTICE_ONLY')).toEqual([])
+    await authoriseReturn(officeCaller(), row.id, { version: await versionOf(row.id) })
+    await work()
+    expect(await keysOf(userIds.buyer, row.id)).toEqual(['portal.return.nothing_back'])
+    expect(await wish('REPAIR')).toEqual(['portal.return.nothing_back', 'portal.return.now_send'])
+    expect(mailsTo(people.buyer).at(-1)).toContain('What goes in the parcel:')
+    expect(await taskOf(row.id)).toMatchObject({ status: 'OPEN' })
+    // Still something to send: our last word stands.
+    expect(await wish('REPLACE')).toHaveLength(2)
+    expect(await wish('NOTICE_ONLY')).toEqual(['portal.return.nothing_back', 'portal.return.now_send', 'portal.return.now_nothing'])
+    expect(await taskOf(row.id)).toMatchObject({ status: 'CANCELLED' })
+    // Our last word was "send nothing": a cancel says nothing about sending.
+    await cancelReturn(officeCaller(), row.id, { version: await versionOf(row.id), reason: 'Agreed on the phone.' })
+    await work()
+    expect(await keysOf(userIds.buyer, row.id)).toHaveLength(3)
+  })
+
   it('the office makes one: the customer hears it at once; with the parcel at our door already, nobody asks them to send it', async () => {
     const offer = await ok(browsers.buyer, '/portal/returns/returnable')
     const item = offer.items.find((entry: Json) => entry.canReturn >= 2) ?? offer.items.find((entry: Json) => entry.canReturn >= 1)
@@ -345,6 +443,10 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect((await ok(browsers.buyer, `/portal/returns/${here.id}`)).return).toMatchObject({ status: 'RECEIVED', next: { forYou: false, code: 'WE_INSPECT' }, progress: { instructions: false } })
     expect((await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === here.id)).toMatchObject({ next: { code: 'WE_INSPECT' } })
     await receiveReturn(officeCaller(), here.id, { version: await versionOf(here.id), parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: here.lines[0]!.id, quantity: 1 }] } as never)
+    // Two boxes received in the same moment are told once.
+    const receipt = await one<{ id: string; payload: Json; companyId: string }>(`SELECT id, payload, "companyId" FROM "OutboxEvent" WHERE type = 'return.received' AND subject = $1`, [here.id])
+    const said = await atOnce(here.id, () => partnerFanOut(system(), { eventId: newId(), type: 'return.received', tenantId: T, companyId: receipt.companyId, siteId: null, payload: receipt.payload } as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) }))
+    expect(said.filter((made) => made > 0)).toHaveLength(1)
     await work()
     expect(await keysOf(userIds.buyer, here.id)).toEqual(['portal.return.here'])
   })

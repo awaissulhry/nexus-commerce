@@ -350,6 +350,8 @@
     "wordsBuyer_one": "Please ask {supplier} about order {order}: it is {count} day late.",
     "wordsBuyer_other": "Please ask {supplier} about order {order}: it is {count} days late.",
     "lately": {
+      "newest": "Show the newest {count} orders",
+      "only": "These are the newest {count}. Older ones stand in the long list of orders.",
       "title": "Came lately",
       "show_one": "Show {count} order",
       "show_other": "Show {count} orders",

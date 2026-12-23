@@ -32,6 +32,18 @@ describe('back into stock with a named fault', () => {
   })
 })
 
+describe('a protective garment on its way to the market', () => {
+  it('waits for what was found, for second quality and for the way back to the customer', () => {
+    const worn = { ...seam, ppe: true, safety: false, cause: null, restockAsksWhy: false }
+    const asked = [{ key: 'decide.problem.cause', params: { seq: line.seq } }]
+    expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [worn], true)).toEqual(asked)
+    expect(decisionDraftProblems({ [line.id]: draft({ disposition: 'RETURN_UNCHANGED' }) }, [worn], true)).toEqual(asked)
+    for (const free of [{ ...worn, cause: 'WEAR' as const }, { ...worn, ppe: false }]) expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [free], true)).toEqual([])
+    expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SCRAP' }) }, [worn], true)).toEqual([])
+    expect(previewProblemsOf({ lines: [{ lineId: line.id, seq: 20, problems: [{ path: 'body/lines/0/cause', message: 'x' }] }] } as never, [worn]).map((words) => words.key)).toEqual(['decide.problem.cause'])
+  })
+})
+
 describe('the place of the goods', () => {
   it('is sent for the outcome it was picked for; without one the page says which place, or that the site has none', () => {
     const second = draft({ outcome: 'SECOND_QUALITY', places: { SECOND_QUALITY: 'shelf', RESTOCK: 'other' } })
@@ -80,7 +92,7 @@ describe('the question on the page', () => {
     ['rma-restock-why', 'en', ['Why does it go back into stock all the same?', 'Your words are kept with the decision.']],
     ['rma-second-place', 'en', ['Which place', 'Pick the place…', 'A1-2ND · Second quality', 'only the place tells them apart']],
     ['rma-second-none', 'en', ['This site has no place for second quality yet.', 'Make one in Warehouse › Locations']],
-    ['rma-second-none', 'it', ['Questa sede non ha ancora un posto per la seconda scelta.', 'Crearlo in Magazzino › Ubicazioni']],
+    ['rma-second-none', 'it', ['Questa sede non ha ancora un posto per la seconda scelta.', 'Crealo in Magazzino › Ubicazioni']],
     ['rma-restock-kept', 'it', ['Tornato comunque a magazzino: A loose thread: cut off, looked at twice.']],
   ] as const)('%s in %s', (id, locale, words) => {
     const page = html(id, locale).replaceAll('&#x27;', "'").replaceAll('<!-- -->', '')

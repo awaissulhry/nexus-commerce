@@ -41,13 +41,15 @@ export async function listedInstead(db: Db, styleId: string, revisionId: string,
   const cut = cutFrom(lines.map((line) => ({ itemId: line.itemId, kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId })))
   const puts = new Set(effects.filter((effect) => effect.itemId !== null && (effect.kind === 'BOM_ADD' ? !cut.leather && itemOf.get(effect.itemId)?.kind === 'LEATHER' : cut.lines.some((line) => line.itemId === effect.targetItemId))).map((effect) => effect.valueId))
   for (const value of asked) {
-    // Its own effect names its material, else its own code does; what the others take the place of says it only for a standard leather without either.
+    // Its own code names its material, else its own effect does (an effect can be about its thread); what the others take the place of says it only for
+    // a standard leather without either.
     const own = replaces.find((effect) => effect.valueId === value.id && effect.itemId !== null)?.itemId
-    const itemId = own ?? byCode.get(value.code) ?? standsFor.get(value.id) ?? null
+    const itemId = byCode.get(value.code) ?? own ?? standsFor.get(value.id) ?? null
     const listed = listSaysInstead({ valueId: value.id, code: value.code, names: allNames(value), itemCode: itemId === null ? null : (itemOf.get(itemId)?.code ?? null), isDefault: offers.get(value.groupId) === value.id }, list, puts)
     if (listed) out.set(value.id, listed)
   }
-  for (const said of words) {
+  // "Kangaroo" and "kangaroo" are said once.
+  for (const said of new Map(words.map((one) => [one.toLocaleLowerCase('en'), one])).values()) {
     const listed = listSaysInstead({ valueId: '', code: '', names: [said], inWords: true }, list, puts)
     if (listed) out.set(said, listed)
   }

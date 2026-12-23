@@ -1,9 +1,18 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import * as domain from '@nexus/factory-domain/quality/inprocess/rules'
 import en from '../../../../messages/en/floor-inline.json'
 import it_ from '../../../../messages/it/floor-inline.json'
 import scansEn from '../../../../messages/en/floor-scans.json'
 import scansIt from '../../../../messages/it/floor-scans.json'
+import { FloorWordsProvider } from '../../../lib/floor-words/provider'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { FLOOR_NAMESPACES } from '../routes'
+import { fetchOrder } from './api'
+import { designScreen } from './fixtures'
+import { InlineView, type InlineViewModel } from './view/InlineView'
 import { causeOf, causeValue, NOT_KNOWN } from '../reasons/model'
 import { workHold } from '../scans/checks'
 import { firstPieceAt, firstPieceHolds, firstPieceLifted, firstPieceMessageFor, withFirstPiece, type FirstPieceFlag } from '../scans/first-piece'
@@ -15,6 +24,7 @@ import {
   checkWords,
   colourHeld,
   cuttingDecision,
+  cuttingDraftOf,
   eolFailDecision,
   eolPassDecision,
   firstPieceDecision,
@@ -125,6 +135,25 @@ describe('cutting', () => {
     expect(cuttingDecision({ pieces: 20, rejected: 2, defectId: null })).not.toHaveProperty('defectCodeId')
     expect(domain.findingProblems('CUTTING', { defectivePieces: 0, defects: 0, ...cuttingDecision({ pieces: 20, rejected: 2, defectId: null }) })).toEqual([])
     expect(domain.findingProblems('CUTTING', { defectivePieces: 0, defects: 0, ...cuttingDecision({ pieces: 20, rejected: 0, defectId: null }) })).toEqual([])
+  })
+})
+
+describe('cutting, before the first basket', () => {
+  const words = { it: 'Ordine riservato (prova)', en: 'Restricted order (made up)' }
+  const says = (outcome: string, found: unknown) => ({ get: async () => ({ outcome, found, words }) }) as unknown as Parameters<typeof fetchOrder>[0]
+  it('the work order\'s sheet opens its check; one that is not theirs says why; any other code is no work order', async () => {
+    const order = { type: 'WORK_ORDER', id: 'wo-1', code: 'WO-DEMO-0003', label: 'GIA-01' }
+    expect(await fetchOrder(says('START', order), 'WO-DEMO-0003')).toEqual({ ok: true, value: { order: { id: 'wo-1', number: 'WO-DEMO-0003', style: 'GIA-01' }, closed: null } })
+    expect(await fetchOrder(says('NOTHING', order), 'WO-DEMO-0003')).toMatchObject({ ok: true, value: { closed: words } })
+    expect(await fetchOrder(says('NOTHING', null), 'X')).toEqual({ ok: true, value: null })
+    expect(await fetchOrder(says('START', { ...order, type: 'BUNDLE' }), 'X')).toEqual({ ok: true, value: null })
+  })
+  it('the page names the work order, and no bundle', () => {
+    const model = designScreen.cases.find((entry) => entry.id === 'cut-pass')!.model as InlineViewModel
+    const draw = (view: InlineViewModel) => renderToString(createElement(FloorWordsProvider, { locale: 'en', children: createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...FLOOR_NAMESPACES]), children: createElement(InlineView, { model: view, onAction: () => undefined }) }) }))
+    const html = draw({ ...model, step: { ...model.step, card: null, order: { id: 'wo-1', number: 'WO-DEMO-0003', style: 'GIA-01' }, draft: cuttingDraftOf(1) } } as InlineViewModel)
+    expect(html).toContain('WO-DEMO-0003')
+    expect(html).toContain('GIA-01')
   })
 })
 

@@ -225,9 +225,19 @@ describe('owr-s2-f3: ONE list — P\'s rows merge with today\'s; P\'s order and 
     expect(counts.onUs + counts.onCustomer + counts.still).toBe(2)
     expect(kinds(state.card.onUs)).toEqual(['FLOOR_ASK'])
     expect(kinds(state.card.onCustomer)).toEqual(['DEPOSIT'])
-    // Who reads no money is not told of the payment, and it is not counted for them.
-    const noMoney = orderWaitingOf(order, { ...page, can: { ...page.can, price: false } }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>
-    expect([kinds(noMoney.card.onCustomer), changesBadgeOf(noMoney.card)]).toEqual([[], 1])
+    // A wait is no amount: who has the order in hand, or may start its work, reads that it waits, without its name or a sum; a designer and the others read neither.
+    const asRead = (can: Record<string, boolean>) => {
+      const read = orderWaitingOf({ ...order, lines: demoOrder('IN_PRODUCTION').lines.map((line, at) => ({ ...line, priceToFollow: at === 0, closedShort: null, kind: 'SIZE_GRID' as const })) } as never, { ...page, can: { recordPayment: false, margin: false, viewWorkOrders: true, answerFloor: false, price: false, ...can } }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>
+      return JSON.stringify([read.card.onUs, read.card.onCustomer].flat().filter((row) => row.kind === 'DEPOSIT' || row.kind === 'NO_PRICE').map((row) => row.words))
+    }
+    for (const right of ['manage', 'printStart', 'viewPayments']) {
+      const can = { [right]: true }
+      expect(asRead(can)).toContain('waiting.payment')
+      expect(asRead(can)).toContain('waits.row.priceTold')
+      expect(asRead(can)).not.toMatch(/waiting\.deposit|row\.noPrice/)
+    }
+    expect(asRead({})).toBe('[]')
+    expect(asRead({ price: true })).toMatch(/waits\.row\.noPrice.*waiting\.deposit\.open/)
     // Before the floor's asks are read (another tab first): one row, never a guess.
     expect(changesBadgeOf((orderWaitingOf(order, { ...page, floorAsks: null }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>).card)).toBe(1)
   })

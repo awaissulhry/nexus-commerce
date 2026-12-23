@@ -308,7 +308,7 @@ export const CHANGE_WORDS = {
         ? pieces === undefined
           ? { en: 'Leave the pieces in the works to production', it: 'Lascia i pezzi in lavorazione alla produzione' }
           : pieces === 1
-            ? { en: 'Leave the 1 piece in the works to production', it: 'Lascia il 1 pezzo in lavorazione alla produzione' }
+            ? { en: 'Leave the 1 piece in the works to production', it: 'Lascia 1 pezzo in lavorazione alla produzione' }
             : { en: `Leave the ${pieces} pieces in the works to production`, it: `Lascia i ${pieces} pezzi in lavorazione alla produzione` }
         : { en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' },
   extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${size} already in the works`, it: `Pezzi in più: ${count} ${size} già in lavorazione` }),

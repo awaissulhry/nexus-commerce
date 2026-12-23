@@ -396,7 +396,7 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
  * preview says it, and the print's audit row names it when the print went on past it. `before`: it said yes, and the order got another picture since:
  * the yes was for the picture before (approvals-out/picture-before).
  */
-export async function designAnswerOf(db: Reader, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
+export async function designAnswerOf(db: Reader, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean; /** They said no, or yes with a change, and nobody asked again. */ readonly no: 'REFUSED' | 'CHANGE' | null }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({
@@ -404,5 +404,6 @@ export async function designAnswerOf(db: Reader, orderId: string, lineIds: reado
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  return { waits: newest?.status === 'OPEN', before: newest !== null && (await yesesForBefore(db, [newest])).size > 0 }
+  const before = newest !== null && (await yesesForBefore(db, [newest])).size > 0
+  return { waits: newest?.status === 'OPEN', before, no: newest?.status === 'REFUSED' ? 'REFUSED' : newest?.status === 'APPROVED_WITH_CHANGES' ? 'CHANGE' : null }
 }

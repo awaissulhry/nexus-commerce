@@ -352,7 +352,7 @@
     "Party": "Cliente {number}",
     "StockCount": "Inventario {number}",
     "Site": "Sede {number}",
-    "missingNumber": "Manca {number}: apri la fattura dopo",
+    "missingNumber": "Manca {number}: apri la fattura successiva",
     "other": "Record {number}"
   },
   "field": {

@@ -1,4 +1,4 @@
-import { storeGeneratedFile } from '../files/files'
+import { getFile, listFiles, storeGeneratedFile } from '../files/files'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -262,8 +262,8 @@ describe('a photo of the office goes with a mail as it goes in the chat', () => 
   })
 
   /** A made-up photo of the quote, put there by this person; the office's own. */
-  const photo = async (by: string | null, over: { bytes?: string; hoursOld?: number } = {}): Promise<string> => {
-    const { id } = await storeGeneratedFile(h.files, system(), { companyId: tenant.companies[0]!.id, recordType: 'Quote', recordId: quote, kind: 'PHOTO', originalName: 'Made-up sleeve.jpg', contentType: 'image/jpeg', body: Buffer.from(over.bytes ?? `made-up photo ${newId()}`) })
+  const photo = async (by: string | null, over: { bytes?: string; hoursOld?: number; pdf?: boolean; on?: { recordType: string; recordId: string } } = {}): Promise<string> => {
+    const { id } = await storeGeneratedFile(h.files, system(), { companyId: tenant.companies[0]!.id, recordType: 'Quote', recordId: quote, ...over.on, kind: over.pdf ? 'ATTACHMENT' : 'PHOTO', originalName: over.pdf ? 'Made-up sleeve.pdf' : 'Made-up sleeve.jpg', contentType: over.pdf ? 'application/pdf' : 'image/jpeg', body: Buffer.from(over.bytes ?? `made-up photo ${newId()}`) })
     // Who put it there, and when, never change in the app: planted with the database's rules off.
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "createdById" = ${by ? `'${by}'` : 'NULL'}, "createdAt" = now() - interval '${over.hoursOld ?? 0} hours' WHERE id = '${id}'; COMMIT`)
     return id
@@ -285,6 +285,69 @@ describe('a photo of the office goes with a mail as it goes in the chat', () => 
     const again = await send(sales, mail([own]))
     expect(again.status, JSON.stringify(again.body)).toBe(201)
     expect((await seenBy(own)).partyId).toBe(party)
+  })
+
+  it('taken back means taken back: twice, after a mail that was refused, of two mails with one photo, and when the same press comes again', async () => {
+    const twice = await photo(salesId)
+    for (let round = 0; round < 2; round += 1) {
+      expect((await undo(sales, (await send(sales, mail([twice]))).body.email.id)).status).toBe(200)
+      expect(await seenBy(twice)).toEqual(OFFICE_ONLY)
+    }
+    expect((await send(sales, mail([twice], { to: ['no address'] }))).status).toBe(400)
+    expect(await seenBy(twice)).toEqual(OFFICE_ONLY)
+
+    // Two mails carry it: while one still goes the customer gets it; with both taken back, nobody has it.
+    const shared = await photo(salesId)
+    const [one, two] = [await send(sales, mail([shared])), await send(sales, mail([shared]))]
+    await undo(sales, one.body.email.id)
+    expect((await seenBy(shared)).partyId).toBe(party)
+    await undo(sales, two.body.email.id)
+    expect(await seenBy(shared)).toEqual(OFFICE_ONLY)
+
+    // The page sends the same press again (the answer was lost), after the Undo: the old answer, and nothing is shown.
+    const lost = await photo(salesId)
+    const press = () => sales.post(`/threads/Quote/${quote}/emails`, mail([lost]), { headers: { 'idempotency-key': `same-press-${lost}` } })
+    const sent = await press()
+    await undo(sales, sent.body.email.id)
+    expect((await press()).body.email.id).toBe(sent.body.email.id)
+    expect(await seenBy(lost)).toEqual(OFFICE_ONLY)
+
+    // Shared by hand in the meantime: an Undo takes nothing of that back.
+    const byHand = await photo(salesId)
+    await undo(sales, (await send(sales, mail([byHand]))).body.email.id)
+    expect((await send(owner, mail([byHand]))).status).toBe(201)
+    await admin(`INSERT INTO "AuditLog" SELECT (jsonb_populate_record(a, jsonb_build_object('id', $2::text, 'at', now() + interval '1 second', 'after', '{"visibility":["OFFICE","PARTNER"]}'::jsonb))).* FROM "AuditLog" a WHERE a."recordId" = $1 AND a.action = 'files.setVisibility' LIMIT 1`, [byHand, newId()])
+    const last = await send(owner, mail([byHand]))
+    await undo(owner, last.body.email.id)
+    expect((await seenBy(byHand)).partyId).toBe(party)
+  })
+
+  it('in its ten seconds the customer’s lists do not have the file; they have it when the mail has left, and what was theirs before all the time', async () => {
+    // The customer's own page: a record that is really there, as the wall of what a file shows reads it.
+    await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'UNDO-A', 'ORGANISATION', 'Made-up customer A', '{CUSTOMER}', 'ACTIVE', now(), now())`, [party, tenant.id, tenant.companies[0]!.id])
+    const on = { recordType: 'Party', recordId: party }
+    // A request of their portal: it reads as they do, and the walls ask the tenant beside it.
+    const theirs = {
+      server: h.app,
+      id: newId(),
+      factoryContext: { audience: 'partner', tenantId: tenant.id, actorId: newId(), partyId: party, requestId: newId(), grants: [{ permissions: ['files.read'], companies: 'all', sites: 'all', parties: [party] }] },
+      withClient(this: { readonly factoryContext: unknown }, work: (client: never) => Promise<unknown>) {
+        return callerFor(h.database, this.factoryContext as never).withClient(work as never)
+      },
+    } as unknown as CommandCaller
+    const listed = async () => (await listFiles(theirs, on)).map((file) => file.id)
+    const [fresh, known] = [await photo(salesId, { on, pdf: true }), await photo(salesId, { on, pdf: true })]
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = '${party}' WHERE id = '${known}'; COMMIT`)
+    expect(await listed()).toEqual([known])
+    const answer = await sales.post(`/threads/Party/${party}/emails`, mail([fresh, known]))
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    expect((await seenBy(fresh)).partyId).toBe(party)
+    expect(await listed()).toEqual([known])
+    await expect(getFile(theirs, fresh)).rejects.toThrow('File not found.')
+    const row = await outboundOf(answer.body.email.id)
+    expect(await deliverOutbound(h.email, system(), row.id, { retry: true, clock: at(row.queuedAt, 11_000), build: threadMailBuilder(h.email, system()) })).toBe('sent')
+    expect((await listed()).sort()).toEqual([fresh, known].sort())
+    expect((await getFile(theirs, fresh)).id).toBe(fresh)
   })
 
   it('a colleague’s photo, or an old one, stays for who may not share files; who may shares it with the mail', async () => {

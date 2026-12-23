@@ -38,6 +38,10 @@ import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/f
 import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
+import { asksOf, NS as ANSWERS_NS } from '../answers/model'
+import { useAnswers } from '../answers/use-answers'
+import { NS as HOME_NS } from '../home/model'
+import { useWork } from './use-work'
 import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
 import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1): the ONE list's acts on a Draft / Sent order too
@@ -107,7 +111,7 @@ export function CustomerRequestRoute({ id }: { id: string }) {
       </WithMessages>
     )
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', ANSWERS_NS, HOME_NS /* the one window of a yes */, BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
       <RequestOrderContainer id={id} record={record} reading={kind === 'reading'} failed={failed} onRead={read} onRecord={setRecord} />
     </WithMessages>
   )
@@ -280,6 +284,20 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       void onRead()
     },
   })
+  // The yes to a design has ONE window, as on Home, in the list and on the confirmed order: the whole file, every page of it, one press, and Undo. Who
+  // may not answer here reads the design in the old one, which says why.
+  const readsApprovals = can('portal.approvals.view')
+  const work = useWork(api, { board: false, approvals: readsApprovals && designApproval !== null })
+  const answers = useAnswers({
+    held: preview ? t('held.preview') : offline ? t('held.offline') : null,
+    onChanged: () => {
+      void onRead()
+      void work.reload()
+      frame.refreshTasks()
+    },
+  })
+  const designAsk = useMemo(() => asksOf(work.approvals, locale).find((ask) => ask.id === designApproval?.requestId) ?? null, [work.approvals, locale, designApproval?.requestId])
+  const openDesign = designAsk ? () => answers.open([designAsk]) : design.open
   const designFrame = { head: shown?.title ?? '', lines: orderLines }
   const designOpen = design.model({ ...designFrame, sheets: null }) !== null
   // ---- end owr-s1-r5-4
@@ -356,7 +374,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       tab: (to, anchor) => (to === 'money' && !shown?.seesPrices ? null : `${href}?tab=${to}${anchor ? `#${anchor}` : ''}`),
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals: can('portal.approvals.view'),
-      design: { id: designApproval?.requestId ?? null, open: design.open },
+      design: { id: designApproval?.requestId ?? null, open: openDesign },
       accept: null,
       tasks: [],
       pay: () => null,
@@ -474,7 +492,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           ...(shown && (shown.status === 'DRAFT' || shown.status === 'SENT') && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner() } : {}),
           onBookPick: book.onPick,
           // owr-s1-r5-4: "Look at the design" from the notice or the Asks row (the changes window closes first: one window at a time).
-          ...(design.open ? { onDesign: () => { setChangesOpen(false); design.open?.() } } : {}),
+          ...(openDesign ? { onDesign: () => { setChangesOpen(false); openDesign() } } : {}),
           design: design.actions,
           ...filesActs.actions,
           files: {
@@ -509,7 +527,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             ask: false,
           }}
           onClose={() => setChangesOpen(false)}
-          {...(design.open ? { actions: { onDesign: () => { setChangesOpen(false); design.open?.() } } } : {}) /* owr-s1-r5-4: the design row's door */}
+          {...(openDesign ? { actions: { onDesign: () => { setChangesOpen(false); openDesign() } } } : {}) /* owr-s1-r5-4: the design row's door */}
         />
       ) : null}
       {/* owr-portal-fb (H7; P/ui.js mockViewer "Open it big"): a line's design file in the ONE file viewer, as on the confirmed order. */}
@@ -538,6 +556,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
         />
       ) : null}
       <NotSavedWindow ask={linesDoor.ask} />
+      {answers.window}
       {record && shown && review ? (
         <ReviewSendWindow
           model={{ open: true, drafts: [reviewDraftOf(record, shown.title)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? noSendWords, busy: review.busy, results: null }}

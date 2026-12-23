@@ -1,3 +1,8 @@
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { sheetKeptBackWords } from '@nexus/factory-domain/production/print-start/checks'
+import { readsPeople } from '../../sales/portal-ordering/people'
+import { NAMES_MAX } from '../../sales/order-price/read'
+import { officePeopleWho } from '../../../platform/auth/who-may'
 import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -14,6 +19,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
+import { drawingOf, drawingProblems } from './drawing'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
@@ -80,7 +86,18 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
-    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)))
+    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...(await drawingProblems(db, order.id, lines)))
+
+    // Who may press but not read measures prints no sheet: the window says so, and who prints it.
+    const scope = { companyId: order.companyId, partyId: order.partyId }
+    const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, scope)
+    if (!first && !seesSheets) {
+      const kept = await measurementFilesOf(db, lines)
+      if (kept.size > 0) {
+        const who = (await officePeopleWho(db, context.tenantId, (actor) => can(actor, SALES_MEASUREMENTS_VIEW, scope) && can(actor, PRODUCTION_PRINT_START, scope), serverClock.now())).slice(0, NAMES_MAX).map((person) => person.name)
+        for (const line of lines) if (kept.has(line.id)) { const said = sheetKeptBackWords(line.seq, who); extras.push({ code: 'SHEET_KEPT_BACK', workOrderNumber: null, words: said.en, said, params: { line: line.seq } }) }
+      }
+    }
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -105,11 +122,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const called = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
-    const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
     // "Line 20 has no measures": whose they are is what the office asks next. A name, for the same reader alone.
     const aboutMeasures = new Set(answer.problems.flatMap((problem) => (MEASURE_CODES.has(problem.code) && problem.params?.line !== undefined ? [problem.params.line] : [])))
-    const whoOf = seesSheets && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
+    const whoOf = readsPeople(actorOf(context), scope) && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
     // owb-ss2b: page 1 of each line's design file is placed when a place is saved for it.
     const places = await placementsOf(db, order.id)
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
@@ -119,6 +135,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
+    const drawing = await drawingOf(db, order.id, lines)
     // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
     // line, which stands beside it as the page; a line without one, its product's.
     const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
@@ -171,6 +188,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
+      drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

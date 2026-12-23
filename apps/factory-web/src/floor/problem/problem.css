@@ -1,0 +1,82 @@
+/* The floor's page for a page that broke (FloorProblem.tsx): its own few rules, for gloves, on a phone and on a tablet. */
+.fw-broke {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--nds-bg);
+  color: var(--nds-text);
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+.fw-broke:lang(ur) {
+  font-family: var(--fw-font-urdu, 'Noto Naskh Arabic', serif);
+  line-height: 1.9;
+}
+.fw-broke-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--nds-space-8) var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+}
+.fw-broke-main {
+  display: grid;
+  align-content: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  max-width: 35rem;
+  margin-inline: auto;
+  padding: var(--nds-space-16);
+}
+.fw-broke :is(h1, p) {
+  margin: 0;
+}
+.fw-broke h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+.fw-broke :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-8);
+  min-height: 4rem;
+  padding: var(--nds-space-8) var(--nds-space-16);
+  border: 2px solid transparent;
+  border-radius: var(--nds-radius-lg);
+  font: inherit;
+  font-weight: var(--nds-font-weight-bold);
+  text-decoration: none;
+  cursor: pointer;
+}
+.fw-broke :is(a, button):focus-visible {
+  outline: 4px solid var(--nds-text);
+  outline-offset: 3px;
+}
+/* the same red button as in the head of every other page (frame/phone.css) */
+.fw-broke a.fw-broke-help {
+  min-height: 3rem;
+  border-color: var(--nds-danger-strong);
+  background: var(--nds-surface);
+  color: var(--nds-danger-text);
+  font-size: 1.125rem;
+}
+.fw-broke a.fw-broke-on {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+.fw-broke button.fw-broke-again {
+  border-color: var(--nds-primary);
+  background: var(--nds-surface);
+  color: var(--nds-text-link);
+}
+.fw-broke-hurt {
+  margin-block-start: var(--nds-space-12);
+}
+.fw-broke a.fw-broke-call {
+  min-height: 6rem;
+  background: var(--nds-danger-strong);
+  color: var(--nds-text-inverse);
+  font-size: 3rem;
+  line-height: 1.1;
+}

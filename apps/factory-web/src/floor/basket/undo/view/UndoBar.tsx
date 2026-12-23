@@ -65,6 +65,7 @@ export function undoAnywayOf(entry: UndoEntry, codes: readonly string[], tb: Tra
 /** What the entry is about: the basket's name, or how many baskets (a move of many, a whole order given, all of a person taken back). */
 export const undoNameOf = (entry: UndoEntry, tb: Translate): string =>
   entry.kind === 'told' && entry.what === 'handover' ? tb('undo.handover') :
+  entry.kind === 'give' && entry.called ? entry.called :
   entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'give' ? (entry.group?.count ?? 1) : entry.kind === 'move' || entry.kind === 'takeBack' ? entry.count : 1 })
 
 /** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */

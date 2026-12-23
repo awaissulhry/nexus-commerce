@@ -14,6 +14,7 @@ import { noticeMailedTo } from '../portal/notifications/mailed'
 import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { makeLinkInCommand } from './office'
+import { openAboutBefore } from './picture-before'
 import { adapterOf } from './records'
 import { localeOf, lockRequest } from './store'
 
@@ -37,8 +38,8 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
   const clock = options.clock ?? serverClock
   const now = clock.now()
   const facts = await caller.withClient(async (client) => {
-    const request = await client.approvalRequest.findUnique({ where: { id: requestId }, select: { status: true, kind: true, companyId: true, partyId: true, contactId: true, recordType: true, recordId: true, question: true, dueAt: true, createdById: true } })
-    if (!request || request.status !== 'OPEN' || !request.contactId || !request.createdById) return null
+    const request = await client.approvalRequest.findUnique({ where: { id: requestId }, select: { id: true, status: true, kind: true, companyId: true, partyId: true, contactId: true, recordType: true, recordId: true, question: true, dueAt: true, createdById: true, createdAt: true } })
+    if (!request || request.status !== 'OPEN' || !request.contactId || !request.createdById || (await openAboutBefore(client, [request])).size > 0) return null
     const { companyId, partyId, recordId, recordType } = request
     const kind = request.kind as ApprovalKind
     const contact = await client.partyContact.findFirst({ where: { id: request.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } })
