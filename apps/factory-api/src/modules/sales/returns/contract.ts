@@ -487,7 +487,7 @@ export const receiveContract = defineContract({
 
 export const gradeContract = defineContract({
   params: returnParams,
-  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish() })).min(1).max(RETURN_LIMITS.lines) }),
+  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish(), /** "No fault found" stands, whatever the note says (asked once). */ noFaultStands: z.boolean().optional() })).min(1).max(RETURN_LIMITS.lines) }),
   response: { 200: output({ return: dockView }) },
 })
 

@@ -330,10 +330,11 @@ export const heldForSafety = (line: Omit<GradedLine, 'grade'> & { readonly grade
   line.ppe && (isSafetyReturn(line) || namesFault(line) || line.grade === 'DAMAGED' || line.grade === 'UNUSABLE')
 
 /**
- * Second quality and the way back to the customer are the market too: before a protective garment goes there, somebody chose what was found at
- * the look ("No fault found", "Normal wear", …). A cause needs no language: words that nobody here knows never let one through.
+ * The stock, second quality and the way back to the customer are the market: before a protective garment goes there, somebody chose what was
+ * found at the look ("No fault found", "Normal wear", …). A cause needs no language: words that nobody here knows never let one through, and
+ * no text stands in for it.
  */
-export const asksCause = (line: Pick<GradedLine, 'ppe' | 'cause'>, outcome: GoodsOutcome): boolean => line.ppe && line.cause === null && (outcome === 'SECOND_QUALITY' || outcome === 'BACK_TO_CUSTOMER')
+export const asksCause = (line: Pick<GradedLine, 'ppe' | 'cause'>, outcome: GoodsOutcome): boolean => line.ppe && line.cause === null && (outcome === 'RESTOCK' || outcome === 'SECOND_QUALITY' || outcome === 'BACK_TO_CUSTOMER')
 export const CAUSE_FIRST_WORDS = 'A protective garment: say first what was found at the look ("No fault found", "Normal wear" or another cause).'
 
 /** Where a garment held for its safety may go. */
@@ -367,13 +368,18 @@ export function restockHeldWords(line: GradedLine): string | null {
 }
 
 /**
- * Back into stock is allowed, but not without a word: a fault was named, or nobody found at the look that a protective garment has none.
- * Whoever decides it all the same says why, and it is kept.
+ * Back into stock is allowed, but not without a word: a fault was named (of a protective garment: beside "No fault found"). Whoever decides it
+ * all the same says why, and it is kept.
  */
-export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(line) === null && ((line.ppe && line.cause !== 'NO_FAULT') || mentionsFault(line))
+export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(line) === null && !asksCause(line, 'RESTOCK') && mentionsFault(line)
 
-/** A protective garment of which nobody found that it has no fault. */
-export const notLooked = (line: Pick<GradedLine, 'ppe' | 'cause'>): boolean => line.ppe && line.cause !== 'NO_FAULT'
+/**
+ * "No fault found" chosen, and a fault in the inspector's own words beside it: one of the two is a slip. The window of the grade asks which is
+ * right; one more press takes it as it stands.
+ */
+export const contradictsItself = (look: { readonly cause?: ReturnCause | string | null | undefined; readonly conditionNote?: string | null | undefined }): boolean => look.cause === 'NO_FAULT' && saysFault(look.conditionNote)
+export const WHICH_IS_RIGHT_WORDS = 'You chose "No fault found" and wrote of a fault: which is right? Choose the cause, or say that there is no fault.'
+
 /** Held for its safety, and "No fault found" would open it: the page says so. */
 export const noFaultOpens = (line: Pick<GradedLine, 'ppe' | 'reasonCode' | 'cause'> & { readonly grade: ReturnGrade | null }): boolean => line.ppe && line.cause !== 'NO_FAULT' && !heldForSafety({ ppe: true, reasonCode: line.reasonCode, grade: line.grade, cause: 'NO_FAULT' })
 
@@ -381,11 +387,6 @@ export const noFaultOpens = (line: Pick<GradedLine, 'ppe' | 'reasonCode' | 'caus
 export const RESTOCK_WHY_WORDS: Words = Object.freeze({
   en: 'A fault was named: say why it goes back into stock all the same.',
   it: 'È stato indicato un difetto: di’ perché torna comunque a magazzino.',
-})
-/** The same for a protective garment of which nobody said "No fault found". */
-export const RESTOCK_LOOK_WORDS: Words = Object.freeze({
-  en: 'Nobody found yet that this protective garment has no fault: grade it "No fault found", or say why it goes back into stock.',
-  it: 'Nessuno ha ancora accertato che questo capo di protezione non ha difetti: valutalo "Nessun difetto", o di’ perché torna a magazzino.',
 })
 
 // ---- deciding -------------------------------------------------------------------------------------------------------
@@ -502,7 +503,8 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
     const held = restockHeldWords(line)
     const why = (draft.outcomeReason ?? '').trim()
     if (held) problems.push({ path: 'goodsOutcome', message: held })
-    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: (notLooked(line) ? RESTOCK_LOOK_WORDS : RESTOCK_WHY_WORDS).en })
+    else if (asksCause(line, 'RESTOCK')) problems.push({ path: 'cause', message: CAUSE_FIRST_WORDS })
+    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: RESTOCK_WHY_WORDS.en })
     else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', message: `At most ${RETURN_LIMITS.outcomeReason} characters.` })
   } else if (!SAFETY_OUTCOMES.includes(draft.goodsOutcome) && heldForSafety(line)) {
     problems.push({ path: 'goodsOutcome', message: SAFETY_HELD_WORDS })

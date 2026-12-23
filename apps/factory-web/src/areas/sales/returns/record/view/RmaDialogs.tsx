@@ -9,7 +9,7 @@ import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PARCEL_CONDITIONS, RETURN_CAUSES, RETURN_GRADES, type ParcelCondition } from '../../api'
 import { ddtProblems, garmentOf, receiptProblems } from '../../model'
-import { gradesOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
+import { gradesOf, unsureOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
 import { say, useWords } from '../../view/parts'
 import { askedByCustomer, CustomerSaid } from './CustomerSaid'
@@ -121,8 +121,9 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
   const set = (id: string, patch: Partial<GradeDraft>) => actions?.onDialog?.({ ...dialog, lines: dialog.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)) })
   const graded = gradesOf(dialog.lines).length
   const lost = withoutGrade(dialog.lines)
+  const unsure = unsureOf(dialog.lines)
   const seqOf = (id: string) => model.rma.lines.find((line) => line.id === id)?.seq ?? 0
-  const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
+  const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : unsure ? t('grade.whichFirst', { seq: seqOf(unsure.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
   return (
     <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.window')} size="lg" footer={<Footer held={held} busy={model.dialogBusy} label={t('grade.submit', { count: graded })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
       <div className="fw-q-stack">
@@ -148,7 +149,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
                   </Select>
                 </Field>
                 <Field label={t('inspect.cause')} hint={line.ppe && draft.cause === '' ? t('grade.causeAsked') : undefined}>
-                  <Select value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value })} aria-label={t('grade.causeOf', { seq: line.seq })}>
+                  <Select value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value, sure: false })} aria-label={t('grade.causeOf', { seq: line.seq })}>
                     <option value="">{t('grade.noCause')}</option>
                     {RETURN_CAUSES.map((value) => (
                       <option key={value} value={value}>
@@ -159,8 +160,21 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
                 </Field>
               </div>
               <Field label={t('inspect.condition')} hint={t('grade.noteHint')}>
-                <Textarea rows={2} maxLength={RETURN_LIMITS.conditionNote} value={draft.note} onChange={(event) => set(draft.id, { note: event.target.value })} aria-label={t('grade.noteOf', { seq: line.seq })} />
+                <Textarea rows={2} maxLength={RETURN_LIMITS.conditionNote} value={draft.note} onChange={(event) => set(draft.id, { note: event.target.value, sure: false })} aria-label={t('grade.noteOf', { seq: line.seq })} />
               </Field>
+              {unsureOf([draft]) && (
+                <div className="fw-q-stack" role="group" aria-label={t('grade.which')}>
+                  <strong aria-live="polite">{t('grade.which')}</strong>
+                  <span className="fw-q-actions">
+                    <Button size="sm" onClick={() => set(draft.id, { sure: true })}>
+                      {t('grade.noFaultStands')}
+                    </Button>
+                    <Button size="sm" onClick={() => set(draft.id, { cause: '' })}>
+                      {t('grade.otherCause')}
+                    </Button>
+                  </span>
+                </div>
+              )}
             </section>
           )
         })}

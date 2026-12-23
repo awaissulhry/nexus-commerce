@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -314,6 +315,7 @@ function QualityCheckContainer() {
       <QualityCheckView
         model={{
           prefix: companyPrefix(session.company?.code ?? ''),
+          mayStock: session.permissions.includes(INVENTORY_STOCK_VIEW),
           tab,
           checks,
           live,

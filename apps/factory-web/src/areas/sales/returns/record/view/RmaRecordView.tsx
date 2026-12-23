@@ -520,6 +520,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 </>
               ) : null}
             </p>
+            {line.goodsOutcome === 'QUARANTINE' && <p className="fw-q-hint">{t('decide.quarantineNext')}</p>}
             {made.length > 0 ? (
               <ul className="fw-q-lines">
                 {made.map((repair) => (

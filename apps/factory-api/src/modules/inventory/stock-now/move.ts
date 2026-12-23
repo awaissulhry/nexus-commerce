@@ -87,7 +87,7 @@ export async function moveStock(caller: CommandCaller, body: MoveBody, idempoten
         drafts.push({ siteId: site.id, reason: 'TRANSFER', itemId: body.itemId, itemColourId, lotId: part.balance.lotId, hideId: part.balance.hideId, fromLocationId: body.fromLocationId, toLocationId: to.id, quantity: quantityText(quantity), note: body.note?.trim() || null })
       }
       if (drafts.length > 500) throw new ValidationError('That is more than one press can move. Move it in parts.', [{ path: 'body/hideIds', message: 'At most 500 at once.' }])
-      const posted = await postMoves(tools, drafts, { key: base, issuePath: () => 'body', ...(context.audience === 'office' ? { override: body.override ?? null } : {}) })
+      const posted = await postMoves(tools, drafts, { key: base, issuePath: () => 'body', byHand: true, ...(context.audience === 'office' ? { override: body.override ?? null } : {}) })
       await settleMoveTasksInCommand(tools, site.id, drafts.map((draft) => ({ itemId: draft.itemId, lotId: draft.lotId ?? null, hideId: draft.hideId ?? null, fromLocationId: draft.fromLocationId!, toLocationId: draft.toLocationId! })), null)
       const moved = posted.reduce<Decimal>((sum, move) => sum.plus(move.baseQuantity), ZERO)
       return { actId: posted[0]!.id, moved: quantityText(moved), hides: whole ? posted.length : null, to: { id: to.id, code: to.code, name: to.name } }

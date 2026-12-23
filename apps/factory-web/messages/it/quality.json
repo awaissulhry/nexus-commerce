@@ -522,8 +522,12 @@
         "nothingReceived": "Di questo reso non è ancora arrivato nulla: si ispeziona quando arriva.",
         "grade": "Classifica ogni riga ricevuta.",
         "note": "Una nota sulla condizione è al massimo di 1000 caratteri.",
-        "refused": "L'ispezione del reso non è stata registrata"
-      }
+        "refused": "L'ispezione del reso non è stata registrata",
+        "which": "Dire che cosa è giusto: la causa o le parole."
+      },
+      "which": "È scelto «Nessun difetto» e le parole dicono un difetto: che cosa è giusto?",
+      "noFaultStands": "Nessun difetto: le parole restano",
+      "otherCause": "C’è un difetto: scegliere la causa"
     },
     "due": "Entro",
     "dueHint": "Facoltativo: entro quando va ispezionata. La lista del banco lo dice.",

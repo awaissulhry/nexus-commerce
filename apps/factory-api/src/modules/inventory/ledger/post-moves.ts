@@ -162,6 +162,11 @@ export interface PostOptions {
    * one who put them there takes it back at once. Left out: only Quality does (../locations-depth/moves).
    */
   readonly holdSaid?: boolean
+  /**
+   * A person moves, corrects or counts goods by hand (also when such a move is taken back): a finished garment leaves a hold place only by the
+   * word that a material needs, too. Left out: the garment's own act moves it (its inspection, its return, its shipment), by its own rules.
+   */
+  readonly byHand?: boolean
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -374,6 +379,7 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index),
     (index) => mayPassAt(QUALITY_LOTS_RELEASE, moves[index]!.siteId) || mayPassAt(QUALITY_LOTS_OVERRIDE, moves[index]!.siteId),
     (index) => options.holdSaid === true || maySayGood(context, facts.sites.get(moves[index]!.siteId)?.companyId ?? null, moves[index]!.siteId),
+    options.byHand === true,
   )
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.
