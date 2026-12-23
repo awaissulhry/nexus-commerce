@@ -221,7 +221,7 @@ body:has(.fw-office) > .fw-skip {
   padding: 0 var(--nds-space-4);
   border: 2px solid var(--nds-topbar-bg);
   border-radius: var(--nds-radius-pill);
-  background: var(--nds-danger);
+  background: var(--nds-danger-strong);
   color: var(--nds-text-inverse);
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);

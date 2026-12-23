@@ -164,6 +164,7 @@
   box-shadow: none;
 }
 .nds-modal .fw-lg-listeditor.is-sheet .fw-lg-listpanel.nds-combo-pop {
+  max-width: none;
   max-height: 60vh;
 }
 /* the design system's list inside the editor: the editor is the box */
@@ -178,6 +179,7 @@
 }
 .fw-lg-listpanel .nds-listbox-trailing {
   max-width: 66%;
+  padding-inline-start: var(--nds-space-8);
   text-align: end;
   white-space: normal;
 }
@@ -623,14 +625,20 @@ button.fw-lg-chipsline {
 .fw-lg-cards.is-quick .fw-lg-cardsbar {
   min-height: 44px;
 }
+/* both sides give way to a second line of their own: nothing runs out of the window, and no time is cut */
 .fw-lg-cards.is-quick .fw-lg-cardsbar > .fw-lg-bar {
+  flex: 0 1 auto;
+}
+.fw-lg-cards.is-quick .fw-lg-cardsright {
   flex: none;
 }
 .fw-lg-cards.is-quick .fw-lg-save {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 96px;
+  text-align: end;
+  white-space: normal;
+}
+.fw-lg-cards.is-quick .fw-lg-save > svg {
+  flex: none;
 }
 .fw-lg-quickwho {
   display: flex;
