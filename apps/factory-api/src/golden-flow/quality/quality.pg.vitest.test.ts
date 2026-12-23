@@ -682,7 +682,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     })
     sheet = await ok(P.inspector2, 'PUT', `${base}/measurements`, { version: sheet.inspection.version, measurements: [{ checkCode: 'CHEST', size: '52', sampleIndex: 1, measured: '58.2' }, { checkCode: 'CHEST', size: '52', sampleIndex: 2, measured: '57.8' }] })
     sheet = await ok(P.inspector2, 'POST', `${base}/count`, { version: sheet.inspection.version, inspected: 2 })
-    sheet = await ok(P.inspector2, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: ['SEED-BT-0001'] })
+    expect(sheet.identity).toMatchObject({ later: true, done: true })
     expect(sheet.photos.waiting).toEqual(['Front photo', 'Back photo', 'Label photo'])
     await stepped(w, P.inspector2)
     const early = await call(P.inspector2.browser, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' })
