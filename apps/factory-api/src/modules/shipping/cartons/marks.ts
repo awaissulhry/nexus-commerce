@@ -142,7 +142,8 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
 
 /**
  * A mark of what a label says, the same on a printer and as a PDF: two labels of one box are told apart by it (./label-jobs oldLabelIsOn). "Of how
- * many" stands beside it: a label that says no count stays true when the others are packed.
+ * many" stands beside it: a label that says no count stays true when the others are packed. It is made of all of CartonMarks: a release that adds a key
+ * to it, or changes a word of ours on the label, makes every box that stands packed that day print a second label, once.
  */
 const saysOf = ({ box, rows, ...marks }: CartonMarks): string => createHash('sha256').update(JSON.stringify({ ...marks, box: box.number, rows: rows.filter((row) => row.field !== 'CARTON_NUMBER') })).digest('hex').slice(0, 24)
 
