@@ -435,6 +435,17 @@ button.fw-lg-chipsline {
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
+/* the reason stands under the name and the menu, never beside them: there it squeezed the name */
+.fw-lg-cardhead:has(> .fw-lg-cardreason) {
+  flex-wrap: wrap;
+}
+.fw-lg-cardhead:has(> .fw-lg-cardreason) > :first-child:not(.fw-lg-cardtick),
+.fw-lg-cardhead:has(> .fw-lg-cardreason) > .fw-lg-cardtick + * {
+  flex-basis: 0;
+}
+.fw-lg-cardreason {
+  order: 1;
+}
 
 /* PR 4 (design 3 and 4) — what is not the line's yet. Amber: the customer asks for it; blue: typed here and not saved. The whole row has a
    bar on its left side, the changed cell its colour. A refused row and one taken out are struck, all but their state and their ⋯. */
