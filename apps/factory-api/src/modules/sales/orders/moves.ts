@@ -160,7 +160,8 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
     // owb-of-f1a (S1 po2.3, design § 5zi F): one quiet line on the order's thread — the dates only, never the reason's words.
     // owr-s2-c6 (CHAT row 3, S1's args; P rec.js:429 "changed the promised date: 12 Dec → 19 Dec"): { from?, to } — `from` only when
     // a different day was promised before.
-    await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { to: done.promiseDate, ...(done.previous !== null && done.previous !== done.promiseDate ? { from: done.previous } : {}) } })
+// While the order waits for our yes no day is promised: the customer's chat says none (it is told with the yes).
+    if (order.status !== 'PENDING_APPROVAL') await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { to: done.promiseDate, ...(done.previous !== null && done.previous !== done.promiseDate ? { from: done.previous } : {}) } })
     return { ...done, followUpsClosed }
   })
   return { order: await recordAfter(caller, order.id) }
