@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCapa, type CapaSeed } from '../../../../../packages/factory-db/seed/capa'
@@ -552,6 +553,17 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       }
       await as(owner, 'POST', `/approvals-out/${id}/withdraw`, { version: officeRead.version, reason: 'Made-up: asked again later.' })
     }
+  })
+
+  it('a question the app wrote itself: its mail is in the language the ask names, whatever language the question is kept in', async () => {
+    const orderId = pricing.money.sales.orderId
+    const photo = await photoOf('SalesOrder', orderId, 'Made-up artwork again.png')
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, email: BRAND_QA, question: revisedQuestion(3, 'it'), fileIds: [photo], send: true, language: 'en' }, 201)
+    const mail = textOf(lastMail('approvals.request', BRAND_QA)!.raw)
+    expect(mail).toContain(revisedQuestion(3, 'en'))
+    expect(mail).not.toContain(revisedQuestion(3, 'it'))
+    const { request } = await as(owner, 'GET', `/approvals-out/${made.request.id}`)
+    await as(owner, 'POST', `/approvals-out/${request.id}/withdraw`, { version: request.version, reason: 'Made-up: asked again later.' })
   })
 })
 // ---- end F-PR-16
