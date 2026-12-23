@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startSiren } from './siren'
 import { HURT_WINDOW, watchCovered } from './use-on-top'
-import { AIM_MS, backAtTheKeys, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, ofTheBrowser, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, type Hands } from './stray'
+import { AIM_MS, backAtTheKeys, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, ofTheBrowser, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, REST_LIMIT_MS, REST_MS, restAt, restEats, type Hands } from './stray'
 
 /** The page "Someone is hurt" opens over what a person is doing: none of it is an answer. */
 
@@ -96,6 +96,34 @@ describe('a click', () => {
   })
 })
 
+describe('after an answer', () => {
+  /** Taps at these moments, one after the other: which of them reach something? */
+  const reach = (...taps: number[]) => {
+    let now = restAt(T)
+    return taps.filter((at) => {
+      const eaten = restEats(now, T + at)
+      if (eaten) now = { ...now, lastAt: T + at }
+      return !eaten
+    })
+  }
+  it('nobody gets a tap for a second and a half, and then until the hands have paused: whoever types on for seconds hits no menu', () => {
+    expect(reach(50, 400, REST_MS - 1)).toEqual([])
+    const typing = Array.from({ length: 8 }, (_, index) => index * 300)
+    expect(reach(...typing)).toEqual([])
+    // A pause, and what they tap then they mean.
+    expect(reach(...typing, 2_100 + PRESS_PAUSE_MS)).toEqual([2_100 + PRESS_PAUSE_MS])
+    expect(reach(REST_MS)).toEqual([REST_MS])
+  })
+  it('never longer than three seconds: a page that takes no tap at all would be broken', () => {
+    expect(REST_LIMIT_MS).toBe(3_000)
+    expect(reach(...Array.from({ length: 40 }, (_, index) => index * 200))[0]).toBe(REST_LIMIT_MS)
+  })
+  it('the number to call waits for nobody\'s hands: after the first second and a half it is free', () => {
+    const hammering = { from: T, lastAt: T + 1_550 }
+    expect([restEats(hammering, T + 1_600), restEats(hammering, T + 1_600, true), restEats(restAt(T), T + REST_MS - 1, true)]).toEqual([true, false, true])
+  })
+})
+
 describe('the keys of the browser', () => {
   const key = (name: string, held: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey', boolean>> = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...held })
   it('copy, reload, another tab: the browser keeps them; they are no answer', () => {
@@ -158,7 +186,7 @@ it('on a touch screen no answer stands at the foot of the page, where the keyboa
   // At the desk only the foot shows them.
   expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch,\s*\.fw-hurt-touch-only \{\s*display: none;/)
   // A phone has no Tab key: it reads other words.
-  expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.fw-hurt-desk-only \{\s*display: none;/)
+  expect(css).toMatch(/@media \(max-width: 760px\), \(pointer: coarse\) \{\s*\.fw-hurt-desk-only \{\s*display: none;/)
 })
 
 it("the call's own window: the letters A and D never answer for a person hurt, and are not offered", () => {

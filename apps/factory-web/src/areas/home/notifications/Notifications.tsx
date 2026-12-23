@@ -43,6 +43,9 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { NotificationsView } from './view/NotificationsView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('home-notifications')
 
 interface ListState {
   readonly answer: NotificationList

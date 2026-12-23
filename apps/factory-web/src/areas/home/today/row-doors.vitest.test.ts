@@ -55,4 +55,11 @@ describe('a row of Today opens where its person can do it', () => {
     expect(hrefOf(rowOf('MACHINE_BROKEN', 'plant.requests.triage'))).toBe('/plant/requests?open=r1')
     expect(hrefOf(rowOf('MACHINE_BROKEN', 'plant.requests.triage', 'HelpCall'))).toBe('/production/calls')
   })
+
+  it('"Ask again…" for the credit of an order: the window that checks it is open on arrival; every other request opens its own page', () => {
+    const again = (state: string, record: string) => hrefOf({ ...rowOf('YES_AGAIN', 'approvals.request', record), state } as TodayItem)
+    expect(again('CREDIT_OVERRIDE', 'SalesOrder')).toBe('/sales/orders/r1?credit=again')
+    expect(again('SALES_ORDER', 'SalesOrder')).toBe('/sales/orders/r1')
+    expect(again('PURCHASE_ORDER', 'PurchaseOrder')).toBe('/purchasing/orders/r1')
+  })
 })

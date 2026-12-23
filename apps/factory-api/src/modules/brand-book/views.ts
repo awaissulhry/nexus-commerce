@@ -8,6 +8,7 @@ import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { handStepOf, standingStepsOf } from '../sales/orders/step-read' // N16: the step shown (the ONE read)
+import { saidPromise } from '../sales/portal-orders/store'
 import type { BookReader } from './access'
 
 /**
@@ -85,7 +86,7 @@ export async function indexOrders(client: Client, records: readonly { readonly r
     subject: subjectOf.get(order.id) ?? null,
     status: order.status,
     handStep: handStepOf(order.status as SalesOrderStatus, standing.get(order.id)),
-    promiseDate: day(order.promiseDate),
+    promiseDate: saidPromise(order.status, order.promiseDate),
     currency: order.currency,
     companyId: order.companyId,
     beforeShipping: ORDER_BEFORE_SHIPPING.has(order.status),

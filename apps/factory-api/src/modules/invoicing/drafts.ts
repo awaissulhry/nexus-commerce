@@ -585,7 +585,10 @@ export async function refuseNamedDraft(tx: CommandTx, invoiceId: string): Promis
   // B-W2b-401 (FIN-095): a self-invoice's draft is let go only by cancelling the self-invoice.
   await refuseSelfInvoiceDraft(tx, invoiceId)
   const customs = await tx.customsDeclaration.findFirst({ where: { invoiceId }, select: { mrn: true, shipment: { select: { number: true } } } })
-  if (customs) throw new ConflictError(`The customs declaration of shipment ${customs.shipment.number}${customs.mrn ? ` (MRN ${customs.mrn})` : ''} names this draft invoice: change the declaration first.`)
+  if (customs) {
+    const message = `The customs declaration of shipment ${customs.shipment.number}${customs.mrn ? ` (MRN ${customs.mrn})` : ''} names this draft invoice: it stays, and is issued.`
+    throw new DomainError('conflict', message, [{ path: 'draft/CUSTOMS', message }])
+  }
 }
 
 /** Inside a command that holds the draft's row: the draft and its lines go (also a draft an "Invoice and send" made, with its undo). */

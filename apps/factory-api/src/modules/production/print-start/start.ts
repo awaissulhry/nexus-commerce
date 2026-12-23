@@ -40,7 +40,8 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, measuresToCome, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { keepToMeasureInCommand } from './to-measure'
 import { unitProblems } from './units'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
@@ -297,6 +298,7 @@ export async function printChecksInCommand(
 ): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[]; divided: Divided[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
+  await keepToMeasureInCommand(tools, lines)
   // A prepared work order that makes another order too is divided: only this order starts. (One piece made first takes nothing from a prepared one.)
   const divided = onePiece ? [] : await divideShared(tools, context, current.id, lines)
   const open = await draftGroupsOf(tx, current, lines)
@@ -374,6 +376,9 @@ export async function printChecksInCommand(
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
+  // Whose measures: every line this press starts, its work order prepared before or made now; and one whose work order could not be made.
+  const asked = new Set([...starting, ...groups.flatMap((group) => group.lines.map((line) => line.salesOrderLineId))])
+  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines.filter((line) => asked.has(line.id)))))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
   refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
   return { drafts, checks, refusals, divided }

@@ -106,6 +106,7 @@
     "cells": "Colore e taglia",
     "start": "Inizia il collaudo",
     "continue": "Continua il collaudo",
+    "showOpen": "Mostra cosa manca ({count})",
     "toRelease": "Rilascia per la spedizione",
     "othersOpen": "{label} è aperto: lo segue un altro collaudatore. Puoi iniziare un altro collaudo.",
     "held": {
@@ -116,7 +117,8 @@
     "ready": "Pronto da rilasciare",
     "open_one": "{count} controllo aperto",
     "open_other": "{count} controlli aperti",
-    "counts": "{pieces} pezzi · {released} rilasciati · {releasable} rilasciabili ora",
+    "counts_one": "{count} pezzo · rilasciati: {released} · rilasciabili ora: {releasable}",
+    "counts_other": "{count} pezzi · rilasciati: {released} · rilasciabili ora: {releasable}",
     "checksOk_one": "{count} controllo ok",
     "checksOk_other": "{count} controlli ok",
     "release": "Rilascia"
@@ -190,6 +192,8 @@
     "groupPasses": "Gruppo ok",
     "groupAnswered": "Ogni controllo di questo gruppo ha una risposta: scegli il gruppo successivo.",
     "sign": "Firma il risultato: {result}",
+    "notChecked": "Non ancora controllato: 0 di {total}.",
+    "checkedSome": "{done} di {total} controllati. L’esito arriva quando tutti hanno risposta.",
     "resultPass": "Risultato ora: SUPERATO — nessun controllo non ok, difetti entro il piano.",
     "resultFail": "Risultato ora: NON SUPERATO — {failed} controlli non ok, {defects} difetti registrati."
   },

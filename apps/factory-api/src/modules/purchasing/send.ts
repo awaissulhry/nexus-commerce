@@ -523,7 +523,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   if ('approval' in result) return result
   // Step 4: the mail leaves with the link, once (a replay sends nothing again).
   const mailed = plan?.mail ?? null
-  const delivery = replayed || !plan || !mailed || !result.sent.emailId ? null : await deliverLinkMail(processEmail(), host.system(context.tenantId), result.sent.emailId, { text: mailed.mail.withLink(host.link(mailed.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
+  const delivery = replayed || !plan || !mailed || !result.sent.emailId ? null : await deliverLinkMail(processEmail(), host.system(context.tenantId), result.sent.emailId, { text: mailed.mail.withLink(host.link(mailed.link.token)), link: host.link(mailed.link.token), attachment: { filename: plan.fileName, content: plan.pdf } })
   return { ...result, delivery }
 }
 
@@ -592,7 +592,7 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
       return { ...(await detailInCommand(tools, current.id)), link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt), to: plan.to, revokedLinkIds: revoked, emailId: mail.outbound.id } }
     },
   )
-  const delivery = replayed || !plan ? null : await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.link.emailId, { text: plan.mail.withLink(officeAuthOf(request.server).link('/l', plan.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
+  const delivery = replayed || !plan ? null : await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.link.emailId, { text: plan.mail.withLink(officeAuthOf(request.server).link('/l', plan.link.token)), link: officeAuthOf(request.server).link('/l', plan.link.token), attachment: { filename: plan.fileName, content: plan.pdf } })
   return { ...result, delivery }
 }
 

@@ -46,7 +46,7 @@ async function view(db: CommandTx, shipment: ShipmentHeader) {
   const values = await storedMarkValues(db, shipment.id)
   const due = await dueOf(db, shipment)
   const boxes = (await readBench(db, shipment.id)).parcels
-  const said = await atPrinter(db, shipment.number, boxes.map((box) => box.id))
+  const said = await atPrinter(db, shipment.number, boxes)
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version },
     editable: editable(shipment),

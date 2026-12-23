@@ -28,10 +28,9 @@ const dockOf = (html: string) => textOf(html.slice(html.indexOf('class="fw-rcf-d
 const bandOf = (html: string) => html.slice(html.indexOf('fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
 // ---- owr-s4-24 (look B-6; plan § 3 D12; prototype prod.js:61-65 prodBand draws no Chat): the page in the office, where the ONE chat
 // panel (the top bar's Chat) holds the record's conversation — S1's panel provides its context to every reader of threads. There the
-// frame draws no dock: the thread waits in its holder (`fw-rcf-held`) until the panel shows this record, then it is portaled there.
+// frame draws no dock: the closed thread is not built; while the panel shows this record it is portaled there.
 const inOffice = (id: string, locale: 'it' | 'en' = 'en') =>
   render(createElement(ChatPanelContext.Provider, { value: PANEL }, createElement(view, { model: designScreen.cases.find((item) => item.id === id)!.model })), locale)
-const heldOf = (html: string) => textOf(html.slice(html.indexOf('class="fw-rcf-held"')))
 // ---- end owr-s4-24
 
 describe('the style on RecordFrame', () => {
@@ -134,7 +133,7 @@ describe('the style on RecordFrame', () => {
 
   // owr-s4-24 (look B-6; D12 as every record page — the sample round's record={{ type: 'SampleRound', id: r.id }}): the page names its
   // record, the SAME one its thread is of (the container's OfficeRecordThread record: 'Style' + the product's id), so the office chat
-  // panel holds the conversation: no dock, the thread waits for the panel in its holder, and nothing in the band opens a chat.
+  // panel holds the conversation: no dock, no thread built while it is closed, and nothing in the band opens a chat.
   it('the page names its record (the thread’s own: Style + its id); in the office the conversation is the chat panel’s — no dock, no Chat in the band', () => {
     const page = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(page).toContain("record={{ type: 'Style', id: style.id }")
@@ -146,7 +145,7 @@ describe('the style on RecordFrame', () => {
       const html = inOffice(id)
       expect(html, id).toContain('class="fw-rcf is-panel"') // the frame's chat target is the panel: the page named its record
       expect(html, id).not.toContain('class="fw-rcf-dock"')
-      expect(html.match(/class="fw-rcf-held"/g)?.length, id).toBe(1) // ONE thread, kept for the panel
+      expect(html, id).not.toContain('fw-rcf-held') // closed: nothing of the thread in the page
       expect(textOf(bandOf(html)), id).not.toMatch(/\bChat\b/)
       expect(bandOf(html), id).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
     }
@@ -198,24 +197,26 @@ describe('the style on RecordFrame', () => {
     expect(textOf(bandOf(draw('thread-made-from', 'it')))).toContain('Creato da INQ-2026-0007 — Apri')
   })
 
-  // owr-s4-24 (B-6; pins moved from the dock): the conversation is the office chat panel's — the wall is read where the thread waits for
-  // the panel (its holder), no dock on the page; a design case without the panel still docks it, the same thread, the same wall.
+  // owr-s4-24 (B-6; pins moved from the dock): the conversation is the office chat panel's — closed, nothing of it is in the page; a
+  // design case without the panel still docks it, and there the wall of that same thread is read.
   it('the brand wall: our own collection’s thread holds notes only (no customer, no mail); a private-label style names only its own brand', () => {
-    const places = (id: string) => [[inOffice(id), heldOf, 'class="fw-rcf-held"'], [draw(id), dockOf, 'class="fw-rcf-dock"']] as const
-    for (const [html, read, place] of places('thread-docked')) {
-      expect(html).toContain(place)
-      const own = read(html)
-      expect(own).not.toContain(PRIVATE_LABEL_BRAND.name)
-      expect(own).not.toContain(BRAND_ALPHA.contact.email)
-      expect(own).not.toContain(BRAND_ALPHA.contact.name)
+    const docked = (id: string) => {
+      const html = draw(id)
+      expect(html, id).toContain('class="fw-rcf-dock"')
+      return dockOf(html)
     }
-    for (const [html, read, place] of places('thread-private-label')) {
-      expect(html).toContain(place)
-      const label = read(html)
-      expect(label).toContain(PRIVATE_LABEL_BRAND.name)
-      for (const other of [BRAND_ALPHA.tradeName, BRAND_BETA.tradeName]) expect(label).not.toContain(other)
+    const own = docked('thread-docked')
+    for (const other of [PRIVATE_LABEL_BRAND.name, BRAND_ALPHA.contact.email, BRAND_ALPHA.contact.name]) {
+      expect(own).not.toContain(other)
+      expect(inOffice('thread-docked')).not.toContain(other)
     }
-    expect(inOffice('thread-private-label')).not.toContain('class="fw-rcf-dock"')
+    const label = docked('thread-private-label')
+    expect(label).toContain(PRIVATE_LABEL_BRAND.name)
+    for (const other of [BRAND_ALPHA.tradeName, BRAND_BETA.tradeName]) expect(label).not.toContain(other)
+    for (const id of ['thread-docked', 'thread-private-label']) {
+      expect(inOffice(id)).not.toContain('class="fw-rcf-dock"')
+      expect(inOffice(id)).not.toContain('fw-rcf-held')
+    }
   })
 
   // owr-s4-24 (B-6; pin moved from "no dock, no Thread button"): threads.read still gates the conversation — without it the page holds no

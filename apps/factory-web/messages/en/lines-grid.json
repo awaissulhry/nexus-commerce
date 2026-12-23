@@ -48,6 +48,7 @@
     "ownWords": "Type it in your own words",
     "takeWords": "Use these words",
     "backToList": "Back to the list",
+    "several": "{count} fit. Choose one with ↑ ↓, or type more.",
     "reading": "Reading your products…",
     "spoken": "A list is open. The arrow keys move in it, Enter takes, Tab or Escape leaves it as it was.",
     "spokenSheet": "A list is open. The arrow keys move in it, Enter takes, Escape closes it as it was."
@@ -255,7 +256,7 @@
     "askStays": "The customer asked for this line: confirm it or refuse it, in Status.",
     "closedStays": "This line is closed: put it back first.",
     "newFromList": "Pick a product from the list. A product the customer does not have yet is made when you confirm a line it asked for.",
-    "newNotMtm": "Pick a size. A line made for one person starts as an ask of the customer, with the measures.",
+    "newNotMtm": "This product is not made to measure. Pick a size.",
     "newNeeds": "{name}: still to fill in: {cells}",
     "newRow": "the new line",
     "priceStays": "Write the price.",

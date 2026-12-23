@@ -10,6 +10,26 @@
   z-index: var(--nds-z-tooltip);
 }
 
+/* One line at the foot of the call's own window (its name stands at the top), for the moment in which no tap counts. It takes no tap itself. */
+.fw-hurt-rest {
+  position: fixed;
+  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--nds-space-24));
+  inset-inline: var(--nds-space-16);
+  z-index: calc(var(--nds-z-tooltip) + 1);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--nds-space-16));
+  margin: 0 auto;
+  padding: var(--nds-space-8) var(--nds-space-16);
+  border: 2px solid var(--nds-text);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* The body of a full window is a row without a margin: this fills it and stands in its middle. */
 .fw-hurt {
   display: grid;
@@ -119,8 +139,8 @@
   }
 }
 
-/* A finger, whatever the size: a tap calls the number, and there is no Tab. */
-@media (pointer: coarse) {
+/* A finger, whatever the size, or a screen of a phone's width: there is no Tab, and "press the button" is right for both. */
+@media (max-width: 760px), (pointer: coarse) {
   .fw-hurt-desk-only {
     display: none;
   }

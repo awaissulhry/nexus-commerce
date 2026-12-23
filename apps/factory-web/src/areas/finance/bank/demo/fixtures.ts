@@ -27,7 +27,7 @@ const BASE = ['home.view', 'threads.read', 'files.read']
 export const ROLES = {
   owner: [...OWNER_PERMISSIONS, 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
   /** Finance: imports, matches, records, writes off, takes back; records customers' figures; sees prices. */
-  finance: [...BASE, 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
+  finance: [...BASE, 'payables.pay', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
   /** Read-only: sees the bank and the figures, no amount (no price grain), no action. */
   readonly: [...BASE, 'payments.bank.view', 'payments.view', 'receivables.view'],
   /** Warehouse: no payments.bank.view. */
@@ -149,7 +149,7 @@ export const L_OUT = line({
   counterpartyName: 'CONCERIA DEMO SRL',
   counterpartyIban: 'IT00C0000000000000000007002',
   ageDays: 12,
-  suggestions: [match({ id: uid('5656', 4), partyId: CONC.id, party: { code: CONC.code, legalName: CONC.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }, { code: 'NUMBER_IN_REFERENCE' }], supplierInvoiceId: uid('5757', 412), supplierInvoice: { number: '2026/0412', status: 'APPROVED' } })],
+  suggestions: [match({ id: uid('5656', 4), partyId: CONC.id, party: { code: CONC.code, legalName: CONC.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }, { code: 'NUMBER_IN_REFERENCE' }], supplierInvoiceId: uid('5757', 412), supplierInvoice: { number: '2026/0412', status: 'APPROVED', beside: 'FITS' } })],
 })
 /** Bank charges: no suggestion, waiting 13 days. */
 export const L_FEES = line({ id: uid('5555', 4), bookedOn: '2026-11-02', amount: -320, direction: 'OUT', referenceText: 'Commissioni bonifico', ageDays: 13 })
@@ -164,6 +164,8 @@ export const L_STALE = line({
   ageDays: 9,
   suggestions: [match({ id: uid('5656', 6), partyId: PES.id, party: { code: PES.code, legalName: PES.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }], items: [{ kind: 'DEPOSIT_REQUEST', id: uid('5858', 40), number: 'SO-2026-0040', docType: null, openAmount: 0 }], stale: true })],
 })
+/** The same line put away: a cost of the bank. */
+export const L_ASIDE: BankLine = { ...L_FEES, state: 'ASIDE', aside: { as: 'BANK_COST', at: '2026-11-14T09:20:00.000Z', by: 'Lucia Demo' } }
 /** Matched: the payment recorded from it. */
 export const L_MATCHED = line({
   id: uid('5555', 5),

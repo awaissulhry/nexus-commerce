@@ -170,7 +170,7 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
         if (!round) return null
         const detail = { it: roundLabel(round.kind as SampleKind, round.roundNo, 'it'), en: roundLabel(round.kind as SampleKind, round.roundNo, 'en') }
         const order = orderOfRound.get(id)
-        return order ? numbered('ORDER', order.customerSeq, detail) : { yours: null, detail, words: detail }
+        return order && order.customerSeq !== null ? numbered('ORDER', order.customerSeq, detail) : { yours: null, detail, words: detail }
       }
       default:
         return null

@@ -4,6 +4,7 @@ import { asksMoreThan, salesOrderFacts, type OrderShape } from '@nexus/factory-d
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { recheck, withdrawPending } from '../../../platform/approvals/engine'
+import { saidYesToThis } from '../../../platform/approvals/kinds/sales-order'
 import { askOrderApproval, planOrderApproval, priceTaskOf, priceYesOverInCommand, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
 import { askRevisedInCommand, prepareRevisedAsk } from '../orders/ask-revised'
 import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
@@ -134,7 +135,7 @@ async function newSumOf(tools: CommandTools, orderId: string, change: SumChange)
   if (held && rule.waits) {
     // The very pieces and prices they said yes to before: they are not asked about them again, and an open question or a no is over with that.
     const yes = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'APPROVED' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: ASKED_COLUMNS })
-    if (yes && (await recheck(tx, yes)).state === 'CURRENT') return { task, root, companyId: order.companyId, rule: { ...rule, waits: false } }
+    if (yes && (await saidYesToThis(tx, yes))) return { task, root, companyId: order.companyId, rule: { ...rule, waits: false } }
     // A no, or a question taken back, stands for what it was about. Other pieces or another price are another question.
     if (task.status !== 'PENDING') {
       const last = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: ASKED_COLUMNS })

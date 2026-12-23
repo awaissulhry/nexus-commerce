@@ -8,7 +8,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { anywayWarningsOf, knownWords } from '../shared/anyway'
 import { taskProblemOf } from '../shared/task-api'
 import { designScreen } from './fixtures'
-import { reassignAnywayOf, reassignWarningWords, TEAM_WARNINGS } from './model'
+import { ENTRY_WARNINGS, reassignAnywayOf, reassignWarningWords, TEAM_WARNINGS } from './model'
 import { LineViewScreen, type LineViewModel } from './view/LineViewScreen'
 
 /**
@@ -37,6 +37,9 @@ describe('S5 N25 — another team\'s bundle or person on the tablet', () => {
   it('an entry for a person: the team warnings open the window; with a code it does not know, no window', () => {
     expect(anywayWarningsOf(passable(['BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM']), knownWords(TEAM_WARNINGS, t))!.map((one) => one.code)).toEqual(TEAM_WARNINGS)
     expect(anywayWarningsOf(passable(['BASKET_OTHER_TEAM', 'MORE_THAN_PASSED']), knownWords(TEAM_WARNINGS, t))).toBeNull()
+    // An entry for a person: nobody looked at the garment yet asks the same way, in the floor's words.
+    const looked = anywayWarningsOf(passable(['CHECK_POINTS_NOT_TICKED', 'PACK_POINTS_NOT_TICKED']), knownWords(ENTRY_WARNINGS, t))!
+    expect(looked.every((one) => one.words.length > 20 && !one.words.startsWith('anyway.'))).toBe(true)
   })
 
   it('the window is drawn over the reason step with its lines and the act; closed, nothing', () => {
@@ -52,6 +55,6 @@ describe('S5 N25 — another team\'s bundle or person on the tablet', () => {
   it('what one window passed stays passed while the other asks (source pins)', () => {
     const container = src('./LineView.tsx')
     expect(container).toContain("if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason), shown.passed?.override)")
-    expect(container).toContain("if (shown.kind === 'behalf' && shown.teamAnyway) void sendEntry(shown.passed?.kindReason, action.override)")
+    expect(container).toContain("if (shown.kind === 'behalf' && shown.teamAnyway) void sendEntry(shown.passed?.kindReason, widerOverride(shown.passed?.override ?? null, action.override.codes, action.override.reason))")
   })
 })

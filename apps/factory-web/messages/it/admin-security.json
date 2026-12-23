@@ -401,7 +401,8 @@
         "jobsFailed_one": "1 evento in background è fallito definitivamente",
         "jobsFailed_other": "{count} eventi in background sono falliti definitivamente",
         "twoFactorMissing_one": "1 persona il cui ruolo chiede il doppio fattore non l'ha attivato",
-        "twoFactorMissing_other": "{count} persone il cui ruolo chiede il doppio fattore non l'hanno attivato"
+        "twoFactorMissing_other": "{count} persone il cui ruolo chiede il doppio fattore non l'hanno attivato",
+        "moneyFurther": "{subject} vede più prezzi o costi di quanto dovrebbe: due dei suoi ruoli non vanno insieme"
       },
       "drill": {
         "none": "Nessuna prova di ripristino registrata",

@@ -237,6 +237,8 @@ export const findEveryStyle = (api: ApiClient, signal?: AbortSignal): Promise<St
 
 const styleDetail = z.object({
   style: styleOption.extend({
+    // Made to measure too, or only so: a line of an order may say "to measure" for its size.
+    mtmAllowed: z.boolean().optional(),
     colourways: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), status: z.string(), offeredSizes: z.array(z.string()) })),
   }),
 })

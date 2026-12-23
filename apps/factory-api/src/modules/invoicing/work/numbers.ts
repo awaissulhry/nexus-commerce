@@ -60,7 +60,7 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
     // What waits behind each tab of Money: money without a place, lines of the bank to match, supplier invoices to look at or to pay this week.
     const waiting = {
       cameIn: holds(actor, PAYMENTS_VIEW) ? (await unplacedPayments(db, actor, { companyId: query.companyId })).length : null,
-      bank: query.companyId && can(actor, 'payments.bank.view', { companyId: query.companyId }) ? await db.bankLine.count({ where: { companyId: query.companyId, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }) : null,
+      bank: query.companyId && can(actor, 'payments.bank.view', { companyId: query.companyId }) ? await db.bankLine.count({ where: { companyId: query.companyId, asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }) : null,
       toPay: holds(actor, PAYABLES_VIEW)
         ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, { dueDate: { lte: new Date(`${weekEnd(now)}T00:00:00.000Z`) } }] }] }] } })
         : null,

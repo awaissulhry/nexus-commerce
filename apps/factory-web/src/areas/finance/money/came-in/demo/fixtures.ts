@@ -49,7 +49,7 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'page', label: 'Finance · Came in: how the money stands, the three lists, what is shown', model: { window: null } },
     { id: 'in', label: 'Finance · The app places it, the one due first', model: { window: 'in', model: base() } },
-    { id: 'in-kept', label: 'Finance · The bank kept 5 euros: close the invoice', model: { window: 'in', model: base({ items: { value: [{ ...OPEN_ITEMS[0]!, openAmount: 100_500 }], problem: null, within: 500 } }, { kept: true }) } },
+    { id: 'in-kept', label: 'Finance · The bank kept 5 euros: close the invoice', model: { window: 'in', model: base({ items: { value: [{ ...OPEN_ITEMS[0]!, openAmount: 100_500 }], problem: null, within: 500 } }, { kept: true, amount: '1000,00' }) } },
     { id: 'in-which', label: 'Finance · Two papers ask exactly this amount: which one', model: { window: 'in', model: base({ items: { value: [OPEN_ITEMS[0]!, { ...OPEN_ITEMS[1]!, openAmount: 100_000 }, { ...OPEN_ITEMS[2]!, openAmount: 100_000 }], problem: null } }) } },
     { id: 'in-who', label: 'Finance · Who paid', model: { window: 'in', model: base({ items: { value: null, problem: null }, customers: { q: '', found: PARTIES.map((party) => ({ id: party.id, name: party.name, companyId: COMPANY, sub: party.code })), problem: null } }, { customer: null, amount: '' }) } },
     { id: 'in-own', label: 'Finance · A person places it', model: { window: 'in', model: base({}, { typed: { [OPEN_ITEMS[0]!.id]: '500,00' } }) } },

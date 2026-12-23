@@ -58,7 +58,7 @@ export function saysTheSame(row: OrderGridLine, cell: string, input: CellInput):
   const { asked } = row
   switch (cell) {
     case 'size':
-      return row.madeToMeasure ? input.kind === 'pick' && input.value === MTM_VALUE : text(input) === (asked.size ?? row.size ?? '')
+      return row.madeToMeasure || row.size === MTM_VALUE ? input.kind === 'pick' && input.value === MTM_VALUE : text(input) === (asked.size ?? row.size ?? '')
     case 'pieces':
       return (input.kind === 'number' ? input.value : null) === (asked.pieces ?? row.pieces)
     case 'colour':

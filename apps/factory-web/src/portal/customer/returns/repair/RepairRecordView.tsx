@@ -240,10 +240,12 @@ function Request({ model, repair, actions }: { model: RepairRecordViewModel; rep
               { label: r('portal.request.garment'), value: garmentLine(repair.garment, r) },
             ]}
           />
-          <div className="fw-pret-block">
-            <h3 className="fw-pret-h3">{r('common.problem')}</h3>
-            <p className="fw-pret-pre">{repair.problem}</p>
-          </div>
+          {repair.problem ? (
+            <div className="fw-pret-block">
+              <h3 className="fw-pret-h3">{r('common.problem')}</h3>
+              <p className="fw-pret-pre">{repair.problem}</p>
+            </div>
+          ) : null}
           {repair.workWanted ? (
             <div className="fw-pret-block">
               <h3 className="fw-pret-h3">{r('common.workWanted')}</h3>

@@ -2,6 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { FreightPayer } from '../returns/rules'
+import { sizeOnPaper } from '../../product/styles/to-measure'
 
 /**
  * The RMA papers (B-W2b-341; SAL-346 "Scannable code on RMA papers"; design floor.returnsin "The RMA sheet or box label opens
@@ -151,7 +152,7 @@ export function rmaPapers(input: PapersInput): RmaPapers {
           { label: w.serial, width: 0.18, align: 'left' },
           { label: w.lot, width: 0.17, align: 'left' },
         ],
-        rows: input.lines.map((line) => [String(line.seq), line.description, line.size ?? '-', String(line.quantity), line.serial ?? '-', line.lot ?? '-']),
+        rows: input.lines.map((line) => [String(line.seq), line.description, line.size === null ? '-' : sizeOnPaper(line.size, input.language), String(line.quantity), line.serial ?? '-', line.lot ?? '-']),
       },
     },
     { heading: w.sendTo, lines: [input.sendTo.name, input.sendTo.address ?? w.askUs, w.write(`${input.customer.name} ${input.number}`)], table: null },

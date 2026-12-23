@@ -32,6 +32,9 @@ import {
 } from './model'
 import type { BulkDialogModel, KeyDialogModel, MappingActions, MappingPageModel, SwitchDialogModel } from './view-model'
 import { MappingView } from './view/MappingView'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('finance-accounting-depth')
 
 const SLOW_MS = 1000
 /** A live event this soon after one of our own writes is our own: read again without "N updates". */

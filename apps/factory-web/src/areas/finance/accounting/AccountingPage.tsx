@@ -41,6 +41,7 @@ import {
   liftHeld,
   lockHeld,
   monthWords,
+  nextMonth,
   periodChanged,
   periodTouches,
   historyTouches,
@@ -238,6 +239,12 @@ export function AccountingPage() {
     if (address.wizard && !yearsRef.current[wizardYear]) void loadYear(wizardYear)
   }, [address.wizard, wizardYear, loadYear])
 
+  // Opened without a month: the next one to export is picked (another can be chosen).
+  const suggested = address.wizard && !address.month && (years[thisYear]?.value || years[thisYear]?.problem) && (years[thisYear - 1]?.value || years[thisYear - 1]?.problem) ? nextMonth(today, [years[thisYear - 1]?.value ?? null, years[thisYear]?.value ?? null]) : null
+  useEffect(() => {
+    if (suggested) router.replace(wizardHref(prefix, suggested, 'period'), { scroll: false })
+  }, [suggested, router, prefix])
+
   const loadIntrastat = useCallback(async () => {
     const target = monthRef.current
     if (!target || !companyId) return
@@ -263,6 +270,8 @@ export function AccountingPage() {
         if (monthRef.current !== target) return
         const shown = periodRef.current.value
         if (!periodChanged(shown, answer)) return
+        // The export made here is the change: the month is read again without a word.
+        if (exporting.done) return setPeriod({ value: answer, problem: null })
         setPending({ answer, fixed: fixedSince(shown, answer, chosenRef.current ?? []), changed: true })
       })
       .catch(() => undefined)

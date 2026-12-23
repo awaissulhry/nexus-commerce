@@ -439,11 +439,13 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // "Take it here" past a Quality step that nobody did: not offered, and said why (./moves.ts). The team leader may still move it.
   const notForHere =
     floor !== null && !hidden && here.takeHereOperationId !== null && !holds(actor, PRODUCTION_BASKETS_ROUTE) && isPastQuality(facts.route, here.takeHereOperationId) && !isPastQuality(facts.route, stands) && (await caller.withClient((client) => uncheckedOf(client, workOrderId))).has(bundleId)
-  const inspection: BasketView['inspection'] = notForHere
+  const stood: BasketView['inspection'] = notForHere
     ? 'NOT_CHECKED'
     : hidden || stands === null || !facts.finalHeader || (facts.way === null && byId.get(stands)?.workCentreKind !== 'PACKING')
       ? null
       : await caller.withClient((client) => inspectionStateOf(client, { workOrder: facts.finalHeader!, bundleId, route: facts.route, operationId: stands, way: facts.way }))
+  // Who signs it here has the points and "Passed and release" on this page: that is the way, and nothing is refused to them.
+  const inspection = stood === 'SIGN' && check?.rights?.mayPass ? null : stood
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }

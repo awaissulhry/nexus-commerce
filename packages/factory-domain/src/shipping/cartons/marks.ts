@@ -2,6 +2,7 @@ import { countryNameAnywhere } from '../../documents/i18n'
 import { parseDecimal } from '../../tax/decimal'
 import { bySizeRange } from '../size-order'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow, type ShippingMarkField } from '../packaging/rules'
+import { sizeOnPaper } from '../../product/styles/to-measure'
 
 /**
  * A carton's shipping marks (B-W2b-384; LOG-013: carton marks per customer for brand orders; design floor.pack "Close carton
@@ -249,9 +250,9 @@ export function markGroups(contents: readonly MarkContent[], says: MarkNames = E
 const piecesOf = (contents: readonly MarkContent[]): number => contents.reduce((sum, content) => sum + content.quantity, 0)
 
 /** The sizes in words, "50 × 2 · 52 × 3", with the product before them when the box holds more than one. */
-function sizesLines(contents: readonly MarkContent[], says: MarkNames): string[] {
+function sizesLines(contents: readonly MarkContent[], says: MarkNames, language: MarkLanguage): string[] {
   const groups = markGroups(contents, says)
-  const sizes = (group: MarkGroup) => group.sizes.map((entry) => `${entry.size} × ${entry.quantity}`).join(' · ')
+  const sizes = (group: MarkGroup) => group.sizes.map((entry) => `${sizeOnPaper(entry.size, language)} × ${entry.quantity}`).join(' · ')
   return groups.map((group) => (groups.length === 1 ? sizes(group) : `${[group.style, group.colour].filter((part) => part !== '').join(', ')}: ${sizes(group)}`))
 }
 
@@ -275,7 +276,7 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     case 'COLOUR':
       return distinct(facts.contents.map(colourOf))
     case 'SIZES':
-      return sizesLines(facts.contents, says)
+      return sizesLines(facts.contents, says, language)
     case 'QUANTITY':
       return [String(piecesOf(facts.contents))]
     case 'CARTON_NUMBER':
@@ -332,7 +333,7 @@ export function cartonMarks(template: MarkTemplate, facts: MarkFacts): CartonMar
     logos: template.logos.map((logo) => ({ fileId: logo.fileId })),
     box: { number: facts.cartonNumber, count: facts.cartonCount },
     pieces: piecesOf(facts.contents),
-    groups: markGroups(facts.contents, says),
+    groups: markGroups(facts.contents, says).map((group) => ({ ...group, sizes: group.sizes.map((entry) => ({ ...entry, size: sizeOnPaper(entry.size, language) })) })),
     rows: template.rows.flatMap((row) => rowOf(row, facts, language, says) ?? []),
   }
 }

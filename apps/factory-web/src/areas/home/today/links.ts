@@ -38,6 +38,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
     const at = !sorts ? '/plant/requests' : item.record.type === 'HelpCall' ? '/production/calls' : `/plant/requests?open=${encodeURIComponent(item.record.id)}`
     return { ...item, href: `${prefix}${at}`, reviewHref: null }
   }
+  // Who asked for a yes on an order's credit asks it again in the window that checks the credit: it is open on arrival.
+  if (item.kind === 'YES_AGAIN' && item.state === 'CREDIT_OVERRIDE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?credit=again`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.
   if (item.kind === 'NCR_DECISION' && built.has('/quality/ncr/decide')) {
     const href = `${prefix}/quality/ncr/decide?problem=${encodeURIComponent(item.record.id)}`

@@ -1,3 +1,4 @@
+import { MONEY_REACHES_FURTHER, moneyReachNames } from '@nexus/factory-domain/auth/roles/money-reach'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { Grain, PermissionCatalogue, Role } from '../../shared/api'
 import { GRAINS } from '../../shared/model'
@@ -104,6 +105,10 @@ export function reviewRows(review: RoleReview, words: { permission: (name: strin
   ]
 }
 
+/** Somebody who holds the role would see money further than it was given, beside another role of theirs: who, which role, and how many more people. */
+export type MoneyRefusal = NonNullable<ReturnType<typeof moneyReachNames>>
+const MONEY_PATH = `body/${MONEY_REACHES_FURTHER.code}`
+
 /** A refusal of the review or the save as a message key and its values (the API's English never shows). */
 export function refusalWords(path: string): { key: string; subject?: { permission?: string; grain?: string } } {
   const beyond = /^body\/(permissions|grains)\/([^/]+)\/beyondYou$/.exec(path)
@@ -116,13 +121,16 @@ export function refusalWords(path: string): { key: string; subject?: { permissio
   if (path === 'body/requireMfa') return { key: 'saveRole.refusal.mfaNeeded' }
   if (path.startsWith('body/requireMfa/')) return { key: 'saveRole.refusal.mfaRule' }
   if (path === 'body/name') return { key: 'saveRole.refusal.name' }
+  if (path === MONEY_PATH) return { key: 'saveRole.refusal.moneyFurther' }
   if (/^body\/(permissions|grains)\/\d+$/.test(path)) return { key: 'saveRole.refusal.content' }
   return { key: 'saveRole.refusal.other' }
 }
 
 /** A failed save as a message key (409 read again; 403 the right; refusals by their paths). */
-export function saveProblem(error: unknown): { key: string; paths: string[] } {
+export function saveProblem(error: unknown): { key: string; paths: string[]; money?: MoneyRefusal } {
   if (!isApiError(error)) return { key: 'saveRole.problem.failed', paths: [] }
+  const money = moneyReachNames(error.issues.map((issue) => ({ path: issuePath(issue), message: issue.message ?? '', label: issue.label })))
+  if (money) return { key: 'saveRole.problem.refused', paths: [MONEY_PATH], money }
   const paths = error.issues.map(issuePath).filter((path) => path !== '')
   if (paths.length > 0 && (error.kind === 'invalid' || error.kind === 'conflict' || error.kind === 'forbidden') && paths.some((path) => refusalWords(path).key !== 'saveRole.refusal.other')) return { key: 'saveRole.problem.refused', paths }
   if (error.kind === 'conflict') return { key: 'saveRole.problem.stale', paths }

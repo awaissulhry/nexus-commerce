@@ -211,7 +211,8 @@ export const needKeyOf = (need: Need): string => `${need.kind}:${need.basket ? `
 
 /** The page a need opens: its order's row page; a basket whose row is not here, its order's page; no order at all, the baskets board. */
 export function needHrefOf(prefix: string, need: Need): string {
-  if (need.row) return rowHrefOf(prefix, need.row)
+  // Its credit is checked again in a window: it is open on arrival (sales/orders/record/credit-again-door.ts).
+  if (need.row) return `${rowHrefOf(prefix, need.row)}${need.kind === 'creditAgain' ? '?credit=again' : ''}`
   if (need.basket?.salesOrderId) return `${prefix}/sales/orders/${encodeURIComponent(need.basket.salesOrderId)}`
   return `${prefix}/production/baskets`
 }

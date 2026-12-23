@@ -322,6 +322,31 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
   })
 })
 
+describe('the words of a repair on its customer\'s page are their own', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const read = async (id: string) => ok(browsers.buyer, `/portal/repairs/${id}`)
+  it('made from a return: what the customer wrote there, whatever stands on the repair; our people\'s words stay in the office', async () => {
+    const row = await one<{ id: string; lineId: string }>(`SELECT id, "returnLineId" AS "lineId" FROM "RepairOrder" WHERE "tenantId" = $1 AND "returnLineId" IS NOT NULL ORDER BY number LIMIT 1`, [T])
+    const theirs = (await one<{ note: string }>(`SELECT "reasonNote" AS note FROM "ReturnLine" WHERE id = $1`, [row.lineId])).note
+    expect(theirs).toBeTruthy()
+    // A repair of before: the finding of the inspection was taken as its text.
+    await admin(`UPDATE "RepairOrder" SET problem = 'MADE-UP finding: worn out, not our seam.', "workWanted" = 'MADE-UP: patch it from the inside.' WHERE id = $1`, [row.id])
+    const page = await read(row.id)
+    expect(page.repair).toMatchObject({ problem: theirs, workWanted: null })
+    expect(JSON.stringify(page)).not.toContain('MADE-UP')
+    expect((await ok(desk, `/sales/repairs/${row.id}`)).repair.problem).toBe('MADE-UP finding: worn out, not our seam.')
+  })
+  it('asked in the portal: as they sent it, also after the office wrote it anew', async () => {
+    const before = (await read(asked.id)).repair
+    expect([before.problem, before.workWanted]).toEqual(['The left shoulder seam opened after a slide.', expect.stringMatching(/^Re-sew the seam/)])
+    const seen = (await ok(desk, `/sales/repairs/${asked.id}`)).repair
+    const changed = await done(await send(desk, 'PATCH', `/sales/repairs/${asked.id}`, { version: seen.version, problem: 'MADE-UP office words.', workWanted: 'MADE-UP office work.' }))
+    expect(changed.repair.problem).toBe('MADE-UP office words.')
+    const after = await read(asked.id)
+    expect(after.repair).toMatchObject({ problem: before.problem, workWanted: before.workWanted })
+    expect(JSON.stringify(after)).not.toContain('MADE-UP')
+  })
+})
+
 describe('an alteration that keeps its safety check (SAL-393)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it("an office alteration of a protective garment keeps the check and names the rule; the work wanted is its own column", async () => {
     const made = await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'ALTERATION', serial: 'SEED-SN-0002', problem: 'Sleeves too long for the rider.', workWanted: 'Shorten both sleeves by 2 cm.' }), 201)
@@ -386,7 +411,9 @@ describe("PR-1d: a repair the office made for another customer of a garment of P
     expect(made.repair.garment.style.code).toBe('SEED-JKT-02')
     const read = await ok(browsers.other, `/portal/repairs/${made.repair.id}`)
     expect(JSON.stringify(read)).not.toContain('SEED-JKT-02')
-    expect(JSON.stringify(read)).toContain('MADE-UP-PR1D')
+    // Typed by hand in the office: nobody can tell whose words they are, so their page shows none.
+    expect(read.repair).toMatchObject({ problem: null, workWanted: null })
+    expect(JSON.stringify(read)).not.toContain('MADE-UP-PR1D')
     const listed = ((await ok(browsers.other, '/portal/repairs')).items as Json[]).find((entry) => entry.id === made.repair.id)!
     expect(listed.garment).toMatchObject({ style: null, colourway: null, size: '50' })
     const own = ((await ok(browsers.buyer, '/portal/repairs')).items as Json[]).filter((entry) => entry.garment.style !== null)

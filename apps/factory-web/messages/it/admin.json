@@ -905,6 +905,7 @@
       "notActive": "Solo per una persona attiva.",
       "notJoined": "Non ha ancora fatto il primo accesso: invia di nuovo l'invito (Utenti › Invita persone) per un nuovo link.",
       "ownerGivesPrices": "Solo il Titolare dà un ruolo che vede i prezzi.",
+      "moneyFurther": "Due ruoli di questa persona non vanno insieme: uno mostra i soldi solo per alcune aziende, sedi o clienti, l’altro arriva più lontano. Dai il ruolo con i soldi per tutto, oppure limita l’altro allo stesso modo.",
       "notSuspended": "Solo per una persona sospesa.",
       "deactivated": "Questa persona è disattivata.",
       "lastAdmin": "Bloccato: è l'ultimo amministratore. Prima dai il ruolo di amministratore a un'altra persona.",
@@ -922,6 +923,13 @@
     "live": "In vigore",
     "ended": "Chiuso",
     "end": "Chiudi",
+    "further": {
+      "title": "Questi due ruoli non vanno insieme per {name}",
+      "has": "{name} vede più di quanto dovrebbe: due ruoli non vanno insieme",
+      "why": "“{limited}” mostra i soldi ({money}) solo per alcune aziende, sedi o clienti. “{wider}” arriva più lontano, e quei soldi si vedono anche lì.",
+      "do": "Dai “{limited}” per tutto ciò che “{wider}” raggiunge, oppure limita “{wider}” allo stesso modo.",
+      "held": "I due ruoli non vanno insieme: leggi perché."
+    },
     "give": {
       "title": "Dai un ruolo a {name}",
       "role": "Ruolo",

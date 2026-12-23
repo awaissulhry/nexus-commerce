@@ -33,3 +33,10 @@ export function correctionRefusalNote(reason: CorrectionRefusalReason, note: str
   const words = note?.trim()
   return words ? `${tile.labelEn}: ${words}` : tile.labelEn
 }
+
+/** A decision note read back: the tile it was written from (null: the office's free words), and the words a person added. */
+export function correctionRefusalOf(note: string): { readonly reason: CorrectionRefusalReason | null; readonly words: string | null } {
+  const said = note.trim()
+  const tile = CORRECTION_REFUSAL_TILES.find((entry) => said === entry.labelEn || said.startsWith(`${entry.labelEn}: `))
+  return tile ? { reason: tile.code, words: said.slice(tile.labelEn.length + 1).trim() || null } : { reason: null, words: said || null }
+}

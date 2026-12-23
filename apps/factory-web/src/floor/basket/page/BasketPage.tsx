@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { labelReasonWords } from '@nexus/factory-domain/quality/release/basket'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
@@ -23,9 +23,9 @@ import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhoto
 import { floorStepUp } from '../../tasks/shared/step-up'
 import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
-import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
+import { faultOfNote, stepInWords } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
+import { checkedOnItsPage, marksOf, notReleasedWords, openTiles, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -148,7 +148,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [scanned, setScanned] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [steps, setSteps] = useState<readonly QualityStep[]>([])
+  const [stepsRead, setSteps] = useState<readonly QualityStep[]>([])
+  // A tile's fixed word in the language of the page now, not of the first read.
+  const steps = useMemo(() => stepsRead.map((step) => ({ ...step, words: stepInWords(step, locale) })), [stepsRead, locale])
   const [stepsOpen, setStepsOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
   /** "Not all good": the counts' window. */
@@ -688,8 +690,9 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   // ---- the final check: "Passed and release", a second person's "Release" ---------------------------------------------------------------
-  /** "Passed" with a point still open: the page goes to that point, so nobody looks for it. */
+  /** "Passed" with a point still open: the page goes to that point and says why nothing was signed. */
   const showOpenPoint = () => {
+    sayShort(tb('check.lookFirst'))
     const open = document.querySelector<HTMLElement>('.fw-bk-qc-tile:not([data-done])')
     open?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     open?.focus({ preventScroll: true })
@@ -842,6 +845,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     switch (action.type) {
       case 'tick':
         return onceWorking(() => tickStep(action.code, action.marks ? { points: action.marks, notOnIt: action.notOnIt ?? [] } : {}))
+      case 'allGood':
+        return onceWorking(() => openTiles(tiles).forEach((step) => tickStep(step.code, { points: marksOf(step, []), notOnIt: [] })))
       case 'takeOff':
         return tickStep(action.code, { off: true })
       case 'points':
@@ -995,7 +1000,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, inspects: me.permissions.includes('quality.inspections.view'), busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
+        dock: { dock, again: view?.work.state === 'PAUSED' && view.work.mine, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, inspects: me.permissions.includes('quality.inspections.view'), busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
         qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
         labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,

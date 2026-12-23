@@ -488,6 +488,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
             const style = row.product?.id ? styleOf(row.product.id) : null
             return style ? { colours: coloursOf(style), sizes: sizesOfStyle(style, row.typed.colour?.kind === 'pick' ? row.typed.colour.value : row.colour?.id) } : null
           }}
+          mayMeasure={(row) => (row.product?.id ? styleOf(row.product.id)?.mtmAllowed === true : false)}
           materialsOf={(row) => {
             const leathers = row.product?.id ? tab?.leathers[row.product.id] : null
             return leathers ? { options: leathers, only: leatherOfNew(row.typed, leathers)?.name ?? null } : null

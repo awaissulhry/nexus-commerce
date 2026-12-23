@@ -18,6 +18,8 @@ const checklist = {
   steps: z.array(output({ code: z.string(), words: z.string(), required: z.boolean(), icon: z.string().nullable(), critical: z.boolean(), tick: output({ outcome, at: instant(), mine: z.boolean(), by: z.string().nullable() }).nullable() })),
   /** The required steps with no tick: Finish is held until 0. */
   open: z.number().int(),
+  /** The step where a garment is looked at the first time: the tiles a Done asks for, each with its points. One not `done` holds the Finish of a good garment. Null: none. */
+  look: z.array(output({ code: z.string(), words: z.string(), points: z.array(z.string()), done: z.boolean() })).nullable(),
 }
 
 export const stateContract = defineContract({

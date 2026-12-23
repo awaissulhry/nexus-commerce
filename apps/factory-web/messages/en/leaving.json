@@ -101,7 +101,8 @@
     "title": {
       "papers": "A paper of the law is missing",
       "labels": "The labels of the garments",
-      "box": "The label of a box"
+      "box": "The label of a box",
+      "pack": "The tag, the paper and the bag"
     },
     "labels": {
       "done": "Every garment has its label, and somebody looked at it.",
@@ -122,16 +123,23 @@
       "said": "You say the label is on the box. The history keeps it.",
       "newOnIt": "The new label is on the box",
       "saidNew": "You say the new label is on the box. The history keeps it.",
-      "byHand": "The address was put right by hand",
-      "saidHand": "You say the address was put right by hand. The history keeps it.",
+      "byHand": "The label was put right by hand",
+      "saidHand": "You say the label was put right by hand. The history keeps it.",
       "opened": "The PDF is open. Print it and put it on the box.",
       "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”.",
       "nothing": "There is no label to print here now. Go on: the app looks at it again."
+    },
+    "pack": {
+      "name": "Tag, paper and bag",
+      "there": "I looked: all are there",
+      "customer": "The customer adds them",
+      "why": "Or in your words"
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
     "held": {
       "papers": "First the paper of the law.",
+      "pack": "Say it of the tag, the paper and the bag too.",
       "tick": "Tick each line first.",
       "why": "Put it right, or say why it leaves all the same.",
       "law": "A paper of the law is missing: tick it, and say why.",

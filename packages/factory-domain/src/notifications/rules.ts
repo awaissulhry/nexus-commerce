@@ -318,6 +318,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameIn': { en: '{customer} sent an order: {record}', it: '{customer} ha inviato un ordine: {record}' },
   'notifications.orders.priceNotAsked': { en: '{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself', it: '{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu' },
   'notifications.orders.depositNotAsked': { en: '{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now', it: '{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato' },
+  'notifications.orders.depositInWhole': { en: '{record}: your change has its yes. The customer is asked for one deposit on the whole order, not for the one you typed for the change', it: '{record}: la tua modifica ha il suo sì. Al cliente si chiede un solo acconto su tutto l’ordine, non quello che hai scritto per la modifica' },
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },
@@ -392,6 +393,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.rules.softer.lockReport': { en: '{actor} changed a rule at {record}: locking a machine reports no danger any more', it: '{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo' },
   'notifications.rules.softerMany': { en: '{actor} made {count} rules at {record} softer: look in Settings › Rules', it: '{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole' },
   // B-W2b-403 (FIN-169): money notifications.
+  // A supplier's invoice ({title}: the supplier) waits for the reader's yes; the answer to who prepared it.
+  'notifications.payables.yesAsked': { en: 'Invoice {record} of {title} waits for your yes', it: 'La fattura {record} di {title} aspetta il tuo sì' },
+  'notifications.payables.yesSaid': { en: '{actor} said yes to invoice {record} of {title}: it can be paid', it: '{actor} ha detto sì alla fattura {record} di {title}: si può pagare' },
+  'notifications.payables.noSaid': { en: '{actor} said no to invoice {record} of {title}: the reason is on it', it: '{actor} ha detto no alla fattura {record} di {title}: il motivo è lì' },
   'notifications.money.sdiRejected': { en: 'Invoice {record} was rejected by SDI: fix it and send it again with the same number and date', it: 'La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data' },
   'notifications.money.overdue': { en: '{record}: {count} overdue invoices, a reminder waits for a yes', it: '{record}: {count} fatture scadute, un sollecito attende un sì' },
   'notifications.money.reconciliationDifference': { en: 'Payments do not reconcile at {record}: {count} payment checks failed', it: 'I pagamenti non quadrano in {record}: {count} controlli sui pagamenti non superati' },

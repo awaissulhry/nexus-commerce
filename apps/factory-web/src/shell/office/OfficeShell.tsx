@@ -49,6 +49,10 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
 // N18: the eye that hides every amount (for a person who sees any) and its ONE screen mask (the office and its window pages).
 import { officeMoneyEye } from '../../lib/money-privacy/eye'
 import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
+import { readsLists } from '../../lib/i18n/program-lists'
+
+// A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
+readsLists('admin')
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view

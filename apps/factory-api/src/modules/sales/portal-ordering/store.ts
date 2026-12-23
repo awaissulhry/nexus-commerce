@@ -236,16 +236,26 @@ export async function markEdited(tx: CommandTx, requestId: string, userId: strin
 // ---- end B-CP-075
 
 // ---- B-CP-076 (lead, 11-19: the take-over by the line map): the accept's ONE map as its audit row keeps it (B-CP-077) ----------
+/** The accept's own audit row (`portalOrdering.accept`, or the office's `portalOrdering.confirm`, which writes the same); one taken back and made again: the newest. */
+async function acceptedAs(db: Reader, requestId: string): Promise<{ readonly lineMap?: unknown; readonly madeFor?: unknown } | null> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'PortalOrderRequest', recordId: requestId, action: { in: ['portalOrdering.accept', 'portalOrdering.confirm'] } }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
+  return rows.map((row) => row.after as { readonly lineMap?: unknown; readonly madeFor?: unknown } | null).find((after) => Array.isArray(after?.lineMap)) ?? null
+}
+
+/** Whom each line of the order is made for, by the ids of the request's people; a line that is not in it: nobody can know. */
+export async function readMadeFor(db: Reader, requestId: string): Promise<ReadonlyMap<string, readonly string[]>> {
+  const after = await acceptedAs(db, requestId)
+  const kept = (after?.madeFor ?? {}) as Record<string, unknown>
+  return new Map(Object.entries(kept).flatMap(([lineId, ids]) => (Array.isArray(ids) ? [[lineId, ids.filter((id): id is string => typeof id === 'string')] as const] : [])))
+}
+
 /**
- * Each request line and the lines the accept made from it (the order's, accepted as an order; the quote's, accepted as a quote),
- * from the accept's own audit row (`portalOrdering.accept`, or the office's `portalOrdering.confirm`: `after.lineMap`). null: no accept, or one made before the map was kept
- * (the take-over then pairs nothing: better empty than wrong).
+ * Each request line and the lines the accept made from it (the order's, accepted as an order; the quote's, accepted as a quote). null: no accept, or one
+ * made before the map was kept (the take-over then pairs nothing: better empty than wrong).
  */
 export async function readAcceptedLineMap(db: Reader, requestId: string): Promise<{ readonly requestLineId: string; readonly into: readonly string[] }[] | null> {
-  // The office's Confirm writes the same map under its own name. One taken back and made again: the newest.
-  const rows = await db.auditLog.findMany({ where: { recordType: 'PortalOrderRequest', recordId: requestId, action: { in: ['portalOrdering.accept', 'portalOrdering.confirm'] } }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
-  const map = rows.map((row) => (row.after as { readonly lineMap?: unknown } | null)?.lineMap).find(Array.isArray)
-  if (map === undefined) return null
+  const map = (await acceptedAs(db, requestId))?.lineMap
+  if (!Array.isArray(map)) return null
   return map.flatMap((entry: unknown) => {
     const item = entry as { readonly requestLineId?: unknown; readonly into?: unknown } | null
     if (!item || typeof item.requestLineId !== 'string' || !Array.isArray(item.into)) return []

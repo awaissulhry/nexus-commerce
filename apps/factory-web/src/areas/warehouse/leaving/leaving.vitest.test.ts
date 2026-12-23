@@ -4,7 +4,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
-import { newLabelsCame } from './labels-came'
+import { lastLabelCame, newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -47,6 +47,17 @@ describe('ten boxes and one driver: one window', () => {
     ])
     expect(doorLines(items, said({ solved: [solvedKey({ id: 'SH-1' }, 'BOX_LABEL_AGAIN')] })).find((line) => line.code === 'BOX_LABEL_AGAIN')).toMatchObject({ done: true })
     expect(byCustomer(items).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
+  })
+
+  it('the tag, the paper and the bag have words of their own: the reason for the labels passes them not, and theirs passes no label', () => {
+    const [stop] = doorStopsOf(refused('conflict', 'x', [{ path: 'override/PACK_POINTS_NOT_TICKED', message: 'Nobody ticked the bag of 2.' }]))!
+    expect(stop).toMatchObject({ code: 'PACK_POINTS_NOT_TICKED', way: 'OWN' })
+    const both: DoorItem = { id: 'SH-9', number: 'SH-9', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'x', way: 'WORDS' }, stop!] }
+    const pack = (reason: string) => ({ reason, name: 'Tag, paper and bag' })
+    expect(doorHeld([both], said({ reason: 'The customer puts the labels on' }))).toBe('door.held.pack')
+    expect(doorHeld([both], said({ pack: pack('I looked: all are there') }))).toBe('door.held.why')
+    const answered = said({ reason: 'The customer puts the labels on', pack: pack('I looked: all are there') })
+    expect([doorHeld([both], answered), passedOf(both, answered)]).toEqual([null, { override: { reason: 'Tag, paper and bag: I looked: all are there · The customer puts the labels on', codes: ['PACK_POINTS_SAID', 'GARMENT_LABELS_OWED'] } }])
   })
 
   it('one that waits for a paper of the law stays, the others go; alone it goes when the paper is there', () => {
@@ -305,6 +316,12 @@ describe('what became of the labels a press sent', () => {
     expect(await came([null, [{ parcelId: 'b1', state: 'FAILED' }]])).toBe('LATE')
     expect(await came([waits])).toBe('LATE')
     expect([await came([null]), await came([waits], [])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+  })
+  it('after "It left" a label that was sent just before is watched, unless somebody said what is on the box', async () => {
+    const [waits, came] = [[{ parcelId: 'b1', state: 'WAITS' }, { parcelId: 'b2', state: 'PRINTED' }], [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }]]
+    const last = (answers: Parameters<typeof api>[0], said: string[] = []) => lastLabelCame(api(answers), 'sh-1', said, no, clock())
+    expect([await last([waits, came]), await last([waits]), await last([came]), await last([null])]).toEqual(['CAME', 'LATE', 'UNKNOWN', 'UNKNOWN'])
+    expect([await last([waits], ['BOX_LABEL_NEW_ON']), await last([waits], ['BOX_LABEL_NOT_OUT']), await last([waits], ['GARMENT_LABELS_OWED'])]).toEqual(['UNKNOWN', 'UNKNOWN', 'LATE'])
   })
   it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
     expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')

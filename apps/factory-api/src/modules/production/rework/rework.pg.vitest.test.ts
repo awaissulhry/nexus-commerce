@@ -15,6 +15,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { lookedAndGood } from '../checklists/testing/looked'
 
 /**
  * Scrap, rework, split and yield (B-W2a-13; MES-071, MES-126, MES-129, MES-130, MES-057) on the local stack with the
@@ -208,6 +209,8 @@ async function refusedReport(session: string, bundle: Json, good: number, extra:
   expect(response.statusCode, response.body).toBe(409)
   return response.json().error
 }
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
 const post = (session: string, url: string, body: Json) => call(session, 'POST', url, body, freshKey())
 
 beforeAll(async () => {
@@ -340,6 +343,7 @@ describe('the rework loop (MES-126): garments go back to an operation and return
     const bundle = BN.flow[1]!
     await reported('cutter', bundle, 6, { workOrderOperationId: OPS.cut })
     await reported('sew1', bundle, 6)
+    await looked(bundle)
     qcScan = await reported('qc', bundle, 4, { rework: [{ reason: 'RESTITCH', quantity: 2 }] })
     const response = await post('qc', '/production/rework', { sourceScanId: qcScan.id, reworkAtOperationId: OPS.sew, quantity: 2, description: 'Collar seam open', printerId: null })
     expect(response.statusCode, response.body).toBe(201)

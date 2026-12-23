@@ -982,6 +982,7 @@
       "answered": "Answered",
       "approval": "{what} waits for your answer",
       "design": "The design waits for your approval",
+      "designMore": "{count} other colleagues",
       "designOf": "The design waits for the yes of {names}",
       "designNobody": "The design waits for a yes of your company",
       "waiting": "Waiting",

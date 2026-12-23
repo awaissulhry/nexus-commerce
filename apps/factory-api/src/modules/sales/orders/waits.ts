@@ -1,7 +1,8 @@
+import { GATE_WAITS, ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
 import type { Prisma } from '@nexus/factory-db'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
+import { PORTAL_APPROVE, PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -57,6 +58,8 @@ export interface WaitsReader {
   /** The office: a missing price, or one the customer finds too high, is the turn of who may set it; the others read on the page who that is. */
   readonly setsPrice: (order: OrderScope) => boolean
   readonly seesProblems: (order: OrderScope) => boolean
+  /** Whether a missing shipping label is told: in the portal only to who may send one; the office reads that it is still to come. */
+  readonly hearsLabels: (order: OrderScope) => boolean
   /** The office: whether the reader reads what the customer asks for in words (a factory designer does not: the designer's wall). */
   readonly readsCustomer: (order: OrderScope) => boolean
   /** The office: whether a worker's question to the designer waits for this reader (production/calls/asks-waiting.ts); the portal reads none. */
@@ -74,6 +77,7 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
   seesApprovals: () => true,
   setsPrice: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_MANAGE, order),
   seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
+  hearsLabels: () => true,
   readsCustomer: (order) => readsCustomerWords(actorOf(context), 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId }),
   hearsFloor: (ask, order) => waitsForPerson({ id: context.actorId, actor: actorOf(context) }, ask, order),
   isTaskForReader: () => true,
@@ -87,6 +91,7 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
   setsPrice: () => true,
   seesProblems: () => true,
+  hearsLabels: (order) => can(reader.actor, PORTAL_UPLOAD, order),
   readsCustomer: () => true,
   hearsFloor: null,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
@@ -159,7 +164,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const door = { to: 'FILE_ASK', id: row.id } as const
     add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
   }
-  await labelsThatWait(db, orderIds, add)
+  await labelsThatWait(db, open.filter((row) => orderIds.includes(row.id) && reader.hearsLabels(row)).map((row) => row.id), add)
   const now = serverClock.now()
   // A worker's question to the designer that this reader answers, or gives to one (the row of Today and the bell say the same).
   for (const ask of reader.hearsFloor && orderIds.length > 0 ? await asksWaiting(db, { orderIds, take: FLOOR_ASKS_MAX, now }) : []) {
@@ -231,8 +236,11 @@ async function approvalsThatWait(
   // A design on the order, a line of it, or the Draft / Sent order it was confirmed from (./design-records.ts: THE rule); a sample on the
   // order, or the round one of its gates waits for; the changed order on its revision.
   const designs = await orderDesignRecords(db, orderIds)
-  const rounds = orderIds.length === 0 ? [] : await db.orderGate.findMany({ where: { salesOrderId: { in: orderIds }, passedAt: null, overriddenAt: null, sampleRoundId: { not: null } }, select: { salesOrderId: true, sampleRound: { select: { approvalRequestId: true } } } })
-  const orderOfRound = new Map(rounds.flatMap((gate) => (gate.sampleRound?.approvalRequestId ? [[gate.sampleRound.approvalRequestId, gate.salesOrderId] as const] : [])))
+  const gates = orderIds.length === 0 ? [] : await db.orderGate.findMany({ where: { salesOrderId: { in: orderIds }, ...GATE_WAITS, sampleRoundId: { not: null } }, select: { salesOrderId: true, sampleRoundId: true, sampleRound: { select: { approvalRequestId: true } } } })
+  // A sample two orders wait for counts once: on the order its question names, or, when that one is not read here, on this one.
+  const named = new Map<string, string>()
+  for (const partyId of gates.length === 0 ? [] : new Set(orders.map((order) => order.partyId))) for (const [roundId, order] of await ordersOfRounds(db, partyId, [...new Set(gates.map((gate) => gate.sampleRoundId!))])) named.set(roundId, order.id)
+  const orderOfRound = new Map(gates.flatMap((gate) => (gate.sampleRound?.approvalRequestId ? [[gate.sampleRound.approvalRequestId, orderIds.find((id) => id === named.get(gate.sampleRoundId!)) ?? gate.salesOrderId] as const] : [])))
   const revisions = orderIds.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { revision: 'desc' }] })
   const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
   const asked: Prisma.ApprovalRequestWhereInput[] = [

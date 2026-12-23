@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * N14 — the words of "Things that wait" (`messages/<locale>/order-waits.json`), read straight from the catalogue as
@@ -9,6 +10,7 @@ import { useLocale, useReader } from '../i18n/provider'
  * `order-waits.*` wins key by key ("voi").
  */
 export const WAITS_NS = 'order-waits'
+readsLists(WAITS_NS)
 
 const CACHE = new Map<string, Translate>()
 

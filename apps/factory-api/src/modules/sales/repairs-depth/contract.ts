@@ -218,7 +218,8 @@ const customerRepair = output({
   opened: at,
   version: z.number().int(),
   open: z.boolean(),
-  problem: z.string(),
+  /** The customer's own words, else null (./own-words.ts). */
+  problem: z.string().nullable(),
   workWanted: z.string().nullable(),
   garment: customerGarment,
   steps: z.array(output({ stage: z.enum(REPAIR_STEPS), state: z.enum(STEP_STATES), at: at.nullable() })),

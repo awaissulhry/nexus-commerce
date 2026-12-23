@@ -18,14 +18,14 @@ export const SENT_ELSEWHERE = 'invoices.sentElsewhere'
 
 /**
  * Of these invoices, those that went another way: a person said so (the newest word counts), or the company's accountant had it when they were
- * issued. Only one that waits (ISSUED) went with the accountant: a send of ours that failed, or that the tax office refused, stays ours.
+ * issued. Both count only while it waits (ISSUED): once we sent it ourselves, a send that failed or that the tax office refused is ours to repair.
  */
 export async function sentElsewhere(db: Reader, invoiceIds: readonly string[]): Promise<Set<string>> {
   if (invoiceIds.length === 0) return new Set()
   const last = await saidOf(db, invoiceIds)
-  const invoices = await db.invoice.findMany({ where: { id: { in: [...invoiceIds] } }, select: { id: true, companyId: true, status: true, issuedAt: true } })
+  const invoices = await db.invoice.findMany({ where: { id: { in: [...invoiceIds] }, status: 'ISSUED' }, select: { id: true, companyId: true, issuedAt: true } })
   const settings = new Map((await db.companyEInvoiceSettings.findMany({ where: { id: { in: [...new Set(invoices.map((row) => row.companyId))] } }, select: { id: true, accountantSends: true, accountantSince: true, accountantUntil: true } })).map((row) => [row.id, row]))
-  return new Set(invoices.flatMap((row) => (last.get(row.id) ?? (row.status === 'ISSUED' && inAccountantTime(settings.get(row.companyId), row.issuedAt)) ? [row.id] : [])))
+  return new Set(invoices.flatMap((row) => (last.get(row.id) ?? inAccountantTime(settings.get(row.companyId), row.issuedAt) ? [row.id] : [])))
 }
 
 /** What persons said of these invoices, the newest word: it went another way (true), or it did not after all (false). */
@@ -48,11 +48,16 @@ export interface Unsent {
   readonly buyerPartyId: string
 }
 
-/** The company's invoices that have their number and wait for the tax office: nobody sent them, and nobody said that they went another way. */
-export async function unsentOf(db: Reader, companyId: string): Promise<Unsent[]> {
+/**
+ * The company's invoices that have their number and are not at the tax office: `waiting`, nobody sent them and nobody said that they went another
+ * way; `onTheWay`, a send of ours has them at this moment, and the app finishes it whoever gives in the next ones.
+ */
+export async function unsentOf(db: Reader, companyId: string): Promise<{ readonly waiting: Unsent[]; readonly onTheWay: Unsent[] }> {
   const rows = await db.invoice.findMany({ where: { companyId, status: 'ISSUED' }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }], select: { id: true, number: true, buyerPartyId: true } })
-  const elsewhere = await sentElsewhere(db, rows.map((row) => row.id))
-  return rows.filter((row) => !elsewhere.has(row.id))
+  const ids = rows.map((row) => row.id)
+  const elsewhere = await sentElsewhere(db, ids)
+  const sending = new Set((ids.length === 0 ? [] : await db.sdiSubmission.findMany({ where: { invoiceId: { in: ids }, status: 'SENDING' }, select: { invoiceId: true } })).map((send) => send.invoiceId))
+  return { waiting: rows.filter((row) => !elsewhere.has(row.id) && !sending.has(row.id)), onTheWay: rows.filter((row) => sending.has(row.id)) }
 }
 
 /** What went with the accountant in the time that is over, with no word of a person: written down one by one before a new time begins. */

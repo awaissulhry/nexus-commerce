@@ -238,7 +238,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { link: result.link, url, delivery: null }
   const text = linkFilesMail({ locale, companyName, secure: purpose === 'SECURE_FILE', fileNames: names, expiresAt: new Date(result.expiresAt), uses: result.maxUses, password: passwordHash !== null, renewal: false, message: body.message ?? null }, url).body
-  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, text, sender?.name ?? null, auth.clock)
+  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { link: result.link, url: null, delivery }
 }
 

@@ -164,6 +164,12 @@
   min-width: var(--nds-density-target-min);
   min-height: var(--nds-density-target-min);
 }
+/* A phone has no keys to explain. */
+@media (max-width: 759.98px) and (pointer: coarse) {
+  .fw-task-keys-trigger {
+    display: none;
+  }
+}
 .fw-task-keys-trigger > svg {
   width: var(--nds-density-icon);
   height: var(--nds-density-icon);

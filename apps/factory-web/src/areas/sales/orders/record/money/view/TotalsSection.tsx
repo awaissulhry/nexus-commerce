@@ -204,7 +204,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
 export function WordsKv({ words }: { words: WordsTotals }) {
   const f = useFlowWords()
   const rows: [string, string][] = [
-    [f('owr.money.kv.price'), f('owr.money.kv.set')],
+    [f('owr.money.kv.price'), f(words.price === 'missing' ? 'owr.money.kv.priceMissing' : 'owr.money.kv.set')],
     [f('owr.money.kv.invoice'), f(`owr.money.kv.${words.invoice}`)],
     ...(words.paid ? [[f('owr.money.kv.paid'), f(`owr.money.kv.paidIs.${words.paid}`)] as [string, string]] : []),
     ...(words.still ? [[f('owr.money.kv.still'), f(`owr.money.kv.stillIs.${words.still}`)] as [string, string]] : []),

@@ -5,6 +5,9 @@ import { DEFAULT_LOCALE, type Locale } from '../i18n/locales'
 import { CATALOGUE, createTranslator, type Translate } from '../i18n/messages'
 import { useLocale } from '../i18n/provider'
 import type { Phrase } from './model'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists('production')
 
 /**
  * F-PR-01 — the production parts' words: the `production` catalogue (`parts.*`, `progress.*`) in the page's language,
