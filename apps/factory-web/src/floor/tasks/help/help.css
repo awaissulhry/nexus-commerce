@@ -115,8 +115,10 @@
 
 /* "Where are you?": every place of the factory in one look at 390 px, the icon beside its word; in a narrower place (a small phone, the
    window of Help) over it, so the longest name stands whole. On a page and in a window alike. */
+/* Measured by its own width, so it must be given one: in a row that wraps (the accident page) it would be as narrow as one word. */
 .fw-hp-where {
   container: fw-hp-where / inline-size;
+  inline-size: 100%;
 }
 .fw-hp-where .nds-floor-tiles {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));

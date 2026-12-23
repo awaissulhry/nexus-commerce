@@ -118,6 +118,10 @@ describe('the red button and the place, pressed on the page', () => {
     expect(draw()).not.toContain('In Stitching')
   })
 
+  it('the question has the width of the page: it is measured by its own width, which a row that wraps does not give', () => {
+    expect(readFileSync(new URL('../help/help.css', import.meta.url), 'utf8')).toMatch(/\.fw-hp-where \{[^}]*container: fw-hp-where \/ inline-size;[^}]*inline-size: 100%;/)
+  })
+
   it('then the place: the tap reaches the same call, and nothing else', async () => {
     // What the phone reads once the office has the call: this one, and another person's.
     world.station = stationWith({ ...outCall(null), id: 'call-of-another', type: { ...type, id: 't-material', code: 'MATERIAL' } } as never, outCall(null))
