@@ -81,6 +81,16 @@ export function draftOf(facts: PackFacts, locale: 'en' | 'it'): PackDraft {
   }
 }
 
+/**
+ * The window reads again while it is open (a paper was asked for): what was typed stays. Only when the boxes are others than the ones it was typed
+ * for (the phone opened one again, or packed them) are they taken as they are now: an old weight never goes over the phone's.
+ */
+export function draftKept(draft: PackDraft, before: Pick<PackFacts, 'boxes'> | null, now: PackFacts, locale: 'en' | 'it'): PackDraft {
+  if (before === null || JSON.stringify(before.boxes) === JSON.stringify(now.boxes)) return draft
+  const { boxes, serials } = draftOf(now, locale)
+  return { ...draft, boxes, serials }
+}
+
 const count = (contents: Readonly<Record<string, number>>): number => Object.values(contents).reduce((sum, quantity) => sum + quantity, 0)
 export const piecesOf = (facts: Pick<PackFacts, 'pieces'>): number => facts.pieces.reduce((sum, piece) => sum + piece.quantity, 0)
 

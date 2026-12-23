@@ -5,7 +5,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
 import { doorStopsOf } from '../leaving/door'
 import { bodyWith, notMade, packRound, type PackWork } from './round'
 import type { FinishInput } from './api'
@@ -66,6 +66,17 @@ describe('more than one box', () => {
     // Not packed yet: the same boxes can still be changed, so what is in them goes along.
     const open = facts({ boxes: THREE_PACKED.boxes })
     expect(bodyOf(open, draftOf(open, 'en')).boxes![0]).toHaveProperty('contents')
+  })
+  it('read again while it is open: what was typed stays, but never over boxes that the phone changed meanwhile', () => {
+    const typed: PackDraft = { ...draftOf(THREE_PACKED, 'en'), kind: 'OUR_DRIVER', leaves: true }
+    typed.boxes.forEach((box) => Object.assign(box, { weight: '3' }))
+    expect(draftKept(typed, THREE_PACKED, facts({ ...THREE_PACKED }), 'en')).toBe(typed)
+    // The phone opened box 3 again and put one more piece into it.
+    const now = facts({ ...THREE_PACKED, boxes: THREE_PACKED.boxes.map((box) => (box.seq === 3 ? { ...box, grossWeightKg: '2.4000', contents: [{ cellId: 'jacket-L', quantity: 2 }] } : box)) })
+    const kept = draftKept(typed, THREE_PACKED, now, 'en')
+    expect(kept.boxes.map((box) => box.weight)).toEqual(['1.5', '2.5', '2.4'])
+    expect(contentsOf(now, kept.boxes)[2]).toHaveProperty('jacket-L')
+    expect(kept).toMatchObject({ kind: 'OUR_DRIVER', leaves: true })
   })
   it('never holds more than there is', () => {
     const boxes = putIn(anotherBox(FACTS, draft().boxes), draft().boxes[0]!.key, 'jacket-L', 99)
