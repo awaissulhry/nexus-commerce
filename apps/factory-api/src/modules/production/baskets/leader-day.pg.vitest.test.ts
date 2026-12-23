@@ -304,6 +304,18 @@ describe('the leader’s day: the read', () => {
         const number = (await admin<{ number: string }>('SELECT number FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.number
         const scanned = await ok('checker', 'GET', `/quality/queue/scan?code=${encodeURIComponent(number)}`)
         expect(JSON.stringify(scanned)).toContain('riservato')
+        // A site whose records name no worker: nobody can be named there, so the leader is not asked and the order's check opens as it did.
+        const namesWorkers = (on: boolean) => replica('UPDATE "ProductionSettings" SET "scanSubject" = $2::"ScanSubject" WHERE id = $1', [A.siteA1, on ? 'WORKER' : 'STATION'])
+        await namesWorkers(false)
+        try {
+          expect((await call('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, bundleIds: [one.id] })).body).toContain('SITE_NAMES_NO_WORKERS')
+          expect(await toName()).toEqual([])
+          expect(await list()).toMatchObject({ workOrders: [{ id: A.wo1 }], onlyNamed: 0 })
+          expect((await said('GET', `/quality/final/work-orders/${A.wo1}`)).statusCode).toBe(200)
+        } finally {
+          await namesWorkers(true)
+        }
+        expect(await said('GET', `/quality/final/work-orders/${A.wo1}`)).toEqual(closed)
         // A give to a team mate who checks nothing names nobody.
         await give('lead', A.operator, [one.id], ['NOT_QUALIFIED'])
         expect(await toName()).toHaveLength(1)

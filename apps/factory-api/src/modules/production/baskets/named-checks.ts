@@ -13,7 +13,8 @@ import { workerNames, type Reader } from '../scans/store'
  * wait for a check that nobody can open, and who of Quality is signed in now to be named. Naming them is the ordinary give of today; nobody gets a
  * right, and the wall asks what it asked before.
  *
- *   waits    the basket stands at its quality step, and nobody who may check and release was given it today
+ *   waits    the basket stands at its quality step, and nobody who may check and release was given it today; never at a site that names no workers (a give
+ *            is refused there, and the final check of the order asks for no name: quality/final/named-only)
  *   people   who may check and release here, signed in now, and made none of its garments (they could not sign it): by name only where the site names
  *            workers, as "Who can do it now" of a release does (quality/final/who-clears)
  */
@@ -49,7 +50,7 @@ export async function namedChecks(
   input: { readonly tenantId: string; readonly siteId: string; /** The team's own restricted baskets at their quality step. */ readonly baskets: readonly NamedCheckBasket[]; readonly gives: Awaited<ReturnType<typeof givesToday>>; readonly namesWorkers: boolean; readonly now: Date },
 ) {
   const { tenantId, siteId, baskets, now } = input
-  if (baskets.length === 0) return []
+  if (baskets.length === 0 || !input.namesWorkers) return []
   const orders = new Map((await db.workOrder.findMany({ where: { id: { in: [...new Set(baskets.map((basket) => basket.workOrderId))] } }, select: { id: true, number: true, companyId: true } })).map((row) => [row.id, row]))
   const known = new Map<string, boolean>()
   const checks = async (workerId: string, companyId: string): Promise<boolean> => {
@@ -57,7 +58,7 @@ export async function namedChecks(
     if (!known.has(key)) known.set(key, await checksGarments(db, { tenantId, companyId, siteId }, workerId))
     return known.get(key)!
   }
-  const sessions = input.namesWorkers ? (await db.floorSession.findMany({ where: { siteId, endedAt: null }, select: { workerId: true, endedAt: true, idleExpiresAt: true, endsAt: true } })).filter((session) => isLiveSession(session, now)) : []
+  const sessions = (await db.floorSession.findMany({ where: { siteId, endedAt: null }, select: { workerId: true, endedAt: true, idleExpiresAt: true, endsAt: true } })).filter((session) => isLiveSession(session, now))
   const signedIn = [...new Set(sessions.map((session) => session.workerId))]
   const names = await workerNames(db, signedIn)
   const free = new Map<string, readonly string[]>()
