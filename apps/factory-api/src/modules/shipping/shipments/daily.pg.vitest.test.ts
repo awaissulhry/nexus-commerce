@@ -113,6 +113,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** owr-ov-d (BLOCKS D22): who may ship a batch style's garments before their release (with a reason). */
   unreleasedB: office(B.tenant, [grant([...SHIPPING, 'shipping.unreleased.override', 'files.read'])]),
   /** owr-ov-dundo (BLOCKS D44, D47): who may undo a shipment's leaving and its delivery (the warehouse's template). */
+  /** May ship a batch style's garments before their release, with a reason: never one that waits for Quality. */
+  unreleasedA: office(A.tenant, [grant([...SHIPPING, 'shipping.unreleased.override', 'files.read'])]),
   undoer: office(A.tenant, [grant([...SHIPPING, 'shipping.ship.undo', 'shipping.delivery.undo', 'files.read'])]),
 }
 
@@ -724,6 +726,12 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     expect(await cellNow()).toBeUndefined()
     expect((await refused('warehouse', 'POST', '/shipping/shipments', again, 409)).message).toMatch(/1 came back opened and waits for Quality/)
 
+    // Neither the packer's reason sends it out, nor does the list of what is left to send call it ready.
+    const pushed = await refused('unreleasedA', 'POST', '/shipping/shipments', { ...again, override: { reason: 'The customer waits (made-up).', codes: ['SHIP_UNRELEASED'] } }, 409)
+    expect(pushed.issues.map((issue: Json) => issue.path)).toEqual(['check/SHIP_UNRELEASED'])
+    const readyNow = async () => sizeOf(await ok('warehouse', 'GET', `/shipping/orders/${so2()}/backorder`), 'BLK', '52')!.readyNow
+    expect(await readyNow()).toBe(0)
+
     // Quality has it on Today, with the shipment's number for who sees shipments.
     const today = async (permissions: Permission[]) => {
       const actor = { audience: 'office' as const, tenantId: A.tenant, grants: [grant(permissions)] }
@@ -737,6 +745,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     await refused('adjuster', 'POST', '/inventory/transfers', good, 409)
     await ok('adjuster', 'POST', '/inventory/transfers', { ...good, override: { reason: 'Looked at, it is good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
     expect(await cellNow()).toMatchObject({ shippable: 1, inStock: 1 })
+    expect(await readyNow()).toBe(1)
     // That word taken back: it waits again.
     const word = (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE reason = 'TRANSFER' AND "itemId" = $1 AND "fromLocationId" = $2 ORDER BY "createdAt" DESC LIMIT 1`, [itemId, holdId]))[0]!
     await ok('adjuster', 'POST', `/inventory/moves/${word.id}/reverse`, { note: 'Test: the seam is open after all.' }, 201)
@@ -755,9 +764,34 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
       `INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) SELECT $1, w."tenantId", w."styleId", c."colourwayId", c.size, 'SEED-JKT-03-F1-' || c.size FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
       [newId(), qa().serialCellId],
     )
-    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, { whole: true }, 201)).carrierReturn.state).toBe('RECEIVED')
+    // It came back opened: its garment waits for Quality, and the order's other garment may still go.
+    const view = (await ok('warehouse', 'GET', `/shipping/shipments/${sh2()}/carrier-return`)).carrierReturn
+    const holdId = view.defaultHoldLocationId ?? view.holdPlaces[0].id
+    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, { whole: false, holdLocationId: holdId }, 201)).carrierReturn).toMatchObject({ state: 'RECEIVED', onHold: { garments: ids.length } })
     expect(await admin(`SELECT status::text AS status, "shipmentLineId" FROM "GarmentSerial" WHERE id = ANY($1::uuid[])`, [ids])).toEqual(ids.map(() => ({ status: 'RELEASED', shipmentLineId: null })))
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [sh2()]))[0]!.after.serialIds).toEqual(ids)
+
+    // The card of a basket picks numbers by itself, and cannot know which one lies in quarantine: it picks none until Quality said "good".
+    const cellId = qa().serialCellId
+    const [cell] = await admin<{ orderId: string; workOrderId: string }>(`SELECT l."orderId", c."workOrderId" FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1`, [cellId])
+    const bundleId = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(
+        `INSERT INTO "Bundle" SELECT (jsonb_populate_record(NULL::"Bundle", to_jsonb(b) || jsonb_build_object('id', $1::text, 'code', 'SEED-BN-F1', 'workOrderId', $2::text, 'workOrderSizeId', $3::text, 'quantity', 2))).* FROM "Bundle" b WHERE b."tenantId" = $4 AND b.status::text = 'ACTIVE' LIMIT 1`,
+        [bundleId, cell!.workOrderId, cellId, A.tenant],
+      )
+      await admin(`UPDATE "GarmentSerial" SET "bundleId" = $1 WHERE "workOrderSizeId" = $2`, [bundleId, cellId])
+      await admin(`UPDATE "QualityRelease" SET "bundleId" = $1 WHERE "workOrderSizeId" = $2`, [bundleId, cellId])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const next = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment
+    const card = await refused('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' }, 409)
+    expect(card).toMatchObject({ message: expect.stringMatching(/came back and waits for Quality: scan each garment's own number/), issues: [{ path: expect.stringMatching(/SERIAL_NEEDED$/) }] })
+    const { itemId, siteId } = (await admin<{ itemId: string; siteId: string }>(`SELECT "itemId", "siteId" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sh2()}:%`]))[0]!
+    await ok('adjuster', 'POST', '/inventory/transfers', { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, quantity: String(ids.length), override: { reason: 'Looked at, they are good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
+    expect((await ok('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' })).scan).toMatchObject({ kind: 'BASKET', quantity: 1 })
   })
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { reversalProblems } from '../../inventory/ledger/moves'
 import { repairCellWords } from './backorder'
 import { chargeBasisOf, freightCostProblems } from './freight'
-import { shippable, shippableProblems } from '../shipments'
+import { shippable, shippableProblems, unreleasedCheck } from '../shipments'
 import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, freedFromHold, shareFreed, splitTakeByLines, wholeAskedWords } from './stock'
 import { INTRASTAT_TRANSPORT_CODES, isTransportMode, TRANSPORT_MODES, transportModeProblems } from './transport'
 
@@ -90,6 +90,8 @@ describe('a parcel that came back opened', () => {
     const cell = { released: 3, reversed: 0, onShipments: 1, onHold: 1 }
     expect(shippable(cell)).toBe(1)
     expect(shippableProblems({ ...cell, label: 'WO-0001 BLK 52' }, 2)).toEqual(['Only released garments ship: WO-0001 BLK 52 has 3 released (less reversals), 1 came back opened and waits for Quality and 1 on shipments, so 1 can still ship; 2 asked.'])
+    // No reason of the packer sends it out before Quality's word; without one on hold, a batch style asks for a reason as ever.
+    expect([unreleasedCheck({ ...cell, label: 'WO-0001 BLK 52', tracking: 'BATCH' }, 2, true)?.overridable, unreleasedCheck({ ...cell, onHold: 0, label: 'WO-0001 BLK 52', tracking: 'BATCH' }, 3, true)?.overridable]).toEqual([false, true])
     expect(carrierHoldNote('SH-00009', 'WO-0001 BLK 52', null)).toBe('Carrier return of SH-00009: WO-0001 BLK 52 came back opened or damaged. Quality looks at it.')
     expect(wholeAskedWords('SH-00009', 1)).toBe('Say first if SH-00009 came back closed and whole: one protective garment is in it.')
   })
