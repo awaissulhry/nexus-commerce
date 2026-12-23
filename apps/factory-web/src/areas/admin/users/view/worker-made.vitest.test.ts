@@ -45,15 +45,16 @@ describe('FR-4 R3 #9 — the worker-made window\'s table is named by the sentenc
     expect(waits).toMatch(/<a[^>]*href="[^"]*\/admin\/privacy\?company=[^"]*write=WORKER_FLOOR"[^>]*>Open the letter…/)
   })
 
-  it('who may give codes makes the badge and the first PIN here, the PIN alone when only the badge is there; who may not reads where', () => {
-    const codes = draw('en', 'worker-made-codes')
-    expect(codes).toContain('Make badge and first PIN')
-    expect(codes).not.toContain('Open Badge &amp; PIN')
-    expect(codes).not.toContain('<table')
-    expect(draw('it', 'worker-made-codes')).toContain('Crea badge e primo PIN')
-    expect(draw('en', 'worker-made-pin')).toContain('Make the first PIN')
+  it('who may give codes makes the badge here; only who signs with the PIN is told one; who may not reads where', () => {
+    const worker = draw('en', 'worker-made-codes')
+    expect(worker).toContain('Make the badge')
+    expect(worker).toContain('choose a PIN of their own')
+    expect(worker).not.toContain('Make badge and first PIN')
+    expect(worker).not.toContain('<table')
+    expect(draw('it', 'worker-made-codes')).toContain('Crea il badge')
+    expect(draw('en', 'worker-made-signer')).toContain('Make badge and first PIN')
     expect(draw('en')).toContain('Open Badge &amp; PIN')
-    expect(draw('en')).not.toContain('Make badge and first PIN')
+    expect(draw('en')).not.toContain('Make the badge')
   })
 
   it('the unused key is gone in both languages', () => {

@@ -6,6 +6,7 @@ import { PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-reac
 import { Banner, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FLOOR_USER_FILTERS, OFFICE_USER_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
@@ -79,9 +80,10 @@ export interface UsersActions {
   /** Resolve true when every invitation went out. */
   onInvite?: (draft: InviteDraft) => Promise<boolean>
   onAddWorker?: (draft: WorkerDraft) => Promise<boolean>
-  /** The first badge, or the first PIN alone, of the worker just added. */
-  onFirstCodes?: (kind: 'badge' | 'pin') => void
-  onRevealClose?: () => void
+  /** The badge of the worker just added. */
+  onMakeBadge?: () => void
+  /** The next code, or true: the last one was shown, the window closes. */
+  onRevealClose?: () => boolean
   /** A bulk action over the people it reaches, one call each; resolve true when the run finished (its notice says how). */
   onOfficeBulk?: (action: OfficeAction, users: readonly User[], reason: string) => Promise<boolean>
   onFloorBulk?: (action: FloorAction, workers: readonly Worker[], reason: string) => Promise<boolean>
@@ -408,12 +410,11 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
         onClose={closeBulk}
       />
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={own} selection />
-      {/* The PIN is the last of the two: the window of the new worker closes with it, never back to the filled-in form. */}
+      {/* With the last code the window of the new worker closes, never back to the filled-in form. */}
       <OneTimeReveal
         model={model.reveal ?? null}
         onClose={() => {
-          if (model.reveal?.kind === 'pin') open(null)
-          actions?.onRevealClose?.()
+          if (actions?.onRevealClose?.()) open(null)
         }}
         extra={model.reveal?.kind === 'badge' ? <p className="fw-adm-hint">{t('reveal.badge.printHint')}</p> : undefined}
       />
@@ -674,8 +675,8 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
   const problems = workerProblems(draft)
   const ready = Object.keys(problems).length === 0
   const made = model.workerMade ?? null
-  // Who may give codes makes both here: the badge first, the PIN after it (alone, when only the badge went well).
-  const first = !made || !model.can.credentials ? null : !made.badge ? ('badge' as const) : !made.hasPin ? ('pin' as const) : null
+  // Who may give codes makes the badge here. Who signs with the PIN hears one with it; the others choose theirs at the tablet.
+  const makes = !made || made.badge || !model.can.credentials ? null : signsOnFloor(floorRoles.filter((role) => made.roles.some((held) => held.roleId === role.id))) ? ('signer' as const) : ('worker' as const)
   const submit = () => {
     setTried(true)
     if (ready && !model.busy) void actions?.onAddWorker?.(draft)
@@ -689,12 +690,16 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         onClose={onClose}
         title={t('users.worker.made', { name: made.displayName })}
         size="sm"
+        busy={model.busy}
+        closeHeld={model.busy ? t('common.saving') : null}
         footer={
           <>
-            <Button onClick={onClose}>{t('common.close')}</Button>
-            {first ? (
-              <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => actions?.onFirstCodes?.(first)}>
-                {t(`users.worker.first.${first}`)}
+            <Button heldReason={model.busy ? t('common.saving') : null} onClick={onClose}>
+              {t('common.close')}
+            </Button>
+            {makes ? (
+              <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => actions?.onMakeBadge?.()}>
+                {t(`users.worker.makes.${makes}`)}
               </Button>
             ) : (
               <Button variant="primary" asChild>
@@ -720,8 +725,8 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
             </Banner>
           ) : null}
           {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
-          {first ? (
-            <p className="fw-adm-intro">{t(`users.worker.firstBody.${first}`, { name: made.displayName })}</p>
+          {makes ? (
+            <p className="fw-adm-intro">{t(`users.worker.makesBody.${makes}`, { name: made.displayName })}</p>
           ) : (
             <>
               <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>

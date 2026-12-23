@@ -8,7 +8,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { whenRead } from '../../../lib/when-read'
 import { CallPhones } from '../../production/calls/phones/CallPhones'
-import { changeUser, createWorker, invite, issueBadge, listCompanies, listRoles, listUsers, listWorkers, resetPin, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
+import { changeUser, createWorker, invite, issueBadge, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
@@ -78,10 +78,10 @@ export function UsersPage() {
   const inviteLinks = useRef(new Map<string, string>())
   const inviteCodes = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
-  /** The first badge and PIN of the worker just added: each code is told once, the PIN after the badge. */
+  /** The badge of the worker just added, and the PIN of who signs with it: each is shown once, the PIN after the badge. */
   const [reveal, setReveal] = useState<RevealModel | null>(null)
-  const firstKeys = useRef<{ badge: string | null; pin: string | null }>({ badge: null, pin: null })
-  const signerPin = useRef<{ readonly pin: string | null } | null>(null)
+  const badgeKey = useRef<string | null>(null)
+  const signerPin = useRef<string | null>(null)
   // "Add a worker" starts with the first site, so it opens when they are read.
   const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? whenRead<UsersDialog>('add-worker', sites) : null
 
@@ -142,7 +142,7 @@ export function UsersPage() {
     inviteLinks.current.clear()
     inviteCodes.current.clear()
     workerKey.current = null
-    firstKeys.current = { badge: null, pin: null }
+    badgeKey.current = null
     if (dialog) go({})
   }
 
@@ -211,43 +211,43 @@ export function UsersPage() {
     }
   }
 
-  /** "Make badge and first PIN" of the worker just added. */
-  const firstOf = async (kind: 'badge' | 'pin', made: SavedWorker): Promise<void> => {
+  /**
+   * The badge of the worker just added. With it they choose a PIN of their own at the tablet (auth/floor/first-pin); who signs with the PIN
+   * hears theirs right after the badge.
+   */
+  const onMakeBadge = async (): Promise<void> => {
+    if (!workerMade || busy) return
+    const made = workerMade
     setBusy(true)
     setDialogProblem(null)
-    firstKeys.current[kind] ??= newIdempotencyKey()
-    const key = firstKeys.current[kind]!
+    badgeKey.current ??= newIdempotencyKey()
     try {
-      if (kind === 'badge') {
-        const answer = await guard('stepUp.sentence.badge', () => issueBadge(api, made.id, key))
-        // Who signs with the PIN gets one with the badge; the others' is made when the badge is printed.
-        signerPin.current = answer.signs ? { pin: answer.pin } : null
-        setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: made.displayName })
-      } else {
-        const answer = await guard('stepUp.sentence.pin', () => resetPin(api, made.id, key))
-        setReveal({ kind: 'pin', value: answer.pin, owner: made.displayName })
-      }
-      firstKeys.current[kind] = null
-      setWorkerMade({ ...made, ...(kind === 'badge' ? { badge: made.badge ?? { id: '', hint: '', issuedAt: '' } } : { hasPin: true }) })
+      const answer = await guard('stepUp.sentence.badge', () => issueBadge(api, made.id, badgeKey.current!))
+      badgeKey.current = null
+      // The answer of the first press got lost on its way: nobody has that code. The person stays without a badge here, and the next press makes a new one.
+      if (answer.code === null || (answer.signs && answer.pin === null)) return setDialogProblem('reveal.repeat')
+      signerPin.current = answer.signs ? answer.pin : null
+      setWorkerMade({ ...made, badge: answer.badge, hasPin: answer.signs })
+      setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: made.displayName })
     } catch (error) {
       if (!isStepUpCancelled(error)) setDialogProblem(problemKey(error))
     } finally {
       setBusy(false)
     }
   }
-  const onRevealClose = (): void => {
-    const shown = reveal?.kind
-    setReveal(null)
-    if (!workerMade) return
-    if (shown === 'badge') {
-      const signer = signerPin.current
-      signerPin.current = null
-      if (!signer) return void firstOf('pin', workerMade)
-      setWorkerMade({ ...workerMade, hasPin: true })
-      return setReveal({ kind: 'pin', value: signer.pin, owner: workerMade.displayName })
+  /** True: there is nothing more to show, and the window of the new worker closes. */
+  const onRevealClose = (): boolean => {
+    const pin = signerPin.current
+    signerPin.current = null
+    const owner = reveal?.owner ?? ''
+    if (reveal?.kind === 'badge' && pin !== null) {
+      setReveal({ kind: 'pin', value: pin, owner })
+      return false
     }
-    setNotice({ key: 'users.worker.canSignIn', tone: 'success', params: { name: workerMade.displayName } })
+    setNotice({ key: `users.worker.canSignIn.${reveal?.kind === 'pin' ? 'told' : 'chooses'}`, tone: 'success', params: { name: owner } })
+    setReveal(null)
     void load()
+    return true
   }
 
   /** A bulk run: one call per row, one after the other (one code covers them); its ONE notice; the list read again. */
@@ -316,7 +316,7 @@ export function UsersPage() {
         },
         onInvite,
         onAddWorker,
-        onFirstCodes: (kind) => (workerMade ? void firstOf(kind, workerMade) : undefined),
+        onMakeBadge: () => void onMakeBadge(),
         onRevealClose,
         onOfficeBulk,
         onFloorBulk,

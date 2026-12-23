@@ -42,8 +42,6 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const [language, setLanguage] = useState<WorkerLanguage | null>(null)
   const [reveal, setReveal] = useState<RevealModel | null>(null)
   const afterReveal = useRef<RevealModel | null>(null)
-  /** A badge without a PIN opens nothing: the first PIN follows the badge by itself. */
-  const pinFollows = useRef(false)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const keys = useRef<{ badge: string | null; pin: string | null }>({ badge: null, pin: null })
 
@@ -100,7 +98,6 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
         const told = answer.signs ? { kind: 'pin' as const, value: answer.pin, owner: worker.displayName } : null
         setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
         afterReveal.current = told
-        pinFollows.current = !answer.signs && !worker.hasPin
       },
       null,
     )
@@ -186,10 +183,6 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
           afterReveal.current = null
           if (next) return setReveal(next)
           setReveal(null)
-          if (pinFollows.current) {
-            pinFollows.current = false
-            return void tellPin(false)
-          }
           setNotice({ key: 'worker.done.revealed', tone: 'success' })
         },
         onStepUp: (code) => void submitStepUp(code),

@@ -37,7 +37,7 @@ export interface UsersAbilities {
   deactivate: boolean
   /** privacy.manage: writes the letter to the workers (a language waits for it). */
   writeLetter?: boolean
-  /** workers.credentials (step-up): a new worker's badge and first PIN, right after they are added. */
+  /** workers.credentials (step-up): a new worker's badge, right after they are added. */
   credentials?: boolean
 }
 
@@ -104,7 +104,7 @@ export interface UsersViewModel {
   inviteResults?: readonly InviteResult[] | null
   /** The worker just added (the dialog shows what to do next). */
   workerMade?: SavedWorker | null
-  /** Their badge, then their PIN: each shown once. */
+  /** Their badge, then the PIN of who signs with it: each shown once. */
   reveal?: RevealModel | null
   stepUp?: StepUpModel
   /** B-W2b-180: the Partners audience (partners.view); null without the right. */
