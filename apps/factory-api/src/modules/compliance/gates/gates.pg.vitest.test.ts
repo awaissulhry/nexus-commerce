@@ -182,7 +182,7 @@ describe('the one gate (PRD-272)', () => {
     const paper = newId()
     const file = newId()
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
-      INSERT INTO "ComplianceDocument" (id, "tenantId", "companyId", "styleId", kind, origin, language, version, status, "makerName", "makerAddress", standards, "issuedAt", "updatedAt")
+      INSERT INTO "ComplianceDocument" (id, "tenantId", "companyId", "styleId", kind, origin, language, revision, status, "makerName", "makerAddress", standards, "issuedAt", "updatedAt")
       VALUES ('${paper}', '${ids.tenant}', '${ids.companyA}', '${order!.styleId}', 'DECLARATION_OF_CONFORMITY', 'SIGNED', 'it', 1, 'ISSUED', 'Made-up maker', '{}', '{}', now(), now());
       INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, status, "availableAt", "retainUntil")
       VALUES ('${file}', '${ids.tenant}', '${ids.companyA}', gen_random_uuid(), 'made-up/${file}', 'DOCUMENT', 'application/pdf', 3, repeat('a', 64), 'signed.pdf', 'ComplianceDocument', '${paper}', '{OFFICE}', 'AVAILABLE', now(), now() + interval '10 years');

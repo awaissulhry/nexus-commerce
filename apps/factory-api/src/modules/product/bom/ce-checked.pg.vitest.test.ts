@@ -86,7 +86,7 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: NS })
   await seedProduct({ db: database, namespace: NS })
   // A RELEASED revision of the jacket beside its draft (planted: the release itself is the BOM tests'), and a party of no grant.
-  await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StyleRevision" (id, "tenantId", "styleId", version, status, "releasedAt") VALUES ('${released}', '${tenant}', '${jacket}', 9, 'RELEASED', now()); COMMIT;`)
+  await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "releasedAt") VALUES ('${released}', '${tenant}', '${jacket}', 9, 'RELEASED', now()); COMMIT;`)
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     {
