@@ -62,6 +62,7 @@
     "changeOnly_one": "Send what to change",
     "changeOnly_other": "Send {count} changes",
     "both": "Yes to {yes}, change {change}",
+    "next": "This is the next one. Look at it first.",
     "nothing": "Tick one, or say what to change.",
     "sending": "Sending…",
     "tick": "Yes",
