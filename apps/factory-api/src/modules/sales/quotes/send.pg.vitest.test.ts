@@ -311,7 +311,7 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
         dueDate: addDays(today, 7),
         fiscalDocument: 'TD02',
         status: 'OPEN',
-        instructions: { method: 'BANK_TRANSFER', amount: 228384, reference: `Acconto offerta ${first.number} v1`, bank: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' } },
+        instructions: { method: 'BANK_TRANSFER', amount: 228384, reference: expect.stringMatching(/^Acconto (ordine|offerta) .+ D\d{8}$/), bank: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' } },
       },
     })
     const version = (await versionsOf(first.id))[0]!
@@ -331,11 +331,12 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
     expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'deposit_request.created' AND payload->>'versionId' = $1`, [first.current.id]))[0]!.n).toBe(1)
     // The confirmation: a record mail (no link) the worker sends, with the PDF and the deposit's instructions.
     const confirmation = await one(`SELECT o.status, o.subject, m."bodyText", m."attachmentFileIds" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [first.id])
-    // Q2 = A: the acceptance mail names the customer's own number; the bank's reference in it KEEPS the office number (unique).
+    // The acceptance mail and the bank's reference in it name the customer's own numbers, with the deposit's code; never the office's.
     const own = await ownOf(first.id)
     expect(confirmation).toMatchObject({ status: 'QUEUED', subject: `Conferma di accettazione dell'offerta ${own} v1`, attachmentFileIds: [firstSent.sent.documentFileId] })
     expect(confirmation.bodyText).toContain(`dell'offerta ${own} v1`)
-    expect(confirmation.bodyText).toContain(`causale «Acconto offerta ${first.number} v1»`)
+    expect(confirmation.bodyText).toContain(`causale «${accepted.body.deposit.instructions.reference}»`)
+    for (const text of [JSON.stringify(accepted.body.deposit), confirmation.bodyText]) expect(text).not.toMatch(/\b(QT|SO)-\d/)
     expect(confirmation.bodyText).toContain(`IBAN ${EXAMPLE_IBAN_IT}`)
   })
 

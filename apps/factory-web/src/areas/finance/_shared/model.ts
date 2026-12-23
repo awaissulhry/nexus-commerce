@@ -637,15 +637,15 @@ export function paymentProblems(input: { partyId: string | null; amount: string;
 }
 
 const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, '').toUpperCase()
-/** Whether the bank's words name a paper: its own number, or its order's. */
-const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber'>): boolean => [item.number, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
+/** Whether the bank's words name a paper: its own number, a deposit's code, or its order's number. */
+const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber' | 'code'>): boolean => [item.number, item.code, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
 
 /**
  * The papers in the order money goes on them: one that asks exactly this amount before all (or a little more, what a bank keeps: `within`),
  * then those the bank's words name, then the one due first. `ask`: several ask exactly this amount and the words name none of them alone: a
  * person says which.
  */
-export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
+export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber' | 'code'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
   const due = [...items].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.date.localeCompare(b.date))
   const named = words.trim() === '' ? [] : due.filter((item) => namedIn(words, item))
   const exact = amount > 0 ? due.filter((item) => item.openAmount === amount) : []

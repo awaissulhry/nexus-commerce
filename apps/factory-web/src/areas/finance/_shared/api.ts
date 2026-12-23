@@ -619,6 +619,8 @@ export const openItemSchema = z.object({
   number: z.string().nullable(),
   docType: z.string().nullable(),
   fiscalDocument: z.enum(['TD02', 'NONE']).nullable().default(null),
+  /** A deposit's own code, which its customer writes in the transfer. */
+  code: z.string().nullable().optional(),
   /** B-W2a-61: a deposit request's schedule step (B-W2a-F2: BEFORE_SHIPPING = the balance before shipping). */
   stepKind: z.enum(['DEPOSIT', 'BEFORE_SHIPPING']).nullable().optional(),
   orderId: z.string().nullable(),
