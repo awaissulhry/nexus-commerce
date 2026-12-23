@@ -550,5 +550,26 @@
     "skippedOther": "{code}: escluso (è cambiato, è il tuo tempo o il suo giorno è chiuso).",
     "leftOut_one": "{count} blocco insolito resta da decidere da solo.",
     "leftOut_other": "{count} blocchi insoliti restano da decidere uno alla volta."
+  },
+  "refused": {
+    "title": "Una scansione rifiutata",
+    "away": "Mettila via",
+    "close": "Chiudi",
+    "again": "Riprova",
+    "gone": "Questa scansione non c’è più, o non puoi vederla.",
+    "notRead": "La scansione ora non si legge.",
+    "failed": "Non è stata messa via. Riprova.",
+    "scanned": "Letto",
+    "tablet": "Tablet",
+    "when": "Quando",
+    "pieces": "Pezzi",
+    "counts": "{good} buoni · {rework} da riparare · {scrap} scarti",
+    "who": "Chi",
+    "first": "I pezzi sono stati fatti? Allora falli scansionare di nuovo prima. Una scansione messa via non si conta e non torna.",
+    "state": {
+      "WAITS": "L’app non l’ha contata",
+      "AWAY": "Qualcuno l’ha messa via",
+      "WENT_THROUGH": "È stata inviata di nuovo ed è passata"
+    }
   }
 }

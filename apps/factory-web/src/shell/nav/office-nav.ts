@@ -731,11 +731,12 @@ const START_AREA = 'home'
 
 /**
  * The page an office entry opens (`/w/<company>`, an area's own address, the brand link, a new session): the first
- * row in the navigation's order this person may open whose page is built — inside `areaId` first when one is given, then
+ * row in the navigation's order this person may open whose page is built — inside `areaId` first when one is given (there the page of their own
+ * work before its first row: `doors`, own-work.ts `areaDoorsOf`), then
  * inside Today (owr-b-9: `START_AREA`) — else My profile (W0 builds one area page, Home › Mail to sort; a person with no role
  * opens no row).
  */
-export function firstOfficePage(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string> } = {}): string {
+export function firstOfficePage(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string>; doors?: readonly string[] } = {}): string {
   const built = options.built ?? OFFICE_PAGES
   const firstIn = (areas: readonly AreaNavArea[]): string | undefined => {
     for (const area of areas) {
@@ -748,8 +749,9 @@ export function firstOfficePage(nav: AreaNav, options: { areaId?: string; built?
     }
     return undefined
   }
+  const work = options.areaId ? options.doors?.find((href) => built.has(href) && !isWindowPage(href) && findAreaNavPlace(nav, href)?.area.id === options.areaId && findAreaNavPlace(nav, href)?.item?.href === href) : undefined
   const own = options.areaId ? firstIn(nav.areas.filter((area) => area.id === options.areaId)) : undefined
-  return own ?? firstIn(nav.areas.filter((area) => area.id === START_AREA)) ?? firstIn(nav.areas) ?? PROFILE_PAGE
+  return work ?? own ?? firstIn(nav.areas.filter((area) => area.id === START_AREA)) ?? firstIn(nav.areas) ?? PROFILE_PAGE
 }
 
 export interface Crumb {
@@ -818,7 +820,7 @@ export const REFUSED_AREA_PARAM = 'refused'
  * that area's pages for this person — the landing then says "You cannot see …" instead of landing in silence. Never for the
  * office's own start area (Today: the brand link and a new session go there) nor for the company's entry.
  */
-export function officeEntryOf(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string> } = {}): { href: string; refused: string | null } {
+export function officeEntryOf(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string>; doors?: readonly string[] } = {}): { href: string; refused: string | null } {
   const href = firstOfficePage(nav, options)
   const areaId = options.areaId
   if (!areaId || areaId === START_AREA) return { href, refused: null }

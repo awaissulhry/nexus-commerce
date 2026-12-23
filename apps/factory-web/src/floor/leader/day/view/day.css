@@ -54,6 +54,22 @@
   color: var(--fw-dept-fg);
   text-align: center;
 }
+button.fw-dy-stat {
+  position: relative;
+  min-block-size: var(--nds-density-target-min);
+  font: inherit;
+  cursor: pointer;
+}
+.fw-dy-stat-go {
+  position: absolute;
+  inset-block-start: var(--nds-space-8);
+  inset-inline-end: var(--nds-space-4);
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+[dir='rtl'] .fw-dy-stat-go {
+  transform: scaleX(-1);
+}
 .fw-dy-stat > b {
   font-size: 1.5rem;
   font-weight: var(--nds-font-weight-extrabold);

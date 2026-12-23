@@ -117,7 +117,9 @@
     "comes": "{name} is coming.",
     "comesSomeone": "Somebody is coming.",
     "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
-    "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance."
+    "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance.",
+    "shout": "Shout for help now, and call {number}.",
+    "shoutAmbulance": "Shout for help now, and call the ambulance."
   },
   "otherCall": "Another call: {place}, {ago}. Perhaps the same person.",
   "same": {

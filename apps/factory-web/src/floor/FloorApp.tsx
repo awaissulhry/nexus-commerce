@@ -29,6 +29,8 @@ import { DeviceReporter, readBattery, readNetwork, sendDeviceState } from './que
 import { AppUpdater, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
 import { shellQueueOf, type ShellQueue } from './shell/banner'
 import { followCall } from './tasks/help/follow'
+import { hurtsWaiting, pressHurt } from './tasks/help/hurt'
+import { queuedCalls } from './tasks/help/model'
 import { keptSender } from './tasks/clock/api'
 import { tabletKeeper } from './tasks/sds/keep'
 import { refreshKept } from './tasks/sds/refresh'
@@ -39,6 +41,7 @@ import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
+import { hurtStands, type HurtHereAsked } from './calls/hurt-here'
 import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
@@ -276,11 +279,32 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const nextRouter = useRouter()
   const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
   const [moveHeld, setMoveHeld] = useState(false)
+  /** Help, or the report of an accident, is not on this device and there is no network: the red button and the number stand on this page, until the person goes on. */
+  const [hurtHere, setHurtHere] = useState<HurtHereAsked | null>(null)
+  const ownNow = useRef<readonly string[]>([])
+  const justPressed = useRef(false)
   const router = useMemo(
-    () => new FloorMoves({ push: (path) => nextRouter.push(path), replace: (path) => nextRouter.replace(path), at: () => `${window.location.pathname}${window.location.search}`, reachable: serverAnswers, held: setMoveHeld }),
+    () =>
+      new FloorMoves({
+        push: (path) => nextRouter.push(path),
+        replace: (path) => nextRouter.replace(path),
+        at: () => `${window.location.pathname}${window.location.search}`,
+        reachable: serverAnswers,
+        held: (held, to) => {
+          setMoveHeld(held)
+          if (!held || !ABOUT_HELP.has((to ?? '').split('?')[0]!)) return
+          const known = justPressed.current ? [] : ownNow.current
+          justPressed.current = false
+          setHurtHere((now) => ({ failed: now?.failed ?? false, known }))
+        },
+      }),
     [nextRouter],
   )
   const pathname = usePathname()
+  useEffect(() => {
+    justPressed.current = false
+    setHurtHere(null)
+  }, [pathname])
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
@@ -698,10 +722,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const callsForMe = useCallsForMe({ api, queue, snapshot: queueSnapshot, person: workingPersonOf(me), permissions: me?.permissions ?? NO_PERMISSIONS, online, sessionEnded })
   // A call for a person hurt that waits on the device, of this person or pressed while nobody was signed in: every page says that nobody
   // knows of it yet.
-  const unsentHurt = useMemo(() => {
-    const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
-    return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
+  const hurtWaits = useMemo(() => {
+    const waits = me ? queueSnapshot.items.filter((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : []
+    return waits.length === 0 ? null : { ticks: queuedView(queueSnapshot, waits[0]!.clientEventId)?.ticks ?? ('saved' as const), count: waits.length, pressedAt: waits.at(-1)!.occurredAt }
   }, [me, queueSnapshot])
+  ownNow.current = callsForMe.own.map((call) => call.id)
+  const redHere = me !== null && !ABOUT_HELP.has(pathname) && hurtStands({ asked: hurtHere, moveHeld, online, waits: hurtWaits !== null, own: callsForMe.own })
   // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
   const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
@@ -726,7 +752,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         online,
         // owr-a-gh5 (A10): the queue's last send got no answer while the browser says online (the office out of reach).
         unreachable: online && queueSnapshot.problem === 'unavailable',
-        moveHeld,
+        // Of Help it never says "later": the number and the red button stand here instead.
+        moveHeld: moveHeld && hurtHere === null,
+        hurtHere: redHere ? { number: siteNumber, waits: hurtWaits, failed: hurtHere?.failed ?? false } : null,
         pending: shellQueue.pending,
         // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
         device: word,
@@ -750,7 +778,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
-        calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
+        calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null), onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -764,6 +792,13 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             // The open page may answer it (a basket opens the same window with the basket known: frame/help-door.ts).
             if (me && action.open) return helpDoor.open() ? undefined : router.push(HELP)
             return setUi((current) => ({ ...current, help: action.open }))
+          case 'hurt-here':
+            return void pressHurt({ api, queue, waiting: hurtsWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, null)[0] ?? null, another: action.another }).then((pressed) => {
+              setHurtHere({ failed: pressed.kind === 'failed', known: [] })
+              justPressed.current = pressed.kind !== 'failed'
+              // The page of the call, when this device has it after all; else the words and the button stay here.
+              if (pressed.kind !== 'failed') router.push(TASK_ROUTES.incident)
+            })
           case 'language':
             return setUi((current) => ({ ...current, language: action.open }))
           case 'locale':
@@ -827,7 +862,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {

@@ -627,6 +627,8 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
   it('a fatal accident has its 24 hours from the accident, also while nobody wrote whose report it is', async () => {
     const id = await accident('SEED-INC-T5')
     await judge(id, 'FATAL')
+    // Between two full hours: the number of hours left never hangs on a millisecond.
+    await force(`UPDATE "Incident" SET "occurredAt" = now() - interval '90 minutes' WHERE id = $1`, [id])
     expect(rowsOf(await today('safety'), id)).toMatchObject([{ state: 'DUE', severity: 'HIGH', words: { sentence: { key: 'INAIL_DEADLINE.FATAL', params: { number: 'SEED-INC-T5', count: 22 } } } }])
     // Of two hurt people nobody but a person can say whose life it is.
     const [one, two] = [await person(id), await person(id)]

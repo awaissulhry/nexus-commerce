@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { drawn, failedRecently, keepSmall, recordOf, smallOf, staleOf, want, watchRecord, type ReadPictures } from './cache'
+import { useOfficeSessionOrNone } from '../session/context'
 import { rowPictureOf, wantsSmall, type PictureSource, type RowPicture } from './model'
+import { mayAskPictures } from './rights'
 
 /**
  * F-SA-211 — one record's picture for the part (RecordPicture, PictureViewer, and a pane that draws its own <img>):
@@ -46,7 +48,11 @@ function whenLoaded(url: string, done: () => void): () => void {
 }
 
 export function useRecordPicture(input: RecordPictureInput): RecordPictureState {
-  const { source, recordId, read, demo, held } = input
+  const { source, recordId, demo, held } = input
+  // A person who may not see these records asks for none of their pictures: a part shown to many roles (Today, Teams, Shipping) never sends
+  // a question that only comes back refused.
+  const permissions = useOfficeSessionOrNone()?.permissions ?? null
+  const read = mayAskPictures(source, permissions) ? input.read : null
   const own = input.picture
   const known = own === undefined ? recordOf(source, recordId) : undefined
   // F-SA-283: a row that names no picture and has no read to name it (a design case; a page whose reader may not read the batch

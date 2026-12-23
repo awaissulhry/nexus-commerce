@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../lib/use-state-of'
 
 export interface BulkConfirmProps {
   open: boolean
@@ -31,10 +31,7 @@ export interface BulkConfirmProps {
  */
 export function BulkConfirm({ open, title, lines, confirmLabel, tone = 'danger', reason: askReason = false, busy = false, problem, onConfirm, onClose }: BulkConfirmProps) {
   const t = useT('admin')
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    if (open) setReason('')
-  }, [open])
+  const [reason, setReason] = useStateOf([open], '')
   if (!open) return null
   return (
     <Modal

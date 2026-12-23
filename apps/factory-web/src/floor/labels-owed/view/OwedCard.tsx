@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 import { ArrowLeft, Check, Printer, RotateCcw, Tag, Undo2 } from 'lucide-react'
 import { ELSEWHERE_REASONS, elsewhereWords, NOT_GOOD_REASONS } from '@nexus/factory-domain/production/serials/owed'
 import { REASON_MAX } from '@nexus/factory-domain/production/serials/rules'
@@ -9,6 +9,7 @@ import { FloorButton, PinPad } from '@nexus/ui/floor'
 import { Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { formatDayTime } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
+import { useStateOf } from '../../../lib/use-state-of'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../../../record-panels/labels-owed/api'
 import { reasonHeld } from '../../../record-panels/labels-owed/model'
 import { useFloorWindowLabels } from '../../basket/parts'
@@ -164,11 +165,8 @@ function WhySheet({ sheet, language, onAction }: { readonly sheet: OwedSheet | n
   const shared = useT('floor-tasks')
   const labels = useFloorWindowLabels()
   const id = useId()
-  const [own, setOwn] = useState('')
   const open = sheet !== null
-  useEffect(() => {
-    if (open) setOwn('')
-  }, [open])
+  const [own, setOwn] = useStateOf([open], '')
   const lang = language === 'it' || language === 'ur' ? language : 'en'
   const problem = sheet?.pinProblem ?? null
   const again = sheet?.act === 'notGood'

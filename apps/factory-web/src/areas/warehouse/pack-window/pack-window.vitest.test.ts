@@ -5,7 +5,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
 import { doorStopsOf } from '../leaving/door'
 import { bodyWith, notMade, packRound, type PackWork } from './round'
 import type { FinishInput } from './api'
@@ -22,6 +22,11 @@ const weighed = (weight = '5.1', of = FACTS): PackDraft => {
   return { ...first, boxes: first.boxes.map((box) => ({ ...box, weight })) }
 }
 const held = (value: PackDraft, of = FACTS, more: Partial<Parameters<typeof packHeld>[0]> = {}) => packHeld({ target: PACKAGE, facts: of, draft: value, busy: false, other: false, ...more })?.key ?? null
+
+const THREE_PACKED = facts({
+  shipment: { ...FACTS.shipment!, status: 'PACKED' },
+  boxes: [1, 2, 3].map((seq) => ({ parcelId: `parcel-${seq}`, seq, grossWeightKg: `${seq}.5000`, contents: [{ cellId: 'jacket-L', quantity: 1 }, ...(seq === 3 ? [{ cellId: 'gloves-M', quantity: 1 }] : [])] })),
+})
 
 describe('the usual box: a weight and one press', () => {
   it('everything but the weight is filled in', () => {
@@ -54,6 +59,24 @@ describe('more than one box', () => {
       { contents: [{ cellId: 'jacket-L', quantity: 2 }], grossWeightKg: '2' },
     ])
     expect(contentsOf(FACTS, withoutBox(split, split[1]!.key))).toEqual([{ 'jacket-L': 3, 'gloves-M': 1 }])
+  })
+  it('boxes that the phone packed: only their weights are sent', () => {
+    expect(held(draftOf(THREE_PACKED, 'en'), THREE_PACKED)).toBeNull()
+    expect(bodyOf(THREE_PACKED, draftOf(THREE_PACKED, 'en')).boxes).toEqual([{ parcelId: 'parcel-1', grossWeightKg: '1.5' }, { parcelId: 'parcel-2', grossWeightKg: '2.5' }, { parcelId: 'parcel-3', grossWeightKg: '3.5' }])
+    // Not packed yet: the same boxes can still be changed, so what is in them goes along.
+    const open = facts({ boxes: THREE_PACKED.boxes })
+    expect(bodyOf(open, draftOf(open, 'en')).boxes![0]).toHaveProperty('contents')
+  })
+  it('read again while it is open: what was typed stays, but never over boxes that the phone changed meanwhile', () => {
+    const typed: PackDraft = { ...draftOf(THREE_PACKED, 'en'), kind: 'OUR_DRIVER', leaves: true }
+    typed.boxes.forEach((box) => Object.assign(box, { weight: '3' }))
+    expect(draftKept(typed, THREE_PACKED, facts({ ...THREE_PACKED }), 'en')).toBe(typed)
+    // The phone opened box 3 again and put one more piece into it.
+    const now = facts({ ...THREE_PACKED, boxes: THREE_PACKED.boxes.map((box) => (box.seq === 3 ? { ...box, grossWeightKg: '2.4000', contents: [{ cellId: 'jacket-L', quantity: 2 }] } : box)) })
+    const kept = draftKept(typed, THREE_PACKED, now, 'en')
+    expect(kept.boxes.map((box) => box.weight)).toEqual(['1.5', '2.5', '2.4'])
+    expect(contentsOf(now, kept.boxes)[2]).toHaveProperty('jacket-L')
+    expect(kept).toMatchObject({ kind: 'OUR_DRIVER', leaves: true })
   })
   it('never holds more than there is', () => {
     const boxes = putIn(anotherBox(FACTS, draft().boxes), draft().boxes[0]!.key, 'jacket-L', 99)
@@ -119,6 +142,11 @@ describe('the window, drawn', () => {
     renderToStaticMarkup(
       createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
     )
+  it('boxes that the phone packed show what is in them, and nothing is moved here', () => {
+    const says = (of: typeof FACTS) => ((html) => ['Box 3', 'Another box', 'Take box', 'One more', 'what is left'].map((words) => html.includes(words)))(draw({ facts: of, draft: draftOf(of, 'en') }))
+    expect(says(THREE_PACKED)).toEqual([true, false, false, false, false])
+    expect(says(facts({ boxes: THREE_PACKED.boxes }))).toEqual([true, true, true, true, true])
+  })
   it('names the package, the place, the box and who brings it, in both languages', () => {
     const en = draw({})
     for (const words of ['Pack Package 3', 'Volta Riders', 'Seedlyon', 'everything is in it · 4 pieces', 'Seed Parcel', 'Our driver', 'They collect it', 'Order SEED-SO-0101 is not paid', 'Make paper and label', 'annulled']) expect(en, words).toContain(words)
@@ -148,7 +176,7 @@ describe('the window, drawn', () => {
 })
 
 describe('what the message says after the press is what became of the papers', () => {
-  const entry = (labels: { due: boolean; printed: boolean }, note: { id: string | null; printed: boolean; state?: 'MADE' | 'THERE' | 'OFFICE' | 'NOT_NEEDED' }, waits: { asked: boolean } | null = null) =>
+  const entry = (labels: { due: boolean; printed: boolean; there?: boolean }, note: { id: string | null; printed: boolean; state?: 'MADE' | 'THERE' | 'OFFICE' | 'NOT_NEEDED' }, waits: { asked: boolean } | null = null) =>
     ({ labels: { ...labels, problem: null }, note: { state: 'MADE' as const, number: note.id ? 'DDT-7' : null, problem: null, ...note }, waits })
   it('"printed" only when every paper that was due came out', () => {
     const label = { due: true, printed: true }
@@ -174,6 +202,10 @@ describe('what the message says after the press is what became of the papers', (
     // The label printer took the label: the PDF leaves it out, and the words ask only for the delivery note.
     expect([labelsCame([entry(label, note)]), labelsCame([entry({ due: true, printed: false }, note)]), labelsCame([entry(label, note), entry({ due: true, printed: false }, note)]), labelsCame([entry({ due: false, printed: false }, note)])]).toEqual([true, false, false, false])
     expect(papersSaid(one, 'note')).toBe('done.openedNote')
+    // Printed on the phone before, and the printer said so: not a second time. Sent, and nobody said "printed": it stays in the PDF.
+    const there = entry({ due: false, printed: false, there: true }, note)
+    expect([labelsCame([there]), labelsCame([there, entry(label, note)]), labelsCame([there, entry({ due: false, printed: false, there: false }, note)]), labelsCame([entry({ due: false, printed: false, there: true }, { id: null, printed: false, state: 'NOT_NEEDED' })])]).toEqual([true, true, false, false])
+    expect([papersSaid([there], 'note'), printsNext('done.openedNoteOn')]).toEqual(['done.openedNoteOn', true])
     expect(['done.printed', 'done.packed', 'done.noteNotReady', 'done.packedOnly', 'done.left'].some(printsNext)).toBe(false)
   })
   it('goods that wait for the yes say whether it is asked', () => {
@@ -182,7 +214,7 @@ describe('what the message says after the press is what became of the papers', (
     expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
   })
   it('every sentence is there, in both languages', () => {
-    const said = ['done.some', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    const said = ['done.some', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
   })
 })

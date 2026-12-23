@@ -19,6 +19,9 @@ export function useOfficeSession(): OfficeSession {
   return session
 }
 
+/** The signed-in office person, or none: for a part the portal and the floor draw too. */
+export const useOfficeSessionOrNone = (): OfficeSession | null => useContext(SessionContext)
+
 /**
  * The API client for office pages: same-origin `/api`, the CSRF header on writes, and `x-factory-company` = the company
  * the page works in (the address's `/w/<company>`).

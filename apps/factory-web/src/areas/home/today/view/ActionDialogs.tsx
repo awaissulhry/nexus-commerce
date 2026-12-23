@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 import { CheckCircle2, Eye, UserRound, UserX, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Kbd, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -95,12 +95,8 @@ export function AssignDialog({
 /** Resolve alert (design: a note saying what was done; the alert closes for everyone it went to). ⌘Enter resolves. */
 export function ResolveDialog({ item, busy, held, onResolve, onClose }: { item: QueueItem; busy: boolean; held: string | null; onResolve: (note: string) => Promise<boolean>; onClose: () => void }) {
   const t = useT('home')
-  const [note, setNote] = useState('')
-  const [tried, setTried] = useState(false)
-  useEffect(() => {
-    setNote('')
-    setTried(false)
-  }, [item.key])
+  const [note, setNote] = useStateOf([item.key], '')
+  const [tried, setTried] = useStateOf([item.key], false)
   const problem = resolveNoteProblem(note)
   const send = async () => {
     setTried(true)

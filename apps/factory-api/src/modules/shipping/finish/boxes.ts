@@ -110,12 +110,24 @@ export async function putInBoxes(tools: CommandTools, shipment: ShipmentHeader, 
   }
 }
 
-/** Only the weights of boxes that are there (a floor device, and a shipment packed before its paper is made). */
+const sameContents = (said: readonly { readonly cellId: string; readonly quantity: number }[], there: ReadonlyMap<string, number>): boolean => {
+  const kinds = said.filter((entry) => entry.quantity > 0)
+  return kinds.length === there.size && kinds.every((entry) => there.get(entry.cellId) === entry.quantity)
+}
+
+/**
+ * Only the weights of boxes that are there (a floor device, and a shipment packed before its paper is made). Who says what lies in them says what
+ * is there, or is refused: a window that was open while the phone packed must not move a piece. A weight that is the box's own already changes
+ * nothing: a box with the courier's label on it, bought for this weight, is left alone and its paper is made.
+ */
 export async function weighBoxes(tools: CommandTools, shipment: ShipmentHeader, asked: FinishBody['boxes']): Promise<void> {
-  for (const box of asked ?? []) {
+  if (!asked) return
+  const { lines, parcels } = await readContents(tools.tx, shipment.id)
+  for (const box of asked) {
     if (!box.parcelId) finishRefused('NOT_IN_A_BOX', 'Say which box: a new one is made at the packing.')
-    if (box.contents !== undefined) finishRefused('PACKED_ALREADY', 'What lies in the boxes is said at the packing, not here.')
-    if (box.grossWeightKg !== undefined) await changeParcelInCommand(tools, shipment, box.parcelId, { grossWeightKg: box.grossWeightKg })
+    if (box.contents !== undefined && !sameContents(box.contents, countOf(lines.filter((line) => line.parcelId === box.parcelId)))) finishRefused('PACKED_ALREADY', 'What lies in the boxes is said at the packing, not here.')
+    if (box.grossWeightKg === undefined || parcels.find((parcel) => parcel.id === box.parcelId)?.grossWeightKg?.equals(box.grossWeightKg)) continue
+    await changeParcelInCommand(tools, shipment, box.parcelId, { grossWeightKg: box.grossWeightKg })
   }
 }
 

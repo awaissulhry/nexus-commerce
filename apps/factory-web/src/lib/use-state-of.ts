@@ -17,7 +17,8 @@ export const heldAfter = <Value>(held: Held<Value>, of: readonly unknown[], next
 /**
  * A state that belongs to ONE thing (`of`): a tick, a reason, a name picked in a window. Another thing starts anew WHILE it is drawn. An effect
  * that empties it after the drawing leaves one frame in which the next window still holds the yes of the one before, and a press in that moment
- * sends it. A late answer for the thing before is dropped.
+ * sends it. A late answer for the thing before is dropped: so a remembered callback (useCallback, useMemo) that changes it names the same `of` in
+ * its dependencies, or it goes on speaking for the thing before.
  */
 export function useStateOf<Value>(of: readonly unknown[], start: Value): [Value, (next: Next<Value>) => void] {
   const [held, setHeld] = useState<Held<Value>>({ of, value: start })

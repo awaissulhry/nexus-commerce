@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Merge, UsersRound } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -8,6 +8,7 @@ import { Button, Pill, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { MERGE_REASON, mergeReasonProblem, type DuplicateRecordType } from '@nexus/factory-domain/imports/duplicates/rules'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { BulkReach, useKeysHelp, useLatest, useSelection } from '../../../kit/list'
 import { BulkButton } from '../../../shared/view/parts'
@@ -219,13 +220,9 @@ function SectionInner({ model, actions }: { model: DuplicatesSectionModel; actio
  */
 function BulkMergeDialog({ model, recordType, actions }: { model: BulkMergeModel | null; recordType: DuplicateRecordType; actions?: DuplicatesSectionActions }) {
   const t = useT(NAMESPACE)
-  const [reason, setReason] = useState('')
-  const [touched, setTouched] = useState(false)
   const key = model ? model.pairs.map((pair) => pair.key).join('|') : ''
-  useEffect(() => {
-    setReason('')
-    setTouched(false)
-  }, [key])
+  const [reason, setReason] = useStateOf([key], '')
+  const [touched, setTouched] = useStateOf([key], false)
   if (!model) return null
   const previewOf = (key: string): MergePreview | 'failed' | undefined => model.previews[key]
   const loaded = model.pairs.every((pair) => previewOf(pair.key) !== undefined)
