@@ -3,7 +3,8 @@ import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { basketsOfPrint, labelsOfBasket, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
+import { basketsOfLook } from '@nexus/factory-domain/production/serials/looks'
+import { basketsOfPrint, labelsOfBasket, releasedAsTheyLeft, standingOf, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import {
   assignBundles,
@@ -48,6 +49,7 @@ import {
 } from './facts'
 import { jobOfEntry, labelsAfter, labelTallies, payFailedPrints, recordLabelLog, releaseEvents } from './label-log'
 import { takeSerials } from './numbers'
+import { byBasket } from './parts'
 import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type LabelPrinterRow, type SerialRow } from './store'
 import { cellStateView, serialView } from './views'
 // B-W2b-254 (PRD-272): the one compliance gate at label print (QHS-051 as a requirement); refusals become GateEvents.
@@ -249,8 +251,12 @@ export interface ForBasket {
   readonly bundleId: string | null
   /** The garments of that basket that are released with this print. */
   readonly garments?: number
-  /** The baskets that leave now with this print, and their garments, of a size. */
+  /** What leaves now with this print, of a size: the garments that lack theirs, by basket. */
   readonly leaves?: (cellId: string) => ReadonlyMap<string, number>
+  /** The shipment these labels are printed for. */
+  readonly shipmentId?: string
+  /** Where it lies in a warehouse of ours: its garments of a size that have none, by basket. The labels are for those, and for no others. */
+  readonly bare?: (cellId: string) => ReadonlyMap<string, number>
   /** The labels released garments are owed: printed also after the work order was closed. */
   readonly owed?: boolean
 }
@@ -263,12 +269,16 @@ export interface PrintResult {
 }
 
 /** The baskets of a cell as a print shares its labels out: finished (the oldest first) or released, each with the labels it has. */
-async function basketsOfCell(tx: CommandTx, cellId: string, finished: readonly FinishedBundle[], gone: ForWhom['gone']) {
+async function basketsOfCell(tx: CommandTx, cellId: string, finished: readonly FinishedBundle[], left: ForWhom['left']) {
   const tally = (await labelTallies(tx, [cellId])).get(cellId)!
   const released = (await releaseEvents(tx, [cellId])).get(cellId)!
+  const leavings = left.get(cellId) ?? []
+  const gone = byBasket(leavings)
+  const stand = standingOf({ tally, released: releasedAsTheyLeft(released, leavings), leavings })
+  const bareGone = (basketId: string) => [...stand.leftOn.keys()].reduce((total, shipmentId) => total + (stand.bareOn(shipmentId).get(basketId) ?? 0), 0)
   const sum = (events: readonly OfBasket[], basketId: string) => events.filter((event) => event.basketId === basketId).reduce((total, event) => total + event.quantity, 0)
   const ids = [...new Set([...finished.map((bundle) => bundle.bundleId), ...released.flatMap((event) => event.basketId ?? [])])]
-  return ids.map((basketId) => ({ basketId, finished: finished.find((bundle) => bundle.bundleId === basketId)?.finished ?? 0, released: sum(released, basketId), labelled: labelsOfBasket(tally, basketId), gone: gone.get(basketId) ?? 0 }))
+  return ids.map((basketId) => ({ basketId, finished: finished.find((bundle) => bundle.bundleId === basketId)?.finished ?? 0, released: sum(released, basketId), labelled: labelsOfBasket(tally, basketId) + bareGone(basketId), gone: gone.get(basketId) ?? 0 }))
 }
 
 /** B-W2b-254: the work order as the compliance gate reads it (its frozen label template). */
@@ -347,7 +357,15 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
   } else {
     for (const { cell, count } of printable) {
       // Each basket's labels are an entry of their own (and a job of their own): a label is on the basket it was printed for.
-      const parts = basketsOfPrint({ count, press: forBasket?.bundleId ? { basketId: forBasket.bundleId, garments: forBasket.garments ?? 0 } : null, ...(forBasket?.leaves ? { leaves: forBasket.leaves(cell.cellId) } : {}), baskets: await basketsOfCell(tx, cell.cellId, facts.bundles.get(cell.cellId) ?? [], forWhom.gone) })
+      const bare = forBasket?.bare?.(cell.cellId)
+      const parts = bare
+        ? basketsOfLook(count, [...bare].map(([basketId, most]) => ({ basketId, most }))).map(({ basketId, quantity }) => ({ basketId, count: quantity }))
+        : basketsOfPrint({
+            count,
+            press: forBasket?.bundleId ? { basketId: forBasket.bundleId, garments: forBasket.garments ?? 0 } : null,
+            ...(forBasket?.leaves ? { leaves: forBasket.leaves(cell.cellId) } : {}),
+            baskets: await basketsOfCell(tx, cell.cellId, facts.bundles.get(cell.cellId) ?? [], forWhom.left),
+          })
       for (const part of parts) printed.push({ entryId: newId(), workOrderSizeId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, count: part.count, batchNumber: header.batchNumber!, bundleId: part.basketId, serials: [] })
     }
     for (const { cell } of printable) await payFailedPrints(tools, { ...scope, workOrderId: header.id, cellId: cell.cellId, batchNumber: header.batchNumber!, printerId: body.printerId ?? null, deviceId: deviceOf(context), createdById })
@@ -364,6 +382,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
       quantity: line.count,
       batchNumber: line.batchNumber,
       bundleId: line.bundleId ?? null,
+      ...(tracking === 'BATCH' ? { shipmentId: forBasket?.shipmentId ?? null } : {}),
       serialIds: line.serials.map((serial) => serial.id),
       printerId: body.printerId ?? null,
       deviceId: deviceOf(context),
