@@ -770,6 +770,8 @@
       "designApproved": "Design approved",
       "designBefore": "Design: the question was for the picture before",
       "designBeforeHint": "The order shows another design since the customer was asked: ask again",
+      "designBack": "Design: the answer was taken back",
+      "designBackHint": "Their answer counts no more: ask the customer again",
       "designChange": "Design: change asked",
       "problems_one": "{count} problem",
       "problems_other": "{count} problems",

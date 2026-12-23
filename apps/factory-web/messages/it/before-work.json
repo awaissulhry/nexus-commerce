@@ -38,6 +38,8 @@
     "YES_sub": "Versione {version} · {when}",
     "BEFORE": "Design: la domanda era per l’immagine precedente",
     "BEFORE_sub": "{customer} ha detto sì {when} · l’ordine ora ha un’altra immagine",
+    "BACK": "Design: la risposta di {customer} è stata ritirata",
+    "BACK_sub": "Ritirata {when} · chiedi di nuovo",
     "again": "Chiedi di nuovo…",
     "give": "Dallo a {name}",
     "givePick": "Dallo a un designer…",
