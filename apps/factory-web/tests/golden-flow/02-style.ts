@@ -112,8 +112,8 @@ export default defineStage({
         await form.getByRole('radio', { name: new RegExp(code) }).first().click()
         await box(form, 'Placement').waitFor()
         await fill(form)
-        await answerOf(page, 'POST', /\/bom\/lines$/, () => press(form.getByRole('button', { name: 'Add to the BOM' })))
-        await expect(page.getByText('Material added to the BOM.').first()).toBeVisible()
+        await answerOf(page, 'POST', /\/bom\/lines$/, () => press(form.getByRole('button', { name: words('products')('bom.line.add'), exact: true })))
+        await expect(page.getByText(words('products')('notice.lineAdded'), { exact: true }).first()).toBeVisible()
         await expect(list.locator('tr[data-line]').filter({ hasText: name })).toBeVisible()
       }
       await add('SEED-LEA-100', 'Seed cowhide 1.2 mm', async (form) => {

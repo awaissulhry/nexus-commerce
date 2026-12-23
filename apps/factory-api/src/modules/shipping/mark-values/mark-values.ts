@@ -4,7 +4,7 @@ import { markValueProblems, mergedMarkValues, perShipmentRowsOf, type MarkValueI
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { boxesWithoutPaper } from '../cartons/label-jobs'
+import { atPrinter, boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { shipmentMarkTemplate } from '../cartons/template'
 import { officeShipment } from '../shipments/shipments'
@@ -45,11 +45,14 @@ async function view(db: CommandTx, shipment: ShipmentHeader) {
   const template = await shipmentMarkTemplate(db, shipment)
   const values = await storedMarkValues(db, shipment.id)
   const due = await dueOf(db, shipment)
+  const boxes = (await readBench(db, shipment.id)).parcels
+  const said = await atPrinter(db, shipment.number, boxes.map((box) => box.id))
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version },
     editable: editable(shipment),
     values: perShipmentRowsOf(template?.rows ?? []).map((row) => ({ rowId: row.id, name: row.name, value: values[row.id] ?? null })),
     due: due.map((parcel) => ({ parcelId: parcel.id, number: parcel.seq })),
+    prints: boxes.flatMap((box) => (said.has(box.id) ? [{ parcelId: box.id, state: said.get(box.id)! }] : [])),
   }
 }
 

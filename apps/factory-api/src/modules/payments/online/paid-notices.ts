@@ -6,9 +6,10 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import { PAID_WORDS, paidRefusal, transferReference, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
+import { PAID_WORDS, paidRefusal, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
+import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
-import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, requireContext } from '../../../core/context'
@@ -60,12 +61,10 @@ type Orders = ReadonlyMap<string, { readonly id: string; readonly customerSeq: n
 const ordersOf = async (db: Reader | CommandTx, partyId: string, ids: readonly string[]): Promise<Orders> =>
   new Map(ids.length === 0 ? [] : (await db.salesOrder.findMany({ where: { id: { in: [...new Set(ids)] }, partyId }, select: { id: true, customerSeq: true, customerRef: true } })).map((row) => [row.id, row]))
 
-/** An order as its customer names it: its PO, else its own number; never the factory's. */
+/** An order as its customer names it: its PO, else "#12"; never the factory's number. */
 function ownWords(order: { readonly customerSeq: number | null; readonly customerRef: string | null }): { it: string; en: string } | null {
-  const po = order.customerRef?.trim()
-  if (po) return { it: po, en: po }
-  const own = customerNumberOf('ORDER', order.customerSeq)
-  return own ? { ...own.words } : null
+  const own = customerOrderRefOf(order)
+  return own ? { it: own, en: own } : null
 }
 
 export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<ReadonlyMap<string, PayFacts>> {
@@ -104,7 +103,7 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
       orderId: rows[0]?.id ?? null,
       orders: named(rows),
       bank: await accountOf(db as Reader, row, keptPaperOf(row.paperKept)),
-      reference: transferReference({ number: row.number }, locale),
+      reference: row.number ?? '',
       told: toldBy((one) => one.invoiceId === row.id || (ids.has(one.salesOrderId) && wholeOf.has(one.id))),
     })
   }
@@ -115,7 +114,7 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
       orderId: rows[0]?.id ?? null,
       orders: named(rows),
       bank: account,
-      reference: transferReference({ order: rows[0] ?? null }, locale),
+      reference: depositReference(row.id, { order: rows[0] ?? null, quote: null }, locale),
       told: toldBy((one) => one.depositRequestId === row.id),
     })
   }

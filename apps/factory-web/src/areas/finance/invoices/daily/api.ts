@@ -22,6 +22,7 @@ export const deferredSchema = z.object({
       companyId: z.string(),
       partyId: z.string(),
       code: z.string(),
+      name: z.string().optional(),
       legalName: z.string(),
       invoiceTiming: z.enum(['PER_SHIPMENT', 'MONTHLY']),
       month: z.string(),

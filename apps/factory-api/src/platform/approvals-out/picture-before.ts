@@ -82,8 +82,8 @@ async function shownNow(client: Client, asks: readonly AskedRow[]): Promise<Map<
   // Asked on a draft that is an order now: what counts is the order's (it took the draft's picture with it, and can have got another since).
   const orderIds = [...new Set([...idsOf('SalesOrder'), ...drafts.flatMap((draft) => (draft.salesOrderId ? [draft.salesOrderId] : [])), ...asked.map((line) => line.orderId)])]
   const orders = orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: picture }) : []
-  const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, takenOut: false }, select: { id: true, orderId: true, quoteLineId: true } }) : []
-  const designs = await lineDesigns(client, lines)
+  const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true, quoteLineId: true, takenOut: true } }) : []
+  const designs = await lineDesigns(client, lines.filter((line) => !line.takenOut))
   const designOfLine = (lineId: string): Shown[] => (designs.has(lineId) ? [{ fileId: designs.get(lineId)!.fileId, since: null }] : [])
   const pictureOf = (row: { readonly pictureFileId: string | null; readonly pictureSetAt: Date | null } | undefined): Shown[] => (row?.pictureFileId ? [{ fileId: row.pictureFileId, since: row.pictureSetAt }] : [])
   const linesOf = (orderId: string) => lines.filter((line) => line.orderId === orderId)

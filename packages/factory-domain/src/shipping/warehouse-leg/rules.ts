@@ -105,8 +105,8 @@ export const LEG_WORDS: Readonly<Record<LegRefusalCode, { readonly en: string; r
     it: 'È già stata inoltrata al cliente.',
   },
   NOTE_ELSEWHERE: {
-    en: 'The delivery note says another address than the one the goods go to now: make the note again.',
-    it: 'Il documento di trasporto riporta un indirizzo diverso da quello a cui va ora la merce: emettilo di nuovo.',
+    en: 'The delivery note says another address than the one the goods go to now: make the note again, or put the address of the order back.',
+    it: 'Il documento di trasporto riporta un indirizzo diverso da quello a cui va ora la merce: emettilo di nuovo, oppure rimetti l’indirizzo dell’ordine com’era.',
   },
   NO_SALE_DDT: {
     en: 'Issue the sale DDT to the customer first: the goods travel on with it.',

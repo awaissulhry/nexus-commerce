@@ -158,8 +158,8 @@ export const transferView = output({
   trackingRef: z.string().nullable(),
   trackingUrl: z.string().nullable(),
   shippedAt: instant().nullable(),
-  /** The reader said "It left" a moment ago and may take it back until then; null: not theirs, or over. */
-  leftUndoUntil: instant().nullable(),
+  /** The reader said "It left" a moment ago and may take it back for so many seconds more; null: not theirs, or over. */
+  leftUndoSeconds: z.number().int().nullable(),
   receivedAt: instant().nullable(),
   cancelledAt: instant().nullable(),
   cancelReason: z.string().nullable(),

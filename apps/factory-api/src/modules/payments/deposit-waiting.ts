@@ -92,7 +92,7 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
   )
   // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
   const waiting = await depositInvoicesLeft(db, [orderId], 'issued')
-  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).filter((invoice) => !notOnto.has(invoice.id)).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting), refused: invoices.some((invoice) => invoice.status === 'REJECTED') }
+  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).filter((invoice) => !notOnto.has(invoice.id)).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting), left, refused: invoices.some((invoice) => invoice.status === 'REJECTED') }
 }
 
 /** Whether every piece of an order that will be sent is gone (fees are never sent). */

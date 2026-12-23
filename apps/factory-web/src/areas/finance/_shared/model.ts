@@ -637,15 +637,18 @@ export function paymentProblems(input: { partyId: string | null; amount: string;
 }
 
 const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, '').toUpperCase()
-/** Whether the bank's words name a paper: its own number, or its order's. */
-const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber'>): boolean => [item.number, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
+/** A customer as the pages of the money name it: the name everybody knows it by, else its legal one. Papers and mails keep the legal name. */
+export const knownName = (party: { readonly name?: string | undefined; readonly tradeName?: string | null | undefined; readonly legalName: string }): string => party.name?.trim() || party.tradeName?.trim() || party.legalName
+
+/** Whether the bank's words name a paper: its own number, a deposit's code, or its order's number. */
+const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber' | 'code'>): boolean => [item.number, item.code, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
 
 /**
  * The papers in the order money goes on them: one that asks exactly this amount before all (or a little more, what a bank keeps: `within`),
  * then those the bank's words name, then the one due first. `ask`: several ask exactly this amount and the words name none of them alone: a
  * person says which.
  */
-export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
+export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber' | 'code'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
   const due = [...items].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.date.localeCompare(b.date))
   const named = words.trim() === '' ? [] : due.filter((item) => namedIn(words, item))
   const exact = amount > 0 ? due.filter((item) => item.openAmount === amount) : []
@@ -779,6 +782,8 @@ export function writeProblem(error: unknown): WriteProblem {
     if (named) return { key: checkOf(named).key, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
+    if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
     const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
     if (first) return { key: `problem.write.${first}`, reload: false }

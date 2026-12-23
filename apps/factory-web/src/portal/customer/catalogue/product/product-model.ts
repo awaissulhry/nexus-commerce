@@ -226,14 +226,12 @@ export function sizesAnswerOf(page: Pick<PortalProductPage, 'sizes' | 'measures'
 }
 
 /**
- * owr-s4-14b (item 10; design prod.js:81 `['Materials', p.leathers.length ? leathers.join(' · ') : PROTECTIVE ? 'Not chosen yet' : 'Fabric']`,
- * :142 the sheet's MATERIAL): the names joined " · ", else "Not chosen yet" (a protective product), else "Fabric"; null: the Sizes read is
- * not there (no row).
+ * The names joined " · ", else "Not chosen yet", never a guess; null: the Sizes read is not there (no row).
  */
-export function materialOf(page: Pick<PortalProductPage, 'materials' | 'protective'>): { text: string } | { key: 'notChosen' | 'fabric' } | null {
+export function materialOf(page: Pick<PortalProductPage, 'materials'>): { text: string } | { key: 'notChosen' } | null {
   if (page.materials === null) return null
   if (page.materials.length > 0) return { text: page.materials.join(' · ') }
-  return { key: page.protective ? 'notChosen' : 'fabric' }
+  return { key: 'notChosen' }
 }
 
 /** owr-s4-14b (item 10; design prod.js:82 acts `sbtn('go', 'portal|pricelist', 'Agreed prices', 'tag')`): the portal's Agreed prices page —

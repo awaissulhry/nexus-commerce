@@ -8,7 +8,7 @@ import { writeProblem as orderProblem } from './model'
 /**
  * owr-gh-s2-sdi-words (glitch hunt 2026-12-07, research-S2.md I1 I2 I3 I4, all P2): the live server has no SDI connection (the
  * intermediary is not chosen yet). A send is refused with `sdi/NOT_CONNECTED` (sdi/store.ts) — the screens say so, never "the order
- * moved on meanwhile"; a TD02 issued with a payment that cannot be issued names its reason and the way out (untick it).
+ * moved on meanwhile"; a TD02 that cannot be issued names its reason.
  */
 
 const conflict = (path: string): ApiError => new ApiError('conflict', 409, 'conflict', 'English words of the API', 'req-1', [{ path, message: 'English words of the API' }])
@@ -29,8 +29,6 @@ describe('owr-gh-s2-sdi-words: SDI not connected and a TD02 that cannot be issue
     expect(orderProblem(conflict('company/vatNumber'))).toEqual({ key: 'problem.write.issue.company', reload: false })
     expect(orderProblem(conflict('company/regimeFiscale'))).toEqual({ key: 'problem.write.issue.company', reload: false })
     expect(orderProblem(conflict('party/taxIdentity'))).toEqual({ key: 'problem.write.issue.taxIdentity', reload: false })
-    // the payment window shows the way out while its TD02 box is ticked
-    expect(read('./record/view/Dialogs.tsx')).toContain("{model.dialogProblem?.key.startsWith('problem.write.issue.') && asksInvoice && mayIssue && issue ? <Banner tone=\"info\" title={t('payment.untick')} /> : null}")
   })
 
   it('I2: with no SDI connection the Finance card says nothing is simulated', () => {
@@ -46,7 +44,7 @@ describe('owr-gh-s2-sdi-words: SDI not connected and a TD02 that cannot be issue
   it('their words exist in both languages', () => {
     for (const locale of ['en', 'it'] as const) {
       for (const key of ['problem.write.sdiNotConnected', 'problem.write.sdiPaused', 'settings.sdi.intermediaryNone']) expect(CATALOGUE[locale]['finance']![key], `${locale} finance ${key}`).toEqual(expect.any(String))
-      for (const key of ['problem.write.sdiNotConnected', 'problem.write.sdiPaused', 'problem.write.issue.numbering', 'problem.write.issue.company', 'problem.write.issue.taxIdentity', 'payment.untick'])
+      for (const key of ['problem.write.sdiNotConnected', 'problem.write.sdiPaused', 'problem.write.issue.numbering', 'problem.write.issue.company', 'problem.write.issue.taxIdentity'])
         expect(CATALOGUE[locale]['orders']![key], `${locale} orders ${key}`).toEqual(expect.any(String))
     }
   })

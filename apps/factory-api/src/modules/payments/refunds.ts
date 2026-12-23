@@ -15,7 +15,7 @@ import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { ordersOfInvoices, settleOrders } from '../invoicing/from-shipment/settlement'
 import { lockAll, lockMoney } from './locks'
-import { allocatedOf, assertMay, officeContextOf, type Reader } from './store'
+import { allocatedOf, assertMay, officeContextOf, partyRef, type Reader } from './store'
 import { overpaymentWrittenOff } from './write-offs/sums'
 // N33: the filter bar above the refunds.
 import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -142,7 +142,7 @@ async function sourcesOf(db: Reader, rows: readonly Pick<RefundRow, 'creditNoteI
   const paymentIds = [...new Set(rows.flatMap((row) => (row.paymentId ? [row.paymentId] : [])))]
   const notes = noteIds.length ? await db.invoice.findMany({ where: { id: { in: noteIds } }, select: { id: true, number: true, issueDate: true, creditOfId: true, creditOf: { select: { number: true, docType: true } } } }) : []
   const payments = paymentIds.length ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, receivedOn: true, externalRef: true } }) : []
-  const parties = await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true } })
+  const parties = await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   return { notes: new Map(notes.map((row) => [row.id, row])), payments: new Map(payments.map((row) => [row.id, row])), parties: new Map(parties.map((row) => [row.id, row])) }
 }
 
@@ -155,7 +155,7 @@ function refundRowView(row: RefundRow, sources: Awaited<ReturnType<typeof source
     version: row.version,
     companyId: row.companyId,
     partyId: row.partyId,
-    party: { code: party?.code ?? '', legalName: party?.legalName ?? '' },
+    party: partyRef(party),
     source: row.creditNoteId ? ('CREDIT_NOTE' as const) : ('PAYMENT' as const),
     creditNote: note ? { id: note.id, number: note.number, issueDate: day(note.issueDate), creditOfId: note.creditOfId, creditOfNumber: note.creditOf?.number ?? null, creditOfDocType: note.creditOf?.docType ?? null } : null,
     payment: payment ? { id: payment.id, receivedOn: day(payment.receivedOn)!, externalRef: payment.externalRef } : null,
@@ -267,7 +267,7 @@ export async function openRefunds(caller: CommandCaller, query: { companyId?: st
       orderBy: [{ issueDate: 'desc' }, { id: 'desc' }],
       skip,
       take: NOTES_BATCH,
-      select: { ...NOTE_COLUMNS, buyer: { select: { code: true, legalName: true } } },
+      select: { ...NOTE_COLUMNS, buyer: { select: { code: true, legalName: true, tradeName: true } } },
     })
     const notes: Awaited<ReturnType<typeof readNotes>> = []
     for (let skip = 0; ; skip += NOTES_BATCH) {
@@ -300,7 +300,7 @@ export async function openRefunds(caller: CommandCaller, query: { companyId?: st
           issueDate: day(note.issueDate),
           companyId: note.companyId,
           partyId: note.buyerPartyId,
-          party: { code: note.buyer.code, legalName: note.buyer.legalName },
+          party: partyRef(note.buyer),
           currency: note.currency,
           grossTotal: asMoney('price', note.grossTotal),
           creditOfId: invoice.id,

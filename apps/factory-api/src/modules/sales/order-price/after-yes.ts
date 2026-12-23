@@ -4,8 +4,9 @@ import { asksMoreThan, salesOrderFacts, type OrderShape } from '@nexus/factory-d
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { recheck, withdrawPending } from '../../../platform/approvals/engine'
-import { askOrderApproval, planOrderApproval, priceTaskOf, priceWholeOf, wholeShapeOf, type OrderBefore } from '../orders-depth/approval'
+import { askOrderApproval, planOrderApproval, priceTaskOf, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
 import { askRevisedInCommand, prepareRevisedAsk } from '../orders/ask-revised'
+import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
 import { ASKED_ANEW, depositAfterYesInCommand } from '../orders/first-price'
 import { askedAnew, askPriceInCommand, heardInPortal, withdrawPriceAsks } from './ask'
 import { givenForLines, priceFactsOf, priceRecordOf, type GivenLine, type PriceRecord } from './facts'
@@ -31,6 +32,7 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   const record = await priceRecordOf(tx, 'ORDER', orderId)
   if (!record || !GOES_ON(record.status)) return
   await depositAfterYesInCommand(tools, orderId)
+  await changeMoneyAfterYesInCommand(tools, orderId)
   const given = await givenForLines(tx, record)
   // A changed order that nobody asked the customer about yet: it shows every price as it stood then, so it is the one question for them. The change
   // of this very press asks its own. A first price given after it is not on it: that one keeps its own question.
@@ -54,7 +56,11 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   // Asked in the name of who set the price: the answer comes to them.
   const setter: OfficeContext = { ...context, actorId: given.byId ?? context.actorId }
   const ask = await prepareRevisedAsk(insideOf(tools), setter, record, 'quiet')
-  if (ask.to === null && !(await heardInPortal(tx, setter.tenantId, record, now))) return
+  // Nobody of the customer can answer here: who set the price hears it and asks them; the invoice waits for that answer.
+  if (ask.to === null && !(await heardInPortal(tx, setter.tenantId, record, now))) {
+    tools.emit({ type: 'sales_order.price_not_asked', subject: record.id, companyId: record.companyId, payload: { orderId: record.id, number: record.number ?? '', setById: setter.actorId, partyId: record.partyId } })
+    return
+  }
   await withdrawPriceAsks(tools, setter, record, askedAnew(ask.locale))
   await askPriceInCommand(tools, setter, record, ask)
   auditGiven(tools, record, newId(), today, ask.requestId, null)
@@ -83,31 +89,54 @@ const insideOf = ({ tx }: CommandTools): CommandCaller => ({ withClient: (run: (
  * open, they are asked when the rule holds now and did not before, or what it looks at is more than it was (a higher sum, a bigger discount) and
  * more than they said yes to. Nobody is asked about the sum of today, or who decides has set it themselves: what waited goes out.
  */
-export async function yesOnNewSumInCommand(tools: CommandTools, orderId: string, change: { readonly priceMoved: boolean; readonly was: OrderBefore }): Promise<void> {
-  const { tx } = tools
-  const order = await tx.salesOrder.findUnique({ where: { id: orderId }, select: { status: true, companyId: true } })
-  if (!order || !GOES_ON(order.status)) return
-  const task = await priceTaskOf(tx, orderId)
-  const root = task?.recordId ?? orderId
-  if (task?.status === 'PENDING') {
-    const open = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'PENDING' }, select: { kind: true, recordType: true, recordId: true, preview: true, fingerprint: true } })
-    if (open && (await recheck(tx, open)).state === 'CURRENT') return
-  }
-  const shape = await wholeShapeOf(tx, root)
-  const rule = await planOrderApproval(tools, { companyId: order.companyId, shape })
-  // A no, or a question taken back, stands as long as the rule holds and no price moved. Nobody is asked about the sum of today: what waited goes out.
-  if (task !== null && task.status !== 'PENDING' && task.status !== 'APPROVED' && !change.priceMoved && rule.waits) return
-  if (task === null || task.status === 'APPROVED') {
-    if (!rule.waits) return
-    const before = await wholeShapeOf(tx, root, change.was)
-    const heldBefore = (await planOrderApproval(tools, { companyId: order.companyId, shape: before })).waits
-    if (heldBefore && !asksMoreThan(rule.fields, salesOrderFacts(before), salesOrderFacts(shape))) return
-    if (task !== null && saidYesTo(task.preview, rule.fields, shape)) return
-  }
+export async function yesOnNewSumInCommand(tools: CommandTools, orderId: string, change: SumChange): Promise<void> {
+  const sum = await newSumOf(tools, orderId, change)
+  if (sum === null || sum === 'STANDS') return
+  const { task, root, rule } = sum
   await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: root, byId: tools.context.audience === 'office' ? tools.context.actorId : null, words: ASKED_ANEW })
   const asked = await askOrderApproval(tools, root, rule, { goesOn: true })
   if (asked === null && task !== null && task.status !== 'APPROVED') await afterPriceYesInCommand(tools, root, null, orderId)
 }
+
+export interface SumChange {
+  readonly priceMoved: boolean
+  readonly was: OrderBefore
+}
+
+/**
+ * After this change a second person of the factory answers first (they are asked now, or their question or their no stands): the customer is asked for
+ * no money of it before (orders/amend: no extra deposit, the payment steps as they were). Asked once the new lines and sums are written.
+ */
+export async function secondAnswersFirst(tools: CommandTools, orderId: string, change: SumChange): Promise<boolean> {
+  const sum = await newSumOf(tools, orderId, change)
+  return sum === 'STANDS' || (sum !== null && sum.rule.waits && sum.rule.askable)
+}
+
+/** What the sum of today means for the second person's yes: null: nothing to ask; STANDS: their open question, or their no, is still right; else ask by this rule. */
+async function newSumOf(tools: CommandTools, orderId: string, change: SumChange): Promise<null | 'STANDS' | { readonly task: PriceTask | null; readonly root: string; readonly rule: OrderApprovalPlan }> {
+  const { tx } = tools
+  const order = await tx.salesOrder.findUnique({ where: { id: orderId }, select: { status: true, companyId: true } })
+  if (!order || !GOES_ON(order.status)) return null
+  const task = await priceTaskOf(tx, orderId)
+  const root = task?.recordId ?? orderId
+  if (task?.status === 'PENDING') {
+    const open = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'PENDING' }, select: { kind: true, recordType: true, recordId: true, preview: true, fingerprint: true } })
+    if (open && (await recheck(tx, open)).state === 'CURRENT') return 'STANDS'
+  }
+  const shape = await wholeShapeOf(tx, root)
+  const rule = await planOrderApproval(tools, { companyId: order.companyId, shape })
+  // A no, or a question taken back, stands as long as the rule holds and no price moved. Nobody is asked about the sum of today: what waited goes out.
+  if (task !== null && task.status !== 'PENDING' && task.status !== 'APPROVED' && !change.priceMoved && rule.waits) return 'STANDS'
+  if (task === null || task.status === 'APPROVED') {
+    if (!rule.waits) return null
+    const before = await wholeShapeOf(tx, root, change.was)
+    const heldBefore = (await planOrderApproval(tools, { companyId: order.companyId, shape: before })).waits
+    if (heldBefore && !asksMoreThan(rule.fields, salesOrderFacts(before), salesOrderFacts(shape))) return null
+    if (task !== null && saidYesTo(task.preview, rule.fields, shape)) return null
+  }
+  return { task, root, rule }
+}
+
 /** They said yes to this, or to more: what the rules ask about, as they saw it in the request. */
 const saidYesTo = (preview: unknown, fields: readonly string[], now: OrderShape): boolean => {
   const facts = (preview as { readonly facts?: unknown } | null)?.facts

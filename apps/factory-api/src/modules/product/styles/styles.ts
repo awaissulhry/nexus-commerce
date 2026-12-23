@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
@@ -118,8 +118,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
     // The order is read as the person reads it: its customer's own styles, and those of the customer's team, are its to take.
-    // (Nothing to add for who reaches every style: an empty condition in an OR would be left out, not true.)
-    forOrder && Object.keys(styleWall(actor)).length > 0 ? { OR: [styleWall(actor), { AND: [scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: STYLE_SCOPE.company }) as Prisma.StyleWhereInput, { brandPartyId: { in: [...forOrder.own] } }] }] } : styleWall(actor),
+    (forOrder ? anyOf([styleWall(actor) as WhereClause, { AND: [scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: STYLE_SCOPE.company }), { brandPartyId: { in: [...forOrder.own] } }] }]) : styleWall(actor)) as Prisma.StyleWhereInput,
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {

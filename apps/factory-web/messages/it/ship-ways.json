@@ -108,7 +108,7 @@
       },
       "NOTE_ELSEWHERE": {
         "title": "Il documento di trasporto riporta un altro indirizzo",
-        "body": "L’indirizzo è cambiato dopo l’emissione. Annulla il documento, poi inoltra la merce: quello nuovo si fa con la stessa azione."
+        "body": "L’indirizzo è cambiato dopo l’emissione. Annulla il documento, poi inoltra la merce: quello nuovo si fa con la stessa azione. Se una fattura cita già il documento, rimetti l’indirizzo dell’ordine com’era."
       }
     },
     "newLabel": {

@@ -184,6 +184,26 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
       expect((await ok('onlyP4', 'GET', pdfUrl())).pdf.pdfs.map((row: Json) => row.version)).toEqual([4])
       expect((await ok('onlyP4', 'GET', list)).files.map((row: Json) => row.id)).toEqual([anew.fileId])
       await ok('onlyP4', 'GET', `/files/${anew.fileId}/download`)
+      // A new version of the old one, and a mark-up of that, show what the old one shows.
+      const madeOf = async (more: Json): Promise<string> => {
+        const made = newId()
+        await admin('BEGIN')
+        await admin(`SET LOCAL session_replication_role = 'replica'`)
+        await admin(`INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || $2::jsonb)).* FROM "StoredFile" f WHERE f.id = $1`, [id, JSON.stringify({ id: made, storageKey: `t/made-up/${made}`, ...more })])
+        await admin('COMMIT')
+        return made
+      }
+      const next = await madeOf({ seriesId: id, versionNo: 2 })
+      const marked = await madeOf({ sourceFileId: next })
+      for (const made of [next, marked]) {
+        await no('onlyP4', 'GET', `/files/${made}`, undefined, 404)
+        await ok('owner', 'GET', `/files/${made}`)
+      }
+      expect((await ok('onlyP4', 'GET', list)).files.map((row: Json) => row.id)).toEqual([anew.fileId])
+      await admin('BEGIN')
+      await admin(`SET LOCAL session_replication_role = 'replica'`)
+      await admin('DELETE FROM "StoredFile" WHERE id = ANY($1)', [[next, marked]])
+      await admin('COMMIT')
     } finally {
       await admin(`UPDATE "Party" SET "priceListId" = $2 WHERE id = $1`, [p4, before!.priceListId])
     }

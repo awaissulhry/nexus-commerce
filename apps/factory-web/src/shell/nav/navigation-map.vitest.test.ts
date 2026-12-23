@@ -743,9 +743,9 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
     const onDevice = (device: string) => homeTiles(null, everything, false, device).map((tile) => tile.key)
     // B-W2b-105: In-line inspection on a team leader's line tablet (design floor.inline Modes: supervisor).
     // owb-fl-safety (#2257, the Owner's "Put them back now"): Call for help on a line tablet and a phone too, as Report an incident.
-    // Pack on a line tablet and a phone too: no station is needed to pack.
+    // Pack on a line tablet and a phone too: no station is needed to pack. The final inspection on a phone: who inspects goes to the basket.
     expect(onDevice('LINE')).toEqual(['pack', 'inline', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'])
-    expect(onDevice('PHONE')).toEqual(['pack', 'clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
+    expect(onDevice('PHONE')).toEqual(['pack', 'final', 'clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
     expect(onDevice('STATION')).toEqual(['scan'])
     for (const locale of LOCALES) {
       const floor = CATALOGUE[locale].floor ?? {}

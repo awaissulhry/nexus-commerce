@@ -175,6 +175,8 @@ export const MESSAGE_TEMPLATES = {
   // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
   'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
+  'notifications.safety.fatalOpen': { en: 'Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}' },
+  'notifications.safety.fatalOpenLate': { en: 'Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before
   // ({kind}: the file's name; {title}: the expiry date, Europe/Rome), to the record's owner and its followers.
@@ -312,6 +314,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.customerAcceptedChange': { en: '{customer} accepted the changed order {record}', it: '{customer} ha accettato l’ordine modificato {record}' },
   'notifications.orders.customerRefusedChange': { en: '{customer} refused the changed order {record}: it waits on us', it: '{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi' },
   'notifications.orders.cameIn': { en: '{customer} sent an order: {record}', it: '{customer} ha inviato un ordine: {record}' },
+  'notifications.orders.priceNotAsked': { en: '{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself', it: '{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu' },
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },

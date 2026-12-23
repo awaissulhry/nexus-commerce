@@ -40,6 +40,7 @@ const SIZE_MEASURES = {
   '52': { chest: range('102', '106'), height: range('178', '184') },
 }
 type MeasuresOfSizes = NonNullable<MadeToMeasureGateRequest['madeToMeasure']>['sizeMeasures']
+type OpenOfSizes = NonNullable<NonNullable<MadeToMeasureGateRequest['madeToMeasure']>['openRanges']>
 const mtm = (covers: GateCover[], measurements: Record<string, { value: string; unit: string }>, overrides: Partial<MadeToMeasureGateRequest> = {}): GateRequest => ({
   style,
   colourwayId: BLACK,
@@ -141,7 +142,7 @@ describe('the made-to-measure route (PRD-288)', () => {
       route: 'MADE_TO_MEASURE',
       reasons: [{ code: 'measurement_outside', point: 'chest' }, { code: 'measurement_outside', point: 'height' }],
     })
-    expect(!result.allowed && result.reasons[1]!.message).toBe("The rider's height of 183 cm is outside the body measures of the covered sizes (48: 170–176, 50: 174–180; 170–180 cm overall).")
+    expect(!result.allowed && result.reasons[1]!.message).toBe("The rider's height of 183 cm is outside the body measures of the covered sizes (48: 170–176 cm, 50: 174–180 cm).")
   })
 
   it('PPE Regulation 2016/425 Annex III: refuses when the certificate does not allow made-to-measure units, or the style is not made to measure', () => {
@@ -197,7 +198,7 @@ describe('the one question of a garment (garmentRequest)', () => {
     const read = sized([cover({ sizes: ['50'], allowsMadeToMeasure: true })])
     const asked = (measurements: Record<string, { value: string; unit: string }>, sizeMeasures: MeasuresOfSizes = SIZE_MEASURES) =>
       certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '50', madeToMeasure: true, measures: { measurements, sizeMeasures } }))
-    for (const name of ['chest', 'Chest', ' chest girth ', 'chest_girth', 'Chest-Circumference', 'Giro petto', 'torace']) {
+    for (const name of ['chest', 'Chest', ' chest girth ', 'chest_girth', 'Chest-Circumference', 'Giro petto', 'torace', 'Chest (cm)', 'Giro petto [mm]']) {
       const refused = asked({ [name]: { value: '150', unit: 'cm' } })
       expect(refused, name).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_outside', point: 'chest', message: 'The person\'s chest is outside what the certificate covers.' }] })
       expect(asked({ [name]: { value: '100', unit: 'cm' } }).allowed, name).toBe(true)
@@ -210,14 +211,16 @@ describe('the one question of a garment (garmentRequest)', () => {
   })
   it('says what was not compared: a place nobody measured, one that cannot be read, one the sizes name with one end only; and if a main one was', () => {
     const read = sized([cover({ sizes: ['50'], allowsMadeToMeasure: true })])
-    const compared = (measurements: Record<string, { value: string; unit: string }>, more: { sizeMeasures?: MeasuresOfSizes; openRanges?: readonly string[]; notLookedAt?: readonly string[] } = {}, over: Partial<GateStyle> = {}) =>
+    const compared = (measurements: Record<string, { value: string; unit: string }>, more: { sizeMeasures?: MeasuresOfSizes; openRanges?: OpenOfSizes; notLookedAt?: readonly string[] } = {}, over: Partial<GateStyle> = {}) =>
       certificateGate(garmentRequest({ ...read, style: { ...style, ...over } }, { colourwayId: BLACK, size: '50', madeToMeasure: true, measures: { measurements, sizeMeasures: SIZE_MEASURES, ...more } }))
     const chest = { value: '100', unit: 'cm' }
     expect(compared({ chest, height: { value: '176', unit: 'cm' } })).toMatchObject({ outcome: 'covered', compared: { not: [], main: true } })
     expect(compared({ chest })).toMatchObject({ outcome: 'covered', compared: { not: ['height'], main: true } })
     expect(compared({ sleeve: { value: '64', unit: 'cm' } })).toMatchObject({ outcome: 'covered', compared: { not: ['chest', 'height'], main: false } })
     expect(compared({ chest: { value: '100', unit: 'shoe' }, height: { value: '176', unit: 'cm' } })).toMatchObject({ outcome: 'covered', compared: { not: ['chest'], main: false } })
-    expect(compared({ chest, height: { value: '176', unit: 'cm' } }, { openRanges: ['Waist girth'] })).toMatchObject({ compared: { not: ['waist'], main: true } })
+    expect(compared({ chest, height: { value: '176', unit: 'cm' } }, { openRanges: { '50': { 'Waist girth': { min: '88', max: null, unit: 'cm' } } } })).toMatchObject({ compared: { not: ['waist'], main: true } })
+    // A size the certificate does not name asks nothing.
+    expect(compared({ chest, height: { value: '176', unit: 'cm' } }, { openRanges: { '52': { hip: { min: '100', max: null, unit: 'cm' } } } })).toMatchObject({ compared: { not: [], main: true } })
     expect(compared({ chest }, { sizeMeasures: { '50': null } })).toMatchObject({ outcome: 'covered', compared: { not: [], main: false } })
     // Sizes that nobody of the maker looked at cover nobody, whatever was taken.
     expect(compared({ chest }, { notLookedAt: ['50'] })).toMatchObject({ allowed: false, reasons: [{ code: 'body_measures_not_looked_at' }] })
@@ -226,6 +229,24 @@ describe('the one question of a garment (garmentRequest)', () => {
     expect(compared({ chest }, {}, { sizes: [] })).not.toHaveProperty('compared')
     // Its product is not marked made to measure: that is its own check, with a record as without one.
     expect(compared({ chest }, {}, { mtmAllowed: false }).allowed).toBe(true)
+  })
+  it('a size with one end only: a body beyond the others is not known to be outside; one that every size leaves out is', () => {
+    const read = sized([cover({ sizes: ['50', '52'], allowsMadeToMeasure: true })])
+    const from = (min: string | null, max: string | null = null): OpenOfSizes => ({ '52': { chest: { min, max, unit: 'cm' } } })
+    const asked = (chest: string, openRanges: OpenOfSizes, sizeMeasures: MeasuresOfSizes = { '50': { chest: range('98', '102') } }) =>
+      certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '50', madeToMeasure: true, measures: { measurements: { chest: { value: chest, unit: 'cm' } }, sizeMeasures, openRanges } }))
+    // "50: 98 to 102, 52: from 102": 104 may be in 52, nobody wrote where it ends. 90 is in neither.
+    expect(asked('104', from('102'))).toMatchObject({ outcome: 'covered', compared: { not: ['chest'], main: false } })
+    expect(asked('100', from('102'))).toMatchObject({ outcome: 'covered', compared: { not: [], main: true } })
+    expect(asked('90', from('102'))).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_outside', point: 'chest', message: "The person's chest is outside what the certificate covers." }] })
+    expect(asked('90', from(null, '104'))).toMatchObject({ outcome: 'covered', compared: { not: ['chest'], main: false } })
+    expect(asked('110', from(null, '104')).allowed).toBe(false)
+    // An end that cannot be read, or in a unit nobody knows, says nothing either.
+    expect(asked('110', { '52': { chest: { min: 'big', max: null, unit: 'cm' } } })).toMatchObject({ outcome: 'covered', compared: { not: ['chest'] } })
+    expect(asked('110', {}, { '50': { chest: range('98', '102') }, '52': { chest: { min: '102', max: '106', unit: 'hands' } } })).toMatchObject({ outcome: 'covered', compared: { not: ['chest'] } })
+    // A question that has to be sure (a person asks the gate itself) is not answered with yes.
+    const sure = { ...read, madeToMeasure: { measurements: { chest: { value: '104', unit: 'cm' } }, sizeMeasures: { '50': { chest: range('98', '102') } }, openRanges: from('102') } }
+    expect(certificateGate(sure as GateRequest)).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_invalid', point: 'chest' }] })
   })
   it('its colour, its day and the certificate itself are asked as ever', () => {
     const red = sized([cover({ colourwayIds: [RED], allowsMadeToMeasure: true })])

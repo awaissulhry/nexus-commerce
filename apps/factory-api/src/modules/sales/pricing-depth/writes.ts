@@ -9,12 +9,12 @@ import { StaleVersionError, command, type CommandCaller, type CommandTools, type
 import { NothingChanged as Unchanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
-import { assertMayChange, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, seenPrices, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
+import { assertMayChange, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, keepsEveryList, lockList, mayOnList, priceOf, readListFor, seenPrices, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
 import { stylesFor, targetIssues } from '../pricelists/targets'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { getVersion } from '../pricelists/versions'
 import { assertDraft, assertListActive, BREAK_COLUMNS, invalid, readVersionFor, rulesViewOf, SURCHARGE_COLUMNS, surchargeViewOf } from './store'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 
 /**
  * Price lists in depth (B-W2b-325), the writes. Each is ONE command that locks the list's row first, then compares and
@@ -194,8 +194,8 @@ async function styleFor(caller: CommandCaller, styleId: string) {
   if (!found || !mayOnList(officeContextOf(caller), PRICE_LISTS_VIEW, found.companyId)) throw new NotFoundError('Style not found.')
   // fix-pr-8 (the brand wall): another customer's private-label style is not found (as an unknown id).
   if (!can(actorOf(officeContextOf(caller)), PRICE_LISTS_VIEW, { partyId: found.brandPartyId })) throw new NotFoundError('Style not found.')
-  const { brandPartyId: _brand, ...style } = found
-  return style
+  const { brandPartyId, ...style } = found
+  return { style, brandPartyId }
 }
 
 async function styleSurchargesView(db: Reader, style: { id: string; code: string; name: string }) {
@@ -205,7 +205,7 @@ async function styleSurchargesView(db: Reader, style: { id: string; code: string
 
 /** GET /sales/styles/:styleId/size-surcharges: a style's own surcharges. */
 export async function getStyleSurcharges(caller: CommandCaller, styleId: string) {
-  const style = await styleFor(caller, styleId)
+  const { style } = await styleFor(caller, styleId)
   return caller.withClient((client) => styleSurchargesView(client, style))
 }
 
@@ -215,9 +215,12 @@ export async function getStyleSurcharges(caller: CommandCaller, styleId: string)
  * (B-W2b-F32): the answer is what the style has.
  */
 export async function setStyleSurcharges(caller: CommandCaller, styleId: string, sent: { readonly surcharges: readonly Sent<Omit<SurchargeInput, 'styleId'>, 'amount' | 'pct'>[] }, idempotencyKey?: string) {
-  const style = await styleFor(caller, styleId)
+  const { style, brandPartyId } = await styleFor(caller, styleId)
   const body = { surcharges: allSent(sent.surcharges, ['amount', 'pct'], 'surcharges') }
   if (!mayWrite(actorOf(officeContextOf(caller)), PRICE_LISTS_MANAGE, style.companyId)) throw new ForbiddenError(style.companyId === null ? "A style of every company's surcharges are changed only by a role over every company." : undefined)
+  // They count in every list: a product of no customer is priced for everybody, one customer's own for that one alone.
+  const actor = actorOf(officeContextOf(caller))
+  if (brandPartyId === null ? !keepsEveryList(actor, style.companyId) : !can(actor, PRICE_LISTS_MANAGE, { ...(style.companyId === null ? {} : { companyId: style.companyId }), partyId: brandPartyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   const rows = body.surcharges.map((row) => ({ ...row, styleId }))
   const problems = surchargeProblems(rows, true)
   for (const [index, row] of rows.entries()) {

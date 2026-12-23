@@ -14,7 +14,8 @@ import { attachDocumentLogo, type CompanyLegal, type DocumentInput, type Documen
  */
 export interface PaperAsk {
   readonly basics: PaperBasics
-  readonly design: PaperDesign
+  /** Null: no look dresses it, and the plain paper is drawn, as the PDF prints it. */
+  readonly design: PaperDesign | null
   readonly paper: Paper
   readonly language: DocumentLanguage
   /** What a real paper says (`GET /invoicing/invoices/:id/paper`); null: a made-up one. */
@@ -54,7 +55,7 @@ const never = async (): Promise<null> => null
 export function paperOnScreen(ask: PaperAsk): ScreenPaper {
   const { basics, design, paper, language } = ask
   const company = attachDocumentLogo(legalForScreen(basics), basics.logoFileId ? { fileId: basics.logoFileId, load: never } : null)
-  attachLooks(company, { [paper]: { id: null, revision: 1, design, colour: basics.colour, logoDark: basics.logoDarkFileId ? { fileId: basics.logoDarkFileId, load: never } : null } })
+  if (design) attachLooks(company, { [paper]: { id: null, revision: 1, design, colour: basics.colour, logoDark: basics.logoDarkFileId ? { fileId: basics.logoDarkFileId, load: never } : null } })
   const drawn = (input: DocumentInput): ArrangedPaper => arrangePaper(composeDocument(input))
   if (ask.document) {
     const input = { ...ask.document, company, language, sample: false } as unknown as DocumentInput

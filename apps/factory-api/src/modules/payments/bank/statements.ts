@@ -38,6 +38,9 @@ import { bankAccess } from './store'
  *                                             that cannot be read only with skipErrors), the audit row, the event, and
  *                                             the new lines' suggestions
  *
+ * No page makes a bank account by hand: the first file from one asks "is this your account?" (the dry run's `asks`), and the import that says
+ * yes (`ourAccount`) makes it from what the file, or the company's settings, say of it.
+ *
  * Refusals: 409 (400 for a file that cannot be read) with the issue `import/<CODE>` (factory-domain bank/import) or
  * `file/<CODE>` (bank-formats/statement), in words. One advisory lock per account ('factory.bank-import') orders two
  * imports of the same account; the database's unique key (account, fingerprint) is the last word on a duplicate.
@@ -104,6 +107,8 @@ export interface StatementImportBody extends StatementReadBody {
   readonly skipErrors?: boolean | undefined
   /** The dry run's count of new lines: a different count now refuses the import (another import took some). */
   readonly expectNew?: number | undefined
+  /** "This is our account": the IBAN the dry run asked about. The import makes the account. */
+  readonly ourAccount?: string | undefined
 }
 
 interface ReadStatement {
@@ -114,6 +119,8 @@ interface ReadStatement {
   /** Null while a sheet's mapping is incomplete (`mapping.issues`). */
   readonly statement: ParsedStatement | null
   readonly account: AccountFacts
+  /** The account is not here yet: what is known of it; the import makes it once a person said that it is the company's own. */
+  readonly asks: { readonly iban: string; readonly holder: string; readonly bankName: string | null; readonly bic: string | null } | null
   readonly mapping: { readonly headers: readonly string[]; readonly columns: readonly { index: number; header: string; column: string }[]; readonly ignored: readonly { index: number; header: string; reason: string }[]; readonly issues: readonly { path: string; message: string }[] } | null
   readonly sheet: { readonly name: string | null; readonly names: readonly string[]; readonly encoding: string | null; readonly delimiter: string | null } | null
 }
@@ -141,12 +148,21 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody, tod
   let mapping: ReadStatement['mapping'] = null
   let sheet: ReadStatement['sheet'] = null
   let account: AccountFacts
+  let asks: ReadStatement['asks'] = null
+  // The company's account of its settings: what a first file without an account of its own is from.
+  const company = await caller.withClient((client) => client.company.findUniqueOrThrow({ where: { id: companyId }, select: { legalName: true, currency: true, iban: true, bankAccountHolder: true, bankName: true, bic: true } }))
+  const own = company.iban ? { iban: company.iban, currency: company.currency } : null
+  const settle = (chosen: ReturnType<typeof accountFor>, said: Pick<ParsedStatement, 'holder' | 'bankName' | 'bic'>): AccountFacts => {
+    if ('refusal' in chosen) throw refused(chosen.refusal)
+    if ('account' in chosen) return chosen.account
+    const settings = chosen.asks.iban === company.iban ? company : null
+    asks = { iban: chosen.asks.iban, holder: said.holder ?? settings?.bankAccountHolder ?? company.legalName, bankName: said.bankName ?? settings?.bankName ?? null, bic: said.bic ?? settings?.bic ?? null }
+    return { id: newId(), ...chosen.asks, active: true }
+  }
   try {
     if (format === 'CSV' || format === 'XLSX') {
       // A sheet names no account: the person's choice gives the currency its rows are read in.
-      const chosen = accountFor({ iban: null, currency: null }, accounts, body.bankAccountId ?? null)
-      if ('refusal' in chosen) throw refused(chosen.refusal)
-      account = chosen.account
+      account = settle(accountFor({ iban: null, currency: null }, accounts, body.bankAccountId ?? null, own), {})
       let read: Awaited<ReturnType<typeof readSheet>>
       try {
         read = await readSheet(bytes, { contentType: STATEMENT_FILES[format].contentType, sheetName: body.sheetName ?? null, encoding: body.encoding ?? null, maxRows: MAX_STATEMENT_LINES })
@@ -161,15 +177,13 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody, tod
     } else {
       const text = bytes.toString('utf8')
       statement = format === 'CAMT053' ? readCamt053(text, today) : readOfx(text, today)
-      const chosen = accountFor(statement, accounts, body.bankAccountId ?? null)
-      if ('refusal' in chosen) throw refused(chosen.refusal)
-      account = chosen.account
+      account = settle(accountFor(statement, accounts, body.bankAccountId ?? null, own), statement)
     }
   } catch (error) {
     if (error instanceof StatementReadError) throw new DomainError('bad_request', error.message, [{ path: `file/${error.code}`, message: error.message }])
     throw error
   }
-  return { companyId, statementId: row.recordId, file: { id: row.id, originalName: row.originalName }, format, statement, account, mapping, sheet }
+  return { companyId, statementId: row.recordId, file: { id: row.id, originalName: row.originalName }, format, statement, account, asks, mapping, sheet }
 }
 
 /** The fingerprints the account has among these. */
@@ -188,7 +202,9 @@ function planView(read: ReadStatement, plan: ImportPlan) {
     statementId: read.statementId,
     companyId: read.companyId,
     format: read.format,
-    account: { id: read.account.id, iban: read.account.iban, currency: read.account.currency },
+    /** `id` null: the company does not have it here yet; `asks` says what is known of it. */
+    account: { id: read.asks ? null : read.account.id, iban: read.account.iban, currency: read.account.currency },
+    asks: read.asks,
     fileIban: read.statement?.iban ?? null,
     /** False while the sheet's mapping is incomplete (map the columns `mapping.issues` names, then run it again). */
     ready: read.statement !== null,
@@ -231,12 +247,21 @@ export async function importStatement(caller: CommandCaller, body: StatementImpo
   if (!read.statement) throw refused('MAPPING_INCOMPLETE')
   const statement = read.statement
   const actorId = bankAccess(caller, read.companyId, PAYMENTS_BANK_IMPORT).actorId
+  const { asks } = read
+  if (asks && body.ourAccount !== asks.iban) throw refused('ACCOUNT_TO_CONFIRM')
   const prints = planImport(statement, read.account.id, new Set(), today).lines.map((line) => line.fingerprint)
   try {
     const { result } = await command(caller, { name: 'payments.bank.import', idempotencyKey, input: body }, async (tools) => {
       const { tx, context } = tools
       if (context.audience === 'platform') throw new NotFoundError('Company not found.')
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.bank-import'::text, ${context.tenantId}::uuid, ${read.account.id}::uuid), 0))`
+      if (asks) {
+        // Two people read their first file at once: one makes the account, the other reads the file again.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.bank-account'::text, ${context.tenantId}::uuid, ${read.companyId}::uuid), 0))`
+        if (await tx.bankAccount.findFirst({ where: { companyId: read.companyId, iban: asks.iban }, select: { id: true } })) throw refused('CHANGED_SINCE_DRY_RUN')
+        await tx.bankAccount.create({ data: { id: read.account.id, companyId: read.companyId, holder: asks.holder.slice(0, 140), iban: asks.iban, bic: asks.bic, bankName: asks.bankName, currency: read.account.currency, createdAt: tools.now, updatedAt: tools.now, createdById: actorId }, select: { id: true } })
+        tools.audit({ action: 'payments.bank.addAccount', recordType: 'BankAccount', recordId: read.account.id, companyId: read.companyId, after: { iban: asks.iban, holder: asks.holder, bankName: asks.bankName, currency: read.account.currency, fileId: read.file.id } })
+      }
       const plan = planImport(statement, read.account.id, await knownPrints(tx, read.account.id, prints), today)
       const refusal = importRefusal(plan, { skipErrors: body.skipErrors === true })
       if (refusal) throw refused(refusal)
@@ -276,7 +301,7 @@ export async function importStatement(caller: CommandCaller, body: StatementImpo
       })
       tools.emit({ type: 'bank_statement.imported', subject: read.statementId, companyId: read.companyId, payload: { statementId: read.statementId, bankAccountId: read.account.id, format: read.format, lines: fresh.length, duplicates: plan.counts.DUPLICATE, skipped: plan.counts.ERROR } })
       const suggested = await refreshSuggestions(tools, read.companyId, lineIds)
-      return { ...planView(read, plan), lineIds, suggested: suggested.length }
+      return { ...planView({ ...read, asks: null }, plan), lineIds, suggested: suggested.length }
     })
     return result
   } catch (error) {

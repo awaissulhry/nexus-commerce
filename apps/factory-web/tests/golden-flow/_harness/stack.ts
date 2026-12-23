@@ -12,8 +12,8 @@
  *              server's one loopback address).
  *   worker     the outbox relay and the event workers (BullMQ under FACTORY_QUEUE_PREFIX), with exactly the handlers of
  *              src/background.ts (checked at start), as `background.ts worker` runs them.
- *   scheduler  only on demand (control `/tick/…`): the SDI poll and the carrier tracking poll, each one tick with its
- *              clock an hour (SDI) or twelve hours (tracking) ahead, as the API golden flow ticks them.
+ *   scheduler  only on demand (control `/tick/…`): the SDI poll, the carrier tracking poll and the money sweep, each one
+ *              tick with its clock an hour (SDI), twelve hours (tracking) or 16 minutes (money) ahead, as the API's own tests tick them.
  *   control    a loopback JSON endpoint on FACTORY_BGF_CONTROL_PORT for the browser test's harness only: the people of
  *              the flow (made in the tenant, two-factor set up through the API), their next authenticator code, the
  *              links in the FAKE mailbox, "wait until the worker is idle", the polls, the fake carrier's events.
@@ -75,6 +75,9 @@ const { FakeSendcloud } = await imp<typeof import('../../../../factory-api/src/a
 const { createSdiRuntime, useSdi } = await imp<typeof import('../../../../factory-api/src/modules/invoicing/sdi/runtime')>('modules/invoicing/sdi/runtime.ts')
 const { createCarrierRuntime, useCarrier } = await imp<typeof import('../../../../factory-api/src/modules/shipping/labels/carrier')>('modules/shipping/labels/carrier.ts')
 const { runSdiPoll } = await imp<typeof import('../../../../factory-api/src/modules/invoicing/sdi/poll')>('modules/invoicing/sdi/poll.ts')
+const { runMoneySweep } = await imp<typeof import('../../../../factory-api/src/modules/invoicing/presses/sweep')>('modules/invoicing/presses/sweep.ts')
+const { processSdi } = await imp<typeof import('../../../../factory-api/src/modules/invoicing/sdi/runtime')>('modules/invoicing/sdi/runtime.ts')
+const { processFiles } = await imp<typeof import('../../../../factory-api/src/platform/files/service')>('platform/files/service.ts')
 const { runTrackingPoll } = await imp<typeof import('../../../../factory-api/src/modules/shipping/labels/poll')>('modules/shipping/labels/poll.ts')
 const { handlers, HANDLER_FACTORIES } = await import('./handlers')
 // ---- B-TH-284 (UI golden flow TH-7): the FAKE virus scanner on demand (control `/scanner`, `/tick/scan`). The stack starts with the
@@ -330,6 +333,13 @@ const routes: Record<string, (body: Json, query: URLSearchParams) => Promise<unk
     const tick = await runSdiPoll({ database, log, clock: { now: () => new Date(Date.now() + 3_600_000) } })
     await settle()
     return { tick, files: sdi.files.length }
+  },
+  // Money a person booked waits ten minutes before the deposit's invoice takes its number; what is five minutes late, the sweep makes.
+  'POST /tick/money': async () => {
+    await settle()
+    const tick = await runMoneySweep({ database, log, runtime: () => ({ files: processFiles(), sdi: processSdi(), clock: { now: () => new Date(Date.now() + 16 * 60_000) } }) })
+    await settle()
+    return { tick }
   },
   'POST /tick/tracking': async (body) => {
     const after = Date.now()

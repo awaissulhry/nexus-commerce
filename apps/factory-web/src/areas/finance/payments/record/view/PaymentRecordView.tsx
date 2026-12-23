@@ -10,7 +10,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Payment } from '../../../_shared/api'
-import { allocationsOf, dayInstant, money, PLACED_TONE, placedLabel, placedStateOf, placementProblems, standing } from '../../../_shared/model'
+import { allocationsOf, dayInstant, knownName, money, PLACED_TONE, placedLabel, placedStateOf, placementProblems, standing } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import { Placement, planOf } from '../../../_shared/placement'
 import { moveHeld, REFUND_TONE, refundHeld, type RefundMove, type RefundTarget } from '../../refunds/model'
@@ -130,7 +130,7 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
         // · ONE pill (placed state │ payment status) (owr-b-22b: no other chip) · Place the
         // rest · ⋯ today's lines (Refund, Void, Copy reference, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
         title: payment.externalRef,
-        ref: payment.party.legalName,
+        ref: knownName(payment.party),
         status: state ? (
           <Pill tone={PLACED_TONE[state]} className={chipClassOf(PLACED_TONE[state])}>
             {t(`placed.${state}`)}
@@ -306,7 +306,7 @@ function PaymentDialogs({ payment, model, actions }: { payment: Payment; model: 
     )
   }
   if (dialog.kind === 'refund') {
-    const target: RefundTarget = { kind: 'payment', paymentId: payment.id, label: payment.externalRef, partyName: payment.party.legalName, currency: payment.currency, cap: payment.unallocated ?? null }
+    const target: RefundTarget = { kind: 'payment', paymentId: payment.id, label: payment.externalRef, partyName: knownName(payment.party), currency: payment.currency, cap: payment.unallocated ?? null }
     const refundCan = model.refundCan ?? { view: model.can.viewPayments, refund: false, void: model.can.voidPayments, price: model.can.price }
     return (
       <RefundDialog

@@ -656,7 +656,10 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     const check = await asBrand(A.buyer, seen, 'GET', `/portal/sales-orders/${SO2()}/price-check`)
     expect(check).toMatchObject({ orderId: SO2(), mayWrite: { allowed: true } })
     expect(check.total).toHaveProperty('ourPrice')
-    expect((await asBrand(A.buyer, seen, 'GET', `/files/${G.po}`)).file).toMatchObject({ id: G.po, originalName: MONEY.alphaPo })
+    // It opens the priced paper, by a name of its own order: never by the name the office uploaded it with.
+    const paper = (await asBrand(A.buyer, seen, 'GET', `/files/${G.po}`)).file
+    expect(paper).toMatchObject({ id: G.po, originalName: expect.stringMatching(/^Document \d+ of your order \d+\.pdf$/) })
+    expect(JSON.stringify(paper)).not.toContain(MONEY.alphaPo)
     for (const key of Object.keys(ALPHA_PEOPLE) as AlphaNoPrice[]) {
       const who = A[key]
       const read = await asBrand(who, seen, 'GET', `/portal/sales-orders/${SO2()}/price-check`, undefined, 403)

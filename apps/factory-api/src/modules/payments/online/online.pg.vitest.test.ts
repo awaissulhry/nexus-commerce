@@ -405,11 +405,11 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
     expect(deposit).toMatchObject({ open: 30_000, total: 30_000, currency: 'EUR', canPay: true, payment: null })
     // The order as its customer calls it: its PO, else the customer's own number; never the office series SEED-SO-0002.
     const [order] = await admin<{ seq: number | null; ref: string | null }>(`SELECT "customerSeq" AS seq, "customerRef" AS ref FROM "SalesOrder" WHERE id = $1`, [A.SO2])
-    const named = order!.ref?.trim() || order!.seq
+    const named = order!.ref?.trim() || (order!.seq === null ? null : `#${order!.seq}`)
     expect(deposit).toMatchObject(
       named === null
         ? { orderNumber: null, label: { it: 'Acconto', en: 'Deposit' } }
-        : { orderNumber: order!.ref?.trim() || `#${order!.seq}`, label: { it: `Acconto per il vostro ordine ${named}`, en: `Deposit for your order ${named}` } },
+        : { orderNumber: named, label: { it: `Acconto per l'ordine ${named}`, en: `Deposit for order ${named}` }, reference: expect.stringMatching(/^(Acconto|Deposit) (ordine|order) .+ D\d{8}$/) },
     )
     expect(JSON.stringify(items.body)).not.toMatch(/\bSO-\d/)
     expect(JSON.stringify(items.body)).not.toMatch(/\bQT-\d/) // a quote's deposit: the customer's own quote number

@@ -25,7 +25,7 @@
     "OBSOLETE": "Obsoleta"
   },
   "list": {
-    "intro": "Le etichette DPI dei capi: cosa dice ogni etichetta cucita, da dove viene ogni valore e quale revisione stampano gli ordini di lavoro.",
+    "intro": "Le etichette DPI dei capi: cosa dice ogni etichetta cucita, da dove viene ogni valore e quale versione stampano gli ordini di lavoro.",
     "new": "Nuova etichetta",
     "table": "Etichette",
     "search": "Cerca codice, nome, modello, fabbricante",
@@ -42,7 +42,7 @@
     "bulkExport_other": "Esporta {count} etichette",
     "count_one": "{count} etichetta",
     "count_other": "{count} etichette",
-    "codeRevision": "{code} r{revision}",
+    "codeRevision": "{code}, versione {revision}",
     "shared": "Condivisa",
     "sharedHint": "Usata da più modelli",
     "notPpe": "Non DPI",
@@ -73,10 +73,10 @@
     }
   },
   "row": {
-    "menu": "Azioni per {code} r{revision}",
+    "menu": "Azioni per {code}, versione {revision}",
     "open": "Apri",
     "openNewTab": "Apri in una nuova scheda",
-    "revise": "Nuova revisione…",
+    "revise": "Nuova versione…",
     "retire": "Ritira…",
     "copy": "Copia il codice"
   },
@@ -86,7 +86,7 @@
   },
   "csv": {
     "code": "Codice",
-    "revision": "Revisione",
+    "revision": "Versione",
     "name": "Nome",
     "style": "Modello",
     "languages": "Lingue",
@@ -102,10 +102,10 @@
     "exported_other": "{count} etichette esportate.",
     "copied": "Copiato {code}.",
     "copyFailed": "Non è stato possibile copiare il codice: selezionalo e copialo a mano.",
-    "activated": "{code} r{revision} è attiva: da ora le etichette dei capi si stampano da questa.",
-    "retired": "{code} r{revision} è ritirata.",
-    "retiredReleased_one": "{code} r{revision} è ritirata: {count} revisione rilasciata di modello la indica e non può più rilasciare ordini di lavoro finché non indica un’etichetta attiva.",
-    "retiredReleased_other": "{code} r{revision} è ritirata: {count} revisioni rilasciate di modelli la indicano e non possono più rilasciare ordini di lavoro finché non indicano un’etichetta attiva."
+    "activated": "{code}, versione {revision} è attiva: da ora le etichette dei capi si stampano da questa.",
+    "retired": "{code}, versione {revision} è ritirata.",
+    "retiredReleased_one": "{code}, versione {revision} è ritirata: {count} versione in uso di un prodotto la indica e non può più rilasciare ordini di lavoro finché non indica un’etichetta attiva.",
+    "retiredReleased_other": "{code}, versione {revision} è ritirata: {count} versioni in uso di prodotti la indicano e non possono più rilasciare ordini di lavoro finché non indicano un’etichetta attiva."
   },
   "keys": {
     "title": "Scorciatoie da tastiera",
@@ -117,7 +117,7 @@
   },
   "new": {
     "title": "Nuova etichetta",
-    "intro": "La revisione 1 nasce come bozza: può essere incompleta; la sua scheda elenca cosa sistemare prima di attivarla.",
+    "intro": "La versione 1 nasce come bozza: può essere incompleta; la sua scheda elenca cosa sistemare prima di attivarla.",
     "kind": "Di chi è l’etichetta",
     "kindStyle": "Etichetta di un modello",
     "kindShared": "Condivisa da più modelli",
@@ -134,7 +134,7 @@
     "from": "Parti da",
     "fromHint": "Il contenuto di un’altra etichetta (di un altro modello, un modello aziendale), oppure i valori predefiniti.",
     "fromDefaults": "I valori predefiniti (il fabbricante legale del modello, it + en, 50 × 80 mm)",
-    "fromOption": "{code} r{revision} · {name}",
+    "fromOption": "{code}, versione {revision} · {name}",
     "width": "Larghezza (mm)",
     "widthHint": "Da 20 a 150 mm",
     "height": "Altezza (mm)",
@@ -142,7 +142,7 @@
     "after": "Crea apre la bozza: il costruttore, l’anteprima e i controlli.",
     "create": "Crea la bozza",
     "problem": {
-      "taken": "Esiste già un’etichetta con questo codice: aprila, oppure avvia una sua nuova revisione.",
+      "taken": "Esiste già un’etichetta con questo codice: aprila, oppure avvia una sua nuova versione.",
       "invalid": "È stata rifiutata così com’è: controlla il codice, le lingue e la misura.",
       "forbidden": "Il tuo ruolo non può scrivere etichette per questa azienda.",
       "failed": "Non è stato possibile creare l’etichetta. Riprova."
@@ -155,8 +155,8 @@
     "unsaved": "Salva prima le modifiche: l’attivazione controlla ciò che è salvato.",
     "problems_one": "{count} cosa da sistemare prima (vedi i controlli)",
     "problems_other": "{count} cose da sistemare prima (vedi i controlli)",
-    "draftExists": "La revisione {revision} è già una bozza: modificala, oppure ritirala prima.",
-    "isDraft": "Questa revisione è la bozza: modificala qui.",
+    "draftExists": "La versione {revision} è già una bozza: modificala, oppure ritirala prima.",
+    "isDraft": "Questa versione è la bozza: modificala qui.",
     "retired": "È già ritirata.",
     "noPrint": "Il tuo ruolo non può mandare etichette a una stampante.",
     "noPrinter": "Nessuna stampante di etichette configurata: un amministratore la aggiunge in Dispositivi e stampanti.",
@@ -179,14 +179,14 @@
   },
   "record": {
     "back": "Etichette e marcature",
-    "title": "{code} r{revision}",
+    "title": "{code}, versione {revision}",
     "kind": "Etichetta DPI del capo",
     "more": "Altre azioni",
     "changed": "Qualcuno ha modificato questa etichetta alle {time}.",
     "changedDirty": "Le tue modifiche non salvate restano su questa pagina finché non ricarichi.",
     "reload": "Ricarica",
-    "frozenActive": "{code} r{revision} è attiva: non si modifica mai. Una modifica è una nuova revisione; gli ordini di lavoro tengono la revisione con cui sono stati rilasciati.",
-    "frozenRetired": "{code} r{revision} è ritirata: conservata com’era. Avvia una nuova revisione per riusarne il contenuto.",
+    "frozenActive": "{code}, versione {revision} è attiva: non si modifica mai. Una modifica è una nuova versione; gli ordini di lavoro tengono la versione con cui sono stati rilasciati.",
+    "frozenRetired": "{code}, versione {revision} è ritirata: conservata com’era. Avvia una nuova versione per riusarne il contenuto.",
     "viewOnly": "Puoi vedere questa bozza, non modificarla."
   },
   "tab": {
@@ -195,8 +195,8 @@
     "prints": "Stampe di prova"
   },
   "action": {
-    "activate": "Attiva la revisione {revision}",
-    "revise": "Nuova revisione {revision}",
+    "activate": "Attiva la versione {revision}",
+    "revise": "Nuova versione {revision}",
     "retire": "Ritira…",
     "test": "Stampa di prova",
     "sheet": "Foglio di stampa (PDF)",
@@ -228,7 +228,7 @@
     "saveFailed": "Non è stato possibile salvare la bozza. Riprova.",
     "activateFailed": "Non è stato possibile attivare l’etichetta. Riprova.",
     "retireFailed": "Non è stato possibile ritirare l’etichetta. Riprova.",
-    "reviseFailed": "Non è stato possibile avviare la nuova revisione. Riprova.",
+    "reviseFailed": "Non è stato possibile avviare la nuova versione. Riprova.",
     "testFailed": "Non è stato possibile inviare l’etichetta di prova. Riprova.",
     "retryFailed": "Non è stato possibile inviare di nuovo la stampa. Riprova.",
     "name": "L’etichetta ha bisogno di un nome.",
@@ -425,7 +425,7 @@
     "dateHint": "Oggi in partenza; qualsiasi giorno per un controllo in avanti o indietro.",
     "failed": "Non è stato possibile disegnare l’anteprima",
     "noStyleTitle": "Nessun modello su cui disegnare l’etichetta",
-    "needStyle": "Un’etichetta condivisa si vede in anteprima su un modello che la indica; nessuna revisione di modello la indica ancora.",
+    "needStyle": "Un’etichetta condivisa si vede in anteprima su un modello che la indica; nessuna versione di un prodotto la indica ancora.",
     "loading": "Disegno dell’etichetta…",
     "fits": "Ci sta",
     "notFits": "Non ci sta",
@@ -449,7 +449,7 @@
     "SAMPLE": "Campione"
   },
   "sheet": {
-    "name": "Etichetta {code} r{revision}",
+    "name": "Etichetta {code}, versione {revision}",
     "ce": "Marcatura CE (segnaposto)",
     "pictogram": "Pittogramma {standard} classe {class} (segnaposto)",
     "care": "{words} (segnaposto)",
@@ -518,30 +518,30 @@
     "other": "Nient’altro."
   },
   "activate": {
-    "title": "Attiva {code} r{revision}",
-    "intro": "Attivare è l’approvazione dell’etichetta: ogni controllo è superato e da ora le etichette dei capi si stampano da questa revisione.",
-    "frozen": "Le etichette attive non si modificano mai: una modifica è la revisione {next}.",
-    "workOrders": "Gli ordini di lavoro tengono la revisione con cui sono stati rilasciati.",
-    "olderActive": "Una revisione più vecchia resta attiva finché non la ritiri: le revisioni di modello e gli ordini di lavoro che la indicano la tengono.",
-    "confirm": "Attiva la revisione {revision}"
+    "title": "Attiva {code}, versione {revision}",
+    "intro": "Attivare è l’approvazione dell’etichetta: ogni controllo è superato e da ora le etichette dei capi si stampano da questa versione.",
+    "frozen": "Le etichette attive non si modificano mai: una modifica è la versione {next}.",
+    "workOrders": "Gli ordini di lavoro tengono la versione con cui sono stati rilasciati.",
+    "olderActive": "Una versione più vecchia resta attiva finché non la ritiri: le versioni di prodotti e gli ordini di lavoro che la indicano la tengono.",
+    "confirm": "Attiva la versione {revision}"
   },
   "retire": {
-    "title": "Ritira {code} r{revision}",
+    "title": "Ritira {code}, versione {revision}",
     "reach": "Nessun nuovo ordine di lavoro si rilascia con questa.",
-    "released_one": "{count} revisione rilasciata di modello la indica ({styles}): non può rilasciare ordini di lavoro finché non indica un’etichetta attiva.",
-    "released_other": "{count} revisioni rilasciate di modelli la indicano ({styles}): non possono rilasciare ordini di lavoro finché non indicano un’etichetta attiva.",
-    "noReleased": "Nessuna revisione rilasciata di modello la indica.",
+    "released_one": "{count} versione in uso di un prodotto la indica ({styles}): non può rilasciare ordini di lavoro finché non indica un’etichetta attiva.",
+    "released_other": "{count} versioni in uso di prodotti la indicano ({styles}): non possono rilasciare ordini di lavoro finché non indicano un’etichetta attiva.",
+    "noReleased": "Nessuna versione in uso di un prodotto la indica.",
     "kept": "Gli ordini di lavoro già rilasciati la tengono e le sue stampe restano agli atti.",
-    "back": "Non si cancella mai: una nuova revisione può partire da questa.",
+    "back": "Non si cancella mai: una nuova versione può partire da questa.",
     "reason": "Perché (resta nello storico)",
     "reasonHint": "Facoltativo, al massimo 500 caratteri.",
     "confirm": "Ritira"
   },
   "revise": {
-    "title": "Avvia la revisione {revision} di {code}",
-    "intro": "Una copia della revisione {revision}, come bozza: la revisione {next}. Modificala, poi attivala.",
-    "keeps": "Questa revisione resta com’è; gli ordini di lavoro tengono la revisione con cui sono stati rilasciati.",
-    "confirm": "Avvia la revisione {revision}"
+    "title": "Avvia la versione {revision} di {code}",
+    "intro": "Una copia della versione {revision}, come bozza: la versione {next}. Modificala, poi attivala.",
+    "keeps": "Questa versione resta com’è; gli ordini di lavoro tengono la versione con cui sono stati rilasciati.",
+    "confirm": "Avvia la versione {revision}"
   },
   "discard": {
     "title": "Annullare le modifiche?",
@@ -549,7 +549,7 @@
     "confirm": "Annulla le modifiche"
   },
   "test": {
-    "title": "Stampa di prova: {code} r{revision}",
+    "title": "Stampa di prova: {code}, versione {revision}",
     "intro": "Un campione su una stampante di etichette, con la scritta PROVA – non per i capi; la stampa resta con l’etichetta.",
     "printer": "Stampante",
     "pickPrinter": "Scegli una stampante di etichette",
@@ -574,19 +574,19 @@
     "FAILED": "Non stampata"
   },
   "versions": {
-    "title": "Revisioni di questo codice",
-    "intro": "Ogni revisione resta; si modifica solo la bozza.",
-    "revision": "Revisione",
+    "title": "Versioni di questo codice",
+    "intro": "Ogni versione resta; si modifica solo la bozza.",
+    "revision": "Versione",
     "status": "Stato",
     "updated": "Aggiornata",
-    "this": "r{revision} (questa)",
-    "revisionN": "r{revision}",
-    "usedBy": "Chi usa questa revisione",
-    "usedByIntro": "Le revisioni di modello che la indicano e gli ordini di lavoro rilasciati con essa.",
-    "styleRevisions": "Revisioni di modello",
+    "this": "Versione {revision} (questa)",
+    "revisionN": "Versione {revision}",
+    "usedBy": "Chi usa questa versione",
+    "usedByIntro": "Le versioni di prodotti che la indicano e gli ordini di lavoro rilasciati con essa.",
+    "styleRevisions": "Versioni di prodotti",
     "style": "Modello",
-    "styleRevision": "Revisione",
-    "noStyle": "Nessuna revisione di modello la indica ancora.",
+    "styleRevision": "Versione",
+    "noStyle": "Nessuna versione di un prodotto la indica ancora.",
     "workOrders_one": "{count} ordine di lavoro rilasciato con essa",
     "workOrders_other": "{count} ordini di lavoro rilasciati con essa",
     "noWorkOrders": "Nessun ordine di lavoro è ancora rilasciato con essa.",
@@ -596,7 +596,7 @@
   },
   "prints": {
     "title": "Stampe di prova",
-    "intro": "Ogni stampa di prova di questa revisione, dalla più recente.",
+    "intro": "Ogni stampa di prova di questa versione, dalla più recente.",
     "failed": "Non è stato possibile leggere le stampe di prova",
     "empty": "Ancora nessuna stampa di prova",
     "emptyBody": "Stampa di prova manda un campione a una stampante di etichette.",

@@ -17,7 +17,7 @@ import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -285,6 +285,8 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
   const context = officeContextOf(caller)
   const seen = await readListFor(caller, listId)
   assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  const refused = action === 'add' ? await caller.withClient((client) => whyNotGive(client, actorOf(context), seen)) : null
+  if (refused) throw new ForbiddenError(refused)
   const ids = [...new Set(body.partyIds)].sort()
   const { result } = await command(caller, { name: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', idempotencyKey, input: { listId, ...body } }, async (tools) => {
     const { tx, now } = tools

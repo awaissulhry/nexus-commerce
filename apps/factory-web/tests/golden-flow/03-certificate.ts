@@ -143,9 +143,9 @@ export default defineStage({
       await select(page, 'Ironing').selectOption({ label: 'Do not iron' })
       await select(page, 'Professional dry cleaning').selectOption({ label: 'Professional dry cleaning in tetrachloroethene (P)' })
       await answerOf(page, 'PATCH', /^\/compliance\/labels\/[0-9a-f-]+$/, () => press(page.getByRole('region', { name: 'Save the draft' }).getByRole('button', { name: 'Save' })))
-      await press(page.getByRole('button', { name: 'Activate revision 1' }).first())
-      await answerOf(page, 'POST', /\/activate$/, () => press(dialog(page).getByRole('button', { name: 'Activate revision 1' })))
-      await expect(page.getByText(/r1 is active: garment labels print from it/).first()).toBeVisible()
+      await press(page.getByRole('button', { name: words('labels')('action.activate', { revision: 1 }) }).first())
+      await answerOf(page, 'POST', /\/activate$/, () => press(dialog(page).getByRole('button', { name: words('labels')('action.activate', { revision: 1 }) })))
+      await expect(page.getByText(words('labels')('done.activated', { code: `LBL-${STYLE.code}`, revision: 1 })).first()).toBeVisible()
       await flow.shot(page, 'label-active')
     })
 

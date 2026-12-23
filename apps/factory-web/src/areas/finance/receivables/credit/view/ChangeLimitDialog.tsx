@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { moneyText } from '../../../costing/model'
 import type { CustomerOption, LimitRow } from '../api'
 import { changeProblems, CREDIT_NAMESPACE, parseLimit, type ChangeDraft } from '../model'
+import { knownName } from '../../../_shared/model'
 
 /** The change dialog's state: a row's limit (`row`), or a new one (`row` null: the customer is chosen in it). */
 export interface ChangeState {
@@ -63,13 +64,13 @@ export function ChangeLimitDialog({
   const [tried, setTried] = useState(state.step === 'review')
   const customer = row ? null : (customers ?? []).find((entry) => entry.id === partyId) ?? null
   const currency = row?.currency ?? customer?.currency ?? 'EUR'
-  const name = row?.party.name ?? (customer ? (customer.tradeName ?? customer.legalName) : '')
+  const name = row?.party.name ?? (customer ? knownName(customer) : '')
   const company = row?.company ?? (companyId ? { id: companyId, code: companyCode } : null)
   const draft: ChangeDraft = { amountText, currency, clear, reason }
   const problems = changeProblems(draft, row ? { limit: row.limit, currency: row.currency } : null, partyId !== null && company !== null)
   const shown = (key: string) => (tried && problems.includes(key as never) ? t(`change.problem.${key}`) : undefined)
   const amount = clear ? null : parseLimit(amountText)
-  const options = useMemo(() => (customers ?? []).map((entry) => ({ value: entry.id, label: `${entry.tradeName ?? entry.legalName} (${entry.code})` })), [customers])
+  const options = useMemo(() => (customers ?? []).map((entry) => ({ value: entry.id, label: `${knownName(entry)} (${entry.code})` })), [customers])
   const before = row ? (row.limit === null || row.limit === undefined ? t('change.none') : moneyText(row.limit, row.currency, locale)) : t('change.none')
   const after = amount === null ? t('change.none') : moneyText(amount, currency, locale)
 

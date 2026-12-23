@@ -54,7 +54,7 @@ export const paymentView = output({
   version: z.number().int(),
   companyId: id(),
   partyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   method: z.enum(PAYMENT_METHODS),
   amount: money.price(z.number().int()),
   currency: z.string(),
@@ -286,6 +286,8 @@ export const openItemsContract = defineContract({
           id: id(),
           /** The invoice's number; a deposit request has none (its order's number names it). */
           number: z.string().nullable(),
+          /** A deposit's own code, which its customer writes in the transfer; null for an invoice. */
+          code: z.string().nullable(),
           docType: z.string().nullable(),
           /** A deposit request: the document its payment brings (TD02, or NONE by its VAT rule). */
           fiscalDocument: z.enum(['TD02', 'NONE']).nullable(),
@@ -335,7 +337,7 @@ const refundBase = {
   version: z.number().int(),
   companyId: id(),
   partyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   source: z.enum(REFUND_SOURCES),
   creditNote: output({ id: id(), number: z.string().nullable(), issueDate: z.string().nullable(), creditOfId: id().nullable(), creditOfNumber: z.string().nullable(), creditOfDocType: z.string().nullable() }).nullable(),
   payment: output({ id: id(), receivedOn: z.string(), externalRef: z.string() }).nullable(),
@@ -383,7 +385,7 @@ export const openRefundsContract = defineContract({
           issueDate: z.string().nullable(),
           companyId: id(),
           partyId: id(),
-          party: output({ code: z.string(), legalName: z.string() }),
+          party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
           currency: z.string(),
           grossTotal: money.price(z.number().int()),
           creditOfId: id(),

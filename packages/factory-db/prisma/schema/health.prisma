@@ -412,6 +412,10 @@ model IncidentPerson {
   /// INJURED only.
   firstAidGiven  Boolean               @default(false)
   sentToHospital Boolean               @default(false)
+  /// INJURED only: somebody answered that INAIL needs no report by days of absence for this person (no day was lost; after a fatal accident: no
+  /// normal report either). When and by whom; both or none. Health: erased with the injury.
+  noDaysReportAt   DateTime?           @db.Timestamptz(3)
+  noDaysReportById String?             @db.Uuid
   version        Int                   @default(1)
   createdAt      DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime              @default(now()) @updatedAt @db.Timestamptz(3)

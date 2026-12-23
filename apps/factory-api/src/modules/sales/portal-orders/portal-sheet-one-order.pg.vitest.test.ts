@@ -143,7 +143,8 @@ describe('the sheet as ONE order (owb- po1.1)', { timeout: SLOW_TEST_TIMEOUT_MS 
     // owb-po-lms4: + picture (a custom line naming no style has none). owr-f1-s2 (pin moved): the two additive keys of owr-s2-1 (#2283) —
     // `pictures` (P11 c, the front + back pair: none for a line naming no style) and `asks` (P14, an ORDER line's open asks: a Draft
     // line none); neither carries a price.
-    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, product: null, material: 'Kangaroo', sizes: null, pieces: 2, picture: null, pictures: null, asks: [], ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
+    // `toTell`: what the customer has still to say of the line (no size is on it).
+    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, product: null, material: 'Kangaroo', sizes: null, pieces: 2, picture: null, pictures: null, toTell: ['sizes'], asks: [], ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
     expect(draftRow.may).toMatchObject({ edit: true, send: true, delete: true, takeBack: false, picture: true })
     const sentRow = sheet.items.find((row: Json) => row.id === A.sentId)
     expect(sentRow).toMatchObject({ kind: 'REQUEST', status: 'REQUESTED', page: { kind: 'request', id: A.sentId }, life: 'SENT' })

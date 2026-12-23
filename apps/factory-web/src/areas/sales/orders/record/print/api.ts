@@ -58,7 +58,7 @@ export const previewSchema = z.object({
       workOrderNumber: z.string().nullable().optional(),
       /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
       codeNumber: z.string().optional(),
-      /** The picture its basket cards carry (the design of the line, else the order's picture, else the product's front); null: none. */
+      /** Of a piece without a design page: its product's picture, as its basket cards carry it; null: the design page is the card's picture too, or none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),

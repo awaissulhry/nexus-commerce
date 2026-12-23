@@ -7,7 +7,7 @@ import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Radio, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { dayInstant, money } from '../../_shared/model'
+import { dayInstant, knownName, money } from '../../_shared/model'
 import { WRITE_OFF_REASONS, type BankLine, type BankMatch, type WriteOffReason } from '../api'
 import { acceptHeld, chooseHeld, CONFIDENCE_TONE, invoiceHref, LEAVE_HELD, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
 import type { BankModel } from './BankView'
@@ -297,7 +297,7 @@ function Suggestion({ line, match, on, model, onPick }: { line: BankLine; match:
         onChange={onPick}
         label={
           <span className="fw-bank-inline">
-            <b>{match.party.legalName}</b>
+            <b>{knownName(match.party)}</b>
             <span className="fw-bank-muted fw-bank-code">{match.party.code}</span>
           </span>
         }
@@ -326,7 +326,7 @@ function Accepted({ line, match, model, reverseHeld, onReverse }: { line: BankLi
     <div className="fw-bank-stack">
       <span className="fw-bank-inline">
         <Pill tone="success">{t('lines.matched')}</Pill>
-        <b>{match.party.legalName}</b>
+        <b>{knownName(match.party)}</b>
         <span className="fw-bank-muted fw-bank-code">{match.party.code}</span>
         <Pill tone={CONFIDENCE_TONE[match.confidence]}>{t(`confidence.${match.confidence}`)}</Pill>
       </span>

@@ -101,7 +101,7 @@
     "title": {
       "papers": "A paper of the law is missing",
       "labels": "The labels of the garments",
-      "box": "A box label must be printed again"
+      "box": "The label of a box"
     },
     "labels": {
       "done": "Every garment has its label, and somebody looked at it.",
@@ -112,13 +112,17 @@
       "pdf": "Open it as a PDF",
       "done": "Printed. Put the new label on the box.",
       "notPrinted": "It did not print. Open it as a PDF.",
-      "notOpened": "It did not open. Try again."
+      "notOpened": "It did not open. Try again.",
+      "waits": "On its way to the printer",
+      "late": "It did not come out. Print the PDF.",
+      "again": "Try the printer again"
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
     "ready": {
       "labels": "The customer puts the labels on",
-      "box": "The address was put right by hand"
+      "box": "The address was put right by hand",
+      "boxOn": "The label is on the box"
     },
     "held": {
       "papers": "First the paper of the law.",

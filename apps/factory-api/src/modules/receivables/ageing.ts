@@ -11,6 +11,7 @@ import { actorOf } from '../../core/context'
 // N33: the filter bar.
 import { RECEIVABLES_FILTERS, RECEIVABLES_VALUES, type OwedFacts } from '@nexus/factory-domain/views/filters/lists/finance'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { asksOf } from '../../platform/list-filters/where'
 import { creditUsedFor } from '../sales/credit/reading'
 
@@ -48,9 +49,9 @@ export async function overduePartyIds(caller: CommandCaller): Promise<ReadonlySe
 }
 
 /** N33: the customers of the list as it opens (they owe today), for the filter bar's choices: through the list's own wall. */
-export async function owingParties(db: Reader, actor: Actor): Promise<{ id: string; legalName: string; country: string | null }[]> {
+export async function owingParties(db: Reader, actor: Actor): Promise<{ id: string; name: string; country: string | null }[]> {
   const rows = (await openInvoices(db, { companyId: null, partyId: null, asOf: today() })).filter((row) => can(actor, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: row.partyId }))
-  return db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true, country: true } })
+  return (await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true, tradeName: true, country: true } })).map((party) => ({ id: party.id, name: partyNameOf(party), country: party.country }))
 }
 
 export async function ageing(caller: CommandCaller, query: AgeingQuery) {
@@ -73,13 +74,14 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
     }
     const partyIds = [...new Set([...groups.values()].map((group) => group.partyId))]
     const companyIds = [...new Set([...groups.values()].map((group) => group.companyId))]
-    const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, country: true /* N33 */ } })).map((party) => [party.id, party]))
+    const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true, country: true /* N33 */ } })).map((party) => [party.id, party]))
     const companies = new Map((await db.company.findMany({ where: { id: { in: companyIds } }, select: { id: true, code: true, legalName: true } })).map((company) => [company.id, company]))
+    const nameOf = (partyId: string): string => (parties.has(partyId) ? partyNameOf(parties.get(partyId)!) : '')
     const needle = query.q?.toLowerCase() ?? null
     const found = [...groups.values()].filter((group) => {
       if (!needle) return true
       const party = parties.get(group.partyId)
-      return party ? party.code.toLowerCase().includes(needle) || party.legalName.toLowerCase().includes(needle) : false
+      return party ? party.code.toLowerCase().includes(needle) || party.legalName.toLowerCase().includes(needle) || (party.tradeName ?? '').toLowerCase().includes(needle) : false
     })
 
     // N33: the filter bar over every row, before the tiles and the page (the day words count from the day the page counts on). The credit
@@ -103,7 +105,7 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
     const filtered = matching
       .filter((group) => (query.bucket === undefined ? true : query.bucket === 'OVERDUE' ? group.totals.overdue > 0 : group.totals.buckets[query.bucket] > 0))
       .filter((group) => passes(facts(group))) // N33
-      .sort((a, b) => b.totals.overdue - a.totals.overdue || b.totals.open - a.totals.open || (parties.get(a.partyId)?.legalName ?? '').localeCompare(parties.get(b.partyId)?.legalName ?? '') || a.partyId.localeCompare(b.partyId))
+      .sort((a, b) => b.totals.overdue - a.totals.overdue || b.totals.open - a.totals.open || nameOf(a.partyId).localeCompare(nameOf(b.partyId)) || a.partyId.localeCompare(b.partyId))
     const start = query.cursor ?? 0
     const page = filtered.slice(start, start + query.limit)
 
@@ -130,7 +132,7 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
         const lateDays = group.oldestDueDate ? daysBetween(group.oldestDueDate, asOf) : null
         return {
           company: { id: group.companyId, code: company?.code ?? '', name: company?.legalName ?? '' },
-          customer: { id: group.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
+          customer: { id: group.partyId, code: party?.code ?? '', name: party ? partyNameOf(party) : '' },
           currency: group.currency,
           open: asMoney('price', group.totals.open),
           overdue: asMoney('price', group.totals.overdue),

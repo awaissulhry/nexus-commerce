@@ -16,6 +16,7 @@ import {
   newDraft,
   readProblemOf,
   takesApprovals,
+  BACK_ALREADY,
   takeBackWords,
   withdrawRefusal,
   type ApprovalsPanelActions,
@@ -137,7 +138,9 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
       await load()
       reloadThread?.()
     } catch (error) {
-      setNotice({ key: withdrawRefusal(error), tone: 'danger' })
+      const key = withdrawRefusal(error)
+      if (key === BACK_ALREADY) setWithdraw(null)
+      setNotice({ key, tone: key === BACK_ALREADY ? 'info' : 'danger' })
       void load()
     } finally {
       setBusy(false)
