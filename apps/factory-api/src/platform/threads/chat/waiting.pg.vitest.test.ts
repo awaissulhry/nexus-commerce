@@ -19,6 +19,7 @@ import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { unsentMessages } from '../../privacy/erasure/sources/shared'
 import type { PersonFacts } from '../../privacy/erasure/sources/type'
 import { lookAtFiles } from '../replies'
+import { knownContentOf } from '../../files/known-content'
 import { postNote, readThread } from '../threads'
 import type { OfficeContext } from '../../../core/context'
 import { discardUpload } from './unused-upload'
@@ -248,18 +249,25 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       const long = await made(plain, stood, { recordId: other!.id })
       await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdAt" = now() - interval '21 days', status = 'DELETED', "deletedAt" = now() WHERE id = $1`, values: [long.id] }])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, stood)).id])).files[0]!.word).toBe('ASK')
-      // Our own colour card, that went to the other customer with a question: asking this one too is daily work.
+      // Our own colour card: it went onto the other customer's order, and from there to them with a question. Asking this one too is daily work.
       const card = `our colour card ${newId()}`
       const [colour] = await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "Colour" LIMIT 1`)
-      const ours = await made(owner(), card)
-      const wentThere = await made(owner(), card, { recordId: other!.id })
+      const [ours, onTheirOrder, wentThere] = [await made(owner(), card), await made(owner(), card, { recordId: other!.id }), await made(owner(), card, { recordId: other!.id })]
       const theirQuestion = newId()
       await planted(h, [
         { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", 'SalesOrder', id, "partyId", 'COLOUR', 'Made-up: this red?', now() + interval '3 days', now(), now() FROM "SalesOrder" WHERE id = $2`, values: [theirQuestion, other!.id] },
         { sql: `UPDATE "StoredFile" SET "recordType" = 'Colour', "recordId" = $2 WHERE id = $1`, values: [ours.id, colour!.id] },
-        { sql: `UPDATE "StoredFile" SET "recordType" = 'ApprovalRequest', "recordId" = $2, "sourceFileId" = $3 WHERE id = $1`, values: [wentThere.id, theirQuestion, ours.id] },
+        { sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [onTheirOrder.id, ours.id] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'ApprovalRequest', "recordId" = $2, "sourceFileId" = $3 WHERE id = $1`, values: [wentThere.id, theirQuestion, onTheirOrder.id] },
       ])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('ASK')
+      // The same chain, but it began on their order: a design of theirs, wherever its copies went.
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = NULL WHERE id = $1`, values: [onTheirOrder.id] }])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')
+      // A maker works with our customers' designs every day: nobody is asked whether it is right for them.
+      const [maker] = await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "Party" WHERE NOT (roles && ARRAY['CUSTOMER', 'BRAND']::"PartyRole"[]) AND cardinality(roles) > 0 LIMIT 1`)
+      const [toMaker] = await adminOf(h)<{ id: string; sha256: string }>(`SELECT id::text AS id, sha256 FROM "StoredFile" WHERE id = $1`, [(await made(plain, card)).id])
+      expect(await owner().withClient((client) => knownContentOf(client, [toMaker!], { partyId: maker!.id, writerId: world.office.sales }))).toEqual(new Map([[toMaker!.id, { asNew: 'GOES', anothers: 'GOES' }]]))
       // The share by hand and "Use on another record" ask the same, inside the write: refused in words, passed by a tick that the history keeps.
       const shared = `shared by hand ${newId()}`
       await saysInside(owner(), shared, other!.id)

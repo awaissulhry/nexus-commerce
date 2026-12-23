@@ -378,7 +378,8 @@
       "supplierBlocked": "Il fornitore è bloccato o archiviato: scegline un altro approvato.",
       "planChanged": "Un piano più recente ha sostituito questo: la pagina mostra ora l’ultimo piano.",
       "lineChanged": "La riga è cambiata nel frattempo (decisa da un’altra persona): è stata riletta.",
-      "needsSupplier": "Scegli un fornitore per ogni riga che non lo ha."
+      "needsSupplier": "Scegli un fornitore per ogni riga che non lo ha.",
+      "nothingToBuy": "Nulla da comprare: è qui, è in arrivo, oppure è già su un ordine."
     },
     "draft": {
       "title": "Bozze d’ordine d’acquisto",

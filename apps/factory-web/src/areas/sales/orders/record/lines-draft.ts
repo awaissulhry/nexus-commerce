@@ -2,9 +2,13 @@ import type { AmendLineInput, Followed, Order, OrderLine } from '../api'
 import type { Phrase } from '../model'
 import { AUTOMATIC_REASONS, type AutomaticReasonKind } from '@nexus/factory-domain/sales/amendments/reasons' // F-OL-03
 import { LINE_HAS_OPEN_ASK, lineHasOpenAskWords } from '@nexus/factory-domain/sales/change-requests/line-fields' // s2-lines-tabs
-import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages' // F-OL-08: the customer's own words
+import { bringWordLists } from '../../../../lib/i18n/bring'
+import { catalogueFor, createTranslator, OUTSIDE_WORDS } from '../../../../lib/i18n/messages' // F-OL-08: the customer's own words
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('orders')
 
 /**
  * F-OL-01 (Order LINES lane) — a change of an order's lines, pure: its goods lines and their sizes, what one typed line sends, and the
@@ -104,6 +108,9 @@ export function autoReasonOf(reason: string | null | undefined): Phrase | null {
 
 /** The language the customer reads this order in (the order's own; the portal speaks Italian or English). */
 export const customerLocaleOf = (order: Pick<Order, 'language'>): Locale => (order.language === 'en' ? 'en' : 'it')
+
+/** The word lists of `customerQuestionOf`, in the customer's language: brought before a save that ends with the question. */
+export const bringCustomerWords = (order: Pick<Order, 'language'>): Promise<void> => bringWordLists(customerLocaleOf(order), ['orders', OUTSIDE_WORDS])
 
 /**
  * The question "accept the new order" (REVISED_ORDER) as the CUSTOMER reads it: the words typed in Review and save as they are; none

@@ -566,6 +566,45 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect(await floorOf(orderId)).toEqual([['50', null, false], ['52', null, false]])
       }))
 
+    it('THE NET holds a work order that was prepared before the print too: prepared, the sheet laid on its line, printed: it stops', () =>
+      inSizes(async () => {
+        const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up team jackets, prepared', styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 2 }] })
+        const { orderId } = await confirmed(draft)
+        const [line] = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+        await ok('manager', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line!.id }] }, 201)
+        const codes = async () => ((await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).filter((problem) => ['SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'MEASUREMENTS'].includes(problem.code)).map((problem) => problem.code)
+        expect(await codes()).toEqual([])
+        await sheetOn('SalesOrderLine', line!.id, 'Ivo')
+        expect(await codes()).toEqual(['SEVERAL_TO_MEASURE'])
+        const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+        await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version: await versionOf(orderId), ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}), override: { reason: REASON, codes: [...preview.overrideCodes, 'SEVERAL_TO_MEASURE'] } }, 409)
+      }))
+
+    it('THE NET holds every page that is printed: a work order released by hand before the print; a page of measures printed again', () =>
+      inSizes(async () => {
+        const made = async (pieces: number): Promise<{ orderId: string; lineId: string }> => {
+          const { orderId } = await confirmed(await draftWith({ kind: 'DESCRIBED', description: 'Made-up team jackets, released', styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: pieces }] }))
+          return { orderId, lineId: (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId]))[0]!.id }
+        }
+        const stopsOf = async (orderId: string) => ((await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).map((problem) => problem.code as string).filter((code) => code.startsWith('SEVERAL_'))
+        // Released by hand: nothing of the line is open and nothing of it starts, but its pages are printed with the first print.
+        const byHand = await made(2)
+        await ok('manager', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: byHand.lineId }] }, 201)
+        await force(`UPDATE "WorkOrder" SET status = 'RELEASED', "releasedAt" = now() WHERE id IN (SELECT "workOrderId" FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1)`, [byHand.lineId])
+        expect(await stopsOf(byHand.orderId)).toEqual([])
+        await sheetOn('SalesOrderLine', byHand.lineId, 'Jan')
+        expect(await stopsOf(byHand.orderId)).toEqual(['SEVERAL_TO_MEASURE'])
+        // Printed, then a second sheet: its page is not printed again until somebody looked whose it is; its design page is.
+        const again = await made(1)
+        await sheetOn('SalesOrderLine', again.lineId, 'Kim')
+        await printedWith(again.orderId)
+        const page = { reason: 'LOST', pages: [{ salesOrderLineId: again.lineId, page: 1, kind: 'MEASUREMENTS' }], cards: [] }
+        await ok('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 201)
+        await sheetOn('SalesOrderLine', again.lineId, 'Lou')
+        const held = await refused('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 409)
+        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 fogli di misure')]])
+      }))
+
     it('THE NET: a sheet laid on a line by hand: with several pieces, or beside another sheet, the print stops, whatever is ticked', () =>
       inSizes(async () => {
         const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up team jackets', styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 2 }] })

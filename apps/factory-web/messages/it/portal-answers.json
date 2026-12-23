@@ -56,6 +56,7 @@
     "signedMade": "Firmato: {name}. La fabbrica lo fa come lo vedete qui.",
     "later": "Più tardi",
     "yesOne": "Sì",
+    "yesTo": "Sì a {name}",
     "yesThese_one": "Sì a {count}",
     "yesThese_other": "Sì a questi {count}",
     "changeOnly_one": "Inviate che cosa cambiare",

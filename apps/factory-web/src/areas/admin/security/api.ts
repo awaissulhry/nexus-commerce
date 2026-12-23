@@ -16,7 +16,7 @@ export const PROTECTION_FACTS = ['inTransit', 'atRest', 'secrets', 'bank', 'head
 export const PROTECTION_STATES = ['on', 'off', 'provider', 'partly'] as const
 export const DRILL_STATES = ['none', 'failed', 'overdue', 'due_soon', 'ok'] as const
 export const REFUSAL_CODES = ['floor', 'money', 'template', 'already', 'notAsked', 'held', 'stale', 'lockOut'] as const
-export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing'] as const
+export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing', 'moneyFurther'] as const
 
 const statusLine = z.object({
   part: z.enum(STATUS_PARTS),

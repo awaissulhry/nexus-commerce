@@ -60,7 +60,7 @@ export interface BrowserSubscription {
 }
 
 /** The worker of this scope, installed and running. */
-async function registration(scope: PushScope): Promise<ServiceWorkerRegistration> {
+export async function registration(scope: PushScope): Promise<ServiceWorkerRegistration> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) throw new Error('push-browser')
   const found = await navigator.serviceWorker.register(PUSH_WORKER_PATH, { scope })
   // Not `navigator.serviceWorker.ready`: that is the worker of THIS page's address, which may be another scope's.

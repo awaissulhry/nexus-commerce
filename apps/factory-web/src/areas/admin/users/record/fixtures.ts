@@ -22,10 +22,17 @@ type Case = { kind: 'user'; model: UserRecordModel; sessions?: UserSessionsModel
 const companies = COMPANIES.map((company) => ({ id: company.id, name: company.legalName, sites: company.sites.map((site) => ({ id: site.id, name: site.name })) }))
 const CAN = { suspend: true, reactivate: true, deactivate: true, resetPassword: true, assign: true }
 const dora = USERS[3]!
+const PRICED = ROLES.find((role) => role.audience === 'office' && role.grains.includes('price') && role.key !== 'owner')!
+const PLAIN = ROLES.find((role) => role.audience === 'office' && role.grains.length === 0 && role.permissions.length > 0)!
 const user = (over: Partial<UserRecordModel> = {}): Case => ({
   kind: 'user',
   model: { prefix: PREFIX, tab: 'roles', user: dora, me: DEMO_USER.id, assignments: loaded(ASSIGNMENTS), roles: ROLES, companies, can: CAN, lastAdmin: false, stepUp: STEP_UP_CLOSED, ...over },
 })
+/** Prices of one company beside a role without money for every company. */
+const MONEY_FURTHER = [
+  { ...ASSIGNMENTS[0]!, id: 'further-1', roleId: PRICED.id, roleKey: PRICED.key, roleName: PRICED.name, allCompanies: false, companyIds: [companies[0]!.id], siteIds: [], partyIds: [] },
+  { ...ASSIGNMENTS[0]!, id: 'further-2', roleId: PLAIN.id, roleKey: PLAIN.key, roleName: PLAIN.name, allCompanies: true, companyIds: [], siteIds: [], partyIds: [] },
+]
 const SESSIONS: UserSessionsModel = { prefix: PREFIX, name: dora.displayName, self: false, read: { state: 'ok', sessions: DEMO_PERSON_SESSIONS }, confirm: null, notice: null }
 const sessionsCase = (over: Partial<UserSessionsModel> = {}, record: Partial<UserRecordModel> = {}): Case => ({ ...(user({ tab: 'sessions', ...record }) as Extract<Case, { kind: 'user' }>), sessions: { ...SESSIONS, ...over } })
 const anna = WORKERS[0]!
@@ -55,6 +62,12 @@ export const designScreen = defineDesignScreen<Case>({
   view: RecordDesign,
   cases: [
     { id: 'roles', label: 'Office: roles & scope', model: user(), note: 'Role × where × when; what they can do in sentences with their money sight; an ended role stays listed.' },
+    {
+      id: 'roles-money-further',
+      label: 'Office: two roles that do not go together',
+      model: user({ assignments: loaded(MONEY_FURTHER) }),
+      note: 'One shows money of one company only, the other reaches every company: which two, why, and the two ways out.',
+    },
     { id: 'give-role', label: 'Office: give a role', model: user({ dialog: 'give-role' }), note: 'The summary says when the role raises rights: the API then asks for a fresh code.' },
     { id: 'give-role-step-up', label: 'Office: give a role, fresh code', model: user({ dialog: 'give-role', busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.giveRole', problem: null } }) },
     { id: 'roles-selected', label: 'Office: two roles ticked, End 2', model: user({ selected: [ASSIGNMENTS[0]!.id, ASSIGNMENTS[1]!.id] }), note: 'Both live: End 2. Shift-click ticks a range; x ticks the focused row.' },

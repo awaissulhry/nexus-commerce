@@ -10,6 +10,9 @@ import { getLibrary, installStandard, type KpiLibrary } from './api'
 import { download } from './files'
 import { csvName, definitionsCsv, KPI_LIVE_EVENTS, kpiHref, kpisCanOf, libraryAddressOf, libraryHref, libraryRows, readProblem, writeProblem, type LibraryAddress } from './model'
 import { LibraryView, type LibraryModel } from './view/LibraryView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('home-kpis')
 
 /**
  * `/w/<company>/home/kpis?q=&area=` (SCR-249, the KPI library): reads every KPI once (GET /insights/kpis, the address's

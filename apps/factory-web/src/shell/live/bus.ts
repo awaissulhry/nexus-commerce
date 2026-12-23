@@ -30,6 +30,8 @@
  *     never retries those) is opened again after `reopenMs`; its `ready` tells every listener to read again.
  */
 
+import { forgetAsked } from '../../lib/api/asked-once'
+
 /** What a listener receives: one hint. `companyId` and `siteId` are the record's, when it has them. */
 export interface LiveChange {
   type: string
@@ -233,6 +235,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     notify()
   }
   const resyncAll = () => {
+    forgetAsked() // what was asked before the break says nothing about now
     for (const listener of [...listeners]) listener.onResync?.()
   }
   // owr-b-40: an automatic read-again (the fallback poll, a reconnect) lets the mark go after STALE_GRACE_MS, unless a read fails again.
@@ -261,6 +264,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   const onChange = (event: MessageEvent<string>) => {
     const change = parseLiveData(event.data)
     if (!change) return
+    forgetAsked() // the listeners' questions are about after this change
     for (const listener of [...listeners]) listener.onChange?.(change)
   }
   // The browser reconnects by itself (`retry: 5000`); until `ready` comes again the fallback poll keeps the screens fresh.

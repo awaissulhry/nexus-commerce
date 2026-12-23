@@ -48,7 +48,7 @@ export async function whoseYesOf(db: Reader, reader: YesReader, waits: ReadonlyM
   const names = await peopleNames(db, all.map((task) => task.requestedById))
   const roleIds = [...new Set(all.flatMap((task) => (task.approverRoleId ? [task.approverRoleId] : [])))]
   const roles = new Map((roleIds.length === 0 ? [] : await db.role.findMany({ where: { id: { in: roleIds } }, select: { id: true, key: true, name: true } })).map(({ id, ...role }) => [id, role]))
-  // Most orders of one customer wait for the same people: they are read once. Of another customer it may be others, so the customer is asked with it.
+  // Most orders of one customer wait for the same people: they are read once. Of another customer, or about another kind of record, it may be others.
   const customers = new Map((all.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...tasks.keys()] } }, select: { id: true, partyId: true } })).map((order) => [order.id, order.partyId]))
   const deciders = new Map<string, readonly { readonly name: string }[]>()
   for (const { orderId, what } of looked) {
@@ -63,7 +63,7 @@ export async function whoseYesOf(db: Reader, reader: YesReader, waits: ReadonlyM
       out.set(orderId, { ...NOBODY, what, asked: true, changed: { by: (task.requestedById && names.get(task.requestedById)) || null, mine, takeBack: mine || reader.decides(task.companyId) } })
       continue
     }
-    const same = [customers.get(orderId) ?? orderId, task.approverRoleId, task.approverUserId, task.companyId, task.siteId, ...[...askers].sort()].join('|')
+    const same = [customers.get(orderId) ?? orderId, task.recordType, task.approverRoleId, task.approverUserId, task.companyId, task.siteId, ...[...askers].sort()].join('|')
     const people = deciders.get(same) ?? (await decidersOf(db, reader.tenantId, task, task, askers, now, task))
     deciders.set(same, people)
     out.set(orderId, { what, asked: true, changed: null, role: (task.approverRoleId && roles.get(task.approverRoleId)) || null, people: people.slice(0, NAMES_MAX).map((person) => person.name) })

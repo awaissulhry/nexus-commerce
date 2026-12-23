@@ -458,7 +458,7 @@ export function FloorFinal() {
       // Another person released one of these garments meanwhile: the order is read again, and what is gone leaves the list.
       const now = release.serials.length > 0 ? (await reload())?.final.cells.find((entry) => entry.workOrderSizeId === release.cellId) : undefined
       const serials = now ? stillReady(release.serials, now.readySerials) : release.serials
-      return setStage({ ...release, ...(release.serials.length > 0 ? { serials, quantity: serials.length } : {}), signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, fix: entry.fix })) })
+      return setStage({ ...release, ...(release.serials.length > 0 ? { serials, quantity: serials.length } : {}), signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, messageIt: entry.messageIt, fix: entry.fix })) })
     }
     setStage({ ...release, signing: false })
     setNotice(answer.problem)
@@ -1189,7 +1189,8 @@ export function FloorFinal() {
         return stage.field ? null : { type: 'open-inspection' }
       case 'checklist':
         if (stage.failing || hold || !inspection) return null
-        return checklistComplete(inspection.checklist, groups) ? { type: 'sign' } : { type: 'pass-group' }
+        // Never the whole group by a key: its press stands under its last check.
+        return checklistComplete(inspection.checklist, groups) ? { type: 'sign' } : null
       case 'release':
         return stage.signing ? null : { type: 'release-confirm' }
       case 'done':
@@ -1293,7 +1294,7 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
     made,
     rule: final.rule.rule,
     customerListed: final.rule.customerListed,
-    documents: final.documents.map((document) => document.message),
+    documents: final.documents.map((document) => (context.language === 'it' && document.messageIt ? document.messageIt : document.message)),
     cells,
     inspections: final.inspections.map((entry) => ({ label: entry.label, status: entry.status })),
     open: openInspection ? { label: openInspection.label, yours: read?.yours ?? false } : null,

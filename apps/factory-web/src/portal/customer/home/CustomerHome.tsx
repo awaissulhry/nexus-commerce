@@ -1,5 +1,6 @@
 'use client'
 
+import { BringNext } from '../../../lib/next-page/BringNext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -24,6 +25,9 @@ import { HomePackages } from '../packages/HomePackages'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import { useHomeWords } from './words'
+
+/** What the page Orders draws first, brought while Home is read. */
+const ORDERS_LISTS = ['portal-orders', 'lists', 'order-draft', 'portal-ordering', 'portal-order-acts', 'request-compose', 'portal-order-page', 'portal-production', 'list-filters', 'change-log'] as const
 
 /**
  * `/p/<party>` for a customer, and `/p/<party>/waiting`: what waits for the customer stands first and is answered here (the designs that need
@@ -292,6 +296,8 @@ function HomeContainer() {
   usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), DEFAULT_TIME_ZONE), ordersKey: ordersBuilt, newOrder: newOrderHref && !start ? { href: newOrderHref, icon: <Plus size={16} aria-hidden /> } : null }))
 
   return (
+    <>
+      <BringNext page="portal.orders" href={ordersBuilt && seesOrders ? `${prefix}/orders` : null} lists={ORDERS_LISTS} />
     <CustomerHomeView
       packages={<HomePackages onCount={setPackages} />}
       answers={answers}
@@ -343,5 +349,6 @@ function HomeContainer() {
         },
       }}
     />
+    </>
   )
 }

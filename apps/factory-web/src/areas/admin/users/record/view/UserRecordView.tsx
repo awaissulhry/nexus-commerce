@@ -20,7 +20,7 @@ import { givableRoles, giveRoleHeld } from '../../model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
-import { endReach, giveRoleProblems, lifecycleHeld, raises, type GiveRoleDraft, type UserDialog, type UserRecordModel, type UserTab } from '../model'
+import { endReach, giveRoleProblems, moneyFurther, type MoneyFurther, lifecycleHeld, raises, type GiveRoleDraft, type UserDialog, type UserRecordModel, type UserTab } from '../model'
 import { assignmentColumns } from './columns'
 import { CopyLink } from '../../view/CopyLink'
 
@@ -238,8 +238,11 @@ function RolesTab({ model, open, selected, onSelect, actions }: { model: UserRec
   const grains = model.roles ? grainsOf(live.map((assignment) => roleOf(assignment.roleId) ?? { grains: [] })) : null
   const picked = selectedAmong(items ?? [], selected)
   const reach = endReach(picked, model)
+  // Given before this was asked, or left so when a third role ended.
+  const further = items && model.roles ? moneyFurther(items, model.roles, model.companies, new Date()) : null
   return (
     <div className="fw-adm-stack">
+      {further && <MoneyFurtherBanner further={further} title={t('user.further.has', { name: model.user?.displayName ?? '' })} />}
       {items && (
         <Card header={t('user.canDo')} headingLevel={2} padded>
           {live.length === 0 ? (
@@ -312,9 +315,11 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
   const words = useRoleWords()
   const raising = model.roles ? raises(draft.roleId, model.assignments.items ?? [], model.roles) : true
   const held = role ? giveRoleHeld(role, model.giverIsOwner ?? false) : null
+  // Beside the roles they hold, would money show further than it was given? Said while it is picked; the server refuses it the same way.
+  const further = !held && ready && model.roles ? moneyFurther(model.assignments.items ?? [], model.roles, model.companies, new Date(), draft) : null
   const submit = () => {
     setTried(true)
-    if (ready && !held && !model.busy) void actions?.onGiveRole?.(draft)
+    if (ready && !held && !further && !model.busy) void actions?.onGiveRole?.(draft)
   }
   return (
     <Modal
@@ -326,7 +331,7 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" onClick={submit} heldReason={held ? t(held) : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
+          <Button variant="primary" onClick={submit} heldReason={held ? t(held) : further ? t('user.further.held') : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
             {t('user.giveRole')}
           </Button>
         </>
@@ -370,13 +375,26 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
             <Input type="date" value={draft.validTo} onChange={(event) => setDraft({ ...draft, validTo: event.target.value })} />
           </Field>
         </div>
-        {role && (
+        {further && <MoneyFurtherBanner further={further} title={t('user.further.title', { name: model.user?.displayName ?? '' })} />}
+        {role && !further && (
           <Banner tone={raising ? 'warning' : 'info'} title={t('user.give.summary', { name: model.user?.displayName ?? '', role: words.name(role), where: scopeWords(draft.scope, model.companies, t('scope.all')) || '—' })}>
             {raising ? t('user.give.raises') : t('user.give.noRaise')}
           </Banner>
         )}
       </form>
     </Modal>
+  )
+}
+
+/** Two roles of one person that do not go together: which, why, and the two ways out. */
+function MoneyFurtherBanner({ further, title }: { further: MoneyFurther; title: string }) {
+  const t = useT('admin')
+  const words = useRoleWords()
+  const roles = { limited: words.name(further.limited), wider: words.name(further.wider) }
+  return (
+    <Banner tone="danger" title={title}>
+      {t('user.further.why', { ...roles, money: further.grains.map((grain) => t(`grains.short.${grain}`)).join(', ') })} {t('user.further.do', roles)}
+    </Banner>
   )
 }
 

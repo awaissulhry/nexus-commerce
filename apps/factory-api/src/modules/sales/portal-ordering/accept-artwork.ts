@@ -69,8 +69,8 @@ interface Made {
  *
  * A SHEET OF MEASURES cuts every garment of the line it lies on, so it goes to a line only when everybody on that line names it: the people of the
  * WHOLE request are asked, whichever row the sheet lies on (or none), and a sheet that names two garments of a rider, or several riders, goes to each of
- * them (`also`: copies after the command). One that nobody names is of the one person of its row, or of its row's one garment. Every other sheet goes
- * to the order itself, and that is said (sheetsOnOrderWords): nobody is cut by a guess.
+ * them (`also`: copies after the command). One that nobody names is of the one person of its row, or of the one garment of a row that names
+ * nobody. Every other sheet goes to the order itself, and that is said (sheetsOnOrderWords): nobody is cut by a guess.
  */
 export async function moveRequestFiles(tools: CommandTools, requestId: string, orderId: string, lineMap: readonly AcceptLineMapEntry[], people: readonly { readonly id: string; readonly lineId: string; readonly measurementFileId: string | null }[]): Promise<MovedFile[]> {
   const toOrder = { recordType: 'SalesOrder' as const, recordId: orderId }
@@ -90,7 +90,7 @@ export async function moveRequestFiles(tools: CommandTools, requestId: string, o
     const ofRow = people.filter((person) => person.lineId === row)
     const naming = people.filter((person) => person.measurementFileId !== null && fileIds.includes(person.measurementFileId))
     const names = new Set((naming.length > 0 ? naming : ofRow.length === 1 ? ofRow : []).map((person) => person.id))
-    const to = (names.size > 0 ? lines.filter((line) => line.people !== undefined && line.people.length > 0 && line.people.every((id) => names.has(id))) : made.length === 1 && made[0]!.alone ? made : []).map((line) => line.lineId)
+    const to = (names.size > 0 ? lines.filter((line) => line.people !== undefined && line.people.length > 0 && line.people.every((id) => names.has(id))) : ofRow.length === 0 && made.length === 1 && made[0]!.alone ? made : []).map((line) => line.lineId)
     // A row that became no line keeps what is on it.
     if (to.length === 0 && row !== null && made.length === 0) continue
     for (const recordType of ['PortalOrderRequest', 'PortalOrderRequestLine'] as const) {

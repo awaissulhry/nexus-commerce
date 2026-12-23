@@ -1,5 +1,5 @@
 import { createElement, type ComponentType, type ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import LinksLayout from '../../app/(links)/layout'
 import PortalLayout from '../../app/(portal)/layout'
 import { designScreen as officeChangeRecord } from '../../areas/products/changes/record/fixtures'
@@ -14,6 +14,9 @@ import { useDsWords } from './ds-parts'
 import { LOCALES, type Locale } from './locales'
 import { CATALOGUE, OUTSIDE_WORDS, outsideWordsOf, placeholdersOf, type Reader } from './messages'
 import { ReaderProvider, useReader, useScopedT, useT } from './provider'
+
+// A part of the server that draws nothing and waits for the request's address: not of this test.
+vi.mock('./ProgramLists', () => ({ ProgramLists: () => null }))
 
 /**
  * fix-voi-2 — the portal's own words for the keys it shares with the office (messages.ts Reader, outside-words.json): the portal

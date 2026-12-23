@@ -517,7 +517,7 @@
       "customer": "Scegli il cliente.",
       "problem": "Scrivi cosa non va."
     },
-    "problemFromLine": "Vuoto: le parole della riga del reso",
+    "problemFromLine": "Vuoto: quello che il cliente ha scritto sul reso. Il cliente legge quelle parole; quello che scrivi qui resta in ufficio.",
     "problemHint": "Con le parole del cliente",
     "problemLabel": "Problema",
     "received": "Il capo è arrivato con il cliente (parte come ricevuta)",

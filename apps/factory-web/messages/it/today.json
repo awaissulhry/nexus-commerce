@@ -67,10 +67,10 @@
       "waits_other": "{orders} lo aspettano prima della stampa",
       "waitsMore_one": "{orders} e {count} altro lo aspettano prima della stampa",
       "waitsMore_other": "{orders} e altri {count} lo aspettano prima della stampa",
-      "needs_one": "Serve per {orders}. La stampa può partire anche senza, con un motivo",
-      "needs_other": "Serve per {orders}. La stampa può partire anche senza, con un motivo",
-      "needsMore_one": "Serve per {orders} e {count} altro. La stampa può partire anche senza, con un motivo",
-      "needsMore_other": "Serve per {orders} e altri {count}. La stampa può partire anche senza, con un motivo",
+      "needs_one": "Tanto serve per {orders}. La stampa può partire anche senza, con un motivo",
+      "needs_other": "Tanto serve in tutto per {orders}. La stampa può partire anche senza, con un motivo",
+      "needsMore_one": "Tanto serve in tutto per {orders} e {count} altro. La stampa può partire anche senza, con un motivo",
+      "needsMore_other": "Tanto serve in tutto per {orders} e altri {count}. La stampa può partire anche senza, con un motivo",
       "by": {
         "CUSTOMER_ASKS": "Risponde: {who}.",
         "CERTIFICATE": "Lo aggiunge: {who}.",
@@ -129,8 +129,10 @@
         "CUSTOMER_ASKS": "Rispondi",
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",
-        "MATERIAL": "Ordinalo"
-      }
+        "MATERIAL": "Ordinalo",
+        "written": "Apri l’ordine"
+      },
+      "written": "{name}: {amount} sono su {order}, che non è ancora partito"
     },
     "bell_one": "{count} riga nuova nella campanella",
     "bell_other": "{count} righe nuove nella campanella",

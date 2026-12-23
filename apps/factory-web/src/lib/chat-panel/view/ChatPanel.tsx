@@ -27,6 +27,9 @@ import { ChatList } from './ChatList'
 import { ChatPicture } from './ChatPicture'
 import { ResizeEdge } from './ResizeEdge'
 import '../chat-panel.css'
+import { readsLists } from '../../i18n/program-lists'
+
+readsLists('record-thread-partner', 'record-thread-card')
 
 export interface ChatPanelProps {
   readonly door: ChatDoor

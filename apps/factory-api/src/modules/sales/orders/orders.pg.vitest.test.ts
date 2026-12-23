@@ -1694,7 +1694,7 @@ describe('SEED-SO-0002 is seeded PARTLY_SHIPPED, the status its facts give (B-OO
     const owner = await one<{ partyId: string }>('SELECT "partyId" FROM "SalesOrder" WHERE id = $1', [so2])
     expect(sender.partyId).toBe(owner.partyId)
     const read = (await ok('h.reader', 'GET', orderUrl(so2))).order
-    expect(read.chain.portalOrder).toEqual({ id: request.id, number: request.number, sentAt: request.sentAt!.toISOString(), sentBy: sender.displayName })
+    expect(read.chain.portalOrder).toEqual({ id: request.id, number: request.number, subject: null, sentAt: request.sentAt!.toISOString(), sentBy: sender.displayName })
     // A person limited to another customer: the order is the unknown id's (never its portal order).
     expect((await call('h.otherParty', 'GET', orderUrl(so2))).status).toBe(404)
   })

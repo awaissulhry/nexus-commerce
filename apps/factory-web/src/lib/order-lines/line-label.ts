@@ -5,6 +5,9 @@ import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 import { sheetPartWords } from '../product-sheet/sheet-words'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists('products')
 
 /**
  * owr-a-f15b (F15 W10; prototype rec.js:61 `lineLabel = (it, i) => KIND_WORD[it.kind] + ' ' + (i + 1)`) — THE name of an order's line

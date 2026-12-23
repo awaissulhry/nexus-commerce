@@ -44,9 +44,10 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
+import { nameInstead } from '../../brand-privacy/facts' // the designer's wall
 import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
 import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
-import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
+import { answerWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { draftPrivacy } from '../../brand-privacy/portal' // N22
 import { factsOf, factsOfLine, namedByCustomer, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -401,7 +402,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   }))
   // ---- end B-CP-075
   // od-s s.2 (W2): who saved it, from the reader's side (the portal never names a factory worker; the office names every person).
-  const savedBy = await savedByOf(writer, row.partyId, row.lastEditedById)
+  const saver = await savedByOf(writer, row.partyId, row.lastEditedById)
+  const instead = writer.door === 'office' && saver.who === 'COLLEAGUE' && saver.name !== null ? await writer.inTenant((db) => nameInstead(db, writer.actor, row, row.id)) : null // the designer's wall
+  const savedBy = instead === null ? saver : { ...saver, name: instead }
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
@@ -505,9 +508,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
   }))
   // The designer's wall: what the customer typed, without a way to a person in it.
-  const words = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note }, ['subject', 'note']) : row
+  const readBy = <T>(request: T): T => (sees.people === false ? answerWithoutContacts(request) : request)
   return {
-    request: {
+    request: readBy({
       id: row.id,
       // owr-s2-9c (the portal series wall): the office's RQ- number in the office door only; the portal reads none (D7: "Your order"
       // until Confirm; the order it became is named by the customer's own number words in `salesOrder`).
@@ -516,12 +519,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       status: row.status as RequestStatus,
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
-      subject: words.subject, // od-s s.3 (addendum R2): the draft's title
+      subject: row.subject, // od-s s.3 (addendum R2): the draft's title
       lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
       shipToAddressId: sees.address ? row.shipToAddressId : null, // N22
       requestedDate: dayText(row.requestedDate),
-      note: words.note,
+      note: row.note,
       currency: row.currency,
       createdAt: iso(row.createdAt)!,
       updatedAt: iso(row.updatedAt)!,
@@ -569,7 +572,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       stillOpen: draftStillOpen(lines, people, row, shipToInUseOf(row, addresses), day, undefined, sheetLines),
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
       ...(writer.door === 'portal' ? { designStarted } : {}),
-    },
+    }),
     addresses: (sees.address ? (sees.people === false ? addresses.map(withoutPerson) : addresses) : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
     ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"
     seesPrices,

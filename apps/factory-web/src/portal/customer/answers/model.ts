@@ -141,11 +141,16 @@ export const countsOf = (answers: readonly Answer[]): { readonly yes: number; re
   return { yes, change: answers.length - yes }
 }
 
+/** A name as a button has room for it; the window's title says all of it. */
+const BUTTON_NAME = 28
+const shortName = (name: string): string => (name.length > BUTTON_NAME ? `${name.slice(0, BUTTON_NAME - 1).trimEnd()}…` : name)
+
 /** The main button's words (a key of `portal-answers` with its numbers); null: nothing is said yet. */
-export function sendKeyOf(asks: readonly Ask[], answers: readonly Answer[]): { readonly key: string; readonly params: Readonly<Record<string, number>> } | null {
+export function sendKeyOf(asks: readonly Ask[], answers: readonly Answer[]): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {
   const { yes, change } = countsOf(answers)
   if (yes === 0 && change === 0) return null
-  if (change === 0) return asks.length === 1 ? { key: 'window.yesOne', params: {} } : { key: 'window.yesThese', params: { count: yes } }
+  if (change === 0 && asks.length === 1) return asks[0]!.name ? { key: 'window.yesTo', params: { name: shortName(asks[0]!.name) } } : { key: 'window.yesOne', params: {} }
+  if (change === 0) return { key: 'window.yesThese', params: { count: yes } }
   if (yes === 0) return { key: 'window.changeOnly', params: { count: change } }
   return { key: 'window.both', params: { yes, change } }
 }
@@ -169,9 +174,12 @@ const isOnePicture = (ask: Ask): boolean => isPictured(ask) && ask.files.length 
 /**
  * What the window shows, one after the other. The ones with ONE picture (designs, samples, materials) go together with one yes: their card
  * shows all there is to see. One with more pictures or a PDF is asked alone, all of it drawn; so is anything with a day, lines or an amount,
- * with its facts: nobody says yes to what the window did not show.
+ * with its facts: nobody says yes to what the window did not show. `pressed`: the one whose picture was pressed is asked first and alone, so the
+ * yes is for that one; the others follow.
  */
-export function stepsOf(asks: readonly Ask[]): readonly (readonly Ask[])[] {
+export function stepsOf(asks: readonly Ask[], pressed: string | null = null): readonly (readonly Ask[])[] {
+  const first = asks.find((ask) => ask.id === pressed)
+  if (first) return [[first], ...stepsOf(asks.filter((ask) => ask !== first))]
   const together = asks.filter(isOnePicture)
   return [...(together.length > 0 ? [together] : []), ...[...asks.filter((ask) => isPictured(ask) && !isOnePicture(ask)), ...asks.filter((ask) => !isPictured(ask))].map((ask) => [ask])]
 }
