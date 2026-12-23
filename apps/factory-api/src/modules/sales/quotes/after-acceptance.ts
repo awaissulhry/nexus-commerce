@@ -8,6 +8,7 @@ import { sendEmail } from '../../../platform/email-out/outbound'
 import { depositOfVersion, depositViewOf, instructionsFor, requestDepositInCommand, type DepositView } from '../deposits/deposits'
 import { makeOrderInCommand, type OrderWait } from '../orders/make'
 import { quotePartyOf } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What follows an acceptance (B-W1-24; SAL-093, SAL-195, FIN-066; PLAN §4.7 06a-accept → 06b-deposit → 07-order). The
@@ -112,7 +113,7 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
       tools.audit({ action: 'quotes.confirmAccept', recordType: 'Quote', recordId: ids.quoteId, companyId: quote.companyId, after: { versionId: version.id, mailed: false, why: !to ? 'no address' : 'no sender' } })
       return { outboundId: null }
     }
-    const mail = acceptanceMail({ language, number, acceptedAt: acceptance.acceptedAt, timeZone: 'Europe/Rome', signerName: acceptance.signerName, depositText })
+    const mail = acceptanceMail({ language, number, acceptedAt: acceptance.acceptedAt, timeZone: await companyZone(tx, quote.companyId), signerName: acceptance.signerName, depositText })
     const sent = await sendEmail(tools, {
       record: { type: 'Quote', id: ids.quoteId },
       sender: { userId: sender.id, name: sender.displayName, email: sender.email },

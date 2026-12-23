@@ -14,11 +14,11 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listFilter } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
-import { TIME_ZONE } from '../../_shared/model'
 import type { DayRow } from '../api'
 import { dayNotSelectable, dayShort, DAYS_BAR, inlineCodeOffered, placesHidden, plannedText, selectionOf, tileOf } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
 import { DayPill, placeChoices, said, useAttendanceWords, type AttendanceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 export const dayKeys = (t: AttendanceWords): ListKey[] => [
   { keys: ['a'], does: t('keys.approve') },
@@ -90,7 +90,7 @@ export function DaysPanel({ model, actions, onHelp }: { model: AttendanceModel; 
       { colId: 'manual', headerName: t('col.manual'), width: 104, valueGetter: (params) => (params.data?.manual ? t('days.manual') : '') },
       { colId: 'absence', headerName: t('col.absence'), width: 170, valueGetter: (params) => (params.data ? t(`absence.${params.data.absence}`) : ''), cellRenderer: AbsenceCell },
       { colId: 'status', headerName: t('col.status'), width: 120, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<DayRow>) => (params.data ? <DayPill status={params.data.status} /> : null) },
-      { colId: 'approved', headerName: t('col.approved'), width: 110, valueGetter: (params) => (params.data?.approvedAt ? formatDate(params.data.approvedAt, { locale, timeZone: TIME_ZONE }) : '') },
+      { colId: 'approved', headerName: t('col.approved'), width: 110, valueGetter: (params) => (params.data?.approvedAt ? formatDate(params.data.approvedAt, { locale, timeZone: pageTimeZone() }) : '') },
     ]
   }, [t, locale, actions, teams, lines, codes, can, cells])
 

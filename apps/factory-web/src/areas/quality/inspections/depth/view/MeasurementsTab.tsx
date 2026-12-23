@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { type KeyboardEvent } from 'react'
 import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { ToleranceCell } from '@nexus/ui/components/LimitMeter/index'
@@ -108,7 +109,7 @@ export function MeasurementsTab({ model, actions }: { model: MeasurementsModel; 
       const nominal = number(entry.nominal)
       const measured = number(entry.measured)
       const diff = nominal !== null && measured !== null ? measured - nominal : null
-      const words = diff === null ? '' : td(diff > 0 ? 'chart.over' : 'chart.under', { by: format(Math.abs(diff)), uom: point.uom ?? '' })
+      const words = diff === null ? '' : td(diff > 0 ? 'chart.over' : 'chart.under', { by: format(Math.abs(diff)), uom: unitShort(point.uom, locale) })
       outOf.push({ point, unit: entry.sampleIndex, measured: entry.measured, words })
     }
   }
@@ -172,7 +173,7 @@ export function MeasurementsTab({ model, actions }: { model: MeasurementsModel; 
                     </span>
                   </span>,
                   <span key="s" className="fw-q-num">
-                    {point.nominal !== null ? td('chart.spec', { nominal: format(Number(point.nominal)), tolerance: point.tolerance !== null ? format(Number(point.tolerance)) : '—', uom: point.uom ?? '' }) : point.source === 'SPEC' && point.spec ? point.spec /* B-W2b-283 */ : td('chart.specTyped')}
+                    {point.nominal !== null ? td('chart.spec', { nominal: format(Number(point.nominal)), tolerance: point.tolerance !== null ? format(Number(point.tolerance)) : '—', uom: unitShort(point.uom, locale) }) : point.source === 'SPEC' && point.spec ? point.spec /* B-W2b-283 */ : td('chart.specTyped')}
                   </span>,
                   ...units.map((unit, col) => {
                     const entry = valueAt(point, unit)
@@ -180,7 +181,7 @@ export function MeasurementsTab({ model, actions }: { model: MeasurementsModel; 
                     const shown =
                       entry && nominal !== null ? (
                         // B-W2b-283 (FU1:05): a band drawn as its centre ± half (the same band the database judges).
-                        <ToleranceCell value={number(entry.measured)} nominal={bandOf(entry).nominal ?? nominal} tolerance={bandOf(entry).tolerance} unit={point.uom ?? undefined} format={format} labels={ds.limitMeter} />
+                        <ToleranceCell value={number(entry.measured)} nominal={bandOf(entry).nominal ?? nominal} tolerance={bandOf(entry).tolerance} unit={unitShort(point.uom, locale) || undefined} format={format} labels={ds.limitMeter} />
                       ) : null
                     if (!editable) return <span key={unit}>{shown ?? <span className="fw-q-hint">—</span>}</span>
                     return (
@@ -218,8 +219,8 @@ export function MeasurementsTab({ model, actions }: { model: MeasurementsModel; 
             {outOf.map((entry) => (
               <li key={`${entry.point.pointCode}:${entry.point.size ?? ''}:${entry.unit}`} className="fw-q-cell-row">
                 <Tag tone="danger">{td('chart.outTag')}</Tag>
-                <span>{td('chart.outLine', { point: entry.point.label, unit: entry.unit, measured: format(Number(entry.measured)), uom: entry.point.uom ?? '', words: entry.words })}</span>
-                <Button size="sm" onClick={() => actions?.onCreateDefect?.(entry.point, entry.unit, td('chart.defectNote', { point: entry.point.label, unit: entry.unit, measured: format(Number(entry.measured)), uom: entry.point.uom ?? '', words: entry.words }))} heldReason={model.defectHeld ? td(model.defectHeld) : null}>
+                <span>{td('chart.outLine', { point: entry.point.label, unit: entry.unit, measured: format(Number(entry.measured)), uom: unitShort(entry.point.uom, locale), words: entry.words })}</span>
+                <Button size="sm" onClick={() => actions?.onCreateDefect?.(entry.point, entry.unit, td('chart.defectNote', { point: entry.point.label, unit: entry.unit, measured: format(Number(entry.measured)), uom: unitShort(entry.point.uom, locale), words: entry.words }))} heldReason={model.defectHeld ? td(model.defectHeld) : null}>
                   {td('chart.createDefect')}
                 </Button>
               </li>

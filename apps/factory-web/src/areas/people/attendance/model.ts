@@ -5,8 +5,9 @@ import { ATTENDANCE_DAY_FILTERS, OVERTIME_ENTRY_FILTERS, TIMESHEET_FILTERS } fro
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, barAt, termOfAddress, valuesIn, withoutField, type AddressRules } from '../../../list-frame/filters/model'
-import { daysUntil, hoursText, TIME_ZONE, zonedInstant } from '../_shared/model'
+import { daysUntil, hoursText, zonedInstant } from '../_shared/model'
 import type { Anomaly, ClockEvent, DayCells, DayFigures, DayRecord, DayRow, EntryRow, FixAction, LimitCheck, LimitTone, ManualEntry, MonthPanel, Planned, TimesheetRow, WhoIsIn } from './api'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The pure rules of People › Attendance (B-W2b-61): what this person may do (from the session's permissions; the API checks
@@ -206,7 +207,7 @@ export const plannedText = (planned: Planned): string | null => (planned ? `${pl
 /** "7,5 h"; one person's figure, inside one record. */
 export const hoursWords = (minutes: number, locale: string): string => `${hoursText(minutes, locale) ?? '0'} h`
 
-export const timeOf = (instant: string, locale: string, timeZone: string = TIME_ZONE): string => new Intl.DateTimeFormat(intl(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(instant))
+export const timeOf = (instant: string, locale: string, timeZone: string = pageTimeZone()): string => new Intl.DateTimeFormat(intl(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(instant))
 
 // ---- which days a view asks --------------------------------------------------------------------------------------------------
 
@@ -434,7 +435,7 @@ export interface StripModel {
 const HOUR = 3_600_000
 
 /** The day as the DS DayStrip draws it: the planned window, the worked spans and breaks, each clock event not voided. */
-export function stripOf(day: Pick<DayRecord, 'date' | 'planned' | 'events'>, now: number, timeZone: string = TIME_ZONE): StripModel {
+export function stripOf(day: Pick<DayRecord, 'date' | 'planned' | 'events'>, now: number, timeZone: string = pageTimeZone()): StripModel {
   const midnight = Date.parse(zonedInstant(day.date, '00:00', timeZone))
   const counted = day.events.filter((event) => !event.voided && event.kind !== 'VOID').sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt))
   const moments = counted.map((event) => Date.parse(event.occurredAt))

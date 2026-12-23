@@ -265,7 +265,7 @@ export async function workOrderView(db: Reader, workOrder: Header, today: Busine
     sampleRound: workOrder.kind === 'SAMPLE' ? await db.sampleRound.findFirst({ where: { workOrders: { some: { id: workOrder.id } } }, select: { id: true, number: true, kind: true, roundNo: true, stage: true } }) : null,
     // B-PR-03: its one customer (or none: a sample of no customer, or mixed customers made before the rule).
     ...customerOf({ partyId: workOrder.partyId, party, sizes: cells }),
-    orders: orders.map((order) => ({ id: order.id, number: order.number, customerRef: order.customerRef, status: order.status, partyId: order.partyId, partyName: order.partyName, depositRequired: order.depositRequired })),
+    orders: orders.map((order) => ({ id: order.id, number: order.number, customerRef: order.customerRef, status: order.status, partyId: order.partyId, partyName: order.partyName })),
     cells: cells.map((cell) => ({
       id: cell.id,
       version: cell.version,

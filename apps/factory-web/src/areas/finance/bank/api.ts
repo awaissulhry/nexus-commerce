@@ -53,7 +53,10 @@ export const matchSchema = z.object({
   paymentId: z.string().nullable(),
   payment: z.object({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: z.string().nullable(),
-  supplierInvoice: z.object({ number: z.string(), status: z.string(), beside: z.enum(['FITS', 'MORE', 'LESS']) }).nullable(),
+  /** The supplier's invoices it names (several: one transfer for all of them). */
+  supplierInvoices: z.array(z.object({ id: z.string(), number: z.string(), status: z.string() })),
+  /** What the bank paid beside what they ask together (null: it names none). */
+  beside: z.enum(['FITS', 'MORE', 'LESS']).nullable(),
   difference: z.object({ kind: z.enum(WRITE_OFF_KINDS), amount: amount(), writable: z.boolean(), refusal: z.object({ code: z.enum(WRITE_OFF_REFUSALS) }).nullable() }).nullable(),
   stale: z.boolean(),
   acceptedAt: z.string().nullable(),
@@ -145,8 +148,8 @@ export type ImportPlan = z.infer<typeof planSchema>
 const importedSchema = planSchema.extend({ lineIds: z.array(z.string()), suggested: z.number().int() })
 export type Imported = z.infer<typeof importedSchema>
 
-/** `supplierInvoice`: what became of the supplier's invoice a line out names (paid with it, or why not); null: it names none. */
-const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), version: z.number().int(), paymentId: z.string().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(['PAID', 'PAID_BEFORE', 'PAID_TWICE', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT']).nullable(), invoice: z.object({ number: z.string(), paidOn: z.string().nullable() }).nullable() })
+/** `suppliers`: what became of each supplier's invoice a line out names (paid with it, or why not). */
+const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), version: z.number().int(), paymentId: z.string().nullable(), recorded: z.boolean(), suppliers: z.array(z.object({ number: z.string(), paidOn: z.string().nullable(), did: z.enum(['PAID', 'PAID_BEFORE', 'PAID_TWICE', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT']) })) })
 /** A supplier's line "accept all" left out: it needs a word first. */
 const leftSchema = z.object({ matchId: z.string(), number: z.string(), why: z.enum(['CLOSED_MONTH', 'AMOUNT']) })
 export type LeftOut = z.infer<typeof leftSchema>
@@ -189,6 +192,9 @@ export interface ChooseBody {
   partyId: string
   items?: Array<{ invoiceId?: string; depositRequestId?: string; amount?: number }>
   paymentId?: string
+  /** Money out: the supplier's invoices the line paid, and that another amount than they ask is all the same these. */
+  supplierInvoiceIds?: string[]
+  allTheSame?: boolean
   writeOff?: WriteOffAsk
   periodLockOverride?: PeriodLockOverride
 }

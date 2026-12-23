@@ -46,6 +46,7 @@
       "CATEGORY_II": "Sì — DPI di categoria II",
       "CATEGORY_III": "Categoria III — rischi mortali o irreversibili"
     },
+    "becomes": "Da allora ogni suo capo vale come protettivo, anche quelli già fatti. Servono il certificato, la dichiarazione e le istruzioni: quello che manca è in Conformità.",
     "why": {
       "NOT_PPE": "Capo moda: nessun certificato, nessuna dichiarazione di conformità.",
       "CATEGORY_I": "Autocertificato; capi e guanti da moto non sono di categoria I.",
@@ -166,6 +167,7 @@
       "state": "Il suo stato non lo consente più: è stato riletto.",
       "blocked": "Il rilascio è stato rifiutato: il controllo qui sotto dice cosa sistemare.",
       "codeTaken": "Questo codice è già usato da un altro record: scegline un altro.",
+      "protection": "Ci sono capi fatti, venduti o ordinati come protettivi. Solo chi tiene le dichiarazioni di conformità può togliere o abbassare la sua protezione.",
       "invalid": "Il server ha rifiutato un valore: controlla i campi segnati.",
       "stepUp": "Conferma la tua identità (codice dell’app) e ripeti.",
       "signed_out": "La sessione è scaduta: accedi di nuovo. Nulla è stato salvato.",
@@ -542,6 +544,11 @@
       "BLOCKED": "Alcune combinazioni colore e taglia attive non sono coperte da un certificato valido",
       "OK": "Ogni colore e taglia attivi coperti da un certificato valido",
       "NOT_REQUIRED": "Ogni colore e taglia attivi coperti da un certificato valido: non richiesto"
+    },
+    "CERTIFICATE_CHECK": {
+      "BLOCKED": "Il certificato non ha un sì per quello che cambia in questa versione",
+      "OK": "Quello che questa versione cambia del suo certificato è controllato",
+      "NOT_REQUIRED": "Quello che questa versione cambia del suo certificato: non richiesto"
     },
     "DECLARATION_OF_CONFORMITY": {
       "BLOCKED": "Manca la dichiarazione di conformità firmata della versione",
@@ -941,7 +948,7 @@
   "bom": {
     "noRevision": {
       "title": "Ancora nessuna versione",
-      "body": "Avvia la versione 1 (il pulsante in alto, o Versioni): lista dei materiali, percorso, costo ed etichetta vanno lì."
+      "body": "Avvia la versione 1 nel menu con i tre puntini in alto: lista dei materiali, percorso e costo vanno lì."
     },
     "loading": "Lettura della lista dei materiali…",
     "failed": "Non è stato possibile caricare la lista dei materiali",

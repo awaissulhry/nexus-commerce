@@ -16,6 +16,7 @@ import { floorFileTypeOf, floorPaperName, isFloorKind, type FloorFileType, type 
 import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { storeCall } from '../../files/files'
 import { processFiles } from '../../files/service'
+import { leadsOf } from '../../../modules/production/baskets/need-to-know'
 import { basketHome } from '../../../modules/production/baskets/home'
 import { shownPictures } from '../../../modules/production/baskets/pictures'
 import type { BasketPictureView } from '../../../modules/production/baskets/pictures-contract'
@@ -516,7 +517,7 @@ const subOf = (basket: Pick<BasketRowFacts, 'customerCode' | 'label'>): string |
 
 /**
  * The open baskets of the site with talk that this device may list: the team leader all, a worker only the ones given to them — of a
- * restricted order only the ones given to them today (S5 N25: the list names no chat that does not open).
+ * restricted order the leader of its team, and else only the ones given to them today (S5 N25: the list names no chat that does not open).
  */
 async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: ReadonlySet<string>): Promise<BasketRowFacts[]> {
   const system = systemView(caller)
@@ -538,9 +539,11 @@ async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: R
   const given = isLead(context) ? null : await caller.withClient((db: Reader) => givenTo(db, context.actorId, bundles.map((bundle) => bundle.id)))
   const theirs = bundles.filter((bundle) => given === null || given.has(bundle.id))
   const closed = new Set<string>()
-  if (given !== null) {
-    const scopes = await system.withClient((db: Reader) => basketScopesOf(db, theirs))
-    for (const bundle of theirs) if (scopes.get(bundle.id)?.restricted && !(await openToday(caller, context, bundle))) closed.add(bundle.id)
+  const scopes = await system.withClient((db: Reader) => basketScopesOf(db, theirs))
+  const leads = await leadsOf(caller, context)
+  for (const bundle of theirs) {
+    const scope = scopes.get(bundle.id)
+    if (scope?.restricted && !leads(scope.teams) && !(await openToday(caller, context, bundle))) closed.add(bundle.id)
   }
   const order = new Map(talked.map((id, at) => [id, at]))
   const listed = theirs.filter((bundle) => !closed.has(bundle.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!).slice(0, FLOOR_CHAT_LIMITS.baskets)

@@ -396,6 +396,8 @@ const requestBody = output({
   withdrawnAt: at.nullable(),
   salesOrder: numbered.nullable(),
   quote: numbered.nullable(),
+  /** The portal's: the factory answered the sent order with an offer. How it stands and until when; an unsent one says only that it is made. */
+  offer: output({ id: id(), state: z.enum(['PREPARED', 'SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'TAKEN_BACK']), number: z.string().nullable(), validUntil: day.nullable() }).nullable().optional(),
   version,
   lines: z.array(line),
   summary: output({ lines: z.number().int(), pieces: z.number().int(), net: money.price(z.string().nullable()) }),

@@ -185,7 +185,7 @@ function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: Port
       title={t('design.asks.title')}
       count={count}
       info={<p>{t('design.asks.info')}</p>}
-      answer={orders && orders.length === 0 && offers === 0 && !waits?.problem ? t('design.asks.none') : undefined}
+      answer={orders && orders.length === 0 && offers === 0 && !waits?.problem ? t(waits?.moneyTold === false ? 'design.asks.noneButMoney' : 'design.asks.none') : undefined}
     >
       {waits?.problem ? (
         <PartFailed part={t('design.asks.title')} problem={t(waits.problem)} onRetry={() => actions?.onRetryWaits?.()} />

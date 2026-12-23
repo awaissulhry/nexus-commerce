@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
@@ -56,7 +57,7 @@ export function AllocateHidesDialog({ model, can, actions }: { model: AllocModel
   const columns = useMemo<ColDef<AvailableHide>[]>(
     () => [
       { colId: 'hide', headerName: t('alloc.col.hide'), minWidth: 140, flex: 1, valueGetter: (params) => params.data?.hide.code ?? '' },
-      { colId: 'area', headerName: t('alloc.col.area'), minWidth: 110, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? `${areaNumber(params.data.onHand, locale)} ${uom}` : '') },
+      { colId: 'area', headerName: t('alloc.col.area'), minWidth: 110, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? `${areaNumber(params.data.onHand, locale)} ${unitShort(uom, locale)}` : '') },
       {
         colId: 'state',
         headerName: t('alloc.col.state'),

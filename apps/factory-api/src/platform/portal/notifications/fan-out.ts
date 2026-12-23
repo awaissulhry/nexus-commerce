@@ -8,12 +8,12 @@ import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence, saidByNo
 import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
-import type { Clock } from '../../../core/time'
+import { serverClock, type Clock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { latestOfGroup } from '../../notifications/store'
 import { partyReaders } from '../tasks/people'
-import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
+import { OWN_PAPER, logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): the mail quotes the message we shared with the customer (never a note).
 // th-backend-g step 2: with who wrote it, for the new-message mail's template.
 import { partnerMessages } from '../../email-out/digest/message-text'
@@ -30,6 +30,7 @@ import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { preferencesOf } from './settings'
 import { stillTheirs } from './still-theirs'
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
 /**
  * The partner fan-out (B-W2b-167, PLT-148: "Partner notifications from outbox events, by e-mail as it happens or in a daily
@@ -176,7 +177,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
   const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
-  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST' }] } } }
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST', outcome: 'SENT' }] } } }
   const made = await noticesToMail(caller, tenantId, where, options)
   await mailInstant(caller, made, options, true)
   return made.length
@@ -184,7 +185,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
 
 /** Notices that still want a mail, each with its reader as they are now (one who may not come in any more gets none). */
 async function noticesToMail(caller: CommandCaller, tenantId: string, where: Prisma.NotificationWhereInput, options: PartnerFanOutOptions): Promise<Made[]> {
-  const now = (options.clock ?? { now: () => new Date() }).now()
+  const now = (options.clock ?? serverClock).now()
   return caller.withClient(async (client) => {
     const rows = await client.notification.findMany({
       where,
@@ -220,7 +221,6 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
-const OWN_PAPER = 'the paper itself goes to this address by mail'
 const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
 
 /** The worker's handler of a paper's mail that did not go (background.ts), in the mails' own queue. */
@@ -267,8 +267,8 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
     } else {
       const company = await caller.withClient((client) => client.party.findUnique({ where: { id: row.partyId }, select: { code: true } }))
-      const companyName = await caller.withClient((client) => client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } }))
-      const sentence = partnerSentence({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }, row.locale, companyName ? (companyName.tradeName ?? companyName.legalName) : '')
+      const companyName = await caller.withClient((client) => client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } }))
+      const sentence = partnerSentence({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }, row.locale, companyName ? (companyName.tradeName ?? companyName.legalName) : '', companyName?.timezone ?? BUSINESS_TIME_ZONE)
       const link = portalRecordUrl(runtime.webOrigin, company?.code ?? row.partyId, row.record.type, row.record.id, row.anchor)
       // B-TH-080: only a message shared with this person's own customer.
       const shared = (await caller.withClient((client) => partnerMessages(client, row.partyId, [{ id: row.id, anchor: row.anchor }]))).get(row.id) ?? null

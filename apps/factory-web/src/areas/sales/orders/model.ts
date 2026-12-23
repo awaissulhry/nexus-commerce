@@ -1,4 +1,5 @@
 import { heldForSecond } from '@nexus/factory-domain/sales/order-price/second-first'
+import { hearsMoneyWaits, type MoneyWaitsMay } from '@nexus/factory-domain/sales/orders/money-waits'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { YES_REFUSALS } from './depth/model' // F-OP-101
 import { bannerYesOf, yesDoorOf } from './depth/model' // F-OP-102
@@ -41,6 +42,7 @@ import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
 import { directShippedOf, lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
 import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The sales order screens' pure rules (SCR-038 list and board, SCR-039 the order studio; B-W1-25 part 2): what a person
@@ -633,11 +635,16 @@ export function landingOf(asked: string | null | undefined, can?: Pick<OrderAbil
 /** The tab an address asks for (see landingOf). */
 export const tabOf = (asked: string | null | undefined, can?: Pick<OrderAbilities, 'margin'>): RecordTab => landingOf(asked, can).tab
 
+/** Whether this person hears that this order waits for money. The right may stand for some customers only: the order's own answer then says null. */
+export const hearsMoneyOf = (can: MoneyWaitsMay, order?: { readonly depositRequired?: boolean | null | undefined } | null): boolean => hearsMoneyWaits(can) && order?.depositRequired !== null
+
 /** The tabs a person sees: every tab (each part inside says what its right holds back, never an empty tab with zeros). */
-export function recordTabs(can?: Pick<OrderAbilities, 'margin' | 'viewOwn' | 'viewWorkOrders'>): readonly RecordTab[] {
+export function recordTabs(can?: Pick<OrderAbilities, 'margin' | 'viewOwn' | 'viewWorkOrders'> & MoneyWaitsMay, order?: { readonly depositRequired?: boolean | null | undefined } | null): readonly RecordTab[] {
   // owb-of6 (design § 5i walls, § 5k "Who"): the designer (orders.view.own only) has no Money and no Shipments tab, and the Production
   // tab only with "Allow production" (workorders.view); everyone else keeps the seven.
-  if (!can?.viewOwn) return RECORD_TABS
+  // Money is for who hears that the order waits for money: to everybody else its plan is refused and every line of it is held back.
+  if (!can) return RECORD_TABS
+  if (!can.viewOwn) return hearsMoneyOf(can, order) ? RECORD_TABS : RECORD_TABS.filter((tab) => tab !== 'money')
   return RECORD_TABS.filter((tab) => tab !== 'money' && tab !== 'shipments' && (tab !== 'production' || !!can.viewWorkOrders))
 }
 
@@ -715,6 +722,7 @@ export type OrderDepositState = 'NOT_NEEDED' | 'WAITING' | 'PAID' | 'WAIVED' | '
 export function depositStateOf(order: Pick<Order, 'depositRequired' | 'chain'>): { state: OrderDepositState; request: DepositRequest | null } {
   // B-W2a-F2: the balance before shipping has a request of its own; only the deposit's request counts here.
   const requests = order.chain.depositRequests.filter((request) => request.status !== 'CANCELLED' && request.stepKind !== 'BEFORE_SHIPPING')
+  // null: this person does not hear of it, and nothing is said (they have no Money tab, no step and no fact of it).
   if (!order.depositRequired) return { state: 'NOT_NEEDED', request: requests[0] ?? null }
   if (requests.length === 0) return { state: 'MISSING', request: null }
   const open = requests.filter((request) => request.status === 'OPEN').sort((a, b) => a.dueDate.localeCompare(b.dueDate))
@@ -1220,7 +1228,7 @@ export function knownIds(order: Order): Set<string> {
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** Released garments not shipped yet: Create shipment opens Warehouse's New shipment with this order (the dialog says how many each cell can still take). */

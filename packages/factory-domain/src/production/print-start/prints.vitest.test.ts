@@ -69,7 +69,7 @@ describe('Print again: measurement pages (owr-s3-6)', () => {
 
   it('the print number counts each kind on its own (a stored page without a kind is a design page)', () => {
     const rows: PrintRow[] = [
-      { kind: 'FIRST', pages: [], cards: [] },
+      { kind: 'FIRST', pages: [{ salesOrderLineId: 'l1', page: 1 }], cards: [] },
       { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1 }], cards: [] },
       { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] },
       { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] },
@@ -77,5 +77,12 @@ describe('Print again: measurement pages (owr-s3-6)', () => {
     expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1 })).toBe(2)
     expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1, kind: 'DESIGN' })).toBe(2)
     expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' })).toBe(3)
+    // The sheet stayed out of the first print, for who pressed may not read measures: "Print again" is its first. A print from before the kinds may have had it.
+    const first = (pages: PrintRow['pages']): PrintRow => ({ kind: 'FIRST', pages, cards: [] })
+    const again: PrintRow = { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] }
+    const sheet = { salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' } as const
+    const no = (pages: PrintRow['pages'], ...rest: PrintRow[]) => pagePrintNo([first(pages), ...rest], sheet)
+    expect([no([], again), no([{ salesOrderLineId: 'l1', page: 1, kind: 'DESIGN' }], again), no([sheet], again), no([{ salesOrderLineId: 'l1', page: 1 }], again)]).toEqual([1, 1, 2, 2])
+    expect([no([]), no([], again, again)]).toEqual([1, 2])
   })
 })

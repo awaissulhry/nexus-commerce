@@ -41,6 +41,15 @@ export const LOCATION_BLOCKED = 'LOCATION_BLOCKED'
 export const HOLD_PLACE = 'HOLD_PLACE'
 /** A correction, a count or a way back that takes such goods off their hold place: one person alone does not. */
 export const holdPlaceAloneWords = (code: string): string => `What lies at ${code} is on hold: one person alone does not take it off there. Quality may; or count the place, and a second person says yes.`
+/**
+ * A protective garment put among the good garments by hand, from a place outside them: only the place tells a used one, or one of second quality,
+ * from a new one. Quality says that it is as good as new: a warning for a person with quality.lots.release or quality.lots.override, a refusal
+ * for everyone else.
+ */
+export const GOOD_GARMENTS = 'GOOD_GARMENTS'
+export const goodGarmentsWords = (code: string): string => `${code} holds the good garments, and this is a protective garment from another place: only Quality says that it is as good as new. Until then it goes to another place.`
+/** The same by a correction, a count or a way back. */
+export const goodGarmentsAloneWords = (code: string): string => `${code} holds the good garments: one person alone does not add a protective garment there. Quality may; or count the place, and a second person says yes.`
 export const holdPlaceWords = (code: string): string => `What lies at ${code} is on hold: it is not given out, and only Quality says it is good after all.`
 /**
  * owr-ov-ffloor (BLOCKS F28): an over-issue — more than the work order still needs — on the floor, inventory.issue.over (the

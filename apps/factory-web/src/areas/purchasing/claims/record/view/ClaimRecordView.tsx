@@ -54,15 +54,15 @@ export function dialogFor(act: ClaimAct, claim: Claim, can: ClaimRecordModel['ca
  * the credit note Finance matches). Closed or cancelled: read-only, said in the ONE notice of the body column.
  */
 // B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
-export function ClaimRecordView({ model, actions, thread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
+export function ClaimRecordView({ model, actions, thread, credits }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; /** The supplier's credit notes: which one settles it. */ credits?: ReactNode }) {
   return (
     <WithMessages namespaces={['purchasing-claims', 'lists', 'records']}>
-      <Record model={model} actions={actions} thread={thread} />
+      <Record model={model} actions={actions} thread={thread} credits={credits} />
     </WithMessages>
   )
 }
 
-function Record({ model, actions, thread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
+function Record({ model, actions, thread, credits }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; /** The supplier's credit notes: which one settles it. */ credits?: ReactNode }) {
   const t = useT('purchasing-claims')
   const listHref = `${model.prefix}/purchasing/claims`
   const loaded = model.claim
@@ -110,10 +110,10 @@ function Record({ model, actions, thread }: { model: ClaimRecordModel; actions?:
       </RecordFrame>
     )
   }
-  return <Ready claim={loaded.value} model={model} actions={actions} thread={thread} />
+  return <Ready claim={loaded.value} model={model} actions={actions} thread={thread} credits={credits} />
 }
 
-function Ready({ claim, model, actions, thread }: { claim: Claim; model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
+function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; credits?: ReactNode }) {
   const t = useT('purchasing-claims')
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -204,6 +204,7 @@ function Ready({ claim, model, actions, thread }: { claim: Claim; model: ClaimRe
             !model.can.manage && <Banner tone="info" title={t('record.readOnlyRight', { right: rightRef('purchasing.claims.manage') })} />
           )}
         </RecordNotices>
+        {credits}
 
         <div className="fw-by-main">
           {model.tab === 'claim' && <ClaimTab claim={claim} model={model} actions={actions} />}

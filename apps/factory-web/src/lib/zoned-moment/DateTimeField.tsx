@@ -1,0 +1,56 @@
+'use client'
+
+import { useMemo } from 'react'
+import { DateField, DATE_TIME_FIELD_LABELS, Listbox, type DateTimeFieldProps } from '@nexus/ui/components'
+import { pageTimeZone } from '../i18n/clock'
+import { wallAt, zoneWords } from '../i18n/moment'
+import { momentOf, readMoment, timesOn } from './model'
+
+export interface ZonedDateTimeFieldProps extends DateTimeFieldProps {
+  /** The clock the time is typed in; without it the page's. Name it where the page is about another place (the site that ships). */
+  timeZone?: string
+}
+
+/**
+ * The design system's date and time field on ONE clock: the page's (lib/i18n/clock), or the named one. The part of the same name
+ * reads and types in the reader's own zone, so 17:00 typed in Naples for Lahore would be another moment than the page shows. The same
+ * props, parts, classes and words; the clock's name stands beside it.
+ */
+export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15, defaultTime = '09:00', format, locale = 'en-GB', id, 'aria-describedby': describedBy, ariaLabel, disabled, className, labels, timeZone }: ZonedDateTimeFieldProps) {
+  const zone = timeZone ?? pageTimeZone()
+  const words = { ...DATE_TIME_FIELD_LABELS, ...labels }
+  const current = readMoment(value)
+  const [first, last] = [readMoment(min), readMoment(max)]
+  const { day, time } = wallAt(current, zone) ?? { day: '', time: '' }
+  const firstDay = wallAt(first ?? new Date(), zone)!.day
+  const [from, to] = [first?.getTime(), last?.getTime()]
+  const times = useMemo(
+    () => timesOn(day || firstDay, stepMinutes, from === undefined ? null : new Date(from), to === undefined ? null : new Date(to), time, zone).map((entry) => ({ value: entry, label: entry })),
+    [day, firstDay, stepMinutes, from, to, time, zone],
+  )
+  const emit = (nextDay: string, nextTime: string) => onChange(momentOf(nextDay, nextTime, defaultTime, first, last, zone))
+  const clock = zoneWords(current ?? new Date(), locale, zone)
+  const name = ariaLabel ?? words.dateAndTime
+  // The controls' names replace their visible text for a screen reader, so they carry the choice too.
+  const chosenDay = current ? new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(current) : words.notChosen
+  return (
+    <div className={`nds-datetimefield${className ? ` ${className}` : ''}`}>
+      <DateField
+        id={id}
+        aria-describedby={describedBy}
+        value={day}
+        format={format}
+        locale={locale}
+        min={first ? wallAt(first, zone)!.day : undefined}
+        max={last ? wallAt(last, zone)!.day : undefined}
+        onChange={(next) => emit(next, time)}
+        ariaLabel={`${name}: ${words.date}, ${chosenDay}`}
+        disabled={disabled}
+        placeholder={words.chooseDate}
+        labels={words.dateField}
+      />
+      <Listbox className="nds-datetimefield-time" value={time} onChange={(next) => emit(day || firstDay, next)} options={times} ariaLabel={`${name}: ${words.time}, ${time || words.notChosen} (${clock})`} placeholder={words.timePlaceholder} disabled={disabled} width={104} />
+      <span className="nds-datetimefield-zone">{clock}</span>
+    </div>
+  )
+}

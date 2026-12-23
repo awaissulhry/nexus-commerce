@@ -410,7 +410,8 @@ const ATTRIBUTE_WORDS: Readonly<Record<string, string>> = Object.freeze({
  * owr-s4-ea (BLOCKS.md flow E, the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"; the override kit):
  * the release's stops a person who holds product.release.override may pass with a written reason ("Release as is"; the audit keeps the
  * reason and the codes) — still "things before release" on every screen:
- *   E1  no BOM line (NO_LINES), no routing step (NO_STEPS: one scanned "Make" step goes on the revision, so the work order keeps a scan point)
+ *   E1  no BOM line (NO_LINES), no routing step (NO_STEPS: the usual way of its type goes on the revision, else every
+ *       department of the floor in the factory's order, else one scanned "Make" step, so the work order keeps a scan point)
  *   E2  BOM figures to confirm: a quantity not above 0, a size without its quantity, every size 0, wastage outside 0–60 %, a colourway
  *       without its colour, a material or colour archived since it was chosen
  *   E3  a routing step with 0 standard minutes (capacity and labour cost count 0)

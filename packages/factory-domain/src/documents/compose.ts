@@ -1,6 +1,6 @@
 import { ValidationError, type Issue } from '../core/errors'
 import { fitsDecimal, isCurrencyCode, isMinorUnits, type MinorUnits } from '../core/money'
-import { BUSINESS_TIME_ZONE, businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
+import { businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
 import { Dec, parseDecimal, type Decimal } from '../tax/decimal'
 import { formatDate, formatDateTime, formatDecimal, formatMoney, formatPercent, formatQuantity, formatUnitPrice } from './format'
 import { countryName, DOCUMENT_WORDS, ddtPartyHeading, type DocumentWords } from './i18n'
@@ -20,6 +20,7 @@ import { lookOf, type AttachedLook } from './look/attached'
 import { withRequired, type DesignColumn } from './look/design'
 import { isOwnColumn, paperOf, type LookColumnKey, type Paper } from './look/papers'
 import { isPieceUnit, LOOK_WORDS } from './look/words'
+import { unitShort } from '../product/units/words'
 import {
   DDT_FREIGHT,
   DDT_REASONS,
@@ -31,6 +32,7 @@ import {
   isDocumentType,
   REFERENCE_KINDS,
   attachDocumentLogo,
+  clockOf,
   type DocumentInput,
   type DocumentLanguage,
   type DocumentLine,
@@ -353,7 +355,8 @@ function cell(key: ColumnKey, line: DocumentLine, currency: string, language: Do
     case 'quantity':
       return formatQuantity(line.quantity, language)
     case 'uom':
-      return abroad ? unitInWords(line.uom, line.quantity, language) : line.uom.trim()
+      // Never a code: whole words on a paper from abroad (it has the room), the short ones on ours.
+      return abroad ? unitInWords(line.uom, line.quantity, language) : unitShort(line.uom, language, line.quantity)
     case 'unitPrice':
       return line.unitPrice === null || line.unitPrice === undefined ? '' : formatUnitPrice(line.unitPrice, language)
     case 'discount':
@@ -438,10 +441,10 @@ function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): s
   const byUnit = new Map<string, Decimal>()
   for (const line of lines) {
     if (line.counts === false) continue
-    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim()
+    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim().toUpperCase()
     byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
   }
-  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unit}` : ''}`).join(' + ')
+  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unitShort(unit, language, sum.toFixed(4))}` : ''}`).join(' + ')
 }
 
 function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
@@ -465,7 +468,7 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
       return [...referenceFacts(input, words), ...date(words.facts.deliveryDate, input.deliveryDate), ...fact(words.facts.deliveryTerms, input.deliveryTerms), ...fact(words.facts.paymentTerms, input.paymentTerms)]
     case 'DDT': {
       const transport = input.transport!
-      const zone = input.timeZone ?? BUSINESS_TIME_ZONE
+      const zone = input.timeZone ?? clockOf(input.company)
       const reason = transport.reason === 'OTHER' ? transport.reasonText!.trim() : transport.reasonText?.trim() ? `${words.reasons[transport.reason]} - ${transport.reasonText.trim()}` : words.reasons[transport.reason]
       return [
         ...referenceFacts(input, words),
@@ -744,7 +747,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
       title: `${title} ${input.number.trim()}`,
       author: name,
       subject: `${layoutId} ${language}`,
-      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? BUSINESS_TIME_ZONE)),
+      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? clockOf(input.company))),
       keywords: [input.type, input.number.trim(), input.date].join(' '),
     },
   }

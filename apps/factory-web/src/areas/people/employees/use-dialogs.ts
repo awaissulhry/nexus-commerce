@@ -25,6 +25,7 @@ import {
 import { fieldOf, problemOf, todayIn, zonedInstant, type PeopleCan } from '../_shared/model'
 import type { Notice } from '../_shared/parts'
 import type { DialogActions, EmployeesDialog, NewDraft, Person } from './view-model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The pop-ups' container (People › Employees and an employee's record share it): what each one reads while it is open
@@ -101,7 +102,7 @@ export function useEmployeeDialogs(options: DialogsOptions) {
   }, [api, loanKey, can.skills, set])
 
   // ---- openers --------------------------------------------------------------------------------------------------------------
-  const openNew = useCallback((siteId: string | null) => setDialog((current) => (current?.kind === 'new' ? current : { kind: 'new', draft: blankNewDraft(siteId, todayIn(timeZone)), agencies: null, busy: false, problem: null, field: null })), [timeZone])
+  const openNew = useCallback((siteId: string | null) => setDialog((current) => (current?.kind === 'new' ? current : { kind: 'new', draft: blankNewDraft(siteId, todayIn(SERVER_DAY_ZONE)), agencies: null, busy: false, problem: null, field: null })), [timeZone])
   const openLoan = useCallback(
     (person: Person) => {
       const today = todayIn(timeZone)

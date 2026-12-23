@@ -42,12 +42,12 @@ import {
   NEW_CONCESSION,
   plainQuantity,
   stockLinesOf,
-  TIME_ZONE,
 } from './view-model'
 import { ncrCan } from '../model'
 // B-TH-266: the NCR on RecordFrame (tabs 6 → 5, the docked thread).
 import { MERGED_TABS, RECORD_TABS, tabOf } from '../model'
 import { textOf } from '../../../../lib/record-thread/parts/testing'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 // The DS Modal opens in a portal after mount (nothing on a server render): drawn in place here, so every dialog's words
 // and its code are rendered and checked too.
@@ -156,9 +156,9 @@ describe('B-W2b-17 containment cancel reason', () => {
 
 describe('the record rules', () => {
   it('a draft saves only what changed, quantities as typed', () => {
-    const draft = draftOf(RECORD.ncr, TIME_ZONE)
-    expect(changesOf(RECORD.ncr, draft, TIME_ZONE)).toEqual({})
-    expect(changesOf(RECORD.ncr, { ...draft, title: ' New title ', quantitySuspect: '16,5', zone: '' }, TIME_ZONE)).toEqual({ title: 'New title', quantitySuspect: '16.5', zone: null })
+    const draft = draftOf(RECORD.ncr, DEFAULT_TIME_ZONE)
+    expect(changesOf(RECORD.ncr, draft, DEFAULT_TIME_ZONE)).toEqual({})
+    expect(changesOf(RECORD.ncr, { ...draft, title: ' New title ', quantitySuspect: '16,5', zone: '' }, DEFAULT_TIME_ZONE)).toEqual({ title: 'New title', quantitySuspect: '16.5', zone: null })
     expect(draftHeld({ ...draft, title: ' ' })).toBe('problem.heldTitle')
     expect(draftHeld({ ...draft, quantityAffected: '0' })).toBe('problem.heldQuantity')
     expect(draftHeld(draft)).toBeNull()
@@ -241,8 +241,8 @@ describe('B-W2b-113: cost, concessions, escalate, cause', () => {
     expect(escalateRecordHeld({ ...RECORD, capaRecord: { id: 'c', number: 'CAPA-1', title: 't', type: 'CAPA', status: 'PLAN' } }, owner)?.key).toBe('escalate.heldAlready')
     expect(escalateRecordHeld({ ...RECORD, capaElsewhere: true }, owner)?.key).toBe('escalate.heldElsewhere')
     expect(escalateRecordHeld(RECORD, viewer)?.key).toBe('escalate.heldNoRight')
-    const draft = { ...draftOf(RECORD.ncr, TIME_ZONE), causeCodeId: 'cause-1' }
-    expect(changesOf(RECORD.ncr, draft, TIME_ZONE)).toEqual({ causeCodeId: 'cause-1' })
+    const draft = { ...draftOf(RECORD.ncr, DEFAULT_TIME_ZONE), causeCodeId: 'cause-1' }
+    expect(changesOf(RECORD.ncr, draft, DEFAULT_TIME_ZONE)).toEqual({ causeCodeId: 'cause-1' })
   })
 
   it('the new cases draw what they promise', () => {

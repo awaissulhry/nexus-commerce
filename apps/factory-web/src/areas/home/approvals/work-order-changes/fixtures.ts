@@ -20,7 +20,7 @@ const at = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2026, 10
 const id = (n: number) => `0190f0e2-3090-7000-8000-${String(n).padStart(12, '0')}`
 const both = (words: { en: string; it: string }) => ({ en: words.en, it: words.it })
 
-const ORDER = { id: id(500), number: 'SO-DEMO-0142', customerRef: 'PO-ALPHA-12', status: 'IN_PRODUCTION', partyId: id(900), partyName: 'Brand Alpha', depositRequired: false }
+const ORDER = { id: id(500), number: 'SO-DEMO-0142', customerRef: 'PO-ALPHA-12', status: 'IN_PRODUCTION', partyId: id(900), partyName: 'Brand Alpha' }
 
 /** WO-DEMO-0142, in progress: RED 50 3 (all 3 cut), RED 52 3 (none cut) among its sizes — Brand Alpha's only. */
 export const WORK_ORDER: WorkOrder = baseWorkOrder('IN_PROGRESS', { number: 'WO-DEMO-0142', orders: [ORDER], customer: { id: ORDER.partyId, code: 'ALP', name: 'Brand Alpha' }, partyId: ORDER.partyId })

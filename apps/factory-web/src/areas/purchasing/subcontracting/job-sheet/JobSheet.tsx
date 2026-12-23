@@ -5,6 +5,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { getOrder, type SubcontractOrder } from '../api'
 import { readWords } from '../record/record-model'
 import { JobSheetView } from './view/JobSheetView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/purchasing/subcontracting/<id>/job-sheet` (design tab:job-sheet): the order read once and drawn for
@@ -28,5 +29,5 @@ export function JobSheet({ orderId }: { orderId: string }) {
       live = false
     }
   }, [api, orderId])
-  return <JobSheetView model={{ company: session.company?.name ?? '', person: session.user.displayName, readAt, order, timeZone: 'Europe/Rome' }} />
+  return <JobSheetView model={{ company: session.company?.name ?? '', person: session.user.displayName, readAt, order, timeZone: pageTimeZone() }} />
 }

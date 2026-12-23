@@ -7,6 +7,7 @@ import { buyFromSource, sourceFor, unitsBoughtIn } from '@nexus/factory-domain/p
 import type { SourceFacts } from '@nexus/factory-domain/purchasing/sources/sources'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { LotFacts } from '@nexus/factory-domain/planning/netting'
+import { holdPlaceIds } from '../inventory/locations-depth/areas'
 import { demandOpen, readDemands, RESERVATION_COLUMNS } from '../inventory/reservations/store'
 import { activeSourcesOf } from '../purchasing/supplier-items/store'
 import { heldByQualityHolds } from '../quality/holds/stock'
@@ -250,9 +251,9 @@ export function buyingOf(facts: {
 async function withHoldPlace(db: Reader, siteId: string, stock: readonly PlanStockOf[]): Promise<readonly PlanStockOf[]> {
   const itemIds = [...new Set(stock.flatMap((entry) => (entry.lotId === null ? [entry.itemId] : [])))]
   if (itemIds.length === 0) return stock
-  const places = await db.location.findMany({ where: { siteId, kind: 'QUARANTINE' }, select: { id: true } })
+  const places = await holdPlaceIds(db, siteId)
   if (places.length === 0) return stock
-  const at = { in: places.map((place) => place.id) }
+  const at = { in: places }
   const where = { siteId, itemId: { in: itemIds }, lotId: null }
   const into = await db.stockMove.groupBy({ by: ['itemId', 'itemColourId'], where: { ...where, toLocationId: at }, _sum: { baseQuantity: true } })
   const outOf = await db.stockMove.groupBy({ by: ['itemId', 'itemColourId'], where: { ...where, fromLocationId: at }, _sum: { baseQuantity: true } })

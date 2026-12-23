@@ -66,9 +66,11 @@ const salesTemplate = (): Permission[] => {
   return [...template.permissions, ...template.grains.map((grain) => `money.${grain}`)] as Permission[]
 }
 const SESSIONS: Record<string, () => SessionContext> = {
-  all: office(grant(['orders.view', 'parties.view', 'threads.read'])),
-  onlyR1: office(grant(['orders.view', 'parties.view', 'threads.read'], [R1])),
-  onlyC1: office(grant(['orders.view', 'parties.view'], [C1])),
+  // payments.view: they hear that an order waits for money, with no sum.
+  all: office(grant(['orders.view', 'parties.view', 'threads.read', 'payments.view'])),
+  onlyR1: office(grant(['orders.view', 'parties.view', 'threads.read', 'payments.view'], [R1])),
+  onlyC1: office(grant(['orders.view', 'parties.view', 'payments.view'], [C1])),
+  onlyOrders: office(grant(['orders.view', 'parties.view', 'threads.read'])),
   companyB: office(grant(['orders.view', 'parties.view'], 'all', [companyB])),
   noOrders: office(grant(['parties.view', 'quotes.view'])),
   partiesAllOrdersR1: office(grant(['parties.view', 'threads.read']), grant(['orders.view'], [R1])),
@@ -223,6 +225,8 @@ describe('GET /sales/orders/customers/work — every count is the rows its door 
     expect(row.replies).toBe((await ok('all', `/threads/waiting?side=CUSTOMER&partyId=${R1}`)).count)
     // The made-up world counts something everywhere it should.
     expect(row).toMatchObject({ late: 1, waitsForYes: 1, depositOpen: 1, priority: { top: 1, high: 1 }, requests: { open: 2 }, replies: 1 })
+    // Who only sees orders does not hear that one waits for money.
+    expect(rowOf(await work('onlyOrders', [R1]), R1)).toMatchObject({ late: 1, depositOpen: null })
     expect((row.phases as Json[]).find((entry) => entry.phase === 'IN_PRODUCTION')!.count).toBe(1)
     expect((row.phases as Json[]).find((entry) => entry.phase === 'DONE')!.count).toBe(1)
   })

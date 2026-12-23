@@ -145,6 +145,8 @@ export interface CellCertificate {
   readonly outcome: 'covered' | 'not_required' | 'refused'
   readonly certificate: { readonly id: string; readonly number: string; readonly standard: string; readonly ppeClass: string | null; readonly validTo: BusinessDate } | null
   readonly reasons: readonly string[]
+  /** The certificate covers the garment, and a change to the approved type that waits for its answer holds the label: `reasons` says so, and nothing says "no certificate". */
+  readonly held?: boolean
   readonly date: BusinessDate
 }
 
@@ -676,7 +678,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     const cell = values.colourway && values.size ? `${values.colourway.code} ${values.size.code}` : 'this cell'
     problems.push({
       path: 'certificate',
-      message: `No valid certificate covers ${cell} of style ${values.style.code} on ${values.certificate.date}: its garment label is not printed (Reg. (EU) 2016/425 art. 17). ${values.certificate.reasons.join(' ')}`.trim(),
+      message: values.certificate.held ? `The garment label of ${cell} of style ${values.style.code} is not printed yet: ${values.certificate.reasons.join(' ')}` : `No valid certificate covers ${cell} of style ${values.style.code} on ${values.certificate.date}: its garment label is not printed (Reg. (EU) 2016/425 art. 17). ${values.certificate.reasons.join(' ')}`.trim(),
     })
   }
   if (template.status !== 'ACTIVE') {

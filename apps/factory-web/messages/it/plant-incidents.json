@@ -712,6 +712,7 @@
     "make": "Fai la segnalazione…",
     "is": "È la {number}",
     "none": "Nessuna segnalazione…",
+    "mistake": "Sì, era un errore",
     "noneOf": "Nessuna segnalazione per la chiamata del {at}: di’ perché",
     "reason": {
       "NOBODY_HURT": "Nessuno si è fatto male",
@@ -728,6 +729,7 @@
     "closeIt": "È finita: chiudi la chiamata",
     "calledTwice": "Chiamata due volte, poi ritirata",
     "calledOff": "Un’altra persona l’ha chiusa come errore",
+    "calledOffHere": "Chiusa come errore",
     "came": "Sono venuti: {people}",
     "cameAt": "{name} {at}",
     "cameThere": "{name} {at} (lì alle {there})",

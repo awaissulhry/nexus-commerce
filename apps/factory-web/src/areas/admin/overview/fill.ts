@@ -91,8 +91,8 @@ export interface FillPlan {
   readonly numbers: readonly { readonly companyId: string; readonly name: string; readonly missing: readonly { readonly kind: string; readonly fiscal: boolean; readonly pattern: string }[] }[]
   readonly sizes: readonly { readonly code: string; readonly name: string }[]
   readonly departments: readonly ReadyDepartment[]
-  /** Work centres the departments that are there already lack, by site. */
-  readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string }[]
+  /** Work centres the departments that are there already lack, by site and by the names they are made with. */
+  readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string; readonly name?: string }[]
   /** Stations the departments that are there already lack, by the names they are made with. */
   readonly stations: readonly { readonly siteCode: string; readonly name: string }[]
   readonly baskets: readonly { readonly siteId: string; readonly name: string }[]
@@ -161,10 +161,19 @@ export function startValueOf(text: string): number | 'later' | null {
 /** The first numbers that cannot be sent (keys of `starts`); a part left out is not looked at. */
 export const badStarts = (draft: FillDraft): string[] => (draft.off.includes('numbers') ? [] : Object.entries(draft.starts).flatMap(([key, text]) => (startValueOf(text) === null ? [key] : [])))
 
-/** The ends of the shifts as typed ("17", "17.00", "14:00 22:00"): the times; empty = not now; null = not times the server takes. */
+/** An hour without its minutes that may be the morning or the afternoon ("5"): both, to ask which one. Nobody guesses when phones stop to ring. */
+export function whichHour(text: string): { readonly morning: string; readonly afternoon: string } | null {
+  const word = text.trim().split(/[\s,;]+/).find((one) => /^(0?[1-9]|1[01])$/.test(one))
+  if (word === undefined) return null
+  const hour = Number(word)
+  return { morning: `${String(hour).padStart(2, '0')}:00`, afternoon: `${hour + 12}:00` }
+}
+
+/** The ends of the shifts as typed ("17", "17.00", "14:00 22:00"): the times; empty = not now; null = not times the server takes, or an hour that is asked first. */
 export function endsOf(text: string): readonly string[] | 'later' | null {
   const words = text.trim().split(/[\s,;]+/).filter((word) => word !== '')
   if (words.length === 0) return 'later'
+  if (whichHour(text) !== null) return null
   const times = words.map((word) => {
     const at = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(word)
     return at && Number(at[1]) < 24 && Number(at[2] ?? 0) < 60 ? `${at[1]!.padStart(2, '0')}:${at[2] ?? '00'}` : null

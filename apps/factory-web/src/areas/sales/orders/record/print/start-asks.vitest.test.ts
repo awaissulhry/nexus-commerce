@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
+import { materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Locale } from '../../../../../lib/i18n/locales'
 import { leftKeys, render, textOf } from '../../../../../lib/record-thread/parts/testing'
-import { missingRowsOf } from '../before-print/model'
+import { missingRowsOf, solverHrefOf } from '../before-print/model'
 import { BeforePrintView } from '../before-print/BeforePrintPart'
 import { ASK_KEYS, startAsksOf, startBodyOf, startHeldOf } from './asks'
 import { designScreen } from './fixtures'
@@ -15,6 +16,18 @@ const body = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewMod
   return render(createElement(PrintStartReady, { preview: model.preview!, model }), locale)
 }
 
+describe('where a point is solved', () => {
+  const product = { id: 'st-1' }
+  it('putting a product into use and its label: the first tab of its page, where each is one press', () => {
+    for (const code of ['REVISION', 'REVISION_DRAFT', 'PRODUCT_RELEASE', 'NO_LABEL']) expect(solverHrefOf({ code, product }), code).toBe('/products/styles/st-1?tab=overview')
+  })
+  it('its certificate, a label that is named but not in use, and its list of materials: their own tabs', () => {
+    expect(solverHrefOf({ code: 'LABEL_TEMPLATE', product })).toBe('/products/styles/st-1?tab=compliance')
+    expect(solverHrefOf({ code: 'CERTIFICATE', product })).toBe('/products/styles/st-1?tab=compliance')
+    expect(solverHrefOf({ code: 'BOM', product })).toBe('/products/styles/st-1?tab=bom')
+  })
+})
+
 describe('the print window names what is missing', () => {
   it('the material by name: how much, what lies here, when it comes, for which lines; one tick; nobody counted is not "0 left"', () => {
     const text = textOf(body('warn'))
@@ -23,6 +36,21 @@ describe('the print window names what is missing', () => {
     expect(text).toContain('Start anyway')
     expect(body('warn')).not.toContain('<textarea')
     expect(textOf(body('warn', 'it'))).toContain('Inizia lo stesso')
+  })
+  it('goods that are here and wait for their check: said once, with the way to that lot, and nothing is to order', () => {
+    const html = body('waits')
+    expect(textOf(html)).toContain('Seed cowhide · Black (lines 1, 2): needs 9 m²: 0 m² is ready, 9 m² is here and waits for Quality’s check. Open the check')
+    expect(textOf(html)).not.toMatch(/0 m² is here|is missing\.|It comes on|Not all of it is ordered|Warehouse/)
+    expect(html).toContain('/w/DEMO/compliance/tests/lot-1')
+    expect(textOf(body('waits', 'it'))).toContain('0 m² pronti, 9 m² già qui, in attesa del controllo della Qualità. Apri il controllo')
+    // Who may not open lots reads the same, without a way that would refuse them.
+    const none = body('waits', 'en', { doors: undefined })
+    expect(textOf(none)).toContain('9 m² is here and waits for Quality’s check.')
+    expect(none).not.toMatch(/Open the check|compliance\/tests/)
+    // A part of it waits: the rest is missing, and says when it comes.
+    const [row] = modelOf('waits').materials!.missing
+    const part = textOf(body('waits', 'en', { materials: { ...modelOf('waits').materials!, missing: [{ ...row!, waits: '4.0000', comesOn: '2026-12-28' }] } }))
+    expect(part).toContain('4 m² is here and waits for Quality’s check. Open the check 5 m² is missing. It comes on')
   })
   it('the names not read (yet): the material is asked all the same', () => {
     const text = textOf(body('warn', 'en', { materials: null }))
@@ -93,6 +121,23 @@ describe('the card "Before it can print" says the same', () => {
     expect(textOf(html)).toContain('Seed cowhide · Black (lines 1, 2)')
     expect(textOf(html)).toContain('DEMO-SUIT-01: No valid certificate covers it.')
     expect(html).toContain('/w/DEMO/products/styles/st-1?tab=compliance')
+  })
+})
+
+describe('goods that wait for their check, on the order’s own page', () => {
+  it('Quality solves it, and the way goes to that lot; several lots: the list of those that wait', () => {
+    const materials = modelOf('waits').materials!
+    const card = (missing: typeof materials.missing, doors = { lots: true, inspections: true }) =>
+      render(createElement(BeforePrintView, { rows: missingRowsOf({ state: 'READY', problems: modelOf('waits').preview!.problems }, [], { short: missing.length, materialSolver: materialSolverOf(missing) }), prefix: '/w/DEMO', materials: { ...materials, missing }, doors }))
+    expect(textOf(card(materials.missing))).toContain('Who solves it: Quality')
+    expect(card(materials.missing)).toContain('href="/w/DEMO/compliance/tests/lot-1">Quality')
+    const [row] = materials.missing
+    expect(card([{ ...row!, waitsIn: ['lot-1', 'lot-2'] }])).toContain('/w/DEMO/compliance/tests?view=quarantine')
+    expect(card([{ ...row!, waitsIn: [] }])).toContain('/w/DEMO/quality/inspections')
+    const shut = card(materials.missing, { lots: false, inspections: false })
+    expect(textOf(shut)).toContain('Who solves it: Quality')
+    expect(shut).not.toContain('/compliance/tests')
+    expect(textOf(card([{ ...row!, waits: '4.0000' }]))).toContain('Who solves it: Warehouse')
   })
 })
 

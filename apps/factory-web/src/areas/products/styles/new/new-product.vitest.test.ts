@@ -169,7 +169,7 @@ describe('what is said after the press', () => {
 
 describe('what is still open on a product', () => {
   const card = (over: Partial<Parameters<typeof StillOpenCard>[0]> = {}, locale: 'en' | 'it' = 'en') =>
-    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing, onColour: nothing }, ...over }), locale))
+    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing, onColour: nothing, onLabel: nothing }, ...over }), locale))
 
   it('each thing says what it stops and who solves it: a button, a press that asks, or a name', () => {
     const text = card()
@@ -189,11 +189,11 @@ describe('what is still open on a product', () => {
   })
 
   it('every thing has a place where it is filled in', () => {
-    for (const code of ['SIZES', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'ROUTE'] as const) expect(placeOf({ code }, '/w/demo', 's1'), code).toMatch(/^\/w\/demo\//)
+    for (const code of ['SIZES', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'PICTURE', 'PRICE', 'MATERIALS', 'ROUTE'] as const) expect(placeOf({ code }, '/w/demo', 's1'), code).toMatch(/^\/w\/demo\//)
     expect(placeOf({ code: 'SIZES' }, '/w/demo', 's1')).toContain('tab=sizes')
     expect(placeOf({ code: 'LEATHER' }, '/w/demo', 's1')).toContain('tab=made')
-    // The page's own windows: a colour, and putting it into use.
-    for (const code of ['RELEASE', 'COLOURWAY'] as const) expect(placeOf({ code }, '/w/demo', 's1')).toBeNull()
+    // The page's own windows: a colour, putting it into use, and the label (a version in use is frozen: its papers' tab has nothing to press).
+    for (const code of ['RELEASE', 'COLOURWAY', 'LABEL'] as const) expect(placeOf({ code }, '/w/demo', 's1')).toBeNull()
   })
 })
 

@@ -47,15 +47,15 @@ async function assertCompany(caller: CommandCaller, companyId: string): Promise<
 }
 
 const LOOSEN_WORDS = {
-  none: { en: 'No limit: a move may be dated any day back, but never inside a closed month (Finance).', it: 'Nessun limite: un movimento può avere qualsiasi data passata, ma mai in un mese chiuso (Finanza).' },
+  none: { en: 'No limit: a move may be dated any day back, but never inside a closed month (Finance).', it: 'Nessun limite: un movimento può avere qualsiasi data passata, ma mai in un mese chiuso (Amministrazione).' },
 } as const
 
 function postingWords(days: number | null): { en: string; it: string } {
   if (days === null) return LOOSEN_WORDS.none
-  if (days === 0) return { en: 'A move counts on the day it is entered: no day back. Closed months are Finance’s.', it: 'Un movimento conta nel giorno in cui è registrato: nessun giorno indietro. I mesi chiusi sono della Finanza.' }
+  if (days === 0) return { en: 'A move counts on the day it is entered: no day back. Closed months are Finance’s.', it: 'Un movimento conta nel giorno in cui è registrato: nessun giorno indietro. I mesi chiusi sono dell’Amministrazione.' }
   return {
     en: `A move may be dated up to ${days} ${days === 1 ? 'day' : 'days'} before the day it is entered, never inside a closed month (Finance).`,
-    it: `Un movimento può avere una data fino a ${days} ${days === 1 ? 'giorno' : 'giorni'} prima del giorno in cui è registrato, mai in un mese chiuso (Finanza).`,
+    it: `Un movimento può avere una data fino a ${days} ${days === 1 ? 'giorno' : 'giorni'} prima del giorno in cui è registrato, mai in un mese chiuso (Amministrazione).`,
   }
 }
 

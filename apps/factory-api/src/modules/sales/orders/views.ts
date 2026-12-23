@@ -1,9 +1,5 @@
-import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
-import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
-import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
-import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { readsPeople } from '../portal-ordering/people'
-import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
+import { hearsWaitsOf } from './money-waits'
 import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { STANDING_PRINT } from '../../production/print-start/store'
@@ -683,7 +679,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
   // That a price is missing and that a payment is open: only to who hears of it (a job reads all).
   const scope = { companyId: order.companyId, partyId: order.partyId }
-  const hearsWaits = viewer === null || hearsMoneyWaits({ price: can(viewer, grainPermission('price'), scope), manage: can(viewer, ORDERS_MANAGE, scope), printStart: can(viewer, PRODUCTION_PRINT_START, scope), viewPayments: can(viewer, PAYMENTS_VIEW, scope) })
+  const hearsWaits = viewer === null || hearsWaitsOf(viewer, scope)
   // For whom each line is, as the customer typed it: for who reads the people of a request (one rule).
   const whose = viewer && readsPeople(viewer, { companyId: order.companyId, partyId: order.partyId }) ? await whoseLinesOf(db, order.partyId, facts.lines) : new Map<string, LineWithPeople>()
   // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
@@ -775,7 +771,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     late: orderLateOf({ id: order.id, status: order.status, promiseDate }, today, await floorSaysOf(db, [order.id])),
     priority: order.priority,
     noWithdrawal: order.noWithdrawal,
-    depositRequired: order.depositRequired,
+    depositRequired: hearsWaits ? order.depositRequired : null,
     netAmount: asMoney('price', order.netAmount),
     vatAmount: asMoney('price', order.vatAmount),
     grossAmount: asMoney('price', order.grossAmount),

@@ -94,7 +94,7 @@ function ReleaseDialog({ style, model, actions, onClose }: { style: StyleView; m
       <div className="fw-st-dialog" onKeyDown={submitKeys(run)}>
         <h3 className="fw-st-h3">{t('release.checkTitle')}</h3>
         {!bom ? (
-          <p className="fw-st-hint">{model.bom.status === 'error' ? t(model.bom.problem) : t('check.checking')}</p>
+          <p className="fw-st-hint">{style.revisions.length === 0 ? t('held.noRevision') : model.bom.status === 'error' ? t(model.bom.problem) : t('check.checking')}</p>
         ) : (
           <ul className="fw-st-checklist">
             {checks.map((check) => (

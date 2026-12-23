@@ -72,6 +72,7 @@ const WORK: Readonly<Record<string, readonly string[]>> = {
     'GET /production/serials/work-orders/:workOrderId',
     'GET /production/serials/work-orders/:workOrderId/reconciliation',
     'POST /production/serials/work-orders/:workOrderId/labels',
+    'POST /production/serials/labels/pdf',
     'POST /production/serials/work-orders/:workOrderId/reprint',
     'POST /production/serials/work-orders/:workOrderId/spoiled',
     'POST /production/serials/:serialId/reprint',
@@ -109,7 +110,7 @@ const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'POST /quality/queue/scan',
   ],
 }
-/** Asked by a leader of the floor, by their own rule (production/baskets). */
+/** Asked by a leader of the floor only. */
 const LEADERS = new Set(['floor.lead', 'production.scan.behalf'])
 
 const of = (list: Readonly<Record<string, readonly string[]>>): readonly string[] => Object.values(list).flat()
@@ -117,6 +118,7 @@ const of = (list: Readonly<Record<string, readonly string[]>>): readonly string[
 const SLOW = 900_000
 let w: World
 let order: Order
+let teams: { readonly ofOrder: string; readonly others: string }
 let secrets: readonly (readonly [what: string, text: string])[]
 const leaks = (text: string): string[] => secrets.filter(([, secret]) => text.toLowerCase().includes(secret.toLowerCase())).map(([what]) => what)
 const restrict = async (on: boolean) => w.force('UPDATE "SalesOrder" SET "floorRestricted" = $1', [on])
@@ -129,10 +131,13 @@ const see = (route: RouteOptions): void => {
 /** The doors a floor device may ask, each with its right; read once, after the app is made. */
 const rights = new Map<string, string>()
 const permissionOf = (door: string): string => rights.get(door) ?? ''
-function doors(): string[] {
+function doors(leaders = false): string[] {
   if (rights.size === 0) for (const [door, entry] of w.app.factoryRouteManifest.routes()) if ('audiences' in entry && (entry.audiences as readonly string[]).includes('floor')) rights.set(door, String(entry.permission))
-  return [...rights.keys()].filter((door) => door !== 'GET /live' && !LEADERS.has(permissionOf(door))).sort()
+  return [...rights.keys()].filter((door) => door !== 'GET /live' && (leaders || !LEADERS.has(permissionOf(door)))).sort()
 }
+
+/** Every right a worker can have; a leader's too. */
+const rightsOf = (leaders = false): Permission[] => [...new Set(doors(leaders).map(permissionOf))].filter((one) => one.includes('.')) as Permission[]
 
 // ---- how a door is asked --------------------------------------------------------------------------------------------------------------
 
@@ -212,13 +217,21 @@ beforeAll(async () => {
   )
   // A colour's short code ("BLK") may be a part of another word; it is asked as a value.
   secrets = Object.entries(name!).flatMap(([what, text]) => (text ? [[what, what === "the colour's code" ? `"${text}"` : text] as const] : []))
-  w.hands([...new Set(doors().map(permissionOf))].filter((one) => one.includes('.')) as Permission[])
+  w.hands(rightsOf())
   const [line] = await w.admin<{ id: string }>('SELECT id::text AS id FROM "Line" WHERE "siteId" = $1 ORDER BY code LIMIT 1', [w.ids.siteA1])
   await w.force('UPDATE "WorkOrder" SET "lineId" = $2 WHERE id = $1', [order.workOrder.id, line!.id])
   // An ask of the office that reaches a whole team, with the customer in its words.
   const [employee, team] = [newId(), newId()]
   await w.force(`INSERT INTO "Employee" (id, "tenantId", "companyId", "siteId", "firstName", "lastName", "displayName", "startDate") VALUES ($1, $2, $3, $4, 'Pia', 'Made-up', 'Pia', '2020-01-01')`, [employee, w.ids.tenant, w.ids.companyA, w.ids.siteA1])
   await w.force('UPDATE "Worker" SET "employeeId" = $2 WHERE id = $1', [w.ids.pia, employee])
+  // The order is with their team; another team's leader leads their own.
+  const [second, others] = [newId(), newId()]
+  await w.force(`INSERT INTO "Employee" (id, "tenantId", "companyId", "siteId", "firstName", "lastName", "displayName", "startDate") VALUES ($1, $2, $3, $4, 'Otto', 'Made-up', 'Otto', '2020-01-01')`, [second, w.ids.tenant, w.ids.companyA, w.ids.siteA1])
+  await w.force('UPDATE "Worker" SET "employeeId" = $2 WHERE id = $1', [w.ids.otherLead, second])
+  await w.force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'T-OTHER', 'Other')`, [others, w.ids.tenant, w.ids.companyA, w.ids.siteA1])
+  await w.force(`INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", "isLead", since) VALUES ($1, $2, $3, $4, $5, true, '2020-01-01')`, [newId(), w.ids.tenant, w.ids.siteA1, others, second])
+  teams = { ofOrder: team, others }
+  await w.force('INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)', [newId(), w.ids.tenant, w.ids.companyA, w.ids.brand, w.ids.siteA1, order.orderId, team])
   await w.force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'T-SEW', 'Sewing')`, [team, w.ids.tenant, w.ids.companyA, w.ids.siteA1])
   await w.force(`INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", since) VALUES ($1, $2, $3, $4, $5, '2020-01-01')`, [newId(), w.ids.tenant, w.ids.siteA1, team, employee])
   await w.force(
@@ -309,6 +322,33 @@ describe('an order that is only for named people, for who is not named', () => {
     expect(leaks(mine.text)).toEqual(expect.arrayContaining(['the product', 'the colour']))
     expect(leaks((await w.call('hands', 'GET', `/production/scans/card?code=${beside!.code}`)).text)).toEqual([])
   })
+  it("another team's leader is asked as everybody is, at every door, also the leaders' own; the order's leader opens it, and one that no team has opens for every leader", { timeout: SLOW }, async () => {
+    // Every order here has a team.
+    await w.force(
+      `INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge")
+       SELECT gen_random_uuid(), o."tenantId", o."companyId", o."partyId", $1, o.id, $2, true FROM "SalesOrder" o WHERE o."tenantId" = $3 AND NOT EXISTS (SELECT 1 FROM "OrderTeam" t WHERE t."salesOrderId" = o.id)`,
+      [w.ids.siteA1, teams.ofOrder, w.ids.tenant],
+    )
+    w.hands(rightsOf(true), 'otherLead')
+    const says = async (door: string): Promise<boolean> => {
+      for (const url of await urlsOf(door)) if (leaks((await w.call('hands', 'GET', url)).text).length > 0) return true
+      return false
+    }
+    const speaks: string[] = []
+    for (const door of doors(true).filter((one) => one.startsWith('GET ') && !of(WORK).includes(one))) if (await says(door)) speaks.push(door)
+    expect.soft(speaks, 'these say what the garment is, or whose').toEqual([])
+    const pages = ['GET /production/baskets/:bundleId', 'GET /production/baskets/:bundleId/design', 'GET /production/baskets/of-page', 'GET /production/baskets/board']
+    for (const [team, why] of [
+      [teams.others, 'their own team has it'],
+      [null, 'no team has it'],
+    ] as const) {
+      await w.force('UPDATE "OrderTeam" SET "teamId" = coalesce($2, "teamId"), "endedAt" = CASE WHEN $2 IS NULL THEN now() END WHERE "salesOrderId" = $1', [order.orderId, team])
+      for (const door of pages) expect.soft({ door, why, opens: await says(door) }).toEqual({ door, why, opens: true })
+    }
+    await w.force('UPDATE "OrderTeam" SET "teamId" = $2, "endedAt" = NULL WHERE "salesOrderId" = $1', [order.orderId, teams.ofOrder])
+    w.hands(rightsOf())
+  })
+
   it('every door whose answer has a place for such a word was asked, or has its place above', () => {
     const placed = new Set([...asked, ...of(WORK), ...of(ELSEWHERE)])
     expect.soft(doors().filter((door) => canName(door) && !placed.has(door) && permissionOf(door) !== 'shipping.pack'), 'these can name a garment or a customer, and nothing here asks them').toEqual([])

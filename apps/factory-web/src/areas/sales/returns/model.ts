@@ -33,6 +33,7 @@ import type {
   ReturnStatus,
   Rma,
 } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, each step held with its
@@ -345,35 +346,45 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
  * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
  */
 export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
-export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings' | 'stillRuns'>): ReturnStep | null {
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings' | 'stillRuns'>, can?: ReturnsCan): ReturnStep | null {
   const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
   const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
-  if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
-  if (may('makeReplacement')) return 'makeReplacement'
-  if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
-  if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
-  if (may('receive')) return 'receive'
-  // A repair, a credit note or a replacement still runs: nothing to press here now ("Close…" is in the menu).
+  const here = rma.lines.filter((line) => line.receivedQuantity > 0)
+  // Each act that waits, and the right that does it.
+  const waits: readonly (readonly [boolean, ReturnStep, ReturnsAbility])[] = [
+    [here.some((line) => line.grade === null), 'inspect', 'inspect'],
+    [here.some((line) => line.grade !== null && line.disposition === null), 'inspect', 'decide'],
+    [may('makeReplacement'), 'makeReplacement', 'decide'],
+    [leaves('REPAIR_WITHOUT_ORDER'), 'makeRepair', 'repairsManage'],
+    [leaves('BACK_WITHOUT_DDT'), 'returnNote', 'ddtIssue'],
+    [may('receive'), 'receive', 'receive'],
+  ]
+  const acts = waits.filter(([waiting]) => waiting)
+  // The first act that is the reader's own; where none is, the first of all, held with its reason.
+  const act = acts.find(([, , right]) => !can || can[right]) ?? acts[0]
+  if (act) return act[1]
+  // "Close…" only when no act waits, for nobody: it would take the others' acts off their Today. A repair, a credit note or a replacement still
+  // runs: nothing to press here now (it is in the menu).
   return may('close') && rma.stillRuns.length === 0 ? 'close' : null
 }
 /** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 
 /** The button of each turn (factory-domain sales/repairs/turn, which the rows of Today ask too). */
-const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { RECEIVE: 'receive', ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
+const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { RECEIVE: 'receive', ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', COMPLETE: 'finishRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
 /** Nobody of ours acts now: the button says what the page waits for, and why it is held. */
 const WAITING_ACT: Partial<Record<RepairStage, RepairAction>> = { AWAITING_GOODS: 'receive', RECEIVED: 'approve', ESTIMATED: 'approve', APPROVED: 'startRepair', IN_REPAIR: 'finishRepair' }
 
 const turnOf = (repair: TurnRepair, estimate: EstimateStatus | null): RepairTurn | null =>
   repairTurnOf({
     stage: repair.stage,
-    workOrder: repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED' ? repair.workOrder : null,
+    workOrder: repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED' ? { status: repair.workOrder.status, finished: repair.workFinished } : null,
     safety: repair.safety.required ? repair.safety.state : 'NOT_REQUIRED',
     agreed: !!repair.source.returnLine || !!repair.fitting,
     estimate,
     rework: repair.reworkWaits,
   })
-type TurnRepair = Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting' | 'reworkWaits'>
+type TurnRepair = Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting' | 'reworkWaits' | 'workFinished'>
 
 /**
  * The repair's next step, the one main button of its page; `estimate`: how its newest estimate stands, null: none (or not read). Null: nothing is
@@ -391,8 +402,11 @@ export function askInstead(repair: TurnRepair, estimate: EstimateStatus | null, 
   return turn === 'ESTIMATE' && !can.price ? 'REPAIR_PRICE' : turn === 'DECLINED' && !can.repairsShip ? 'REPAIR_SEND' : null
 }
 
-/** The draft work order the repair waits for: its own page releases it. */
-export const draftOrderOf = (repair: TurnRepair, estimate: EstimateStatus | null): string | null => (turnOf(repair, estimate) === 'RELEASE' ? (repair.workOrder?.id ?? null) : null)
+/** The work order the repair waits for: its own page releases it, and completes it once the floor is done. */
+export function orderAct(repair: TurnRepair, estimate: EstimateStatus | null): { readonly id: string; readonly act: 'releaseOrder' | 'completeOrder' } | null {
+  const turn = turnOf(repair, estimate)
+  return repair.workOrder && (turn === 'RELEASE' || turn === 'COMPLETE') ? { id: repair.workOrder.id, act: turn === 'RELEASE' ? 'releaseOrder' : 'completeOrder' } : null
+}
 
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {
@@ -868,7 +882,7 @@ export const liveConcerns = (change: { type: string; fields: Readonly<Record<str
 
 /** Today in the factory's zone (Europe/Rome), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** The repair's words stand on the office's page only: the customer reads other ones, or none. (What they asked for themselves they read as they sent it.) */

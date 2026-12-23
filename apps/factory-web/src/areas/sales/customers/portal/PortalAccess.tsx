@@ -159,7 +159,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     if (!readsWaits || !on) return
     try {
       const answer = await readCustomerWaits(api, party.id)
-      setWaits({ orders: ordersOfParty(answer, party.id), problem: null, ...(answer.partyId === party.id ? { offer: answer.offer } : {}) })
+      setWaits({ orders: ordersOfParty(answer, party.id), problem: null, ...(answer.partyId === party.id ? { moneyTold: answer.moneyTold, offer: answer.offer } : {}) })
     } catch (error) {
       setWaits({ orders: null, problem: partnerProblem(error) })
     }

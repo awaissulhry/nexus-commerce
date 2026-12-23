@@ -605,6 +605,7 @@ export const repairSchema = z.object({
   /** B-W2b-16: back into repair after it was repaired: a new repair work order may follow a done one. */
   reworkRound: z.boolean().default(false),
   reworkWaits: z.boolean().default(false),
+  workFinished: z.boolean().default(false),
   repairedAt: z.string().nullable(),
   safety: z.object({
     required: z.boolean(),

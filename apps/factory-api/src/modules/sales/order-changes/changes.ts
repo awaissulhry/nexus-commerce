@@ -29,6 +29,7 @@ import { asksToChangeStyles } from '../line-checks/target-overrides'
 import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
+import { hearsWaitsOf, readsPriceWords } from '../orders/money-waits'
 import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { planLineDetails } from '../orders/line-details' // s2-lines-tabs
 import { amendInCommand, diffView, planAmendment, plannedGap, type AmendBody } from '../orders/amend'
@@ -242,6 +243,8 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
   const names = await namesOf(db, [...rows.map((row) => row.createdById), /* B-OC-010 */ ...tasks.map((task) => task.decidedById)])
   const mayManage = can(actorOf(context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
   // B-OC-011: the customer's own words only with the approvals list's right (partners.approvals.view over its company and customer).
+  const priceWords = readsPriceWords(actorOf(context), { companyId: order.companyId, partyId: order.partyId })
+  const hearsWaits = hearsWaitsOf(actorOf(context), { companyId: order.companyId, partyId: order.partyId })
   const seesWords = can(actorOf(context), PARTNERS_APPROVALS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return rows.map((row, index) => {
     const next = index > 0 ? rows[index - 1]! : null
@@ -276,9 +279,9 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
       parts: asMoney('price', (facts.priceDeltaLines ?? []).map(partView)),
       feeAmount: asMoney('price', facts.feeAmount),
       changeAmount: asMoney('price', diff.netAfter - diff.netBefore + (facts.feeAmount ?? 0)),
-      deposit: deposit ? { id: deposit.id, kind: deposit.kind, kindWords: DEPOSIT_KIND_WORDS[deposit.kind as keyof typeof DEPOSIT_KIND_WORDS], amount: asMoney('price', deposit.amount), pct: deposit.depositPct ? new Dec(deposit.depositPct.toString()).toFixed(4) : null, status: deposit.status, dueDate: businessDate(deposit.dueDate) } : null,
+      deposit: deposit && hearsWaits ? { id: deposit.id, kind: deposit.kind, kindWords: DEPOSIT_KIND_WORDS[deposit.kind as keyof typeof DEPOSIT_KIND_WORDS], amount: asMoney('price', deposit.amount), pct: deposit.depositPct ? new Dec(deposit.depositPct.toString()).toFixed(4) : null, status: deposit.status, dueDate: businessDate(deposit.dueDate) } : null,
       // B-OC-010: + when and by whom (an office person) our yes was decided.
-      yes: { state: yesState, words: CHANGE_YES_WORDS[yesState], taskId: yesTask?.id ?? null, reason: yesTask?.status === 'REJECTED' ? yesTask.rejectReason : null, decidedAt: yesTask?.decidedAt ? toUtcIso(yesTask.decidedAt) : null, decidedBy: yesTask?.decidedById ? (names.get(yesTask.decidedById) ?? null) : null },
+      yes: { state: yesState, words: CHANGE_YES_WORDS[yesState], taskId: yesTask?.id ?? null, reason: yesTask?.status === 'REJECTED' && priceWords ? yesTask.rejectReason : null, decidedAt: yesTask?.decidedAt ? toUtcIso(yesTask.decidedAt) : null, decidedBy: yesTask?.decidedById ? (names.get(yesTask.decidedById) ?? null) : null },
       customer: {
         decision,
         words: CUSTOMER_DECISION_WORDS[decision],

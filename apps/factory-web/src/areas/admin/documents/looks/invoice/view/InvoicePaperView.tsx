@@ -46,6 +46,8 @@ function Paper({ model, actions }: { model: InvoicePaperModel; actions?: Invoice
   const { look } = paper
   return (
     <Card
+      id="paper"
+      className="fw-lk-paper"
       header={t('invoice.title')}
       headingLevel={2}
       headerAction={

@@ -4,6 +4,7 @@ import type { StyleDraftBody } from '@nexus/factory-domain/sales/inquiries/contr
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { STYLE_DRAFTS_MAX, styleDraftRefusal, summaryOf } from '@nexus/factory-domain/sales/inquiries/rules'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { createRevisionInCommand } from '../../product/styles/revisions'
 import { codeConflict, makeStyleInCommand, prepareStyle } from '../../product/styles/styles'
 import { isUniqueViolation } from '../../product/styles/store'
 import { carryFiles, requestFiles } from './carry'
@@ -24,8 +25,9 @@ import { viewInCommand } from './inquiries'
  * garment), the REQUEST's customer — never one the body names (W12: the body has no brand field) — its name the request's
  * subject unless typed, and the style appended to the request's drafts (`styleIds`, in the order made; the database rechecks
  * that no other customer's private label is named). Then the files picked are carried to the style (Use on…, ./carry.ts).
- * A style needs a released revision and an active colourway before an order takes it (the style's own page says so); "Make
- * order" stays held until the request's lines name it.
+ * Its version 1 begins with it, an empty DRAFT, as for every other product an order or the portal makes: without one the print finds
+ * nothing to put into use, and nobody can put the product into use on its page.
+ * "Make order" stays held until the request's lines name it.
  *
  * D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): every customer may have its own design — a brand or a plain
  * customer (a shop, a club, a single person): the style is the REQUEST's customer's own (`ownCustomer`, product/styles/store.ts
@@ -63,6 +65,7 @@ export async function styleDraftOf(caller: CommandCaller, inquiryId: string, bod
     if (row.version !== body.version) throw new StaleVersionError('Inquiry', row.id, row.version, body.version)
     refuse(styleDraftRefusal(factsOf(row), row.styleIds.length))
     const style = await makeStyleInCommand(tools, styleBody, prepared, { ownCustomer: true }) // D1 = A: the request's own customer
+    await createRevisionInCommand(tools, style.id, { changeNote: 'Made from a request.' })
     const styleIds = [...row.styleIds, style.id].slice(0, STYLE_DRAFTS_MAX)
     const { count } = await tools.tx.inquiry.updateMany({ where: { id: row.id, version: row.version }, data: { styleIds, version: row.version + 1, updatedAt: tools.now } })
     if (count === 0) throw new StaleVersionError('Inquiry', row.id, row.version + 1, row.version)

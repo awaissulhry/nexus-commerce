@@ -27,6 +27,7 @@ import { serverClock } from '../../../core/time'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { readPrinter } from '../../../platform/print/printers'
+import { printersCanBeAdded } from '../../../platform/print/service'
 import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { personsOnLabels } from '../../compliance/labels/cell'
@@ -326,6 +327,20 @@ const NO_PRINTER: LabelRefusal = {
   cellId: null,
 }
 
+/**
+ * No printer, and none can be added here (platform/print/service: until the Owner has a relay for real printers): the labels are made as one PDF,
+ * and the browser prints it. They are counted in the label log exactly as on a printer (its entry names none), the certificate is asked the same,
+ * and only the person who puts them on says that they are good (./garment-pdf.ts makes the file).
+ */
+export const AS_PDF = Object.freeze({ id: null, pdf: true as const })
+export type LabelTarget = LabelPrinterRow | typeof AS_PDF
+export const isPdf = (target: LabelTarget): target is typeof AS_PDF => target.id === null
+const pdfFor = (caller: CommandCaller, header: LabelHeader, printers: readonly LabelPrinterRow[], size: ReturnType<typeof labelSize>): typeof AS_PDF | null => {
+  if (printers.length > 0 || size === null || printersCanBeAdded()) return null
+  if (!can(actorOf(workerOf(caller)), PRINT_LABELS, { companyId: header.companyId, siteId: header.siteId })) throw new ForbiddenError()
+  return AS_PDF
+}
+
 /** The label's size in hundredths of a millimetre, or null when it is not readable. */
 export function labelSize(template: { readonly widthMm: string; readonly heightMm: string }): { width: number; height: number } | null {
   const width = hundredthsOf(template.widthMm)
@@ -342,9 +357,9 @@ export const stockHolds = (printer: { readonly labelWidthMm: number | null; read
  * The label printer the garment labels go to, checked BEFORE anything is written: the one asked (an ACTIVE label printer
  * of the work order's site whose stock holds the label, where the caller prints labels), or, when none is named, the
  * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER; one that is
- * there with smaller labels: 409 PRINTER_TOO_SMALL (no PDF fallback: every garment label is a logged print job).
+ * there with smaller labels: 409 PRINTER_TOO_SMALL. Where no printer can be added at all: a PDF (AS_PDF), logged as every print.
  */
-export async function labelPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<LabelPrinterRow> {
+export async function labelPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<LabelTarget> {
   const context = workerOf(caller)
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null
@@ -352,6 +367,8 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
   const printers = await caller.withClient((client) => readLabelPrinters(client, header.siteId))
   let printer: LabelPrinterRow | undefined
   if (printerId === undefined) {
+    const pdf = pdfFor(caller, header, printers, size)
+    if (pdf) return pdf
     if (printers.length === 0) refuse(NO_PRINTER)
     const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
     if (fitting.length === 1) printer = fitting[0]
@@ -376,12 +393,14 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
  * The label printer of a press that prints as part of something else (the release of one basket): nobody is asked to choose — the named
  * one; else, of the printers that hold the label, the one that printed this site's garment labels last. None: the refusal's words.
  */
-export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelPrinterRow; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
+export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelTarget; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
   if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: "Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", cellId: null } }
   if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null
   const printers = await caller.withClient((client) => readLabelPrinters(client, header.siteId))
+  const pdf = pdfFor(caller, header, printers, size)
+  if (pdf) return { printer: pdf, refusal: null }
   const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
   if (fitting.length === 0) return { printer: null, refusal: size && printers.length > 0 ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER }
   const last = fitting.length === 1 ? null : await caller.withClient((client) => client.garmentLabelPrint.findFirst({ where: { siteId: header.siteId, printerId: { in: fitting.map((row) => row.id) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { printerId: true } }))

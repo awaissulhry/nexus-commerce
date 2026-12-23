@@ -70,7 +70,7 @@ export const sheetNewsSchema = z.object({
   sentAsText: z.boolean(),
   remakeOf: z.object({ id: z.string(), number: z.string() }).nullable(),
   withDesigner: z.boolean(),
-  design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
+  design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'BACK', 'CHANGE']).nullable(),
   problems: z.number(),
   late: z.boolean(),
   label: z.enum(['RECEIVED', 'WAITS']).nullable(),

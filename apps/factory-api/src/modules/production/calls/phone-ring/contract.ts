@@ -37,11 +37,11 @@ export const phoneOpenedContract = defineContract({
   response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
 const aloneOut = output({
-  call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number().int(), mine: z.boolean(), here: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
+  call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number().int(), mine: z.boolean(), past: z.boolean(), away: z.boolean(), here: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
 })
 /** A touched notice while its person is signed out by the idle minutes (./come.ts). */
 export const phoneAloneContract = defineContract({ params: input({ callId: id() }), response: { 200: aloneOut } })
-export const phoneComeContract = defineContract({ params: input({ callId: id() }), body: input({ move: z.enum(['ON_THE_WAY', 'HERE', 'NOT_COMING']) }), response: { 200: aloneOut } })
+export const phoneComeContract = defineContract({ params: input({ callId: id() }), body: input({ move: z.enum(['ON_THE_WAY', 'HERE', 'NOT_COMING', 'AWAY']) }), response: { 200: aloneOut } })
 export const phoneShownContract = defineContract({ body: input({ shown: z.string().min(1).max(300) }), response: { 200: output({ thanks: z.literal(true) }) } })
 
 export const phonesContract = defineContract({

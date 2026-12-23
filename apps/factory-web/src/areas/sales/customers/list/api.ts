@@ -22,7 +22,7 @@ const customerWorkSchema = z.object({
   phases: z.array(z.object({ phase: z.enum(ORDER_PHASES), count: z.number() })),
   late: z.number(),
   waitsForYes: z.number(),
-  depositOpen: z.number(),
+  depositOpen: z.number().nullable(),
   requests: z.object({ open: z.number(), firstId: z.string().nullable() }),
   /** null: withheld (no threads.read). */
   replies: z.number().nullable(),

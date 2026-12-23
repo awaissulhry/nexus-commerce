@@ -41,6 +41,12 @@ export const RING = Object.freeze({
   /** The clock that rings again wakes this often. */
   tickSeconds: 5,
 })
+/**
+ * A person is hurt after the end of a shift: the phones of those whose shift ended less than this ago ring too, unless they signed out by hand. The
+ * end is a time somebody typed; people stay longer, and a call for a life must not end with it.
+ */
+export const AFTER_SHIFT_MS = 2 * 60 * 60 * SECOND
+
 const HALF_A_BEAT_MS = (RING.tickSeconds * SECOND) / 2
 
 /** What the alarm asks of a call. */
@@ -377,7 +383,14 @@ export interface RangFacts {
   readonly office: number
   /** Nobody could be told: no phone of the floor took it, and no device of the office showed it. */
   readonly nobody: boolean
+  /**
+   * The phones that took it although the shift of their person is over (a person hurt: AFTER_SHIFT_MS). They may be at home, so they are in none of
+   * the numbers above and change nothing of what the caller is told to do. Absent: none.
+   */
+  readonly home?: number
 }
+
+const NO_PHONES: ReadonlySet<string> = new Set()
 
 /** One phone or device of a ring. `phoneAlarmId`: null for a device of the office. */
 export interface RingRow {
@@ -387,6 +400,8 @@ export interface RingRow {
   /** What became of the last ring on it, and when it was asked last (its line stands as before until the answer is there). */
   readonly outcome?: 'SENT' | 'FAILED' | 'GONE'
   readonly updatedAt?: Date
+  /** Its person said that they are not in the factory: it rings no more for this call. */
+  readonly awayAt?: Date | null
 }
 
 /** The alarm whose lines they are, as far as it says whether a line still speaks of now. */
@@ -410,13 +425,18 @@ function hasIt(ring: RingRow, alarm: RoundsFacts | null): boolean {
   return ring.lastSentAt.getTime() + turn > alarm.lastRoundAt.getTime()
 }
 
-/** What an alarm did on the phones. When no phone of the floor took its last ring, none has it, whatever they took before. */
-export const rangOf = (rings: readonly RingRow[], alarm: RoundsFacts | null = null): RangFacts => {
-  const floor = rings.filter((ring) => ring.phoneAlarmId !== null)
+/**
+ * What an alarm did on the phones. When no phone of the floor took its last ring, none has it, whatever they took before. `past`: the phones whose
+ * person's shift is over; they are said apart. THE one rule for the caller's words, the history and the office's phones.
+ */
+export const rangOf = (rings: readonly RingRow[], alarm: RoundsFacts | null = null, past: ReadonlySet<string> = NO_PHONES): RangFacts => {
+  const isPast = (ring: RingRow) => ring.phoneAlarmId !== null && past.has(ring.phoneAlarmId)
+  const floor = rings.filter((ring) => ring.phoneAlarmId !== null && !isPast(ring))
+  const home = rings.filter((ring) => isPast(ring) && !ring.awayAt && (ring.lastSentAt !== null || ring.shownAt !== null)).length
   const reached = floor.some((ring) => hasIt(ring, alarm))
   const sent = reached ? floor.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length : 0
   const office = rings.filter((ring) => ring.phoneAlarmId === null && ring.shownAt !== null && hasIt(ring, alarm)).length
-  return { sent, shown: reached ? floor.filter((ring) => ring.shownAt !== null).length : 0, office, nobody: sent === 0 && office === 0 }
+  return { sent, shown: reached ? floor.filter((ring) => ring.shownAt !== null).length : 0, office, nobody: sent === 0 && office === 0, ...(home > 0 ? { home } : {}) }
 }
 
 // ---- can this phone ring ------------------------------------------------------------------------------------------------------------------

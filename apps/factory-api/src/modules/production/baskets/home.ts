@@ -27,6 +27,7 @@ import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/ha
 import { giveDays, givesToday } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
 import { helpedTeamOf, isOwnTeam } from './helped-team'
+import { leadsOf } from './need-to-know'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { routeAndPlace } from './read'
 import { fittedProfilesOf, measuredPersonsOf, toMeasureOf } from './to-measure'
@@ -99,6 +100,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const actor = actorOf(context)
   if (!holds(actor, PRODUCTION_SCAN)) throw new ForbiddenError('The baskets are read on a floor device signed in to scan.')
   const lead = holds(actor, 'floor.lead')
+  const leads = await leadsOf(caller, context)
   const checksReader = holds(actor, QUALITY_INSPECTIONS_VIEW)
   const mayCheck = checksReader && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
   const now = serverClock.now()
@@ -182,7 +184,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const team = scope ? basketTeamOf(scope.teams, bundle.id) : null
     return !isOwnTeam(team, read)
   }
-  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
+  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !opened.has(bundle.id) && (restrictedOf(bundle) ? !leads(scopes.get(bundle.id)?.teams ?? []) : !lead && otherTeam(bundle))
   // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (and
   // the basket read opens it: ./read.ts checksIt). One of a restricted order stays with the people it was given to.
   const forCheck = new Set(mayCheck ? listed.filter((entry) => !restrictedOf(entry.bundle) && ((entry.passHere && entry.list === 'here') || waitsRelease(entry.bundle.id))).map((entry) => entry.bundle.id) : [])
@@ -264,7 +266,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // The pictures (./pictures.ts), at most HOME_LIMITS.pictures files: the rows' first, then the news'. A basket this person may not open shows none.
   const told = forYou.flatMap((item) => { const bundle = item.bundleId ? bundleOf.get(item.bundleId) : undefined; return bundle && sees(bundle) ? [bundle] : [] })
   const toldScopes = await system.withClient((db: Reader) => basketScopesOf(db, told.filter((bundle) => !scopes.has(bundle.id))))
-  const drawn = [...shown.map((entry) => entry.bundle), ...told.filter((bundle) => lead || opened.has(bundle.id) || !toldScopes.get(bundle.id)?.restricted)]
+  const drawn = [...shown.map((entry) => entry.bundle), ...told.filter((bundle) => opened.has(bundle.id) || !toldScopes.get(bundle.id)?.restricted || leads(toldScopes.get(bundle.id)?.teams ?? []))]
   const pictures = await pictureViews(system, await system.withClient((db: Reader) => basketPicturesOf(db, drawn.map((bundle) => bundle.workOrderSizeId), 'floor')), { limit: HOME_LIMITS.pictures })
   const mayShow = new Set(drawn.map((bundle) => bundle.id))
   const pictureOf = (bundle: { readonly id: string; readonly workOrderSizeId: string } | undefined): Row['picture'] => (bundle && mayShow.has(bundle.id) ? (pictures.get(bundle.workOrderSizeId) ?? null) : null)

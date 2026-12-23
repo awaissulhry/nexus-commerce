@@ -148,6 +148,7 @@
     "offRoute": "Not on its route"
   },
   "dock": {
+    "doneBefore": "This step was done before. Done sends the basket on.",
     "label": "The next step",
     "start": "Start",
     "inspect": "Check: final inspection",

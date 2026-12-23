@@ -63,7 +63,7 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
                 <span>{call.site.name}</span>
                 {call.stillOpen ? <Tag tone="danger">{t('hurtCall.stillOpen')}</Tag> : null}
                 {call.calledTwice ? <Tag tone="warning">{t('hurtCall.calledTwice')}</Tag> : null}
-                {call.calledOff ? <Tag tone="warning">{t('hurtCall.calledOff')}</Tag> : null}
+                {call.calledOff ? <Tag tone="warning">{t(call.mistake ? 'hurtCall.calledOffHere' : 'hurtCall.calledOff')}</Tag> : null}
                 {call.takenBack ? <Tag tone="warning">{t('hurtCall.takenBack')}</Tag> : null}
                 {call.came.length > 0 ? <span>{t('hurtCall.came', { people: cameWords(call.came, t, when.time) })}</span> : null}
                 <span>
@@ -81,8 +81,13 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
                     <Check size={14} aria-hidden /> {t('hurtCall.closeIt')}
                   </Button>
                 ) : null}
+                {call.mistake && call.canAnswer ? (
+                  <Button size="sm" variant="primary" heldReason={waits} onClick={() => actions?.onNoReport(call, 'BY_MISTAKE')}>
+                    <Check size={14} aria-hidden /> {t('hurtCall.mistake')}
+                  </Button>
+                ) : null}
                 {call.canReport && !call.stillOpen ? (
-                  <Button size="sm" variant="primary" heldReason={waits} onClick={() => actions?.onReport(call)}>
+                  <Button size="sm" variant={call.mistake ? 'secondary' : 'primary'} heldReason={waits} onClick={() => actions?.onReport(call)}>
                     <FilePlus2 size={14} aria-hidden /> {t('hurtCall.make')}
                   </Button>
                 ) : null}

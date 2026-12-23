@@ -4,8 +4,10 @@ import { BASKET_MOVE_ACTION, buildOrderLog, type LogAuditRow } from '@nexus/fact
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
-import { officeRows, peopleOf, rowsNamingPriced, type LogPlace } from './log'
+import { forReader, officeRows, peopleOf, rowsNamingPriced, type LogPlace } from './log'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
+import { tellsOfPayment } from '@nexus/factory-domain/sales/order-log/payments'
+import { hearsWaitsOf } from './money-waits'
 import { actorOf } from '../../../core/context'
 import { LATEST_CHANGES_MAX } from './log-contract'
 import { ownOrdersOf } from './on-the-order'
@@ -26,6 +28,7 @@ import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../producti
  *            Today a floor worker NEVER by name, whatever the site's gate: the department (the brief's wall: "never a worker name")
  *   values   typed only (a life word, a date, a count, a picture): no price, cost or note reaches a value, whatever the grains
  *   files    a row that names a priced file only for a reader who sees prices (./log rowsNamingPriced), as in the order's own log
+ *   payments a row that tells of a payment only to who hears that the order waits for money, as in the order's own log
  *   designer a person and a typed word as the order's own log gives them to the factory's designer (./log officeRows)
  *   order    each row's `order`: ORDER (its SO- number) or REQUEST (its RQ- number, null while never sent) and its id
  *   baskets  owr-s2-32 step 2 (prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship"): a floor row on an order (a basket
@@ -88,7 +91,8 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
         const entry = found.get(row.id)
         const at = entry ? seen.get(`${entry.kind}:${entry.id}`) : undefined
         if (!entry || !at) continue
-        kept.push({ row, order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
+        if (tellsOfPayment(row.action) && !hearsWaitsOf(actorOf(context), at.place)) continue
+        kept.push({ row: forReader(actorOf(context), at.place, row), order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
         if (kept.length >= limit) break
       }
       if (batch.length < BATCH) break

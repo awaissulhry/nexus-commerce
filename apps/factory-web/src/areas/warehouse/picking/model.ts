@@ -16,7 +16,6 @@ import { PICK_VIEWS, type CreateResult, type HeldEntry, type KitStatus, type Kit
 
 // B-W2b-320: `warehouse-lots-counts` holds the words of Use a substitute and the substitutes list.
 export const PICKING_NAMESPACES = ['warehouse-picking', 'stock', 'lists', 'warehouse-lots-counts'] as const
-export const TIME_ZONE = 'Europe/Rome'
 
 // ---- abilities -------------------------------------------------------------------------------------------------------------
 

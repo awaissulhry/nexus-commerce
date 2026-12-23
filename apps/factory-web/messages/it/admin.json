@@ -64,6 +64,7 @@
     "state": "Non è possibile così com'è ora (per esempio è già finito, o la persona non è ancora entrata). È stato riletto: controlla.",
     "inUse": "Ancora in uso: prima archivia o sposta ciò che lo usa.",
     "invalid": "Qualcosa non è valido. Controlla i campi e riprova.",
+    "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Amministrazione, Banca).",
     "rateLimited": "Troppi tentativi. Attendi qualche minuto e riprova.",
     "unavailable": "Il server della fabbrica non ha risposto. Riprova tra poco.",
     "contract": "Il server ha risposto in un modo che questa pagina non conosce. Ricarica la pagina.",
@@ -528,7 +529,7 @@
       "less": "Un minuto in meno",
       "more": "Un minuto in più",
       "shiftEnds": "Orari di fine turno",
-      "shiftEndsHint": "Una sessione di reparto finisce al primo fine turno ad almeno 30 minuti dall'accesso (al massimo 12 ore).",
+      "shiftEndsHint": "Tutti vengono scollegati alla prima fine turno almeno 30 minuti dopo l’accesso (al massimo 12 ore). Dopo, il loro telefono suona solo se una persona si è fatta male, per due ore. Scrivi l’ora in cui va via l’ultima persona.",
       "noShifts": "Nessun fine turno: una sessione finisce dopo 12 ore.",
       "shiftEnd": "Fine turno {n}",
       "removeShift": "Togli il fine turno {time}",
@@ -1426,6 +1427,7 @@
     "readyPhone": "Solo quella persona accede da questo telefono; non traccia mai dove si trova."
   },
   "printers": {
+    "asPdf": "Qui le etichette si aprono in PDF: stampale con qualsiasi stampante. Per ora non si può aggiungere una stampante di etichette.",
     "add": "Aggiungi stampante",
     "save": "Salva la stampante",
     "editTitle": "Stampante {code}",

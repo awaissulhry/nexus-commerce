@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -111,12 +112,36 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
   if (dialog.kind === 'pay' || dialog.kind === 'moneyBack') {
     const words = `dialog.${dialog.kind}` as const
     const wrong = payProblem(dialog, invoice, model.today)
+    // A credit note without its yes comes off nothing: said here, before somebody sends the whole sum.
+    const waiting = dialog.kind === 'pay' ? invoice.credits.filter((row) => row.status === 'RECEIVED' || row.status === 'DISPUTED') : []
+    const whole = dialog.kind === 'pay' && dialog.whole === true
+    const goes = whole ? invoice.grossTotal : invoice.transfer
     return (
-      <Modal open onClose={close} title={t(`${words}.title`, { number: invoice.number })} size="sm" footer={footer(t(`${words}.confirm`), wrong ? t(wrong) : null)}>
+      <Modal open onClose={close} title={t(`${words}.title`, { number: invoice.number })} size="sm" footer={footer(t(`${words}.confirm`), wrong ? t(wrong) : waiting.length > 0 && !whole ? t('dialog.pay.waitsFirst') : null)}>
         <div className="fw-fpy-stack">
           {problem}
           <p className="fw-fpy-muted">{t(`${words}.body`)}</p>
-          {dialog.kind === 'pay' && typeof invoice.transfer === 'number' && invoice.transfer !== invoice.grossTotal && <p>{t('dialog.pay.goes', { amount: money(invoice.transfer, invoice.currency, locale), whole: money(invoice.grossTotal ?? null, invoice.currency, locale), numbers: invoice.credits.filter((row) => row.status === 'APPROVED').map((row) => row.number).join(', ') })}</p>}
+          {waiting.length > 0 && (
+            <Banner tone="warning" title={t('dialog.pay.waits', { count: waiting.length, numbers: waiting.map((row) => row.number).join(', ') })}>
+              <div className="fw-fpy-stack">
+                <span>
+                  {waiting.map((row) => (
+                    <Link key={row.id} className="fw-fin-link" href={`${model.prefix}/finance/payables/${row.id}?tab=approval`}>
+                      {t('claims.open', { number: row.number })}
+                    </Link>
+                  ))}
+                </span>
+                {dialog.kind === 'pay' && <Checkbox checked={whole} label={t('dialog.pay.whole')} onChange={(event) => set({ ...dialog, whole: event.target.checked })} />}
+              </div>
+            </Banner>
+          )}
+          {dialog.kind === 'pay' && typeof goes === 'number' && (waiting.length === 0 || whole) && (
+            <p>
+              {goes === invoice.grossTotal
+                ? t('dialog.pay.goesAll', { amount: money(goes, invoice.currency, locale) })
+                : t('dialog.pay.goes', { amount: money(goes, invoice.currency, locale), whole: money(invoice.grossTotal ?? null, invoice.currency, locale), numbers: invoice.credits.filter((row) => row.status === 'APPROVED').map((row) => row.number).join(', ') })}
+            </p>
+          )}
           <Field label={t(`${words}.paidOn`)} required error={wrong && wrong !== 'pay.problem.ref' ? t(wrong) : undefined}>
             <DateField
               value={dialog.paidOn}

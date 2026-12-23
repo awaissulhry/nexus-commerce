@@ -245,6 +245,39 @@ describe('session 2 PR 4: the history follows the price right (office)', () => {
   })
 })
 
+describe('the history follows who hears that an order waits for money (office)', () => {
+  it('to who does not, no row that tells of a payment and nothing typed in it, and no short page; to who has the order in hand every row', async () => {
+    const row = (action: string, minute: number, reason: string | null = null) => audit({ recordType: 'SalesOrder', recordId: seeded.order, action, after: {}, reason, at: `2026-12-12T10:0${minute}:00.000Z` })
+    const rows = [row('orders.promise', 0), row('orders.waiveStep', 1, 'Made-up reason: 1234 euro came in cash'), row('orders.paymentNotice.answer', 2), row('orders.planByHand', 3), row('payments.depositRestKept', 4), row('orders.priority', 5)]
+    await planted(rows)
+    const ids = rows.map((entry) => entry.values[0] as string)
+    const seen = async (session: string) => {
+      const answer = await get(session, `/sales/orders/${seeded.order}/log?limit=100`)
+      expect(answer.statusCode, answer.body).toBe(200)
+      return { said: answer.body, ids: (answer.json().rows as Json[]).map((entry) => entry.id as string).filter((entry) => ids.includes(entry)) }
+    }
+    const without = await seen('reader')
+    expect(without.ids).toEqual([ids[5], ids[0]])
+    expect(without.said).not.toContain('1234 euro')
+    expect((await get('reader', `/sales/orders/${seeded.order}/log?limit=2`)).json().rows).toHaveLength(2)
+    expect((await seen('manager')).ids).toEqual([...ids].reverse())
+  })
+
+  it('what was typed about a price or a credit that was passed: the row for everybody, its words only for who reads prices or has the order in hand', async () => {
+    const no = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.priceApprovalNo', after: {}, reason: 'Made-up words: far below our price', at: '2026-12-13T10:00:00.000Z' })
+    const passed = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'production.printAndStart', after: { overridden: { codes: ['CREDIT_HOLD'], reason: 'Made-up words: they pay on Friday' } }, reason: 'Made-up words: they pay on Friday', at: '2026-12-13T10:01:00.000Z' })
+    const other = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'production.printAndStart', after: { overridden: { codes: ['MATERIAL'], reason: 'Made-up words: the thread comes today' } }, reason: 'Made-up words: the thread comes today', at: '2026-12-13T10:02:00.000Z' })
+    await planted([no, passed, other])
+    const ids = [no, passed, other].map((entry) => entry.values[0] as string)
+    const words = async (session: string) => {
+      const rows = (await get(session, `/sales/orders/${seeded.order}/log?limit=100`)).json().rows as Json[]
+      return ids.map((id) => rows.find((row) => row.id === id)!.reason)
+    }
+    expect(await words('reader')).toEqual([null, null, 'Made-up words: the thread comes today'])
+    for (const session of ['priced', 'manager']) expect(await words(session), session).toEqual(['Made-up words: far below our price', 'Made-up words: they pay on Friday', 'Made-up words: the thread comes today'])
+  })
+})
+
 describe('WS-OWB-5: the order\'s picture (office)', () => {
   it('another customer\'s person: 404; a file that is not the order\'s, or a priced one: 400 in words; the order\'s own: set, logged', async () => {
     const own = await pictureFile('SalesOrder', seeded.order, 'made-up front.jpg')

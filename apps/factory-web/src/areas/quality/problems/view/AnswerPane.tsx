@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, PauseCircle, RotateCcw, Shirt, Trash2, Wrench, type LucideIcon } from 'lucide-react'
@@ -44,7 +45,7 @@ export function AnswerPane({ model, onAction }: { readonly model: ProblemsModel;
   const line = [
     problem.basket?.code ?? problem.workOrder?.number,
     problem.what,
-    problem.uom === 'PCS' ? t('pane.pieces', { count: Number(piecesOf(problem)) }) : `${piecesOf(problem)} ${problem.uom}`,
+    problem.uom === 'PCS' ? t('pane.pieces', { count: Number(piecesOf(problem)) }) : `${piecesOf(problem)} ${unitShort(problem.uom, locale)}`,
     problem.toldBy ? t('pane.toldBy', { who: problem.toldBy, at: whenOf(problem.since, model.now, locale) }) : problem.workerHidden ? t('pane.toldNoName', { at: whenOf(problem.since, model.now, locale) }) : whenOf(problem.since, model.now, locale),
   ]
   return (

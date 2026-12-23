@@ -25,7 +25,7 @@ import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
 import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
 import { columnText } from '@nexus/ui/grid/card-list/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
-import { DEFAULT_TIME_ZONE, formatTime } from '../lib/i18n/format'
+import { formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
 import { WithMessages } from '../record-panels/i18n'
@@ -56,6 +56,7 @@ import { useListFilterHost } from './filters/host'
 import { readFilter, unusable, type ListFilter } from './filters/model'
 import './list-frame.css'
 import './tools/tools.css'
+import { SERVER_DAY_ZONE } from '../lib/i18n/clock'
 import './w2b/w2b.css'
 
 /** AG's own selection column (the row checkboxes and the header's select-all). */
@@ -306,7 +307,7 @@ export interface ListActive<T> {
 }
 
 /** Today in the site's zone (YYYY-MM-DD). */
-const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /** The DS toast, or nothing when no provider is mounted. */
 function useReceipt(): (message: string, tone?: 'success' | 'danger') => void {

@@ -17,6 +17,7 @@ import { LANGUAGE_REVIEW, MESSAGE_LANGUAGES } from '@nexus/factory-domain/templa
 import { isDraftedLanguage, isMessageLanguage, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
+import { refuseStrangeAccount } from '../documents/accounts'
 import type { EmailTemplateView } from './contract'
 import { iso, lockSeries, mayOver, namesOf, officeOf, person, refused, refuseProblems, templateRefusal, type Reader } from './store'
 
@@ -204,6 +205,7 @@ export async function createEmailTemplate(
     return source ? { id: source.id, words: { subject: source.subject, body: source.body } } : { id: null, words: isDraftedLanguage(body.language) ? MAIL_DRAFTS[body.event][body.language] : MAIL_EVENT_DEFINITIONS[body.event].words[body.language] }
   })
   const words = checkedWords(body.event, body.language, { subject: body.subject ?? start.words.subject, body: body.body ?? start.words.body })
+  await caller.withClient((db) => refuseStrangeAccount(db, body.companyId, 'body/body', [words.subject, words.body]))
   const { result } = await command(caller, { name: 'templates.createMail', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await lockSeries(tx, seriesKey(series))
@@ -228,6 +230,7 @@ export async function updateEmailTemplate(caller: CommandCaller, templateId: str
   const before = await manageable(caller, templateId)
   if (before.status !== 'DRAFT') throw refused('NOT_A_DRAFT')
   const words = checkedWords(before.event, before.language, { subject: body.subject ?? before.subject, body: body.body ?? before.body })
+  await caller.withClient((db) => refuseStrangeAccount(db, before.companyId, 'body/body', [words.subject, words.body]))
   const { result } = await command(caller, { name: 'templates.updateMail', idempotencyKey, input: { templateId, ...body }, record: { type: 'EmailTemplate', id: templateId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = await tx.emailTemplate.findUniqueOrThrow({ where: { id: templateId }, select: COLUMNS })
@@ -247,6 +250,7 @@ export async function publishEmailTemplate(caller: CommandCaller, templateId: st
   const before = await manageable(caller, templateId)
   if (before.status !== 'DRAFT') throw refused('NOT_A_DRAFT')
   checkedWords(before.event, before.language, { subject: before.subject, body: before.body })
+  await caller.withClient((db) => refuseStrangeAccount(db, before.companyId, 'body/body', [before.subject, before.body]))
   const { result } = await command(caller, { name: 'templates.publishMail', idempotencyKey, input: { templateId, ...body }, record: { type: 'EmailTemplate', id: templateId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     await lockSeries(tx, seriesKey(before))

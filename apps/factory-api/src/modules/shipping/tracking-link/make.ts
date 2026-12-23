@@ -111,7 +111,7 @@ async function identityFor(tools: Pick<CommandTools, 'tx'>, companyId: string, s
 async function mailFactsOf(caller: CommandCaller, shipment: ShipmentHeader, to: readonly Recipient[]) {
   return caller.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { customerSeq: true /* th-backend-g step 1: never the office number */, customerRef: true, language: true } })
-    const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const party = await client.party.findUnique({ where: { id: shipment.partyId }, select: { language: true } })
     // B-W2b-422: the template in use per language (read once, filled per recipient) and the contacts' names it may say.
     const templates = new Map(await Promise.all(TEMPLATE_LANGUAGES.map(async (language) => [language, await mailTemplateOf(client, caller.factoryContext, { companyId: shipment.companyId, event: 'shipping.tracking_link', language })] as const)))
@@ -139,6 +139,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
       status: current.status,
       carrierName: current.carrierName,
       expectedDeliveryAt: expectedDeliveryOf(current.status, current.expectedDeliveryAt),
+      timeZone: facts.company?.timezone,
       renewal: via === 'RENEWED',
     }
     // B-W2b-422: a template in use says it in the company's words (the link filled after the command, as the code's text).

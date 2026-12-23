@@ -17,6 +17,7 @@ import { useClaimAnswer } from './use-answer'
 import type { PickedFile } from './view/AnswerDialog'
 import { ClaimView } from './view/ClaimView'
 import { useClaimWords } from './words'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /** `/p/<party>/orders/claims/<id>`: one claim, its answer and its conversation. News, a mail and Home open it here. */
 export function SupplierClaimPage({ id }: { readonly id: string }) {
@@ -36,7 +37,7 @@ interface Window {
   readonly problem: string | null
 }
 
-const today = (): string => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })
+const today = (): string => new Date().toLocaleDateString('sv-SE', { timeZone: SERVER_DAY_ZONE })
 
 function ClaimContainer({ id }: { readonly id: string }) {
   const frame = usePortalFrame()

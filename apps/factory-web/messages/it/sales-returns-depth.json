@@ -39,7 +39,7 @@
     "asked": "L'accredito della riga {seq} attende un sì (Home › Approvazioni).",
     "dialog": {
       "title": "Accredita la riga {seq} senza la merce",
-      "body": "Il cliente tiene la merce: nulla di questa riga è rientrato. La nota di credito si fa poi in Finanza.",
+      "body": "Il cliente tiene la merce: nulla di questa riga è rientrato. La nota di credito si fa poi in Amministrazione.",
       "pieces": "Pezzi",
       "credit": "Accredito",
       "amount": "Importo dell'accredito",

@@ -4,7 +4,7 @@ import { DEFECT_CLASSES, INSPECTION_RESULTS, INSPECTION_STATUSES } from '@nexus/
 import type { ApiClient, HttpMethod } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { floorRead, seg, taskProblemOf, type TaskOutcome } from '../shared/task-api'
+import { floorRead, seg, withLabelPdf, taskProblemOf, type TaskOutcome } from '../shared/task-api'
 
 /**
  * The bench's calls (SCR-097; apps/factory-api modules/quality/final, production/serials, platform/print): the site's
@@ -70,6 +70,8 @@ export const finalStateSchema = z.object({
   cells: z.array(
     z.object({
       workOrderSizeId: z.string(),
+      /** The check this size is read against (each size in a basket of its own can have its own); absent: an older server. */
+      inspectionId: z.string().nullable().optional(),
       colourwayCode: z.string(),
       size: z.string(),
       pieces: z.number(),
@@ -134,7 +136,8 @@ const jobStatus = z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED'])
 export const printJobSchema = z.object({ id: z.string(), printerId: z.string(), status: jobStatus, lastError: z.string().nullable(), copies: z.number(), version: z.number(), createdAt: z.string() })
 export type PrintJob = z.infer<typeof printJobSchema>
 const labelsAnswer = z.object({
-  printerId: z.string(),
+  printerId: z.string().nullable(),
+  pdf: z.array(z.string()).optional(),
   printed: z.array(z.object({ workOrderSizeId: z.string(), count: z.number(), job: printJobSchema.nullable(), problem: z.string().nullable(), serials: z.array(z.object({ id: z.string(), serial: z.string(), job: printJobSchema.nullable(), problem: z.string().nullable() })) })),
   refused: z.array(z.object({ code: z.string(), message: z.string(), fix: z.string(), workOrderSizeId: z.string().nullable() })),
   replayed: z.boolean(),
@@ -179,8 +182,8 @@ export const decide = (
 
 export const releaseCell = (api: ApiClient, body: { inspectionId: string; workOrderSizeId: string; quantity: number; /** Garments with a number of their own: which ones. */ serialIds?: readonly string[] }, key: string) => write(api, 'POST', '/quality/releases', body, releaseAnswer, key)
 
-export const printLabels = (api: ApiClient, workOrderId: string, cellId: string, key: string) =>
-  write(api, 'POST', `/production/serials/work-orders/${seg(workOrderId)}/labels`, { cells: [{ workOrderSizeId: cellId }] }, labelsAnswer, key)
+export const printLabels = async (api: ApiClient, workOrderId: string, cellId: string, key: string) =>
+  withLabelPdf(api, await write(api, 'POST', `/production/serials/work-orders/${seg(workOrderId)}/labels`, { cells: [{ workOrderSizeId: cellId }] }, labelsAnswer, key), (value) => value.pdf)
 
 export const readJob = (api: ApiClient, jobId: string) => floorRead(api, `/print/jobs/${seg(jobId)}`, { schema: z.object({ job: printJobSchema }) })
 

@@ -47,7 +47,7 @@ const waitSchema = z.object({
   labelWhy: z.object({ size: z.string().nullable(), scaleId: z.string().nullable(), profileId: z.string().nullable().optional(), printer: z.object({ id: z.string() }).nullable() }).nullable(),
 })
 export type OwedWait = z.infer<typeof waitSchema>
-export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.boolean(), waits: z.array(waitSchema) })
+export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.boolean(), waits: z.array(waitSchema), /** Made as a PDF: the page prints them itself (lib/garment-labels-pdf). */ pdf: z.array(z.string()).optional() })
 export type OwedPrinted = z.infer<typeof owedPrintedSchema>
 
 /** The labels of one size, or of the whole work order. */

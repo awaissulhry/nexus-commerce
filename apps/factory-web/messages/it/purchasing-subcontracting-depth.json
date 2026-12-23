@@ -341,7 +341,7 @@
       "net": "Imponibile",
       "match": "Abbinamento",
       "none": "Nessuna fattura del terzista indica ancora questo ordine.",
-      "hint": "L’abbinamento si fa in Finanza › Fatture fornitori.",
+      "hint": "L’abbinamento si fa in Amministrazione › Fatture fornitori.",
       "matchStatus": {
         "PENDING": "Non ancora abbinata",
         "MATCHED": "Abbinata",

@@ -239,10 +239,11 @@ describe('the payment schedule (SAL-216)', () => {
       [20, 'BEFORE_SHIPPING', 245_952, 'OPEN', PROMISE, manual.chain.depositRequests[1].id],
     ])
     expect(schedule).toMatchObject({ grossAmount: 351_360, openAmount: 351_360, paidAmount: 0, cancelled: [] })
-    // A viewer without the price grain sees the steps, not their amounts — B-CP-011: so does Sales.
-    const viewer = await ok('viewer', 'GET', `${orderUrl(manual.id)}/schedule`)
-    expect(viewer.steps[0]).not.toHaveProperty('amount')
-    expect(viewer).not.toHaveProperty('grossAmount')
+    // Who only sees orders does not hear that money is open: no plan, not even its steps. The order itself says neither.
+    await ok('viewer', 'GET', `${orderUrl(manual.id)}/schedule`, undefined, 403)
+    const seen = (await ok('viewer', 'GET', orderUrl(manual.id))).order
+    expect([seen.depositRequired, seen.chain.depositRequests]).toEqual([null, []])
+    // B-CP-011: Sales has the order in hand and sees the steps, not their amounts.
     const seller = await ok('sales', 'GET', `${orderUrl(manual.id)}/schedule`)
     expect(seller.steps.map((step: Json) => step.kind)).toEqual(['DEPOSIT', 'BEFORE_SHIPPING'])
     expect(seller.steps[0]).not.toHaveProperty('amount')

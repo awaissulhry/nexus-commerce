@@ -64,7 +64,7 @@ function ToPayDesign({ model: item }: { model: Case }) {
     : null
   return inShell('/finance/payables', createElement(ToPayView, { model: modelOf({ ...item.model, pick: row?.id ?? null }), top: PAGE_TOP('pay'), side }))
 }
-const BANK_SAYS = { matchId: uid('7171', 1), lineId: uid('7272', 1), day: '2026-10-27', amount: 41000, accepted: false, fits: true, may: true }
+const BANK_SAYS = { matchId: uid('7171', 1), lineId: uid('7272', 1), day: '2026-10-27', amount: 41000, accepted: false, fits: true, may: true, together: [] as string[] }
 const NEWCOMERS = {
   may: true,
   who: [],
@@ -87,6 +87,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'kept', label: 'Finance · Kept back for broken goods, and still open', model: { model: { list: { value: { ...LIST, kept: KEPT }, problem: null } } } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
     { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
+    { id: 'bank-together', label: 'Finance · One transfer of the bank for two invoices', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: { ...BANK_SAYS, together: [ROWS[1]!.number] } }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, together: [ROWS[0]!.number] } }, ...ROWS.slice(2)] }, problem: null } } } },
     { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },
     { id: 'newcomer', label: 'Finance · The first invoice of a supplier nobody typed in yet: who is this?', model: { model: { newcomers: NEWCOMERS } } },
     { id: 'newcomer-ask', label: 'A person who may not add a supplier reads whom to ask', model: { model: { newcomers: { ...NEWCOMERS, may: false, who: ['Lucia Demo', 'Olga Demo'] } } } },

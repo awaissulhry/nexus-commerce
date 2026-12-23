@@ -9,7 +9,7 @@ import { returnNextStep } from './rules'
 
 /** What a customer hears of their return (platform/portal/notifications/rules/returns.ts), word for word in both languages. */
 const said = (messageKey: string, params: Record<string, unknown> = {}, locale: 'it' | 'en' = 'en') =>
-  partnerSentence({ messageKey, recordLabel: customerRefOf('RETURN', 4)!, params: { yourKind: 'RETURN', yourSeq: 4, ...params } } as never, locale, 'Seed Spa')
+  partnerSentence({ messageKey, recordLabel: customerRefOf('RETURN', 4)!, params: { yourKind: 'RETURN', yourSeq: 4, ...params } } as never, locale, 'Seed Spa', 'Europe/Rome')
 
 describe('what a customer hears of their return', () => {
   it('our yes, with the last day; without one; when nothing comes back', () => {
@@ -29,7 +29,7 @@ describe('what a customer hears of their return', () => {
   })
 
   it('the order that makes it good names the return', () => {
-    const order = (locale: 'it' | 'en', forReturn?: number) => partnerSentence({ messageKey: 'portal.order.confirmed', recordLabel: '#18', params: { yourKind: 'ORDER', yourSeq: 18, ...(forReturn ? { forReturn } : {}) } }, locale, 'Seed Spa')
+    const order = (locale: 'it' | 'en', forReturn?: number) => partnerSentence({ messageKey: 'portal.order.confirmed', recordLabel: '#18', params: { yourKind: 'ORDER', yourSeq: 18, ...(forReturn ? { forReturn } : {}) } }, locale, 'Seed Spa', 'Europe/Rome')
     expect(order('en', 4)).toBe('Your order 18 is confirmed: it is for your return 4')
     expect(order('it', 4)).toBe('Il vostro ordine 18 è confermato: è per il vostro reso 4')
     expect(order('en')).toBe('Your order 18 is confirmed')
@@ -42,7 +42,7 @@ describe('what a customer hears of their return', () => {
   })
 
   it('a credit note is named as one, with the invoice it lowers and the return it is for; an invoice says until when it is to pay', () => {
-    const paper = (messageKey: string, params: Record<string, unknown>, locale: 'it' | 'en' = 'en') => partnerSentence({ messageKey, recordLabel: 'FT-7', params } as never, locale, 'Seed Spa')
+    const paper = (messageKey: string, params: Record<string, unknown>, locale: 'it' | 'en' = 'en') => partnerSentence({ messageKey, recordLabel: 'FT-7', params } as never, locale, 'Seed Spa', 'Europe/Rome')
     expect(paper('portal.credit_note.issued', { ofInvoice: 'FT-4', forReturn: 3 })).toBe('Credit note FT-7 was issued: it lowers invoice FT-4 (your return 3)')
     expect(paper('portal.credit_note.issued', { ofInvoice: 'FT-4', forReturn: null }, 'it')).toBe('È stata emessa la nota di credito FT-7: riduce la fattura FT-4')
     expect(paper('portal.credit_note.issued', { ofInvoice: null, forReturn: 3 })).toBe('Credit note FT-7 was issued: it is for your return 3')

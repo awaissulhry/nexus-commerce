@@ -14,7 +14,6 @@ import {
   Countdown as DsCountdown,
   DateField as DsDateField,
   DateRangePicker as DsDateRangePicker,
-  DateTimeField as DsDateTimeField,
   FileDropzone as DsFileDropzone,
   FileRow as DsFileRow,
   JobProgress as DsJobProgress,
@@ -38,7 +37,8 @@ import { Lightbox as DsLightbox, ReplyComposer as DsReplyComposer } from '@nexus
 import { TagInput as DsTagInput } from '@nexus/ui/primitives'
 import { ChangeValue as DsChangeValue } from '@nexus/ui/grid'
 import { dsLabels, type DsLabels } from './ds-labels'
-import { DEFAULT_TIME_ZONE } from './format'
+import { pageTimeZone } from './clock'
+import { ZonedDateTimeField, type ZonedDateTimeFieldProps } from '../zoned-moment/DateTimeField'
 import { useFloorLanguage } from '../floor-words/provider'
 import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
 import type { Locale } from './locales'
@@ -68,7 +68,7 @@ readsLists('ds-words')
  * - DateField / DateTimeField take the language's `locale` (month names) unless the screen gives one; the review's
  *   Done line counts under the catalogue's verb unless the screen gives `doneVerb`.
  * - The words come straight from the catalogue (no `WithMessages` needed): every view, the Office, the Floor and the
- *   links pages, reads them the same way. Times (AsOf) are written in the site's zone (Europe/Rome by default).
+ *   links pages, reads them the same way. Times (AsOf) are written on the page's clock (clock.ts).
  *
  * New speaking DS parts: add the wiring here when a screen uses the part (its words are in ds-words.json already, by the
  * DS step's rule). The design labs keep passing `labels={ds.x}` explicitly: they show the mapping.
@@ -76,9 +76,9 @@ readsLists('ds-words')
 
 const CACHE = new Map<string, DsLabels>()
 
-/** Every DS part's words in this language (built once per language and reader; fix-voi-2: outside, the portal's own words). */
+/** Every DS part's words in this language (built once per language, reader and clock; fix-voi-2: outside, the portal's own words). */
 export function dsWordsFor(locale: Locale, reader: Reader = 'office'): DsLabels {
-  const id = `${locale}:${reader}`
+  const id = `${locale}:${reader}:${pageTimeZone()}`
   let words = CACHE.get(id)
   if (!words) {
     words = dsLabels(createTranslator(locale, catalogueFor(locale, 'ds-words', reader)), locale)
@@ -92,10 +92,10 @@ export function dsWordsFor(locale: Locale, reader: Reader = 'office'): DsLabels 
  * shows (`floor-ds`, the same key paths as `ds-words`) over English, English's plural rules and numbers, and the "ago" ladder in Urdu.
  */
 export function dsWordsForFloorUrdu(reader: Reader = 'office'): DsLabels {
-  const id = `ur:${reader}`
+  const id = `ur:${reader}:${pageTimeZone()}`
   let words = CACHE.get(id)
   if (!words) {
-    words = dsLabels(createTranslator('en', { ...catalogueFor('en', 'ds-words', reader), ...(URDU['floor-ds'] ?? {}) }), 'en', DEFAULT_TIME_ZONE, 'ur-PK')
+    words = dsLabels(createTranslator('en', { ...catalogueFor('en', 'ds-words', reader), ...(URDU['floor-ds'] ?? {}) }), 'en', pageTimeZone(), 'ur-PK')
     CACHE.set(id, words)
   }
   return words
@@ -180,9 +180,10 @@ export const DateField: typeof DsDateField = (props) => {
   const ds = useDsWords()
   return <DsDateField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateField, props.labels)} />
 }
-export const DateTimeField: typeof DsDateTimeField = (props) => {
+/** The date and time field on the page's clock, never the reader's own (lib/zoned-moment). */
+export const DateTimeField = (props: ZonedDateTimeFieldProps) => {
   const ds = useDsWords()
-  return <DsDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} />
+  return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} />
 }
 export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} labels={own(useDsWords().dateRange, props.labels)} />
 export const AsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOf, props.labels)} />

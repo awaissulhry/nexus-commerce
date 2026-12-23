@@ -251,6 +251,27 @@ describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_
     expect(JSON.stringify(record)).not.toContain(OFFICE.designer)
   })
 
+  it('after the customer\'s yes to the design nobody works on it and no help is offered: at once, also while the yes can still be undone', async () => {
+    const order = async () => (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)).order
+    expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+    const [ask, hold] = [newId(), newId()]
+    try {
+      await planted([{ sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "partyId", kind, "recordType", "recordId", question, status, "dueAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", 'ARTWORK', 'SalesOrder', id, 'Made up?', 'OPEN', now() + interval '9 days', now() FROM "SalesOrder" WHERE id = $2`, values: [ask, A.so] }])
+      expect(await order()).toMatchObject({ design: 'WAITING_YOU', designApproved: false })
+      await planted([{ sql: `INSERT INTO "ApprovalAnswerHold" (id, "tenantId", "companyId", "partyId", "requestId", decision, "heldById", "signedAs", "requestVersion", "finalAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, 'APPROVED', $3, 'Made up', version, now() + interval '9 seconds', now() FROM "ApprovalRequest" WHERE id = $2`, values: [hold, ask, OFFICE.sales] }])
+      expect(await order()).toMatchObject({ design: null, designApproved: true })
+      // A no that can still be undone is no yes.
+      await planted([{ sql: `UPDATE "ApprovalAnswerHold" SET decision = 'REFUSED', answer = 'Made up: larger, please' WHERE id = $1`, values: [hold] }])
+      expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+      await planted([{ sql: `DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, values: [hold] }, { sql: `UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, values: [ask] }])
+      expect(await order()).toMatchObject({ design: null, designApproved: true })
+      await planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'REFUSED' WHERE id = $1`, values: [ask] }])
+      expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
+    } finally {
+      await planted([{ sql: `DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, values: [hold] }, { sql: `DELETE FROM "ApprovalRequest" WHERE id = $1`, values: [ask] }])
+    }
+  })
+
   it('the design is settled once every garment of it is printed and in work, or it left: nobody "works on your design" any more, until the office gives it again', async () => {
     const design = async () => (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)).order.design ?? null
     const listed = async () => (await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')).items.find((row: Json) => row.id === A.so).designerHelps

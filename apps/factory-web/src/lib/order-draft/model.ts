@@ -5,6 +5,7 @@ import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type Dr
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { SERVER_DAY_ZONE } from '../i18n/clock'
 
 /**
  * The ONE draft order, pure (THE SIMPLE ORDER START, od-w1.1 — moved out of the portal's New order, `portal/customer/neworder/model.ts`,
@@ -19,7 +20,7 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
 export const pieces = (n: number, locale: Locale): string => formatNumber(n, locale, { maximumFractionDigits: 0 })
 
 /** Today in the site's zone (YYYY-MM-DD). */
-export const todayIn = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayIn = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 // ── the header ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface HeaderDraft {

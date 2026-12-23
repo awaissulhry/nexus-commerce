@@ -340,7 +340,11 @@ describe('My lists: existing list routes only, five rows, a sixth says there are
   })
 
   it('a panel shows with its route’s permission and its lens; mail shows with any lens', () => {
-    const sales = new Set(['orders.view', 'email.triage', 'quotes.view'])
+    const sales = new Set(['orders.view', 'orders.manage', 'email.triage', 'quotes.view'])
+    // Who only sees orders does not hear that one waits for its deposit: no such panel, and the late orders still show (the API sends no deposit).
+    expect(panelsFor(new Set(['orders.view']), 'ORDERS').map((panel) => panel.id)).toEqual(['lateOrders'])
+    const late = PANELS.find((panel) => panel.id === 'lateOrders')!
+    expect(late.rows({ orders: [{ id: 'o-1', number: 'SO-1', companyId: 'c-1', partyName: 'Made-up Brand', promiseDate: '2026-11-20', daysLate: 3, deposit: null }] })).toHaveLength(1)
     expect(panelsFor(sales, 'ORDERS').map((panel) => panel.id)).toEqual(['lateOrders', 'ordersWaitingDeposit', 'mailToSort'])
     expect(panelsFor(sales, 'WORK_ORDERS').map((panel) => panel.id)).toEqual(['mailToSort'])
     expect(panelsFor(new Set(['home.view']), 'ORDERS')).toEqual([])

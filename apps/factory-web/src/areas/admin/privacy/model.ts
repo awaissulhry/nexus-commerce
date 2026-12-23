@@ -3,6 +3,7 @@ import { isSampleText, stillSample, withoutSampleLine } from '@nexus/factory-dom
 import { activityProblems, cleanList, dpiaStoreProblems } from '@nexus/factory-domain/privacy/records'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Activity, ActivityFields, AckPerson, CompanyOverview, CompanyRef, Dpia, DpiaList, DutyKey, Notice, NoticeAcks, NoticeKind, PeopleRules } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Admin › Privacy & notices (SCR-086; design admin.privacy; GDPR arts. 13, 28, 30, 35; L. 300/1970 art. 4 c.3), pure:
@@ -73,7 +74,7 @@ export interface DutyLine {
 }
 
 /** A day as "YYYY-MM-DD" in the factory's zone (the DPIA's review day is a calendar day). */
-export function todayIn(timeZone = 'Europe/Rome', now: Date = new Date()): string {
+export function todayIn(timeZone = SERVER_DAY_ZONE, now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 

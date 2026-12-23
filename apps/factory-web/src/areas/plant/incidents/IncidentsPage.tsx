@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
@@ -13,6 +12,7 @@ import type { ListState, PageNotice, Read, ReportDialogState, ShowPeople } from 
 import { HurtCallsBlock } from './hurt-calls/use-hurt-calls'
 import { RefusedBlock } from './refused/use-refused'
 import { IncidentsView } from './view/IncidentsView'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/incidents` (SCR-210; B-W2b-149 on B-W2b-125's API; design plant.incidents): two reads with the top bar's
@@ -34,7 +34,7 @@ export function IncidentsPage() {
   const address = useMemo(() => addressOf(params), [params])
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null
-  const [today] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [today] = useState(() => todayIn(SERVER_DAY_ZONE))
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })
   const [list, setList] = useState<Read<ListState>>({ status: 'loading' })

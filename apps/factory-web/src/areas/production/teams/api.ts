@@ -56,6 +56,8 @@ const orderTeamsSchema = z.object({
   orderId: z.string(),
   version: z.number().int(),
   printed: z.boolean(),
+  /** Restricted on the floor. */
+  restricted: z.boolean().default(false),
   mode: z.enum(ORDER_TEAM_MODES).catch('NONE'),
   plannedBaskets: count,
   rows: z.array(orderTeamRowSchema),

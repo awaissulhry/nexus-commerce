@@ -64,6 +64,7 @@
     "state": "Not possible as it is now (for example, it already ended or they have not joined yet). It was read again: check it.",
     "inUse": "Still in use: archive or move what uses it first.",
     "invalid": "Something in it is not valid. Check the fields and try again.",
+    "account": "This names a bank account that is not ours. Take it out. Is it ours? Bring in a statement file of that bank first (Finance, Bank).",
     "rateLimited": "Too many tries. Wait a few minutes, then try again.",
     "unavailable": "The factory server did not answer. Try again in a moment.",
     "contract": "The server answered in a way this page does not know. Reload the page.",
@@ -528,7 +529,7 @@
       "less": "One minute less",
       "more": "One minute more",
       "shiftEnds": "Shift end times",
-      "shiftEndsHint": "A floor session ends at the first shift end at least 30 minutes after sign-in (at most 12 hours).",
+      "shiftEndsHint": "Everybody is signed out at the first shift end at least 30 minutes after they signed in (at most 12 hours). After it their own phone rings only for a person who is hurt, for two hours. Write the time when the last person goes.",
       "noShifts": "No shift end: a session ends after 12 hours.",
       "shiftEnd": "Shift end {n}",
       "removeShift": "Remove the shift end {time}",
@@ -1426,6 +1427,7 @@
     "readyPhone": "Only that person signs in on this phone; it never tracks where they are."
   },
   "printers": {
+    "asPdf": "Labels open as a PDF here: print them with any printer. A label printer can not be added yet.",
     "add": "Add printer",
     "save": "Save printer",
     "editTitle": "Printer {code}",

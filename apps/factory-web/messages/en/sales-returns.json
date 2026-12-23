@@ -758,7 +758,8 @@
       "ship": "Send back",
       "startRepair": "In repair",
       "scrap": "Scrap the garment…",
-      "releaseOrder": "Release the work order…"
+      "releaseOrder": "Release the work order…",
+      "completeOrder": "Complete the work order…"
     },
     "cancel": "Cancel the repair…",
     "cancelled": "This repair is cancelled.",

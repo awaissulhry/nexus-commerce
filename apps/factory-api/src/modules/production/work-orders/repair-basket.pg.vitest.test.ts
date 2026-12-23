@@ -18,6 +18,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { callerFor } from '../../../core/command'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { orderDepartmentsIn } from '../../sales/portal-orders/departments'
+import { SOURCES } from '../../insights/sources'
 import { repairFollowsHandler } from '../../sales/repairs/follow-work'
 import { notLeft } from '../baskets/left'
 import { basketsOfOrders } from '../order-teams/read'
@@ -157,9 +158,17 @@ describe('a repair is on the floor', () => {
     await workerRuns()
     expect(await repairRow()).toEqual({ stage: 'IN_REPAIR', repairedAt: null })
     expect(JSON.stringify(await ok('planner', 'GET', `/production/scans/work-orders/${workOrder.id}/wip`))).toContain('"readyToComplete":true')
+    // Whoever completes work orders has it on Today, opened at the work order; the repair's page knows it too.
+    const waits = async () => {
+      const actor = { audience: 'office' as const, tenantId: A.tenant, grants: [{ permissions: OFFICE, companies: 'all' as const, sites: 'all' as const, parties: 'all' as const }] }
+      return (await SOURCES.REPAIR_TURN!({ caller: callerFor(database, { ...actor, actorId: newId(), requestId: newId() }), viewer: { actor, now: new Date() } as never })).candidates.map((row) => [row.state, row.record.type, row.record.id])
+    }
+    expect(await waits()).toEqual([['COMPLETE', 'WorkOrder', workOrder.id]])
+    expect((await ok('planner', 'GET', `/sales/repairs/${seeded.repairId}`)).repair.workFinished).toBe(true)
     expect((await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/complete`, {})).workOrder.status).toBe('COMPLETED')
     await workerRuns()
     expect(await repairRow()).toEqual({ stage: 'REPAIRED', repairedAt: expect.any(Date) })
+    expect((await waits()).map(([state]) => state)).not.toContain('COMPLETE')
     expect((await admin(`SELECT stage::text AS stage FROM "RepairStageEvent" WHERE "repairId" = $1 ORDER BY "repairVersion"`, [seeded.repairId])).map((row) => row.stage).slice(-2)).toEqual(['IN_REPAIR', 'REPAIRED'])
     // Sent back into repair by a person: the old work order moves it no more.
     const { repair } = await ok('planner', 'GET', `/sales/repairs/${seeded.repairId}`)
@@ -290,6 +299,14 @@ describe('a repair is on the floor', () => {
       // The number in the menu says the same.
       expect(await count()).toBeLessThan(counted)
       expect(await board(`?salesOrderId=${orderId}`)).toEqual(expect.arrayContaining(one.codes))
+      // On its way back it is still on the road: nobody can pack it. Received, it is here again.
+      await admin(`UPDATE "Shipment" SET status = 'RETURNED', "carrierReturnReceivedAt" = NULL WHERE id = $1`, [shipment])
+      expect((await board()).sort()).toEqual([...after].sort())
+      expect(await count()).toBeLessThan(counted)
+      await admin(`UPDATE "Shipment" SET "carrierReturnReceivedAt" = now() WHERE id = $1`, [shipment])
+      expect((await board()).sort()).toEqual([...live].sort())
+      expect(await count()).toBe(counted)
+      await admin(`UPDATE "Shipment" SET "carrierReturnReceivedAt" = NULL WHERE id = $1`, [shipment])
       // It came back to being packed: it is here again.
       await admin(`UPDATE "Shipment" SET status = 'PACKED' WHERE id = $1`, [shipment])
       expect((await board()).sort()).toEqual([...live].sort())
@@ -329,6 +346,31 @@ describe('a repair is on the floor', () => {
       await admin(`DELETE FROM "Inspection" WHERE id = $1`, [inspection])
       await admin(`DELETE FROM "BasketMove" WHERE "bundleId" = ANY($1)`, [made.map((one) => one.id)])
       await admin(`DELETE FROM "Bundle" WHERE id = ANY($1)`, [made.map((one) => one.id)])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
+  it('six hundred old baskets that left do not hide what is here: the board, its number and Production now read past them', async () => {
+    const [from] = await admin<{ id: string; cell: string }>(`SELECT b.id::text AS id, b."workOrderSizeId"::text AS cell FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w.kind <> 'REPAIR' AND w.status = 'IN_PROGRESS' AND b.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM "ShipmentLine" l WHERE l."workOrderSizeId" = b."workOrderSizeId") ORDER BY b.code LIMIT 1`)
+    const codesOf = (board: Json) => [...(board.columns as Json[]).flatMap((column) => column.baskets as Json[]), ...(board.readyToShip as Json[])].map((card) => String(card.code)).sort()
+    const cell = new Set((await admin<{ code: string }>(`SELECT code FROM "Bundle" WHERE "workOrderSizeId" = $1`, [from!.cell])).map((row) => row.code))
+    const here = codesOf(await ok('planner', 'GET', '/production/baskets/board')).filter((code) => !cell.has(code))
+    expect(here.length).toBeGreaterThan(0)
+    const shipment = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "Bundle" SELECT (jsonb_populate_record(b, jsonb_build_object('id', gen_random_uuid(), 'code', 'T-OLD-' || n, 'quantity', 1, 'parentBundleId', NULL, 'clientEventId', NULL, 'createdAt', timestamptz '2020-01-01' + make_interval(mins => n)))).* FROM "Bundle" b, generate_series(1, 601) n WHERE b.id = $1`, [from!.id])
+      await admin(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $1::text, 'number', 'T-OLD', 'status', 'DELIVERED'))).* FROM "Shipment" s WHERE s."tenantId" = $2 LIMIT 1`, [shipment, A.tenant])
+      await admin(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'workOrderSizeId', $3::text, 'quantity', (SELECT sum(quantity) FROM "Bundle" WHERE "workOrderSizeId" = $3::uuid AND status = 'ACTIVE' AND "parentBundleId" IS NULL)))).* FROM "ShipmentLine" l WHERE l."tenantId" = $4 LIMIT 1`, [newId(), shipment, from!.cell, A.tenant])
+      const board = await ok('planner', 'GET', '/production/baskets/board')
+      expect(codesOf(board)).toEqual(here)
+      expect(board.more).toBe(false)
+      expect((await ok('planner', 'GET', '/production/baskets/board/count')).count).toBe((board.columns as Json[]).flatMap((column) => column.baskets as Json[]).length)
+      expect(JSON.stringify(await ok('planner', 'GET', '/production/now'))).not.toContain('T-OLD-')
+    } finally {
+      await admin(`DELETE FROM "ShipmentLine" WHERE "shipmentId" = $1`, [shipment])
+      await admin(`DELETE FROM "Shipment" WHERE id = $1`, [shipment])
+      await admin(`DELETE FROM "Bundle" WHERE code LIKE 'T-OLD-%'`)
       await admin('SET session_replication_role = DEFAULT')
     }
   })

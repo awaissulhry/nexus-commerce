@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { inShell, LOCATIONS, NOW, PREFIX, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { inShell, LOCATIONS, NOW, PREFIX, ROLE_PERMISSIONS, type RoleCase } from '../../../_shared/stock/fixtures'
 import { EMPTY_SITE, NORTH, NORTH_ALL, overviewOf, SOUTH, STOCK_ROWS } from '../demo/fixtures'
 import { locationsCan, type ListAddress } from '../model'
 import { LocationsView, type LocationsListModel } from './view/LocationsView'
@@ -8,6 +8,7 @@ import { LocationsView, type LocationsListModel } from './view/LocationsView'
 import { CUSTOMERS, DEFAULTS, PLACES, PRINTERS } from '../../stock/depth/demo/fixtures'
 import type { PlaceSite } from '../depth/api'
 import type { PrintDialogModel } from '../depth/model'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Design cases of SCR-065, Warehouse › Settings › Locations (made-up data: ../demo.ts). Roles: the owner (stock with
@@ -31,7 +32,7 @@ function base(role: RoleCase, over: Partial<LocationsListModel> = {}): { role: R
       asOf: NOW,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       notice: null,
       permissions: ROLE_PERMISSIONS[role],
       today: '2026-10-30',

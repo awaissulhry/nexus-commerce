@@ -264,6 +264,28 @@ describe('what the Shipping page reads of a packed shipment', () => {
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
   })
 
+  it('an open deposit is said like the step before shipping: before the press and when it leaves, by order and without a sum; a waived one is not', async () => {
+    const milestone = newId()
+    await w.force(`INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", 91, 'DEPOSIT', 76543, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`, [milestone, w.orders.alpha2])
+    try {
+      const number = (await w.admin<Json>(`SELECT number FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2]))[0]!.number
+      const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const look = await get('warehouse', path(shipment.id, 'finish'))
+      expect(look.body, look.text).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [number] })
+      expect(look.text).not.toContain('76543')
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })
+      expect([asked.status, asked.body.error?.issues.map((issue: Json) => issue.path)], asked.text).toEqual([409, ['warning/PAYMENT_DUE_AT_SHIP']])
+      // Waived: the customer owes nothing before the goods, so nothing is said.
+      await w.force(`UPDATE "SalesOrderMilestone" SET status = 'WAIVED' WHERE id = $1`, [milestone])
+      expect((await get('warehouse', path(shipment.id, 'finish'))).body).toMatchObject({ leavingAsks: [], notPaid: [] })
+      expect((await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })).status).toBe(200)
+    } finally {
+      await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+  })
+
   it('what is open about the price is asked at the same moment: said before the press, passed with it, kept in the history; never a stop', async () => {
     const line = w.lines.alpha2.BLK
     const [before] = (await w.admin<Json>(`SELECT "unitPrice", "netAmount", "vatAmount" FROM "SalesOrderLine" WHERE id = $1`, [line])) as [Json]

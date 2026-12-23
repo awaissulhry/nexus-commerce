@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { targetFacts } from '../../payments/online/store'
 import { readInvoice } from '../store'
 import { depositMoneyOf, invoiceContacts } from './mail'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * One paper is one piece of news for its customer. An invoice or a credit note that is issued can reach the same person three ways: its own mail
@@ -29,7 +30,7 @@ export async function newsOfIssued(db: Db, invoiceId: string): Promise<(News & {
   // The deposit they paid goes onto it in a moment: it is not asked again.
   const left = facts ? facts.open - (await depositMoneyOf(db, invoice)).before : 0
   const toPay = facts !== null && (invoice.docType === 'TD01' || invoice.docType === 'TD24') && left > 0
-  return { ...place, messageKey: 'portal.invoice.issued', params: toPay ? { toPay, toPayBy: facts.dueDate ? toUtcIso(new Date(businessDayRange(facts.dueDate).end.getTime() - 1)) : null } : {} }
+  return { ...place, messageKey: 'portal.invoice.issued', params: toPay ? { toPay, toPayBy: facts.dueDate ? toUtcIso(lastMomentOf(facts.dueDate, await companyZone(db, invoice.companyId))) : null } : {} }
 }
 
 /** The address the paper's own mail goes to, when it was asked with the press that issued it ("Invoice and send"); null: no mail of its own, or it did not go. */

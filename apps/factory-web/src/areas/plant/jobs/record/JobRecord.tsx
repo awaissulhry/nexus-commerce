@@ -9,7 +9,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { moveJob, photoAddress, plantTechnicians, signSafe, updateJob, type JobChange, type JobMove } from '../../_shared/api'
 import { isStepUpCancelled, useLive, useStepUp } from '../../_shared/hooks'
-import { assigneeFields, assigneeValue, instantOf, localOf, plantCan, readProblem, TIME_ZONE } from '../../_shared/model'
+import { assigneeFields, assigneeValue, instantOf, localOf, plantCan, readProblem } from '../../_shared/model'
 import { PlantMessages, useWords, type Loaded, type Notice } from '../../_shared/parts'
 import { confirmJobWorks, getDeepJob, handBackJob, uploadMedia, type DeepJobRecord, type MediaCategory } from '../../requests/depth/api'
 import { audioRefusal, closeBody, closeDraftOf, depthProblemOf, mediaName, mediaViews, type CloseDraft } from '../../requests/depth/model'
@@ -17,6 +17,7 @@ import { jobTabOf, type Capture, type JobEditDraft, type JobRecordDialog, type J
 import { JobRecordView } from './view/JobRecordView'
 // ---- B-TH-265: the docked thread on the job (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 // ---- end B-TH-265
 
 /**
@@ -230,7 +231,7 @@ function JobRecordContainer({ jobId }: { jobId: string }) {
   const startEdit = useCallback(() => {
     if (!value) return
     const job = value.job
-    setEdit({ type: job.type, problem: job.problem, priority: job.priority, assignee: assigneeValue(job), due: localOf(job.dueAt, TIME_ZONE) })
+    setEdit({ type: job.type, problem: job.problem, priority: job.priority, assignee: assigneeValue(job), due: localOf(job.dueAt, pageTimeZone()) })
     if (!technicians && can.manageJobs)
       plantTechnicians(api, job.siteId)
         .then((answer) => setTechnicians({ ...answer, problem: null }))
@@ -244,7 +245,7 @@ function JobRecordContainer({ jobId }: { jobId: string }) {
     if (edit.type !== job.type) change.type = edit.type
     if (edit.problem.trim() !== job.problem) change.problem = edit.problem.trim()
     if (edit.priority !== job.priority) change.priority = edit.priority
-    const due = instantOf(edit.due, TIME_ZONE)
+    const due = instantOf(edit.due, pageTimeZone())
     if ((due ? new Date(due).getTime() : null) !== (job.dueAt ? new Date(job.dueAt).getTime() : null)) change.dueAt = due
     // An unnamed floor technician (no id in the view) is kept unless another one is picked.
     if (edit.assignee !== assigneeValue(job) && !(edit.assignee === '' && job.assignee?.kind === 'WORKER' && !job.assignee.id)) Object.assign(change, assigneeFields(edit.assignee))
@@ -272,7 +273,7 @@ function JobRecordContainer({ jobId }: { jobId: string }) {
     can,
     tab,
     loaded,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     now: new Date().toISOString(),
     live,
     asOf,

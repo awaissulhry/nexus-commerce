@@ -357,7 +357,7 @@ export function refusalOf(error: unknown): { readonly codes: readonly string[]; 
   return codes.length > 0 ? { codes, facts } : null
 }
 const GIVE_KNOWN = ['NOT_ENOUGH', 'MORE_THAN_NEEDED', 'ON_HOLD', 'NOT_HERE', 'NO_WORK', 'SHADE_LOT', 'OUT_OF_SHADE', 'RESERVED_FOR_OTHER', 'LOCATION_BLOCKED', 'NOT_OPEN'] as const
-const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'LOCATION_BLOCKED'] as const
+const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'GOOD_GARMENTS', 'LOCATION_BLOCKED'] as const
 const COUNT_KNOWN = ['CHANGED', 'TOO_MANY', 'NOTHING', 'BEING_COUNTED', 'LOCATION_BLOCKED'] as const
 const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'PART_BACK', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT', 'BEING_COUNTED', 'CHANGED', 'LOCATION_BLOCKED'] as const
 export type ActWindow = 'give' | 'move' | 'count' | 'back'

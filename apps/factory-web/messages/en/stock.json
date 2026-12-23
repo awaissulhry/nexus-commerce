@@ -11,6 +11,8 @@
     "notEnough": "That stock is not there any more: stock never goes below zero. Read the figures again.",
     "holdPlace": "It lies on hold there. One person alone does not take it off: Quality may, or count the place and a second person says yes.",
     "holdGoodsThere": "Goods on hold without a lot lie there: as a shelf all of them would be free at once. Quality says first what they are, or they go to another hold place.",
+    "goodGarments": "This place holds the good garments. One person alone does not add a protective garment: Quality may, or count the place and a second person says yes.",
+    "garmentsThere": "Protective garments lie there: as a place for good garments it would make all of them new at once. Move them first; Quality says which are as good as new.",
     "notNow": "This cannot be done in its present state.",
     "invalid": "Something in it was not accepted. Check the fields and try again.",
     "slowDown": "Too many tries at once. Wait a moment and try again.",
@@ -20,7 +22,8 @@
   },
   "override": {
     "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason.",
-    "HOLD_PLACE": "It lies at a hold place without a lot of its own. On an open place it is stock again and everybody can use it: only with a reason."
+    "HOLD_PLACE": "It lies at a hold place without a lot of its own. On an open place it is stock again and everybody can use it: only with a reason.",
+    "GOOD_GARMENTS": "This place holds the good garments, and this is a protective garment from another place. There it is sold as new."
   },
   "live": {
     "connecting": "Refreshes every 30 s",
@@ -46,7 +49,7 @@
   },
   "uom": {
     "PCS": "pcs",
-    "PAIR": "pair",
+    "PAIR": "pairs",
     "SET": "set",
     "M": "m",
     "CM": "cm",

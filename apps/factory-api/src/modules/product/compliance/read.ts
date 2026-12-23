@@ -10,6 +10,7 @@ import type { StyleComplianceView } from '@nexus/factory-domain/product/complian
 import { STYLE_COMPLIANCE_READERS, STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import {
   blockersOf,
+  checkedCells,
   classificationOf,
   complianceChecks,
   coverageCell,
@@ -27,6 +28,7 @@ import {
   type Maker,
   type PostalAddress,
 } from '@nexus/factory-domain/product/compliance/rules'
+import { certificateWaits } from '../../compliance/type-changes/waiting'
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -361,6 +363,10 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const leaflets = statuses('USER_INFORMATION')
     const maker = classification.documentsRequired ? await readMaker(client, style, label) : null
 
+    // Only of a certificate that covers what is made; the customer's copy says nothing of what we ask the notified body.
+    const covering = new Set(checkedCells(cells).flatMap((cell) => (cell.status === 'COVERED' && cell.certificate ? [cell.certificate.id] : [])))
+    const waits = customerCopy ? [] : (await certificateWaits(client, [revision?.id ?? null])).filter((wait) => covering.has(wait.certificateId))
+
     const checks = complianceChecks({
       styleId,
       classification,
@@ -369,6 +375,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
       label: label ? { id: label.id, code: label.code, revision: label.revision, status: label.status } : null,
       cells,
       documents: { DECLARATION_OF_CONFORMITY: declarations, USER_INFORMATION: leaflets },
+      certificateWaits: waits.map((wait) => wait.said.en),
     })
 
     return {

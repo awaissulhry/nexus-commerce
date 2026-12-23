@@ -314,7 +314,7 @@
       "notifications": {
         "alarmsAgain": {
           "name": "Avvisi sul conto bancario, di nuovo",
-          "what": "Invia di nuovo l’e-mail che dice che il conto bancario dell’azienda è cambiato, finché non parte (al massimo tre giorni)."
+          "what": "Invia di nuovo l’e-mail che dice che il conto bancario dell’azienda è cambiato, finché non parte (al massimo due settimane)."
         },
         "digest": {
           "name": "Riepiloghi giornalieri",

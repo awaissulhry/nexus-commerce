@@ -26,8 +26,9 @@ describe('nr-file-acts (D2): what the order page reads beside the order', () => 
 
   it('Sales reads the schedule, the notices, the requests and the fields; the work-order right adds the baskets', () => {
     expect(orderReadsOf(permissionsOf('sales'))).toMatchObject({ schedule: true, notices: true, requests: true, fields: true })
-    expect(orderReadsOf(['orders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: false, fields: true })
-    expect(orderReadsOf(['orders.view', 'workorders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: true, fields: true })
+    // Who only sees orders does not hear that money is open: neither the plan nor the "I paid" notices.
+    expect(orderReadsOf(['orders.view'])).toEqual({ schedule: false, notices: false, requests: true, baskets: false, fields: true })
+    expect(orderReadsOf(['orders.view', 'payments.view', 'workorders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: true, fields: true })
     expect(orderReadsOf(permissionsOf('production_manager'))).toMatchObject({ requests: true, baskets: true })
   })
 
@@ -48,7 +49,7 @@ describe('nr-file-acts (D2): what the order page reads beside the order', () => 
   it('the page and the band\'s hook ask it before each of the five reads', () => {
     const page = read('./OrderRecord.tsx')
     expect(page).toContain('const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions])')
-    expect(page).toContain('      if (reads.schedule && money) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
+    expect(page).toContain('      if (reads.schedule && value.depositRequired !== null && money) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
     expect(page).toContain('    if (reads.requests) {\n      setRequests((known) => known ?? PART_LOADING)\n      listOrderRequests(api, readyId)')
     expect(page).toContain('customFields={reads.fields ? customFields : null}')
     const flow = read('./band/use-order-flow.ts')

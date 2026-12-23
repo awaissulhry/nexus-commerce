@@ -186,6 +186,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -636,7 +637,7 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])
   // ---- F-SA-246: a design change's files — from the device through the order's conversation's upload route (who may write there:
   // portal.comment), and the order's own shared files (read when its details open, again before what it means and after a refusal).

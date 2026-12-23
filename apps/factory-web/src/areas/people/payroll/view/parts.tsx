@@ -10,9 +10,9 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Notice } from '../../_shared/parts'
-import { TIME_ZONE } from '../../_shared/model'
 import type { ExportRow, ExportStatus, Layout, PayrollMonth } from '../api'
 import { layoutUnconfirmed, monthPill, monthWords, NAMESPACE, toConfirmKeys, type Words } from '../model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../payroll.css'
 
 /** The catalogues of the Payroll pages: their own, People's shared words (the keys list, the live line), the list frame's. */
@@ -42,7 +42,7 @@ function withMonth(params: Words['params'], locale: ReturnType<typeof useLocale>
 }
 
 /** A business day in words. */
-export const dayWords = (day: string, locale: ReturnType<typeof useLocale>): string => formatDate(`${day}T12:00:00.000Z`, { locale, timeZone: TIME_ZONE })
+export const dayWords = (day: string, locale: ReturnType<typeof useLocale>): string => formatDate(`${day}T12:00:00.000Z`, { locale, timeZone: pageTimeZone() })
 
 export const STATUS_TONE: Readonly<Record<ExportStatus, 'neutral' | 'success' | 'warning'>> = { DRAFT: 'warning', EXPORTED: 'success', CANCELLED: 'neutral' }
 
@@ -62,7 +62,7 @@ export function MonthPill({ month }: { month: PayrollMonth }) {
   const correction = month.correction
   return (
     <Pill tone={pill.tone} dot>
-      {t(pill.words, { month: monthWords(month.month, locale), day: at ? formatDate(at, { locale, timeZone: TIME_ZONE }) : '—', version: month.latest?.revision ?? 1, people: correction?.people ?? 0, values: correction?.values ?? 0 })}
+      {t(pill.words, { month: monthWords(month.month, locale), day: at ? formatDate(at, { locale, timeZone: pageTimeZone() }) : '—', version: month.latest?.revision ?? 1, people: correction?.people ?? 0, values: correction?.values ?? 0 })}
     </Pill>
   )
 }

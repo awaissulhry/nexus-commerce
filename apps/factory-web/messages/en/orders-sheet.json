@@ -770,6 +770,8 @@
       "designApproved": "Design approved",
       "designBefore": "Design: the question was for the picture before",
       "designBeforeHint": "The order shows another design since the customer was asked: ask again",
+      "designBack": "Design: the answer was taken back",
+      "designBackHint": "Their answer counts no more: ask the customer again",
       "designChange": "Design: change asked",
       "problems_one": "{count} problem",
       "problems_other": "{count} problems",
@@ -1039,7 +1041,7 @@
       "urgencyHint": "Late, else restricted on the floor"
     },
     "restricted": "Restricted",
-    "restrictedHint": "Restricted: only a named worker sees it on the floor.",
+    "restrictedHint": "Restricted: on the floor only team leaders, the people named for it today, and the people who cut, pick or repair it see its baskets.",
     "rows_one": "{count} row",
     "rows_other": "{count} rows",
     "card": {

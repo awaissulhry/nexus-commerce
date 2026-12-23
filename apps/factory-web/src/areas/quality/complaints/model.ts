@@ -25,6 +25,7 @@ import type {
   SendBody,
 } from './api'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The pure rules of Quality › Complaints (SCR-113 W2a part; B-W2a-65): what a person may do here, the list's address ⇄
@@ -191,7 +192,7 @@ const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00.000Z`) / 
 
 /** Today's business day in Rome (the API's days are Rome's). */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** A business day as an instant the formatters read (midday UTC: the same day in Rome). */

@@ -46,7 +46,7 @@ export const EXPORT_SELECT = {
   version: true,
   createdAt: true,
   createdById: true,
-  company: { select: { code: true, legalName: true, vatNumber: true } },
+  company: { select: { code: true, legalName: true, vatNumber: true, timezone: true } },
   layout: { select: { id: true, name: true } },
   correctionOf: { select: { id: true, number: true, revision: true, values: true } },
   correctedBy: { where: { status: 'EXPORTED' }, select: { id: true } },

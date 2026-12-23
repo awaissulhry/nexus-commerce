@@ -5,10 +5,11 @@ import { Banner } from '@nexus/ui/components'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { CellDetail, SkillLevel } from '../api'
-import { historyAction, historyLevel, isTrainee, SKILL_LEVELS, TIME_ZONE, type CellRef } from '../model'
+import { historyAction, historyLevel, isTrainee, SKILL_LEVELS, type CellRef } from '../model'
 import type { SkillProblem } from '../use-skill-dialogs'
 import { LevelMark, MachineMark } from './cells'
 import { useProblemWords, useSkillWords } from './SkillDialogs'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 export interface CellPopoverActions {
   onLevel?: (level: SkillLevel) => void
@@ -31,7 +32,7 @@ export function CellPopoverBody({ state, actions, onClose }: { state: CellState;
   const t = useSkillWords()
   const locale = useLocale()
   const say = useProblemWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const day = (value: string) => formatDate(`${value}T12:00:00Z`, place)
   const { cell, detail, problem } = state
   const run = (act?: () => void) => () => {

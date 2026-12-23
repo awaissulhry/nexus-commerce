@@ -21,6 +21,7 @@ import {
   revokeLinkContract,
   saveLinkDraftContract,
 } from './contract'
+import { senderTimeZone } from './clock'
 import { readLinkDraft, saveLinkDraft } from './drafts'
 import { checkLinkPassword, confirmReceipt, createFileLink, downloadSetFile, linkFilesView, previewSetFile } from './files'
 import { createLink, listLinks, revokeLink } from './links'
@@ -77,9 +78,9 @@ export default defineRoutes('links', manifest, async (app) => {
   app.post('/link/open', { schema: openLinkContract, config: limited }, async (request) => {
     const { result } = await linkCommand(request, { name: 'links.open', idempotencyKey: idempotencyKeyFrom(request), input: {} }, async (tools) => {
       const use = await useLink(tools, request, { action: 'open' })
-      return { link: openedView(request, use) }
+      return openedView(request, use)
     })
-    return result
+    return { link: { ...result, timeZone: await senderTimeZone(request) } }
   })
 
   // ---- B-W2b-163 ----------------------------------------------------------------------------------------------------

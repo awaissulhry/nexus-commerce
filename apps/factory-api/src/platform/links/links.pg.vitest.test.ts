@@ -367,6 +367,7 @@ describe('POST /link/open (link session)', () => {
         record: { type: 'Quote', id: quote },
         expiresAt: '2026-11-27T09:00:00.000Z',
         usesLeft: 1,
+        timeZone: 'Europe/Rome',
         answers: [
           { action: 'accept', typedName: 'required', email: true },
           { action: 'decline', typedName: 'optional', email: false },
@@ -401,6 +402,15 @@ describe('POST /link/open (link session)', () => {
     expect((await open(token, { key: repeat })).status).toBe(200)
     expect((await open(token, { key: repeat })).status).toBe(200)
     expect(await evidenceOf(link.id)).toHaveLength(1)
+  })
+
+  it('says the clock of the company that sent it: one in Lahore writes its own times on the page of its link', async () => {
+    const { token } = await make(sales, { purpose: 'QUOTE_ACCEPT', recordType: 'Quote', recordId: record(tenantA, P1, null, '1.000000', 100) })
+    const move = (zone: string) => rows(`UPDATE "Company" SET timezone = $2 WHERE id = $1`, [tenantA.companies[0]!.id, zone])
+    await move('Asia/Karachi')
+    expect((await open(token)).body.link.timeZone).toBe('Asia/Karachi')
+    await move('Europe/Rome')
+    expect((await open(token)).body.link.timeZone).toBe('Europe/Rome')
   })
 
   it('counts every open of a view purpose against its use limit', async () => {

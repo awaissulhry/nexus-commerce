@@ -236,8 +236,8 @@ describe('the packing list', () => {
     })
     const composed = composeDocument({ ...document, company: COMPANY })
     expect(composed.table.rows).toEqual([
-      ['1', 'JKT-02', 'Giacca, Nero, taglia 50', '2', 'PCS'],
-      ['2', 'JKT-03', 'Giacca, Nero, taglia 52 - lotto BT-3 - matricole S-2', '1', 'PCS'],
+      ['1', 'JKT-02', 'Giacca, Nero, taglia 50', '2', 'pz'],
+      ['2', 'JKT-03', 'Giacca, Nero, taglia 52 - lotto BT-3 - matricole S-2', '1', 'pz'],
     ])
     expect(document.packing).toEqual({ packages: 2, grossWeightKg: '6.0000', shipTo: expect.objectContaining({ name: 'Officina Esempio' }) })
     expect(composed.facts.map((fact) => fact.value)).toEqual(['PO-78', '2', '6'])

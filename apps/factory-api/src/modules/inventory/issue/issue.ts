@@ -639,6 +639,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
         {
           key: keyFor('inventory.return', idempotencyKey),
           issuePath: () => 'body',
+          byHand: true,
           periodLockOverride: body.periodLockOverride,
         },
       )
@@ -763,7 +764,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
       moves.map((move) => move.id),
     )
   }
-  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body', holdSaid: options.undo || options.own === true })
+  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body', holdSaid: options.undo || options.own === true, byHand: true })
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)

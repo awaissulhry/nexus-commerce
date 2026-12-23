@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS, quantityIn, uomKey, type Words } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
@@ -30,7 +31,7 @@ export function jobWordsOf(t: Translate, locale: Locale): JobWords {
     t,
     locale,
     day,
-    at: (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
     say: (words) => {
       if (!words) return null
       const params = words.params ? Object.fromEntries(Object.entries(words.params).map(([name, value]) => [name, name === 'date' && typeof value === 'string' ? day(value) : value])) : undefined

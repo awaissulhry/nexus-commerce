@@ -23,8 +23,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { getRecutOptions, makeRecutTicket } from './api'
 import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
 
 /**
@@ -375,7 +375,7 @@ function Container() {
     me: session.user.id,
     address,
     customers: customers.state,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     rows,
     chart,
     tiles,

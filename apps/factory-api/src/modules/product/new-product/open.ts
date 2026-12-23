@@ -12,6 +12,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { holderNamed } from '../../../platform/tasks/ask-holder'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { mayDesign } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
@@ -61,7 +62,8 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
       await db.styleImage.count({ where: { styleId } }),
       (await db.agreedPrice.count({ where: { styleId }, take: 1 })) + (await db.priceListEntry.count({ where: { styleId }, take: 1 })) > 0,
     ]
-    const label = revision ? (await db.styleRevision.findUniqueOrThrow({ where: { id: revision.id }, select: { labelTemplateId: true } })).labelTemplateId !== null : false
+    // A version in use that went out without a label takes the one made for the product after it, as its garments do.
+    const label = revision ? (await db.styleRevision.findUniqueOrThrow({ where: { id: revision.id }, select: { labelTemplateId: true } })).labelTemplateId !== null || (await ownLabelOf(db, styleId, revision.id)) !== null : false
     return {
       things: openThings({
         released: released !== null,

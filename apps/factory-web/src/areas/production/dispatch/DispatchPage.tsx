@@ -37,6 +37,7 @@ import {
 } from './model'
 import type { AssignTarget, DispatchActions, DispatchDialog, DispatchNotice, DispatchViewModel, Loaded } from './view-model'
 import { DispatchView } from './view/DispatchView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 const SCANS_EVERY = 10_000
 
@@ -99,7 +100,7 @@ function Container() {
   const noticeRef = useRef(notice)
   noticeRef.current = notice
 
-  const words = useMemo<Words>(() => ({ t, locale, timeZone: read.status === 'ready' ? read.value.site.timeZone : 'Europe/Rome' }), [t, locale, read])
+  const words = useMemo<Words>(() => ({ t, locale, timeZone: read.status === 'ready' ? read.value.site.timeZone : pageTimeZone() }), [t, locale, read])
 
   const go = useCallback((next: Partial<DispatchAddress>) => router.replace(`${pathname}${addressText({ ...addressRef.current, ...next })}`, { scroll: false }), [router, pathname])
 

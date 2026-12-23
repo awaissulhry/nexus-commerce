@@ -712,6 +712,7 @@
     "make": "Make the report…",
     "is": "It is {number}",
     "none": "No report…",
+    "mistake": "Yes, it was a mistake",
     "noneOf": "No report for the call of {at}: say why",
     "reason": {
       "NOBODY_HURT": "Nobody was hurt",
@@ -728,6 +729,7 @@
     "closeIt": "It is over: close the call",
     "calledTwice": "Called twice, then taken back",
     "calledOff": "Somebody else closed it as a mistake",
+    "calledOffHere": "Closed as a mistake",
     "came": "Came: {people}",
     "cameAt": "{name} {at}",
     "cameThere": "{name} {at} (there {there})",

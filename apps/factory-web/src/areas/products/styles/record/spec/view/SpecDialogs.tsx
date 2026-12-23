@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { SizeFill } from '@nexus/ui/grid/size-columns/index'
@@ -227,12 +228,12 @@ function AddDialog({ view, model, held, actions, onClose }: DialogProps) {
               return (
                 <li key={point.id}>
                   <Checkbox checked={line.picked} onChange={(event) => set(point.id, { picked: event.target.checked })} label={`${point.code} · ${point.name}`} />
-                  <span className="fw-spc-sub">{point.defaultTolerance ? t('spec.addDialog.tolerance', { tolerance: numberText(point.defaultTolerance, locale), unit: point.uom.toLowerCase() }) : t('spec.addDialog.noTolerance')}</span>
+                  <span className="fw-spc-sub">{point.defaultTolerance ? t('spec.addDialog.tolerance', { tolerance: numberText(point.defaultTolerance, locale), unit: unitShort(point.uom, locale) }) : t('spec.addDialog.noTolerance')}</span>
                   <Input
                     size="sm"
                     inputMode="decimal"
                     aria-label={t('spec.addDialog.value', { code: point.code, base: spec.baseSize })}
-                    placeholder={t('spec.addDialog.valuePlaceholder', { base: spec.baseSize, unit: point.uom.toLowerCase() })}
+                    placeholder={t('spec.addDialog.valuePlaceholder', { base: spec.baseSize, unit: unitShort(point.uom, locale) })}
                     value={line.value}
                     onChange={(event) => set(point.id, { value: event.target.value, picked: true })}
                   />
@@ -362,7 +363,7 @@ function FillDialog({ view, row, model, held, actions, onClose }: DialogProps & 
           sizes={sizes}
           base={base}
           values={Object.fromEntries(sizes.map((size) => [size, row.cells[size]?.nominal ?? null]))}
-          unit={row.point.uom.toLowerCase()}
+          unit={unitShort(row.point.uom, locale)}
           overrides={sizes.filter((size) => size !== base && row.cells[size]?.source === 'TYPED')}
           scale={2}
           locale={INTL_LOCALE[locale]}
@@ -395,7 +396,7 @@ function ToleranceDialog({ view, row, model, held, actions, onClose }: DialogPro
   return (
     <Modal open onClose={onClose} size="sm" title={t('spec.toleranceDialog.title', { code: row.point.code })} footer={<Footer onClose={onClose} label={t('spec.toleranceDialog.go', { count: cells.length })} held={toleranceHeld} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.toleranceDialog.intro', { unit: row.point.uom.toLowerCase() })}</p>
+        <p className="fw-spc-sub">{t('spec.toleranceDialog.intro', { unit: unitShort(row.point.uom, locale) })}</p>
         <Refused model={model} />
         <div className="fw-spc-pair">
           <Field label={t('spec.toleranceDialog.minus')} error={minus !== '' && cleanMinus === null ? t('spec.toleranceDialog.held.number') : undefined}>

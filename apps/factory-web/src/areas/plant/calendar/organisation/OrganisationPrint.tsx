@@ -1,12 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { readOrganisation, type Organisation } from '../api'
 import { calendarCan, readProblemOf, todayIn } from '../model'
 import { OrganisationPrintView } from './view/OrganisationPrintView'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/calendar/organisation` (SCR-267-org-print, a new tab): the organisation chart for the notice board,
@@ -18,7 +18,7 @@ export function OrganisationPrint() {
   const scope = useOfficeScope()
   const can = useMemo(() => calendarCan(session.permissions), [session.permissions])
   const [at] = useState(() => new Date().toISOString())
-  const [localToday] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [localToday] = useState(() => todayIn(SERVER_DAY_ZONE))
   const [organisation, setOrganisation] = useState<{ value: Organisation | null; problem: string | null }>({ value: null, problem: null })
   const siteId = scope.siteId
 

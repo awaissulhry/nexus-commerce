@@ -6,7 +6,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument, type ComposedDocument } from '@nexus/factory-domain/documents/compose'
-import { attachDocumentLogo, type CompanyLegal, type DocumentInput, type DocumentLanguage, type DocumentType } from '@nexus/factory-domain/documents/model'
+import { attachClock, attachDocumentLogo, clockOf, type CompanyLegal, type DocumentInput, type DocumentLanguage, type DocumentType } from '@nexus/factory-domain/documents/model'
 import { pricedDocument } from '@nexus/factory-domain/documents/model' // B-CP-015
 import { sampleDocument } from '@nexus/factory-domain/documents/sample'
 import type { CommandCaller, CommandTx } from '../../core/command'
@@ -87,7 +87,7 @@ export async function companyLegalOf(caller: CommandCaller, companyId: string, d
   const { today, logo, templates, looks } = await caller.withClient(async (client) => ({ ...(await outfitIn(client, caller, companyId, dress)), today: await companyLegalIn(client, companyId) }))
   if (!today) throw new NotFoundError('Company not found.')
   // Its own data: the caller's WeakMaps hang on this object alone.
-  const legal: CompanyLegal = dress && 'lookId' in dress && dress.asIssued ? { ...dress.asIssued.company(today) } : today
+  const legal: CompanyLegal = dress && 'lookId' in dress && dress.asIssued ? attachClock({ ...dress.asIssued.company(today) }, clockOf(today)) : today
   const outfit = (dress ? await floorOutfit(caller, companyId, dress) : null) ?? { logo, templates, looks }
   return attachLooks(attachLayoutTemplates(attachDocumentLogo(legal, outfit.logo), outfit.templates), outfit.looks)
 }
@@ -111,11 +111,12 @@ export async function companyLegalIn(client: Pick<FactoryClient | CommandTx, 'co
       currency: true,
       pec: true,
       documentFooter: true,
+      timezone: true,
     },
   })
   if (!row) return null
   const address = addressSchema.safeParse(row.address)
-  return {
+  const legal: CompanyLegal = {
     legalName: row.legalName,
     tradeName: row.tradeName,
     address: address.success ? address.data : null,
@@ -131,6 +132,7 @@ export async function companyLegalIn(client: Pick<FactoryClient | CommandTx, 'co
     pec: row.pec,
     documentFooter: row.documentFooter,
   }
+  return attachClock(legal, row.timezone)
 }
 
 /** What an issuing module asks to print: its frozen document without the company, which comes from the Company row. */

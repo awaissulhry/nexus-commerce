@@ -59,6 +59,7 @@
     "which": "What was found"
   },
   "fix": {
+    "paper": "Open the look of the paper",
     "terms": "Set when they pay",
     "company": "Open Settings › Money",
     "draft": "Open the draft",
@@ -142,6 +143,7 @@
     "takeBack": "Take back…",
     "theirPrice": "{what}: they say {theirs}, we say {ours}",
     "until": "until {day}",
+    "wordsFix": "Change the words…",
     "words": "Add words…",
     "wrong": "Something is wrong with it?",
     "writtenOff": "Written off: nobody asks it"

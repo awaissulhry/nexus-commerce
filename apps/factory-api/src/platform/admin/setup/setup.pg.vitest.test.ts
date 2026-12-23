@@ -236,6 +236,8 @@ describe('POST /admin/setup/fill', () => {
     await admin(`INSERT INTO "ShiftPattern" (id, "tenantId", code, name) VALUES ($1, $2, 'SEED-2T', 'Seed two shifts')`, [pattern, tenant])
     for (const [start, end] of [[360, 840], [840, 1320]] as const) await admin(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, "startMinute", "endMinute") VALUES ($1, $2, $3, 1, 'SHIFT', $4, $5)`, [newId(), tenant, pattern, start, end])
     await admin(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", name, "shiftPatternId") VALUES ($1, $2, 'COMPANY', $3, 'Seed calendar', $4)`, [newId(), tenant, company, pattern])
+    // A short Friday is not proposed: the list is one for every day, and after it a phone rings no more.
+    await admin(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, "startMinute", "endMinute") VALUES ($1, $2, $3, 5, 'SHIFT', 360, 780)`, [newId(), tenant, pattern])
     expect((await setup('devices')).shiftEnds.sites[0]).toMatchObject({ ends: [], usual: ['14:00', '22:00'] })
 
     // Who does not keep the devices: left out, nothing set. No time: refused in words.
@@ -243,10 +245,16 @@ describe('POST /admin/setup/fill', () => {
     const refused = await call('devices', 'POST', '/admin/setup/fill', { shiftEnds: [{ siteId: oldSite, ends: ['25:00'] }] })
     expect([refused.statusCode, refused.body.includes('HH:MM')]).toEqual([400, true])
     expect(await ends()).toBeNull()
+    // The site has a row already (its emergency number), and its page stands open somewhere.
+    await admin(`INSERT INTO "FloorSettings" (id, "tenantId", "companyId", "siteId", "emergencyNumber") VALUES ($1, $2, $3, $1, '112')`, [oldSite, tenant, company])
+    const version = async () => (await admin<{ version: number }>(`SELECT version FROM "FloorSettings" WHERE id = $1`, [oldSite]))[0]!.version
+    const open = await version()
 
     expect(await fill('devices', { shiftEnds: [{ siteId: oldSite, ends: ['22:00', '14:00'] }] })).toEqual({ made: { ...NOTHING, shiftEnds: 1 }, helpCalls: [], left: [] })
     expect(await ends()).toEqual(['14:00', '22:00'])
-    expect(await admin(`SELECT "before", "after" FROM "AuditLog" WHERE "recordType" = 'FloorSettings' AND "recordId" = $1 AND action = 'setup.fill'`, [oldSite])).toEqual([{ before: null, after: { shiftEnds: ['14:00', '22:00'] } }])
+    expect(await admin(`SELECT "before", "after" FROM "AuditLog" WHERE "recordType" = 'FloorSettings' AND "recordId" = $1 AND action = 'setup.fill'`, [oldSite])).toEqual([{ before: { shiftEnds: [] }, after: { shiftEnds: ['14:00', '22:00'] } }])
+    // Another version now: what a page that was open before saves (its empty list with it) is refused, and the ends stay.
+    expect(await version()).toBe(open + 1)
     expect((await setup('devices')).shiftEnds.sites[0]).toMatchObject({ ends: ['14:00', '22:00'] })
     expect((await fill('devices', { shiftEnds: [{ siteId: oldSite, ends: ['17:00'] }] })).made).toEqual(NOTHING)
     expect(await ends()).toEqual(['14:00', '22:00'])
@@ -312,6 +320,11 @@ describe('POST /admin/setup/fill', () => {
     expect((await fill('owner', { stations: true })).made).toEqual({ ...NOTHING, stations: 5 })
     const names = (await admin(`SELECT name FROM "Station" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()
     expect(names).toEqual(seen.departments.missingStations.filter((row: Json) => row.siteCode === 'NEW').map((row: Json) => row.name).sort())
+    // One language, the company's own (here Italian), for both, before the press and after it: also where two departments share the work (Pattern and Cutting).
+    const italian = ['Controllo qualità', 'Cucitura', 'Imballaggio', 'Patchwork e stampa', 'Taglio']
+    expect(names).toEqual(italian)
+    expect(seen.departments.missingCentres.map((row: Json) => row.name).sort()).toEqual(italian)
+    expect((await admin(`SELECT name FROM "WorkCentre" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()).toEqual(italian)
     expect((await setup('owner')).departments.missingStations).toEqual([])
   })
 

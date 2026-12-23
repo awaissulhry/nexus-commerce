@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { Card, SummaryTable } from '@nexus/ui/components'
 import { Tag } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -62,9 +63,9 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
                     <span className="nds-summary-sub">{material.itemName}</span>
                   </span>,
                   material.colourCode ?? '—',
-                  `${q(material.planned)} ${material.baseUom}`,
-                  `${q(material.issued)} ${material.baseUom}`,
-                  `${q(material.balance)} ${material.baseUom}`,
+                  `${q(material.planned)} ${unitShort(material.baseUom, locale)}`,
+                  `${q(material.issued)} ${unitShort(material.baseUom, locale)}`,
+                  `${q(material.balance)} ${unitShort(material.baseUom, locale)}`,
                   (() => {
                     const word = wordOf(material.itemId, material.itemColourId ?? null)
                     return word ? <ReadinessPill key="r" word={word.word} date={word.date} /> : <span key="r">{tw(readiness ? 'readiness.notPlannedShort' : 'readiness.unknown')}</span>
@@ -95,14 +96,14 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
                   {line.itemCode}
                   {line.colourCode ? ` · ${line.colourCode}` : ''}
                 </h3>
-                <Tag tone={line.covered ? 'success' : 'warning'}>{line.covered ? t('materials.covered') : t('materials.toIssue', { quantity: q(line.toIssue), uom: line.baseUom })}</Tag>
+                <Tag tone={line.covered ? 'success' : 'warning'}>{line.covered ? t('materials.covered') : t('materials.toIssue', { quantity: q(line.toIssue), uom: unitShort(line.baseUom, locale) })}</Tag>
               </div>
-              <p className="fw-pr-hint">{t('materials.usable', { quantity: q(line.usable.onHand), uom: line.baseUom, count: line.usable.candidates.length + line.usable.more })}</p>
+              <p className="fw-pr-hint">{t('materials.usable', { quantity: q(line.usable.onHand), uom: unitShort(line.baseUom, locale), count: line.usable.candidates.length + line.usable.more })}</p>
               {line.held.length > 0 && (
                 <ul className="fw-pr-list">
                   {line.held.map((held, index) => (
                     <li key={index}>
-                      <Tag tone="danger">{t(`reason.${held.reason}`)}</Tag> {t('materials.held', { lot: held.lotCode, quantity: q(held.onHand), uom: line.baseUom, count: held.hides })}
+                      <Tag tone="danger">{t(`reason.${held.reason}`)}</Tag> {t('materials.held', { lot: held.lotCode, quantity: q(held.onHand), uom: unitShort(line.baseUom, locale), count: held.hides })}
                     </li>
                   ))}
                 </ul>
@@ -114,7 +115,7 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
                   align={[undefined, 'right', 'right', 'right']}
                   rows={line.atWorkOrder.map((held, index) => ({
                     id: String(index),
-                    cells: [[held.lotCode, held.hideCode].filter(Boolean).join(' · ') || '—', `${q(held.quantity)} ${line.baseUom}`, `${q(held.cut)} ${line.baseUom}`, `${q(held.returnable)} ${line.baseUom}`],
+                    cells: [[held.lotCode, held.hideCode].filter(Boolean).join(' · ') || '—', `${q(held.quantity)} ${unitShort(line.baseUom, locale)}`, `${q(held.cut)} ${unitShort(line.baseUom, locale)}`, `${q(held.returnable)} ${unitShort(line.baseUom, locale)}`],
                   }))}
                 />
               ) : (

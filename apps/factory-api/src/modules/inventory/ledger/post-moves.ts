@@ -39,7 +39,9 @@ import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissi
 import { passChecks } from '../../../platform/overrides/overrides'
 import { remnantsFollowTransfers } from '../remnants/lifecycle'
 // B-W2b-289 (SCM-177, SCM-181): what each kind of place holds, and a blocked place, said before the database's guard.
-import { placeRefusals } from '../locations-depth/moves'
+import { areasOf } from '../locations-depth/areas'
+import { fromGoodsIn, protectiveGarments } from '../locations-depth/good-garments'
+import { placeRefusals, type ByHand } from '../locations-depth/moves'
 // B-W2b-314 (SCM-196): a posting date apart from the time it happened.
 import { honourPostingDate, postingDateColumn } from '../posting/store'
 
@@ -165,8 +167,11 @@ export interface PostOptions {
   /**
    * A person moves, corrects, counts or gives goods by hand (to a work order, to a workshop; also when such a move is taken back): a finished garment leaves a hold place only by the
    * word that a material needs, too. Left out: the garment's own act moves it (its inspection, its return, its shipment), by its own rules.
+   * An object: a decision of a quality report moves it (../locations-depth/moves ByHand).
    */
-  readonly byHand?: boolean
+  readonly byHand?: ByHand
+  /** These goods come from the good garments of another plant (a transfer): nobody is asked before they go among the good garments here. */
+  readonly fromGood?: (index: number) => boolean
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -232,7 +237,7 @@ type ItemRow = {
 const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } as const
 const HIDE_SELECT = { id: true, siteId: true, lotId: true, itemId: true, code: true, state: true } as const
 // B-W2b-289: its kind and block too.
-const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
+const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, parentId: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
 export const LEDGER_SELECT = {
   id: true,
   companyId: true,
@@ -372,14 +377,16 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   const passed = new Set(options.passedPlaces ?? [])
   const passedHere = (index: number): boolean => [moves[index]!.fromLocationId, moves[index]!.toLocationId].some((id) => id !== null && id !== undefined && passed.has(id))
   // What lies on hold without a lot leaves its hold place for an ordinary one only by Quality's word (a warning for them).
+  const { places, clean } = await placeFactsOf(tx, facts, moves, options)
   const blocked = placeRefusals(
     moves,
-    facts,
+    places,
     at,
     (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index),
     (index) => mayPassAt(QUALITY_LOTS_RELEASE, moves[index]!.siteId) || mayPassAt(QUALITY_LOTS_OVERRIDE, moves[index]!.siteId),
     (index) => options.holdSaid === true || maySayGood(context, facts.sites.get(moves[index]!.siteId)?.companyId ?? null, moves[index]!.siteId),
-    options.byHand === true,
+    options.byHand,
+    clean,
   )
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.
@@ -544,6 +551,21 @@ async function readFacts(tx: CommandTx, context: StockContext, moves: readonly K
     originals: byId(originals),
     reversed: new Map(reversals.map((row) => [row.reversalOfId!, row.id])),
   }
+}
+
+/** The places of the moves by where they stand, the protective garments among the goods, and which of these come straight from goods-in. */
+async function placeFactsOf(tx: CommandTx, facts: Facts, moves: readonly KeyedDraft[], options: PostOptions): Promise<{ readonly places: Parameters<typeof placeRefusals>[1]; readonly clean: (index: number) => boolean }> {
+  const areas = await areasOf(tx, facts.locations.keys(), [...facts.locations.values()])
+  const locations = new Map([...facts.locations].map(([id, row]) => [id, { ...row, ...areas.get(id)! }]))
+  const area = (id: string | null | undefined) => (id ? locations.get(id) : undefined)
+  // Only a hand that puts a garment among the good ones is asked (../locations-depth/moves).
+  const into = moves.filter((move) => (options.byHand ?? false) !== false && facts.items.get(move.itemId)?.kind === 'FINISHED' && area(move.toLocationId)?.finished && !area(move.fromLocationId)?.finished)
+  const protective = await protectiveGarments(tx, into.map((move) => move.itemId))
+  const clean = new Set<KeyedDraft>()
+  for (const move of into) {
+    if (options.fromGood?.(moves.indexOf(move)) || (protective.has(move.itemId) && move.reason === 'TRANSFER' && !move.reversalOfId && move.fromLocationId && (await fromGoodsIn(tx, move.itemId, move.fromLocationId)))) clean.add(move)
+  }
+  return { places: { items: new Map([...facts.items].map(([id, row]) => [id, { ...row, protective: protective.has(id) }])), locations }, clean: (index) => clean.has(moves[index]!) }
 }
 
 /** One draft against the domain and the rows it names (paths relative to the draft). */

@@ -22,7 +22,7 @@ export type RecordDialog =
   | { readonly kind: 'withdraw'; readonly reason: string }
   | { readonly kind: 'reopen'; readonly reason: string }
   | { readonly kind: 'void'; readonly reason: string }
-  | { readonly kind: 'pay'; readonly paidOn: string; readonly paymentRef: string }
+  | { readonly kind: 'pay'; readonly paidOn: string; readonly paymentRef: string; /** All of it: the credit notes stay open. */ readonly whole?: boolean }
   /** A credit note: the supplier sent its money back by bank, so it comes off nothing. */
   | { readonly kind: 'moneyBack'; readonly paidOn: string; readonly paymentRef: string }
   | { readonly kind: 'unpay'; readonly reason: string }

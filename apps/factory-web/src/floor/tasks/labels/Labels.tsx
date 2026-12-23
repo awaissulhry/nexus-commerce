@@ -261,7 +261,7 @@ export function FloorLabels() {
   const print = async (cells: { workOrderSizeId: string }[] | null) => {
     const value = current.current
     if (!value || !online) return
-    const choice = printerChoice(value.view.printers, printer)
+    const choice = printerChoice(value.view.printers, printer, value.view.asPdf)
     setBusy(true)
     setNotice(null)
     setNote(null)
@@ -286,7 +286,7 @@ export function FloorLabels() {
   const reprint = async (cellId: string, count: number | null, reason: ReprintReason) => {
     const value = current.current
     if (!value || !online) return
-    const choice = printerChoice(value.view.printers, printer)
+    const choice = printerChoice(value.view.printers, printer, value.view.asPdf)
     const cell = value.view.cells.find((entry) => entry.workOrderSizeId === cellId)
     if (!cell) return
     setBusy(true)

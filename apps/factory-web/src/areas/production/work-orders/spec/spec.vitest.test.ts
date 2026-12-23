@@ -43,7 +43,7 @@ describe("the work order's spec against the master", () => {
     const wo = workOrder('DRAFT')
     const check = releaseCheck('blocked')
     const cells = { ...check, checks: check.checks.map((entry) => (entry.code === 'CELLS' ? { ...entry, state: 'BLOCKED' as const, problems: [{ path: `cells/${wo.cells[0]!.id}/scope`, message: 'x' }] } : entry)) }
-    const item = checkItems(cells, wo).find((entry) => entry.code === 'CELLS')!
+    const item = checkItems(cells, wo, 'en').find((entry) => entry.code === 'CELLS')!
     expect(item.words.key).toBe('check.CELLS.scope')
     expect(item.problems).toEqual([{ key: 'problem.scope', params: { cell: `${wo.cells[0]!.colourwayCode} ${wo.cells[0]!.size}` } }])
     for (const locale of LOCALES) {

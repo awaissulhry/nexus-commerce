@@ -10,6 +10,9 @@ import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, watchedBy, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { TURNED_DOWN_REASON } from '@nexus/factory-domain/sales/orders/turned-down'
+import { PRICE_NO_ACTION } from '@nexus/factory-domain/sales/order-log/payments'
+import { readsPriceWords } from '../orders/money-waits'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -262,19 +265,17 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
   return false
 }
 
-/** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled with the reason. */
+/** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled; its reason says only that it was turned down. */
 export async function rejectedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
   const row = await tools.tx.approvalTask.findUnique({ where: { id: task.id }, select: { rejectReason: true } })
   const order = await readOrder(tools.tx, task.recordId)
   if (!order) return
-  // Asked once its price was there: the work went on meanwhile and stays; the no and its words stand in the history (who asked is told).
-  if (order.status !== 'PENDING_APPROVAL') {
-    tools.audit({ action: 'orders.priceApprovalNo', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById }, ...(row?.rejectReason?.trim() ? { reason: row.rejectReason.trim() } : {}) })
-    return
-  }
-  const reason = `Turned down (sales order request): ${row?.rejectReason?.trim() || 'no reason given'}`.slice(0, 500)
+  // The no and its words stand in the history, for who may read them (orders/log).
+  tools.audit({ action: PRICE_NO_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById }, ...(row?.rejectReason?.trim() ? { reason: row.rejectReason.trim() } : {}) })
+  // Asked once its price was there: the work went on meanwhile and stays (who asked is told).
+  if (order.status !== 'PENDING_APPROVAL') return
   // B-OO-003: the cancel of a waiting order withdraws the credit override asked on it (first, before the order's locks, as here).
-  await cancelOrderInCommand(tools, tenantOf(tools), order, { reason })
+  await cancelOrderInCommand(tools, tenantOf(tools), order, { reason: TURNED_DOWN_REASON })
 }
 
 const tenantOf = (tools: Pick<CommandTools, 'context'>): string => (tools.context as { tenantId: string }).tenantId
@@ -367,6 +368,7 @@ const unaskedWhileItGoesOn = async (db: Reader, order: { readonly id: string; re
 export async function approvalState(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
+  const words = readsPriceWords(actorOf(context), { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (db) => {
     const { tasks, pending, hold, reasons } = await waitOf(db, order.id)
     // Its confirm was taken back and nothing else is open: it waits for "Confirm the order…", not for a second person's yes; none is asked.
@@ -389,7 +391,8 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
         dueAt: task.dueAt ? toUtcIso(task.dueAt) : null,
         decidedAt: task.decidedAt ? toUtcIso(task.decidedAt) : null,
         decidedBy: task.decidedById ? (names.users.get(task.decidedById) ?? null) : null,
-        reason: task.rejectReason,
+        // What was typed with a no may name a price: for who asked, who reads prices and who has the order in hand.
+        reason: words || task.requestedById === context.actorId ? task.rejectReason : null,
         mine: task.requestedById === context.actorId,
       })),
       may: {

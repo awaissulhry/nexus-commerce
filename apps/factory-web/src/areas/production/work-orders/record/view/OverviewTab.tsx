@@ -60,9 +60,10 @@ export function OverviewTab({ workOrder, model, actions }: { workOrder: WorkOrde
 
 function ReleaseCheckCard({ workOrder, model, actions, readinessHere }: { workOrder: WorkOrder; model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; readinessHere: boolean }) {
   const t = useT('production')
+  const locale = useLocale()
   const check = model.check.value
   if (!check) return <PartState label={t('overview.check')} problem={model.check.problem} onRetry={() => actions?.onRetryPart?.('check')} />
-  const items = checkItems(check, workOrder)
+  const items = checkItems(check, workOrder, locale)
   const open = items.filter((item) => item.state === 'BLOCKED').length
   return (
     <Card padded className="fw-pr-card">
