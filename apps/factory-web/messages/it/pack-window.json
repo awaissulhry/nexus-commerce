@@ -117,7 +117,7 @@
     "NOT_IN_A_BOX": "Alcuni pezzi non sono ancora in una scatola.",
     "TOO_MANY": "Nelle scatole c'è più di quello che esiste.",
     "EMPTY_BOX": "Una scatola è vuota.",
-    "PHONE_BEGAN": "Il telefono ha iniziato questa scatola.",
+    "PHONE_BEGAN": "Non è ancora imballata.",
     "NOTHING_TO_DO": "È già imballata e ha il suo documento.",
     "LEFT": "È già partita.",
     "NOTE_RIGHT": "Il documento di trasporto è fatto. Lo annulla chi può.",
