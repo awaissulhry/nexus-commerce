@@ -368,7 +368,8 @@
     "body": "La denuncia INAIL nomina la persona ferita e indica l’assenza: dati protetti. L’apertura viene registrata.",
     "confirm": "Apri e registra",
     "title": "Aprire le denunce di {number}?",
-    "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci."
+    "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci.",
+    "whatPeople": "Si aprono le persone di questo infortunio; restano su questa pagina finché le nascondi o esci."
   },
   "notice": {
     "daysOpen": "I giorni sono chiesti di nuovo.",
