@@ -21,6 +21,7 @@ import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
+import { DrawingPagesWindow } from './DrawingPagesWindow'
 import { printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
@@ -224,6 +225,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
 
   /** The approved drawing itself, all its pages: read first, then kept in the history, then printed. What cannot be read is not said to be printed. */
   const [drawingBusy, setDrawingBusy] = useState(false)
+  const [pagesOpen, setPagesOpen] = useState(false)
   const printTheDrawing = async () => {
     const drawing = preview?.drawing
     if (!drawing || drawingBusy) return
@@ -319,9 +321,16 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           },
           onStart: () => void start(),
           onDrawing: () => void printTheDrawing(),
+          onPages: () => setPagesOpen(true),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,
+        }}
+      />
+      <DrawingPagesWindow open={pagesOpen} orderId={orderId}
+        onClose={(saved) => {
+          setPagesOpen(false)
+          if (saved) load()
         }}
       />
       {placing ? (

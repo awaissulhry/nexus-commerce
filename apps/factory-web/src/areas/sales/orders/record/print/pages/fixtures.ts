@@ -1,0 +1,35 @@
+import { defineDesignScreen } from '../../../../../../lib/design/design-screen'
+import type { DrawingPages } from '../api'
+import { openingOf, pageKeyOf, pagesInARow, type PageChoice } from './model'
+import { DrawingPagesView, type DrawingPagesViewModel } from './view/DrawingPagesView'
+
+/** "Which page is which product?" on a made-up order: a race suit, a jacket and gloves (no real customer, name or drawing). */
+const SHAPES = ['M30 20h40l10 30-10 6v64H52V80h-4v40H30V56l-10-6z', 'M28 24h44l16 34-12 6v44H24V64l-12-6z', 'M34 60V30h8v26-34h8v34-30h8v32-22h8v40l-8 24H40z']
+const sheet = (page: number, colour: string): { src: string } => ({ src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140"><rect width="100" height="140" fill="#fff"/><path d="${SHAPES[(page - 1) % 3]}" fill="${colour}"/><text x="6" y="134" font-size="8" fill="#555">Seed drawing ${page}</text></svg>`)}` })
+const FILE = '00000000-0000-4000-8000-0000000000d1'
+const drawnOf = (pages: number) => new Map(Array.from({ length: pages }, (_, index) => [pageKeyOf({ fileId: FILE, page: index + 1 }), sheet(index + 1, ['#b3261e', '#1a4fa0', '#1c1c1c'][index % 3]!)] as const))
+const line = (seq: number, name: string, label: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: `line-${seq}`, seq, label, name, own: false, page: null, ...extra })
+const SUIT = line(10, 'Race suit', 'DEMO-SUIT-01 RED')
+const JACKET = line(20, 'Jacket', 'DEMO-JKT-01 BLU')
+const GLOVES = line(30, 'Gloves', 'DEMO-GLV-01 BLK')
+
+export const pagesModel = (lines: DrawingPages['lines'], pages: number, extra: Partial<DrawingPagesViewModel> = {}, choice?: PageChoice): DrawingPagesViewModel => {
+  const read: DrawingPages = { files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf' }], lines }
+  const counts = [{ fileId: FILE, pages }]
+  return { open: true, state: 'ready', readProblem: null, read, pages: pagesInARow(counts, drawnOf(pages)), ...openingOf(read, counts), ...(choice ? { choice, filled: false } : {}), busy: false, problem: null, ...extra }
+}
+export const PAGE = (page: number) => ({ fileId: FILE, page })
+
+export const designScreen = defineDesignScreen<DrawingPagesViewModel>({
+  screen: 'SCR-which-page',
+  title: 'Which page of the approved drawing is which product',
+  view: DrawingPagesView,
+  cases: [
+    { id: 'filled', label: 'As many pages as products: filled in', model: pagesModel([SUIT, JACKET], 2), note: 'A person looks and saves: one press.' },
+    { id: 'pick', label: 'Three pages, two products: a person says it', model: pagesModel([SUIT, JACKET], 3), note: 'Save waits until a page is chosen.' },
+    { id: 'partly', label: 'One product has no page', model: pagesModel([SUIT, JACKET, GLOVES], 2, {}, { 'line-10': PAGE(1), 'line-20': PAGE(2) }) },
+    { id: 'said', label: 'Said before, and one product has a design of its own', model: pagesModel([{ ...SUIT, page: PAGE(1) }, { ...JACKET, own: true }], 2) },
+    { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { files: [], lines: [] } } },
+    { id: 'failed', label: 'Not for this person', model: { ...pagesModel([SUIT], 1), state: 'failed', read: null, readProblem: 'pages.notForYou' } },
+  ],
+})

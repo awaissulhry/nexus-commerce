@@ -71,7 +71,7 @@ describe('on the way to a yes, and the yes', () => {
   it('a yes whose drawing is on no paper is not plain "Ready": it says so, and what is asked', () => {
     const yes = { record: 'ORDER' as const, approvalId: 'y-a', orderId: 'a', number: 'SEED-a', subject: 'Seed a', party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-22T10:00:00Z', code: null }
     expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('Ready · not on paper yet')
-    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('which page is which product?')
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('Which page is which product?…')
     expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }), {}, 'it')).toContain('Pronto · non ancora sulla carta')
     expect(draw(desk({ done: [yes] }))).not.toContain('not on paper')
   })

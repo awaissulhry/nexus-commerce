@@ -80,6 +80,8 @@ export interface PrintStartViewActions {
   readonly onStart?: () => void
   /** Prints the approved drawing of the whole order. */
   readonly onDrawing?: () => void
+  /** Opens "Which page is which product?". */
+  readonly onPages?: () => void
   /** Give the order to the site's only team at the press, or leave it without one. */
   readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */

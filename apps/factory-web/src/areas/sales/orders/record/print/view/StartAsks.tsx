@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CircleAlert, Printer } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Files, Printer } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
@@ -43,6 +43,8 @@ export interface StartAsksActions {
   readonly onWords?: (words: string) => void
   /** "Print the drawing" beside the approved drawing that no page of the order shows. */
   readonly onDrawing?: () => void
+  /** "Which page is which product?": each product gets its page of the approved drawing. */
+  readonly onPages?: () => void
   /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
   readonly labelAct?: (styleId: string) => ReactNode
 }
@@ -129,7 +131,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             done={done}
             title={t(`start.ask.${ask.key}`)}
             words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[(preview.drawing?.files ?? []).flatMap((file) => file.name ?? []).join(', '), t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(ask.key === 'DRAWING' && actions?.onDrawing && opensDrawing(preview.drawing) ? { aside: <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button> } : {})}
+            {...(ask.key === 'DRAWING' && actions?.onDrawing && opensDrawing(preview.drawing) ? { aside: <><Button size="sm" onClick={actions.onPages}><Files size={14} aria-hidden /> {t('pages.open')}</Button> <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button></> } : {})}
             {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' || ask.key === 'DESIGN' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )

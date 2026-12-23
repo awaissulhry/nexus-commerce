@@ -1,4 +1,19 @@
 {
+  "pages": {
+    "title": "Quale pagina è di quale prodotto?",
+    "save": "Salva",
+    "notForYou": "Lo può dire solo chi stampa questo ordine o il grafico che ci lavora.",
+    "none": "Questo ordine non ha un disegno approvato.",
+    "filled": "Già compilato: ci sono tante pagine quanti prodotti, o una pagina per tutti. Guarda e poi salva.",
+    "pick": "Scegli la pagina di ogni prodotto. Da qui in poi si stampa con il prodotto.",
+    "own": "{name}: ha già un suo disegno.",
+    "page": "Pagina {number}",
+    "noPage": "Nessuna pagina",
+    "nothing": "Prima scegli una pagina per un prodotto.",
+    "without_one": "{names} non ha una pagina: parte senza averla sulla carta.",
+    "without_other": "{count} prodotti non hanno una pagina: {names}. Partono senza averla sulla carta.",
+    "open": "Quale pagina è di quale prodotto?…"
+  },
   "start": {
     "title": "Stampa e avvia il lavoro",
     "act": "Stampa e avvia il lavoro",

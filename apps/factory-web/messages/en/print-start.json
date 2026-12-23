@@ -1,4 +1,19 @@
 {
+  "pages": {
+    "title": "Which page is which product?",
+    "save": "Save",
+    "notForYou": "Only who prints this order, or the designer on it, can say this.",
+    "none": "This order has no approved drawing.",
+    "filled": "Filled in: there are as many pages as products, or one page for all. Look, then save.",
+    "pick": "Choose the page of each product. It prints with the product from then on.",
+    "own": "{name}: it has a design of its own.",
+    "page": "Page {number}",
+    "noPage": "No page here",
+    "nothing": "Choose a page for a product first.",
+    "without_one": "{names} has no page: it starts without one on paper.",
+    "without_other": "{count} products have no page: {names}. They start without one on paper.",
+    "open": "Which page is which product?…"
+  },
   "start": {
     "title": "Print and start the work",
     "act": "Print and start the work",

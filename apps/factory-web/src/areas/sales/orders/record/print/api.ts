@@ -88,6 +88,16 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
 
+/** Which page of the approved drawing belongs to which product: the files, and each product with the page it has (`own`: a design put on it by hand). */
+const drawingPagesSchema = z.object({
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string() })),
+  lines: z.array(z.object({ salesOrderLineId: z.string(), seq: z.number(), label: z.string(), name: z.string(), own: z.boolean(), page: z.object({ fileId: z.string(), page: z.number() }).nullable() })),
+})
+export type DrawingPages = z.infer<typeof drawingPagesSchema>
+export const readDrawingPages = (api: ApiClient, orderId: string): Promise<DrawingPages> => api.get(`/production/orders/${enc(orderId)}/drawing-pages`, { schema: drawingPagesSchema })
+export const saveDrawingPages = (api: ApiClient, orderId: string, pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[], idempotencyKey: string): Promise<DrawingPages> =>
+  api.request('PUT', `/production/orders/${enc(orderId)}/drawing-pages`, { body: { pages }, schema: drawingPagesSchema, idempotencyKey })
+
 /** The approved drawing goes to the printer: the order's history keeps it, and no door of the print asks for it any more. */
 export const keepDrawingPrinted = (api: ApiClient, orderId: string, fileIds: readonly string[], idempotencyKey: string): Promise<{ readonly printedAt: string | null }> =>
   api.post(`/production/orders/${enc(orderId)}/print-drawing`, { body: { fileIds }, schema: z.object({ printedAt: z.string().nullable() }), idempotencyKey })
