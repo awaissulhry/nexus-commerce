@@ -136,6 +136,7 @@ export const shipmentRowSchema = z.object({
   leg: z.object({ warehouseName: z.string(), state: z.enum(['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON']), arrivedAt: instant.nullable(), forwardedAt: instant.nullable() }).nullable().optional(),
   /** It goes straight to the brand's own customer (the order's delivery address). */
   deliverDirectly: z.boolean().optional(),
+  newLabelsMissing: z.array(z.number()).optional(),
 })
 export type ShipmentRow = z.infer<typeof shipmentRowSchema>
 

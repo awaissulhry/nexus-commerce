@@ -110,6 +110,8 @@ export const PROBLEM_WORD_CODES = [
   'REST_WITHOUT_YES',
   'FIRST_YES_WAITS',
   'NO_START_SIZE',
+  'MEASURES_NOT_COMPARED',
+  'NO_MEASURE_COMPARED',
   'CERTIFICATE_CHECK',
 ] as const
 
@@ -119,6 +121,8 @@ const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
 const NEEDS: Readonly<Record<string, readonly string[]>> = {
   SIZES_TO_FOLLOW: ['line', 'count'],
   NO_START_SIZE: ['line', 'size'],
+  MEASURES_NOT_COMPARED: ['line'],
+  NO_MEASURE_COMPARED: ['line'],
   FIRST_YES_WAITS: ['line', 'count'],
   BASKETS: ['count', 'max'],
   MAKING_SITE: ['style'],

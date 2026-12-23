@@ -46,10 +46,11 @@ export function withPackage(facts: Pieces, draft: PiecesDraft, pack: WaitingPack
   return withWeight(facts, { ...draft, forPackage: pack.id, pieces: Object.fromEntries(pack.pieces.map((piece) => [piece.shipmentLineId, piece.quantity])), serials: [], ...(placeOf(pack) ? { to: 'typed' as const, typed: { ...to, country: to.country || draft.typed.country } } : {}), by: pack.transportBy ?? draft.by, carrier: pack.carrierName ?? draft.carrier }, locale)
 }
 
-/** The window's start: for a package that waits, or with one free piece there that one is chosen, else nothing; the order's address first. */
-export function draftOf(facts: Pieces, locale: string, packageId: string | null = null): PiecesDraft {
+/** The window's start: all that is there (`whole`), for a package that waits, or with one free piece there that one is chosen, else nothing; the order's address first. */
+export function draftOf(facts: Pieces, locale: string, packageId: string | null = null, whole = false): PiecesDraft {
   const pack = packageOf(facts, { forPackage: packageId })
-  const start = plainDraft(facts, locale)
+  const plain = plainDraft(facts, locale)
+  const start = whole ? withWeight(facts, { ...plain, pieces: everything(facts) }, locale) : plain
   return pack ? withPackage(facts, start, pack, locale) : start
 }
 function plainDraft(facts: Pieces, locale: string): PiecesDraft {

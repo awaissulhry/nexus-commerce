@@ -16,7 +16,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { healthInputOf, rowHref, rowName, stylesText } from '../../model'
 import { useProductionPageWords } from '../../words'
 import type { CountedOrder } from '../whole'
-import { holdChipsOf, lanesOf, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
+import { holdChipsOf, lanesOf, nothingBegun, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
 import '../../../../../lib/department/department.css'
 import '../../../../../lib/dept-solid/dept-solid.css'
 import '../board.css'
@@ -80,6 +80,13 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
         <p className="fw-pboard-note is-line">
           <Info size={14} aria-hidden />
           <span>{t('board.statusOnly')}</span>
+        </p>
+      ) : null}
+
+      {board && nothingBegun(board, model.sent) ? (
+        <p className="fw-pboard-note is-line">
+          <Info size={14} aria-hidden />
+          <span>{t('board.notBegun')}</span>
         </p>
       ) : null}
 
@@ -193,7 +200,7 @@ function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCa
   const late = row.health !== null && row.health.code !== 'ON_TRACK'
   return (
     <article className={asRow ? 'fw-pboard-card is-row' : 'fw-pboard-card'}>
-      <RecordPicture source={other?.picture?.source ?? 'customerOrder'} recordId={other?.picture?.id ?? row.id} number={name} size={asRow ? 'phone' : 'line'} read={model.pictures} />
+      <RecordPicture source={other?.picture?.source ?? 'customerOrder'} recordId={other?.picture?.id ?? row.id} number={name} size={asRow ? 'phone' : 'line'} read={other && !other.picture ? null : model.pictures} />
       <span className="fw-pboard-words">
         {/* the whole card opens the order: this link is stretched over it, the menu stands above it */}
         <OrderLink row={row} className="fw-pboard-open" model={model} actions={actions}>

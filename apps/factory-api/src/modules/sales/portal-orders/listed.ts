@@ -1,4 +1,4 @@
-/** Which requests of the portal a list shows. It is read while the app loads, so this file asks for no other part of it. */
+// Imports nothing: read while the modules load, also inside a ring of imports (product/styles/used).
 
 /**
  * owr-s4-29 (F1; S2's yes): ONE rule for the requests the portal's order list shows (GET /portal/sales-orders, every chip) and the

@@ -47,7 +47,7 @@ export function SentPiecesView({ facts, busy = false, onSend, onPrint, onBack, o
               const back = part.takenBackAt !== null
               const act = customsActOf(facts, part)
               const items: MenuItemDef[] = [
-                ...(part.note?.live && !back ? [{ id: 'print', label: t('card.print'), icon: <Printer size={14} aria-hidden />, onSelect: () => onPrint?.(part) }] : []),
+                ...((part.note?.live || part.labelMissing) && !back ? [{ id: 'print', label: t('card.print'), icon: <Printer size={14} aria-hidden />, onSelect: () => onPrint?.(part) }] : []),
                 ...(part.customs?.invoice && facts.customs.sees ? [{ id: 'customs', label: t('customs.open'), icon: <FileText size={14} aria-hidden />, onSelect: () => onCustoms?.(part, 'customs-invoice') }] : []),
                 ...(part.customs?.postal && facts.customs.mine ? [{ id: 'postal', label: t('customs.postal'), icon: <FileText size={14} aria-hidden />, onSelect: () => onCustoms?.(part, 'postal-form') }] : []),
                 ...(facts.may && !back && part.arrivedAt ? [{ id: 'not-there', label: t('card.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => onArrived?.(part, false) }] : []),
@@ -72,6 +72,16 @@ export function SentPiecesView({ facts, busy = false, onSend, onPrint, onBack, o
                     </small>
                   </span>
                   {back ? <Tag>{t('card.isBack')}</Tag> : null}
+                  {part.labelMissing ? (
+                    <>
+                      <Tag tone="danger">
+                        <Printer size={12} aria-hidden /> {t('card.labelMissing')}
+                      </Tag>
+                      <Button size="sm" disabled={busy} onClick={() => onPrint?.(part)}>
+                        <Printer size={14} aria-hidden /> {t('card.labelPrint')}
+                      </Button>
+                    </>
+                  ) : null}
                   {facts.may && !back && !part.arrivedAt ? (
                     <Button size="sm" disabled={busy} onClick={() => onArrived?.(part, true)}>
                       <Check size={14} aria-hidden /> {t('card.arrived')}

@@ -1,3 +1,4 @@
+import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -21,6 +22,9 @@ export const arrivedContract = defineContract({
   response: { 200: output({ shipmentId: id(), arrivedAt: instant(), version: z.number().int() }) },
 })
 
+/** The boxes that need a new label on their way out of our warehouse, and which have none yet (./new-labels.ts). */
+const newLabels = { boxes: z.number().int(), missing: z.array(output({ parcelId: id(), seq: z.number().int() })) }
+
 export const forwardContract = defineContract({
   params: shipmentParams,
   body: input({
@@ -32,8 +36,21 @@ export const forwardContract = defineContract({
     overrides: overridesSchema,
     /** The papers of the law that are not on file, passed with a reason where that may be. */
     override: overrideField().optional(),
+    /** This press prints the new box labels, with the customer's address: at the warehouse's label printer, or the page opens them. */
+    printsLabels: z.boolean().optional(),
+    /** The customer fetches it from our warehouse: who takes it. */
+    collectedBy: input({ name: z.string().trim().max(COLLECTION_LIMITS.name), plate: z.string().trim().max(COLLECTION_LIMITS.plate * 2).nullish() }).optional(),
   }),
-  response: { 200: output({ shipmentId: id(), forwardedAt: instant(), forwardedWithoutLabel: z.boolean(), version: z.number().int() }) },
+  response: {
+    200: output({
+      shipmentId: id(),
+      forwardedAt: instant(),
+      forwardedWithoutLabel: z.boolean(),
+      version: z.number().int(),
+      /** What became of the new labels (null: this press printed none): those that did not come out, and why. */
+      newLabels: output({ ...newLabels, problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable() }).nullable(),
+    }),
+  },
 })
 
 export const customerLabelContract = defineContract({
@@ -57,6 +74,8 @@ const legView = output({
   arrivedAt: instant().nullable(),
   forwardedAt: instant().nullable(),
   forwardedWithoutLabel: z.boolean(),
+  /** The customer fetched the box at our warehouse: who took it, and the plate. */
+  takenBy: output({ name: z.string(), plate: z.string().nullable() }).nullable(),
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
   /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
   paymentDue: z.boolean(),
@@ -68,6 +87,8 @@ const legView = output({
   asked: z.number().int(),
   /** What Send on meets, said before it is pressed (null: nothing, or it is not in the warehouse). */
   border,
+  /** The new box labels with the customer's address; null: none is needed (not there yet, the customer's own label, gone piece by piece). `prints`: they come out of the warehouse's printer by themselves. */
+  newLabel: output({ ...newLabels, prints: z.boolean() }).nullable(),
   /** arrived and sendOn: shipping.manage; label: shipping.plan or shipping.manage (and only while it may happen). */
   may: output({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
 })

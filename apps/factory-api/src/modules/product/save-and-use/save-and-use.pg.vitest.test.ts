@@ -221,6 +221,11 @@ describe('the orders that do not take it by themselves', () => {
     const printed = await order()
     await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $2, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $1`, [printed, newId()])
     await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [printed])
+    // Printed, and the print was taken back: it was not printed.
+    const [back, taken] = [await order(), newId()]
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $2, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $1`, [back, taken])
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "takesBackId") SELECT $2, "tenantId", "companyId", "partyId", id, 'TAKEN_BACK', '[]', '[]', $3 FROM "SalesOrder" WHERE id = $1`, [back, newId(), taken])
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [back])
     const waits = await order()
     const { line, qty } = await oneAmount(old.id)
     const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
@@ -228,6 +233,7 @@ describe('the orders that do not take it by themselves', () => {
     expect(stayedOf(answer, firstLeft)).toBeUndefined()
     expect(await lineVersions(printed)).toEqual([old.id])
     expect(await lineVersions(firstLeft)).toEqual([answer.version.id])
+    expect([stayedOf(answer, back), await lineVersions(back)]).toEqual([undefined, [answer.version.id]])
     expect(await lineVersions(waits)).toEqual([answer.version.id])
     // Nothing else of a line of a part-shipped order changes, and of a printed one not the version either.
     await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [printed, answer.version.id])).rejects.toThrow(/its lines change only/)

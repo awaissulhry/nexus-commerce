@@ -12,6 +12,8 @@ export const checkRights = output({
   mayOverFault: z.boolean(),
   /** The site's records cannot tell who made the garments: whoever signs says "I did not make these garments". */
   statementNeeded: z.boolean(),
+  /** The garments have no label now, and signing them here prints none: the points of the label are asked when it is there. */
+  labelToCome: z.boolean(),
   /** The rule of the company or of this customer asks a second person for every release: a check passed here is released by another. */
   secondName: z.boolean(),
   /** The garments a press here signs: fewer than the basket's when some were found bad after the check, or left the house already. */

@@ -14,7 +14,7 @@ import { BOX_NS, boxWords, failureWords, heldWords, receivedSentence, rowAct, to
 import { BoxContents } from '../../lib/box-receipt/view/BoxContents'
 import type { ReadPictures } from '../../lib/record-picture/cache'
 import { RecordPicture } from '../../lib/record-picture/view/RecordPicture'
-import { boxOf, type BoxPageModel } from '../model'
+import { boxOf, endsDelivery, type BoxPageModel } from '../model'
 import '../box.css'
 
 /**
@@ -49,7 +49,13 @@ export function BoxPageView({ model, pictures = null, onAct }: { model: BoxPageM
       </header>
       <div className="fw-boxpage-body">
         <div className="fw-boxpage-what">
-          {model.orderId ? <RecordPicture source="customerOrder" recordId={model.orderId} number={box.contents[0]?.order ?? model.number} size="lineLarge" read={pictures} /> : null}
+          {model.orderId ? (
+            // The picture is the order's, not of what lies in this box: it says so.
+            <figure className="fw-boxpage-picture">
+              <RecordPicture source="customerOrder" recordId={model.orderId} number={box.contents[0]?.order ?? model.number} size="lineLarge" read={pictures} />
+              <figcaption>{t('page.picture')}</figcaption>
+            </figure>
+          ) : null}
           <p className="fw-boxpage-count">
             <b>{box.pieces}</b> {t('page.inside', { count: box.pieces })}
           </p>
@@ -68,6 +74,7 @@ export function BoxPageView({ model, pictures = null, onAct }: { model: BoxPageM
       </div>
       <footer className="fw-boxpage-foot">
         {model.failure ? <Banner tone="danger" title={failureWords(model.failure, door, t)} /> : null}
+        {act?.kind === 'receive' && endsDelivery(model) && boxes.boxes.length > 1 ? <p>{t('page.last')}</p> : null}
         {box.received ? <p>{[model.byScan ? t('page.byScan') : null, toComeWords(boxes, locale, t)].filter(Boolean).join(' ')}</p> : null}
         {why ? <p>{why}</p> : null}
         {act ? (

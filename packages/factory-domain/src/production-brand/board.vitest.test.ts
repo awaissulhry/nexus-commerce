@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandBoardOf, laneOrderOf, type BoardBasket, type BoardOrder, placeForCustomer } from './board'
+import { brandBoardOf, laneOrderOf, mostAtOnce, type BoardBasket, type BoardOrder, placeForCustomer } from './board'
 import { BRAND_STAGES } from './stages'
 
 /** N20: the customer's board, pure (made-up ids). */
@@ -79,11 +79,26 @@ describe('laneOrderOf', () => {
 })
 
 describe('ready to send, for the customer', () => {
-  const done = { ready: true, onHold: false, waitsRelease: false, qualityDone: true, departmentId: null, route: ['stitching', 'quality', 'packing'] } as const
-  it('released by quality and held by nobody; else it stands in the last department of its way', () => {
+  const done = { ready: true, waitsRelease: false, qualityDone: true, departmentId: null, route: ['stitching', 'quality', 'packing'], farthest: null } as const
+  it('released by quality; else it stands in the last department of its way', () => {
     expect(placeForCustomer(done)).toEqual({ ready: true, departmentId: null })
     expect(placeForCustomer({ ...done, qualityDone: null })).toEqual({ ready: true, departmentId: null })
-    for (const over of [{ onHold: true }, { waitsRelease: true }, { qualityDone: false }]) expect(placeForCustomer({ ...done, ...over }), JSON.stringify(over)).toEqual({ ready: false, departmentId: 'packing' })
+    for (const over of [{ waitsRelease: true }, { qualityDone: false }]) expect(placeForCustomer({ ...done, ...over }), JSON.stringify(over)).toEqual({ ready: false, departmentId: 'packing' })
     expect(placeForCustomer({ ...done, ready: false, departmentId: 'quality' })).toEqual({ ready: false, departmentId: 'quality' })
+  })
+  it('never walks back: one that goes back to be mended stays at the farthest place it reached, also Ready to send', () => {
+    const mended = { ...done, ready: false, departmentId: 'stitching', qualityDone: false }
+    expect(placeForCustomer({ ...mended, farthest: { ready: false, departmentId: 'quality', released: false } })).toEqual({ ready: false, departmentId: 'quality' })
+    expect(placeForCustomer({ ...mended, farthest: { ready: true, departmentId: null, released: true } })).toEqual({ ready: true, departmentId: null })
+    // It was past its last step and quality never let it go: Ready was never said, and is not said now.
+    expect(placeForCustomer({ ...mended, farthest: { ready: true, departmentId: null, released: false } })).toEqual({ ready: false, departmentId: 'packing' })
+    // The second time round it waits for its release: Ready stays.
+    expect(placeForCustomer({ ...done, waitsRelease: true, farthest: { ready: true, departmentId: null, released: true } })).toEqual({ ready: true, departmentId: null })
+  })
+  it('the most that was let go at one time: a release taken back takes nothing off, given again it is not counted twice', () => {
+    const change = (at: number, quantity: number) => ({ at, quantity })
+    expect(mostAtOnce([change(1, 5), change(2, -5), change(3, 5)])).toBe(5)
+    expect(mostAtOnce([change(1, 3), change(2, 4), change(3, -2)])).toBe(7)
+    expect(mostAtOnce([])).toBe(0)
   })
 })

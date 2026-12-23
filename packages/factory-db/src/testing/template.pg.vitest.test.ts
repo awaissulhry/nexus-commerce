@@ -1,11 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { readMigrations, type Migration } from '../policies'
+import { POLICY_MIGRATION_HEADER, readMigrations, type Migration } from '../policies'
 import { MIGRATIONS_DIR } from '../tools'
 import { MIGRATION_LOCK, migratedDatabase, testServerUrl, type MigratedDatabase } from './database'
 import { testKitApplicationName } from './migration-lock'
-import { createFromTemplate, migrationsHash, templateBuiltAt, templateName, templateSwitch, TEMPLATE_PREFIX } from './template'
+import { createFromTemplate, migrationsHash, templateBuiltAt, templateMigrations, templateName, templateSwitch, TEMPLATE_PREFIX } from './template'
 
 /**
  * The migrated template of the test databases (B-W2b-F27): copies of one template hold exactly the schema a database
@@ -73,6 +73,8 @@ async function catalog(client: pg.Client) {
       FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1`),
     columns: await list(`SELECT format('%s.%s %s %s %s', table_name, column_name, data_type, is_nullable, column_default) AS line
       FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1`),
+    columnRights: await list(`SELECT format('%s.%s %s %s', a.attrelid::regclass, a.attname, pg_get_userbyid(g.grantee), string_agg(g.privilege_type, ',' ORDER BY g.privilege_type)) AS line
+      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid CROSS JOIN LATERAL aclexplode(a.attacl) g WHERE c.relnamespace = 'public'::regnamespace GROUP BY a.attrelid, a.attname, g.grantee ORDER BY 1`),
     constraints: await list(`SELECT format('%s %s %s', conrelid::regclass, conname, pg_get_constraintdef(oid)) AS line
       FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 1`),
     indexes: await list(`SELECT indexdef AS line FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1`),
@@ -129,6 +131,18 @@ describe('the template name', () => {
     const hashes = [set, changed, added, renamed, set.slice(0, 1), split, resplit].map(migrationsHash)
     expect(new Set(hashes).size).toBe(hashes.length)
     expect(templateName(added)).toBe(`${TEMPLATE_PREFIX}${migrationsHash(added)}`)
+  })
+
+  it('is built with the rights once: the first generated folder, which makes the roles, and the newest', () => {
+    const rights = (folder: string): Migration => ({ folder, sql: `${POLICY_MIGRATION_HEADER}SELECT 1;` })
+    const [first, second, third, own, last] = [rights('1_core_policies'), rights('3_a_policies'), rights('5_b_policies'), { folder: '4_by_hand_policies', sql: 'SELECT 1;' }, { folder: '7_guards', sql: 'SELECT 1;' }]
+    const table = { folder: '2_a_schema', sql: 'SELECT 1;' }
+    expect(templateMigrations([first, table, second, own, third, last])).toEqual([first, table, own, third, last])
+    expect(templateMigrations([first])).toEqual([first])
+    expect(templateMigrations([table, first, third])).toEqual([table, first, third])
+    const real = templateMigrations(migrations)
+    expect(migrations.length - real.length).toBeGreaterThan(200)
+    expect(real.at(-1)).toBe(migrations.at(-1))
   })
 
   it('reads the switch: on by default, off on FACTORY_PG_TEST_TEMPLATE=off, anything else refused', () => {

@@ -15,13 +15,14 @@
       }
     },
     "LinkEvidence": {
-      "about": "A link session adds one row per open or answer, inside its party (WITH CHECK). The office reads them (who accepted, when, with which typed name). Nobody changes or removes a row.",
+      "about": "A link session adds one row per open or answer, inside its party (WITH CHECK). The office reads them (who accepted, when, with which typed name). Nobody changes or removes a row; the hashed address and the browser, and nothing else, are emptied when the time of a switched-on keeping rule is over, through one door (factory_link_proof_emptied). The person is whom the link was made for (OneOffLink contactId, email).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select"] },
         "factory_partner_runtime": { "privileges": ["insert"], "scopedBy": ["party"] }
-      }
+      },
+      "personal": { "subject": "linkId", "columns": { "typedName": ["ANSWER_PROOF"], "ipHash": ["ANSWER_PROOF"], "userAgent": ["ANSWER_PROOF"] } }
     }
   }
 }

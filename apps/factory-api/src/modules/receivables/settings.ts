@@ -122,7 +122,7 @@ export async function rowToChange(tools: CommandTools, companyId: string | null,
       minimumAmount: tenant?.minimumAmount ?? null,
       ribaOn: switches?.ribaOn ?? false,
       paymentNoticeToCustomerOn: switches?.paymentNoticeToCustomerOn ?? false,
-      depositAutoCarryOn: switches?.depositAutoCarryOn ?? false, // B-W2b-GB02 (G088): a company's own row starts from the tenant's switches
+      depositAutoCarryOn: switches?.depositAutoCarryOn ?? true, // B-W2b-GB02 (G088): a company's own row starts from the tenant's switches
       createdAt: now,
       updatedAt: now,
       createdById: tools.context.audience === 'office' ? tools.context.actorId : null,

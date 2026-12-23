@@ -21,7 +21,7 @@ import { ddtNotNeededWords, ddtRequiredRefusal } from '@nexus/factory-domain/shi
 import { handOverTimeProblems } from '@nexus/factory-domain/shipping/shipments'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { packingChanged } from '../shipments/shipments'
-import { PART_WORDS, partRefusalPath } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
+import { PART_WORDS, partRefusalPath, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { cancelSourceDdtProblems, DDT_SOURCE_TYPES, sourceDdtDocument, type DdtSourceType } from '@nexus/factory-domain/shipping/ddt/sources'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { shipmentMachine, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -53,6 +53,7 @@ import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
+import { piecesAskedOf } from '../packages/store'
 import { partRefused, partsStand } from '../warehouse-parts/store'
 import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
 import { dayInSeries, startForPaper, zoneOf, ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
@@ -145,9 +146,12 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   const expectedNumber = await caller.withClient((client) => expectedDdtNumber(client, shipment.companyId, draft.documentDate))
   // B-OP-032: never a draft of a Nexus DDT for goods that left with a paper one.
   const elsewhere = await caller.withClient((client) => madeElsewhereWords(client, shipment.id))
+  // What stops the note for the whole stops its preview too.
+  const waits = await caller.withClient(async (client) => wholeHeld(await piecesAskedOf(client, shipment.id)))
   const all: Issue[] = [
     ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
     ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), message: PART_WORDS.PARTS_LEFT.en }] : []),
+    ...(waits ? [{ path: partRefusalPath(waits), message: PART_WORDS[waits].en }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),
@@ -281,6 +285,9 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (notNeeded) throw new DomainError('conflict', notNeeded, [{ path: 'refusal/DDT_NOT_NEEDED', message: notNeeded }])
   // Pieces of it left our warehouse on their own, each with its note: one for the whole would name what is gone.
   if (await partsStand(tools.tx, current.id)) partRefused('PARTS_LEFT')
+  // Nor while a package waits for some pieces of it: the note for the whole would only be annulled again.
+  const waits = wholeHeld(await piecesAskedOf(tools.tx, current.id))
+  if (waits) partRefused(waits)
   const facts = await readDdtFacts(tools.tx, current, company)
   const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
   if (state.length > 0) throw new InvalidStateError(state.join(' '))

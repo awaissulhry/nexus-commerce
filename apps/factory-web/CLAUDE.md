@@ -191,6 +191,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   person (what, to whom, who brings it; one press, one PDF, Undo), opened from Shipping › In our warehouse and from the shipment; `SentPieces`, the
   shipment's card of what is still there and what left, each with its paper, "It arrived" and "Take back…". Pieces a customer's package waits for (`packageId`, or picked at the
   top of the window) come with their address and courier; without a package only the free ones go. The package's card opens it with "Send pieces…".
+  "Send on" (`orders/record/shipments/legs/LegActWindow.tsx`) brings each box a new label with the customer's address in the same press: from the warehouse's printer, else as one
+  PDF in the tab the press opens; the message says "Put the new paper over the old one", and a box that has none stands in red with "Print the new label" (Shipping, the shipment).
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
   `door.ts` + `DoorWindow.tsx` = the ONE window of what is asked before goods leave (papers of the law, labels, who fetched them, a payment, a price; each line with its
@@ -495,7 +497,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `fields` slot on its first tab.
 - Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
   outside thing, "Connect your mailbox" (the password lives in the window's draft only; "New password…" for the same mailbox keeps the limit and every waiting mail, another address is said before the press to leave them behind), the mail card, `?view=not-sent|blocked`; the page
-  of before is `?view=technician` (`#mail` and `#capture` lead there). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
+  of before is `?view=technician` (`#capture` leads there; `#mail` is the plain page; a mail domain's records: `TECHNICIAN_MAIL`). The card says whether the app looks for mails that came back (`card.returned.*`, ReturnedWindow says the limits before the press). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
   every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
   Beside "sent" on a record: `<PaperMailState record />` (`src/record-panels/`), silent while it is true, else why the mail waits or did not go.
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record

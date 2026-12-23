@@ -115,9 +115,9 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
         {model.refused ? (
           <Banner tone="danger" title={t(`leg.refused.${model.refused.code}.title`)}>
             {t(`leg.refused.${model.refused.code}.body`)}{' '}
-            {model.ddtHref ? (
+            {model.ddtHref && model.refused.code === 'NO_SALE_DDT' ? (
               <Link className="fw-leg-link" href={model.ddtHref}>
-                {t(`leg.refused.${model.refused.code}.link`)}
+                {t('leg.refused.NO_SALE_DDT.link')}
               </Link>
             ) : null}
           </Banner>

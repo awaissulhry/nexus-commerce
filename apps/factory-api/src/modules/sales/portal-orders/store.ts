@@ -1,3 +1,4 @@
+import { DRAFT_REQUEST, LISTED_REQUEST } from './listed'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -9,7 +10,8 @@ import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/ship
 // pg-fx4: a sent draft's pieces by the od- lane's ONE rule, over its own partner reads of the lines and their people.
 import { piecesOfLine } from '../portal-ordering/people'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
-import { DRAFT_REQUEST, LISTED_REQUEST } from './request-states'
+
+export { DRAFT_REQUEST, LISTED_REQUEST }
 
 /**
  * The reads of customer orders in the portal (B-W2b-175). Two kinds, never mixed in one query:

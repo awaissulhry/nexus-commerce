@@ -1,6 +1,6 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
+import { parseInstant } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallMove, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -93,10 +93,10 @@ export async function accessGiveOf(caller: CommandCaller, context: CallContext, 
 
 /**
  * owr-s5-15: the basket is given to the asker already (by the team leader's Give to…, or an earlier answer): nothing to give again.
- * S5 N25: TODAY (dispatch/gives.ts) — a give of another day opens nothing now, so an ask answered today gives it anew.
+ * S5 N25: TODAY (dispatch/gives.ts; a night shift is one day) — a give of another day opens nothing now, so an ask answered today gives it anew.
  */
-const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise<boolean> =>
-  (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: dayColumn(businessDate(now, give.prepared.site.timezone)), bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
+const givenAlready = async (tx: CommandTx, give: AccessGive): Promise<boolean> =>
+  (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: { in: give.prepared.days.map((day) => dayColumn(day)) }, bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
 
 /**
  * A responder's step (seen, on the way, solved, cancelled) in ONE command. `saidAt`: when an answer kept on the device was said, by the server's
@@ -130,7 +130,7 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
       reason: body.reason,
     })
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
-    if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
+    if (give && !(await givenAlready(tools.tx, give))) await assignInCommand(tools, give.prepared)
     return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   }).catch(async (error: unknown) => {
     // The two taps came in one moment: the first one was written while this one waited for the call.

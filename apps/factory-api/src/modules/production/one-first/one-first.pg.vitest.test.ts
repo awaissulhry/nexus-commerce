@@ -413,7 +413,8 @@ describe('a wish of the customer that nobody settled, by every door that starts 
 
   it('"Make the rest" asks', async () => {
     const id = await order()
-    const { piece } = await started(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
     const wish = await asks(id, 'CANCEL')
     const rest = `/production/orders/${id}/make-the-rest`
@@ -456,8 +457,10 @@ describe('a wish of the customer that nobody settled, by every door that starts 
   })
 })
 
+/** The lines of an order with their colour and their pieces. */
+const linesOf = (id: string) => admin<{ id: string; colour: string; pieces: number }>(`SELECT l.id::text AS id, l."colourwayId"::text AS colour, (SELECT sum(s.quantity)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS pieces FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`, [id])
+
 describe('an order in several colours: a first piece speaks for its own', () => {
-  const linesOf = (id: string) => admin<{ id: string; colour: string; pieces: number }>(`SELECT l.id::text AS id, l."colourwayId"::text AS colour, (SELECT sum(s.quantity)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS pieces FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`, [id])
   const madeOf = async (lineIds: readonly string[]) => (await admin<{ n: number }>(`SELECT coalesce(sum(c.quantity), 0)::int AS n FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.status NOT IN ('CANCELLED', 'DRAFT')`, [lineIds]))[0]!.n
   /** Passes what the seed's stock is short of, and nothing else. */
   async function go(url: string, body: Json = {}, may: readonly string[] = ['MATERIAL']): Promise<Json> {
@@ -526,6 +529,40 @@ describe('an order in several colours: a first piece speaks for its own', () => 
     await go(`/production/orders/${id}/make-the-rest`, { withoutYes: true }, ['MATERIAL', 'REST_WITHOUT_YES'])
     expect((await rowOf(id)).firsts).toEqual([])
     expect((await workOf(id)).reduce((sum, row) => sum + row.pieces, 0)).toBe(await piecesOf(id))
+  })
+
+  it('one colour is started and the first piece of the other left the house: a new version reaches what waits, with its picked way; what was started keeps its own', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const lines = await linesOf(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
+    const [waits] = await admin<{ line: string; style: string; colour: string; version: string }>(`SELECT l.id::text AS line, l."styleId"::text AS style, l."colourwayId"::text AS colour, l."styleRevisionId"::text AS version FROM "SalesOrderLine" l JOIN "FirstPiece" f ON f."salesOrderLineId" = l.id WHERE f.id = $1`, [piece.id])
+    const mine = lines.filter((line) => line.colour === waits!.colour).map((line) => line.id)
+    const others = lines.filter((line) => line.colour !== waits!.colour).map((line) => line.id)
+    const versionsOf = async (ids: readonly string[]) => (await admin<{ v: string }>(`SELECT DISTINCT "styleRevisionId"::text AS v FROM "SalesOrderLine" WHERE id = ANY($1::uuid[])`, [ids])).map((row) => row.v)
+    // Sales picked a way of the product for the line that waits.
+    const way = newId()
+    await force(`INSERT INTO "StyleRoute" ("id", "tenantId", "companyId", "styleId", "revisionId", "name", "kind", "seq", "updatedAt") SELECT $1, "tenantId", "companyId", id, $3, 'Made-up way', 'MODEL', 1, now() FROM "Style" WHERE id = $2`, [way, waits!.style, waits!.version])
+    await force(`INSERT INTO "SalesOrderLineRoute" ("id", "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "styleRouteId", "pickedAt", "updatedAt") SELECT $2, "tenantId", "companyId", "partyId", "orderId", id, $3, now(), now() FROM "SalesOrderLine" WHERE id = $1`, [mine[0], newId(), way])
+    await go(`/production/orders/${id}/print-and-start`)
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
+
+    const url = `/product/styles/${waits!.style}`
+    const [used] = await admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED'`, [waits!.style])
+    const material = ((await ok('manager', 'GET', `${url}/revisions/${used!.id}/bom`)).bom.lines as Json[]).find((line) => !line.sizeDependent)!
+    const answer = await ok('manager', 'POST', `${url}/save-and-use`, { revisionId: used!.id, version: used!.version, materials: { change: [{ lineId: material.id, qty: String(Number(material.qty) + 1) }] } })
+    expect((answer.ordersStayed as Json[]).find((one) => one.id === id)).toBeUndefined()
+    expect(await versionsOf(mine)).toEqual([answer.version.id])
+    expect(await versionsOf(others)).toEqual([used!.id])
+    // Its way is the one of the same name, of the new version.
+    expect(await admin(`SELECT r."revisionId"::text AS v, r.name FROM "SalesOrderLineRoute" p JOIN "StyleRoute" r ON r.id = p."styleRouteId" WHERE p."salesOrderLineId" = $1`, [mine[0]])).toEqual([{ v: answer.version.id, name: 'Made-up way' }])
+    // The database holds the same line: what was started takes no other version, also when somebody asks it directly.
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE id = $1`, [others[0], answer.version.id])).rejects.toThrow(/its lines change only/)
+    await expect(admin(`UPDATE "SalesOrderLine" SET "description" = 'Made-up' WHERE id = $1`, [mine[0]])).rejects.toThrow(/its lines change only/)
+
+    await go(`/production/orders/${id}/make-the-rest`, { withoutYes: true }, ['MATERIAL', 'REST_WITHOUT_YES'])
+    expect((await admin<{ v: string }>(`SELECT DISTINCT w."styleRevisionId"::text AS v FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.id <> (SELECT "workOrderId" FROM "FirstPiece" WHERE id = $2)`, [mine, piece.id])).map((row) => row.v)).toEqual([answer.version.id])
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE id = $1`, [mine[0], used!.id])).rejects.toThrow(/its lines change only/)
   })
 })
 
@@ -596,6 +633,27 @@ describe('another first piece in place of the one that is there', () => {
     const now = await ok('sales', 'GET', door(id))
     expect(now.piece).toMatchObject({ id: next.piece.id, step: 'MAKING' })
     expect(now.piece.another.lines[0].speaksFor).toBe(all - 1)
+  })
+
+  it('a change on the black one still asks when the red one has its yes: each product and colour is asked for its own', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const black = await started(id)
+    const first = (await ok('sales', 'GET', door(id))).pieces.find((piece: Json) => piece.id === black.piece.id) as Json
+    await finish(black.basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${black.piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'A softer lining.' })
+    const instead = await another(id, { salesOrderLineId: first.salesOrderLineId, size: first.size, another: { pieceId: black.piece.id, old: 'OUT' } })
+    await ok('sales', 'POST', `/production/one-first/${instead.piece.id}/undo`, {})
+    // Now one of the other colour is made first, and they say yes to it.
+    const offer = await ok('sales', 'GET', door(id))
+    const colours = new Map((await linesOf(id)).map((line) => [line.id, line.colour]))
+    const other = [...colours].find(([lineId, colour]) => colour !== colours.get(first.salesOrderLineId) && (offer.lines as Json[]).some((line) => line.salesOrderLineId === lineId))![0]
+    const made = await another(id, { salesOrderLineId: other, size: (offer.lines as Json[]).find((line) => line.salesOrderLineId === other)!.sizes[0].size })
+    await finish((await admin<{ id: string }>('SELECT b.id::text AS id FROM "Bundle" b JOIN "FirstPiece" f ON f."workOrderId" = b."workOrderId" WHERE f.id = $1', [made.piece.id]))[0]!.id)
+    await ok('sales', 'POST', `/production/one-first/${made.piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const preview = await ok('sales', 'GET', `/production/orders/${id}/print-start`)
+    const waits = (preview.problems as Json[]).filter((problem) => problem.code === 'FIRST_YES_WAITS' || problem.code === 'REST_WITHOUT_YES')
+    expect(waits.length).toBeGreaterThan(0)
+    expect((preview.baskets.lines as Json[]).map((line) => colours.get(line.salesOrderLineId))).not.toContain(colours.get(first.salesOrderLineId))
   })
 
   it('another one that is taken back again gives nobody a yes: what they said still asks at the print; the rest started, a piece is not taken back', async () => {

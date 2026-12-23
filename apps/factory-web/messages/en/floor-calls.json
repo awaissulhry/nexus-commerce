@@ -45,6 +45,8 @@
   "more_one": "{count} more call",
   "more_other": "{count} more calls",
   "less": "Show less",
+  "small": "Make it small",
+  "open": "Open",
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
