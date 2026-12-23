@@ -350,6 +350,10 @@ describe('GET /search (the reader side)', () => {
     expect(await search('owner', 'q=zzzzqqqq')).toMatchObject({ tooShort: false, results: [], total: 0, nextOffset: null })
     expect((await call('owner', 'GET', '/search?q=seed&limit=500')).statusCode).toBe(400)
   })
+
+  it('two characters are enough: no word is long enough to be looked up as a similar one', async () => {
+    expect((await search('owner', 'q=se')).total).toBeGreaterThan(0)
+  })
 })
 
 describe('POST /search/rebuild', () => {
