@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import { whoseYesOf } from '../orders-depth/whose-yes'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -1388,6 +1389,35 @@ describe('the order read carries its open requests for a yes, decided in place (
     SESSIONS['f.asker'] = person(() => depth.memberId, ['orders.view', 'orders.manage'])
     expect((await waits('f.asker')).waitsFor.changed).toMatchObject({ mine: true, takeBack: true })
     await setPrint(task!.fingerprint)
+  })
+
+  it('read for the whole list, it names for each order only who reaches its customer', async () => {
+    // Two orders of one customer and one of another, each waiting for Finance; one person of Finance is kept to the first customer.
+    const [one, two, other] = (await admin(`SELECT id, "partyId", "companyId" FROM "SalesOrder" WHERE "tenantId" = $1 AND id <> $2 ORDER BY id LIMIT 3`, [TF, depth.waitingOrderId])) as [Json, Json, Json]
+    const [second] = await admin(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND code = 'SEED-C2'`, [TF])
+    const ownerOf = (partyId: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET "partyId" = '${partyId}' WHERE id = '${other.id}'; END $$`)
+    await ownerOf(second!.id)
+    const [role] = await admin(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [TF])
+    const [everywhere, kept] = [newId(), newId()]
+    for (const [id, name, parties] of [[everywhere, 'Made-up Finance of all', []], [kept, 'Made-up Finance of one', [one.partyId]]] as const) {
+      await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, TF, `${id}@example.test`, name])
+      await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}', $5::uuid[], now() - interval '1 day')`, [newId(), TF, id, role!.id, parties])
+    }
+    const caller = callerFor(h.database, systemContext(TF, newId()))
+    const planted: string[] = []
+    for (const order of [one, two, other]) {
+      const subject = await caller.withClient((client) => kindOf('SALES_ORDER')!.read(client, order.id))
+      const id = newId()
+      planted.push(id)
+      const over = { id, recordId: order.id, kind: 'SALES_ORDER', recordType: 'SalesOrder', companyId: order.companyId, siteId: null, status: 'PENDING', approverRoleId: role!.id, approverUserId: null, preview: { changes: [], facts: [] }, fingerprint: approvalFingerprint({ kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: order.id, subject: subject!.snapshot, changes: [] }) }
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "ApprovalTask" SELECT (jsonb_populate_record(t, '${JSON.stringify(over)}'::jsonb)).* FROM "ApprovalTask" t WHERE t.id = '${depth.taskIds.override1}'; END $$`)
+    }
+    const said = await caller.withClient((client) => whoseYesOf(client, { tenantId: TF, id: newId(), decides: () => false }, new Map([one, two, other].map((order) => [order.id as string, ['REQUEST_PENDING' as const]])), new Date()))
+    const named = (order: Json) => (said.get(order.id)!.people as string[]).filter((name) => name.startsWith('Made-up Finance'))
+    expect([named(one), named(two), named(other)]).toEqual([['Made-up Finance of all', 'Made-up Finance of one'], ['Made-up Finance of all', 'Made-up Finance of one'], ['Made-up Finance of all']])
+    expect(said.get(other.id)).toMatchObject({ what: 'YES', asked: true, changed: null, role: { key: 'finance' } })
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "ApprovalTask" WHERE id IN (${planted.map((id) => `'${id}'`).join(', ')}); DELETE FROM "RoleAssignment" WHERE "userId" IN ('${everywhere}', '${kept}'); END $$`)
+    await ownerOf(other.partyId)
   })
 
   it('the yes in place: the approver decides at the version read; the order still waits for its credit hold, the request leaves the list', async () => {
