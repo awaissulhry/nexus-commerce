@@ -222,9 +222,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
 
   // The pad opens at its top, also after a long list of names that was scrolled down, and after a language was picked under it.
   const pad = Boolean(frame.pad)
-  useEffect(() => {
-    const place = pad ? document.getElementById('main-content')?.closest('.nds-floor-frame-main') : null
+  const toTheTop = () => {
+    const place = document.getElementById('main-content')?.closest('.nds-floor-frame-main')
     if (place) place.scrollTop = 0
+  }
+  useEffect(() => {
+    if (pad) toTheTop()
   }, [pad, locale])
 
   const start = frame.operator ? (
@@ -267,7 +270,18 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       <FloorHelpButton label={t('frame.help')} hasPopup="dialog" expanded={Boolean(frame.helpOpen)} onPress={() => send({ type: 'help', open: true })} />
     )
   // Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap.
-  const languages = frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null
+  const languages = frame.showLanguage ? (
+    <LocalePicker
+      label={t('frame.languageDialog.title')}
+      hideLabel
+      locale={locale}
+      locales={locales}
+      onPick={(next) => {
+        if (pad) toTheTop()
+        send({ type: 'locale', locale: next })
+      }}
+    />
+  ) : null
   const crew = frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null
 
   // owr-s5-25 step 7: the DS card only for refused actions (their one door, "Open queue") and the queue page's "Everything is recorded".

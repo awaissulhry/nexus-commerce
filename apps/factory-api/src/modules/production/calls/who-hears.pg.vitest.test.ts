@@ -455,6 +455,10 @@ describe('the usual things were filled in: one station for each kind of work, an
     // Closed (not solved: a press of before it, kept on a phone, would be answered by it in the tests after this one).
     await ok('caller', 'POST', `/production/calls/station/${hurt.id}/cancel`, {})
     expect(await own('caller')).toEqual([])
+    // An old one that nobody closed does not say that help is called.
+    const forgotten = await send('caller', SAFETY_CODE)
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '40 minutes', "createdAt" = "createdAt" - interval '40 minutes' WHERE id = $1`, [forgotten.id])
+    expect(await own('caller')).toEqual([])
     // Another kind is no call for a person hurt.
     await send('caller', 'MACHINE')
     expect(await own('caller')).toEqual([])

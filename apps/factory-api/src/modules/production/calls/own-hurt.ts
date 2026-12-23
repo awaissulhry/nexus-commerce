@@ -1,3 +1,4 @@
+import { isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { floorOf } from './access'
@@ -6,8 +7,8 @@ import { CALL_COLUMNS, callRecord } from './store'
 
 /**
  * The open calls for a person hurt that who is signed in here sent themselves, with how they stand: who has it, who comes, who is there. The
- * floor says it on every page until the call is closed. A call that names nobody is this device's, while it is not an old one. Nearly always
- * there is none, so nothing else is read then.
+ * floor says it on every page until the call is closed. Never an old one (no sign of life for half an hour): it answers no press any more, so
+ * it may not comfort. A call that names nobody is this device's. Nearly always there is none, so nothing else is read then.
  */
 export interface OwnHurt {
   readonly id: string
@@ -31,11 +32,9 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
     }),
   )
   if (rows.length === 0) return []
-  const records = await Promise.all(rows.map(async (row) => {
+  const records = await Promise.all(rows.filter((row) => !isOldCall(row, row.comers, now)).map(async (row) => {
     const heard = await heardWords(caller, row)
-    return { row, record: await caller.withClient((db) => callRecord(db, row, context, now, heard)) }
+    return caller.withClient((db) => callRecord(db, row, context, now, heard))
   }))
-  return records
-    .filter(({ row, record }) => row.workerId !== null || !record.old)
-    .map(({ record }) => ({ id: record.id, status: record.status, sentAt: record.sentAt, heard: record.heard ?? null, seenBy: record.coming?.step === 'SEEN' ? (record.coming.by?.name ?? null) : null, comers: record.comers.map(({ by, at, here }) => ({ by, at, here })) }))
+  return records.map((record) => ({ id: record.id, status: record.status, sentAt: record.sentAt, heard: record.heard ?? null, seenBy: record.coming?.step === 'SEEN' ? (record.coming.by?.name ?? null) : null, comers: record.comers.map(({ by, at, here }) => ({ by, at, here })) }))
 }
