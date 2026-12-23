@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { AudioLines, Image as ImageIcon } from 'lucide-react'
 import { Banner, KeyValue } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
+import { WithMessages } from '../../../../record-panels/i18n'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { problemOf, readProblemOf } from '../model'
-import { PeopleLaw, useWhen, useWords } from '../view/parts'
+import { INCIDENT_NAMESPACES, PeopleLaw, useWhen, useWords } from '../view/parts'
 import { hurtCallFileAddress, openHurtCall, type OpenedCalls } from './api'
 import './hurt-calls.css'
 
@@ -70,7 +71,18 @@ export function OpenedCallsView({ opened, problem, onFile }: { opened: OpenedSta
 }
 
 /** The window over the list or the report: it asks once when it opens (the opening is recorded), and forgets everything when it closes. */
-export function HurtCallWindow({ callId, onClose }: { callId: string; onClose: () => void }) {
+interface HurtCallWindowProps { callId: string; onClose: () => void }
+
+/** It stands beside a page, not in it, so it brings the words itself. */
+export function HurtCallWindow(props: HurtCallWindowProps) {
+  return (
+    <WithMessages namespaces={INCIDENT_NAMESPACES}>
+      <HurtCall {...props} />
+    </WithMessages>
+  )
+}
+
+function HurtCall({ callId, onClose }: HurtCallWindowProps) {
   const api = useOfficeApi()
   const t = useWords()
   const [opened, setOpened] = useState<OpenedState>({ state: 'reading' })

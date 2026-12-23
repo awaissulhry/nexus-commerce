@@ -229,7 +229,7 @@ export function PeopleList({ people, onDaysAgain, onWho, heldWho = null }: { peo
         <li key={person.id}>
           <b>{personName(person, t)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
-          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')}` : ''}
+          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')} ` : ''}
           {onWho && person.employee === null ? (
             <Button size="sm" heldReason={heldWho} aria-label={t('who.openOf', { name: personName(person, t) })} onClick={() => onWho(person)}>
               <UserCheck size={13} aria-hidden /> {t('who.title')}

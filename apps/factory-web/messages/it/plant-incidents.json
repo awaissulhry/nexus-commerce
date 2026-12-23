@@ -178,6 +178,7 @@
     "daysHint": "Giorni di assenza oltre il giorno dell’evento.",
     "dueBy": "Da inviare entro il {at} (48 ore dopo).",
     "fatal": "Infortunio mortale o con pericolo di morte",
+    "fatalOutside": "Era la persona esterna? La denuncia la fa la sua azienda. Allora togli la spunta e scrivi i giorni di ognuno dei nostri: 0 è una risposta.",
     "fatalHint": "Entro {at}: 24 ore dall’infortunio, con qualsiasi mezzo che ne provi l’invio (DPR 1124/1965 art. 53). Non si attendono assenza né certificato.",
     "fatalTitle": "Denuncia entro 24 ore dall’infortunio",
     "fatalTypeHint": "Scade 24 ore dopo l’infortunio; non richiede assenza né certificato.",

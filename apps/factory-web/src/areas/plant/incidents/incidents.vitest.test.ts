@@ -168,6 +168,9 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect(filingDraftOf(null, [{ ...one!, filings: 1 }, { ...other, filings: 0 }]).personId).toBe('p-2')
     expect(filingDraftOf(null, [{ ...one!, filings: 0, noDaysReport: true }, { ...other, filings: 0 }]).personId).toBe('p-2')
     expect(filingDraftOf(null, [{ ...one!, filings: 0 }, { ...other, filings: 0 }]).personId).toBeNull()
+    // Whose life it is, is never guessed: a driver from outside was hurt beside our one worker, so nobody is chosen.
+    expect(filingDraftOf(null, [{ ...one!, filings: 0 }], true, 2)).toMatchObject({ fatal: true, personId: null })
+    expect(filingDraftOf(null, [{ ...one!, filings: 0 }], true, 1)).toMatchObject({ fatal: true, personId: one!.id })
     expect(filingPlan({ ...fresh, expectedAbsenceDays: '5', certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, null)).toMatchObject({ add: { incidentPersonId: PEOPLE[0]!.id, expectedAbsenceDays: 5, certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, edit: null, file: null })
     const due = FILINGS[0]!
     const draft = filingDraftOf(due, PEOPLE)

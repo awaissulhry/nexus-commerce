@@ -178,6 +178,7 @@
     "daysHint": "Days of absence beyond the day of the event.",
     "dueBy": "Due by {at} (48 hours after it).",
     "fatal": "Fatal or presumed fatal accident",
+    "fatalOutside": "Was it the person from outside? Their own company reports it. Then take the tick away and write the days of each of ours: 0 is an answer.",
     "fatalHint": "Due by {at}: 24 hours after the accident, by any means that proves it was sent (DPR 1124/1965 art. 53). No absence and no certificate are waited for.",
     "fatalTitle": "Report within 24 hours of the accident",
     "fatalTypeHint": "Due 24 hours after the accident; it takes no absence and no certificate.",

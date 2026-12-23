@@ -359,6 +359,7 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
   const when = useWhen()
   const filings = model.filings.state === 'open' ? model.filings.value.filings : []
   const people = model.people.state === 'open' ? filingPeople(model.people.value) : []
+  const outside = model.people.state === 'open' && model.people.value.some((person) => person.involvement === 'INJURED' && person.employee === null && !person.colleague)
   const unnamed = model.people.state === 'open' ? firstWithoutRecord(model.people.value) : null
   const draft = dialog.draft
   const filing = draft.filingId === 'new' ? null : (filings.find((entry) => entry.id === draft.filingId) ?? null)
@@ -410,7 +411,12 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
         {draft.filingId === 'new' && (
           <Checkbox label={t('filingDialog.fatal')} checked={draft.fatal} onChange={(event) => set({ fatal: event.target.checked, ...(event.target.checked ? { expectedAbsenceDays: '', certificateReceivedAt: '', certificateReference: '' } : {}) })} />
         )}
-        {draft.fatal && <Banner tone="warning" title={t('filingDialog.fatalTitle')}>{t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}</Banner>}
+        {draft.fatal && (
+          <Banner tone="warning" title={t('filingDialog.fatalTitle')}>
+            {t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}
+            {outside && draft.filingId === 'new' ? ` ${t('filingDialog.fatalOutside')}` : ''}
+          </Banner>
+        )}
         {draft.filingId === 'new' ? (
           <div className="fw-inc-form-row">
             <Field label={t('filingDialog.person')} required error={at('incidentPersonId')} hint={people.length === 0 ? t('filingDialog.noPerson') : undefined}>

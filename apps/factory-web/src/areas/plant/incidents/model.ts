@@ -495,10 +495,14 @@ export interface FilingDraft {
   readonly fatal: boolean
 }
 
-/** `fatal`: nobody wrote whose report of the fatal accident it is, so a new one is that until the person says otherwise. The one hurt person who has no answer yet is chosen. */
-export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false): FilingDraft {
+/**
+ * The filing as it is typed. `fatal`: nobody wrote whose report of the fatal accident it is, so a new one is that until the person says otherwise.
+ * The one hurt person who has no answer yet is chosen; whose LIFE it is, is never guessed: chosen only when nobody else was hurt (`hurt`: all of
+ * them, also from outside).
+ */
+export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false, hurt = injured.length): FilingDraft {
   const open = injured.filter(notAnswered)
-  const [one] = injured.length === 1 ? injured : open.length === 1 ? open : []
+  const [one] = fatal ? (hurt === 1 ? injured : []) : injured.length === 1 ? injured : open.length === 1 ? open : []
   if (!filing) return { filingId: 'new', personId: one?.id ?? null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
   return {
     filingId: filing.id,
