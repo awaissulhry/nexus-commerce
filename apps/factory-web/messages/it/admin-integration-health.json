@@ -213,6 +213,10 @@
         "mailboxQueue": {
           "name": "Email che aspettano la casella",
           "what": "Ogni 5 minuti: le email che aspettano la tua casella partono appena il giorno ha posto. Dopo tre giorni una email non è partita."
+        },
+        "returnedMails": {
+          "name": "Email tornate indietro",
+          "what": "Ogni 5 minuti dopo una email, altrimenti ogni mezz’ora: cerca nella tua casella le lettere che dicono «questa email non è arrivata», e nient’altro. Solo se l’hai acceso."
         }
       },
       "emailIn": {

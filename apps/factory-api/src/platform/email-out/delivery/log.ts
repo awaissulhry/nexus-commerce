@@ -20,6 +20,7 @@ import {
   type DeliveryState,
 } from '@nexus/factory-domain/email-delivery/rules'
 import { failureCodeOf, isNotTrueAnyMore, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailbox'
+import { returnedWhyOf } from '@nexus/factory-domain/email/returned'
 import type { OutboundStatus, SuppressionReason } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
@@ -101,6 +102,7 @@ const OUTBOUND = {
   complainedAt: true,
   failedAt: true,
   failureCode: true,
+  bounceKind: true,
   waitingFor: true,
   messageId: true,
   sesMessageId: true,
@@ -226,8 +228,8 @@ async function linksOf(client: Client, rows: readonly OutboundRow[]): Promise<Ma
   return out
 }
 
-/** Mails that reached nobody: failed, came back, or wait for the factory's own mailbox. */
-const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
+/** Mails that reached nobody: failed, came back (also from a full mailbox), or wait for the factory's own mailbox. */
+const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: 'SENT', bounceKind: { not: null } }, { status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
 
 /** An invitation that did not go: did a later one to the same person go? */
 const linkWentLater = async (client: Client, { id, recordType, recordId, templateKey, queuedAt }: OutboundRow): Promise<boolean> =>
@@ -313,6 +315,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         attempts: row.attempts,
         problem: row.status === 'FAILED' || row.status === 'BOUNCED' || row.status === 'COMPLAINED' || row.lastError ? row.lastError : null,
         code: row.status === 'FAILED' ? failureCodeOf(row) : null,
+        back: returnedWhyOf(row),
         waitingFor: row.waitingFor,
         again,
         mayStop,

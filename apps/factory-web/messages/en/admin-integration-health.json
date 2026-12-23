@@ -213,6 +213,10 @@
         "mailboxQueue": {
           "name": "Mails that wait for the mailbox",
           "what": "Every 5 minutes: mails that wait for your mailbox go as soon as the day has room. After three days a mail did not go."
+        },
+        "returnedMails": {
+          "name": "Mails that came back",
+          "what": "Every 5 minutes after a mail went, else every half hour: looks in your mailbox for letters that say “this mail did not arrive”, and for nothing else. Only when you switched it on."
         }
       },
       "emailIn": {
