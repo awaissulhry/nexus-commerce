@@ -83,7 +83,7 @@ interface KindRule {
 }
 
 export const KIND_RULES: Readonly<Record<PortalDocumentKind, KindRule>> = Object.freeze({
-  DDT: { group: 'DELIVERY', words: { it: 'DDT', en: 'Delivery note (DDT)' } },
+  DDT: { group: 'DELIVERY', words: { it: 'DDT', en: 'Delivery note' } },
   PACKING_LIST: { group: 'DELIVERY', words: { it: 'Distinta colli', en: 'Packing list' } },
   PROOF_OF_DELIVERY: { group: 'DELIVERY', words: { it: 'Prova di consegna', en: 'Proof of delivery' } },
   CMR: { group: 'DELIVERY', words: { it: 'Lettera di vettura CMR', en: 'CMR consignment note' } },
@@ -224,10 +224,10 @@ export function kindOfInvoice(docType: string): PortalDocumentKind {
 export const SHOWN_INVOICE_STATUSES = ['ISSUED', 'SENT', 'DELIVERED', 'NOT_DELIVERABLE', 'ERROR'] as const
 
 /** The title, in both languages: the kind's words and what it is of (a number, a style code), each part once. */
-export function titleOf(kind: PortalDocumentKind, parts: readonly (string | null | undefined)[]): Words {
-  const extra = [...new Set(parts.filter((part): part is string => typeof part === 'string' && part.trim().length > 0))]
-  const join = (head: string): string => [head, ...extra].join(' · ')
-  return { it: join(KIND_RULES[kind].words.it), en: join(KIND_RULES[kind].words.en) }
+export function titleOf(kind: PortalDocumentKind, parts: readonly (string | Words | null | undefined)[]): Words {
+  const join = (language: 'it' | 'en'): string =>
+    [KIND_RULES[kind].words[language], ...new Set(parts.map((part) => (typeof part === 'object' && part !== null ? part[language] : part)).filter((part): part is string => typeof part === 'string' && part.trim().length > 0))].join(' · ')
+  return { it: join('it'), en: join('en') }
 }
 
 /** The short fingerprint shown beside the version ("v3 · 3f9a1c2b0d4e…"): the first 12 hex digits of the SHA-256. */

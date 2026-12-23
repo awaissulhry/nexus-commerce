@@ -26,7 +26,7 @@ export const documentSchema = z.object({
   group: z.string(),
   title: words,
   for: z
-    .object({ type: z.string(), id: z.string(), label: z.string().nullable(), order: ownOrderSchema.nullable() /* fix-portal-numbers-1 */ })
+    .object({ type: z.string(), id: z.string(), label: z.string().nullable(), words: z.object({ it: z.string(), en: z.string() }).optional(), order: ownOrderSchema.nullable() /* fix-portal-numbers-1 */ })
     .nullable(),
   style: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
   date: z.string(),
