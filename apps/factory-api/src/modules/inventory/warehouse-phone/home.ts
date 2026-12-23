@@ -80,6 +80,6 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
     const places = (await toCount(caller, {}, now)).bins.filter((bin) => !bin.yours).map((bin) => ({ countId: bin.count.id, number: bin.count.number, locationId: bin.location.id, code: bin.location.labelCode ?? bin.location.code, name: bin.location.name, things: bin.lines }))
     return { places: places.slice(0, COUNT_MOST), more: Math.max(0, places.length - COUNT_MOST) }
   })
-  const transfers = await part('transfers', may(INVENTORY_TRANSFERS_HAND), () => transferRows(caller, context))
+  const transfers = await part('transfers', may(INVENTORY_TRANSFERS_HAND), () => transferRows(caller, context, today))
   return { asOf: toUtcIso(now), today, calls, give, comesIn, comesBack, putAway, send, count, transfers, unread }
 }

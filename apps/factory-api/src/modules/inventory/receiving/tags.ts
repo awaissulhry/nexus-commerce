@@ -226,7 +226,7 @@ export async function reprintTags(
   idempotencyKey: string | undefined,
 ) {
   const { receipt, tags } = await tagsOf(caller, receiptId, body.hideIds, body.language ?? 'it')
-  if (receipt.status !== 'POSTED') throw new InvalidStateError(`The receipt is ${receipt.status.toLowerCase()}: its tags are not printed again.`)
+  if (receipt.status !== 'POSTED') throw new InvalidStateError(`The receipt is ${receipt.status?.toLowerCase()}: its tags are not printed again.`)
   const reason = REPRINT_REASONS[body.reason ?? 'OTHER']
   await command(caller, { name: 'inventory.reprintHideTags', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     for (const tag of tags) {

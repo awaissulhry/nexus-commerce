@@ -1,7 +1,7 @@
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { INVENTORY_TRANSFERS_HAND } from '@nexus/factory-domain/inventory/transfers/permissions'
@@ -33,7 +33,8 @@ import { deliveryRefused, keyFor } from './delivery'
  */
 
 export const TRANSFERS_MOST = 20
-const CAME = 'inventory.transfers.came'
+/** The diary's own word for this press, not the command's name: receiving writes its row under that one. */
+const CAME = 'inventory.transfers.saidItCame'
 
 type Side = 'COMES' | 'GOES'
 
@@ -53,8 +54,7 @@ const plantOf = (row: TransferRowData, side: Side): string => (side === 'COMES' 
 const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null)
 
 /** What is on its way to this plant, and what waits to leave it. */
-export async function transferRows(caller: CommandCaller, context: FloorContext) {
-  const day = businessDate()
+export async function transferRows(caller: CommandCaller, context: FloorContext, day: BusinessDate) {
   return asTenantSystem(caller, context).withClient(async (db) => {
     const read = async (side: Side) => {
       const rows = await db.transferOrder.findMany({
@@ -118,10 +118,10 @@ async function taken(tools: CommandTools, context: FloorContext, transferId: str
 }
 const undoUntil = (now: Date): string => toUtcIso(new Date(now.getTime() + OWN_UNDO_MINUTES * 60_000))
 const inTime = (tools: CommandTools, at: Date | null): void => {
-  if (at === null || tools.now.getTime() - at.getTime() > OWN_UNDO_MINUTES * 60_000) throw deliveryRefused('TOO_LATE', 'Too late to take it back here. The office can do it.')
+  if (at === null || tools.now.getTime() - at.getTime() > OWN_UNDO_MINUTES * 60_000) throw deliveryRefused('TOO_LATE', 'Too late to take it back. Tell the office what is true.')
 }
 const own = (mine: boolean): void => {
-  if (!mine) throw deliveryRefused('NOT_YOURS', 'Only who said it takes it back. The office can do it too.')
+  if (!mine) throw deliveryRefused('NOT_YOURS', 'Only who said it takes it back.')
 }
 
 interface Logger {
@@ -173,7 +173,7 @@ export async function sayItCame(caller: CommandCaller & Logger, transferId: stri
   const system = asTenantSystem(caller, context)
   await system.withClient((db) => oneOf(db, context, transferId))
   const key = keyFor('transfer-came', idempotencyKey ?? '')
-  const { result } = await command(system, { name: CAME, idempotencyKey: idempotencyKey && key, input: { transferId, ...body, workerId: context.actorId } }, async (tools) => {
+  const { result } = await command(system, { name: 'inventory.transfers.sayCame', idempotencyKey: idempotencyKey && key, input: { transferId, ...body, workerId: context.actorId } }, async (tools) => {
     const row = await taken(tools, context, transferId, 'COMES', body.version)
     if (!isInTransit(row.status as TransferStatus)) throw deliveryRefused('CHANGED', 'It is here already: read it again.')
     const lines = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: LINE_SELECT, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
@@ -242,7 +242,7 @@ export async function itDidNotCome(caller: CommandCaller, transferId: string, id
     own(press !== undefined)
     inTime(tools, press!.at)
     const lines = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: { differenceReasonCode: true } })
-    if (lines.some((line) => line.differenceReasonCode !== null)) throw deliveryRefused('CHANGED', 'The office wrote already what was missing: it takes this back.')
+    if (lines.some((line) => line.differenceReasonCode !== null)) throw deliveryRefused('CHANGED', 'The office wrote already what was missing: tell it what is true.')
     try {
       await arrivalBackInCommand(tools, row, press!.moveIds, context.actorId, `inventory.transfers.cameBack:${key}`)
     } catch (error) {

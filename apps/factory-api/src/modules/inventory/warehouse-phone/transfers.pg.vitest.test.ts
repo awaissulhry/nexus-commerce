@@ -70,13 +70,6 @@ const refused = async (response: Promise<LightMyRequestResponse>, status: number
 }
 const refusal = (error: Json): string | null => ((error.issues ?? []) as Json[]).map((issue) => String(issue.path)).find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? null
 const events = async (subject: string) => (await f.admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'inventory.transfer_changed' AND subject = $1 ORDER BY "occurredAt", id`, [subject])).map((row) => row.payload)
-const moves = async (lineIds: readonly string[]) =>
-  f.admin(
-    `SELECT m.id, m.reason::text AS reason, m."siteId", m."fromLocationId", m."toLocationId", m."lotId", m."hideId", m."baseQuantity"::text AS quantity, m."transferLineId", m."reversalOfId", v."unitCost"::text AS "unitCost", v.method::text AS method
-       FROM "StockMove" m LEFT JOIN "StockValuation" v ON v."moveId" = m.id
-      WHERE m."transferLineId" = ANY($1::uuid[]) ORDER BY m."createdAt", m.id`,
-    [lineIds],
-  )
 const balance = async (locationId: string, itemId: string) => Number((await f.admin<{ q: string | null }>(`SELECT (coalesce(sum(CASE WHEN "toLocationId" = $1 THEN "baseQuantity" END), 0) - coalesce(sum(CASE WHEN "fromLocationId" = $1 THEN "baseQuantity" END), 0))::text AS q FROM "StockMove" WHERE "itemId" = $2 AND ($1 IN ("toLocationId", "fromLocationId"))`, [locationId, itemId]))[0]!.q ?? 0)
 const adjustIn = (body: Json) => ok(call('manager', 'POST', '/inventory/adjustments', { direction: 'IN', note: 'Opening count for the transfers test.', ...body }), 201)
 
@@ -121,9 +114,6 @@ afterAll(async () => {
   if (localRoot) rmSync(localRoot, { recursive: true, force: true })
 }, 60_000)
 
-let transfer: Json
-let liningLine: Json
-let hideLine: Json
 
 
 const at = (id: string, step = '') => `/inventory/warehouse-phone/transfers/${id}${step}`
@@ -195,18 +185,18 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     const goes = (await palletsOf('ana')).goes.rows as Json[]
     expect(goes.map((row) => [row.id, row.plant, row.things])).toEqual([[paper.id, expect.any(String), 2]])
     const page = await ok(call('ana', 'GET', at(paper.id)))
-    expect([page.transfer.side, page.transfer.paper, (page.lines as Json[]).map((line) => line.shelf)]).toEqual(['GOES', paper.ddt.number, ['BIN-01', 'BIN-01']])
+    expect([page.transfer.side, page.transfer.paper, (page.lines as Json[]).map((line) => line.shelf)]).toEqual(['GOES', paper.ddt.number, ['A1-BIN-01', 'A1-BIN-01']])
     // Not on its way yet: the other plant, a third plant and who lacks the right read nothing.
     for (const who of ['luca', 'third', 'oneCustomer']) expect((await call(who, 'GET', at(paper.id))).statusCode).toBe(404)
     expect((await call('sewer', 'GET', at(paper.id))).statusCode).toBe(403)
     expect(await palletsOf('sewer')).toBeNull()
 
-    const both = await Promise.all(['ana', 'ben'].map((who, index) => call(who, 'POST', at(paper.id, '/left'), { version: page.transfer.version }, `left-${index}`)))
+    const both = await Promise.all(['ana', 'ben'].map((who, index) => call(who, 'POST', at(paper.id, '/left'), { version: page.transfer.version }, `two-left-${index}`)))
     expect(both.map((answer) => answer.statusCode).sort(), both.map((answer) => answer.body).join('\n')).toEqual([200, 409])
     const first = both[0]!.statusCode === 200 ? 'ana' : 'ben'
     expect(await paperOf(paper.id)).toMatchObject({ status: 'SHIPPED', ddtNumber: paper.ddt.number, shippedById: first === 'ana' ? extra.ana : extra.eva })
     // The same press again: the same answer, nothing twice.
-    expect((await call(first, 'POST', at(paper.id, '/left'), { version: page.transfer.version }, `left-${both[0]!.statusCode === 200 ? 0 : 1}`)).statusCode).toBe(200)
+    expect((await call(first, 'POST', at(paper.id, '/left'), { version: page.transfer.version }, `two-left-${both[0]!.statusCode === 200 ? 0 : 1}`)).statusCode).toBe(200)
     expect((await f.admin(`SELECT m.id FROM "StockMove" m JOIN "TransferLine" l ON l.id = m."transferLineId" WHERE l."transferId" = $1`, [paper.id])).length).toBe(2)
 
     // Now it is the other plant's news, without the sender's shelves; a third plant still reads nothing.
@@ -239,14 +229,15 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     const id = await onItsWay(['lining', 'protector', 'hide'])
     const page = await ok(call('luca', 'GET', at(id)))
     expect(page.lines).toHaveLength(3)
-    const both = await Promise.all(['luca', 'eva'].map((who, index) => call(who, 'POST', at(id, '/came'), { version: page.transfer.version, less: [] }, `came-${index}`)))
+    const lay = await balance(extra.door, ids.lining)
+    const both = await Promise.all(['luca', 'eva'].map((who, index) => call(who, 'POST', at(id, '/came'), { version: page.transfer.version, less: [] }, `two-came-${index}`)))
     expect(both.map((answer) => answer.statusCode).sort(), both.map((answer) => answer.body).join('\n')).toEqual([200, 409])
     const [who, index] = both[0]!.statusCode === 200 ? ['luca', 0] : ['eva', 1]
     const came = both[index]!.json() as Json
-    expect([came.things, came.missing, came.labels, (came.toMark as Json[]).length, came.placed]).toEqual([3, [], null, 2, [expect.objectContaining({ place: 'C1-DOOR', quantity: '4' })]])
+    expect([came.things, came.missing, came.labels, (came.toMark as Json[]).length, came.placed]).toEqual([3, [], null, 2, [expect.objectContaining({ place: 'C1-DOOR', quantity: '4.0000' })]])
     const hide = (came.toMark as Json[]).find((entry) => entry.old === page.lines.find((line: Json) => line.hide).code)!
     expect(hide.code).not.toBe(hide.old)
-    expect(await balance(extra.door, ids.lining)).toBe(5)
+    expect(await balance(extra.door, ids.lining)).toBe(lay + 5)
     expect(await paperOf(id)).toMatchObject({ status: 'RECEIVED', receivedById: who === 'luca' ? extra.luca : extra.eva })
     // No money and no customer on a phone.
     expect(JSON.stringify([page, came])).not.toMatch(/cost|price|owner|party/i)
@@ -254,7 +245,7 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     expect(words(await call(who === 'luca' ? 'eva' : 'luca', 'POST', at(id, '/came/back'), {}))).toBe('NOT_YOURS')
     expect((await call(who as string, 'POST', at(id, '/came/back'), {}, 'came-back')).statusCode).toBe(200)
     expect((await call(who as string, 'POST', at(id, '/came/back'), {}, 'came-back')).statusCode).toBe(200)
-    expect([await balance(extra.door, ids.lining), await balance(extra.transit, ids.lining), await balance(extra.transit, ids.leather)]).toEqual([0, 5, 53.2])
+    expect([await balance(extra.door, ids.lining), await balance(extra.transit, ids.lining), await balance(extra.transit, ids.leather)]).toEqual([lay, 5, 53.2])
     expect(await paperOf(id)).toMatchObject({ status: 'SHIPPED', receivedById: null })
     expect((await palletsOf('luca')).comes.rows.map((row: Json) => row.id)).toEqual([id])
     const again = await ok(call('luca', 'POST', at(id, '/came'), { version: (await ok(call('luca', 'GET', at(id)))).transfer.version, less: [] }))
@@ -265,7 +256,7 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     await ok(call('manager', 'POST', '/inventory/transfers', { siteId: ids.siteC1, itemId: ids.lining, lotId: lot, fromLocationId: extra.door, toLocationId: ids.storeC1, quantity: '1' }), 201)
     expect(words(await call('luca', 'POST', at(id, '/came/back'), {}))).toBe('USED')
     expect(await paperOf(id)).toMatchObject({ status: 'RECEIVED' })
-    expect(await balance(extra.door, ids.lining)).toBe(4)
+    expect(await balance(extra.door, ids.lining)).toBe(lay + 4)
   })
 
   it('less came: the rest stays on its way; the next box is another press, and each press goes back alone; the office\'s word ends it', async () => {
@@ -276,10 +267,10 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     expect(words(await call('luca', 'POST', at(id, '/came'), { version, less: [{ id: lining.id, came: '6' }] }))).toBe('MORE')
     expect(words(await call('luca', 'POST', at(id, '/came'), { version, less: page.lines.map((line: Json) => ({ id: line.id, came: '0' })) }))).toBe('NOT_THERE')
     const part = await ok(call('luca', 'POST', at(id, '/came'), { version, less: [{ id: lining.id, came: '2' }] }))
-    expect(part.missing).toEqual([expect.objectContaining({ quantity: '3', uom: 'M' })])
+    expect(part.missing).toEqual([expect.objectContaining({ quantity: '3.0000', uom: 'M' })])
     expect(await paperOf(id)).toMatchObject({ status: 'PARTLY_RECEIVED' })
     const rest = await ok(call('eva', 'GET', at(id)))
-    expect((rest.lines as Json[]).map((line) => line.quantity)).toEqual(['3'])
+    expect((rest.lines as Json[]).map((line) => line.quantity)).toEqual(['3.0000'])
     await ok(call('eva', 'POST', at(id, '/came'), { version: rest.transfer.version, less: [] }))
     expect(await paperOf(id)).toMatchObject({ status: 'RECEIVED' })
     // The first press goes back alone: what the second brought stays.

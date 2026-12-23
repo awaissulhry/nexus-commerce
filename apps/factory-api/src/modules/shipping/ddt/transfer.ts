@@ -80,7 +80,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
   if (!row) throw new NotFoundError('Transfer not found.')
   const company = await client.company.findUnique({ where: { id: row.companyId }, select: { currency: true } })
   const lines = await client.transferLine.findMany({
-    where: { transferId, ...(draft ? {} : { shippedQuantity: { gt: 0 } }) },
+    // A paper made before it leaves names every line: they never change from then on.
+    where: { transferId, ...(draft || row.preparedAt ? {} : { shippedQuantity: { gt: 0 } }) },
     select: { baseQuantity: true, shippedQuantity: true, item: { select: { code: true, name: true, baseUom: true } }, itemColour: { select: { name: true } }, lot: { select: { code: true } }, hide: { select: { code: true } } },
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
   })
@@ -181,7 +182,7 @@ export async function printTransferDdt(files: FilesRuntime, caller: CommandCalle
     if (!options.safe) throw error
     options.onError?.(error)
     const why = error instanceof DomainError || (error instanceof ApiError && error.code !== 'internal_error') ? ` (${error.message})` : ''
-    return { fileId: null, created: false, pdfProblem: `The transfer is shipped and its DDT issued; the PDF could not be stored now${why}. Print it again with POST /inventory/transfer-orders/${transferId}/ddt/pdf.` }
+    return { fileId: null, created: false, pdfProblem: `The DDT is issued; its PDF could not be stored now${why}. Print it again with POST /inventory/transfer-orders/${transferId}/ddt/pdf.` }
   }
 }
 

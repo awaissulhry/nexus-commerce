@@ -63,7 +63,7 @@ import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 export function transferChanged(
   tools: Pick<CommandTools, 'emit'>,
   row: Pick<TransferRowData, 'id' | 'number' | 'companyId' | 'fromSiteId' | 'toSiteId' | 'toCompanyId'>,
-  change: 'CREATED' | 'EDITED' | 'LINES' | 'SHIPPED' | 'RECEIVED' | 'SETTLED' | 'PRINTED' | 'CANCELLED',
+  change: 'CREATED' | 'EDITED' | 'LINES' | 'PREPARED' | 'SHIPPED' | 'SHIPPED_BACK' | 'RECEIVED' | 'RECEIVED_BACK' | 'SETTLED' | 'PRINTED' | 'CANCELLED',
   status: TransferStatus,
   previousStatus: TransferStatus | null,
   extra: { readonly ddtNumber?: string | null; readonly lineId?: string | null; readonly resolution?: 'ADJUSTMENT' | 'CARRIER_CLAIM' | 'SENT_BACK' | null } = {},
