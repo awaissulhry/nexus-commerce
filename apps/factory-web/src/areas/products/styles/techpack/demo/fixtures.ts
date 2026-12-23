@@ -269,7 +269,7 @@ const BASE: TechPackFacts = {
 /** The PDF versions of revision 3 (newest first): a workshop copy in Italian (v3), a customer copy in English (v2), the first workshop copy (v1). */
 const version = (n: number, version: number, audience: TechPackAudience | null, language: TechPackLanguage, day: number): TechPackVersion => {
   const id = uid('7406', n)
-  return { id, version, audience, language, code: techPackCodeOf(id), createdAt: at(day, 9 + version), createdBy: 'Utente Demo', fileId: uid('7407', n) }
+  return { id, version, audience, language, code: techPackCodeOf(id), createdAt: at(day, 9 + version), createdBy: 'Utente Demo' }
 }
 export const VERSIONS: TechPackVersion[] = [version(3, 3, 'SUBCONTRACTOR', 'it', 30), version(2, 2, 'BRAND', 'en', 29), version(1, 1, 'SUBCONTRACTOR', 'it', 28)]
 
@@ -297,7 +297,7 @@ export function demoTechPack(options: DemoOptions = {}): TechPackView {
     revision,
     inForce: options.revision === 'released' ? null : BASE.inForce,
     lines: LINES,
-    versions: VERSIONS.map(({ fileId: _file, createdBy, ...entry }) => ({ ...entry, createdBy: createdBy ?? null })),
+    versions: VERSIONS.map(({ createdBy, ...entry }) => ({ ...entry, createdBy: createdBy ?? null })),
   }
   const notAllowed = options.notAllowed ?? {}
   return techPackViewOf(facts, { audience: options.audience ?? 'INTERNAL', language: options.language ?? 'it', sections: orderedSections(undefined), notAllowed })

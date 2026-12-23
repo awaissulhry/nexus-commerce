@@ -128,6 +128,7 @@
     "printed": "{number}: paper and label are printed.",
     "opened": "{number} is packed. Now print its paper and its label.",
     "openedNote": "{number} is packed. Its label comes out of the label printer. Now print the delivery note.",
+    "openedNoteOn": "{number} is packed. Its label is on the box already. Now print the delivery note.",
     "notOpened": "{number} is packed. Its papers did not open.",
     "print": "Print",
     "printFailed": "The papers can not be printed now. Try again in a minute: the row's menu, “Paper and label again (PDF)”.",
@@ -149,7 +150,8 @@
     "waitsToAsk": "It can not leave yet: the customer is over the credit limit. Ask Finance for a yes.",
     "packedNoLabel": "{number} is packed. The label is NOT printed: open the row's menu, “Paper and label again (PDF)”. The warehouse makes the delivery note.",
     "stays": "{number} stays: {why}",
-    "notTried": "Not tried yet: {numbers}."
+    "notTried": "Not tried yet: {numbers}.",
+    "labelNotOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
   },
   "papers": {
     "title": "Papers",

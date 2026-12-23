@@ -465,7 +465,8 @@
       "NOT_A_BASKET": "This is not a basket of this site.",
       "HELD": "The basket is on hold. Ask your team leader.",
       "RELEASED": "The basket is released. Take the release back first, then send it back.",
-      "COUNT_WAITS": "A new count waits for the team leader. The basket stays until then."
+      "COUNT_WAITS": "A new count waits for the team leader. The basket stays until then.",
+      "NOT_CHECKED": "Not checked yet. Quality checks it first."
     },
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",

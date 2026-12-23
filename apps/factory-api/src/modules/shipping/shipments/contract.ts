@@ -204,7 +204,7 @@ export const listShipmentsContract = defineContract({
           deliveredAt: instant().nullable(),
           expectedDeliveryAt: instant().nullable(),
           /** owr-s3-fin2: the leg to our warehouse (its name, where it is now, when it arrived, when it was sent on); null: none. */
-          leg: output({ warehouseName: z.string(), state: z.enum(LEG_STATES), arrivedAt: instant().nullable(), forwardedAt: instant().nullable() }).nullable(),
+          leg: output({ warehouseName: z.string(), state: z.enum(LEG_STATES), /** Pieces of it left our warehouse on their own: each arrives by itself. */ apart: z.boolean(), arrivedAt: instant().nullable(), forwardedAt: instant().nullable() }).nullable(),
           /** owr-s3-fin2 (ship.js:56 "Directly to X"): it goes straight to the brand's own customer (the order's delivery address). */
           deliverDirectly: z.boolean(),
           /** Sent on from our warehouse: the boxes whose new label, with the customer's address, did not come out. */

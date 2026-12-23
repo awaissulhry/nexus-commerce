@@ -105,7 +105,9 @@
     },
     "labels": {
       "done": "Ogni capo ha la sua etichetta, e qualcuno l’ha guardata.",
-      "gone": "Questi capi sono usciti dalla fabbrica senza etichetta. Qui nessuno può stamparla: mettila in magazzino, o scrivi perché partono senza."
+      "gone": "Questi capi sono usciti dalla fabbrica senza etichetta. Qui nessuno può stamparla: mettila in magazzino, o scrivi perché partono senza.",
+      "byCustomer": "Le etichette le mette il cliente",
+      "onNow": "Adesso le etichette ci sono"
     },
     "box": {
       "print": "Stampala ora",
@@ -122,13 +124,11 @@
       "saidNew": "Dici che l’etichetta nuova è sulla scatola. Resta nella cronologia.",
       "byHand": "L’indirizzo è stato corretto a mano",
       "saidHand": "Dici che l’indirizzo è stato corretto a mano. Resta nella cronologia.",
-      "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola."
+      "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola.",
+      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",
-    "ready": {
-      "labels": "Le etichette le mette il cliente"
-    },
     "held": {
       "papers": "Prima il documento di legge.",
       "tick": "Prima spunta ogni riga.",
@@ -145,6 +145,7 @@
       "name": "Documento di legge",
       "yes": "So che manca questo documento. Parte lo stesso",
       "why": "Perché parte senza questo documento?"
-    }
+    },
+    "said": "Dici: {words}. Resta nella cronologia."
   }
 }

@@ -5,6 +5,7 @@ import { useToast } from '@nexus/ui/components'
 import { firstName } from '@nexus/factory-domain/auth/partners/welcome-message'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { PortalStepUp } from '../portal/view/parts'
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up'
 import { revokeInvitation } from '../../../admin/users/partners/api'
@@ -20,12 +21,9 @@ export function LinkWindow({ give, onDone, onStopped, onStop }: { readonly give:
   const session = useOfficeSession()
   const { toast } = useToast()
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
-  const [stopping, setStopping] = useState(false)
+  const [stopping, setStopping] = useStateOf([give?.link], false)
   const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => {
-    setProblem(null)
-    setStopping(false)
-  }, [give?.link])
+  useEffect(() => setProblem(null), [give?.link])
   const message = useMemo(() => (give ? messageOf(give, session.user.displayName, session.company?.name ?? session.tenant.name) : ''), [give, session.user.displayName, session.company?.name, session.tenant.name])
   const stop = async () => {
     if (!give || stopping) return

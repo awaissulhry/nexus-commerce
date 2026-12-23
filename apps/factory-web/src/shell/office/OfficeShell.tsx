@@ -22,6 +22,7 @@ import { liveBus } from '../live/bus'
 import { useLiveStale, useLiveState } from '../live/use-live'
 import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
 import { isWindowPage, officeNavFor } from '../nav/office-nav'
+import { ownWorkOf, secondDoorsOf, workFirst } from '../nav/own-work'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 // gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
@@ -33,7 +34,7 @@ import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
 import { lastInMenu, SHORT_MENU, shortMenuOf } from '../nav/short-menu'
-import { lastPageOf, ownWorkOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
+import { lastPageOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
 import { useBell } from './use-bell'
 // F-SA-210 (sales plan N1): the sub-sidebar's counts (owb-fl-lm9: the baskets on the Baskets board; owr-b-4: the menu's numbers in one read).
 import { navCountWordsOf, useNavCounts, withNavCountWords } from './use-nav-counts'
@@ -128,7 +129,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   const counts = useNavCounts(company, session.permissions, path, scope.siteId)
   const t = useT('shell')
   const nav = useMemo(
-    () => withNavCountWords(navWithMfaHint(officeNavFor(permissionCheck(session.permissions)), session.mfa), counts, navCountWordsOf(t)),
+    () => withNavCountWords(navWithMfaHint(workFirst(officeNavFor(permissionCheck(session.permissions)), permissionCheck(session.permissions)), session.mfa), counts, navCountWordsOf(t)),
     [session.permissions, session.mfa, counts, t],
   )
   // owr-b-9 (O13): Today's Approvals and My tasks as person-menu rows for whoever's rail holds no row for them (the designer), and where
@@ -184,6 +185,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
     return [...actsFor(can), ...settingsFor(can, session.company?.id ?? null, (part) => usesPart(session, part))]
   }, [session])
   const ownWork = useMemo(() => ownWorkOf(permissionCheck(session.permissions)), [session.permissions])
+  const secondDoors = useMemo(() => secondDoorsOf(permissionCheck(session.permissions)), [session.permissions])
   const [actWindow, setActWindow] = useState<ActWindow | null>(null)
   const ActWindowOf = actWindow ? ACT_WINDOWS[actWindow] : null
   const api = useMemo(() => browserApi({ company }), [company])
@@ -219,6 +221,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           finds,
           own,
           ownWork,
+          secondDoors,
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210

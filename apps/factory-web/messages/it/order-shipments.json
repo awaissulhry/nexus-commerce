@@ -154,7 +154,6 @@
     "next": {
       "pack": "Prossimo: imballala ›",
       "ddt": "Prossimo: emetti il DDT ›",
-      "labels": "Prossimo: compra le etichette ›",
       "hand": "Prossimo: consegnala al vettore ›",
       "ddtMissing": {
         "legalName": "la ragione sociale",
@@ -555,7 +554,7 @@
     "open": "Apri la spedizione {number}",
     "pack": "Imballala…",
     "plan": "Apri il piano…",
-    "ship": "Spedisci"
+    "ship": "È partita"
   },
   "note": {
     "waits": "Aspetta in {place} l’etichetta del cliente.",

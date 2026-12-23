@@ -13,7 +13,7 @@ import type {
   CostSheetView,
   LabelTemplateRow,
   LeathersView,
-  MaterialRow,
+  FoundMaterial,
   MaterialView,
   ProductRow,
   RouteSummaryStep,
@@ -136,7 +136,9 @@ export interface StyleRecordViewModel {
   }
   /** The materials of the BOM's colour-dependent lines (their colours fill the colour grid's choices). */
   materials: Record<string, MaterialView | null>
-  materialSearch: SearchState<MaterialRow>
+  materialSearch: SearchState<FoundMaterial>
+  /** Materials found by who does not read the library: name, code, units and colours are all there is of one. */
+  picked?: Readonly<Record<string, FoundMaterial>>
   /** What the library's leathers are, for the picks of a new one; null: not asked, or not answered. */
   leatherFacts?: LeatherFacts | null
   bomView: BomViewMode

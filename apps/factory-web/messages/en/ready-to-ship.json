@@ -116,7 +116,10 @@
     },
     "newLabel_one": "Box {boxes} has no new label",
     "newLabel_other": "Boxes {boxes} have no new label",
-    "newLabelPrint": "Print the new label"
+    "newLabelPrint": "Print the new label",
+    "lacks_one": "{count} paper of the law is missing",
+    "lacks_other": "{count} papers of the law are missing",
+    "lacksWho": "Who makes them…"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

@@ -611,6 +611,12 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       </p>
       <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h1>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
+      {/* Nobody checked it: it is not taken here, and goes to Quality. */}
+      {model.inspection === 'NOT_CHECKED' ? (
+        <p className="fw-bk-dock-note" data-tone="danger">
+          <strong>{fw('check.notChecked')}</strong> {tb('check.notCheckedLine')}
+        </p>
+      ) : null}
       {dock.kind === 'takeHere' ? (
         <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
           {fw('dock.takeHere')}

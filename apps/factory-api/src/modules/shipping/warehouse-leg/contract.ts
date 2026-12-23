@@ -74,6 +74,8 @@ const legView = output({
   arrivedAt: instant().nullable(),
   forwardedAt: instant().nullable(),
   forwardedWithoutLabel: z.boolean(),
+  /** Sent on: the address it goes to now (the shipment's own one stays our warehouse); null: it is not sent on yet, or its pieces left on their own, each to its own place. */
+  goesTo: output({ name: z.string(), line1: z.string(), line2: z.string(), postalCode: z.string(), city: z.string(), country: z.string() }).nullable(),
   /** The customer fetched the box at our warehouse: who took it, and the plate. */
   takenBy: output({ name: z.string(), plate: z.string().nullable() }).nullable(),
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),

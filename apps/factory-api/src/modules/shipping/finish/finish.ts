@@ -13,6 +13,7 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
+import { labelsSaidPrinted } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { printMarks } from '../cartons/marks'
 import { floorUnreleasedReason, type PackCallers } from '../cells'
@@ -196,6 +197,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   const shipment = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
   const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' })
   const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, body.printerId ? { printerId: body.printerId } : {}, printKey(idempotencyKey, 'labels'))).jobs)
+  const there = due.length === 0 && (await caller.withClient((client) => labelsSaidPrinted(client, shipment.number, before.parcels)))
   const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
   // The printing moved the version: the answer has the one a next act sends.
   const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
@@ -203,7 +205,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   return {
     shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
     boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
-    labels: { due: due.length > 0, ...labels },
+    labels: { due: due.length > 0, there, ...labels },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
     waits: done.waits,
