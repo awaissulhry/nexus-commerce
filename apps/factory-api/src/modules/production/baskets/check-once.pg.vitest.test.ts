@@ -2355,6 +2355,15 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
     expect(await toRelease(inspection)).toBe(0)
     const quantity = ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
     expect([quantity.message, quantity.messageIt]).toEqual([expect.stringContaining('was sent back after this inspection'), expect.stringContaining('rimandato indietro')])
+    // Somebody looks at it again and it does not pass: it is mended before the next look; sent back to be mended, it is looked at again.
+    const wordsNow = async () => ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
+    const second = ((await open({ lotSize: 1, basketIds: [two.id] })).body as Json).inspection
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${second.id}/decide`, { version: second.version, result: 'FAIL', notMakerStatement: true, checklist: POINTS.map((code, index) => ({ code, ok: index > 0, ...(index > 0 ? {} : { note: 'A seam is open (made up).' }) })) })
+    const failed = await wordsNow()
+    expect([failed.message, failed.messageIt]).toEqual([expect.stringContaining('did not pass: mend it first'), expect.stringContaining('prima si ripara')])
+    await leaderMoves('lots', two, 20, 'BACK')
+    expect((await wordsNow()).message).toContain('was sent back after this inspection')
   })
 })
 

@@ -12,6 +12,7 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { reachesWorkOrder } from '../../production/work-orders/scope'
 import type { Reader } from '../orders/store'
 import { askedAgainWhy, ASK_COLUMNS, dayOf, mayKeepAsks, type AskRow } from './file-asks'
+import { companyZone } from '../../../core/zones'
 
 /**
  * B-OF-033 (order files tab; 13-backend §2): the asks of one sales order, as the order's files read sends them (GET
@@ -96,8 +97,9 @@ const WAITING: ReadonlySet<string> = new Set(['OPEN', 'ARRIVED'])
 /** The order's open requests to its customer for a document (the portal's UPLOAD_DOCUMENT tasks). */
 async function customerAsksOf(db: Reader, order: OrderOfAsks, today: string): Promise<CustomerAskView[]> {
   const rows = await db.partnerTask.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { id: true, recordLabel: true, dueAt: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })
+  const zone = await companyZone(db, order.companyId)
   return rows.map((row) => {
-    const dueOn = row.dueAt ? businessDate(row.dueAt) : null
+    const dueOn = row.dueAt ? businessDate(row.dueAt, zone) : null
     return { id: row.id, words: { it: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'it', null, 'OFFICE'), en: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'en', null, 'OFFICE') }, dueOn, lateDays: dueOn ? lateDaysOf(dueOn, today) : 0, status: 'OPEN' as const }
   })
 }

@@ -12,7 +12,8 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { fieldsOfModel, fieldsSeen, referenceWords, valuesOfRecords, type FieldRow } from '../../../platform/fields/registry'
-import { dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
+import { dayOrNull, may, officeOf, scopeOf, type Placed } from '../employees/access'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { orderLatesOf } from '../../production/order-teams/late'
 import { teamFactsOf } from '../../production/order-teams/read'
 import { departmentBarsOf } from '../../production/order-teams/progress'
@@ -249,7 +250,8 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
     for (const request of await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, subject: { not: null } }, orderBy: [{ createdAt: 'asc' }], select: { salesOrderId: true, subject: true } }))
       if (request.salesOrderId && request.subject && !subjects.has(request.salesOrderId)) subjects.set(request.salesOrderId, request.subject)
   const now = serverClock.now()
-  const today = todayOf(now)
+  // "Late" on the clock of the unit's own site, as its load below.
+  const today = businessDate(now, (await client.site.findUnique({ where: { id: unit.siteId }, select: { timezone: true } }))?.timezone)
   const bars = await departmentBarsOf(client, [...orders.values()].map((order) => ({ id: order.id, companyId: order.companyId })), now)
   const teamRows = orderIds.length === 0 ? [] : await client.orderTeam.findMany({ where: { salesOrderId: { in: orderIds }, endedAt: null }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { salesOrderId: true, teamId: true, inCharge: true, basketShare: true } })
   const teamNames = new Map((teamRows.length === 0 ? [] : await client.team.findMany({ where: { id: { in: [...new Set(teamRows.map((row) => row.teamId))] } }, select: { id: true, name: true } })).map((team) => [team.id, team.name]))
@@ -276,7 +278,7 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
   // owr-s3-fin2 (finish audit row 11; prototype org.js:140, teams.js:51 teamLoad): a team's "Work now" — its baskets in work and its late
   // orders, the Teams board's own figures (null below the company's minimum group: no figure about a small team), for a reader who
   // sees the board (workorders.view over the team's site)
-  const load = unit.takesOrders && can(actor, WORKORDERS_VIEW, { companyId: unit.companyId, siteId: unit.siteId }) ? ((await teamFactsOf(client, await teamFaces(client, [unit.id]), todayOf(serverClock.now()))).get(unit.id) ?? null) : null
+  const load = unit.takesOrders && can(actor, WORKORDERS_VIEW, { companyId: unit.companyId, siteId: unit.siteId }) ? ((await teamFactsOf(client, await teamFaces(client, [unit.id]), serverClock.now())).get(unit.id) ?? null) : null
   return {
     ...view!,
     about: unit.about,

@@ -59,6 +59,10 @@ beforeAll(async () => {
   await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind, "floorLocales") VALUES ($1, $2, $3, 'B1', 'Seed plant B1', 'PLANT', '{en,ur}')`, [other, tenant, second])
   await person(user, 'Seed Owner', 'ACTIVE', new Date().toISOString())
   await person(newId(), 'Seed Sleeper', 'ACTIVE', new Date(Date.now() - 40 * 86_400_000).toISOString())
+  // Joined by their invitation today: they came in, though never by the sign-in page.
+  const joined = newId()
+  await person(joined, 'Seed Joined', 'ACTIVE', null)
+  await admin(`INSERT INTO "Session" (id, "tenantId", "userId", "tokenHash", "createdAt", "lastSeenAt", "idleExpiresAt", "absoluteExpiresAt") VALUES ($1, $2, $3, $4, now(), now(), now() + interval '8 hours', now() + interval '7 days')`, [newId(), tenant, joined, 'a'.repeat(64)])
   await person(newId(), 'Seed Invited', 'INVITED', null)
   await person(newId(), 'Seed Gone', 'DEACTIVATED', null)
   await admin(`INSERT INTO "Role" (id, "tenantId", key, name, system, audience, permissions) VALUES ($1, $2, 'sales', 'Sales', true, 'OFFICE', '{home.view}')`, [newId(), tenant])
@@ -106,7 +110,7 @@ describe('GET /admin/settings', () => {
       { companyId: first, name: 'Seed A', state: 'TEST' },
       { companyId: second, name: 'Seed B Ltd', state: 'NONE' },
     ])
-    expect(answer.office).toEqual({ people: 2, thisWeek: 1, waiting: 1 })
+    expect(answer.office).toEqual({ people: 3, thisWeek: 2, waiting: 1 })
     expect(answer.roles).toEqual({ all: 2, own: 1 })
     expect(answer.papers.map((row: Json) => [row.name, row.logo, row.look, row.may])).toEqual([['Seed A', false, false, true], ['Seed B Ltd', false, false, true]])
     expect(answer.floorLanguages).toEqual(['en', 'it', 'ur'])

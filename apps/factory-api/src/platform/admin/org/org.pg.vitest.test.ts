@@ -102,7 +102,7 @@ describe('the companies and sites tree (SCR-008)', () => {
     expect((await call('scoped', 'POST', '/org/companies', { code: 'NEWCO', legalName: 'Nuova Prova S.r.l.' })).statusCode).toBe(403)
     expect((await call('viewer', 'POST', '/org/companies', { code: 'NEWCO', legalName: 'Nuova Prova S.r.l.' })).statusCode).toBe(403)
     const { company } = await ok('admin', 'POST', '/org/companies', { code: 'newco', legalName: 'Nuova Prova S.r.l.', vatNumber: 'IT12345670009' })
-    expect([company.code, company.country, company.currency, company.status, company.version]).toEqual(['NEWCO', 'IT', 'EUR', 'ACTIVE', 1])
+    expect([company.code, company.country, company.locale, company.currency, company.status, company.version]).toEqual(['NEWCO', 'IT', 'it', 'EUR', 'ACTIVE', 1])
     expect((await call('admin', 'POST', '/org/companies', { code: 'NEWCO', legalName: 'Doppia' })).statusCode).toBe(409)
     const [row] = await admin('SELECT action, "recordType", after FROM "AuditLog" WHERE "recordId" = $1', [company.id])
     expect([row!.action, row!.recordType, row!.after.legalName]).toEqual(['org.createCompany', 'Company', 'Nuova Prova S.r.l.'])
@@ -110,7 +110,7 @@ describe('the companies and sites tree (SCR-008)', () => {
 
   it('a company starts with the clock of its country, and its sites take it over', async () => {
     const { company } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAPK', legalName: 'Prova Lahore', country: 'PK' })
-    expect([company.country, company.timezone]).toEqual(['PK', 'Asia/Karachi'])
+    expect([company.country, company.timezone, company.locale]).toEqual(['PK', 'Asia/Karachi', 'en'])
     const { site } = await ok('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP1', name: 'Prova', kind: 'PLANT' })
     // Its page says where its company stands; an address says its own country, and one without a country is refused: Italy is never written by itself.
     expect((await ok('admin', 'GET', `/org/sites/${site.id}`)).company).toMatchObject({ id: company.id, country: 'PK' })
