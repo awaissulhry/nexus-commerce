@@ -1026,6 +1026,31 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
   })
 })
 
+describe('what no order counts', { timeout: 60_000 }, () => {
+  it('sewing thread says so: no number for orders and nothing missing, but what is here, and it can be given', async () => {
+    const before = await item(ZIP, null)
+    expect(Number(before.numbers.forOrders)).toBeGreaterThan(0)
+    const kind = async (value: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "Item" SET kind = $2::"ItemKind" WHERE id = $1`, [ZIP, value])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await kind('THREAD')
+    try {
+      const now = await item(ZIP, null)
+      expect(now.numbers).toMatchObject({ there: before.numbers.there, forOrders: null, missing: null })
+      expect(now.short).toBeNull()
+      expect(now.needs).toEqual(before.needs)
+      const row = ((await list()).rows as Json[]).find((entry) => entry.item.id === ZIP && entry.hold === null && entry.owner === null)!
+      expect([row.forOrders, row.missing, row.there]).toEqual([null, null, before.numbers.there])
+      const given = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '1' })
+      await back(given.actId)
+    } finally {
+      await kind('TRIM')
+    }
+  })
+})
+
 describe('a very long act', { timeout: 120_000 }, () => {
   it('a count of more lines than one post of the ledger holds goes back in one press', async () => {
     const start = await zipsAt(RACK)

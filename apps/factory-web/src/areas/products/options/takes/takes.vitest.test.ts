@@ -15,6 +15,7 @@ import { FOLLOWUPS_NS } from '../../../../lib/options-followups/words'
 import { DEMO_STYLE } from '../../../sales/quotes/record/configurator/fixtures'
 import { designScreen as takesScreen } from './fixtures'
 import { takesHeld } from './model'
+import type { TakesModel } from './view/TakesCard'
 
 const VIEW = { groupId: 'g', code: 'DEMO-PANELS', version: 4, takes: null, picking: { colours: 2, materials: 0 }, may: { change: true, held: null } } as const
 
@@ -106,5 +107,18 @@ describe('every design case draws in both languages with no key left on screen',
   }
   it('uses the next free screen ids: SCR-432 (what a value takes) and SCR-433 (a typed line\'s options)', () => {
     expect([takesScreen.screen, entryScreen.screen]).toEqual(['SCR-432', 'SCR-433'])
+  })
+})
+
+describe('a leather for one customer only', () => {
+  const words = (takes: 'MATERIAL' | 'COLOUR' | null, newGroupHref?: string) => {
+    const base = takesScreen.cases.map((item) => item.model as TakesModel).find((model) => model.view !== null && model.read.status === 'ready')!
+    return render(takesScreen as DesignScreen<unknown>, { ...base, newGroupHref, view: { ...base.view!, takes }, draft: takes }, 'en')
+  }
+  it('the group says who reads its names, with the way to a group of its own for who may make one', () => {
+    for (const takes of ['MATERIAL', null] as const) expect(words(takes, '/w/f/products/options?new=1')).toContain('/w/f/products/options?new=1')
+    expect(words('MATERIAL')).toContain('Every customer whose products offer this group reads all its names')
+    expect(words('MATERIAL')).not.toContain('New group')
+    expect(words('COLOUR', '/x')).not.toContain('Every customer')
   })
 })

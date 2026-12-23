@@ -15,6 +15,8 @@
     "colourHint": "A panel's colour: only the colour picker is offered.",
     "material": "A material and its colour",
     "materialHint": "Leather by article and colour: only the material picker is offered.",
+    "oneCustomer": "Every customer whose products offer this group reads all its names. A leather for one customer only goes in a group of its own, offered on their products alone.",
+    "newGroup": "New group",
     "picking": "Chosen on quotes and orders: {colours} with a library colour, {materials} with a material.",
     "save": "Save",
     "discard": "Discard",

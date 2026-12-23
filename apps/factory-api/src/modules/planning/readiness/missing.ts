@@ -189,12 +189,14 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
     })
     materials.sort((a, b) => Number(gone(a.missing)) - Number(gone(b.missing)) || a.item.name.localeCompare(b.item.name))
     const leftOut = leftOutOf(orderId, workOrderId)
+    // An order of things that are not counted (sewing thread) is planned all the same: it needs nothing that could be missing.
+    const planned = materials.length > 0 || plan.plan.uncounted.some((entry) => (workOrderId === null ? orderOfLine.get(entry.orderLineId) === orderId : cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === entry.orderLineId)))
     const short = materials.filter((material) => !gone(material.missing))
     return {
       orderId,
       workOrderId,
-      planned: materials.length > 0,
-      enough: materials.length > 0 && short.length === 0 && leftOut.length === 0,
+      planned,
+      enough: planned && short.length === 0 && leftOut.length === 0,
       comesOn: leftOut.length === 0 && short.length > 0 && short.every((material) => material.comesOn !== null) ? short.map((material) => material.comesOn!).sort().at(-1)! : null,
       leftOut,
       materials,
