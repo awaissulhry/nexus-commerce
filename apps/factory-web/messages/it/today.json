@@ -24,6 +24,7 @@
       "confirm": "Conferma l’ordine",
       "print": "Stampa e avvia il lavoro",
       "designChange": "Il cliente vuole un altro disegno",
+      "designBefore": "Il sì del cliente era per l’immagine precedente: chiedi di nuovo",
       "designWaits": "Il disegno aspetta il cliente",
       "problem_one": "Un problema in reparto",
       "problem_other": "{count} problemi in reparto",
