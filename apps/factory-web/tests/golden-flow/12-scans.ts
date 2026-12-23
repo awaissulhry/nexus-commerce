@@ -24,7 +24,8 @@ export default defineStage({
       await context.setOffline(true)
       await press(make)
       await expect(page.getByText('3 tickets made here').first()).toBeVisible()
-      await expect(page.getByText(words('floor-bundles')('tickets.offline')).first()).toBeVisible()
+      // On a tablet the floor's "this device" reads "this tablet" (floor/frame/device-words): one name for the thing in the hand.
+      await expect(page.getByText(words('floor-bundles')('tickets.offline').replace('this device', 'this tablet')).first()).toBeVisible()
       expect(await waiting(page)).toBe(3)
       await flow.shot(page, 'bundles-offline')
       await context.setOffline(false)

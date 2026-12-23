@@ -118,7 +118,7 @@
   "withdraw": {
     "open": "Withdraw",
     "title": "Withdraw the {kind} request?",
-    "body": "{partner} can no longer answer: the link stops working and their task closes. You can ask again afterwards.",
+    "body": "{partner} can no longer answer: the link stops working and their task closes. They open its files no more. You can ask again afterwards.",
     "reason": "Reason (optional)",
     "reasonHint": "Kept with the request.",
     "keep": "Keep it",
@@ -129,6 +129,16 @@
       "forbidden": "You may not withdraw this request.",
       "reason": "The reason is too long: at most 500 characters."
     }
+  },
+  "filesBack": {
+    "open_one": "Take the file back",
+    "open_other": "Take the files back",
+    "title_one": "Take the file of this request back?",
+    "title_other": "Take the files of this request back?",
+    "body_one": "{partner} opens it no more. Their answer stays, and the file stays with you.",
+    "body_other": "{partner} opens them no more. Their answer stays, and the files stay with you.",
+    "keep": "Leave it",
+    "go": "Take back"
   },
   "problem": {
     "read": "The approval requests could not be read.",
@@ -161,7 +171,8 @@
     "withOffice": "The office has the design. It sends it to the customer.",
     "withdrawn": "The {kind} request was withdrawn.",
     "copied": "The link is copied.",
-    "copyFailed": "The link could not be copied: select it and copy it."
+    "copyFailed": "The link could not be copied: select it and copy it.",
+    "filesBack": "The files are the office’s again. The answer stays."
   },
   "close": "Close"
 }
