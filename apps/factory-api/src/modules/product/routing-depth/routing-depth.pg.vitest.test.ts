@@ -280,7 +280,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
     ])
   })
 
-  it("ends SEED-JKT-02 revision 1 on revision 2's day; its work orders keep revision 1's frozen routing", async () => {
+  it("ends SEED-JKT-02 revision 1 on revision 2's day; a released work order keeps revision 1's frozen routing, a prepared one goes along", async () => {
     await ok('engineer', 'POST', `${revisionUrl(jacket2, released2)}/copy`, {}, 201)
     const next = await revisionOf(jacket2, 2)
     // Revision 2: the final inspection only for size 54, a roving checkpoint at sewing.
@@ -291,7 +291,9 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
 
     const { effectivity } = await ok('engineer', 'GET', `/product/styles/${jacket2}/routing/effectivity?on=2026-11-15`)
     expect(effectivity.inEffect).toMatchObject({ revision: 1 })
-    expect(effectivity.revisions[0]).toMatchObject({ revision: 1, effectiveFrom: '2026-11-10', effectiveTo: '2026-11-20', inEffect: true, workOrders: { open: 2, drafts: 1, numbers: expect.arrayContaining([expect.stringContaining('WO-0001')]) } })
+    expect(effectivity.revisions[0]).toMatchObject({ revision: 1, effectiveFrom: '2026-11-10', effectiveTo: '2026-11-20', inEffect: true, workOrders: { open: 1, drafts: 0, numbers: [expect.stringContaining('WO-0001')] } })
+    // (Released goes into use: what is only prepared takes the new version, product/save-and-use.)
+    expect(await admin(`SELECT status::text AS status, "styleRevisionId"::text AS revision FROM "WorkOrder" WHERE number LIKE '%WO-0002' AND "styleId" = $1`, [jacket2])).toEqual([{ status: 'DRAFT', revision: next }])
     expect(effectivity.words.en).toBe("Revision 2 applies to new work orders since 2026-11-20. 1 work order made before keeps revision 1's routing.")
     // Without workorders.view: the counts, no numbers.
     expect((await ok('viewer', 'GET', `/product/styles/${jacket2}/routing/effectivity`)).effectivity.revisions[0].workOrders.numbers).toBeNull()
