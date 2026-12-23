@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react'
 import { ExternalLink, MoreHorizontal, Send } from 'lucide-react'
-import { BEFORE_DESIGN } from '@nexus/factory-domain/documents/look/design'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -20,7 +19,7 @@ export function PaperBeside({ frame, paper, docType, label }: { readonly frame: 
   // A paper that cannot be drawn yet leaves its place empty; what is missing stands above it.
   const drawn = useMemo(() => {
     try {
-      const shown = paperOnScreen({ basics: frame.basics, design: frame.design ?? BEFORE_DESIGN, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: romeToday() })
+      const shown = paperOnScreen({ basics: frame.basics, design: frame.design, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: romeToday() })
       return shown.madeUp ? null : shown.arranged
     } catch {
       return null
@@ -46,6 +45,7 @@ export function InvoicePanel({
   openHref,
   more,
   linkOf,
+  lookHref = null,
   onBefore,
   onGo,
   onOpen,
@@ -62,6 +62,8 @@ export function InvoicePanel({
   readonly more: readonly MenuItemDef[]
   /** Where a missing thing is typed, and the word of the link; null: not this person's to open. */
   readonly linkOf: (fix: ReturnType<typeof stopWords>['fix']) => { readonly href: string; readonly key: string } | null
+  /** Where the company gives its papers a look; null: not this person's to do. */
+  readonly lookHref?: string | null
   readonly onBefore?: (next: Before) => void
   readonly onGo?: () => void
   readonly onOpen?: () => void
@@ -152,7 +154,17 @@ export function InvoicePanel({
         </p>
       )}
       {look.paper && model.frame ? (
-        <PaperBeside frame={model.frame} paper={look.paper} docType={look.docType} label={t('side.paper', { customer: look.party.name })} />
+        <>
+          {model.frame.design === null && lookHref && (
+            <p className="fw-fin-hint">
+              {t('side.plain')}{' '}
+              <a className="fw-fin-link" href={lookHref}>
+                {t('fix.look')}
+              </a>
+            </p>
+          )}
+          <PaperBeside frame={model.frame} paper={look.paper} docType={look.docType} label={t('side.paper', { customer: look.party.name })} />
+        </>
       ) : look.paper === undefined ? (
         <p className="fw-fin-hint">{t('side.noPrice')}</p>
       ) : null}

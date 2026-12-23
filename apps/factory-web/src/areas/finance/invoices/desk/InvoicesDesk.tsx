@@ -409,6 +409,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             openHref={draft ? invoiceHref(draft.id) : null}
             more={more}
             linkOf={(fix) => fixLink(fix, { prefix, partyId: picked.row.party.id, companyId: picked.row.companyId, draft: draft ? invoiceHref(draft.id) : null, can })}
+            lookHref={held.has('documents.view') && held.has('documents.templates.manage') ? `${prefix}/admin/documents?view=looks&company=${picked.row.companyId}` : null}
             onBefore={(before: Before) => setPanel((now) => ({ ...now, before }))}
             onGo={() => void invoiceAndSend()}
             onOpen={() => void openDraft()}
