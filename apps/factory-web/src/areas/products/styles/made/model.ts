@@ -1,3 +1,4 @@
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { ROUTE_RULE_WORDS } from '@nexus/factory-domain/product/routing/rules'
 import { ApiError, issuePath } from '../../../../lib/api/errors'
 import type { Department } from '../../../../lib/department/model'
@@ -255,6 +256,10 @@ export const takesIt = (order: WaitingOrder, ticks: Ticks): boolean => (order.ma
 
 /** What the person must have seen before the press: an order whose customer said yes to something else, a certificate that is touched. */
 export const mustBeSeen = (look: Look): boolean => look.certificates.length > 0 || look.orders.some((order) => order.yesTo !== null)
+
+/** What will ask a reason at the press, as the one window lists it: known from the look, so nobody is asked twice, one after the other. */
+export const knownStops = (look: Look | null): readonly OverrideWarning[] =>
+  (look?.stops ?? []).flatMap((stop) => (stop.asks && stop.code ? [{ code: stop.code, words: stop.words, ...(stop.said ? { said: stop.said } : {}) }] : []))
 
 /** The short word on the foot of the page: how many take it, how many stay. */
 export function orderCount(look: Look, ticks: Ticks): { readonly take: number; readonly stay: number } {

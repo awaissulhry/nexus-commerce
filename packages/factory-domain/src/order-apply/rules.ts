@@ -306,14 +306,14 @@ export const CHANGE_WORDS = {
       ? { en: 'Keep and charge the customer', it: 'Tieni e addebita al cliente' }
       : outcome === 'LEFTOVER'
         ? pieces === undefined
-          ? { en: 'Leave the cut pieces to production', it: 'Lascia i pezzi tagliati alla produzione' }
+          ? { en: 'Leave the pieces in the works to production', it: 'Lascia i pezzi in lavorazione alla produzione' }
           : pieces === 1
-            ? { en: 'Leave the 1 cut piece to production', it: 'Lascia il 1 pezzo tagliato alla produzione' }
-            : { en: `Leave the ${pieces} cut pieces to production`, it: `Lascia i ${pieces} pezzi tagliati alla produzione` }
+            ? { en: 'Leave the 1 piece in the works to production', it: 'Lascia il 1 pezzo in lavorazione alla produzione' }
+            : { en: `Leave the ${pieces} pieces in the works to production`, it: `Lascia i ${pieces} pezzi in lavorazione alla produzione` }
         : { en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' },
-  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${size} already cut`, it: `Pezzi in più: ${count} ${size} già tagliati` }),
+  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${size} already in the works`, it: `Pezzi in più: ${count} ${size} già in lavorazione` }),
   /** owr-s1-s7-2 (no-stops S7): a work order cancelled with its cut pieces scrapped (the cancel's reason, after the change's own). */
-  scrapped: (count: number): Words => (count === 1 ? { en: '1 cut piece scrapped', it: '1 pezzo tagliato scartato' } : { en: `${count} cut pieces scrapped`, it: `${count} pezzi tagliati scartati` }),
+  scrapped: (count: number): Words => (count === 1 ? { en: '1 piece in the works scrapped', it: '1 pezzo in lavorazione scartato' } : { en: `${count} pieces in the works scrapped`, it: `${count} pezzi in lavorazione scartati` }),
   /** Round 4: Accept stays held until what happens to the extra pieces is chosen. op-fx3: one piece is said in the singular (the
    *  catalogue's own orders `edit.held.extra_one` words: "the 1 extra piece" / "del 1 pezzo in più"). */
   chooseExtra: (count: number): Words =>

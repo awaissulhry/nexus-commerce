@@ -23,6 +23,9 @@ describe('one piece first', () => {
     // Started without them: later only the rest of the first piece is left, with its question until the customer said yes.
     expect(linesToStart({ ...facts, printed: true })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: ['black-1', 'black-2'] })
     expect(linesToStart({ ...facts, printed: true, waits: new Set() })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: [] })
+    // Trousers that had no size when the others were printed start too; without a first piece anywhere, they alone.
+    expect(linesToStart({ ...facts, printed: true, missed: new Set(['trousers']) })).toEqual({ starts: ['trousers'], left: ['black-1', 'black-2'], ask: [] })
+    expect(linesToStart({ ...facts, printed: true, waits: new Set(), asked: new Set(), missed: new Set(['trousers']) })).toEqual({ starts: ['trousers'], left: [], ask: [] })
     // Two first pieces, one yes: the red one goes on waiting for its own.
     expect(linesToStart({ ...facts, asked: new Set(['suit|black', 'suit|red']), waits: new Set(['suit|red']) })).toEqual({ starts: ['black-1', 'black-2', 'trousers'], left: ['red'], ask: [] })
     // Without the yes, on purpose: all of it, and the press asks why.

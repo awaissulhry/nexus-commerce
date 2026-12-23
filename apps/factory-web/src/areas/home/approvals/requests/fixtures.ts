@@ -211,7 +211,7 @@ export function applyPlanOf(request: BrandRequest, overrides: Partial<ApplyPlan>
     },
     withheld: [],
     extra: {
-      pieces: [{ lineId: id(320), seq: 2, size: 'M', count: 2, words: words('Extra pieces: 2 M already cut', 'Pezzi in più: 2 M già tagliati') }],
+      pieces: [{ lineId: id(320), seq: 2, size: 'M', count: 2, words: words('Extra pieces: 2 M already in the works', 'Pezzi in più: 2 M già in lavorazione') }],
       total: 2,
       // owr-s1-s7-2 (no-stops S7): the server's own — an amendment carries a charge; the work order still makes the 36, so SCRAP is held.
       outcomes: outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 2, charges: true, scrap: 'OTHER' }),
@@ -227,7 +227,7 @@ export function applyPlanOf(request: BrandRequest, overrides: Partial<ApplyPlan>
         state: accepted ? 'PROPOSED' : 'TO_DO',
         team: 'PLANNER',
         person: { id: id(950), name: 'Dario Test' },
-        words: words('WO-DEMO-0212: make M 40 → 38 · 2 extra pieces already cut', 'WO-DEMO-0212: produci M 40 → 38 · 2 pezzi in più già tagliati'),
+        words: words('WO-DEMO-0212: make M 40 → 38 · 2 extra pieces already in the works', 'WO-DEMO-0212: produci M 40 → 38 · 2 pezzi in più già in lavorazione'),
         why: accepted ? words('Sent to planning: Dario Test decides', 'Inviato alla pianificazione: decide Dario Test') : words('After Accept it goes to planning: who manages the work order applies it', "Dopo l'accettazione va alla pianificazione: la applica chi gestisce l'ordine di lavoro"),
         mayDoNow: accepted,
         ref: accepted ? { type: 'WorkOrderChange', id: id(960), number: null } : null,
@@ -281,7 +281,7 @@ export const REQUEST_CASES: readonly { id: string; label: string; model: InboxVi
     id: 'f-sa-241-extra',
     label: 'F-SA-241 · a change after cutting: On the floor now, 2 extra M (none picked — Accept held), What happens next',
     model: inbox({ controls: open(CHANGE.id), requestReview: one(CHANGE, { plan: { status: 'ready', value: PLAN }, choices: { extraOutcome: null, stops: [] }, tell: { chosen: null, reach: 'portal', sent: 'no', compose: null } }) }),
-    note: 'The order’s own cells; 38 M cut beyond the 36 asked: Keep and charge · Leave the 2 cut pieces to production · Scrap (held: the work order still makes other pieces). Accept says "Choose what happens to the 2 extra pieces" until one is picked. WO-DEMO-0212 has 2 bundles in work: Finish what is started / Stop now.',
+    note: 'The order’s own cells; 38 M cut beyond the 36 asked: Keep and charge · Leave the 2 pieces in the works to production · Scrap (held: the work order still makes other pieces). Accept says "Choose what happens to the 2 extra pieces" until one is picked. WO-DEMO-0212 has 2 bundles in work: Finish what is started / Stop now.',
   },
   {
     id: 'f-sa-241-picked',

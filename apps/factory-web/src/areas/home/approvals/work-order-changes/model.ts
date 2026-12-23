@@ -349,7 +349,7 @@ export function decidedNotice(change: Pick<WorkOrderChange, 'id' | 'workOrder' |
 
 /** The extra pieces' outcome in words (null: none chosen — the office's own close: production decides). */
 export function outcomeWordsOf(change: Pick<WorkOrderChange, 'extraOutcome' | 'extra'>, customer: string | null): Words | null {
-  // owr-s1-s7-2: with the pieces counted ("Leave the 1 cut piece to production").
+  // owr-s1-s7-2: with the pieces counted ("Leave the 1 piece in the works to production").
   return change.extraOutcome ? CHANGE_WORDS.extraOutcome(change.extraOutcome, customer ?? '—', change.extra.reduce((sum, piece) => sum + piece.count, 0)) : null
 }
 

@@ -102,8 +102,8 @@ export const lookContract = defineContract({
       certificates,
       /** What stays empty when it goes into use, though nothing stops for it: said before the press, so the tick is the person's own. */
       empty: z.array(z.enum(OPEN_CODES)),
-      /** What the press would stop at, in its own words. `asks`: a person who may goes on with a reason; else it has to be repaired first. */
-      stops: z.array(output({ words: z.string(), asks: z.boolean() })),
+      /** What the press would stop at: its code, its own words, and the sentence in both languages where it has one. `asks`: a person who may goes on with a reason; else it has to be repaired first. */
+      stops: z.array(output({ code: z.string().nullable(), words: z.string(), said: output({ en: z.string(), it: z.string() }).nullable(), asks: z.boolean() })),
       /** Who does the check of a certificate, by name; null: nobody, or nothing to check. */
       checker: z.string().nullable(),
     }),

@@ -278,6 +278,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
       expect(seqs).toEqual(expect.arrayContaining(row.lines))
     }
     expect(read.notCounted).toEqual([])
+    expect(read.leathers).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
     expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
@@ -379,6 +380,121 @@ describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known s
     const second = await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: waiting!.id }] }, 201)
     expect(second.workOrder.status).toBe('DRAFT')
     expect(await admin(`SELECT count(DISTINCT "workOrderId")::int AS n FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1`, [waiting!.id])).toEqual([{ n: 2 }])
+  })
+})
+
+describe('a line that had no size at the print stayed without work: one press starts it when its size is there', () => {
+  it('named on the page Now and refused in words while it has no size; then one press makes its work, its basket and its paper, and nothing is made twice', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-LEFT'))
+    const left = await orderId('SO-PRINT-LEFT')
+    const [late] = await admin<{ id: string; quantity: number }>(`SELECT id::text AS id, quantity FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq DESC LIMIT 1`, [left])
+    const sizes = await admin<{ id: string; size: string; quantity: number }>(`SELECT id::text AS id, size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size`, [late!.id])
+    const pieces = sizes.reduce((sum, row) => sum + row.quantity, 0)
+    // Its sizes are not known when the others are printed.
+    const kept = (await admin<{ row: Json }>(`SELECT to_jsonb(s) AS row FROM "SalesOrderLineSize" s WHERE "lineId" = $1`, [late!.id])).map((entry) => entry.row)
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [late!.id])
+    const others = await piecesOf(left)
+    const first = await ok('sales', 'POST', start(left), { version: await versionOf(left), materialReason: 'Test: leather on its way' })
+    const seen = async () => ((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === left)!
+    expect(await seen()).toMatchObject({ toStart: 0, leftOut: late!.quantity })
+    const rest = `/production/orders/${left}/make-the-rest`
+    const why = await refused('sales', 'POST', rest, {}, 409)
+    expect((why.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/NO_SIZE', expect.stringContaining('taglia')]])
+
+    // The sizes come: the page names the pieces and the press; the goods that are ready may have left already.
+    for (const row of kept) await force(`INSERT INTO "SalesOrderLineSize" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLineSize", $1::jsonb)`, [JSON.stringify(row)])
+    const status = (await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [left]))[0]!.status
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [left])
+    try {
+      expect(await seen()).toMatchObject({ reason: 'PART_LEFT', act: 'START_REST', group: 'DO', toStart: pieces, leftOut: late!.quantity - pieces })
+      const asked = await call('sales', 'POST', rest, {})
+      const codes = asked.statusCode === 409 ? (asked.json().error.issues as Json[]).map((issue) => String(issue.path).replace('override/', '')) : []
+      const second = asked.statusCode === 200 ? asked.json() : await ok('sales', 'POST', rest, { override: { reason: 'Test: leather on its way', codes } })
+      expect(second.baskets).toBe(first.baskets === 0 ? 0 : pieces)
+      expect(second.printId).not.toBe(first.printId)
+      const cells = await admin<{ line: string; pieces: number }>(`SELECT c."salesOrderLineId"::text AS line, sum(c.quantity)::int AS pieces FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 GROUP BY 1`, [left])
+      expect(cells.find((cell) => cell.line === late!.id)!.pieces).toBe(pieces)
+      expect(cells.filter((cell) => cell.line !== late!.id).reduce((sum, cell) => sum + cell.pieces, 0)).toBe(others)
+      // Its own paper: only this line's page. And a third press starts nothing.
+      const [print] = await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [second.printId])
+      expect(print!.pages.map((page) => page.salesOrderLineId)).toEqual([late!.id])
+      expect(((await refused('sales', 'POST', rest, {}, 409)).issues as Json[]).map((issue) => issue.path)).toEqual(['refusal/PRINTED'])
+      expect(await seen()).toMatchObject({ toStart: 0 })
+    } finally {
+      await force(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [left, status])
+    }
+  })
+})
+
+describe('what "Start the rest" never starts, and what it asks although it has no window', () => {
+  /** A printed order whose last line had no size then; its sizes are there now. */
+  async function withLateLine(number: string) {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    const id = await orderId(number)
+    const lines = await admin<{ id: string; seq: number }>(`SELECT id::text AS id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq`, [id])
+    const late = lines.at(-1)!
+    const kept = (await admin<{ row: Json }>(`SELECT to_jsonb(s) AS row FROM "SalesOrderLineSize" s WHERE "lineId" = $1`, [late.id])).map((entry) => entry.row)
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [late.id])
+    const first = await ok('sales', 'POST', start(id), { version: await versionOf(id), materialReason: 'Test: leather on its way' })
+    for (const row of kept) await force(`INSERT INTO "SalesOrderLineSize" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLineSize", $1::jsonb)`, [JSON.stringify(row)])
+    return { id, running: lines[0]!, late, first, pieces: kept.reduce((sum, row) => sum + Number(row.quantity), 0), rest: `/production/orders/${id}/make-the-rest` }
+  }
+  const close = (line: string, closed: boolean) =>
+    force(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = ${closed ? 'quantity' : 'NULL'}, "closedShortAt" = ${closed ? 'now()' : 'NULL'}, "closedShortById" = $2, "closeShortReason" = ${closed ? "'Test: they do not want it'" : 'NULL'} WHERE id = $1`, [line, closed ? newId() : null])
+  const madeOf = async (line: string) => (await admin<{ n: number }>(`SELECT coalesce(sum(c.quantity), 0)::int AS n FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = $1 AND w.status NOT IN ('DRAFT', 'CANCELLED')`, [line]))[0]!.n
+  const asked = async (rest: string, body: Json = {}) => ((await refused('sales', 'POST', rest, body, 409)).issues as Json[]).map((issue) => issue)
+  const passing = async (rest: string) => ({ override: { reason: 'Test: they want it now', codes: (await asked(rest)).map((issue) => String(issue.path).replace('override/', '')) } })
+
+  it('a line that was closed: neither the rest nor the first print nor a work order by hand makes it; reopened, it counts again', async () => {
+    const { id, late, rest, pieces } = await withLateLine('SO-REST-CLOSED')
+    await close(late.id, true)
+    expect(((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === id)).toMatchObject({ toStart: 0, leftOut: 0 })
+    expect((await asked(rest)).map((issue) => issue.path)).toEqual(['refusal/PRINTED'])
+    const byHand = await call('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: late.id }] })
+    expect(byHand.statusCode, byHand.body).toBeGreaterThanOrEqual(400)
+    expect(await madeOf(late.id)).toBe(0)
+    await close(late.id, false)
+    await ok('sales', 'POST', rest, await passing(rest))
+    expect(await madeOf(late.id)).toBe(pieces)
+
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-FIRST-CLOSED'))
+    const other = await orderId('SO-FIRST-CLOSED')
+    const [wanted, unwanted] = [...(await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq`, [other]))]
+    await close(unwanted!.id, true)
+    await ok('sales', 'POST', start(other), { version: await versionOf(other), materialReason: 'Test: leather on its way' })
+    expect(await madeOf(wanted!.id)).toBeGreaterThan(0)
+    expect(await madeOf(unwanted!.id)).toBe(0)
+  })
+
+  it('the design still waits for the customer: asked with a tick, in both languages; the history keeps it', async () => {
+    const { id, late, rest, pieces } = await withLateLine('SO-REST-DESIGN')
+    const [so] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`,
+      [newId(), A.tenant, so!.companyId, id, so!.partyId],
+    )
+    const issues = await asked(rest)
+    expect(issues.find((issue) => issue.path === 'override/DESIGN_WAITS')!.words).toEqual({ en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' })
+    expect(await madeOf(late.id)).toBe(0)
+    const codes = issues.map((issue) => String(issue.path).replace('override/', ''))
+    const done = await ok('sales', 'POST', rest, { override: { reason: 'Test: they want it now', codes } })
+    expect(await madeOf(late.id)).toBe(pieces)
+    const audits = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.printAndStart' ORDER BY at DESC, id DESC`, [id])
+    const audit = audits.find((row) => row.after.printId === done.printId)!
+    expect((audit.after.warnings as Json[]).filter((warning) => warning.code === 'DESIGN_WAITS')).toHaveLength(1)
+    expect(audit.after.overridden.codes).toContain('DESIGN_WAITS')
+  })
+
+  it('one prepared work order with the late line and more pieces of one in work: only the late line starts, the others stay prepared', async () => {
+    const { id, running, late, rest, pieces, first } = await withLateLine('SO-REST-MIXED')
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = quantity + 3 WHERE id = (SELECT id FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size LIMIT 1)`, [running.id])
+    const draft = (await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: late.id }, { salesOrderLineId: running.id }] }, 201)).workOrder
+    const before = await madeOf(running.id)
+    const done = await ok('sales', 'POST', rest, await passing(rest))
+    expect([await madeOf(late.id), await madeOf(running.id)]).toEqual([pieces, before])
+    expect(done.baskets).toBe(first.baskets === 0 ? 0 : pieces)
+    expect(await admin(`SELECT w.status::text AS status, sum(c.quantity)::int AS pieces FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $1 GROUP BY 1`, [draft.id])).toEqual([{ status: 'DRAFT', pieces: 3 }])
+    expect(await admin(`SELECT count(*)::int AS n FROM "SalesOrder" WHERE id = $1`, [id])).toEqual([{ n: 1 }])
   })
 })
 
@@ -552,10 +668,13 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
     const molded = await orderId('SO-PRINT-MOLDED')
     const undo = await markMolded(molded, 'ON')
     try {
+      // Counted before the press as the press makes them, though no work order stands yet.
+      const before = await ok('sales', 'GET', `/production/orders/${molded}/print-start`)
       const printed = await ok('sales', 'POST', start(molded), { version: await versionOf(molded), materialReason: 'Test: leather on its way' })
       const cells = await cellsOf(molded)
       expect(cells.length).toBeGreaterThan(1)
       expect(printed.baskets).toBe(cells.length)
+      expect(before.baskets.count).toBe(cells.length)
       const baskets = await basketsByCell(molded)
       // One basket a cell with the cell's every piece: no cell has two, none spans two (Bundle.workOrderSizeId, KEEP).
       expect(baskets.map((basket) => [basket.workOrderSizeId, basket.quantity])).toEqual(cells.map((cell) => [cell.id, cell.quantity]))
