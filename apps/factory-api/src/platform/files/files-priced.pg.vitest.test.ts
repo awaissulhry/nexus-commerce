@@ -106,6 +106,13 @@ const listOf = async (session: string, recordType: string, recordId: string): Pr
 const CONFIRMATION = 'Brand Alpha order confirmation SO-A1 v1.pdf'
 const ARTWORK = 'Brand Alpha logo artwork AX-1.pdf'
 const BETA_PO = 'Brand Beta purchase order PO-B7.pdf'
+/** What a customer reads of a file the office put there: what it is, the how-manieth, their own order; never the name it was uploaded with (./shown-names.ts). */
+const SHOWN = 'Documento 1 del vostro ordine 1.pdf'
+/** Their own answer says the shown name, and nowhere the uploaded one. */
+const readsShown = (answer: { readonly raw: string; readonly body: Json }, id: string, uploaded: string): void => {
+  expect(answer.body.file, answer.raw).toMatchObject({ id, originalName: SHOWN })
+  expect(answer.raw).not.toContain(uploaded)
+}
 let confirmation: Json
 let artwork: Json
 let betaPo: Json
@@ -202,7 +209,7 @@ describe('as Sales worker / as Production manager / as Planner: 404 like a wrong
 
 describe('portal and link sessions: their own capped price grain; the brand wall first', () => {
   it("Brand Alpha's Buyer opens its priced document; its Designer gets 404 and a counted lock", async () => {
-    expect((await call('alphaBuyer', 'GET', `/files/${confirmation.id}`)).body.file).toMatchObject({ id: confirmation.id, originalName: CONFIRMATION })
+    readsShown(await call('alphaBuyer', 'GET', `/files/${confirmation.id}`), confirmation.id, CONFIRMATION)
     expect((await call('alphaBuyer', 'GET', `/files/${confirmation.id}/download`)).status).toBe(200)
     for (const url of [`/files/${confirmation.id}`, `/files/${confirmation.id}/download`, `/files/${confirmation.id}/preview`, `/files/${confirmation.id}/versions`]) {
       const answer = await call('alphaDesigner', 'GET', url)
@@ -214,7 +221,7 @@ describe('portal and link sessions: their own capped price grain; the brand wall
   })
 
   it('a DOCUMENT_VIEW link (the price grain) opens the order’s priced document; a RECORD_INVITE link (none) gets 404', async () => {
-    expect((await call('documentLink', 'GET', `/files/${confirmation.id}`)).body.file).toMatchObject({ originalName: CONFIRMATION })
+    readsShown(await call('documentLink', 'GET', `/files/${confirmation.id}`), confirmation.id, CONFIRMATION)
     expect((await call('inviteLink', 'GET', `/files/${confirmation.id}`)).status).toBe(404)
   })
 
@@ -229,7 +236,7 @@ describe('portal and link sessions: their own capped price grain; the brand wall
       expect(listed.raw, session).not.toContain(CONFIRMATION)
     }
     // Beta's own priced PO: its Buyer and Beta's office person open it.
-    expect((await call('betaBuyer', 'GET', `/files/${betaPo.id}`)).body.file).toMatchObject({ originalName: BETA_PO })
+    readsShown(await call('betaBuyer', 'GET', `/files/${betaPo.id}`), betaPo.id, BETA_PO)
     expect((await call('betaOnly', 'GET', `/files/${betaPo.id}`)).body.file).toMatchObject({ originalName: BETA_PO })
   })
 })
