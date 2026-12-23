@@ -33,6 +33,7 @@ import { chatWaitHandler } from './platform/threads/chat/waiting'
 import { chatWaitSweepCron } from './platform/threads/chat/waiting-sweep'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
+import { alarmsAgainCron } from './platform/notifications/preferences/alarms'
 import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
 // B-W2b-385: the followed saved views, counted as their people every quarter of an hour (their last ids in Redis).
 import { redisIdMemory, viewFollowCron } from './platform/notifications/view-follow/evaluate'
@@ -484,7 +485,7 @@ if (mode === 'worker') {
   // What commands answered goes after its thirty days.
   crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.
-  crons.push(digestCron({ database, log }))
+  crons.push(digestCron({ database, log }), /* the bank account's news, until its mail went */ alarmsAgainCron({ database, log }))
   // B-W2a-33: the exception rules' evaluation and the date timers' firing.
   crons.push(alertsEvaluateCron({ database, log }), timersFireCron({ database, log }))
   // B-W2a-38: the daily production report, to the people subscribed (quiet default: none).

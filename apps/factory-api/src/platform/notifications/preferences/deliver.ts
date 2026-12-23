@@ -1,7 +1,7 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { choiceOfNotice, isAlwaysTold, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
+import { alwaysToldKind, alwaysToldPage, choiceOfNotice, isAlwaysTold, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { notificationPage, pushMessageOf } from '@nexus/factory-domain/notifications/preferences/push'
 import { paramsFor, peopleOf, sentenceOf, type DigestLocale } from '@nexus/factory-domain/notifications/rules'
 import { notSentWordsOf } from '@nexus/factory-domain/production/calls/phone-ring'
@@ -26,7 +26,7 @@ import { matrixOf } from './store'
  * (mail.ts) and one push to each of their live devices (push/subscriptions.ts). Each is written for its reader at this moment:
  * their language, the names of the people it names, its params cut to the grains they hold now (a price only for a person who
  * may see prices; a floor worker has no office mail, and on their phone only the alarm of a call for help). A push waits in the bell at
- * night and on days off (push/quiet.ts).
+ * night and on days off (push/quiet.ts); the news nobody can switch off does not.
  *
  * The delivery log is the memory: a notification that has an EMAIL (or PUSH) delivery row is not sent that way again, so the
  * worker's retry of the same event (the fan-out answers from its receipt) delivers only what is still missing. A push that
@@ -39,26 +39,31 @@ const RINGS: ReadonlySet<string> = new Set(['raised', 'raisedNear', 'raisedBaske
 const URGENT: ReadonlySet<EventKind> = new Set(['APPROVAL_WAITING', 'AREA_ALERT'])
 const urgencyOf = (kind: EventKind): PushUrgency => (URGENT.has(kind) ? 'high' : 'normal')
 
-/** Where its link leads: the notification's page; the factory's own bank account at once to the page where it is put right. */
-const pageOf = (row: { readonly id: string; readonly messageKey: string }, companyCode: string): string => (isAlwaysTold(row.messageKey) ? `/w/${encodeURIComponent(companyCode)}/finance/settings` : notificationPage(companyCode, row.id))
+/** Where its link leads: the notification's page; the news nobody can switch off at once to the page where it is put right. */
+const pageOf = (row: { readonly id: string; readonly messageKey: string; readonly recordId: string }, companyCode: string): string =>
+  isAlwaysTold(row.messageKey) ? `/w/${encodeURIComponent(companyCode)}${alwaysToldPage(row.messageKey, row.recordId)}` : notificationPage(companyCode, row.id)
 
 /** Which ways are delivered now: a mail may take long (a slow mail service), and a push must not wait for it. */
 export type InstantWay = 'EMAIL' | 'PUSH'
 
 /**
  * The instant mails and pushes of one event's notifications; how many went out each way. The worker sends the pushes with the bell and the
- * mails in the mails' own queue (`instantMailHandler`), so a call for help never waits behind a mail.
+ * mails in the mails' own queue (`instantMailHandler`), so a call for help never waits behind a mail. `again`: only the news nobody can switch
+ * off whose mail did not go yet (./alarms.ts).
  */
-export async function deliverInstant(caller: CommandCaller, eventId: string, ways: readonly InstantWay[] = ['PUSH', 'EMAIL']): Promise<{ readonly mailed: number; readonly pushed: number }> {
+export async function deliverInstant(caller: CommandCaller, eventId: string, ways: readonly InstantWay[] = ['PUSH', 'EMAIL'], again = false): Promise<{ readonly mailed: number; readonly pushed: number }> {
   const context = caller.factoryContext
   const tenantId = context && 'tenantId' in context ? context.tenantId : null
   if (!tenantId) return { mailed: 0, pushed: 0 }
   const now = serverClock.now()
   const calls = new Map<string, { readonly id: string; readonly userId: string }[]>()
+  /** The mail of a try that did not go: the same one goes again. */
+  const before = new Map<string, string>()
   const rows = await caller.withClient(async (client) => {
     const made = await client.notification.findMany({ where: { eventId, partyId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, select: NOTIFICATION_COLUMNS })
-    const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true } }) : []
-    const done = new Set(delivered.map((row) => `${row.notificationId}:${row.channel}`))
+    const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true, outcome: true, emailOutboundId: true } }) : []
+    const done = new Set(delivered.filter((row) => !again || row.outcome === 'SENT').map((row) => `${row.notificationId}:${row.channel}`))
+    for (const row of delivered) if (again && row.channel === 'EMAIL' && row.emailOutboundId) before.set(row.notificationId, row.emailOutboundId)
     // A call for help rings by its own alarm (modules/production/calls/phone-ring), with its own words: here it only has its mail.
     const wanted: { row: (typeof made)[number]; kind: EventKind; email: boolean; push: boolean }[] = []
     const matrices = new Map<string, Awaited<ReturnType<typeof matrixOf>>>()
@@ -66,7 +71,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
     const devices = new Map<string, boolean>()
     for (const row of made) {
       const kind = kindOf(row)
-      if (kind === null) continue
+      if (kind === null || (again && !isAlwaysTold(row.messageKey))) continue
       if (!matrices.has(row.userId)) matrices.set(row.userId, await matrixOf(client, row.userId, now))
       const choice = choiceOfNotice(matrices.get(row.userId)!.cells, row)
       const email = ways.includes('EMAIL') && choice.emailNow && !done.has(`${row.id}:EMAIL`)
@@ -121,11 +126,11 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
     const person = people.get(row.userId)
     if (!person) continue
     const page = pageOf(row, codes.get(row.companyId ?? '') ?? 'all')
-    // At night and on a day off the phone stays quiet: the bell has it.
-    if (byPush && push && push.unavailable === null && !(await push.quiet(caller, row.companyId, now))) {
+    // At night and on a day off the phone stays quiet: the bell has it. Not for the news nobody can switch off: money may leave before the morning.
+    if (byPush && push && push.unavailable === null && (isAlwaysTold(row.messageKey) || !(await push.quiet(caller, row.companyId, now)))) {
       // The words of a call that did not go out name who pressed: a lock screen says only what happened.
       const words = row.messageKey === 'notifications.calls.notSent' ? { ...pushMessageOf(row, person, names, page), ...notSentWordsOf(person.locale) } : pushMessageOf(row, person, names, page)
-      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: words, urgency: urgencyOf(kind) }, push)
+      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: words, urgency: isAlwaysTold(row.messageKey) ? 'high' : urgencyOf(kind) }, push)
       if (results.length === 0) continue
       const took = results.filter((entry) => entry.outcome === 'SENT').length
       if (took > 0) pushed += 1
@@ -140,21 +145,22 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
       const sentence = sentenceOf({ ...row, params: paramsFor(row.params, person.grains) }, names, person.locale)
       let outcome: { outcome: 'SENT' | 'FAILED'; outboundId: string | null; detail: string | null }
       try {
-        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: (isAlwaysTold(row.messageKey) ? alwaysSubject(person.locale, row.recordLabel) : `${row.recordLabel}: ${sentence}`).slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null, always: isAlwaysTold(row.messageKey) })
+        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: (isAlwaysTold(row.messageKey) ? alwaysSubject(person.locale, row.recordLabel, alwaysToldKind(row.messageKey)) : `${row.recordLabel}: ${sentence}`).slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null, always: isAlwaysTold(row.messageKey) ? alwaysToldKind(row.messageKey) : null, again: before.get(row.id) ?? null })
       } catch {
         outcome = { outcome: 'FAILED', outboundId: null, detail: 'the mail could not be made' }
       }
       if (outcome.outcome === 'SENT') mailed += 1
-      await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail)
+      // A second try that did not go either says nothing new, once its mail is known.
+      if (!again || outcome.outcome === 'SENT' || (outcome.outboundId && !before.has(row.id))) await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail, again ? `-again-${outcome.outcome}` : '')
     }
   }
   return { mailed, pushed }
 }
 
 /** One delivery row, in its own command keyed by the notification and the channel (a retry writes none twice). */
-async function logDelivery(caller: CommandCaller, notificationId: string, channel: 'EMAIL' | 'PUSH', outcome: 'SENT' | 'FAILED', outboundId: string | null, detail: string | null): Promise<void> {
-  await command(caller, { name: 'notifications.delivered', idempotencyKey: `notify-deliver-${notificationId}-${channel}`, input: { notificationId, channel } }, async (tools) => {
-    await logDeliveries(tools.tx, [{ id: newId(), notificationId, outcome, emailOutboundId: outcome === 'SENT' ? outboundId : null, detail: outcome === 'SENT' ? null : detail }], tools.now, tools.context.requestId, channel)
+async function logDelivery(caller: CommandCaller, notificationId: string, channel: 'EMAIL' | 'PUSH', outcome: 'SENT' | 'FAILED', outboundId: string | null, detail: string | null, time = ''): Promise<void> {
+  await command(caller, { name: 'notifications.delivered', idempotencyKey: `notify-deliver-${notificationId}-${channel}${time}`, input: { notificationId, channel } }, async (tools) => {
+    await logDeliveries(tools.tx, [{ id: newId(), notificationId, outcome, emailOutboundId: outboundId, detail: outcome === 'SENT' ? null : detail }], tools.now, tools.context.requestId, channel)
     tools.audit({ recordType: 'Notification', recordId: notificationId, after: { channel, outcome, ...(outboundId ? { emailOutboundId: outboundId } : {}) } })
     return null
   })
