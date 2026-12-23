@@ -1,3 +1,6 @@
+import { moneyReachesFurther, reachesOf, type RoleInTime } from '@nexus/factory-domain/auth/roles/money-reach'
+import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { Assignment, Role, User, Worker, WorkerLanguage } from '../../shared/api'
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Loaded, Notice, ScopeChoice, ScopeOption, StepUpModel } from '../../shared/model'
@@ -156,6 +159,35 @@ export function raises(roleId: string, held: readonly Assignment[], roles: reado
   const permissions = new Set(live.flatMap((item) => item?.permissions ?? []))
   const grains = new Set(live.flatMap((item) => item?.grains ?? []))
   return role.permissions.some((permission) => !permissions.has(permission)) || role.grains.some((grain) => !grains.has(grain))
+}
+
+/** Two roles that together show money further than it was given (factory-domain auth/roles/money-reach; the server refuses it the same way). */
+export interface MoneyFurther {
+  readonly grains: readonly Grain[]
+  /** Shows money of some companies, sites or customers only. */
+  readonly limited: Pick<Role, 'key' | 'name'>
+  readonly wider: Pick<Role, 'key' | 'name'>
+}
+
+const DRAFT = 'draft'
+/** With this role given too (`draft`), or as they stand; null: money stays where it was given. */
+export function moneyFurther(assignments: readonly Assignment[], roles: readonly Role[], companies: readonly ScopeOption[], now: Date, draft: GiveRoleDraft | null = null): MoneyFurther | null {
+  const roleOf = new Map(roles.map((role) => [role.id, role]))
+  const inTime = (id: string, roleId: string, scope: { allCompanies: boolean; companyIds: readonly string[]; siteIds: readonly string[]; partyIds?: readonly string[] }, from: Date, to: Date | null): RoleInTime[] => {
+    const role = roleOf.get(roleId)
+    if (!role) return []
+    return [{ id, role: { permissions: role.permissions as Permission[], grains: role.grains as Grain[], requireMfa: role.requireMfa }, scope: { allCompanies: scope.allCompanies, companyIds: scope.allCompanies ? [] : scope.companyIds, siteIds: scope.siteIds, partyIds: scope.partyIds ?? [] }, validFrom: from, validTo: to }]
+  }
+  const held = assignments.filter((one) => one.endedAt === null).flatMap((one) => inTime(one.id, one.roleId, one, new Date(one.validFrom), one.validTo ? new Date(one.validTo) : null))
+  const [from, to] = [draft ? dayStart(draft.validFrom) : undefined, draft ? dayEnd(draft.validTo) : undefined]
+  if (draft) held.push(...inTime(DRAFT, draft.roleId, draft.scope, from ? new Date(from) : now, to ? new Date(to) : null))
+  const reaches = moneyReachesFurther(held, new Map(companies.flatMap((company) => company.sites.map((site) => [site.id, company.id] as const))), now)
+  const mine = draft ? reachesOf(reaches, new Set([DRAFT])) : reaches
+  const first = mine[0]
+  if (!first) return null
+  const showing = first.limited.find((id) => id === DRAFT) ?? first.limited[0]!
+  const named = (id: string) => roleOf.get(id === DRAFT ? draft!.roleId : assignments.find((one) => one.id === id)!.roleId)!
+  return { grains: mine.filter((reach) => reach.wider === first.wider && reach.limited.includes(showing)).map((reach) => reach.grain), limited: named(showing), wider: named(first.wider) }
 }
 
 /** A date input's value (YYYY-MM-DD) as the start or end instant of that day (UTC). */

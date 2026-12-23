@@ -905,6 +905,7 @@
       "notActive": "Only for an active person.",
       "notJoined": "Not joined yet: invite them again (Users › Invite people) for a new link.",
       "ownerGivesPrices": "Only the Owner gives a role that sees prices.",
+      "moneyFurther": "Two roles of this person do not go together: one shows money for some companies, sites or customers only, the other reaches further. Give the role with the money for everything, or limit the other one in the same way.",
       "notSuspended": "Only for a suspended person.",
       "deactivated": "This person is deactivated.",
       "lastAdmin": "Held: the last administrator. Give another person the administrator role first.",
@@ -922,6 +923,13 @@
     "live": "Live",
     "ended": "Ended",
     "end": "End",
+    "further": {
+      "title": "These two roles do not go together for {name}",
+      "has": "{name} sees more than they should: two roles do not go together",
+      "why": "“{limited}” shows money ({money}) for some companies, sites or customers only. “{wider}” reaches further, and that money shows there too.",
+      "do": "Give “{limited}” for everything “{wider}” reaches, or limit “{wider}” in the same way.",
+      "held": "The two roles do not go together: see why."
+    },
     "give": {
       "title": "Give {name} a role",
       "role": "Role",

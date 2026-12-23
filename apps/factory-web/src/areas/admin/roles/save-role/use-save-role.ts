@@ -47,7 +47,7 @@ export function useSaveRole(api: ApiClient, role: Role | null, reload: () => voi
     } catch (error) {
       if (isStepUpCancelled(error)) return setReview({ phase: 'ready', review: reviewed, problem: null, paths: [] })
       const problem = saveProblem(error)
-      setReview({ phase: 'ready', review: reviewed, problem: problem.key === 'saveRole.problem.refused' ? null : problem.key, paths: problem.paths })
+      setReview({ phase: 'ready', review: reviewed, problem: problem.key === 'saveRole.problem.refused' ? null : problem.key, paths: problem.paths, ...(problem.money ? { money: problem.money } : {}) })
       if (problem.key === 'saveRole.problem.stale') reload()
     }
   }
