@@ -318,8 +318,8 @@ export type PlanStockRow = PlanStock
 
 /**
  * The site's stock of these items, per colour and lot (on hand above 0), with the hides that hold it: what somebody here can take for our
- * work. Not in it: what lies outside the house (at a workshop, a customer, on a lorry between two plants), what lies at a hold place and has
- * no lot to say why (quality/holds/stock), and what a customer owns, save that customer's own for `forPartyId`'s work.
+ * work. Not in it: what lies outside the house (at a workshop, a customer, on a lorry between two plants) and what a customer owns, save
+ * that customer's own for `forPartyId`'s work.
  */
 export async function readStock(db: Reader, siteId: string, itemIds: readonly string[] | null, forPartyId: string | null = null): Promise<PlanStock[]> {
   if (itemIds !== null && itemIds.length === 0) return []
@@ -327,9 +327,8 @@ export async function readStock(db: Reader, siteId: string, itemIds: readonly st
   const where: Prisma.StockMoveWhereInput = { AND: [{ siteId, ...(itemIds === null ? {} : { itemId: { in: [...itemIds] } }) }, ours] }
   const here: Prisma.LocationWhereInput = { kind: { notIn: [...AWAY_PLACES] as LocationKind[] } }
   const by = ['itemId', 'itemColourId', 'lotId', 'hideId'] as const
-  const open: Prisma.LocationWhereInput = { kind: { notIn: [...AWAY_PLACES, 'QUARANTINE'] as LocationKind[] } }
-  const into = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { OR: [{ lotId: { not: null }, toLocation: { is: here } }, { lotId: null, toLocation: { is: open } }] }] }, _sum: { baseQuantity: true } })
-  const outOf = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { OR: [{ lotId: { not: null }, fromLocation: { is: here } }, { lotId: null, fromLocation: { is: open } }] }] }, _sum: { baseQuantity: true } })
+  const into = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { toLocation: { is: here } }] }, _sum: { baseQuantity: true } })
+  const outOf = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { fromLocation: { is: here } }] }, _sum: { baseQuantity: true } })
   const perHide = new Map<string, { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; quantity: Decimal }>()
   const add = (row: (typeof into)[number], sign: 1 | -1) => {
     const key = [row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')

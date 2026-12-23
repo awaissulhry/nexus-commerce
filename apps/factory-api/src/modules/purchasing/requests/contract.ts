@@ -66,6 +66,8 @@ const requestView = output({
   warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string() })),
   /** What stands behind the same thing for the orders of the site now (planning/readiness/cover); null: they miss none, the row is decided, or the reader does not reach every customer. */
   cover: output(coverFields).nullable(),
+  /** New ones were asked from a supplier for bad goods of it, and it is not settled; `supplier`: which, for a reader who reaches every customer. */
+  replacement: output({ supplier: z.string().nullable() }).nullable(),
   plan: output({
     runId: id(),
     runStatus: z.string(),
@@ -91,9 +93,11 @@ const requestView = output({
   }).nullable(),
   reorder: output({
     method: z.enum(REORDER_METHODS),
-    /** usable + on order − reserved, base unit. */
+    /** usable + waiting + on order − reserved, base unit. */
     position: z.string(),
     usable: z.string(),
+    /** Here, and only waiting for a test or a check. */
+    waiting: z.string(),
     onOrder: z.string(),
     reserved: z.string(),
     /** The reorder point (REORDER_POINT) or the minimum (MIN_MAX). */

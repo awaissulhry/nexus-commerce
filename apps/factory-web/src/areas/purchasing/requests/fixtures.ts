@@ -67,6 +67,7 @@ function plan(over: Over): BuyRequest {
     hold: null,
     warnings: [],
     cover: null,
+    replacement: null,
     plan: {
       runId: RUN,
       runStatus: 'DONE',
@@ -124,7 +125,7 @@ function reorder(over: Over): BuyRequest {
     unitPrice: '1.850000',
     expectedAmount: 37000,
     plan: null,
-    reorder: { method: 'REORDER_POINT', position: '22', usable: '40', onOrder: '0', reserved: '18', level: '24', triggered: true, quantity: '150', why: 'position at or below the point', note: null },
+    reorder: { method: 'REORDER_POINT', position: '22', usable: '40', waiting: '0', onOrder: '0', reserved: '18', level: '24', triggered: true, quantity: '150', why: 'position at or below the point', note: null },
     ...rest,
   }
 }

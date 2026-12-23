@@ -69,6 +69,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   asker: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['tasks.manage'])] }),
   // The stock's page and the plan's count: every customer.
   stock: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['inventory.stock.view', 'inventory.adjust', 'planning.view', 'planning.run'])] }),
+  always: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['planning.view', 'planning.items.manage'])] }),
   // Kept to this supplier: no customer.
   kept: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'], [P2])] }),
 }
@@ -529,14 +530,63 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await gone(pressed.order.id)
   })
 
-  it('bad pieces at the hold place are no stock and cover nothing, also where a material has no lots', async () => {
+  it('new ones the supplier was asked for are said on the row, by name only to who reaches every customer', async () => {
+    expect((await listed()).map((row) => row.replacement)).toEqual((await listed()).map(() => null))
+    const claim = newId()
+    await replica(
+      `INSERT INTO "SupplierClaim" (id, "tenantId", "companyId", "siteId", number, "partyId", kind, "foundAt", reason, remedy, status, "sentAt", "sentById", "updatedAt") VALUES ($1, $2, $3, $4, 'SEED-RC-0090', $5, 'CLAIM', 'RECEIPT', 'Made-up fault', 'REPLACEMENT', 'SENT', now(), $6, now())`,
+      [claim, tenant, companyA, siteA1, P2, buyerUser.id],
+    )
+    await replica(`INSERT INTO "SupplierClaimLine" (id, "tenantId", "siteId", "partyId", "claimId", seq, "itemId", quantity, uom, "baseQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, 10, $6, '4', 'PCS', '4', now())`, [newId(), tenant, siteA1, P2, claim, ZIP])
+    const rows = await listed()
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row.replacement).toEqual({ supplier: expect.stringMatching(/\S/) })
+    const theirs = ((await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')).requests as Json[]).filter((row) => row.item.id === ZIP)
+    expect(theirs.map((row) => row.replacement)).toEqual(theirs.map(() => ({ supplier: null })))
+    await replica(`UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made-up.' WHERE id = $1`, [claim])
+    expect((await listed()).every((row) => row.replacement === null)).toBe(true)
+  })
+
+  it('goods that came and wait for their check are stock tomorrow: the number "always" asks for nothing more, and says them while it still does', async () => {
+    await wall('always', 'PUT', '/planning/always', { siteId: siteA1, itemId: lining, itemColourId: liningGRY, always: '500000' })
+    const shelf = async () => (await queue()).requests.find((row: Json) => row.kind === 'REORDER' && row.item.id === lining && row.colour?.id === liningGRY) as Json | undefined
+    const before = (await shelf())!
+    expect(before.reorder).toMatchObject({ waiting: '0.0000', triggered: true })
+    const [bin] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [siteA1])
+    const came = async (code: string, quantity: string) => {
+      const lot = newId()
+      await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'RELEASED', now(), now())`, [lot, tenant, companyA, siteA1, lining, liningGRY, code])
+      await wall('stock', 'POST', '/inventory/adjustments', { siteId: siteA1, itemId: lining, itemColourId: liningGRY, lotId: lot, locationId: bin!.id, direction: 'IN', quantity, note: 'Made-up lot.' }, 201)
+      await replica(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE' WHERE id = $1`, [lot])
+      return lot
+    }
+    await came('SEED-WAITS-1', '100')
+    const some = (await shelf())!
+    expect(some.reorder).toMatchObject({ usable: before.reorder.usable, waiting: '100.0000' })
+    expect(Number(before.reorder.quantity) - Number(some.reorder.quantity)).toBe(100)
+    const all = await came('SEED-WAITS-2', '500000')
+    expect(await shelf()).toBeUndefined()
+    // Found bad: it is asked for again.
+    await replica(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [all])
+    expect((await shelf())!.reorder).toMatchObject({ waiting: '100.0000', quantity: some.reorder.quantity })
+  })
+
+  it('bad pieces at the hold place are no stock and cover nothing, beside good ones too, also where a material has no lots', async () => {
     const before = await stock()
-    const [hold] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'QUARANTINE' ORDER BY code LIMIT 1`, [siteA1])
-    await wall('stock', 'POST', '/inventory/adjustments', { siteId: siteA1, itemId: ZIP, locationId: hold!.id, direction: 'IN', quantity: '4', note: 'Made-up bad pieces.' }, 201)
+    const place = async (kind: string) => (await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = $2::"LocationKind" ORDER BY code LIMIT 1`, [siteA1, kind]))[0]!.id
+    const comes = async (locationId: string, quantity: string) => wall('stock', 'POST', '/inventory/adjustments', { siteId: siteA1, itemId: ZIP, locationId, direction: 'IN', quantity, note: 'Made-up pieces.' }, 201)
+    await comes(await place('QUARANTINE'), '4')
     const after = await stock()
     expect(after.numbers).toMatchObject({ onHold: '4.0000', missing: before.numbers.missing })
     expect(after.cover).toEqual(before.cover)
+    // Five good ones: these five are not missing any more, and the four stay what they are.
+    await comes(await place('BIN'), '5')
+    const less = (Number(before.numbers.missing) - 5).toFixed(4)
+    expect(await stock()).toMatchObject({ numbers: { onHold: '4.0000', missing: less }, cover: { toBuy: less } })
+    // "You want so many always" counts the good ones only.
+    await wall('always', 'PUT', '/planning/always', { siteId: siteA1, itemId: ZIP, itemColourId: null, always: '6' })
+    expect((await listed()).find((row) => row.kind === 'REORDER')).toMatchObject({ reorder: { usable: '5.0000', triggered: true } })
     await count()
-    expect((await listed()).find((row) => row.kind === 'PLAN')).toMatchObject({ quantity: before.cover.toBuy })
+    expect((await listed()).find((row) => row.kind === 'PLAN')).toMatchObject({ quantity: less })
   })
 })

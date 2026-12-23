@@ -403,5 +403,7 @@
     "partLate": "di questi {quantity} {uom} sono in ritardo",
     "written": "altri {quantity} {uom} sono su {order}, che non è ancora partito",
     "waitsYes": "altri {quantity} {uom} sono su {order}, che aspetta un sì"
-  }
+  },
+  "replacement": "Per la merce non buona è già stata chiesta la sostituzione a {supplier}. Spunta questa riga solo se non vuoi aspettarla.",
+  "replacementHidden": "Per la merce non buona è già stata chiesta la sostituzione. Spunta questa riga solo se non vuoi aspettarla."
 }

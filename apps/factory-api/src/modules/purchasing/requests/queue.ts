@@ -76,6 +76,7 @@ export function requestView(built: Built, withCost: boolean, whole: boolean) {
     hold: built.hold,
     warnings: [...built.warnings],
     cover: built.cover && whole ? coverView(built.cover) : null,
+    replacement: built.replacement !== null ? { supplier: whole ? built.replacement : null } : null,
     plan: plan
       ? {
           runId: plan.runId,
@@ -104,6 +105,7 @@ export function requestView(built: Built, withCost: boolean, whole: boolean) {
           method: reorder.method,
           position: reorder.need.position,
           usable: reorder.stock.usable,
+          waiting: reorder.stock.waiting,
           onOrder: reorder.stock.onOrder,
           reserved: reorder.stock.reserved,
           level: reorder.need.level,

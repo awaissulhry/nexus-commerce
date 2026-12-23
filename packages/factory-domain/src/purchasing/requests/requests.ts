@@ -91,6 +91,8 @@ export interface StockPosition {
   readonly onOrder: DecimalInput
   /** What ACTIVE reservations hold and was not issued yet. */
   readonly reserved: DecimalInput
+  /** What is here and only waits for its test or its check: it is stock tomorrow, so nobody orders it a second time. Bad goods are never in it. */
+  readonly waiting?: DecimalInput
 }
 
 export type LotStepRule = 'LOT_SIZE' | 'UP_TO_MAXIMUM' | 'MINIMUM' | 'MULTIPLE' | 'MAXIMUM'
@@ -121,9 +123,9 @@ const above0 = (value: string | null): Decimal | null => {
   return parsed !== null && parsed.gt(0) ? parsed : null
 }
 
-/** usable + on order − reserved; below 0 when more is reserved than the site has and expects (a real shortage). */
+/** usable + waiting + on order − reserved; below 0 when more is reserved than the site has and expects (a real shortage). */
 export function positionOf(stock: StockPosition): string {
-  return q4(roundTo(decimalOf(stock.usable).plus(decimalOf(stock.onOrder)).minus(decimalOf(stock.reserved)), { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }))
+  return q4(roundTo(decimalOf(stock.usable).plus(decimalOf(stock.waiting ?? '0')).plus(decimalOf(stock.onOrder)).minus(decimalOf(stock.reserved)), { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }))
 }
 
 /** The site's minimum, steps and maximum on an order quantity (base unit), rounded up: never less than asked but by the maximum. */
@@ -184,7 +186,7 @@ const n = (value: DecimalInput): string => {
 
 /** The reorder row's "why", in words (the screens show their own words from the numbers). */
 export function reorderWhy(need: ReorderNeed, stock: StockPosition, uom: Uom): string {
-  const position = `Stock ${n(need.position)} ${uom} (usable ${n(stock.usable)} + on order ${n(stock.onOrder)} − reserved ${n(stock.reserved)})`
+  const position = `Stock ${n(need.position)} ${uom} (usable ${n(stock.usable)}${decimalOf(stock.waiting ?? '0').gt(0) ? ` + waiting for a check ${n(stock.waiting!)}` : ''} + on order ${n(stock.onOrder)} − reserved ${n(stock.reserved)})`
   if (need.method === 'REORDER_POINT') {
     return need.triggered ? `${position} is at or below the reorder point ${n(need.level)}: order ${n(need.quantity)} ${uom}.` : `${position} is above the reorder point ${n(need.level)}.`
   }

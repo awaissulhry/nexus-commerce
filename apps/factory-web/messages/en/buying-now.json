@@ -403,5 +403,7 @@
     "partLate": "{quantity} {uom} of them are late",
     "written": "{quantity} {uom} more are on {order}, which did not go yet",
     "waitsYes": "{quantity} {uom} more are on {order}, which waits for a yes"
-  }
+  },
+  "replacement": "New ones were asked from {supplier} for bad goods. Tick this line only if you do not want to wait for them.",
+  "replacementHidden": "New ones were asked for, for bad goods. Tick this line only if you do not want to wait for them."
 }

@@ -5,6 +5,17 @@ import type { Lying } from '../../inventory/stock-now/lying'
 import { stockNeedsOf } from './missing'
 import type { LivePlan } from './service'
 
+/** Of what lies in the house and is ours: what only waits for its test or its check, by `<item>|<colour or nothing>`. */
+export function waitingOf(lying: readonly Lying[]): Map<string, Decimal> {
+  const waits = new Map<string, Decimal>()
+  for (const part of lying) {
+    if (part.place.away || part.lot?.ownerPartyId != null || !onlyWaits(part.hold?.why ?? null)) continue
+    const key = `${part.balance.itemId}|${part.balance.itemColourId ?? ''}`
+    waits.set(key, (waits.get(key) ?? ZERO).plus(part.balance.onHand))
+  }
+  return waits
+}
+
 /**
  * WHAT IS STILL TO BUY of a material a site misses: THE one answer (factory-domain planning/readiness/missing coverOf says what each part means)
  * for Stock, Today, the list "To buy" and the order window, so no page asks to buy what another page says is here or on its way.
@@ -14,12 +25,7 @@ import type { LivePlan } from './service'
  * Reads nothing itself; a material that misses nothing has no entry.
  */
 export function coversOf(live: LivePlan, lying: readonly Lying[]): Map<string, MissingCover> {
-  const waits = new Map<string, Decimal>()
-  for (const part of lying) {
-    if (part.place.away || part.lot?.ownerPartyId != null || !onlyWaits(part.hold?.why ?? null)) continue
-    const key = `${part.balance.itemId}|${part.balance.itemColourId ?? ''}`
-    waits.set(key, (waits.get(key) ?? ZERO).plus(part.balance.onHand))
-  }
+  const waits = waitingOf(lying)
   const orders = new Map(live.inputs.purchases.map((line) => [line.purchaseOrderLineId, { id: line.purchaseOrderId, status: line.purchaseOrderStatus }]))
   const purchases = new Map<string, ReturnType<typeof usefulPurchasesOf>>()
   for (const [index, line] of live.plan.requirements.entries()) {

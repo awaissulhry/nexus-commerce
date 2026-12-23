@@ -443,6 +443,8 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
             </span>
           ))
         : null}
+      {row.reorder && Number(row.reorder.waiting) > 0 ? <span className="fw-bn-hint">{t('behind.waits', { quantity: quantity(row.reorder.waiting, locale), uom: unit })}</span> : null}
+      {row.replacement ? <span className="fw-bn-warn">{row.replacement.supplier ? t('replacement', { supplier: row.replacement.supplier }) : t('replacementHidden')}</span> : null}
       {since ? <span className="fw-bn-warn">{since.orders.length > 0 ? t('orderedSince', { orders: since.orders.map((order) => order.number).join(', ') }) : t('orderedSinceHidden')}</span> : null}
       {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: t(`uom.${also.uom}`) })}</span> : null}
       {row.hold && row.hold.code !== 'NO_SUPPLIER' ? <span className="fw-bn-warn">{t(`hold.${row.hold.code}`)}</span> : null}

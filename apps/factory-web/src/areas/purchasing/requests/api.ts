@@ -70,6 +70,8 @@ export const requestSchema = z.object({
   warnings: z.array(coded(REQUEST_WARNINGS)),
   /** What stands behind the same thing for the orders now; null: they miss none of it, or the reader does not reach every customer. */
   cover: z.object(coverFields).nullable(),
+  /** New ones were asked from a supplier for bad goods of it. */
+  replacement: z.object({ supplier: z.string().nullable() }).nullable(),
   plan: z
     .object({
       runId: z.string(),
@@ -99,6 +101,7 @@ export const requestSchema = z.object({
       method: z.enum(REORDER_METHODS),
       position: z.string(),
       usable: z.string(),
+      waiting: z.string(),
       onOrder: z.string(),
       reserved: z.string(),
       level: z.string(),

@@ -52,12 +52,17 @@ describe('To buy', () => {
     expect(usualTicks([zip()])).toEqual(['asked:q-1'])
     expect(usualTicks([zip(), buyRow()])).toEqual(['plan:r-1'])
     expect(usualTicks([zip({ orderedSince: { orders: [{ id: 'po-1', number: 'SEED-PO-0031' }] } })])).toEqual([])
+    // The supplier was asked to send new ones: nobody buys them beside that by itself.
+    expect(usualTicks([buyRow({ replacement: { supplier: 'Seed Zips' } })])).toEqual([])
   })
 
   it('a window for one thing opens with one line of it: what the app counted, else what was asked for, with the number the orders still miss', () => {
     const asked = askedRow({ item: buyRow().item, supplier: buyRow().supplier, hold: null, asked: { ...askedRow().asked!, forOrders: '3.5000' } })
     expect(linesOf([asked, buyRow()], true, false)).toEqual({ rows: [buyRow()], typed: {} })
     expect(linesOf([asked, { ...asked, refId: 'q-2' }], true, true)).toEqual({ rows: [asked], typed: { 'ASKED:q-1': '3,5' } })
+    // From what the orders miss, the shelf's own line stays on the list; without that number it is ordered as it is.
+    const shelf = shelfRow({ item: buyRow().item })
+    expect([linesOf([shelf, buyRow()], true, false).rows, linesOf([shelf], true, false).rows, linesOf([shelf], false, false).rows]).toEqual([[buyRow()], [], [shelf]])
     // Nothing is missing: the person wants more, so the line keeps what was asked for.
     expect(linesOf([asked], false, false)).toEqual({ rows: [asked], typed: {} })
     expect(linesOf([], true, false)).toEqual({ rows: [], typed: {} })
@@ -232,6 +237,8 @@ describe('the page "To buy"', () => {
     const row = buyRow({ cover, plan: { ...buyRow().plan!, toBuy: '20.0000' } })
     const html = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [row] }), onAction: nothing }))
     for (const text of ['20 pcs missing for order', '20 pcs more are here and wait for a check', '30 pcs more come by ', '06', '10 pcs more are on SEED-PO-0007, which waits for a yes']) expect(html, text).toContain(text)
+    const more = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [buyRow({ replacement: { supplier: 'Seed Zips' } }), shelfRow({ reorder: { ...shelfRow().reorder!, waiting: '12.0000' } })] }), onAction: nothing }))
+    for (const text of ['New ones were asked from Seed Zips for bad goods', '12 pcs more are here and wait for a check']) expect(more, text).toContain(text)
     const since = (orders: { id: string; number: string }[]) => render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [askedRow({ asked: { ...askedRow().asked!, orderedSince: { orders } } })] }), onAction: nothing }))
     expect(since([{ id: 'po-7', number: 'SEED-PO-0007' }])).toContain('Ordered since then: SEED-PO-0007')
     expect(since([])).toContain('The same thing was ordered since then')

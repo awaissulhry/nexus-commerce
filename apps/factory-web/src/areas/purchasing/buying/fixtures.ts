@@ -33,6 +33,7 @@ export const buyRow = (extra: Partial<BuyRequest> = {}): BuyRequest => ({
   currency: 'EUR',
   hold: null,
   warnings: [],
+  replacement: null,
   cover: { onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: '80.0000' },
   plan: {
     runId: 'run-1',
@@ -69,7 +70,7 @@ export const shelfRow = (extra: Partial<BuyRequest> = {}): BuyRequest =>
     quantity: '60.0000',
     cover: null,
     plan: null,
-    reorder: { method: 'MIN_MAX', position: '18.0000', usable: '18.0000', onOrder: '0.0000', reserved: '0.0000', level: '20.0000', triggered: true, quantity: '22.0000', why: '', note: null },
+    reorder: { method: 'MIN_MAX', position: '18.0000', usable: '18.0000', waiting: '0.0000', onOrder: '0.0000', reserved: '0.0000', level: '20.0000', triggered: true, quantity: '22.0000', why: '', note: null },
     ...extra,
   })
 

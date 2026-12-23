@@ -114,18 +114,19 @@ export function groupsOf(rows: readonly BuyRequest[], today: string): BuyGroup[]
 
 /**
  * The things ticked when the page opens: everything one press can order, each thing once. What somebody asked for waits for a tick of its own
- * while the app has the same on the list, or when something that brings it was ordered since.
+ * while the app has the same on the list, or when something that brings it was ordered since; so does a thing the supplier was asked to send new.
  */
-export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => canOrder(row) && alsoCounted(row, rows) === null && !row.asked?.orderedSince).map((row) => row.id)
+export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => canOrder(row) && alsoCounted(row, rows) === null && !row.asked?.orderedSince && row.replacement === null).map((row) => row.id)
 
 /**
- * The lines of the list a window opens with for one material: what the app counted; else the one somebody asked for first, with what the orders
- * still miss (`short`: the person came from that number). Never both: the thing would come twice.
+ * The lines of the list a window opens with for one material: what the app counted; else the one somebody asked for first. Never both: the thing
+ * would come twice. `short`: the person came from what the orders miss, so the shelf's line ("you want 20 always") stays on the list, and a line
+ * somebody asked for gets that number.
  */
 export function linesOf(rows: readonly BuyRequest[], short: boolean, comma: boolean): { readonly rows: readonly BuyRequest[]; readonly typed: Readonly<Record<string, string>> } {
-  const counted = rows.filter((row) => row.kind !== 'ASKED')
+  const counted = rows.filter((row) => row.kind === 'PLAN' || (!short && row.kind === 'REORDER'))
   if (counted.length > 0) return { rows: counted, typed: {} }
-  const [first] = rows
+  const first = rows.find((row) => row.kind === 'ASKED')
   if (!first) return { rows: [], typed: {} }
   const left = short ? first.asked?.forOrders : null
   return { rows: [first], typed: left ? { [lineKey({ kind: first.kind, id: first.refId }, first.item.id, first.colour?.id ?? null)]: asTyped(left, comma) } : {} }

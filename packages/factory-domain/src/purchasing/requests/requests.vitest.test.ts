@@ -36,6 +36,9 @@ describe('reorder points and min/max (base unit)', () => {
   it('counts usable + on order − reserved', () => {
     expect(positionOf({ usable: '10', onOrder: '12', reserved: '4' })).toBe('18.0000')
     expect(positionOf({ usable: '0', onOrder: '0', reserved: '6' })).toBe('-6.0000')
+    // What came and waits for its check is stock tomorrow: nobody orders it a second time.
+    expect(positionOf({ usable: '10', waiting: '100', onOrder: '12', reserved: '4' })).toBe('118.0000')
+    expect(reorderNeedOf(rule(), { usable: '4', waiting: '100', onOrder: '0', reserved: '0' })).toMatchObject({ triggered: false })
   })
 
   it('orders the lot size at or below the reorder point, then the site’s minimum, steps and maximum', () => {
