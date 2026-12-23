@@ -988,6 +988,22 @@ describe('one paper, one piece of news for its customer', () => {
     expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Credit note|Nota di credito) ${number} — `))])
   })
 
+  it('a company on another clock: the news, the request and the invoice name the same day to pay', async () => {
+    for (const zone of ['Asia/Karachi', 'America/New_York']) {
+      await admin(`UPDATE "Company" SET timezone = $1 WHERE id = $2`, [zone, A.companyA])
+      try {
+        const one = await draft()
+        const number = await pressed(one)
+        expect(await mailed('pays', number), zone).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
+        // The end of that day on the company's clock, as its pages say it.
+        expect(await admin(`SELECT to_char("dueAt" AT TIME ZONE $2, 'YYYY-MM-DD HH24:MI') AS due FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'PAY_INVOICE'`, [one.id, zone]), zone).toEqual([{ due: `${YEAR}-12-31 23:59` }])
+        expect(await admin(`SELECT "paymentTerms"->'installments'->0->>'dueDate' AS due FROM "Invoice" WHERE id = $1`, [one.id]), zone).toEqual([{ due: `${YEAR}-12-31` }])
+      } finally {
+        await admin(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = $1`, [A.companyA])
+      }
+    }
+  })
+
   it('words typed beside the paper are a message of their own; a paper nobody mails is told by the news alone', async () => {
     const spoken = await draft()
     await pressed(spoken, { message: 'Made-up: our bank account is new.' })
