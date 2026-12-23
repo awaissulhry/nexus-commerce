@@ -1,7 +1,7 @@
 import type { OpenPaper } from '@nexus/factory-domain/compliance/add-paper/rules'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import type { CommandCaller } from '../../../core/command'
@@ -14,7 +14,7 @@ import { systemView } from '../../production/scans/access'
 import { readCells } from '../../production/serials/store'
 import { certificateOf } from '../../quality/final/facts'
 import { officeOf } from '../certificates/certificates'
-import { boxesForPaper } from '../../shipping/papers-needed/full-box'
+import { boxesForPaper } from '../../shipping/papers-needed/boxes-waiting'
 import { openPapersOfWorkOrder } from './read'
 
 /**
@@ -33,8 +33,8 @@ export interface PaperWait {
   readonly place: { readonly companyId: string; readonly siteId: string; readonly partyId: string | null }
   /** The baskets, the one that waits longest first. */
   readonly baskets: readonly { readonly id: string; readonly code: string }[]
-  /** The packed boxes that can not leave without it (../../shipping/papers-needed/full-box.ts), the oldest first. */
-  readonly boxes: readonly { readonly id: string; readonly number: string; readonly customer: string; readonly pieces: number }[]
+  /** The packed boxes that can not leave without it (../../shipping/papers-needed/boxes-waiting.ts), the oldest first. */
+  readonly boxes: readonly { readonly id: string; readonly number: string; readonly customer: string; readonly pieces: number; readonly leaves: BusinessDate | null }[]
   readonly since: Date
   /** Whose work it is. */
   readonly right: Permission
@@ -95,7 +95,7 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
         const papers = missing.length > 1 ? 'BOTH' : missing[0] === 'LEAFLET' ? 'USER_INFORMATION' : 'DECLARATION'
         const key = `${style.id}|${papers}|${box.companyId}|${box.siteId}|${box.partyId}`
         const known = waits.get(key)
-        const boxes = [...(known?.boxes ?? []), { id: box.shipmentId, number: box.number, customer: box.customer, pieces: box.pieces }]
+        const boxes = [...(known?.boxes ?? []), { id: box.shipmentId, number: box.number, customer: box.customer, pieces: box.pieces, leaves: box.leaves }]
         waits.set(key, { style, papers, right, place: { companyId: box.companyId, siteId: box.siteId, partyId: box.partyId }, baskets: known?.baskets ?? [], boxes, since: known && known.since < box.since ? known.since : box.since })
       }
     }

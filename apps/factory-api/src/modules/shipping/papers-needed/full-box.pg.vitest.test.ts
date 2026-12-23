@@ -57,7 +57,7 @@ describe('a full box that waits for a paper', () => {
       expect(made[0]).toMatchObject({ status: 'OPEN', assigneeId: expect.any(String), createdById: SYSTEM_ACTOR_ID })
       expect((await paperOf(box.id)).asked).toEqual(expect.any(String))
       // It stands on Today of who makes it, with the box and the customer; never for who may not read this customer, nor for another role.
-      expect(await today({})).toEqual([{ papers: 'BOTH', baskets: [], boxes: [{ id: box.id, number: box.number, customer: expect.any(String), pieces: 2 }] }])
+      expect(await today({})).toEqual([{ papers: 'BOTH', baskets: [], boxes: [{ id: box.id, number: box.number, customer: expect.any(String), pieces: 2, leaves: '2026-12-10' }] }])
       expect(await today({ parties: [newId()] })).toEqual([])
       expect(await today({ permissions: ['shipping.view', 'shipping.pack'] })).toEqual([])
 
