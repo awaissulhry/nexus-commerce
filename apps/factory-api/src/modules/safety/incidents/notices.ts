@@ -10,6 +10,9 @@ import { FATAL_OPEN_TIMER_KIND, fatalDueAtOf, KIND_WORDS, reminderHoursOf, type 
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
+import { placeForUsers } from '../../production/calls/place-words'
+import { placeLocalesOf } from '../../production/calls/store'
+import { isSaidMistake } from './hurt-calls'
 import { questionOf, runsUnwritten } from './owed'
 import { firstOfItsPress, stillWaits } from './refused-reports'
 
@@ -150,14 +153,17 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
       if (!call) return []
       const place = { companyId: call.station.companyId, siteId: call.siteId }
       const users = await holdersAt(context, SAFETY_INCIDENTS_MANAGE, place, null)
+      // The place in the language of each one who is told (production/calls/place-words); a call said to be a mistake asks that first.
+      const placeOf = await placeForUsers(context.tx, call.standsElsewhere ? call.place : null, place.companyId, (await placeLocalesOf(context.tx, [place.companyId]))(place.companyId), users)
+      const mistake = await isSaidMistake(context.tx, payload.recordId)
       return users.map((userId) => ({
         userId,
         category: 'ALERT' as const,
         // Where it was: never who called.
-        record: { type: 'HelpCall', id: payload.recordId, label: (call.standsElsewhere ? call.place : call.station.name) ?? call.station.site.name },
+        record: { type: 'HelpCall', id: payload.recordId, label: (call.standsElsewhere ? placeOf(userId).place : call.station.name) ?? call.station.site.name },
         companyId: place.companyId,
         anchor: `hurt-call:${payload.recordId}`,
-        messageKey: payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
+        messageKey: mistake ? ('notifications.safety.hurtCallMistake' as const) : payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
         params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString() },
         actorId: null,
       }))

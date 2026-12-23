@@ -337,6 +337,7 @@
         "fatalOpen": "Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}",
         "fatalOpenLate": "Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}",
         "hurtCallReport": "{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}",
+        "hurtCallMistake": "{record}: the red button was pressed, and then somebody said that it was a mistake. Say if that is true, by {title}",
         "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}",
         "reportRefused": "{record}: a report of an accident did not arrive ({title}). Read it and make the report",
         "reportRefusedDue": "{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}",

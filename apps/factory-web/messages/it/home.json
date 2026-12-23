@@ -795,6 +795,8 @@
       "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
       "LEFT_SIGN_IN_OPEN.OPEN": "L’ultimo giorno di {name} è stato il {day}. L’accesso all’ufficio funziona ancora.",
       "LEFT_SIGN_IN_OPEN.blocks": "Può ancora leggere quello che legge l’ufficio: chiudi l’accesso.",
+      "HURT_REPORT.CALLED_OFF": "{place}: il pulsante rosso è stato premuto il {calledAt}, poi qualcuno ha detto che era un errore. È così?",
+      "HURT_REPORT.calledOff.blocks": "Con un tocco dici di sì. Se qualcuno si è fatto male, fai il rapporto: la legge conta dall’infortunio.",
       "why.ACCIDENT_REPORTED.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",
       "why.INAIL_DEADLINE.safety_incidents_people": "Tieni tu le denunce INAIL di questa sede.",
       "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",

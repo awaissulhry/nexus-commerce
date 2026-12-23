@@ -795,6 +795,8 @@
       "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
       "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
       "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
+      "HURT_REPORT.CALLED_OFF": "{place}: the red button was pressed on {calledAt}, and then somebody said that it was a mistake. Was it?",
+      "HURT_REPORT.calledOff.blocks": "One press says yes. If somebody was hurt, make the report: the law counts from the accident.",
       "why.ACCIDENT_REPORTED.safety_incidents_manage": "You keep this site's incidents.",
       "why.INAIL_DEADLINE.safety_incidents_people": "You keep this site's reports to INAIL.",
       "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",

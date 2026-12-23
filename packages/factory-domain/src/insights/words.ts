@@ -337,6 +337,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'REPAIR_TO_CHECK.AGAIN': '{number} was repaired again after its safety check: check it once more ({garment}, {customer}).',
   'REPAIR_TO_CHECK.blocks': 'The garment does not go back to the customer before this check is signed.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
+  'HURT_REPORT.CALLED_OFF': '{place}: the red button was pressed on {calledAt}, and then somebody said that it was a mistake. Was it?',
+  'HURT_REPORT.calledOff.blocks': 'One press says yes. If somebody was hurt, make the report: the law counts from the accident.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
@@ -790,8 +792,9 @@ export function inailMissingWords(missing: InailMissing, number: string): RowWor
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */
-export function hurtReportWords(facts: { readonly place: string; readonly calledAt: string }): RowWords {
-  return { sentence: phrase('HURT_REPORT.WAITS', { ...facts }), blocks: phrase('HURT_REPORT.blocks') }
+export function hurtReportWords(facts: { readonly place: string; readonly calledAt: string; /** Somebody said that it was a mistake. */ readonly mistake: boolean }): RowWords {
+  const { mistake, ...said } = facts
+  return mistake ? { sentence: phrase('HURT_REPORT.CALLED_OFF', said), blocks: phrase('HURT_REPORT.calledOff.blocks') } : { sentence: phrase('HURT_REPORT.WAITS', said), blocks: phrase('HURT_REPORT.blocks') }
 }
 
 /** Somebody who left and can still sign in to the office. */

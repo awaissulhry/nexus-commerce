@@ -26,6 +26,7 @@ import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { removeHurtCallFiles } from '../../../platform/privacy/requests/purge'
 import { retentionTypeOf } from '../../../platform/privacy/retention/rules/index'
+import { hurtReports } from '../../insights/sources/hurt-reports'
 import { opensHealthOfCall, readsHealthOfCall } from './call-health'
 import { hurtCallClosed } from './hurt-calls'
 import { INCIDENT_RULES } from './notices'
@@ -186,6 +187,61 @@ describe('a solved call for a hurt person waits for its report', () => {
     expect(drafts.length).toBeGreaterThan(0)
     for (const draft of drafts) expect(draft).toMatchObject({ category: 'ALERT', messageKey: 'notifications.safety.hurtCallReport', anchor: `hurt-call:${id}`, record: { type: 'HelpCall', id } })
     expect(drafts[0]!.record.label).not.toMatch(/Worker|Made-up/)
+  })
+})
+
+describe('a call that was stopped as a mistake', () => {
+  /** Closed as a mistake: by whom, and whether the call names who called. */
+  const stopped = async (caller: string | null, by: string | null, elsewhere: string | null = null) => {
+    const id = await callOf({ elsewhere })
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = "solvedAt", "cancelledById" = ${by ? `'${by}'` : 'NULL'}, "solvedAt" = NULL, "solvedById" = NULL, "resolutionNote" = NULL, "workerId" = ${caller ? `'${caller}'` : 'NULL'}${caller ? '' : ', "employeeId" = NULL'} WHERE id = '${id}';
+    END $$`)
+    return id
+  }
+  const sentenceOf = async (id: string) => {
+    const { candidates } = await hurtReports({ caller: callerFor(database, { ...SESSIONS.officer!, requestId: 't-officer' }) } as never)
+    const row = candidates.find((candidate) => candidate.record.id === id)
+    return row ? [row.sentence.key, row.severity] : null
+  }
+  const bellOf = async (id: string) => {
+    await hurtCallClosed(system(), { callId: id })
+    const [timer] = await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND "timerKey" = 'HURT_CALL_REPORT:-24h'`, [id])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "DueTimer" SET status = 'FIRED', "firedAt" = now() WHERE id = '${timer!.id}'; END $$`)
+    const rule = INCIDENT_RULES.find((entry) => entry.name === 'safety.hurtCallReport')!
+    return system().withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, T.tenant, new Date()), { timerId: timer!.id, timerKey: 'HURT_CALL_REPORT:-24h', ruleId: null, recordType: 'HelpCall', recordId: id } as never)))
+  }
+
+  it('by the caller, as far as anybody can tell: the question is whether it was one, never "make the report"; one press answers it. By somebody else than the caller: the report', async () => {
+    // Who called and took it back themself: nothing is asked.
+    expect(await waits(await stopped(T.operator, T.operator))).toBe(false)
+    // A tablet nobody was signed in on: who stopped it stood there, and nobody can tell more.
+    const nobody = await stopped(null, null)
+    expect((await waiting()).find((row) => row.id === nobody)).toMatchObject({ mistake: true, callerKnown: false })
+    expect(await sentenceOf(nobody)).toEqual(['HURT_REPORT.CALLED_OFF', 'MEDIUM'])
+    for (const draft of await bellOf(nobody)) expect(draft.messageKey).toBe('notifications.safety.hurtCallMistake')
+    await ok('officer', 'POST', `/safety/incidents/calls/${nobody}/no-report`, { reason: 'BY_MISTAKE' })
+    expect([await waits(nobody), await sentenceOf(nobody), await pending(nobody)]).toEqual([false, null, []])
+    const another = await stopped(T.operator, T.lead)
+    expect((await waiting()).find((row) => row.id === another)).toMatchObject({ mistake: false, calledOff: true })
+    expect(await sentenceOf(another)).toEqual(['HURT_REPORT.WAITS', 'HIGH'])
+    const bells = await bellOf(another)
+    expect(bells.length).toBeGreaterThan(0)
+    for (const draft of bells) expect(draft.messageKey).toBe('notifications.safety.hurtCallReport')
+    await ok('officer', 'POST', `/safety/incidents/calls/${another}/no-report`, { reason: 'NOBODY_HURT' })
+  })
+
+  it('its place, a department, is said in the language of who reads: on the page, on Today and in the bell', async () => {
+    await admin(`INSERT INTO "Department" (id, "tenantId", number, name, "shortName", tone, icon, "workCentreKind", seq, "nameI18n", "updatedAt") VALUES ($1, $2, 971, 'Taglio prova', 'Taglio pr.', 'orange', 'scissors', 'CUTTING', 971, '{"en": "Cutting test", "it": "Taglio prova"}', now())`, [newId(), T.tenant])
+    const id = await callOf({ elsewhere: 'Taglio prova' })
+    const reads = async (locale: string) => {
+      await admin(`UPDATE "User" SET locale = $2 WHERE id = $1`, [OFFICER_ID, locale])
+      const { candidates } = await hurtReports({ caller: callerFor(database, { ...SESSIONS.officer!, requestId: 't-officer' }) } as never)
+      return [(await waiting()).find((row) => row.id === id)!.place, candidates.find((candidate) => candidate.record.id === id)!.record.label]
+    }
+    expect(await reads('it')).toEqual(['Taglio prova', 'Taglio prova'])
+    expect(await reads('en')).toEqual(['Cutting test', 'Cutting test'])
+    expect((await bellOf(id)).find((draft) => draft.userId === OFFICER_ID)?.record.label ?? 'Cutting test').toBe('Cutting test')
   })
 })
 
