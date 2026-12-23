@@ -103,6 +103,8 @@ const qualityStepSchema = z.object({
   ticked: z.boolean().optional(),
   /** The points of the final check its tick answers (none: a plain step). They stand on the screen before the tick, which carries them. */
   points: z.array(z.object({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable() })).optional(),
+  /** The tile of the label, while the garment has none (check/model withoutItsLabel; never sent). */
+  toCome: z.boolean().optional(),
 })
 export type QualityStep = z.infer<typeof qualityStepSchema>
 
@@ -172,7 +174,7 @@ export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
 /** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
 const checkSchema = z.object({
   way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
-  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The garment has no label now: its points are asked when it is there. */ labelToCome: z.boolean().optional(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
   standing: z
     .object({
       passedAt: z.string(),
