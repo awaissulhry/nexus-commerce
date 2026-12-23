@@ -156,6 +156,11 @@ export interface WallSweep {
   readonly failures: Finding[]
   /** The id fields no model was found for, with the routes that name them. */
   unresolved(): Record<string, string[]>
+  /**
+   * The GET routes that never answered the production unit either (no record of theirs in this world, or a request made up wrong). Of those the sweep knows
+   * only that another customer's id and an unknown one are refused alike: no finding there is no proof. By name in the report, a number in the log.
+   */
+  neverReached(): string[]
   /** fix-pr-8: A's words left out of the scan because they are also our own or B's words. */
   ambiguous(): readonly Marker[]
   report(name: string, value: unknown): void
@@ -959,6 +964,11 @@ export function createWallSweep(options: WallSweepOptions): WallSweep {
     called,
     failures,
     unresolved: () => Object.fromEntries([...unresolved].map(([name, urls]) => [name, [...urls]])),
+    neverReached() {
+      const reads = called.filter((call) => call.route.startsWith('GET '))
+      const reached = new Set(reads.filter((call) => call.all !== null && call.all >= 200 && call.all < 300).map((call) => call.route))
+      return [...new Set(reads.map((call) => call.route))].filter((route) => !reached.has(route)).sort()
+    },
     ambiguous: () => ambiguous,
     report(name, value) {
       if (options.reportPrefix) writeFileSync(`${options.reportPrefix}.${name}.json`, JSON.stringify(value, null, 1))

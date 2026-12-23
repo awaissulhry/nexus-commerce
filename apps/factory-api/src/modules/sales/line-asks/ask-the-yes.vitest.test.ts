@@ -30,7 +30,7 @@ function order(waits: boolean, open: readonly { id: string; recordId: string }[]
     salesOrderAmendment: { findFirst: async () => amendments[1], findMany: async () => amendments },
     approvalRequest: { findMany: async () => open },
   }
-  return { now: NOW, tx: new Proxy(tx, { get: (known, name) => (known as Record<string | symbol, unknown>)[name] ?? { findMany: async () => [] } }) } as unknown as CommandTools
+  return { now: NOW, tx: new Proxy(tx, { get: (known, name) => (known as Record<string | symbol, unknown>)[name] ?? { findMany: async () => [], findFirst: async () => null } }) } as unknown as CommandTools
 }
 
 beforeEach(() => {

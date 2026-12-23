@@ -7,7 +7,7 @@ import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/componen
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { archiveHeld, isWideTab, nextVersionHeld, RECORD_TABS } from '../../model'
+import { archiveHeld, isWideTab, manageHeldKey, nextVersionHeld, RECORD_TABS } from '../../model'
 import { PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useWords } from '../../parts'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the price list on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
@@ -98,7 +98,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
   const shownId = model.versionId ?? list.shownVersion?.id ?? null
   const draft = list.versions.find((version) => version.id === list.draftVersionId) ?? null
   const busyHeld = model.busy ? t('held.busy') : null
-  const manageHeld = model.can.manage ? null : t('held.noManage')
+  const manageHeld = model.can.manage ? null : t(manageHeldKey(model.can))
   const primary = draft ? (
     <Button
       size="sm"
@@ -127,7 +127,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
       : []),
     ...(actions?.onImport ? [{ id: 'import', label: d('record.import'), onSelect: () => actions.onImport?.() }] : []),
     ...(list.status === 'ARCHIVED'
-      ? [{ id: 'reactivate', label: t('record.reactivate'), disabled: !model.can.manage, description: model.can.manage ? undefined : t('held.noManage'), onSelect: () => actions?.onReactivate?.() }]
+      ? [{ id: 'reactivate', label: t('record.reactivate'), disabled: !model.can.manage, description: manageHeld ?? undefined, onSelect: () => actions?.onReactivate?.() }]
       : [{ id: 'archive', label: t('record.archive'), tone: 'danger' as const, disabled: archive !== null, description: say(t, archive) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'archive' }) }]),
   ]
   // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 2; prototype ui.js bandHTML): the design band — ‹ Price lists · the list's name ·
@@ -192,7 +192,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
             />
           )}
           {list.status === 'ARCHIVED' && <Banner tone="info" title={t('record.archivedBanner')} />}
-          {!model.can.manage && list.status !== 'ARCHIVED' && <Banner tone="info" title={t('record.readOnly')} />}
+          {!model.can.manage && list.status !== 'ARCHIVED' && <Banner tone="info" title={t(model.can.manageHeld ? manageHeldKey(model.can) : 'record.readOnly')} />}
         </RecordNotices>
         {model.tab === 'prices' && <PricesTab list={list} model={model} actions={actions} />}
         {/* B-W2b-343: Breaks & surcharges. */}

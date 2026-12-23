@@ -134,8 +134,16 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [] } }))).toBeNull()
     // What is still owed to INAIL holds it too, and says in words what to write.
     expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBe('refusal.OWES_DAYS')
-    // A report that was a mistake is cancelled with its reason, whatever it still asks.
-    expect(cancelHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBeNull()
+    // Nobody said how serious an injury is: every other question hangs on that word. A near miss has no such word.
+    const free = { actions: [], inail: { ...record().inail, deadlines: [] } }
+    expect(closeHeld(record({ ...free, severity: null }))).toBe('refusal.NO_SEVERITY')
+    expect(closeHeld(record({ ...free, severity: null, people: { ...record().people, count: 0, injured: 0 } }))).toBe('refusal.NO_SEVERITY')
+    expect(closeHeld(record({ ...free, severity: null, kind: 'NEAR_MISS' }))).toBeNull()
+    // Cancelling is for a mistake: no way round, neither of lost days nor of what INAIL holds; a true double goes with another severity.
+    for (const severity of ['LOST_DAYS', 'FATAL'] as const) expect(cancelHeld(record({ ...free, severity }))).toBe('refusal.CANCEL_SERIOUS')
+    for (const severity of ['NONE', 'FIRST_AID', null] as const) expect(cancelHeld(record({ ...free, severity }))).toBeNull()
+    const sent = { ...record().inail, deadlines: record().inail.deadlines.map((deadline) => ({ ...deadline, state: 'FILED' as const, status: 'FILED' as const, countdown: null })) }
+    expect(cancelHeld(record({ ...free, severity: 'FIRST_AID', inail: sent }))).toBe('refusal.CANCEL_INAIL_HAS_IT')
     expect(closeHeld(record({ canManage: false }))).toBe('held.noManage')
     expect(filingHeld(record({ canPeople: false }))).toBe('held.noPeople')
     expect(filingHeld(record({ kind: 'HAZARD' }))).toBe('held.notInjury')

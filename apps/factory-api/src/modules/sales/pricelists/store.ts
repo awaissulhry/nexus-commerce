@@ -7,7 +7,7 @@ import { anyOf, can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type 
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type ListHeld, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -202,29 +202,42 @@ export async function pricedFrom(db: Reader, listId: string): Promise<PricedFrom
 /** The second half of a kept PDF's fingerprint: for which customers it was made. */
 export const customersMark = (from: PricedFrom): string => createHash('sha256').update(`price-list-customers/1 ${from.house ? 'house ' : ''}${from.all.join(',')}`).digest('hex').slice(0, 32)
 
+/** The refusal of each in words. */
+const HELD_WORDS: Readonly<Record<ListHeld, string>> = Object.freeze({ EVERY_CUSTOMER: EVERY_PARTY_WORDS.en, NOT_THEIRS: NOT_THEIR_LIST })
+
 /**
  * Why they may not change this list, where the right to keep lists reaches its company; null: they may. Who is kept to some customers changes a
  * list that prices only customers of theirs, and one they made that nobody has yet; never the usual list of the house, nor a list that prices
  * somebody else as well, itself or through a list that falls back to it.
  */
-export async function whyNotChange(db: Reader, actor: Actor, listId: string): Promise<string | null> {
+export async function changeHeldOf(db: Reader, actor: Actor, listId: string): Promise<ListHeld | null> {
   const list = await db.priceList.findUnique({ where: { id: listId }, select: { companyId: true, createdById: true } })
-  if (!list) return NOT_THEIR_LIST
+  if (!list) return 'NOT_THEIRS'
   if (keepsEveryList(actor, list.companyId)) return null
   const from = await pricedFrom(db, listId)
-  if (from.house) return EVERY_PARTY_WORDS.en
-  if (from.own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return NOT_THEIR_LIST
-  return from.all.every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId })) ? null : NOT_THEIR_LIST
+  if (from.house) return 'EVERY_CUSTOMER'
+  if (from.own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return 'NOT_THEIRS'
+  return from.all.every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId })) ? null : 'NOT_THEIRS'
+}
+/** The same in words. */
+export async function whyNotChange(db: Reader, actor: Actor, listId: string): Promise<string | null> {
+  const held = await changeHeldOf(db, actor, listId)
+  return held && HELD_WORDS[held]
 }
 
 /**
  * Why they may not give this list to a customer of theirs; null: they may. The list of the house is anybody's to give, and one that prices a
  * customer of theirs; a list that nobody has yet is somebody's work: only who may change it gives it.
  */
-export async function whyNotGive(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>): Promise<string | null> {
+export async function giveHeldOf(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>): Promise<ListHeld | null> {
   if (keepsEveryList(actor, list.companyId)) return null
   const from = await pricedFrom(db, list.id)
-  return from.house || from.own.length > 0 ? null : whyNotChange(db, actor, list.id)
+  return from.house || from.own.length > 0 ? null : changeHeldOf(db, actor, list.id)
+}
+/** The same in words. */
+export async function whyNotGive(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>): Promise<string | null> {
+  const held = await giveHeldOf(db, actor, list)
+  return held && HELD_WORDS[held]
 }
 
 /** The caller may change this list (its company, then its customers: `whyNotChange`), else 403 in words. */

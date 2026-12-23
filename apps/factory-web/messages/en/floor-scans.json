@@ -45,8 +45,8 @@
       "open": "Open Final inspection"
     },
     "NOT_CHECKED": {
-      "message": "{code} is not checked yet: its product has a final inspection.",
-      "fix": "Bring it back to Quality."
+      "message": "{code} is not checked yet.",
+      "fix": "Bring it back to Quality. It is packed after its check."
     },
     "PREVIOUS_NOT_REPORTED": {
       "message": "The operation before this one is not reported yet.",

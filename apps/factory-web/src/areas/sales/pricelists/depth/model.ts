@@ -3,7 +3,7 @@ import type { MINIMUM_ACTIONS, MINIMUM_PER } from '@nexus/factory-domain/sales/p
 import { parsePercent } from '../../quotes/model'
 import { sizeOrder } from '../../quotes/record/price-depth/model'
 import type { PriceEntry, PriceListDetail, PriceRow, PriceVersion } from '../api'
-import { parseListPrice, type Phrase, type PriceListAbilities } from '../model'
+import { manageHeldKey, parseListPrice, type Phrase, type PriceListAbilities } from '../model'
 import type { BreakRow, DatedRow, Minimum, NewMinimumBody, PriceBreak, Surcharge, SurchargeRow, VersionRules } from './api'
 
 /**
@@ -19,10 +19,10 @@ export const DEPTH_NS = 'sales-prices-depth'
 const key = (styleId: string, colourwayId: string | null) => `${styleId}:${colourwayId ?? '*'}`
 
 /** Why a version's breaks and surcharges cannot change (a Phrase of this catalogue), or null: a draft, the right, the price grain. */
-export function rulesHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, version: Pick<PriceVersion, 'status' | 'revision'> | null, can: Pick<PriceListAbilities, 'manage' | 'price'>): Phrase | null {
+export function rulesHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, version: Pick<PriceVersion, 'status' | 'revision'> | null, can: Pick<PriceListAbilities, 'manage' | 'manageHeld' | 'price'>): Phrase | null {
   if (!can.price) return { key: 'held.noPrice' }
   if (list.status === 'ARCHIVED') return { key: 'held.archived' }
-  if (!can.manage) return { key: 'held.noManage' }
+  if (!can.manage) return { key: manageHeldKey(can) }
   if (!version) return { key: 'held.noVersion' }
   if (version.status !== 'DRAFT') return { key: list.draftVersionId ? 'held.activeHasDraft' : 'held.activeVersion', params: { revision: version.revision } }
   return null

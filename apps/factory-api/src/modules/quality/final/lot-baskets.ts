@@ -46,6 +46,15 @@ export async function refuseSecondPass(db: Reader, inspection: Pick<InspectionRo
   }
 }
 
+interface ReleaseRow {
+  readonly inspectionId: string
+  readonly number: string | null
+  readonly quantity: number
+  readonly reversals: readonly { readonly quantity: number }[]
+}
+/** What a release still holds. */
+const netOf = (release: ReleaseRow): number => release.quantity - release.reversals.reduce((sum, row) => sum + row.quantity, 0)
+
 const LOOK = { id: true, bundleId: true, lotSize: true, lotBaskets: true, createdAt: true } as const
 /** The baskets a look speaks of: its lot, or the one basket it is the check of. */
 const namedBy = (look: { readonly bundleId: string | null; readonly lotSize: number; readonly lotBaskets: unknown; readonly createdAt: Date }): readonly LotBasket[] =>
@@ -57,17 +66,19 @@ const namedBy = (look: { readonly bundleId: string | null; readonly lotSize: num
  *   looked   the garments THIS inspection looked at (a basket that went back since is looked at again) and how many it released; `nothing`: it names no
  *            basket. `before`: an older release still holds garments of it, and is taken back first. Undefined: opened before inspections named their
  *            baskets, so its number counts
- *   once     the garments ANY inspection or check looked at, each once: no release of this colour and size goes above them, so nobody releases the same
+ *   once     the garments ANY inspection or check looked at that passed, or that a release still stands from, each once: no release of this colour and size goes above them, so nobody releases the same
  *            garments from a second inspection. The number of an inspection of before the names is added as it is
  */
 export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'id' | 'workOrderId' | 'bundleId' | 'lotSize' | 'lotBaskets'>, cellId: string): Promise<{ readonly looked: NonNullable<ReleaseFacts['inspection']>['looked']; readonly once: NonNullable<ReleaseFacts['cell']['looked']> }> {
   const rows = (await basketsOf(db, [inspection.workOrderId])).filter((row) => row.bundle.workOrderSizeId === cellId)
   const baskets = rows.map((row) => ({ bundleId: row.bundle.id, from: row.from, garments: row.now, since: row.since }))
-  const looks = await db.inspection.findMany({ where: { workOrderId: inspection.workOrderId, OR: [{ status: 'PASSED' }, { id: inspection.id }] }, select: LOOK })
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: cellId }, select: { inspectionId: true, number: true, quantity: true, reversals: { select: { quantity: true } } }, orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }] })
+  // Also one that did not pass, when garments released from it with a reason still stand: they are among the released ones.
+  const from = releases.flatMap((release) => (netOf(release) > 0 ? [release.inspectionId] : []))
+  const looks = await db.inspection.findMany({ where: { workOrderId: inspection.workOrderId, OR: [{ status: 'PASSED' }, { id: { in: [inspection.id, ...from] } }] }, select: LOOK })
   const lots = looks.map(namedBy)
   const byNumber = looks.reduce((sum, row) => sum + (row.bundleId === null && row.lotBaskets === null ? row.lotSize : 0), 0)
-  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: cellId }, select: { inspectionId: true, number: true, quantity: true, reversals: { select: { quantity: true } } }, orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }] })
-  const standing = releases.find((release) => release.quantity > release.reversals.reduce((sum, row) => sum + row.quantity, 0))
+  const standing = releases.find((release) => netOf(release) > 0)
   const once = { garments: garmentsLookedAt(baskets, lots) + byNumber, release: standing?.number ?? null }
   if (!inspection.bundleId && inspection.lotBaskets === null) return { looked: undefined, once }
   const own = lots[looks.findIndex((row) => row.id === inspection.id)] ?? []
@@ -92,9 +103,8 @@ async function stillReleased(
   inspectionId: string,
   mine: readonly CellBasket[],
   all: readonly CellBasket[],
-  releases: readonly { readonly inspectionId: string; readonly number: string | null; readonly quantity: number; readonly reversals: readonly { readonly quantity: number }[] }[],
+  releases: readonly ReleaseRow[],
 ): Promise<{ readonly garments: number; readonly release: string | null } | null> {
-  const netOf = (release: (typeof releases)[number]) => release.quantity - release.reversals.reduce((sum, row) => sum + row.quantity, 0)
   const olds = [...new Set(releases.flatMap((release) => (release.inspectionId !== inspectionId && netOf(release) > 0 ? [release.inspectionId] : [])))]
   if (olds.length === 0) return null
   const found: { garments: number; release: string | null }[] = []

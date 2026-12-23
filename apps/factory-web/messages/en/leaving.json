@@ -115,14 +115,15 @@
       "notOpened": "It did not open. Try again.",
       "waits": "On its way to the printer",
       "late": "It did not come out. Print the PDF.",
-      "again": "Try the printer again"
+      "again": "Try the printer again",
+      "onIt": "The label is on the box",
+      "said": "You say the label is on the box. The history keeps it."
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
     "ready": {
       "labels": "The customer puts the labels on",
-      "box": "The address was put right by hand",
-      "boxOn": "The label is on the box"
+      "box": "The address was put right by hand"
     },
     "held": {
       "papers": "First the paper of the law.",

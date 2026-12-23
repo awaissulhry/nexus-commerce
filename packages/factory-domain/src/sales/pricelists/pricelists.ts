@@ -28,6 +28,10 @@ export const PRICE_LIST_KINDS = ['BASE', 'CUSTOMER', 'GROUP', 'CONTRACT'] as con
 export type PriceListKind = (typeof PRICE_LIST_KINDS)[number]
 export const PRICE_LIST_STATES = ['DRAFT', 'SCHEDULED', 'IN_FORCE', 'EXPIRED', 'ARCHIVED'] as const
 export type PriceListState = (typeof PRICE_LIST_STATES)[number]
+
+/** Why a list is not a person's to change though they keep price lists: it prices every customer (the usual list of the house), or it is not (only) their customers'. */
+export const LIST_HELD = ['EVERY_CUSTOMER', 'NOT_THEIRS'] as const
+export type ListHeld = (typeof LIST_HELD)[number]
 export const PRICE_VERSION_STATUSES = ['DRAFT', 'ACTIVE'] as const
 export type PriceVersionStatus = (typeof PRICE_VERSION_STATUSES)[number]
 

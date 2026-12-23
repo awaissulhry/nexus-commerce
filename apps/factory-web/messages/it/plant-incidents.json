@@ -96,6 +96,7 @@
     "actions_other": "{count} azioni aperte",
     "body": "Un evento chiuso conserva tutto; si può riaprire.",
     "confirm": "Chiudi",
+    "doubt": "Quello che è scritto sulla persona non va d’accordo con “{severity}”. Guardalo una volta prima di chiudere.",
     "filings_one": "{count} denuncia INAIL in attesa",
     "filings_other": "{count} denunce INAIL in attesa",
     "title": "Chiudi {number}"
@@ -509,6 +510,9 @@
     "NO_FILING_NEEDED": "Un’assenza inferiore a un giorno oltre quello dell’evento non richiede denuncia INAIL.",
     "NO_MACHINE": "Un intervento riguarda una macchina: scegli la macchina.",
     "OCCURRED_IN_FUTURE": "È successo al più tardi adesso.",
+    "NO_SEVERITY": "Nessuno ha ancora detto quanto è grave: indicalo nella segnalazione (Gravità).",
+    "CANCEL_INAIL_HAS_IT": "L’INAIL ha già una denuncia: non è un errore, quindi chiudilo.",
+    "CANCEL_SERIOUS": "È scritto come giorni persi o mortale. Se è stato scritto due volte o per errore, cambia prima la gravità; poi annullalo.",
     "OWES_NOBODY": "Nessuno è scritto come ferito: scrivi chi, o indica un’altra gravità.",
     "OWES_WHOSE": "Nessuno ha scritto di chi è la denuncia all’INAIL: scrivila, o indica un’altra gravità.",
     "OWES_DAYS": "Una persona ferita non ha ancora una risposta: scrivi quanti giorni resta a casa (0 è una risposta), o indica un’altra gravità.",

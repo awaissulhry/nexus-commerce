@@ -85,43 +85,60 @@ export function visibleTasks(actor: Actor, userId: string, roles: readonly HeldA
  * names no customer and stays); the production unit is not filtered (`{}`).
  */
 export async function customerWall(db: Reader, actor: Actor): Promise<Prisma.ApprovalTaskWhereInput> {
+  const subjects = await customerSubjects(db, actor)
+  if (!subjects) return {}
+  const { reached, hidden } = subjects
+  const wall: Prisma.ApprovalTaskWhereInput = { OR: [{ recordType: { notIn: Object.keys(reached) } }, ...Object.entries(reached).map(([recordType, recordIds]) => ({ recordType, recordId: { in: recordIds } }))] }
+  const named = Object.entries(hidden).filter(([, recordIds]) => recordIds.length > 0)
+  return named.length === 0 ? wall : { AND: [wall, { NOT: { OR: named.map(([recordType, recordIds]) => ({ recordType, recordId: { in: recordIds } })) } }] }
+}
+
+/** The same wall for ONE subject: its approval history opens to whom the inbox would show a request on it (./history/registry.ts). */
+export async function reachesSubject(db: Reader, actor: Actor, recordType: string, recordId: string): Promise<boolean> {
+  const subjects = await customerSubjects(db, actor, recordId)
+  if (!subjects) return true
+  const own = Object.hasOwn(subjects.reached, recordType) ? subjects.reached[recordType]! : null
+  return own ? own.includes(recordId) : !(subjects.hidden[recordType] ?? []).includes(recordId)
+}
+
+/** The subjects that name a customer: `reached`, all this person may see of a type; `hidden`, those of a type they may not. null: every customer. `only`: that one record. */
+async function customerSubjects(db: Reader, actor: Actor, only?: string): Promise<{ readonly reached: Readonly<Record<string, string[]>>; readonly hidden: Readonly<Record<string, string[]>> } | null> {
   const work = workOrderWhere(actor, APPROVALS_VIEW)
-  if (Object.keys(work).length === 0) return {}
+  if (Object.keys(work).length === 0) return null
+  const one = only === undefined ? {} : { id: only }
   const ofParty = { company: 'companyId', party: 'partyId' } as const
   const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id)
   // The subjects that are a customer's, of the customers the person reaches (one query each; a person limited to some customers
   // reaches few): a sales order, a quote's version, a credit check and a return line are their customer's, a private-label style
   // its brand's, an ask-to-buy and a substitute their work order's customer's (an ask-to-buy of no work order: no customer).
   const reached: Record<string, string[]> = {
-    SalesOrder: ids(await db.salesOrder.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, ofParty) as Prisma.SalesOrderWhereInput, select: { id: true } })),
-    QuoteVersion: ids(await db.quoteVersion.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.QuoteVersionWhereInput, select: { id: true } })),
-    CreditCheck: ids(await db.creditCheck.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.CreditCheckWhereInput, select: { id: true } })),
-    Style: ids(await db.style.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, { party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput, select: { id: true } })),
-    PurchaseRequest: ids(await db.purchaseRequest.findMany({ where: { OR: [{ workOrderId: null }, { workOrder: { is: work } }] }, select: { id: true } })),
+    SalesOrder: ids(await db.salesOrder.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, ofParty) as Prisma.SalesOrderWhereInput] }, select: { id: true } })),
+    QuoteVersion: ids(await db.quoteVersion.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.QuoteVersionWhereInput] }, select: { id: true } })),
+    CreditCheck: ids(await db.creditCheck.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.CreditCheckWhereInput] }, select: { id: true } })),
+    Style: ids(await db.style.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, { party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput] }, select: { id: true } })),
+    PurchaseRequest: ids(await db.purchaseRequest.findMany({ where: { ...one, OR: [{ workOrderId: null }, { workOrder: { is: work } }] }, select: { id: true } })),
     // A return's line is its customer's; a substitute its work order's customer's.
-    ReturnLine: ids(await db.returnLine.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.ReturnLineWhereInput, select: { id: true } })),
-    MaterialSubstitution: ids(await db.materialSubstitution.findMany({ where: { workOrder: { is: work } }, select: { id: true } })),
+    ReturnLine: ids(await db.returnLine.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, { party: 'partyId' }) as Prisma.ReturnLineWhereInput] }, select: { id: true } })),
+    MaterialSubstitution: ids(await db.materialSubstitution.findMany({ where: { ...one, workOrder: { is: work } }, select: { id: true } })),
     // B-PR-38: a decision for a customer (BRAND_OVERRIDE) is about that customer's own approval request.
-    ApprovalRequest: ids(await db.approvalRequest.findMany({ where: scopeWhere(actor, APPROVALS_VIEW, ofParty) as Prisma.ApprovalRequestWhereInput, select: { id: true } })),
+    ApprovalRequest: ids(await db.approvalRequest.findMany({ where: { AND: [one, scopeWhere(actor, APPROVALS_VIEW, ofParty) as Prisma.ApprovalRequestWhereInput] }, select: { id: true } })),
   }
-  const wall: Prisma.ApprovalTaskWhereInput = { OR: [{ recordType: { notIn: Object.keys(reached) } }, ...Object.entries(reached).map(([recordType, recordIds]) => ({ recordType, recordId: { in: recordIds } }))] }
   // ── fix-pr-3 ──
   // A customer may also be a supplier (a brand that supplies its own branded parts: the seeds' PO2 to P1). A request on what we
   // buy from it, on what it delivered, or on its bank details names that customer (the row's label and summary carry its name),
   // and a cost sheet names its style's brand: such requests are hidden from a person who does not reach that customer. A
   // plain supplier's stay, as above; the brand-wall sweep (B-PR-10) found GET /approvals/tasks naming A's legal name and PO.
   const reachedParties = scopeWhere(actor, APPROVALS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput
-  if (Object.keys(reachedParties).length === 0) return wall // every customer (a grant limited by company or site only)
+  if (Object.keys(reachedParties).length === 0) return { reached, hidden: {} } // every customer (a grant limited by company or site only)
   const others = ids(await db.party.findMany({ where: { AND: [{ roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, { NOT: reachedParties }] }, select: { id: true } }))
-  if (others.length === 0) return wall
+  if (others.length === 0) return { reached, hidden: {} }
   const hidden: Record<string, string[]> = {
-    PurchaseOrder: ids(await db.purchaseOrder.findMany({ where: { partyId: { in: others } }, select: { id: true } })),
-    GoodsReceiptLine: ids(await db.goodsReceiptLine.findMany({ where: { receipt: { is: { supplierId: { in: others } } } }, select: { id: true } })),
-    SupplierBankAccount: ids(await db.supplierBankAccount.findMany({ where: { partyId: { in: others } }, select: { id: true } })),
-    CostSheet: ids(await db.costSheet.findMany({ where: { style: { is: { brandPartyId: { in: others } } } }, select: { id: true } })),
+    PurchaseOrder: ids(await db.purchaseOrder.findMany({ where: { ...one, partyId: { in: others } }, select: { id: true } })),
+    GoodsReceiptLine: ids(await db.goodsReceiptLine.findMany({ where: { ...one, receipt: { is: { supplierId: { in: others } } } }, select: { id: true } })),
+    SupplierBankAccount: ids(await db.supplierBankAccount.findMany({ where: { ...one, partyId: { in: others } }, select: { id: true } })),
+    CostSheet: ids(await db.costSheet.findMany({ where: { ...one, style: { is: { brandPartyId: { in: others } } } }, select: { id: true } })),
   }
-  const named = Object.entries(hidden).filter(([, recordIds]) => recordIds.length > 0)
-  return named.length === 0 ? wall : { AND: [wall, { NOT: { OR: named.map(([recordType, recordIds]) => ({ recordType, recordId: { in: recordIds } })) } }] }
+  return { reached, hidden }
   // ── end fix-pr-3 ──
 }
 // ── end B-PR-10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────

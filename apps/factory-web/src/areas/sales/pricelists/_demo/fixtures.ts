@@ -199,8 +199,12 @@ export const GROUP_CUSTOMERS: PriceListDetail['customers'] = [
   { id: uid('6110', 4), code: 'DEALER-DEMO', legalName: 'Demo Bikers di Rossi', status: 'BLOCKED', companyId: null, version: 7, from: null, fromSource: null },
 ]
 
+/** A list this person changes and gives. */
+const THEIRS = { changeHeld: null, giveHeld: null } as const
+
 export const DETAIL: PriceListDetail = {
   ...LIST_ROWS[1]!,
+  ...THEIRS,
   shownVersion: { id: V1.id, revision: 1, status: 'ACTIVE', validFrom: '2026-01-15', validTo: null },
   endsSoon: false,
   note: 'Listino concordato a gennaio con Moda Demo.',
@@ -211,9 +215,10 @@ export const DETAIL: PriceListDetail = {
   fallbackOf: [],
 }
 export const DETAIL_IN_FORCE_ONLY: PriceListDetail = { ...DETAIL, draftVersionId: null, versions: [V1] }
-export const GROUP_DETAIL: PriceListDetail = { ...LIST_ROWS[2]!, note: null, createdAt: '2026-02-01T09:00:00.000Z', createdById: DEMO_USER.id, versions: [version(31, { validFrom: '2026-02-01', validTo: null, entries: 18 })], customers: GROUP_CUSTOMERS, fallbackOf: [] }
+export const GROUP_DETAIL: PriceListDetail = { ...LIST_ROWS[2]!, ...THEIRS, note: null, createdAt: '2026-02-01T09:00:00.000Z', createdById: DEMO_USER.id, versions: [version(31, { validFrom: '2026-02-01', validTo: null, entries: 18 })], customers: GROUP_CUSTOMERS, fallbackOf: [] }
 export const BASE_DETAIL: PriceListDetail = {
   ...LIST_ROWS[0]!,
+  ...THEIRS,
   note: null,
   createdAt: '2025-12-01T09:00:00.000Z',
   createdById: DEMO_USER.id,
@@ -224,7 +229,7 @@ export const BASE_DETAIL: PriceListDetail = {
     { id: uid('6105', 3), code: 'GRUPPO-DEALER', name: 'Gruppo rivenditori Esempio', kind: 'GROUP', status: 'ACTIVE' },
   ],
 }
-export const ARCHIVED_DETAIL: PriceListDetail = { ...ARCHIVED_ROW, note: null, createdAt: '2024-01-01T09:00:00.000Z', createdById: null, versions: [version(71, { validFrom: '2024-01-01', validTo: '2024-12-31' })], customers: [], fallbackOf: [] }
+export const ARCHIVED_DETAIL: PriceListDetail = { ...ARCHIVED_ROW, ...THEIRS, note: null, createdAt: '2024-01-01T09:00:00.000Z', createdById: null, versions: [version(71, { validFrom: '2024-01-01', validTo: '2024-12-31' })], customers: [], fallbackOf: [] }
 
 export const COMPARE: CompareAnswer = {
   before: { id: V1.id, revision: 1 },

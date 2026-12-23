@@ -204,6 +204,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   }
   // The order's entries of the customer-documents library (by the person's own document rights; walled there too).
   // s3-files: never on ?removed=true (a library document is never removed).
+  const locale = reader.session.person.locale.toLowerCase().startsWith('en') ? 'en' : 'it'
   const library = removed ? null : await readLibrary(app, request, now)
   for (const entry of library ? visibleEntries(library) : []) {
     if (!entry.orderIds.includes(order.id) || entry.replacedById !== null) continue
@@ -222,7 +223,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
         sizeBytes: ref.sizeBytes,
         versionNo: entry.version,
         at: entry.date,
-        from: { type: entry.for?.type ?? 'SalesOrder', id: entry.for?.id ?? order.id, label: entry.for?.label ?? orderLabel },
+        from: { type: entry.for?.type ?? 'SalesOrder', id: entry.for?.id ?? order.id, label: entry.for?.words?.[locale] ?? entry.for?.label ?? orderLabel },
         line: null,
         inThread: null,
       })

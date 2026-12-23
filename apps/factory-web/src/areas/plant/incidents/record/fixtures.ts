@@ -28,7 +28,7 @@ function base(role: IncidentRoleDemo, tab: RecordTab, over: Partial<IncidentReco
       prefix: PREFIX,
       can,
       tab,
-      loaded: ready({ canManage: can.manage, canPeople: can.people, canClose: can.manage, people: { count: 1, injured: 1, unnamed: 0, canOpen: can.people }, ...incident }),
+      loaded: ready({ canManage: can.manage, canPeople: can.people, canClose: can.manage, people: { count: 1, injured: 1, unnamed: 0, canOpen: can.people, doubt: false }, ...incident }),
       people: { state: 'closed' },
       filings: { state: 'closed' },
       edit: null,
@@ -65,7 +65,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     {
       id: 'anonymous',
       label: 'A hazard sent without a name',
-      model: base('safety', 'report', {}, { id: INCIDENT_IDS.oil, number: 'INC-2026-0010', kind: 'HAZARD', what: 'Olio sul pavimento vicino alla postazione di cucito 2.', severity: null, area: null, reporter: { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }, seen: null, people: { count: 0, injured: 0, unnamed: 0, canOpen: false }, actions: [], inail: { question: null, deadlines: [], canOpen: false, law: RULE.law, rule: RULE }, photos: [] }),
+      model: base('safety', 'report', {}, { id: INCIDENT_IDS.oil, number: 'INC-2026-0010', kind: 'HAZARD', what: 'Olio sul pavimento vicino alla postazione di cucito 2.', severity: null, area: null, reporter: { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }, seen: null, people: { count: 0, injured: 0, unnamed: 0, canOpen: false, doubt: false }, actions: [], inail: { question: null, deadlines: [], canOpen: false, law: RULE.law, rule: RULE }, photos: [] }),
       note: '"Sent without a name": no worker, no tablet. Not seen yet (the page marks it seen for a safety role).',
     },
     { id: 'actions', label: 'Actions tab', model: base('safety', 'actions'), note: 'Made into: a maintenance job (its link), a measure of the improvement plan; one overdue. Mark done N; Enter opens one.' },
