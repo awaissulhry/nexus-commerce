@@ -42,7 +42,7 @@ function world(status: 'OPEN' | 'APPROVED') {
     colourway: { findMany: async ({ where }: { where: { id: unknown } }) => [{ id: 'C', code: 'RED', name: 'Red' }].filter((row) => matches(where.id, row.id)) },
   }
   const db = new Proxy(tables, { get: (known, name) => known[name as string] ?? { findMany: async () => [], findUnique: async () => null } })
-  const tools = { tx: db, now: new Date('2026-12-17T10:00:00Z'), audit: (row: (typeof audits)[number]) => audits.push(row) } as unknown as CommandTools
+  const tools = { tx: db, now: new Date('2026-12-17T10:00:00Z'), context: { audience: 'office', actorId: 'person-1' }, audit: (row: (typeof audits)[number]) => audits.push(row) } as unknown as CommandTools
   return { db: db as never, tools, audits }
 }
 const REQUEST = { id: 'ask-3', companyId: 'company-1', recordId: 'a3', recordType: 'SalesOrderAmendment' } as RequestRef
