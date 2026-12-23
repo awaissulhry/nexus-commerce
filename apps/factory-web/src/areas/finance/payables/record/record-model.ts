@@ -23,6 +23,9 @@ export type RecordDialog =
   | { readonly kind: 'reopen'; readonly reason: string }
   | { readonly kind: 'void'; readonly reason: string }
   | { readonly kind: 'pay'; readonly paidOn: string; readonly paymentRef: string }
+  /** A credit note: the supplier sent its money back by bank, so it comes off nothing. */
+  | { readonly kind: 'moneyBack'; readonly paidOn: string; readonly paymentRef: string }
+  | { readonly kind: 'unpay'; readonly reason: string }
   | { readonly kind: 'names'; readonly creditOfId: string }
   | { readonly kind: 'withoutOrder' }
   | { readonly kind: 'line'; readonly lineId: string | null; readonly draft: LineDraft }

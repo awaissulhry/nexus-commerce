@@ -33,8 +33,8 @@ import { closeClaimTasks } from './tasks'
 const LIST_MAX = 200
 const COLUMNS = { id: true, companyId: true, siteId: true, partyId: true, number: true, kind: true, status: true, remedy: true, reason: true, reasonCode: true, sentAt: true, answeredAt: true, supplierAnswer: true, purchaseOrderId: true, goodsReceiptId: true, version: true } as const
 type OwnClaim = Pick<ClaimRow, keyof typeof COLUMNS>
-/** What reaches the page while it is open: the request opens with a send and closes with an answer or the end (portal/notifications/live). */
-export const PORTAL_CLAIM_EVENTS = ['partner_task.opened', 'partner_task.closed'] as const
+/** What reaches the page while it is open (portal/notifications/live): the request opens with a send and closes with an answer; we closed the claim; the goods went back. */
+export const PORTAL_CLAIM_EVENTS = ['partner_task.opened', 'partner_task.closed', 'supplier_claim.closed', 'supplier_claim.goods_returned'] as const
 
 const languageOf = (session: PortalSession): DocumentLanguage => (session.person.locale === 'en' ? 'en' : 'it')
 const own = (session: PortalSession, statuses: readonly ClaimStatus[] = PORTAL_CLAIM_STATUSES) => ({ partyId: session.partyId, companyId: session.company.id, status: { in: [...statuses] } })

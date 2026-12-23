@@ -7,7 +7,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
-import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, putBackHeld, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, putBackHeld, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, sentBackWords, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_REASON_LIST, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { systemCallerOf } from '../../../platform/files/files'
 import { orderPhotosInCommand, type PhotoRecord } from '../../../platform/files/order'
@@ -22,7 +22,7 @@ import { assertMayUpload, portalReader, type PortalReader } from './access'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase } from './bar'
 import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
-import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, readStatusOf, saidSentKey, sharedFilesOf, type CaseRma, type Reader } from './store'
+import { COMPLAINT_RECORD, creditedOf, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, repairsOfLines, RETURN_RECORD, readStatusOf, saidSentKey, sentBackOf, sharedFilesOf, type CaseRma, type Reader } from './store'
 import { complaintItem, stylesOf } from './views'
 
 /**
@@ -115,10 +115,13 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, select: { id: true, customerSeq: true, customerRef: true } }) : []
     const reasons = await reasonWords(db, RETURN_REASON_LIST)
     const cells = reader.seesPrices ? await amountCellsOf(db, rmas, live, sold) : new Map<string, AmountCell>()
+    const credited = reader.seesPrices ? await creditedOf(db, place.partyId, live.map((line) => line.id)) : new Map<string, never>()
+    for (const [lineId, given] of credited) if (cells.has(lineId)) cells.set(lineId, { ...cells.get(lineId)!, ...given })
     const removers = withRemoved ? [...new Set(lines.flatMap((line) => (line.removedAt && line.removedById ? [line.removedById] : [])))] : []
     const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId: place.partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
     const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, reader.locale)
-    return { rmas, lines, complaints, tasks, answerBy, photos, sold, orders, reasons, cells, yours, styles }
+    const repairs = await repairsOfLines(db, place.partyId, live.map((line) => line.id))
+    return { rmas, lines, complaints, tasks, repairs, answerBy, photos, sold, orders, reasons, cells, yours, styles }
   })
   const orderOf = new Map(read.orders.map((row) => [row.id, row]))
   const reasonOf = (code: string): Words => {
@@ -132,7 +135,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const status = readStatusOf(rma, read.tasks)
     const own = read.lines.filter((line) => line.returnId === rma.id)
     const live = own.filter((line) => line.removedAt === null)
-    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), saidSent: read.tasks.has(saidSentKey(rma.id)), exchangeSizes: live.map((line) => line.exchangeSize), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), saidSent: read.tasks.has(saidSentKey(rma.id)), exchangeSizes: live.map((line) => line.exchangeSize), sentBack: sentBackOf(read.repairs, live), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
     const open = isOpenReturn(status)
     const casePhotos = photosOf(RETURN_RECORD, rma.id)
     const cells = live.flatMap((line) => (read.cells.has(line.id) ? [read.cells.get(line.id)!] : []))
@@ -190,7 +193,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
       reasonNote: line.reasonNote,
       serial: line.serial,
       wish: rowWishOf(line.outcomeWanted),
-      state: rowStateWords(status, line),
+      state: sentBackWords(sentBackOf(read.repairs, [line])) ?? rowStateWords(status, line),
       photos: photosOf(LINE_RECORD, line.id),
       removed: removed ? { at: toUtcIso(line.removedAt!), byYou, reason: byYou ? line.removeReason : null } : null,
       money: amountCellView(removed ? null : read.cells.get(line.id)),

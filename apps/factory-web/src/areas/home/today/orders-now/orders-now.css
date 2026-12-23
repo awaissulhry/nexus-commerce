@@ -8,34 +8,19 @@
   gap: var(--nds-space-16);
   min-width: 0;
 }
-.fw-onow-grid2 {
+.fw-onow-parts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-16);
   align-items: start;
 }
 @container fw-onow (min-width: 900px) {
-  .fw-onow-grid2 {
+  .fw-onow-parts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-/* A narrow room (a phone): after the numbers comes what waits for this person, then the factory, then the last changes. */
-@container fw-onow (max-width: 599px) {
-  .fw-onow-grid2 {
-    display: contents;
+  .fw-onow-all {
+    grid-column: 1 / -1;
   }
-  .fw-onow-grid2 > :first-child {
-    order: 1;
-  }
-  .fw-onow-factory {
-    order: 2;
-  }
-  .fw-onow-grid2 > :not(:first-child) {
-    order: 3;
-  }
-}
-.fw-onow-factory {
-  min-width: 0;
 }
 .fw-onow-quiet {
   margin: 0;

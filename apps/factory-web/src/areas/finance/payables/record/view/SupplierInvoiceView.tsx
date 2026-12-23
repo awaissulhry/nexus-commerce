@@ -105,6 +105,7 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
   const can = model.can
   const words = (phrase: Phrase | null) => (phrase ? t(phrase.key, phrase.params) : null)
   const approveHeld = approveHeldOf(invoice, model)
+  const credit = invoice.kind === 'CREDIT_NOTE'
   const payHeld: Phrase | null = !can.pay ? { key: 'held.pay' } : actionHeld(invoice, 'pay')
   const manage = (action: 'dispute' | 'reopen' | 'void' | 'map'): Phrase | null => (!can.manage ? { key: 'held.manage' } : actionHeld(invoice, action))
   const outside = invoice.matches.some((entry) => entry.verdict !== 'WITHIN' && !entry.accepted)
@@ -147,6 +148,13 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
       <Button size="sm" variant="primary" heldReason={words(approveHeld)} onClick={() => actions?.onDialog?.({ kind: 'approve', note: '' })} aria-keyshortcuts="a">
         <CheckCheck size={14} aria-hidden /> {t('approval.approve')}
       </Button>
+    ) : invoice.status === 'APPROVED' && credit ? (
+      // Never "paid": it comes off what we pay, and the one job is to say of which invoice.
+      invoice.creditOf || !can.manage ? null : (
+        <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'names', creditOfId: '' })}>
+          {t('record.names')}
+        </Button>
+      )
     ) : invoice.status === 'APPROVED' ? (
       <Button size="sm" variant="primary" heldReason={words(payHeld) ?? (model.busy ? t('held.busy') : null)} onClick={() => actions?.onDialog?.({ kind: 'pay', paidOn: model.today, paymentRef: '' })}>
         <CreditCard size={14} aria-hidden /> {t('payment.markPaid')}
@@ -177,6 +185,8 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
     ...(invoice.source !== 'SDI' && (invoice.status === 'RECEIVED' || invoice.status === 'DISPUTED')
       ? [item('void', t('record.void'), manage('void'), () => actions?.onDialog?.({ kind: 'void', reason: '' }), 'danger')]
       : []),
+    ...(credit && invoice.status === 'APPROVED' && can.pay ? [item('moneyBack', t('credit.moneyBack'), null, () => actions?.onDialog?.({ kind: 'moneyBack', paidOn: model.today, paymentRef: '' }))] : []),
+    ...(invoice.status === 'PAID' && can.pay && invoice.settled !== 'WITH_INVOICE' ? [item('unpay', t(credit ? 'credit.unpay' : 'payment.unpay'), null, () => actions?.onDialog?.({ kind: 'unpay', reason: '' }))] : []),
     ...(invoice.files.pdf ? [{ id: 'pdf', label: t('record.downloadPdf'), onSelect: () => actions?.onDownload?.(invoice.files.pdf!.id) }] : []),
     {
       id: 'copy',
@@ -207,7 +217,7 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
           // differences, waiting goods; the list's own Match column). Matched │ No PO draw no flag (B2: a flag only while true): the match
           // in words is the first tab's fact. The source, the kind, the SDI type, the dates, the company and the credited invoice left the
           // band for the first tab's facts too (RecordTabs.tsx InvoiceFacts): ONE row at 1440, ≤ 3 rows on a phone.
-          status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(`status.${invoice.status}`)}</Pill>,
+          status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(credit && invoice.status === 'PAID' ? 'credit.settled' : `status.${invoice.status}`)}</Pill>,
           ...(MATCH_FLAG.has(invoice.matchStatus) ? { meta: <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag> } : {}),
           primary: primary ?? (
             <Button size="sm" asChild>

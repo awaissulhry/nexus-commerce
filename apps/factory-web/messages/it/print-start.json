@@ -8,7 +8,7 @@
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
     "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
     "designWaitsWhy": "Lo storico tiene che sei andato avanti.",
-    "designBefore": "Il cliente ha detto sì all’immagine precedente.",
+    "designBefore": "La domanda al cliente era per l’immagine precedente.",
     "designBeforeWhy": "Il lavoro usa l’immagine nuova. Chiedi di nuovo al cliente, o stampa adesso: lo storico tiene che sei andato avanti.",
     "first": {
       "MAKING": "{piece} si fa per primo. Il resto segue dopo il sì del cliente.",
@@ -101,7 +101,7 @@
       "DESIGN_NO": "Il cliente ha detto di no alla grafica, o di sì con una modifica. Da allora nessuno gliel’ha più chiesto.",
       "DRAWING_NOT_PRINTED": "Il disegno approvato è di tutto l’ordine: non si stampa da solo.",
       "DESIGN_WAITS": "Il cliente non ha ancora approvato la grafica.",
-      "DESIGN_BEFORE": "Il cliente ha detto di sì all’immagine precedente.",
+      "DESIGN_BEFORE": "La domanda al cliente era per l’immagine precedente.",
       "LEATHER_NOT_FOLLOWED": "La pelle ordinata non è quella che si taglia.",
       "MADE_FOR": "Un pezzo si taglia sulle misure di una persona: controlla che siano quelle giuste.",
       "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",

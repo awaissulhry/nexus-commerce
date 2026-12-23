@@ -1552,4 +1552,38 @@ describe('Today asks the buyer for a material only while it is still to buy', ()
     await force(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [saved.order.id])
     expect(await toOrder()).toBeUndefined()
   })
+
+  it('goods that are here and wait for their test go to the orders that need them first: the buyer reads the last one', async () => {
+    const [lining, grey] = [idOf('product:item:lining'), idOf('product:item-colour:lining:GRY')]
+    // The order that waited for a yes (the case before) is taken back: it covers nothing.
+    await force(`UPDATE "PurchaseOrder" SET status = 'CANCELLED' WHERE status = 'PENDING_APPROVAL' AND id IN (SELECT "purchaseOrderId" FROM "PurchaseOrderLine" WHERE "itemId" = $1 AND quantity = 100000)`, [lining])
+    const row = async () => ((await ok('buyer', 'GET', '/production/print-start/needs')).rows as Json[]).find((entry) => entry.kind === 'MATERIAL' && entry.on.id === `${lining}:${grey}:${A.siteA1}`)
+    const last = await orderId('SO-PRINT-ASKS-2')
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = current_date + 300, "requestedDate" = current_date + 300 WHERE id = $1`, [last])
+    await force(`UPDATE "SalesOrderLine" SET "promiseDate" = current_date + 300 WHERE "orderId" = $1`, [last])
+    const before = (await row())!
+    expect(before.orders.length).toBeGreaterThan(1)
+    expect(before.orders.map((order: Json) => order.id)).toContain(last)
+    const lot = newId()
+    const [bin] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [A.siteA1])
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'T-PRINT-TURN', 'RELEASED', now(), now())`, [lot, A.tenant, A.companyA, A.siteA1, lining, grey])
+    const waits = async (quantity: string) => {
+      await force(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED' WHERE id = $1`, [lot])
+      await ok('buyer', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: lining, itemColourId: grey, lotId: lot, locationId: bin!.id, direction: 'IN', quantity, note: 'Made-up lot.' }, 201)
+      await force(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE' WHERE id = $1`, [lot])
+      return row()
+    }
+    // More and more of it lies here and waits: one after the other has its own, and the order with the last day is named to the end.
+    let now: Json | undefined = before
+    for (let step = 0; step < 16 && now !== undefined && now.orders.length > 1; step++) {
+      expect(now.orders.map((order: Json) => order.id)).toContain(last)
+      now = await waits((Number(now.amount.quantity) / 2).toFixed(4))
+    }
+    expect(now?.orders.map((order: Json) => order.id)).toEqual([last])
+    expect(Number(now!.amount.quantity)).toBeGreaterThan(0)
+    expect(await waits('100000')).toBeUndefined()
+    // Found bad, it helps nobody: every order is named again.
+    await force(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    expect(await row()).toMatchObject({ amount: before.amount, count: before.count })
+  })
 })

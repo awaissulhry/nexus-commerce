@@ -1,3 +1,5 @@
+import { dayWords } from '../change-requests/rules'
+import type { ReturnDisposition } from '../returns/rules'
 import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { partnerTemplateOf } from '../../auth/roles/templates'
@@ -54,6 +56,16 @@ describe('a return in customer words', () => {
     expect(returnNextStep({ ...facts, status: 'REQUESTED', answerBy: '2026-11-10' })).toMatchObject({ forYou: false, code: 'WE_DECIDE', words: { en: 'We look at your request and answer by 10 Nov.' } })
     expect(returnNextStep({ ...facts, status: 'AUTHORISED', goodsDueBy: '2026-11-30' })).toMatchObject({ forYou: true, code: 'SEND_IT_BACK', words: { it: 'Stampate le istruzioni di reso e rispeditelo entro il 30 nov.' } })
     expect(returnNextStep({ ...facts, status: 'INSPECTED', dispositions: ['CREDIT_ONLY', 'REPAIR'] }).words.en).toBe('Inspected: a credit note; we repair it and send it back.')
+    // A repaired garment left: the return says so. It counts garments, never lines: one line may hold several.
+    const day = '2026-12-23', en = dayWords(day, 'en'), it = dayWords(day, 'it')
+    const left = (dispositions: ReturnDisposition[], pieces: number, days: string[], status: 'INSPECTED' | 'CLOSED' = 'INSPECTED') => returnNextStep({ ...facts, status, dispositions, sentBack: { pieces, days } })
+    expect(left(['REPAIR'], 1, [day])).toEqual({ forYou: false, code: 'SENT_BACK', words: { en: `Sent back to you on ${en}.`, it: `Rispedito a voi il ${it}.` } })
+    expect(left(['REPAIR'], 2, [day])).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { en: `Inspected: we repair it and send it back. For repair: 1 of 2 sent back to you, the last one on ${en}.` } })
+    expect(left(['REPAIR', 'REPAIR'], 4, [day])).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { it: expect.stringContaining('rispediti a voi 1 di 4') } })
+    expect(left(['REPAIR', 'REPAIR'], 2, [day, '2026-12-21']).words.it).toBe(`Rispediti a voi tutti e 2, l’ultimo il ${it}.`)
+    expect(left(['CREDIT_ONLY', 'REPAIR'], 1, [day]).words.en).toBe(`Inspected: a credit note. For repair: sent back to you on ${en}.`)
+    expect(left(['REPAIR'], 1, [])).toMatchObject({ code: 'WE_CARRY_OUT' })
+    expect(left(['REPAIR'], 1, [day], 'CLOSED').code).toBe('DONE')
     expect(returnNextStep({ ...facts, status: 'REJECTED', rejectReason: 'Outside the return window.' }).words.en).toBe('Not accepted: Outside the return window.')
     // A question of ours comes first while the case is open.
     expect(returnNextStep({ ...facts, status: 'RECEIVED', openTask: true })).toMatchObject({ forYou: true, code: 'ANSWER_US' })

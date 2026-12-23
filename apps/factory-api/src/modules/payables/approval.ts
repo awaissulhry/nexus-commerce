@@ -111,12 +111,17 @@ interface PayFacts {
   readonly paidOn: string
   readonly paymentRef: string
   readonly whole: boolean
+  /** A credit note only: the supplier sent its money back, so it comes off no payment of ours. */
+  readonly moneyBack?: boolean | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
 /** Inside the command: an approved invoice is paid. */
 export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: PayFacts, bankLineId?: string): Promise<void> {
   if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.` }])
+  // Every door that says "paid" comes through here. A credit note is no debt: said paid, it would come off nothing any more, and we would pay too much.
+  if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', message: `${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.` }])
+  if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: `${invoice.number} is an invoice: a supplier sends money back for a credit note.` }])
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoice.id } }], input.periodLockOverride)
   await keptByApprovedList(tools.tx, invoice)
   await outOfDraftLists(tools, invoice)
@@ -124,12 +129,12 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
-  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
+  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(input.moneyBack ? { moneyBack: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
   tools.emit({ type: 'supplier_invoice.paid', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'PAID', matchStatus: invoice.matchStatus, paidOn: input.paidOn } })
 }
 
 /** payables.pay: the payment recorded (the day the transfer left the bank and its reference); the proposal is W2b. */
-export async function payInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly paidOn: string; readonly paymentRef?: string | null | undefined; /** Paid as it is: what is still open of its credit notes stays open. */ readonly whole?: boolean | undefined; /** The bank has a payment for it already, and this is another one. */ readonly bankOther?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
+export async function payInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly paidOn: string; readonly paymentRef?: string | null | undefined; /** Paid as it is: what is still open of its credit notes stays open. */ readonly whole?: boolean | undefined; /** The bank has a payment for it already, and this is another one. */ readonly bankOther?: boolean | undefined; /** A credit note: the supplier sent its money back. */ readonly moneyBack?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).pay
   if (held && !(await answeredBefore(caller, 'payables.pay', idempotencyKey))) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
@@ -140,7 +145,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', message: 'Paid before it was issued.' }])
     if (invoice.status === 'APPROVED' && input.bankOther !== true) await notPaidByBank(tools, invoice, input.paidOn)
-    await paidInCommand(tools, invoice, { paidOn: input.paidOn, paymentRef, whole: input.whole === true, periodLockOverride: input.periodLockOverride })
+    await paidInCommand(tools, invoice, { paidOn: input.paidOn, paymentRef, whole: input.whole === true, moneyBack: input.moneyBack, periodLockOverride: input.periodLockOverride })
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
   return result

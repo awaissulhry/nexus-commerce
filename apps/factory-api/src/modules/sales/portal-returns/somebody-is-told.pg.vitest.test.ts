@@ -359,10 +359,10 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     await work()
     expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
     expect(await taskOf(told.id)).toBeUndefined()
-    // Nobody told them to send it: a cancel says nothing about sending.
+    // Told that nothing comes back: they wait for our next step, so the cancel is told, without a word about goods.
     await cancelReturn(officeCaller(), told.id, { version: await versionOf(told.id), reason: 'Agreed on the phone.' })
     await work()
-    expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
+    expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back', 'portal.return.called_off'])
   })
 
   it('two events of one return at the same moment: one opens the task, the other finds nothing left to do and writes nothing', async () => {
@@ -424,10 +424,11 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(await wish('REPLACE')).toHaveLength(2)
     expect(await wish('NOTICE_ONLY')).toEqual(['portal.return.nothing_back', 'portal.return.now_send', 'portal.return.now_nothing'])
     expect(await taskOf(row.id)).toMatchObject({ status: 'CANCELLED' })
-    // Our last word was "send nothing": a cancel says nothing about sending.
+    // Our last word was "send nothing": they wait for our next step, so a cancel is told, without a word about goods.
     await cancelReturn(officeCaller(), row.id, { version: await versionOf(row.id), reason: 'Agreed on the phone.' })
     await work()
-    expect(await keysOf(userIds.buyer, row.id)).toHaveLength(3)
+    expect((await keysOf(userIds.buyer, row.id)).slice(3)).toEqual(['portal.return.called_off'])
+    expect(mailsTo(people.buyer).at(-1)).toMatch(/We cancelled your return \d+\n/)
   })
 
   it('the office makes one: the customer hears it at once; with the parcel at our door already, nobody asks them to send it', async () => {
