@@ -278,6 +278,7 @@
     "meaning": "Con il tuo PIN confermi di aver collaudato questi capi e li rilasci per la spedizione.",
     "which": "Quali capi?",
     "whichLead": "Ognuno ha il suo numero. Tocca un capo per lasciarlo qui.",
+    "whichRead": "Tocca il numero che leggi sul capo: nessuno ha scritto in quale cesto si trova.",
     "pickOne": "Scegli almeno un capo.",
     "pickFewer": "Ora se ne possono rilasciare {count}: lascia qui gli altri.",
     "quantity": "Capi da rilasciare",

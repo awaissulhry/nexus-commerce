@@ -323,6 +323,7 @@ export function ReleaseModal({
                 <strong>{t('release.serials')}</strong>
               </legend>
               {cell.readySerials.length === 0 && <p className="fw-q-hint">{t('release.noSerials')}</p>}
+              {cell.readySerials.some((entry) => entry.looked === false) && <p className="fw-q-hint">{t('release.readSerials')}</p>}
               {cell.readySerials.map((serialRow) => (
                 <Checkbox
                   key={serialRow.id}

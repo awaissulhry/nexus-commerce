@@ -188,6 +188,11 @@ describe('a release of garments that each have a number of their own', () => {
     expect(releaseStart(undefined)).toEqual({ quantity: 1, serials: [] })
   })
 
+  it('never picks by itself a garment nobody is sure of', () => {
+    expect(releaseStart({ releasable: 1, readySerials: [{ id: 'a', serial: 'SN-1', looked: false }, { id: 'b', serial: 'SN-2', looked: true }] })).toEqual({ quantity: 1, serials: ['b'] })
+    expect(releaseStart({ releasable: 1, readySerials: [{ id: 'a', serial: 'SN-1', looked: false }] })).toEqual({ quantity: 0, serials: [] })
+  })
+
   it('one tap puts one in or out, and the count follows; one that is not ready any more goes', () => {
     expect(pickSerial(['a', 'b', 'c'], 'b', ready)).toEqual({ quantity: 2, serials: ['a', 'c'] })
     expect(pickSerial(['a', 'c'], 'b', ready)).toEqual({ quantity: 3, serials: ['a', 'b', 'c'] })

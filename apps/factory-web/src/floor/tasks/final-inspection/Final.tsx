@@ -71,6 +71,7 @@ import {
   withoutDefect,
   withPlanValue,
 } from './model'
+import { stillReady } from '@nexus/factory-domain/quality/release/numbers'
 import { FinalView, type BenchRowModel, type CellModel, type FinalAction, type FinalStep, type HoldDialogModel, type InspectionModel, type JobModel, type OrderModel } from './view/FinalView'
 // B-W2b-109: the bench on its plan (AQL sample, checks, measurements, serial or batch check, photo set) and scan to start.
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
@@ -454,7 +455,10 @@ export function FloorFinal() {
     feedback('error')
     if (answer.problem.kind === 'refused') {
       const all = [answer.problem, ...(answer.problem.others ?? [])]
-      return setStage({ ...release, signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, fix: entry.fix })) })
+      // Another person released one of these garments meanwhile: the order is read again, and what is gone leaves the list.
+      const now = release.serials.length > 0 ? (await reload())?.final.cells.find((entry) => entry.workOrderSizeId === release.cellId) : undefined
+      const serials = now ? stillReady(release.serials, now.readySerials) : release.serials
+      return setStage({ ...release, ...(release.serials.length > 0 ? { serials, quantity: serials.length } : {}), signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, fix: entry.fix })) })
     }
     setStage({ ...release, signing: false })
     setNotice(answer.problem)

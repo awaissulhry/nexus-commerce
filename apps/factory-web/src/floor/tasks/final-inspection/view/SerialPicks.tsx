@@ -13,7 +13,7 @@ export function SerialPicks({ serials, picked, onPick }: { readonly serials: rea
       <h3 id="fw-final-serials" className="fw-floor-subtitle">
         {t('release.which')}
       </h3>
-      <p className="fw-floor-muted">{t('release.whichLead')}</p>
+      <p className="fw-floor-muted">{t(serials.some((entry) => entry.looked === false) ? 'release.whichRead' : 'release.whichLead')}</p>
       <div className="fw-final-picks" role="group" aria-labelledby="fw-final-serials">
         {serials.map(({ id, serial }) => (
           <FloorButton key={id} size="lg" variant={picked.has(id) ? 'primary' : 'secondary'} icon={picked.has(id) ? <Check /> : <Tag />} aria-pressed={picked.has(id)} onClick={() => onPick(id)}>

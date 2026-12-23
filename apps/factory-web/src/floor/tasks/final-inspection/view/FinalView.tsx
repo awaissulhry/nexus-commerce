@@ -14,6 +14,7 @@ import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
+import { mostNumbers } from '@nexus/factory-domain/quality/release/numbers'
 import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReadySerial, type ReleaseHeld, serialsHeld } from '../model'
 import { allTaken, type LotPick } from '../model'
 import { LooksAt, LotPicks } from './LotPicks'
@@ -708,7 +709,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
         step.signing ? null : holdOf(step.order),
         step.signing
           ? null
-          : { label: t('release.confirm', { count: step.quantity }), icon: <PackageCheck />, onPress: () => send({ type: 'release-confirm' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : cell.held && cell.held !== 'offline' ? t(`held.${cell.held}`) : pickHeld ? t(pickHeld, { count: cell.releasable }) : null) },
+          : { label: t('release.confirm', { count: step.quantity }), icon: <PackageCheck />, onPress: () => send({ type: 'release-confirm' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : cell.held && cell.held !== 'offline' ? t(`held.${cell.held}`) : pickHeld ? t(pickHeld, { count: mostNumbers(cell.releasable) }) : null) },
       ])
       break
     }

@@ -1,5 +1,5 @@
 import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { basketsOfLot, entryOf, garmentsLookedAt, lotBasketsOf, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
+import { basketsOfLot, entryOf, garmentsLookedAt, lotBasketsOf, numberLookedAt, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import type { ReleaseFacts } from '@nexus/factory-domain/quality/release/rules'
 import type { InspectionRow, Reader } from './store'
 import { atQuality, basketsOf, freeBaskets } from './waits-inspection'
@@ -68,8 +68,13 @@ const namedBy = (look: { readonly bundleId: string | null; readonly lotSize: num
  *            baskets, so its number counts
  *   once     the garments ANY inspection or check looked at that passed, or that a release still stands from, each once: no release of this colour and size goes above them, so nobody releases the same
  *            garments from a second inspection. The number of an inspection of before the names is added as it is
+ *   number   whether THIS inspection looked at the garment with that number (an inspection of before the names: at every one)
  */
-export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'id' | 'workOrderId' | 'bundleId' | 'lotSize' | 'lotBaskets'>, cellId: string): Promise<{ readonly looked: NonNullable<ReleaseFacts['inspection']>['looked']; readonly once: NonNullable<ReleaseFacts['cell']['looked']> }> {
+export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'id' | 'workOrderId' | 'bundleId' | 'lotSize' | 'lotBaskets'>, cellId: string): Promise<{
+  readonly looked: NonNullable<ReleaseFacts['inspection']>['looked']
+  readonly once: NonNullable<ReleaseFacts['cell']['looked']>
+  readonly number: (serial: { readonly bundleId: string | null; readonly createdAt: Date }) => ReturnType<typeof numberLookedAt>
+}> {
   const rows = (await basketsOf(db, [inspection.workOrderId])).filter((row) => row.bundle.workOrderSizeId === cellId)
   const baskets = rows.map((row) => ({ bundleId: row.bundle.id, from: row.from, garments: row.now, since: row.since }))
   const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: cellId }, select: { inspectionId: true, number: true, quantity: true, reversals: { select: { quantity: true } } }, orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }] })
@@ -80,16 +85,17 @@ export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'i
   const byNumber = looks.reduce((sum, row) => sum + (row.bundleId === null && row.lotBaskets === null ? row.lotSize : 0), 0)
   const standing = releases.find((release) => netOf(release) > 0)
   const once = { garments: garmentsLookedAt(baskets, lots) + byNumber, release: standing?.number ?? null }
-  if (!inspection.bundleId && inspection.lotBaskets === null) return { looked: undefined, once }
+  if (!inspection.bundleId && inspection.lotBaskets === null) return { looked: undefined, once, number: () => 'YES' }
   const own = lots[looks.findIndex((row) => row.id === inspection.id)] ?? []
   // Whether the check of ONE basket still speaks of it: ./basket-check outdatedCheckOf.
   const stands = baskets.filter((basket) => {
     const entry = entryOf(own, basket)
     return entry !== undefined && (inspection.bundleId !== null || basket.since === null || Date.parse(entry.at) > basket.since.getTime())
   })
+  const seen = new Set(stands.map((basket) => basket.bundleId))
   const released = releases.reduce((sum, release) => sum + (release.inspectionId === inspection.id ? release.quantity : 0), 0)
   const before = await stillReleased(db, inspection.id, stands, baskets, releases)
-  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(before ? { before } : {}) }, once }
+  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(before ? { before } : {}) }, once, number: (serial) => numberLookedAt({ bundleId: serial.bundleId, at: serial.createdAt }, baskets, seen) }
 }
 
 type CellBasket = { readonly bundleId: string; readonly from: readonly { readonly bundleId: string; readonly at: Date }[]; readonly garments: number; readonly since: Date | null }

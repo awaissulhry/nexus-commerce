@@ -278,6 +278,7 @@
     "meaning": "With your PIN you confirm you inspected these goods and release them for shipping.",
     "which": "Which garments?",
     "whichLead": "Each has its own number. Tap one to leave it here.",
+    "whichRead": "Tap the number that you read on the garment: nobody wrote in which basket it lies.",
     "pickOne": "Pick at least one garment.",
     "pickFewer": "{count} can be released now: leave the others here.",
     "quantity": "Garments to release",

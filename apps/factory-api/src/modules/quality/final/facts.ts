@@ -164,6 +164,8 @@ export interface GateInput {
   readonly quantity: number | null
   /** The one basket whose garments are asked about before a check of it is signed (else the inspection says it). */
   readonly basketId?: string | undefined
+  /** The inspection a release would name, where it is another one than the gate is read against (one that has not passed): its garments' serials are listed. */
+  readonly numbersOf?: InspectionRow | null | undefined
   /** SERIAL: the serials named (a release). */
   readonly serialIds: readonly string[]
   /** The releaser (or the viewer, for a read); null: nobody yet. */
@@ -187,8 +189,8 @@ export interface CellGate {
   readonly reasons: SecondPersonReason[]
   readonly rule: FourEyesInForce
   readonly makers: Makers
-  /** SERIAL: the cell's serials ready to release (MADE, not packed), oldest first. */
-  readonly readySerials: { readonly id: string; readonly serial: string }[]
+  /** SERIAL: the cell's serials ready to release (MADE, not packed, of a garment the inspection looked at), oldest first. `looked` false: nobody wrote in which basket its garment lies now. */
+  readonly readySerials: { readonly id: string; readonly serial: string; readonly looked: boolean }[]
 }
 
 export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> {
@@ -206,13 +208,20 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const fromIt = inspection ? await releasedFrom(db, inspection.id) : 0
   const labels = await labelsOfCell(db, cell.id)
   const serials = tracking === 'SERIAL' ? (await readSerials(db, header.id)).filter((serial) => serial.workOrderSizeId === cell.id) : []
-  const ready = serials.filter((serial) => serial.status === 'MADE' && serial.shipmentLineId === null)
+  const looks = inspection ? await looksOfCell(db, inspection, cell.id) : null
+  const numbers = tracking === 'SERIAL' && input.numbersOf && input.numbersOf.id !== inspection?.id ? await looksOfCell(db, input.numbersOf, cell.id) : looks
+  // A garment nobody looked at is not released, whatever its colour and size have room for: its number says in which basket it was made.
+  const lookedAt = new Map(serials.map((serial) => [serial.id, numbers ? numbers.number(serial) : 'YES'] as const))
+  const free = serials.filter((serial) => serial.status === 'MADE' && serial.shipmentLineId === null)
+  const freeIds = new Set(free.map((serial) => serial.id))
+  const ready = free.filter((serial) => lookedAt.get(serial.id) !== 'NO')
   const readyIds = new Set(ready.map((serial) => serial.id))
   const serialProblems: string[] = []
   for (const id of input.serialIds) {
     const serial = serials.find((entry) => entry.id === id)
     if (!serial) serialProblems.push('A serial named is not a serial of this cell.')
-    else if (!readyIds.has(id)) serialProblems.push(`Serial ${serial.serial} is ${serial.status}${serial.shipmentLineId ? ' and packed' : ''}: only MADE, unpacked serials are released.`)
+    else if (!freeIds.has(id)) serialProblems.push(`Serial ${serial.serial} is ${serial.status}${serial.shipmentLineId ? ' and packed' : ''}: only MADE, unpacked serials are released.`)
+    else if (!readyIds.has(id)) serialProblems.push(`${serial.serial} was not looked at in this inspection: its garment is in another basket.`)
   }
   const certificate = input.certificates?.get(cell.id) ?? (await certificateOf(db, header, cell, input.today))
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
@@ -220,7 +229,6 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
-  const looks = inspection ? await looksOfCell(db, inspection, cell.id) : null
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
     inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
@@ -236,7 +244,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     maker: input.releaser ? makerCheck(input.releaser, makers, header.number) : null,
     secondPerson: { reasons, releaserIsInspector: input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null },
   }
-  return { cell, facts, checks: releaseChecks(facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial })) }
+  return { cell, facts, checks: releaseChecks(facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial, looked: lookedAt.get(serial.id) === 'YES' })) }
 }
 
 /**
