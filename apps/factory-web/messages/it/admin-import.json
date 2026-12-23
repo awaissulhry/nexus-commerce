@@ -265,7 +265,7 @@
       },
       "sales_orders": {
         "name": "Ordini di vendita",
-        "fills": "Ordini raccolti fuori da Nexus: un ordine per riferimento, le righe per modello, colore e taglia, con quantità, prezzo, PO del cliente, date, stagione e priorità."
+        "fills": "Ordini raccolti fuori da Nexus: un ordine per riferimento, le righe per modello, colore e taglia, con quantità, prezzo, numero d'ordine del cliente, date, stagione e priorità."
       },
       "sales_priceLists": {
         "name": "Listini",
