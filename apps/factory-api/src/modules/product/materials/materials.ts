@@ -36,7 +36,7 @@ import {
   writeFields,
   type MaterialRowData,
 } from './store'
-import { unitShort } from '@nexus/factory-domain/product/units/words'
+import { unitList, unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The material library (plan A1 §2.4 B; A2 SCR-047, SCR-048; features PRD-024, PRD-025, PRD-028, PRD-030, PRD-032,
@@ -248,7 +248,7 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
           throw new ConflictError(`This material is on BOM lines, so its base unit stays ${unitShort(current.baseUom, 'en')}.`)
         }
         const lost = unconvertibleUnits(used, next)
-        if (lost.length > 0) throw new ConflictError(`BOM lines use this material in ${lost.join(', ')}, which it would no longer convert.`)
+        if (lost.length > 0) throw new ConflictError(`BOM lines use this material in ${unitList(lost, 'en')}, which it would no longer convert.`)
       }
       const cost = row.standardCost === null ? null : decimalText(row.standardCost.toString())
       if (changed.includes('baseUom') && cost !== null) {

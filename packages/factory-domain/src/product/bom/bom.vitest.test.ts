@@ -103,7 +103,7 @@ describe('a BOM line (PRD-076, PRD-079, PRD-043, PRD-100)', () => {
   it('refuses an archived material, a unit it does not convert and wastage above 60 %', () => {
     const issues = refused(null, { itemId: leather.id, uom: 'M', qty: '1', wastagePct: '61', itemColourId: 'lea-blk' }, { ...leather, status: 'ARCHIVED' })
     expect(issues.map((issue) => issue.path)).toEqual(['itemId', 'uom', 'wastagePct'])
-    expect(issues[1]!.message).toMatch(/does not convert m to its base unit ft²: use .*FT2/)
+    expect(issues[1]!.message).toMatch(/does not convert m to its base unit ft²: use .*ft²/)
     expect(planned(null, { itemId: leather.id, uom: 'HIDE', qty: '1', wastagePct: '60', itemColourId: 'lea-blk' }).uom).toBe('HIDE')
   })
 
@@ -187,7 +187,7 @@ describe('a BOM line (PRD-076, PRD-079, PRD-043, PRD-100)', () => {
     const moved = planned(liningLine, { itemId: protector.id, uom: 'PCS', qty: '2' }, protector)
     expect(moved).toMatchObject({ itemId: protector.id, itemColourId: null, uom: 'PCS', qty: '2', wastagePct: '5' })
     // The unit is never changed behind the office's back: 1.8 m of lining is not 1.8 protectors.
-    expect(refused(liningLine, { itemId: protector.id }, protector)).toEqual([{ path: 'uom', message: 'PRO-1 does not convert m to its base unit pz: use PCS, PAIR.' }])
+    expect(refused(liningLine, { itemId: protector.id }, protector)).toEqual([{ path: 'uom', message: 'PRO-1 does not convert m to its base unit pcs: use pcs, pairs.' }])
     expect(planned(protectorLine, { qty: '3' }, { ...protector, status: 'ARCHIVED' }).qty).toBe('3')
   })
 })

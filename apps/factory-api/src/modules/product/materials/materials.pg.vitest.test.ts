@@ -313,16 +313,16 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     const onBom = await patch('buyer', leatherId, { version: back.version, baseUom: 'M2' }, 409)
     expect(onBom.error.message).toBe('This material is on BOM lines, so its base unit stays FT2.')
     const lost = await patch('buyer', leatherId, { version: back.version, purchaseUom: 'SIDE', purchaseFactor: '26' }, 409)
-    expect(lost.error.message).toBe('BOM lines use this material in HIDE, which it would no longer convert.')
+    expect(lost.error.message).toBe('BOM lines use this material in hides, which it would no longer convert.')
     expect((await patch('buyer', leatherId, { version: back.version, consumptionUom: 'FT2' })).material.units.consumption).toEqual({ uom: 'FT2', factor: '1', fixed: true })
 
     // A cost per m² says nothing per metre: that move waits until the cost is removed or changed.
     const lining = await create('buyer', { code: 'LN-MESH-1', name: 'Fodera rete', kind: 'LINING', baseUom: 'M2', standardCost: '4.2', composition: [{ fibre: 'polyester', percent: '100' }] })
     const crossing = await patch('buyer', lining.id, { version: lining.version, baseUom: 'M', purchaseFactor: '1.5', consumptionFactor: '1.5' }, 409)
-    expect(crossing.error.message).toMatch(/^The standard cost is per M2; it cannot follow the base unit to M\./)
+    expect(crossing.error.message).toMatch(/^The standard cost is per m²; it cannot follow the base unit to m\./)
     // owr-s5-gh-walls (S5-03, the cost grain): a person who may not see costs is never told the cost exists, nor its unit.
     const blind = await patch('maker', lining.id, { version: lining.version, baseUom: 'M', purchaseFactor: '1.5', consumptionFactor: '1.5' }, 409)
-    expect(blind.error.message).toBe("The base unit cannot change to M now: ask a person who may see costs to change this material's base unit.")
+    expect(blind.error.message).toBe("The base unit cannot change to m now: ask a person who may see costs to change this material's base unit.")
     expect(blind.error.message).not.toMatch(/standard cost|M2|4\.2/)
   })
 
@@ -577,7 +577,7 @@ describe('the material import (PLT-176, PRD-040)', () => {
     expect(rows[0]!.after).toMatchObject({ code: 'PL-IMP-1', kind: 'LEATHER', baseUom: 'FT2', purchaseFactor: '48.5', crViLimitMgKg: '2.5', standardCost: '3.1' })
     expect(rows[2]).toMatchObject({ before: { grade: 'A', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01' }, after: { grade: 'B', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01; VER=Verde' } })
     expect(rows[3]!.errors).toEqual([
-      { column: 'purchaseFactor', message: 'Say how many ft² one pelle holds (its average area).' },
+      { column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' },
       { column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' },
     ])
     // The review hides the cost column from a person without the grain.

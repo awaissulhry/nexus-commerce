@@ -2,7 +2,7 @@ import type { Issue } from '../../core/errors'
 import { UNITS, type Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { numberText, type Language } from './rolls'
-import { unitShort } from '../../product/units/words'
+import { unitList, unitShort, withUnit } from '../../product/units/words'
 
 /**
  * Consumables by pack (B-W2b-107; SCM-263: "thread, needles and glue by pack with a minimum and maximum per site; consumables
@@ -30,8 +30,8 @@ export function packProblems(input: { readonly packSize: string | null; readonly
     return problems
   }
   if (input.packSize === null) return problems
-  if (!PACK_SIZE.test(input.packSize.trim()) || !new Dec(input.packSize.trim()).greaterThan(0)) problems.push({ path: 'packSize', message: `How many ${UNITS[baseUom].symbol} one pack holds: above 0, four decimals.` })
-  if (!isPackUom(input.packUom!)) problems.push({ path: 'packUom', message: `A pack is one of ${PACK_UOMS.join(', ')}.` })
+  if (!PACK_SIZE.test(input.packSize.trim()) || !new Dec(input.packSize.trim()).greaterThan(0)) problems.push({ path: 'packSize', message: `How many ${unitShort(baseUom, 'en')} one pack holds: above 0, four decimals.` })
+  if (!isPackUom(input.packUom!)) problems.push({ path: 'packUom', message: `A pack is one of ${unitList(PACK_UOMS, 'en')}.` })
   else if (input.packUom === baseUom) problems.push({ path: 'packUom', message: `The stock already counts in ${unitShort(baseUom, 'en')}: a pack is something that holds several.` })
   return problems
 }
@@ -56,12 +56,12 @@ const PACK_WORDS: Readonly<Partial<Record<Uom, Readonly<Record<Language, readonl
 
 /** "12 cones · 60,000 m", "12 cones + 1,250 m · 61,250 m" (it "12 coni · 60.000 m"); without a pack just the quantity. */
 export function packWords(baseQuantity: DecimalInput, baseUom: Uom, pack: { readonly packSize: string; readonly packUom: Uom } | null, language: Language): string {
-  const quantity = `${numberText(baseQuantity, language)} ${UNITS[baseUom].symbol}`
+  const quantity = withUnit(numberText(baseQuantity, language), baseUom, language)
   if (!pack) return quantity
   const { packs, loose } = packsOf(baseQuantity, pack.packSize)
   const [one, many] = PACK_WORDS[pack.packUom]?.[language] ?? [UNITS[pack.packUom].name[language], UNITS[pack.packUom].name[language]]
   const whole = `${numberText(packs, language)} ${packs.equals(1) ? one : many}`
-  return `${whole}${loose.greaterThan(0) ? ` + ${numberText(loose, language)} ${UNITS[baseUom].symbol}` : ''} · ${quantity}`
+  return `${whole}${loose.greaterThan(0) ? ` + ${withUnit(numberText(loose, language), baseUom, language)}` : ''} · ${quantity}`
 }
 
 export const LEVEL_STATES = ['BELOW_MIN', 'OK', 'ABOVE_MAX', 'NO_LEVELS'] as const

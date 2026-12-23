@@ -112,7 +112,7 @@ describe('never below zero (SCM-194)', () => {
     const before = await onHand(ids.store, ids.protector)
     const response = await f.call('manager', 'POST', '/inventory/scraps', { siteId: ids.siteA1, itemId: ids.protector, fromLocationId: ids.store, quantity: '1000', note: 'Damaged.' })
     expect(response.statusCode).toBe(409)
-    expect(response.json().error.message).toBe(`Location A1-STORE holds ${before} PCS of TEST-PROTECTOR; the move takes 1000.0000. Stock never goes below zero.`)
+    expect(response.json().error.message).toBe(`Location A1-STORE holds ${before} pcs of TEST-PROTECTOR; the move takes 1000.0000. Stock never goes below zero.`)
     expect(response.json().error.issues).toEqual([{ path: 'body/quantity', message: response.json().error.message }])
 
     const office = { audience: 'office' as const, tenantId: ids.tenantA, actorId: ids.user }

@@ -736,7 +736,7 @@ describe('releases at once take their turns (one transaction each, the site rele
     expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409])
     const refusal = answers.find((answer) => answer.statusCode === 409)!.json().error
     expect(refusal.message).toMatch(/\(material\)/)
-    expect(refusal.issues[0].message).toMatch(/^SEED-LEA-100 BLK: (96.32|100.8) FT2 needed, 150 usable on hand and (100.8|96.32) promised to other released work orders/)
+    expect(refusal.issues[0].message).toMatch(/^SEED-LEA-100 BLK: (96.32|100.8) ft² needed, 150 usable on hand and (100.8|96.32) promised to other released work orders/)
     const won = answers.find((answer) => answer.statusCode === 200)!.json().workOrder
     expect(won.batchNumber).toBe('BB-00001')
   })

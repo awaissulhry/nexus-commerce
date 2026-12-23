@@ -2,8 +2,8 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { formatDateTime } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { RevisionStatus } from '../styles/revisions'
-import { UNITS } from '../units/units'
 import { numberText, type ExportedLine } from './importer'
+import { unitShort } from '../units/words'
 
 /**
  * The BOM sheet as a PDF (feature PRD-090; design style.bom.lines "Export XLSX / PDF"), composed here in words and
@@ -96,7 +96,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       `${line.material} · ${line.materialName}`,
       line.placement ?? '',
       line.sizeDependent ? `${words.bySize}: ${line.sizes.map((row) => `${row.size} ${number(row.qty)}`).join(' · ')}` : number(line.qty),
-      UNITS[line.uom].symbol,
+      unitShort(line.uom, language),
       number(line.wastagePct),
       line.colourDependent ? `${words.byColourway}: ${line.colours.map((cell) => `${cell.colourway} ${cell.colour}`).join(' · ')}` : (line.colour ?? ''),
       line.colourway ?? '',

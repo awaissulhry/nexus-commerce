@@ -10,6 +10,7 @@ const filesOf = (dir: string): string[] =>
 
 /**
  * A quantity with a unit's code behind it, in a sentence of the server: "28 of 40 PCS decided". Each file here keeps the code on purpose, and why.
+ * (inventory/opening/rules.ts says codes too: its rows come from a file where the person typed them, and they are to be typed there again.)
  */
 const KEEPS: Readonly<Record<string, string>> = {
   'packages/factory-domain/src/quality/ncr/rules.ts': 'the text a closing signature signs: its fingerprint is kept',

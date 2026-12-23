@@ -4,7 +4,8 @@ import type { ItemKind, ItemSourcing } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { RevisionStatus } from '../styles/revisions'
 import type { StyleStatus } from '../styles/rules'
-import { baseFactor, UNITS, type ItemUnits, type Uom } from '../units/units'
+import { baseFactor, type ItemUnits, type Uom } from '../units/units'
+import { unitShort } from '../units/words'
 
 /**
  * The structure of a style revision's BOM (B-W2b-223; features PRD-077, PRD-078, PRD-106), pure. B-W2b-211's columns on
@@ -200,7 +201,7 @@ export function subAssemblyMaterialProblem(line: SubAssemblyLine): string | null
     return `Line ${line.seq} takes ${material.code} (${material.kind.toLowerCase()}, ${material.sourcing === 'BUY' ? 'bought' : 'made'}): a sub-assembly line takes the COMPONENT we make (sourcing MAKE or MAKE_OR_BUY). Choose that component as the line's material first.`
   }
   if (!(SUB_ASSEMBLY_UOMS as readonly Uom[]).includes(line.uom)) {
-    return `Line ${line.seq} counts in ${UNITS[line.uom].symbol}: a sub-assembly is counted in pieces, pairs or sets (PCS, PAIR or SET). Change the line's unit first.`
+    return `Line ${line.seq} counts in ${unitShort(line.uom, 'en')}: a sub-assembly is counted in pieces, pairs or sets. Change the line's unit first.`
   }
   if (line.customerSupplied) return `Line ${line.seq} is sent by the customer: a sub-assembly is one we make. Clear the customer first.`
   return null

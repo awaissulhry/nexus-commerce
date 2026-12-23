@@ -467,7 +467,7 @@ describe('goods back by bundle (SCM-142), the fee on the cost ledger', () => {
     // Nobody booked what the workshop used of the lining: asked once, with how much; a person goes on with a reason, and it is kept.
     const asked = await refused('buyer', 'POST', url(order.id, '/close'), { version: order.version }, 409)
     expect(asked.issues.map((issue: Json) => issue.path)).toEqual(['override/USE_NOT_BOOKED'])
-    expect(asked.message).toMatch(/Nobody booked what the workshop used of [\d.]+ M of /)
+    expect(asked.message).toMatch(/Nobody booked what the workshop used of [\d.]+ m of /)
     expect((await ok('buyer', 'GET', url(order.id))).order.status).toBe('RECEIVED')
     order = (await ok('buyer', 'POST', url(order.id, '/close'), { version: order.version, override: { reason: 'They write it later (made-up).', codes: ['USE_NOT_BOOKED'] } })).order
     expect(order.status).toBe('CLOSED')
