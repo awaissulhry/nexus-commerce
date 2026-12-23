@@ -93,6 +93,7 @@
       "SAME_SIZE_TWICE": "Le righe {lines} hanno lo stesso colore e la stessa taglia {size} di {style}: un ordine di lavoro ha una sola cella per colore e taglia. Crea prima un ordine di lavoro per una di loro: Crea ordini di lavoro… nel menu della riga.",
       "SEVERAL_TO_MEASURE": "Una riga su misura è per una persona: dividetela prima in Righe.",
       "SEVERAL_SHEETS": "Una riga ha più di un foglio di misure: lasciate quello della sua persona.",
+      "CERTIFICATE_LATER": "Un prodotto che aspetta le taglie non ha ancora un certificato valido.",
       "MAKING_SITE_INACTIVE": "La sede di produzione di {style} non è uno stabilimento attivo: scegline prima un'altra in Crea ordini di lavoro…",
       "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla versione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale versione farle.",
       "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",

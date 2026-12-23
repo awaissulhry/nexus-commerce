@@ -9,6 +9,8 @@ export interface PickedLeather {
   readonly names: readonly string[]
   /** The material it stands for in the library, by its code; null or absent: it is only a name. */
   readonly itemCode?: string | null | undefined
+  /** The customer's own words for it, not a name of ours: "kangaroo please, in black". */
+  readonly inWords?: boolean | undefined
   /** The leather the product is made in when nobody picks one. */
   readonly isDefault?: boolean | undefined
 }
@@ -35,6 +37,12 @@ const saysIt = (picked: string, listed: string): boolean => {
   const [mm, theirs] = [thickness(picked), thickness(listed)]
   return words.length > 0 && words.every((word) => there.includes(word)) && (mm === null || theirs === null || mm === theirs)
 }
+/** A customer's own words say more than a name ("kangaroo please, in black"): they agree when they hold the list's whole name too. */
+const wordsSayIt = (words: string, listed: string): boolean => {
+  const [said, there] = [wordsIn(words), wordsIn(listed)]
+  const [mm, theirs] = [thickness(words), thickness(listed)]
+  return saysIt(words, listed) || (there.length > 0 && there.every((word) => said.includes(word)) && (mm === null || theirs === null || mm === theirs))
+}
 
 /** What a garment of this list is cut from: its main material; no line is marked so: its leathers; it has none: whatever is no thread. */
 export function cutFrom<T extends Pick<ListedMaterial, 'kind' | 'isMain' | 'optionValueId'>>(list: readonly T[]): { readonly lines: readonly T[]; readonly leather: boolean } {
@@ -58,7 +66,7 @@ export function listSaysInstead(picked: PickedLeather, list: readonly ListedMate
   const { lines, leather } = cutFrom(list)
   const itemCode = picked.itemCode ?? null
   if (lines.some((line) => line.code === (itemCode ?? picked.code))) return null
-  if (itemCode === null && lines.some((line) => line.names.some((name) => picked.names.some((one) => saysIt(one, name))))) return null
+  if (itemCode === null && lines.some((line) => line.names.some((name) => picked.names.some((one) => (picked.inWords ? wordsSayIt : saysIt)(one, name))))) return null
   if (itemCode === null && picked.isDefault) return null
   return leather ? [...new Set(lines.map((line) => line.names[0]!))] : []
 }

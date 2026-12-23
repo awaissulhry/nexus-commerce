@@ -1,5 +1,6 @@
 import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -29,10 +30,14 @@ class LookAnswer extends Error {
     readonly newAddresses: readonly AddressShown[] = [],
     readonly prices: ConfirmPrices | null = null,
     readonly lineAddresses: readonly { readonly seq: number; readonly addressId: string | null; readonly words: string }[] = [],
+    readonly measured: readonly number[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
 }
+
+/** The customer's rows in words of which a person sent a sheet of measures: that garment is made to measure, on a line of its own; nobody asked for it in those words. */
+export const becomesMeasured = (planned: readonly PlannedLine[]): number[] => [...new Set(planned.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.people?.length === 1 && line.people[0]!.sheet === true).map((line) => line.requestSeq))]
 
 /** The stops as the window asks them: a size at its line, each other stop by its tick or its words; the price is said, never asked. */
 export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
@@ -65,6 +70,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
         ...(later ? [later] : []),
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
+        ...(met.measured.length > 0 ? [{ code: 'BECOMES_MEASURED' as const, who: [], seqs: [...met.measured] }] : []),
       ],
       newAddresses: met.newAddresses.map((address) => ({ ...address })),
       // A new one stands above the button already.
@@ -83,7 +89,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned))
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

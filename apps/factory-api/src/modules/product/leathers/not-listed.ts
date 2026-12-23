@@ -14,13 +14,16 @@ export interface LeatherNotListed {
 
 type Db = FactoryClient | CommandTx
 
+/** The leather a line is ordered in: a choice of its product, or the customer's own words for it. */
+export type PickedLeather = { readonly styleId: string } & ({ readonly valueId: string } | { readonly words: string })
+
 /**
  * Of these leathers of one product, the ones its list of materials (that of this version) does not follow, with what the list says in their place
- * (empty: it names no leather). The one question of the order's Confirm, the print and the product's page. Names only: never a cost.
+ * (empty: it names no leather), by the choice's id, or by the customer's own words (`words`). The one question of the order's Confirm, the print and the product's page. Names only: never a cost.
  */
-export async function listedInstead(db: Db, styleId: string, revisionId: string, valueIds: readonly string[]): Promise<Map<string, readonly string[]>> {
+export async function listedInstead(db: Db, styleId: string, revisionId: string, valueIds: readonly string[], words: readonly string[] = []): Promise<Map<string, readonly string[]>> {
   const out = new Map<string, readonly string[]>()
-  if (valueIds.length === 0) return out
+  if (valueIds.length + words.length === 0) return out
   const lines = await db.bomLine.findMany({ where: { revisionId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { itemId: true, isMain: true, optionValueId: true, item: { select: { code: true, name: true, nameI18n: true, kind: true } } } })
   const list = lines.map((line): ListedMaterial => ({ code: line.item.code, names: allNames(line.item), kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId }))
   const asked = await db.optionValue.findMany({ where: { id: { in: [...valueIds] } }, select: { id: true, groupId: true, code: true, name: true, nameI18n: true } })
@@ -44,6 +47,10 @@ export async function listedInstead(db: Db, styleId: string, revisionId: string,
     const listed = listSaysInstead({ valueId: value.id, code: value.code, names: allNames(value), itemCode: itemId === null ? null : (itemOf.get(itemId)?.code ?? null), isDefault: offers.get(value.groupId) === value.id }, list, puts)
     if (listed) out.set(value.id, listed)
   }
+  for (const said of words) {
+    const listed = listSaysInstead({ valueId: '', code: '', names: [said], inWords: true }, list, puts)
+    if (listed) out.set(said, listed)
+  }
   return out
 }
 
@@ -51,19 +58,20 @@ export async function listedInstead(db: Db, styleId: string, revisionId: string,
  * The leathers picked for these products that their list of materials does not hold and nothing puts in, each product and leather once. The list is
  * that of the version in use (the newest one of a product that has none yet); one that names no leather at all is another stop of its own.
  */
-export async function leathersNotListed(db: Db, picked: readonly { readonly styleId: string; readonly valueId: string }[]): Promise<LeatherNotListed[]> {
+export async function leathersNotListed(db: Db, picked: readonly PickedLeather[]): Promise<LeatherNotListed[]> {
   if (picked.length === 0) return []
   const styleIds = [...new Set(picked.map((pick) => pick.styleId))]
   const styles = new Map((await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style]))
-  const names = new Map((await db.optionValue.findMany({ where: { id: { in: [...new Set(picked.map((pick) => pick.valueId))] } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: [...new Set(picked.flatMap((pick) => ('valueId' in pick ? [pick.valueId] : [])))] } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
   const out: LeatherNotListed[] = []
   for (const styleId of styleIds) {
     const style = styles.get(styleId)
     const own = { styleId, status: 'RELEASED' as const }
     const revision = (await db.styleRevision.findFirst({ where: own, orderBy: { revision: 'desc' }, select: { id: true } })) ?? (await db.styleRevision.findFirst({ where: { styleId }, orderBy: { revision: 'desc' }, select: { id: true } }))
     if (!style || !revision) continue
-    const instead = await listedInstead(db, styleId, revision.id, [...new Set(picked.filter((pick) => pick.styleId === styleId).map((pick) => pick.valueId))])
-    for (const [valueId, listed] of instead) if (listed.length > 0) out.push({ style, ordered: names.get(valueId)!, listed })
+    const mine = picked.filter((pick) => pick.styleId === styleId)
+    const instead = await listedInstead(db, styleId, revision.id, [...new Set(mine.flatMap((pick) => ('valueId' in pick ? [pick.valueId] : [])))], [...new Set(mine.flatMap((pick) => ('words' in pick ? [pick.words.trim()] : [])))])
+    for (const [leather, listed] of instead) if (listed.length > 0) out.push({ style, ordered: names.get(leather) ?? leather, listed })
   }
   return out
 }

@@ -115,8 +115,11 @@ describe('"Yes", pressed twice', () => {
     })
   }
 
-  it('"Look at all": the next one rests a moment, so the second press is no yes to it; then it is asked as always', async () => {
+  it('"Look at all": the next one rests a moment, so the second press is no yes to it; then it is asked as always, and the keyboard goes back to the button', async () => {
+    const button = { name: 'Look at all' }
+    Object.assign(document, { activeElement: button })
     await open()
+    Object.assign(document, { activeElement: null })
     expect(shown()!.asks.map((ask) => ask.id)).toEqual(['suit', 'gloves'])
     await settle(() => shown()!.onSend())
     expect(shown()!.asks.map((ask) => ask.id)).toEqual(['jacket'])
@@ -125,8 +128,10 @@ describe('"Yes", pressed twice', () => {
     expect(h.sent).toEqual([['suit', 'gloves']])
     await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)))
     expect(shown()!.held).toBeNull()
+    const back = shown()!.returnFocusTo!
     await settle(() => shown()!.onSend())
     expect(h.sent).toEqual([['suit', 'gloves'], ['jacket']])
+    expect(back()).toBe(button)
     expect(shown()).toBeNull()
   })
 })

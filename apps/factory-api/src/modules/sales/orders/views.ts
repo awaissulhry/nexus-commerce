@@ -72,6 +72,7 @@ import { askedColourwaysOf, lineStateView, readLineStates } from './line-states'
 import { personHidden, refFor, typedFor, typedIn } from '../../brand-privacy/mask'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
+import { whoseLinesOf, type LineWithPeople } from '../portal-ordering/whose-lines'
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
 import { transportToCome } from './transport'
 import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
@@ -416,6 +417,9 @@ async function mockupLinesOf(db: Reader, order: OrderRow, lines: readonly { read
 }
 // ── end owr-s2-f3b ──
 
+/** A line of a whole team names the first ones and says how many more. */
+const NAMES_ON_A_LINE = 3
+
 /** B-SA-035b: the rider a made-to-measure line is made for, as the profile names itself — never a measurement. */
 export interface LineRider {
   readonly profileId: string
@@ -668,6 +672,8 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const mockups = await mockupLinesOf(db, order, facts.lines, viewer) // owr-s2-f3b: a yes / no, not by the reader's files.read
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
+  // For whom each line is, as the customer typed it: the same right as the rider's name.
+  const whose = viewer && can(viewer, SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? await whoseLinesOf(db, order.partyId, facts.lines) : new Map<string, LineWithPeople>()
   // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
   // own name read (pricing/agreed-or-list orderLineLeatherNames, moved there from here); absent: not decided yet. A name, never a price.
   const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
@@ -840,6 +846,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         mustBeDrawn: !line.feeKind && mustBeDrawn(line.styleId ? (styles.get(line.styleId) ?? null) : null),
         hasMockup: mockups.has(line.id), // owr-s2-f3b: any AVAILABLE artwork of the line or its quote line (office only; never a portal read)
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
+        madeFor: whose.get(line.id)?.names.length ? { names: whose.get(line.id)!.names.slice(0, NAMES_ON_A_LINE), count: whose.get(line.id)!.names.length } : null,
         material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet
       }
     }),

@@ -16,7 +16,7 @@ import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf, saidOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -57,7 +57,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
     // Words the server has in both languages win.
-    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
+    const words = saidOf(problem, locale)
+    if (words !== null) return words
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }

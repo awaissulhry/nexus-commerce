@@ -45,4 +45,9 @@ describe('the leather of the order and the list of its product', () => {
     expect(listSaysInstead(leather('Kangaroo'), [cowhide, { ...thread, names: ['Kangaroo thread'] }], none)).toEqual(['Cowhide 1.2 mm'])
     expect(listSaysInstead(leather('Kangaroo'), [{ ...thread, names: ['Kangaroo thread'] }], none), 'nothing but a thread').toEqual([])
   })
+  it('the customer’s own words: "kangaroo please, in black" is the kangaroo of the list; another leather or another thickness is not', () => {
+    const inWords = (words: string) => listSaysInstead({ valueId: '', code: '', names: [words], inWords: true }, [kangaroo, thread], none)
+    for (const words of ['Kangaroo', 'kangaroo please, in black', 'canguro nero', 'Kangaroo 1.0 mm, black']) expect(inWords(words), words).toBeNull()
+    for (const words of ['Cowhide', 'cowhide, no thread in white', 'kangaroo 1.2 mm']) expect(inWords(words), words).toEqual(['Kangaroo 1.0 mm'])
+  })
 })
