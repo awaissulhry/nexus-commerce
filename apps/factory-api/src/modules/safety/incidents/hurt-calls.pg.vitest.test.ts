@@ -328,17 +328,17 @@ describe('the health in such a call', () => {
     const scope = { companyId: T.companyA, exceptCompanies: [] }
     const { result } = await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
       const due = await type.due(tools.tx as never, scope as never, { instant: day, day }, tools.now, 100)
-      expect([...due.ids].sort()).toEqual([old, refused.old, refused.answer, refused.open, refused.report].sort())
+      expect([...due.ids].sort()).toEqual([old, refused.old, refused.answer, refused.open, refused.report, refused.oil].sort())
       // Another company's rule and a rule for all companies but this one find nothing here.
       expect((await type.due(tools.tx as never, { companyId: T.companyB, exceptCompanies: [] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       expect((await type.due(tools.tx as never, { companyId: null, exceptCompanies: [T.companyA] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       tools.audit({ recordType: 'RetentionSweep', recordId: newId(), after: { due: due.total } })
       return type.apply(tools.tx, 'ANONYMISE', due.ids, tools.now)
     })
-    expect(result.applied).toBe(5)
-    expect((await admin<{ id: string }>(`SELECT id FROM "FloorRefusedAction" WHERE id = ANY($1::uuid[])`, [Object.values(refused)])).map((row) => row.id).sort()).toEqual([refused.answerOpen, refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung, refused.oil].sort())
+    expect(result.applied).toBe(6)
+    expect((await admin<{ id: string }>(`SELECT id FROM "FloorRefusedAction" WHERE id = ANY($1::uuid[])`, [Object.values(refused)])).map((row) => row.id).sort()).toEqual([refused.answerOpen, refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung].sort())
     // The database itself refuses every other one, whoever asks.
-    for (const id of [refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung, refused.oil]) await expect(admin(`DELETE FROM "FloorRefusedAction" WHERE id = $1`, [id])).rejects.toThrow(/never deleted/)
+    for (const id of [refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung]) await expect(admin(`DELETE FROM "FloorRefusedAction" WHERE id = $1`, [id])).rejects.toThrow(/never deleted/)
     await expect(admin(`UPDATE "HelpCall" SET "workerId" = NULL, "employeeId" = NULL, "createdById" = NULL, note = NULL, "resolutionNote" = NULL, "healthErasedAt" = now() WHERE id = $1`, [first])).rejects.toThrow(/report/)
     const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "createdById", "deviceId", "clientEventId", "solvedById", place, "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
     expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, createdById: null, deviceId: null, clientEventId: null, solvedById: null, place: null, erased: true, status: 'SOLVED', stationId: T.cutStation })

@@ -4,6 +4,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { hurtCallHandlers } from './hurt-calls'
+import { refusedReportHandlers } from './refused-reports'
 import { insertReportInCommand } from './report'
 
 /**
@@ -77,6 +78,7 @@ export async function hazardOnLock(caller: CommandCaller, payload: LockedPayload
 export function incidentHandlers(): EventHandler[] {
   return [
     ...hurtCallHandlers(),
+    ...refusedReportHandlers(),
     defineHandler({
       name: 'safety.hazardOnLock',
       events: ['maintenance_request.locked'],

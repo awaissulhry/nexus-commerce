@@ -30,7 +30,7 @@ type Db = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
 async function healthHidden(db: Db, context: ReturnType<typeof officeOf>, rows: readonly RefusedRow[]): Promise<Set<string>> {
   const now = serverClock.now()
   const hurt = await hurtRefusals(db, rows.map((row) => row.id))
-  return new Set([...hurt.values()].filter((row) => isOver(row, now) && !can(actorOf(context), SAFETY_INCIDENTS_PEOPLE, { companyId: row.companyId, siteId: row.siteId })).map((row) => row.id))
+  return new Set([...hurt.values()].filter((row) => isOver(row, now) && (row.withoutName || !can(actorOf(context), SAFETY_INCIDENTS_PEOPLE, { companyId: row.companyId, siteId: row.siteId }))).map((row) => row.id))
 }
 /** The refused action as this reader reads it: such a one without its device and the words of who closed it. */
 const officeView = (row: RefusedRow, hidden: boolean) => ({ ...refusedView(row), healthHidden: hidden, ...(hidden ? { deviceId: null, discardReason: null } : {}) })

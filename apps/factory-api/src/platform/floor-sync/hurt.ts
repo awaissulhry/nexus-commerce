@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { CALL_ANSWER_KIND, CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
+import { ACCIDENT_REPORT_KIND, CALL_ANSWER_KIND, CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import type { CommandTx } from '../../core/command'
 
@@ -10,9 +10,8 @@ import type { CommandTx } from '../../core/command'
  * refused ANSWER finds nobody: it is as open as the call it answers. After that it is somebody's health, as the call itself
  * (modules/safety/incidents/call-health.ts): only the safety people read who, where from and the words, and after its term it goes
  * (platform/privacy/retention/rules/hurt-calls.ts). A refused REPORT of an accident (somebody named in it had left before the phone was online)
- * finds nobody either: who was hurt is somebody's health from the moment it came.
+ * finds nobody either: it is the safety people's from the moment it came, whatever it says, and one sent without a name is nobody's.
  */
-export const ACCIDENT_REPORT_KIND = 'safety.incident.report'
 /** What a refusal about a hurt person can be. */
 export const HURT_KINDS = [CALL_SEND_KIND, CALL_ANSWER_KIND, ACCIDENT_REPORT_KIND] as const
 type Reader = FactoryClient | CommandTx
@@ -23,6 +22,8 @@ export interface HurtRefusal {
   readonly siteId: string
   /** Since when it is over, whatever its own state says; null: not yet. */
   readonly endedAt: Date | null
+  /** A report sent without a name: nobody reads who sent it or from which device, the safety people neither. */
+  readonly withoutName: boolean
 }
 /** A refused call nobody closed is over after a day. */
 export const REFUSED_CALL_MS = 24 * 3_600_000
@@ -32,6 +33,9 @@ const textOf = (payload: unknown, key: string): string | null => {
   const value = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>)[key] : null
   return typeof value === 'string' ? value : null
 }
+
+/** A report without a name never belongs in a queue (it is refused there): what was kept of it says nobody. */
+export const sentWithoutName = (payload: unknown): boolean => typeof payload === 'object' && payload !== null && (payload as Record<string, unknown>).anonymous === true
 
 /** Somebody was hurt, or somebody is named in it. */
 export const saysWhoWasHurt = (payload: unknown): boolean => {
@@ -53,9 +57,9 @@ export async function hurtRefusals(db: Reader, ids: readonly string[]): Promise<
   const found = new Map<string, HurtRefusal>()
   for (const row of rows) {
     const answered = calls.get(textOf(row.payload, 'callId') ?? '')
-    const place = { id: row.id, companyId: row.companyId, siteId: row.siteId }
+    const place = { id: row.id, companyId: row.companyId, siteId: row.siteId, withoutName: false }
     if (row.kind === ACCIDENT_REPORT_KIND) {
-      if (saysWhoWasHurt(row.payload)) found.set(row.id, { ...place, endedAt: row.serverTime })
+      found.set(row.id, { ...place, endedAt: row.serverTime, withoutName: sentWithoutName(row.payload) })
     } else if (row.kind === CALL_ANSWER_KIND) {
       if (answered) found.set(row.id, { ...place, endedAt: answered.solvedAt ?? answered.cancelledAt })
     } else if (textOf(row.payload, 'code') === SAFETY_CODE || types.has(textOf(row.payload, 'typeId') ?? '')) {
