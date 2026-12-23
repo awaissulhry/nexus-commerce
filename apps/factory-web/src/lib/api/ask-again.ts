@@ -1,7 +1,7 @@
 import { isApiError } from './errors'
 
 /** How long each new try of an ask waits when the answer names no wait: the file store takes so many calls at once, then one a second. */
-export const BUSY_WAITS_MS = [1_000, 2_000, 4_000, 6_000] as const
+export const BUSY_WAITS_MS = [1_000, 2_000, 4_000, 6_000, 8_000, 10_000] as const
 /** The longest wait an answer may ask for and still be waited for quietly. */
 const LONGEST_WAIT_MS = 10_000
 

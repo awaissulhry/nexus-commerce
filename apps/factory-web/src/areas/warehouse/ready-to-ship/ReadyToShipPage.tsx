@@ -32,7 +32,7 @@ import { pictureReader } from '../../../lib/record-picture/api'
 import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab, hasGoods } from './model'
 import { askedByOrder } from '../packages/model'
 import { PackagesOnTop } from '../packages/PackagesOnTop'
-import { useLacks } from './use-lacks'
+import { bringsPaper, useLacks } from './use-lacks'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
@@ -119,12 +119,13 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   }, [api, f, q, tab])
   useEffect(() => loadOrders(), [loadOrders])
   useEffect(() => loadShipments(), [loadShipments])
+  const { lacks, again: lacksAgain } = useLacks(api, pages.state === 'ready' ? (pages.value.send?.rows ?? []) : [])
   useLive((change) => {
+    if (bringsPaper(change.type)) lacksAgain()
     if (change.type.startsWith('shipment.') || change.type.startsWith('ddt.')) loadShipments()
     if (change.type === 'shipment.created' || change.type.startsWith('quality.release')) loadOrders()
   }, loadShipments)
   const page = pages.state === 'ready' ? pages.value[tab] : undefined
-  const lacks = useLacks(api, pages.state === 'ready' ? (pages.value.send?.rows ?? []) : [])
   const shipments: ReadyToShipViewModel['shipments'] = pages.state !== 'ready' ? pages : page ? { state: 'ready', value: page.rows } : { state: 'reading' }
 
   const rows = orders.state === 'ready' ? orders.value : []

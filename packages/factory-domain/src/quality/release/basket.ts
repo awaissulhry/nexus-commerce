@@ -128,6 +128,11 @@ const PAGE_WORDS: Readonly<Record<PageWhy, string>> = {
 export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : why === 'OLD_RELEASE' ? 'Take the old release back first (Quality check › Released in the office), then check it here.' : 'Finish it on the page of the check.')
 
 export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', `Basket ${basket}: ${message}`, fix)
+/** The same of a plain Done. Not final: sent again from a tablet's queue once somebody looked, it counts. */
+export const lookFirstRefusal = (basket: string, message: string): ScanRefusal => ({
+  ...pointsOpenRefusal(basket, message, 'Scan its ticket: look at the points it names, then press All good.'),
+  final: false,
+})
 
 /**
  * The garments of ONE basket that its check signs: what the step before passed on to the quality step, and never more than its own standing

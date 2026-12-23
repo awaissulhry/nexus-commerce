@@ -55,6 +55,7 @@ const NOW = () => w.h.clock.now().toISOString()
 const points = (codes: readonly string[], ok: boolean | null): Json[] => codes.map((code) => ({ code, ok, note: null }))
 const card = async (id: string): Promise<Json> => (await w.office('warehouse', 'GET', `/production/serials/owed?shipmentId=${id}`)).body
 const looked = async (id: string, cellId: string, quantity: number) => (await post('/production/serials/owed/looked', { workOrderSizeId: cellId, shipmentId: id, quantity })).status
+const finish = (id: string, body: Json) => post(`/shipping/packing/${id}/finish`, body)
 const forward = (id: string) => post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })
 const lastOf = async (id: string, action: string): Promise<Json> => (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2 ORDER BY at DESC, id DESC LIMIT 1`, [id, action]))[0]!.after
 
@@ -131,6 +132,28 @@ describe('"It left"', () => {
       expect(await lastOf(id, 'shipping.ship')).toMatchObject({ status: 'SHIPPED', passedWarnings: ['PAYMENT_DUE_AT_SHIP'], overridden: { codes: ['GARMENT_LABELS_OWED'], reason } })
     } finally {
       await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+  })
+
+  it('the tag, the paper and the bag that nobody looked at are asked of the box that goes, and only an answer about them passes them', async () => {
+    const other = await packed()
+    const { id, cellId } = await packed()
+    expect(other.cellId).toBe(cellId)
+    const checks = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i WHERE i.id IN (SELECT r."inspectionId" FROM "QualityRelease" r WHERE r."workOrderSizeId" = $1)`, [cellId])
+    await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = ANY ($1::uuid[])`, [checks.map((check) => check.id), JSON.stringify(points(['ZIPS'], true))])
+    try {
+      const asked = await post(`/shipping/shipments/${id}/ship`)
+      expect(asks(asked)).toEqual(['override/PACK_POINTS_NOT_TICKED'])
+      // Two are in this box, though four of the size and more are on their way.
+      expect(asked.body.error.issues[0]).toMatchObject({ message: expect.stringMatching(/ of 2 × /), words: { it: expect.stringMatching(/ di 2 × /) } })
+      const labels = { reason: 'The customer puts the labels on', codes: ['PACK_POINTS_NOT_TICKED'] }
+      expect(asks(await post(`/shipping/shipments/${id}/ship`, { override: labels }))).toEqual(['override/PACK_POINTS_NOT_TICKED'])
+      const reason = 'Tag, paper and bag: The customer adds them'
+      const gone = await post(`/shipping/shipments/${id}/ship`, { override: { reason, codes: ['PACK_POINTS_SAID'] } })
+      expect(gone.status, gone.text).toBe(200)
+      expect(await lastOf(id, 'shipping.ship')).toMatchObject({ status: 'SHIPPED', overridden: { codes: ['PACK_POINTS_NOT_TICKED'], reason } })
+    } finally {
+      for (const check of checks) await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check.id, JSON.stringify(check.checklist)])
     }
   })
 
@@ -273,7 +296,6 @@ describe('"It left"', () => {
   })
 
   it('a press that prints the labels by itself asks about one that was sent before: it is not due, so the press prints nothing for it', async () => {
-    const finish = (id: string, body: Json) => post(`/shipping/packing/${id}/finish`, body)
     const says = (reason: string, ...codes: string[]) => ({ override: { reason, codes } })
     const lost = ['override/BOX_LABEL_OLD_ON']
     const evening = async (): Promise<string> => {
@@ -319,6 +341,121 @@ describe('"It left"', () => {
     expect((await finish(due, { leaves: true })).body.left).toBe(true)
     // A box that never had a label is printed by the press, and nothing is asked.
     expect((await finish((await packed()).id, { leaves: true })).body.left).toBe(true)
+  })
+
+  it('a label that was lost before the press is asked about, also when the press changes the box and makes it due', async () => {
+    const [printerId] = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`)).map((row) => row.id)
+    const heavier = async (id: string, more: Json = {}) => {
+      const [box] = await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])
+      return finish(id, { leaves: true, printerId, boxes: [{ parcelId: box!.id, grossWeightKg: '3.6' }], ...more })
+    }
+    // The old address is on the box; the label with the new one was sent to a printer that says nothing.
+    const { id: moved } = await packed()
+    await printOn(moved)
+    await lastPrint(moved, 'PRINTED')
+    await movedTo(moved, 'Seed Road 14')
+    await printOn(moved)
+    await lastPrint(moved, 'SENT')
+    expect(asks(await heavier(moved))).toEqual(['override/BOX_LABEL_OLD_ON'])
+    // Nothing of the press stayed: the lost one can still be printed, or said to be on the box. Then it leaves, and the label with the new weight prints.
+    const gone = await heavier(moved, { override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON'] } })
+    expect(gone.status, gone.text).toBe(200)
+    expect(gone.body).toMatchObject({ left: true, labels: { due: true, printed: true } })
+    // The only label of a box, lost.
+    const { id: only } = await packed()
+    await printOn(only)
+    await lastPrint(only, 'FAILED')
+    expect(asks(await heavier(only))).toEqual(['override/BOX_LABEL_NOT_OUT'])
+  })
+
+  it('what the press itself changes on the box is no question: it leaves, and its new label goes to the printer', async () => {
+    const printerId = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
+    const boxesOf = async (id: string) => (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 ORDER BY seq`, [id])).map((box) => box.id)
+    const go = async (id: string, boxes: Json[]) => {
+      const gone = await finish(id, { leaves: true, printerId, boxes, ...(boxes.some((box) => box.contents) ? { transport: { kind: 'OUR_DRIVER' } } : {}) })
+      expect(gone.status, gone.text).toBe(200)
+      return gone.body
+    }
+    // Another weight, typed with "It leaves now".
+    const heavier = (await packed()).id
+    await printOn(heavier)
+    await lastPrint(heavier, 'PRINTED')
+    const [box] = await boxesOf(heavier)
+    expect(await go(heavier, [{ parcelId: box, grossWeightKg: '3.4' }])).toMatchObject({ left: true, labels: { due: true, printed: true, boxIds: [box] } })
+
+    // A box with one of two pieces, its label on it; the other piece goes in with the press, or into a second box.
+    const begun = async () => {
+      const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+      const { shipment } = (await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }] })).body
+      expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${shipment.id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
+      const { parcelId } = (await post(`/shipping/packing/${shipment.id}/parcels`, { grossWeightKg: '2' })).body
+      const placed = await w.office('warehouse', 'PUT', `/shipping/packing/${shipment.id}/lines/${shipment.lines[0].id}/parcel`, { parcelId, quantity: 1 })
+      expect(placed.status, placed.text).toBe(200)
+      await printOn(shipment.id)
+      await lastPrint(shipment.id, 'PRINTED')
+      return { id: shipment.id as string, parcelId: parcelId as string, cellId }
+    }
+    const fuller = await begun()
+    expect(await go(fuller.id, [{ parcelId: fuller.parcelId, contents: [{ cellId: fuller.cellId, quantity: 2 }], grossWeightKg: '3' }])).toMatchObject({ left: true, labels: { printed: true, boxIds: [fuller.parcelId] } })
+    const two = await begun()
+    const left = await go(two.id, [{ parcelId: two.parcelId, contents: [{ cellId: two.cellId, quantity: 1 }] }, { contents: [{ cellId: two.cellId, quantity: 1 }], grossWeightKg: '2' }])
+    expect(left).toMatchObject({ left: true, labels: { printed: true } })
+    expect([...left.labels.boxIds].sort()).toEqual((await boxesOf(two.id)).sort())
+  })
+
+  it('what somebody said at the door of the label on the box holds for the papers too: none brings a second label', async () => {
+    const said = async (print: string | null, moved: string | null, reason: string, code: string) => {
+      const { id } = await packed()
+      await printOn(id)
+      if (print) await lastPrint(id, print)
+      if (moved) await movedTo(id, moved)
+      const printed = (await w.admin(`SELECT 1 FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1`, [id])).length
+      const gone = await finish(id, { leaves: true, override: { reason, codes: [code] } })
+      expect(gone.status, gone.text).toBe(200)
+      expect((await w.admin(`SELECT 1 FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1`, [id])).length).toBe(printed)
+      return gone.body.labels
+    }
+    // The printer never said "printed"; the person at the door did.
+    expect(await said('FAILED', null, 'The label is on the box', 'BOX_LABEL_NOT_OUT')).toMatchObject({ due: false, there: true, boxIds: [] })
+    // An old one, put right by hand: the press prints no new one for a box that is gone.
+    expect(await said('PRINTED', 'Seed Road 12', 'The address was put right by hand', 'BOX_LABEL_BY_HAND')).toMatchObject({ due: false, there: true, boxIds: [] })
+  })
+
+  it('two boxes, one put right by hand and one made due by the press, its print refused: the papers bring one label', async () => {
+    const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+    const { shipment } = (await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }] })).body
+    const id = shipment.id as string
+    expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
+    const one = { contents: [{ cellId, quantity: 1 }], grossWeightKg: '2' }
+    expect((await finish(id, { boxes: [one, one], transport: { kind: 'OUR_DRIVER' }, print: false })).status).toBe(200)
+    const [first, second] = (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 ORDER BY seq`, [id])).map((box) => box.id) as [string, string]
+    const said = () => w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now() WHERE "recordId" = ANY ($1::uuid[])`, [[first, second]])
+    const printerId = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
+    await printOn(id)
+    await said()
+    await movedTo(id, 'Seed Road 21')
+    expect((await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId, parcelIds: [second] })).status).toBe(201)
+    await said()
+    const gone = await finish(id, { leaves: true, printerId: newId(), boxes: [{ parcelId: second, grossWeightKg: '2.7' }], override: { reason: 'The address was put right by hand', codes: ['BOX_LABEL_BY_HAND'] } })
+    expect(gone.status, gone.text).toBe(200)
+    expect(gone.body).toMatchObject({ left: true, labels: { due: true, printed: false, there: false, toPaper: [second], coming: [] } })
+    expect((await post(`/shipping/packing/${id}/papers`, { labelsOf: gone.body.labels.toPaper })).status).toBe(200)
+    expect((await lastOf(id, 'shipping.marksPdf')).cartons.map((carton: Json) => carton.parcelId)).toEqual([second])
+  })
+
+  it('a label sent just before it leaves is too fresh to ask about: the answer names it, so somebody watches it', async () => {
+    const box = async (id: string) => (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id]))[0]!.id
+    const { id } = await packed()
+    await printOn(id)
+    expect((await finish(id, { leaves: true })).body).toMatchObject({ left: true, labels: { due: false, printed: false, toPaper: [], coming: [await box(id)] } })
+    // Made as a PDF since: nobody waits for the printer any more. The page that watches after "It left" reads the same.
+    const { id: paper } = await packed()
+    await printOn(paper)
+    const states = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${paper}/mark-values`)).body.prints
+    expect(await states()).toEqual([{ parcelId: await box(paper), state: 'WAITS' }])
+    expect((await post(`/shipping/packing/${paper}/cartons/marks/pdf`, { parcelIds: [await box(paper)] })).status).toBe(200)
+    expect(await states()).toEqual([])
+    expect((await finish(paper, { leaves: true })).body).toMatchObject({ left: true, labels: { toPaper: [], coming: [] } })
   })
 
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {

@@ -2,8 +2,9 @@ import type { Issue } from '../../core/errors'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
 import type { LocalisedNames } from '../materials/rules'
-import { inScaleOrder, normaliseSizeCode, SIZE_CODE, SIZE_CODE_RULE, type PlacedSize } from '../sizes/rules'
+import { inScaleOrder, normaliseSizeCode, NOT_A_SIZE_WORDS, SIZE_CODE, SIZE_CODE_RULE, type PlacedSize } from '../sizes/rules'
 import { customsProblems, normaliseCustoms } from './customs'
+import { TO_MEASURE_SIZE } from './to-measure'
 
 /**
  * The style rules (plan A1 §2.4 B; features PRD-001, PRD-002, PRD-022, PRD-025, PRD-048, PRD-270), pure. A style
@@ -205,6 +206,7 @@ export function rangeProblems(sizes: readonly string[], scale: ScaleSizes, kept:
     const path = `sizes/${index}`
     const size = byCode.get(code)
     if (!SIZE_CODE.test(code)) issues.push({ path, message: `Expected ${SIZE_CODE_RULE}.` })
+    else if (code === TO_MEASURE_SIZE && !kept.includes(code)) issues.push({ path, message: NOT_A_SIZE_WORDS })
     else if (seen.has(code)) issues.push({ path, message: `Size ${code} is listed twice.` })
     else if (!size) issues.push({ path, message: `The style's size scale has no size ${code}.` })
     else if (size.status !== 'ACTIVE' && !kept.includes(code)) issues.push({ path, message: `Size ${code} is archived in the scale: it is no longer added to a range.` })

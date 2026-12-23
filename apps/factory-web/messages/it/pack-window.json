@@ -128,7 +128,8 @@
     "printed": "{number}: documento ed etichetta sono stampati.",
     "opened": "{number} è imballata. Ora stampa il documento e l'etichetta.",
     "openedNote": "{number} è imballata. L'etichetta esce dalla stampante delle etichette. Ora stampa il documento di trasporto.",
-    "openedNoteOn": "{number} è imballata. L'etichetta è già sulla scatola. Ora stampa il documento di trasporto.",
+    "openedNoteOn": "{number} è imballata. L'etichetta è già uscita dalla stampante delle etichette. È sulla scatola? Ora stampa il documento di trasporto.",
+    "over": "La nuova etichetta va sopra quella vecchia: scatola {boxes}.",
     "notOpened": "{number} è imballata. I documenti non si sono aperti.",
     "print": "Stampa",
     "printFailed": "Ora i documenti non si possono stampare. Riprova tra un minuto: menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
@@ -151,7 +152,8 @@
     "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino.",
     "stays": "{number} resta: {why}",
     "notTried": "Non ancora provati: {numbers}.",
-    "labelNotOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
+    "labelNotOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”.",
+    "waitsLabel": "{number} resta qui: la scatola è stata riaperta e può avere ancora la vecchia etichetta. Metti la nuova etichetta sulla scatola, poi premi “È partita”."
   },
   "papers": {
     "title": "Documenti",

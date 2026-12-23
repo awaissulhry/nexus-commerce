@@ -318,6 +318,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameIn': { en: '{customer} sent an order: {record}', it: '{customer} ha inviato un ordine: {record}' },
   'notifications.orders.priceNotAsked': { en: '{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself', it: '{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu' },
   'notifications.orders.depositNotAsked': { en: '{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now', it: '{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato' },
+  'notifications.orders.depositInWhole': { en: '{record}: your change has its yes. The customer is asked for one deposit on the whole order, not for the one you typed for the change', it: '{record}: la tua modifica ha il suo sì. Al cliente si chiede un solo acconto su tutto l’ordine, non quello che hai scritto per la modifica' },
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },

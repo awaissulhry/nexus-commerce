@@ -1,3 +1,5 @@
+import { SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
+import { partnerRecordWords, partnerRefsOf } from '../../tasks/partner-label'
 import { pricesToldOf } from '../../../../modules/sales/order-price/told'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -222,8 +224,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['sales_order.promise_changed'],
     async drafts(context, raw) {
       const event = payload<{ orderId: string; promiseDate: string }>(salesEvents, 'sales_order.promise_changed', raw)
-      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, companyId: true, partyId: true, customerSeq: true } })
-      if (!order) return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true, customerSeq: true } })
+      // While the order waits for our yes no day was promised, so none has moved.
+      if (!order || order.status === 'PENDING_APPROVAL') return []
       // The new date at noon Rome time: the sentence's "(by 12 Dec)" is a day.
       const named = orderNamed(order)
       return [draft({ partyId: order.partyId, companyId: order.companyId, record: named.record, messageKey: 'portal.order.dates_changed', params: { ...named.params, dueAt: `${event.promiseDate}T11:00:00.000Z` }, anchor: null })]
@@ -307,6 +310,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.claimSent',
     events: ['supplier_claim.sent'],
     async drafts(context, raw) {
+      // No false door: while the portal has no page of a claim, its news would open "Record not found". The mail to the order desk tells it.
+      if (!partnerViewOf('SupplierClaim')) return []
       const event = payload<{ supplierClaimId: string }>(purchasingEvents, 'supplier_claim.sent', raw)
       const claim = await context.tx.supplierClaim.findUnique({ where: { id: event.supplierClaimId }, select: { id: true, number: true, companyId: true, partyId: true } })
       if (!claim) return []
@@ -409,13 +414,17 @@ async function chatDrafts(
   // owr-s2-22: a SENT one by its own number first ("#7", the ONE rule requestYourNumber); a draft none (D7), its PO.
   const draftLabel = draftOf ? (customerRefOf('ORDER', requestYourNumber(draftOf, draftOf.salesOrder?.customerSeq ?? null)?.seq) ?? draftOf.customerRef ?? '—') : null
   // ---- end B-CP-071
-  const label = named?.label ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
+  // A sample round by the order it is for and its own words ("#2 · Pre-production · round 1"), never the factory's number of it.
+  const sample = thread.recordType === SAMPLE_ROUND_RECORD ? partnerRecordWords(await partnerRefsOf(context.tx, partyId, [{ type: SAMPLE_ROUND_RECORD, id: thread.recordId }], []), { type: SAMPLE_ROUND_RECORD, id: thread.recordId }, { it: 'Campione', en: 'Sample' }) : null
+  const label = named?.label ?? sample?.en ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
   // ── B-TH-045 (threads plan TH-3, thread-G04): a thread with no company — the account conversation of a customer every company
   // serves (its Party record is tenant-wide) — tells the party's people too: one draft per company whose portal they may use (the
   // fan-out tells each person once, under the first). The party is the thread's, never the event's (W06).
   // Only a record the customer opens in its portal (its partner view: the account itself): a company-less thread of a record with
   // no portal page (a rider's measurements) stays news for the office alone.
   if (!thread.companyId && !partnerViewOf(thread.recordType)) return []
+  // The same for a claim on a supplier (no page yet): its words went by mail, and are answered by mail.
+  if (thread.recordType === 'SupplierClaim' && !partnerViewOf(thread.recordType)) return []
   const companies = thread.companyId ? [thread.companyId] : (await context.tx.company.findMany({ orderBy: { id: 'asc' }, take: MAX_COMPANIES, select: { id: true } })).map((row) => row.id)
   const threadScope = { companyId: thread.companyId, partyId }
   // ── B-TH-068 (threads plan TH-5, PROJ-G06; wall W06): a project's news reaches only its MEMBERS — the portal people of its outside
@@ -436,6 +445,7 @@ async function chatDrafts(
     partyId,
     companyId,
     record: { type: thread.recordType, id: thread.recordId, label },
+    ...(sample ? { labels: sample } : {}),
     messageKey: news.messageKey,
     params: named?.params ?? {},
     anchor: news.anchor,

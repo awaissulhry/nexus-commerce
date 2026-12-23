@@ -325,8 +325,8 @@ export const events = [
   defineEvent({
     type: 'sales_order.price_not_asked',
     context: 'sales',
-    description: 'A second person of the factory said yes to a price that the customer was to be asked about after it, but nobody of the customer can answer (no portal person, no mail): who set the price asks them. DEPOSIT: the deposit that was to be asked with it is of a kind that is switched off now. Never an amount.',
-    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), what: z.enum(['PRICE', 'DEPOSIT']), setById: z.uuid(), partyId: livePartyId() }),
+    description: 'A second person of the factory said yes to a price that the customer was to be asked about after it, but nobody of the customer can answer (no portal person, no mail): who set the price asks them. DEPOSIT: the deposit that was to be asked with it is of a kind that is switched off now. DEPOSIT_IN_WHOLE: it is a part of the one on the whole order, asked instead. Never an amount.',
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), what: z.enum(['PRICE', 'DEPOSIT', 'DEPOSIT_IN_WHOLE']), setById: z.uuid(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'number'] },
   }),
   defineEvent({

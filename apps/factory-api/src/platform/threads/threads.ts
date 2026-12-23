@@ -1170,7 +1170,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
  * readable by an office writer (can(files.read) over its company; the system writes for itself), and for a shared
  * message also shared with the thread's party (by portal or link): a file the party may not see never goes to it.
  */
-export async function attachmentProblems(tx: CommandTx, context: RequestContext, thread: ThreadRow, fileIds: readonly string[], audience: 'OFFICE' | 'PARTNER'): Promise<Issue[]> {
+export async function attachmentProblems(tx: CommandTx, context: RequestContext, thread: Pick<ThreadRow, 'recordType' | 'recordId' | 'companyId' | 'siteId' | 'partyId'>, fileIds: readonly string[], audience: 'OFFICE' | 'PARTNER'): Promise<Issue[]> {
   if (fileIds.length === 0) return []
   const rows = await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, partyId: true, category: true, priced: true /* B-CP-023 */ } })
   const byId = new Map(rows.map((row) => [row.id, row]))

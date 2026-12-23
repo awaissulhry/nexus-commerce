@@ -29,6 +29,19 @@ export function entryOf(lot: readonly LotBasket[], basket: LookedBasket): LotBas
   }
   return undefined
 }
+
+/**
+ * Whether somebody looked at the garment that has this number. A number keeps the basket it was given in, and garments that were split off from that
+ * basket later took some of its numbers along: nobody wrote which. YES: every basket its garment can lie in now was looked at. SOME: one of them was,
+ * or the number knows no basket: a person reads it on the garment. NO: none was, and the garment is not released.
+ */
+export function numberLookedAt(number: { readonly bundleId: string | null; readonly at: Date }, baskets: readonly LookedBasket[], looked: ReadonlySet<string>): 'YES' | 'SOME' | 'NO' {
+  if (number.bundleId === null) return 'SOME'
+  const holds = baskets.filter((basket) => basket.bundleId === number.bundleId || (basket.from ?? []).some((before) => before.bundleId === number.bundleId && before.at.getTime() >= number.at.getTime()))
+  const seen = holds.filter((basket) => looked.has(basket.bundleId)).length
+  return seen === 0 ? 'NO' : seen === holds.length ? 'YES' : 'SOME'
+}
+
 export type LotChoice<Basket> = { readonly ok: true; readonly baskets: readonly Basket[] } | { readonly ok: false; readonly why: 'NOT_HERE' | 'TAKEN' | 'MORE_THAN_LOT' | 'LESS_THAN_LOT' | 'NAME_THEM' }
 
 /**
@@ -103,6 +116,9 @@ const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanR
 
 /** Done at the quality step of a product with a final inspection, before that inspection passed. */
 export const waitsForInspectionRefusal = (basket: string): ScanRefusal => refused('WAITS_INSPECTION', `Basket ${basket} waits for the final inspection of its order.`, 'Open Final inspection: when it passes, the basket goes on by itself.')
+
+/** A plain Done at the quality step of a basket that came back there: its old check speaks of the garments as they were. */
+export const signAgainRefusal = (basket: string): ScanRefusal => refused('SIGN_AGAIN', `Basket ${basket} came back to Quality: it is checked and signed again.`, 'Who checks opens its page, ticks the points and signs.')
 
 /** Packing a basket whose quality step nobody did, however its product is checked. */
 export const notCheckedRefusal = (basket: string): ScanRefusal => refused('NOT_CHECKED', `Basket ${basket} is not checked yet.`, 'Take it to Quality first. It is packed after its check.')

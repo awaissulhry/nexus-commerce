@@ -7,10 +7,11 @@ import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/facto
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
-import { standingWithBasket } from '../bundles/flow'
+import { bundleFlowsOf, withParts } from '../bundles/flow'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -110,14 +111,16 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true, status: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
     const workOrderIds = workOrders.map((row) => row.id)
     const held = new Set(workOrders.filter((row) => row.status === 'ON_HOLD').map((row) => row.id))
-    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true, workOrderSize: { select: { size: true } } } })
+    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, parentBundleId: true, quantity: true, part: true, workOrderSize: { select: { size: true } } } })
     const bundleIds = bundles.map((row) => row.id)
     const operations = await operationsOf(db, workOrderIds)
     const stepDepartment = await stepDepartmentsOf(db, workOrderIds, [...operations.values()].flat(), departments)
     const scans = bundleIds.length === 0 ? [] : ((await db.operationScan.findMany({ where: { bundleId: { in: bundleIds }, kind: { in: [...SCAN_KINDS] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[])
     const scansOf = new Map<string, ScanFact[]>()
     for (const scan of scans) scansOf.set(scan.bundleId, [...(scansOf.get(scan.bundleId) ?? []), scan])
-    const standing = await standingWithBasket(db, bundles, operations, standingScans(scans))
+    const own = standingScans(scans)
+    const flowOf = await bundleFlowsOf(db, bundles, operations, own)
+    const standing = withParts(own, bundles, flowOf)
     const moves = await readMoves(db, bundleIds)
     const edits = await readEdits(db, bundleIds)
     const first = await readFirstFlags(db, bundleIds)
@@ -139,7 +142,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
-    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, standing, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
+    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, standing, flowOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -156,7 +159,9 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     }
     const here = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId }
     const atCheck = route.find((entry) => entry.id === place.operationId)?.workCentreKind === 'INSPECTION'
-    return [{ bundle, operationId: place.operationId, sentBack: sentBackOf(read.moves.get(bundle.id) ?? [], atCheck) !== null, passHere: passStepOf(route)?.id === place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
+    // The garments that are left at its step, as its own page counts them (factory-domain garmentsAt): a bad one counted before is none here.
+    const garments = garmentsAt(bundle, route, place.operationId, read.flowOf.get(bundle.id)!)
+    return [{ bundle, garments, operationId: place.operationId, sentBack: sentBackOf(read.moves.get(bundle.id) ?? [], atCheck) !== null, passHere: passStepOf(route)?.id === place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
   // One whose signed check waits for its release is listed for who checks, wherever it stands.
@@ -209,7 +214,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // workers); whether a design changed lately, through the system view (the floor role reads no thread). owr-s5-2 step 5b: the words
   // through the system view too, so a molded part's profile mark counts (the floor role reads no profile); the baskets are the ones
   // this floor read reached.
-  const words = await system.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => entry.bundle), { profiles: true }))
+  const words = await system.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => ({ ...entry.bundle, quantity: entry.garments })), { profiles: true }))
   const named = read.scanSubject === 'WORKER' ? await system.withClient((db: Reader) => workerNames(db, [...timing.values()].map((one) => one.workerId))) : new Map<string, string>()
   const changed = await system.withClient((db: Reader) => designChangedOf(db, shown.map((entry) => entry.bundle.workOrderId), now))
 

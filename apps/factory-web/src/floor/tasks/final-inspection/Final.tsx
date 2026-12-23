@@ -36,39 +36,42 @@ import {
   type PrintJob,
 } from './api'
 import {
+  allTaken,
+  type Answer,
   benchAssignee,
+  type Check,
   checklistComplete,
-  groupsAsked,
-  failItem,
+  type ChecklistGroup,
   FAIL_REASONS,
+  failItem,
+  finishedOrPieces,
+  firstPicked,
+  groupsAsked,
   groupState,
   holdHeld,
   holdQuantity,
   labelsToPrint,
-  mainAction,
-  nextGroup,
-  passGroup,
-  passItem,
-  releaseHeld,
-  finishedOrPieces,
-  allTaken,
-  firstPicked,
   lotOfPicks,
   lotPicksOf,
+  mainAction,
+  nextGroup,
+  noteOf,
+  passGroup,
+  passItem,
+  pickSerial,
   pickTapped,
+  type Plan,
+  type PlanField,
+  reasonOfNote,
+  releaseHeld,
+  releaseStart,
   suggestedLot,
   suggestedPlan,
   withDefect,
   withoutDefect,
   withPlanValue,
-  reasonOfNote,
-  noteOf,
-  type Answer,
-  type Check,
-  type ChecklistGroup,
-  type Plan,
-  type PlanField,
 } from './model'
+import { stillReady } from '@nexus/factory-domain/quality/release/numbers'
 import { FinalView, type BenchRowModel, type CellModel, type FinalAction, type FinalStep, type HoldDialogModel, type InspectionModel, type JobModel, type OrderModel } from './view/FinalView'
 // B-W2b-109: the bench on its plan (AQL sample, checks, measurements, serial or batch check, photo set) and scan to start.
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
@@ -144,7 +147,7 @@ type Stage =
   | { kind: 'plan'; plan: Plan; field: PlanField | null; picked: ReadonlySet<string>; key: string }
   | { kind: 'checklist'; group: ChecklistGroup; failing: string | null }
   | { kind: 'sign'; result: 'PASS' | 'FAIL'; statement: boolean; key: string }
-  | { kind: 'release'; cellId: string; quantity: number; signing: boolean; refused: Check[]; key: string }
+  | { kind: 'release'; cellId: string; quantity: number; /** Garments with a number of their own: which ones go. */ serials: readonly string[]; signing: boolean; refused: Check[]; key: string }
   | { kind: 'labels'; cellId: string; jobs: PrintJob[]; refused: string | null; key: string; from: 'gate' | 'release' }
   | { kind: 'done'; cell: string; quantity: number; releaseNumber: string | null; secondPerson: boolean }
   // B-W2b-109: open on the plan that applies; the bench on its plan; its signature; a code that leads to several.
@@ -438,7 +441,7 @@ export function FloorFinal() {
     if (!inspectionId || !loaded) return
     setBusy(true)
     setNotice(null)
-    const answer = await releaseCell(api, { inspectionId, workOrderSizeId: release.cellId, quantity: release.quantity }, release.key)
+    const answer = await releaseCell(api, { inspectionId, workOrderSizeId: release.cellId, quantity: release.quantity, ...(release.serials.length > 0 ? { serialIds: release.serials } : {}) }, release.key)
     setBusy(false)
     if (answer.ok) {
       feedback('success')
@@ -452,7 +455,10 @@ export function FloorFinal() {
     feedback('error')
     if (answer.problem.kind === 'refused') {
       const all = [answer.problem, ...(answer.problem.others ?? [])]
-      return setStage({ ...release, signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, fix: entry.fix })) })
+      // Another person released one of these garments meanwhile: the order is read again, and what is gone leaves the list.
+      const now = release.serials.length > 0 ? (await reload())?.final.cells.find((entry) => entry.workOrderSizeId === release.cellId) : undefined
+      const serials = now ? stillReady(release.serials, now.readySerials) : release.serials
+      return setStage({ ...release, ...(release.serials.length > 0 ? { serials, quantity: serials.length } : {}), signing: false, key: freshKey(), refused: all.map((entry) => ({ code: entry.code as Check['code'], state: 'OPEN', message: entry.message, fix: entry.fix })) })
     }
     setStage({ ...release, signing: false })
     setNotice(answer.problem)
@@ -979,7 +985,7 @@ export function FloorFinal() {
       case 'release':
         return stage.signing ? setStage({ ...stage, signing: false }) : setStage({ kind: 'gate' })
       case 'labels':
-        return stage.from === 'release' ? setStage({ kind: 'release', cellId: stage.cellId, quantity: releasableOf(stage.cellId), signing: false, refused: [], key: freshKey() }) : setStage({ kind: 'gate' })
+        return stage.from === 'release' ? setStage({ kind: 'release', cellId: stage.cellId, ...startOf(stage.cellId), signing: false, refused: [], key: freshKey() }) : setStage({ kind: 'gate' })
       // B-W2b-109
       case 'planOpen':
         return setStage({ kind: 'gate' })
@@ -994,7 +1000,8 @@ export function FloorFinal() {
     }
   }
 
-  const releasableOf = (cellId: string) => Math.max(1, loaded?.final.cells.find((cell) => cell.workOrderSizeId === cellId)?.releasable ?? 1)
+  const cellOf = (cellId: string) => loaded?.final.cells.find((cell) => cell.workOrderSizeId === cellId)
+  const startOf = (cellId: string) => releaseStart(cellOf(cellId))
 
   const order = loaded ? orderModel(loaded, { online, can, language: lang }) : null
 
@@ -1035,7 +1042,7 @@ export function FloorFinal() {
         }
         if (order.main === 'release') {
           const cell = order.cells.find((entry) => entry.held === null) ?? order.cells.find((entry) => entry.releasable > 0)
-          if (cell) return setStage({ kind: 'release', cellId: cell.id, quantity: Math.max(1, cell.releasable), signing: false, refused: [], key: freshKey() })
+          if (cell) return setStage({ kind: 'release', cellId: cell.id, ...startOf(cell.id), signing: false, refused: [], key: freshKey() })
         }
         return
       }
@@ -1111,10 +1118,12 @@ export function FloorFinal() {
       case 'release': {
         const cell = order?.cells.find((entry) => entry.id === action.cellId)
         if (!cell || cell.held) return
-        return setStage({ kind: 'release', cellId: cell.id, quantity: Math.max(1, cell.releasable), signing: false, refused: [], key: freshKey() })
+        return setStage({ kind: 'release', cellId: cell.id, ...startOf(cell.id), signing: false, refused: [], key: freshKey() })
       }
       case 'release-quantity':
         return stage.kind === 'release' && action.value !== null ? setStage({ ...stage, quantity: action.value }) : undefined
+      case 'release-serial':
+        return stage.kind === 'release' ? setStage({ ...stage, ...pickSerial(stage.serials, action.id, cellOf(stage.cellId)?.readySerials ?? []) }) : undefined
       case 'release-confirm':
         if (stage.kind !== 'release' || !online) return
         if (!fresh()) return setStage({ ...stage, signing: true })
@@ -1264,6 +1273,7 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
     released: cell.released,
     releasable: cell.releasable,
     labelsPrinted: cell.labelsPrinted,
+    serials: cell.readySerials,
     checks: cell.checks,
     secondPerson: cell.secondPersonReasons,
     held: releaseHeld({ online: context.online, mayRelease: context.can.release, made, checks: cell.checks, releasable: cell.releasable }),
@@ -1342,7 +1352,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
       return loaded.read ? { kind: 'sign', order, inspection: inspectionModel(loaded.read), result: stage.result, statement: stage.statement } : { kind: 'gate', order }
     case 'release': {
       const cell = cellOf(stage.cellId)
-      return cell ? { kind: 'release', order, cell, quantity: stage.quantity, signing: stage.signing, refused: stage.refused } : { kind: 'gate', order }
+      return cell ? { kind: 'release', order, cell, quantity: stage.quantity, serials: stage.serials, signing: stage.signing, refused: stage.refused } : { kind: 'gate', order }
     }
     case 'labels': {
       const cell = cellOf(stage.cellId)

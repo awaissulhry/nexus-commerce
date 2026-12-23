@@ -234,9 +234,10 @@ export const basketView = output({
   check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
   /**
    * Its product has a final inspection on a page of its own (quality/final/waits-inspection.ts): WAITS at the quality step, that inspection writes its
-   * Done; NOT_CHECKED behind it, it goes back first. Null: neither.
+   * Done; NOT_CHECKED behind it, it goes back first. SIGN: checked on its own page, it came back to the quality step, and this reader may not sign it.
+   * Null: none of them.
    */
-  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable(),
+  inspection: z.enum(['WAITS', 'SIGN', 'NOT_CHECKED']).nullable(),
   /** It is another team's, and the reader helps that team today (./helped-team.ts): it opens as their own. */
   helpsTeam: z.boolean(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */

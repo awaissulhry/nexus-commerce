@@ -219,14 +219,14 @@ describe('B-PR-31 (F-PR-15\'s ask): a gate passed or started before at + Gates &
     const en = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'en', 'Factory Spa')
     const it_ = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'it', 'Factory Spa')
     const pp = { ...order12.params, gate: 'PP_SAMPLE' }
-    expect([en('portal.production.gate_passed', pp), it_('portal.production.gate_passed', pp)]).toEqual(['A gate of your order 12 is passed: PP sample', 'Una tappa per il vostro ordine 12 è superata: Campione di pre-produzione'])
+    expect([en('portal.production.gate_passed', pp), it_('portal.production.gate_passed', pp)]).toEqual(['A step of your order 12 is done: PP sample', 'Una tappa per il vostro ordine 12 è superata: Campione di pre-produzione'])
     expect([en('portal.production.gate_started_before', pp), it_('portal.production.gate_started_before', pp)]).toEqual([
-      'We started work on your order 12 before a gate was passed: PP sample',
+      'We started work on your order 12 before a step was done: PP sample',
       'Abbiamo avviato la lavorazione per il vostro ordine 12 prima che una tappa fosse superata: Campione di pre-produzione',
     ])
     // A kind the customer does not read (the office's OTHER) or none: the sentence names no gate.
-    expect(en('portal.production.gate_passed', { ...order12.params, gate: 'OTHER' })).toBe('A gate of your order 12 is passed')
-    expect(en('portal.production.gate_passed', order12.params)).toBe('A gate of your order 12 is passed')
+    expect(en('portal.production.gate_passed', { ...order12.params, gate: 'OTHER' })).toBe('A step of your order 12 is done')
+    expect(en('portal.production.gate_passed', order12.params)).toBe('A step of your order 12 is done')
     const two = { ...order12.params, more: 2 }
     expect([en('portal.production.qc_passed', two), it_('portal.production.qc_passed', two)]).toEqual(['The final inspection of your order 12 and 2 more passed', "L'ispezione finale per il vostro ordine 12 e altri 2 è superata"])
     expect([en('portal.production.qc_failed', order12.params), it_('portal.production.qc_failed', order12.params)]).toEqual(['The final inspection of your order 12 did not pass', "L'ispezione finale per il vostro ordine 12 non è superata"])

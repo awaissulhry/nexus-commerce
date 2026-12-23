@@ -123,8 +123,21 @@ describe('what the customer reads of a piece and of the transport', { timeout: S
       newId(), world.tenantId, world.companyId, world.alpha, newId(), request, JSON.stringify({ lineMap: [{ requestLineId: rows.one, into: [BLK] }, { requestLineId: rows.two, into: [RED] }] }), newId(),
     ])
     expect(await pieceOf(BLK, '52')).toMatchObject({ size: null, person: 'Ada Seed' })
-    // One line for two people: both are named, nobody is guessed.
+    // One line for two people: both are named, nobody is guessed. Once it was divided on Lines, nobody can say whose this one is.
+    const [{ quantity }] = (await world.admin<{ quantity: number }>(`SELECT quantity::int AS quantity FROM "SalesOrderLine" WHERE id = $1`, [RED])) as [{ quantity: number }]
+    const pieces = (count: number) => world.force(`UPDATE "SalesOrderLine" SET quantity = $2 WHERE id = $1`, [RED, count])
+    await pieces(2)
     expect(await pieceOf(RED, '52')).toMatchObject({ size: null, person: 'Bo Seed, Cleo Seed' })
+    await pieces(1)
+    expect(await pieceOf(RED, '52')).toMatchObject({ size: null, person: null })
+    await pieces(quantity)
+    // The Confirm kept whom each line is for: by the id of the person, whatever the order they were typed in.
+    const [bo, cleo] = (await world.admin<{ id: string }>(`SELECT id FROM "PortalOrderRequestPerson" WHERE "lineId" = $1 ORDER BY seq`, [rows.two])).map((row) => row.id)
+    const keptFor = (person: string) => world.force(`UPDATE "AuditLog" SET after = jsonb_set(after::jsonb, '{madeFor}', $2::jsonb) WHERE "recordId" = $1`, [request, JSON.stringify({ [RED]: [person] })])
+    await keptFor(cleo!)
+    expect(await pieceOf(RED, '52')).toMatchObject({ person: 'Cleo Seed' })
+    await keptFor(bo!)
+    expect(await pieceOf(RED, '52')).toMatchObject({ person: 'Bo Seed' })
     // Ordered in a size, with a measurement sheet beside it: made to measure too, as the floor reads it. Nobody typed a person there.
     const sheet = await fileOn('SalesOrderLine', world.lines.so2.BLK, 1)
     await world.force(`UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, [sheet.id])

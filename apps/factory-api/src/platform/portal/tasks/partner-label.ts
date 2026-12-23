@@ -1,10 +1,11 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { KIND_RULES as APPROVAL_KINDS, type ApprovalKind, type ApprovalLocale, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 // B-PR-31: a counter-offer's task (its approval is about the customer's request) names the request's order.
-import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
+import { COUNTER_OFFER_RECORD, SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { customerNumberOf, customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import type { CommandTx } from '../../../core/command'
-import { SAMPLE_RECORDS, sampleLabelsOf } from './sample-label'
+import { roundLabel, type SampleKind } from '@nexus/factory-domain/sales/samples/rules'
+import { ordersOfRounds, SAMPLE_RECORDS, sampleLabelsOf } from './sample-label'
 import type { TaskRow } from './store'
 
 /**
@@ -31,7 +32,7 @@ type Labelled = Pick<TaskRow, 'id' | 'partyId' | 'recordType' | 'recordId' | 're
 const APPROVAL_RECORD = 'ApprovalRequest'
 /** The customer's records whose office label a partner never reads as it is. */
 // owr-s1-r5-1: + a Draft or Sent order (PortalOrderRequest: its design is asked before Confirm) — by the customer's own number once Sent.
-const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession', 'PortalOrderRequest', 'ReturnAuthorisation', 'Complaint'])
+const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession', 'PortalOrderRequest', 'ReturnAuthorisation', 'Complaint', SAMPLE_ROUND_RECORD])
 const NO_NUMBER = '—'
 /** The words a record's label says after its number ("#12 · line 30"; the office's: "SO-2026-0042 · line 30", ./office-label.ts). */
 export const RECORD_WORDS = {
@@ -106,6 +107,9 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   // The brand wall: a return or a complaint by the customer's own number ("#7"), never the office's RMA or complaint series.
   const returns = await found('ReturnAuthorisation', (ids) => client.returnAuthorisation.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true } }))
   const complaints = await found('Complaint', (ids) => client.complaint.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true } }))
+  // A sample round by the order whose gate waits for it and its own words ("#2 · Pre-production · round 1"), never the factory's SR number.
+  const rounds = await found(SAMPLE_ROUND_RECORD, (ids) => client.sampleRound.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, kind: true, roundNo: true } }))
+  const orderOfRound = await ordersOfRounds(client, partyId, [...rounds.keys()])
   // ---- B-PR-31 (threads plan §0.5; production plan B-PR-26's counter-offer, "waiting on you"): a counter-offer's approval is about
   // the customer's request (OrderChangeRequest), whose order the customer reads by its own number: "Counter-offer · #12", never the
   // label it was asked with ("Counter-offer · SO-2026-0042"). Its own party's requests only.
@@ -161,6 +165,13 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
         const complaint = complaints.get(id)
         return complaint ? numbered('COMPLAINT', complaint.customerSeq) : null
       }
+      case SAMPLE_ROUND_RECORD: {
+        const round = rounds.get(id)
+        if (!round) return null
+        const detail = { it: roundLabel(round.kind as SampleKind, round.roundNo, 'it'), en: roundLabel(round.kind as SampleKind, round.roundNo, 'en') }
+        const order = orderOfRound.get(id)
+        return order && order.customerSeq !== null ? numbered('ORDER', order.customerSeq, detail) : { yours: null, detail, words: detail }
+      }
       default:
         return null
     }
@@ -176,7 +187,13 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   for (const rma of returns.values()) add(rma.number, ref('RETURN', rma.customerSeq))
   for (const complaint of complaints.values()) add(complaint.number, ref('COMPLAINT', complaint.customerSeq))
   const pattern = numbers.size === 0 ? null : new RegExp(`(?<![A-Za-z0-9-])(?:${[...numbers.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})(?![A-Za-z0-9-])`, 'g')
-  const own = (text: string): string => (pattern ? text.replace(pattern, (number) => numbers.get(number) ?? number) : text)
+  // A sample round's number says nothing to its customer: it is left out, with the dot after it.
+  const samples = [...rounds.values()].map((round) => escapeRe(round.number))
+  const unnamed = samples.length === 0 ? null : new RegExp(`(?<![A-Za-z0-9-])(?:${samples.join('|')})(?![A-Za-z0-9-])(?: · | (?=\\S))?`, 'g')
+  const own = (text: string): string => {
+    const named = pattern ? text.replace(pattern, (number) => numbers.get(number) ?? number) : text
+    return unnamed && named.search(unnamed) >= 0 ? named.replace(unnamed, '').replace(/ +([.,;:?!])/g, '$1').trimEnd() : named
+  }
 
   return {
     labelOf,
@@ -192,8 +209,17 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
 // quote numbers ("#12 · revision 2"), a concession as its task reads it ("concession 2", never the office's NCR number).
 export function partnerRecordWords(refs: PartnerRefs, record: { readonly type: string; readonly id: string }, words: { readonly it: string; readonly en: string }): { it: string; en: string } {
   // owr-s1-r5-1: a Draft or Sent order too, by its parts (a draft reads as a draft, whatever number it kept).
-  const theirs = (locale: ApprovalLocale): string => (record.type === 'NcrConcession' || record.type === 'PortalOrderRequest' ? (refs.labelOf(record.type, record.id, locale) ?? NO_NUMBER) : refs.own(words[locale]))
+  const theirs = (locale: ApprovalLocale): string => (record.type === 'NcrConcession' || record.type === 'PortalOrderRequest' || record.type === SAMPLE_ROUND_RECORD ? (refs.labelOf(record.type, record.id, locale) ?? NO_NUMBER) : refs.own(words[locale]))
   return { it: theirs('it'), en: theirs('en') }
+}
+
+/** The same for a mail, where the number stands alone: "Your order 12 · revision 2", never "#12". */
+export function partnerMailWords(refs: PartnerRefs, record: { readonly type: string; readonly id: string }, words: { readonly it: string; readonly en: string }): { it: string; en: string } {
+  const parts = refs.partsOf(record.type, record.id)
+  if (!parts?.yours) return partnerRecordWords(refs, record, words)
+  const { yours, detail } = parts
+  const said = (locale: ApprovalLocale): string => [yours.words[locale], detail?.[locale]].filter(Boolean).join(' · ')
+  return { it: said('it'), en: said('en') }
 }
 // ---- end fix-pr-10
 

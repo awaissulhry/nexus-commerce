@@ -30,7 +30,7 @@ import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../document
 
 export type Json = Record<string, any>
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-export type Session = 'planner' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker'
+export type Session = 'planner' | 'sales' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker'
 
 const POINTS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED']
 const PACKER: Permission[] = ['floor.work', 'production.scan', 'shipping.pack', 'print.view', 'print.labels']
@@ -111,6 +111,7 @@ export async function packingWorld(ns: string): Promise<World> {
   const FLOOR: Permission[] = ['floor.work', 'production.cut', 'production.bundles', 'production.scan', 'production.serials', 'inventory.issue', 'print.view', 'print.labels']
   const sessions: Record<Session, SessionContext> = {
     planner: office(['workorders.view', 'workorders.manage', 'workorders.release']),
+    sales: office(['orders.view', 'orders.manage', 'orders.price.view']),
     docs: office(TRAVEL_DOCUMENT_PERMISSIONS),
     warehouse: office(WAREHOUSE),
     cutter: floor(A.operatorA1, idOf('device:A1:cutting'), FLOOR),

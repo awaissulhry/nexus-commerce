@@ -81,12 +81,15 @@ export function draftOf(facts: PackFacts, locale: 'en' | 'it'): PackDraft {
   }
 }
 
+/** The boxes, their weights and what is in them are the ones that were read before. */
+export const sameBoxes = (before: Pick<PackFacts, 'boxes'>, now: Pick<PackFacts, 'boxes'>): boolean => JSON.stringify(before.boxes) === JSON.stringify(now.boxes)
+
 /**
  * The window reads again while it is open (a paper was asked for): what was typed stays. Only when the boxes are others than the ones it was typed
  * for (the phone opened one again, or packed them) are they taken as they are now: an old weight never goes over the phone's.
  */
 export function draftKept(draft: PackDraft, before: Pick<PackFacts, 'boxes'> | null, now: PackFacts, locale: 'en' | 'it'): PackDraft {
-  if (before === null || JSON.stringify(before.boxes) === JSON.stringify(now.boxes)) return draft
+  if (before === null || sameBoxes(before, now)) return draft
   const { boxes, serials } = draftOf(now, locale)
   return { ...draft, boxes, serials }
 }
@@ -228,13 +231,25 @@ const STILL_TO_PRINT: readonly string[] = ['done.opened', 'done.openedNote', 'do
 export const printsNext = (papers: string): boolean => STILL_TO_PRINT.includes(papers)
 
 /** The label printer took every box label with this press, or said "printed" of each before it: the PDF does not hold them a second time, or a box gets two. */
-export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.note.id !== null) && done.every(({ labels }) => (labels.due ? labels.printed : labels.there === true))
+export const labelsCame = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean => done.some((entry) => entry.note.id !== null) && done.every(({ labels }) => (labels.toPaper ? labels.toPaper.length === 0 : labels.due ? labels.printed : labels.there === true))
+/** The box labels the PDF holds: none, those of the boxes that still need one, or all of them (an older server names none; or there is no other paper to print). */
+export const paperLabels = (done: readonly Pick<Finished, 'labels' | 'note'>[]): boolean | readonly string[] => {
+  if (labelsCame(done)) return false
+  const boxes = done.every(({ labels }) => labels.toPaper !== undefined) ? done.flatMap(({ labels }) => labels.toPaper!) : []
+  return boxes.length > 0 ? boxes : true
+}
+
+/** The boxes whose new label goes over an old one, in the words of the message; null: none. */
+export const overSaid = (done: readonly Pick<Finished, 'labels'>[]): string | null => done.flatMap((entry) => entry.labels.over ?? []).join(', ') || null
 
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
-  const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))
+  const waits = done.flatMap((entry) => (entry.waits && entry.waits.for !== 'LABEL' ? [entry.waits] : []))
   return waits.length === 0 ? null : waits.every((entry) => entry.asked) ? 'done.waitsAsked' : 'done.waitsToAsk'
 }
+
+/** Goods that were to leave and stay until a new label is on a box that was opened again. */
+export const labelWaits = <Entry extends Pick<Finished, 'waits'>>(done: readonly Entry[]): Entry[] => done.filter((entry) => entry.waits?.for === 'LABEL')
 
 /** "It leaves now" is offered only where it may: a paper of the law that is missing holds the goods here. The delivery note never does: this press makes it. */
 export const leavesNow = (facts: Pick<PackFacts, 'may' | 'note' | 'papers'>): boolean => facts.may.leave && facts.note.state !== 'OFFICE' && !(facts.papers?.papers ?? []).some((row) => row.stops && row.paper !== 'NOTE')

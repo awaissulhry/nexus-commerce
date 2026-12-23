@@ -219,6 +219,7 @@ function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCa
         <span className="fw-pboard-chips">
           {day ? <small>{tb('board.sentOn', { date: formatDate(day, { locale }) })}</small> : null}
           {late && row.health ? <HealthPill face="customer" {...healthInputOf({ ...row.health, reason: null })} /> : null}
+          {row.health?.reason ? <small>{row.health.reason.words[locale]}</small> : null}
           {urgent ? <Pill tone="warning">{urgent}</Pill> : null}
           {holds.map((words) => (
             <Pill key={words} tone="neutral" className="fw-pboard-hold" icon={<Pause size={12} aria-hidden />}>

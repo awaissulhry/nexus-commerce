@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { acceptPlanOf, type AcceptLineFacts } from '../portal-ordering/office'
 import { isIssueList, sizeGrid } from '../quotes/quotes'
-import { plannedOnScale } from './planned-sizes'
+import { linesOnScale, plannedOnScale } from './planned-sizes'
 
 /** The product of these rows: sizes 50, 52 and 54, all offered; its base size is 52. */
 const RANGE = ['50', '52', '54']
@@ -98,15 +98,31 @@ describe('a size in words that names none is picked by the office, never guessed
     expect(made).toMatchObject({ line: { sizes: [{ size: '50', quantity: 2 }, { size: '54', quantity: 1 }], sizeText: '50 × 1, 54 long × 1, as the sample × 1' }, questions: [] })
     expect(made.line.note).toContain('Size asked: 50 × 1, 54 long × 1, as the sample × 1')
   })
-  it('made to measure: the line asks no size of the product, its base size stays as it was said', () => {
-    expect(plannedOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'MADE_TO_MEASURE' }])).toMatchObject({ line: { madeToMeasure: true, sizes: [{ size: 'M', quantity: 2 }] }, questions: [], notNamed: [] })
+  it('made to measure: each piece is a line of its own that asks no size of the product; the customer’s words stay on it', () => {
+    const made = linesOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'MADE_TO_MEASURE' }])
+    expect(made.map(({ line }) => [line.madeToMeasure, line.measured, line.sizes, line.pieces, line.sizeText])).toEqual([[true, true, [], 1, 'M'], [true, true, [], 1, 'M']])
+    expect(made[0]!.line.note).toContain('Size asked: M')
+    expect(made.flatMap(({ questions, notNamed }) => [...questions, ...notNamed])).toEqual([])
+  })
+  it('its other sizes stay together, each person with their own garment', () => {
+    const people = [{ id: 'ada', size: '50' }, { id: 'bo', size: 'as the sample' }, { id: 'cleo', size: '52' }]
+    const sizes = [{ size: '50', quantity: 1 }, { size: 'as the sample', quantity: 1 }, { size: '52', quantity: 1 }]
+    const made = linesOnScale({ ...plan(sizes), people }, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'as the sample', pick: 'MADE_TO_MEASURE' }]).map(({ line }) => line)
+    expect(made.map((line) => [line.sizes.map((row) => row.size), line.madeToMeasure ?? false, line.people?.map((person) => person.id)])).toEqual([[['50', '52'], false, ['ada', 'cleo']], [[], true, ['bo']]])
+    // Two of them in the same words, one garment more than people: nobody can say whose it is.
+    const unsure = linesOnScale({ ...plan([{ size: 'as the sample', quantity: 2 }]), people }, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'as the sample', pick: 'MADE_TO_MEASURE' }])
+    expect(unsure.map(({ line }) => line.people)).toEqual([undefined, undefined])
   })
   it('the customer wrote "made to measure" itself: that is the answer, in every language they write; a size picked by the office goes before it', () => {
-    for (const words of ['made to measure', 'Made-to-measure', 'su misura', 'MTM', 'nach Maß', 'sur mesure']) expect(plannedOnScale(plan([{ size: words, quantity: 1 }]), FACTS, 'ORDER'), words).toMatchObject({ line: { madeToMeasure: true }, questions: [], notNamed: [] })
-    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'made to measure', pick: { size: '50' } }])).toMatchObject({ line: { sizes: [{ size: '50', quantity: 1 }] }, questions: [] })
+    for (const words of ['made to measure', 'Made-to-measure', 'su misura', 'MTM', 'nach Maß', 'sur mesure']) {
+      const made = linesOnScale(plan([{ size: words, quantity: 3 }]), FACTS, 'ORDER')
+      expect(made.map(({ line, questions, notNamed }) => [line.madeToMeasure, line.sizes, line.pieces, line.sizeText, questions, notNamed]), words).toEqual(Array.from({ length: 3 }, () => [true, [], 1, undefined, [], []]))
+    }
+    const picked = linesOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'made to measure', pick: { size: '50' } }])
+    expect(picked).toMatchObject([{ line: { sizes: [{ size: '50', quantity: 1 }] }, questions: [] }])
     // Other words with "measure" in them are asked, and a quote needs its size.
-    expect(plannedOnScale(plan([{ size: 'measure it yourself', quantity: 1 }]), FACTS, 'ORDER').questions).toHaveLength(1)
-    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'QUOTE').line.madeToMeasure).toBeUndefined()
+    expect(linesOnScale(plan([{ size: 'measure it yourself', quantity: 1 }]), FACTS, 'ORDER')[0]!.questions).toHaveLength(1)
+    expect(linesOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'QUOTE').map(({ line }) => line.madeToMeasure)).toEqual([undefined])
   })
   it('a pick for another line, for other words, or for a size the product does not have answers nothing; a quote takes only a size', () => {
     for (const pick of [

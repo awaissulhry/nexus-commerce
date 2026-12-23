@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKLIST_CODES, checklistProblems, planProblems } from '@nexus/factory-domain/quality/final/rules'
 import { designScreen } from './fixtures'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { allTaken, assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped } from './model'
+import { allTaken, assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, pickSerial, reasonOfNote, releaseHeld, releaseStart, serialsHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped } from './model'
 
 /** SCR-097's rules without a screen: the checklist taps, the suggested plan, the defect of a failed check, the release's holds. */
 
@@ -175,5 +175,35 @@ describe('which baskets an inspection looks at', () => {
     // Garments that went on with no inspection are one choice, and the opening names the baskets they are in.
     const gone = lotPicksOf({ waiting: { baskets: [], past: 4, pastIds: ['g', 'h'] } })
     expect(lotOfPicks(gone, firstPicked(gone))).toEqual({ lotSize: 4, basketIds: ['g', 'h'] })
+  })
+})
+
+describe('a release of garments that each have a number of their own', () => {
+  const ready = [{ id: 'a', serial: 'SN-1' }, { id: 'b', serial: 'SN-2' }, { id: 'c', serial: 'SN-3' }]
+
+  it('starts with every garment that can go, by its number; without numbers it goes by count', () => {
+    expect(releaseStart({ releasable: 3, readySerials: ready })).toEqual({ quantity: 3, serials: ['a', 'b', 'c'] })
+    // One of the three was scrapped after its number was printed, and nobody wrote which: a person reads the two that go.
+    expect(releaseStart({ releasable: 2, readySerials: ready })).toEqual({ quantity: 0, serials: [] })
+    expect(releaseStart({ releasable: 24, readySerials: [] })).toEqual({ quantity: 24, serials: [] })
+    expect(releaseStart(undefined)).toEqual({ quantity: 1, serials: [] })
+  })
+
+  it('never picks by itself a garment nobody is sure of', () => {
+    expect(releaseStart({ releasable: 1, readySerials: [{ id: 'a', serial: 'SN-1', looked: false }, { id: 'b', serial: 'SN-2', looked: true }] })).toEqual({ quantity: 1, serials: ['b'] })
+    expect(releaseStart({ releasable: 1, readySerials: [{ id: 'a', serial: 'SN-1', looked: false }] })).toEqual({ quantity: 0, serials: [] })
+  })
+
+  it('one tap puts one in or out, and the count follows; one that is not ready any more goes', () => {
+    expect(pickSerial(['a', 'b', 'c'], 'b', ready)).toEqual({ quantity: 2, serials: ['a', 'c'] })
+    expect(pickSerial(['a', 'c'], 'b', ready)).toEqual({ quantity: 3, serials: ['a', 'b', 'c'] })
+    expect(pickSerial(['a', 'b'], 'b', ready.slice(1))).toEqual({ quantity: 0, serials: [] })
+  })
+
+  it('says why the picked ones can not go', () => {
+    expect(serialsHeld({ releasable: 2, serials: ready }, 0)).toBe('release.pickOne')
+    expect(serialsHeld({ releasable: 2, serials: ready }, 3)).toBe('release.pickFewer')
+    expect(serialsHeld({ releasable: 2, serials: ready }, 2)).toBeNull()
+    expect(serialsHeld({ releasable: 24, serials: [] }, 0)).toBeNull()
   })
 })

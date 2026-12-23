@@ -8,6 +8,7 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
+import { isToMeasureOnly, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
@@ -17,6 +18,8 @@ import { isGoodsLine, isIssueList, MAX_TEXT, priceBasisOf, priceText, sizeGrid, 
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { lockOrderLines } from '../../production/work-orders/store'
+import { movedLabelsDue } from '../../shipping/mark-values/store'
+import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import type { SheetCache } from '../quotes/pricing'
 import { storedVat, treatmentOfStored } from '../quotes/store'
 import { mayOn, officeContextOf } from './access' // owr-s2-9: + mayOn (G2's button state)
@@ -59,6 +62,7 @@ import { removeBrandPricesOfLines } from '../brand-prices/store'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45); owr-ov-a5 (A40): + CheckResult
 import { passChecks, passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4c (A19)
 import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
+import { eachToMeasureApart } from './amendments/to-measure'
 import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count
 
 /**
@@ -307,13 +311,19 @@ export interface PlanOptions {
   readonly restyle?: boolean
   /** s2-lines-tabs: false — a person who may not manage the styles: a size the product does not have is asked as a custom size of its line. */
   readonly managesStyles?: boolean | undefined
+  /** A change put back: its lines go back to what they were, whatever a new change may not type. */
+  readonly putBack?: boolean | undefined
 }
+
+/** A stop that several new lines share (a row of several people is a line each) is said once. */
+const once = (issues: readonly Issue[]): Issue[] => [...new Map(issues.map((issue) => [`${issue.path}|${issue.message}`, issue])).values()]
 
 /**
  * The amendment as it would be applied, read in `db` (the command's transaction, or a client for the preview), the
  * order at `status`. Returns the plan or the problems (the API's own checks after the domain's).
  */
-export async function planAmendment(db: Reader, order: OrderRow, status: OrderRow['status'], facts: OrderFacts, body: AmendBody, now: Date, /* B-OP-014 */ planOptions: PlanOptions = {}): Promise<AmendmentPlan | Issue[]> {
+export async function planAmendment(db: Reader, order: OrderRow, status: OrderRow['status'], facts: OrderFacts, asked: AmendBody, now: Date, /* B-OP-014 */ planOptions: PlanOptions = {}): Promise<AmendmentPlan | Issue[]> {
+  const body = planOptions.putBack === true ? asked : eachToMeasureApart(asked)
   const stateProblem = amendStateProblem(status)
   if (stateProblem) return [{ path: 'body', message: stateProblem }]
   const lines = facts.lines.filter(isGoodsLine)
@@ -332,7 +342,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const current: AmendableLine[] = lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null && !reopen.has(line.id), sizes: line.sizes.map(({ size, quantity }) => ({ size, quantity })), inWorkOrders: inWorkOrders.get(line.id) ?? new Map() }))
   // B-OL-020 (order lines plan D7): no lines sent — every goods line is kept as it is (only the order's own fields change).
   const sent: readonly AmendLineInput[] = body.lines ?? lines.map((line) => ({ id: line.id }))
-  const issues = amendmentProblems({ status, reason: body.reason, lines: sent, current, restyle: planOptions.restyle === true /* owr-ov-a5 (A40) */ })
+  const issues = amendmentProblems({ status, reason: body.reason, lines: sent, current, restyle: planOptions.restyle === true /* owr-ov-a5 (A40) */, putBack: planOptions.putBack })
   // owr-ov-a5 (BLOCKS A40): the kept lines named with another style or colourway (the office's own amendment): their target.
   const restyles = new Map<string, { readonly styleId: string; readonly colourwayId: string; readonly product: boolean }>()
   for (const input of planOptions.restyle === true ? sent : []) {
@@ -345,7 +355,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
   // B-OL-015 (order lines plan §2): checked only when it changes — the order's own requested date, passed since, never blocks a change.
   if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
-  if (issues.length > 0) return issues
+  if (issues.length > 0) return once(issues)
 
   // B-OP-014, R6: every line left out is closed, work orders make it or not; only a split's moved lines leave this order.
   const leftOut = leftOutOf({ lines: sent, current })
@@ -483,15 +493,18 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       continue
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
+    let counted = body.keptCounts?.[line.id]?.pieces
     if (input.sizes !== undefined) {
-      const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true } })
+      const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true, mtmAllowed: true } })
       const variants = await db.variant.findMany({ where: { styleId: line.styleId, colourwayId: line.colourwayId, status: 'ACTIVE' }, select: { size: true } })
       // The sizes it already has stay valid even if their SKU was archived since (the customer bought them).
-      const offered = new Set([...variants.map((variant) => variant.size), ...line.sizes.map((size) => size.size)])
+      // "To measure" is no size of the product: a piece of one that is made to measure may always say it.
+      const measured = style?.mtmAllowed ? [TO_MEASURE_SIZE] : []
+      const offered = new Set([...variants.map((variant) => variant.size), ...line.sizes.map((size) => size.size), ...measured])
       const own = new Map(line.sizes.map((size) => [size.size, priceOf(size.unitPrice)]))
       const grid = sizeGrid(
         input.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === undefined ? (own.get(size.size) ?? null) : size.unitPrice })),
-        { range: style?.sizes ?? [], offered },
+        { range: [...(style?.sizes ?? []), ...measured], offered },
         `${at}/sizes`,
       )
       if (isIssueList(grid)) {
@@ -499,6 +512,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
         continue
       }
       sizes = grid
+      // A product that is only made to measure has no size that could still follow: the pieces typed are the line's pieces.
+      if (counted === undefined && style && isToMeasureOnly(style) && grid.some((size) => size.size === TO_MEASURE_SIZE)) counted = piecesOf(grid)
     }
     const unitPrice = input.unitPrice === undefined || input.unitPrice === null ? priceText(line.unitPrice.toString()) : input.unitPrice
     if (!/^\d+(\.\d{1,6})?$/.test(unitPrice)) {
@@ -508,7 +523,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     const description = input.description === undefined ? line.description : blankToNull(input.description)
     const note = noteOfKept(input, line, sizes)
     if (body.keptCounts?.[line.id]?.noSizes) sizes = [] // owr-s2-ov2b: a split moved every known size; its pieces to follow stay
-    const pieces = keptPieces(line, sizes, body.keptCounts?.[line.id]?.pieces) // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count (its cost scales on it)
+    const pieces = keptPieces(line, sizes, counted) // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count (its cost scales on it)
     const sameSizes = JSON.stringify(sizes) === JSON.stringify(line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) })))
     const unitCost = priceOf(line.unitCost)
     drafts.push({
@@ -524,7 +539,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       note,
       unitPrice: priceText(unitPrice),
       sizes,
-      ...keptCount(line, sizes, body.keptCounts?.[line.id]?.pieces), // owr-s2-ov2b: its count while sizes still follow (priced at its unit price; the sizes added later fill it)
+      ...keptCount(line, sizes, counted), // owr-s2-ov2b: its count while sizes still follow (priced at its unit price; the sizes added later fill it)
       unitCost,
       costAmount: sameSizes ? line.costAmount : scaledCost(unitCost, pieces, order.currency),
       changed: !sameSizes || priceText(unitPrice) !== priceText(line.unitPrice.toString()) || description !== line.description || note !== line.note,
@@ -534,7 +549,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   }
   // B-W2b-303 (SO1:02): a new or changed line outside the released scope, or another customer's private-label style, is refused.
   if (issues.length === 0) issues.push(...(await amendedLineProblems(db, order, drafts.filter((draft) => draft.changed))))
-  if (issues.length > 0) return issues
+  if (issues.length > 0) return once(issues)
   drafts.sort((a, b) => a.seq - b.seq)
   const fixed = fees.map((line) => ({ seq: line.seq, unitPrice: priceText(line.unitPrice.toString()), quantity: line.quantity, costAmount: line.costAmount })) // B-OL-012
   // owr-s2-9b G3: a new charge — one fixed row after every line (goods, fees, new), named on the first goods line's product.
@@ -767,7 +782,7 @@ export async function amendInCommand(
   tools: CommandTools,
   tenantId: string,
   order: OrderRow,
-  sent: AmendBody,
+  asked: AmendBody,
   options: {
     readonly reacceptance?: boolean
     /* B-W2b-309 */ readonly priced?: PricedInput
@@ -789,6 +804,7 @@ export async function amendInCommand(
     readonly firstPricesFollow?: boolean
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
 ): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string; /** Its pieces, its product and its words are as they were. */ priceOnly: boolean }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
+  const sent = options.putBack === true ? asked : eachToMeasureApart(asked)
   const { tx, now } = tools
   // B-OL-004 (order lines plan D2): the reason typed, else the automatic words (stored as they are; the screen translates them).
   const reason = reasonOr('amend', sent.reason)
@@ -812,7 +828,7 @@ export async function amendInCommand(
     return { ...line, sizes: own.sizes, note: noteWithSizeAsked(was ? noteOfKept(line, was, line.sizes ?? was.sizes) : line.note, own.words) }
   }
   const body: AmendBody = custom.size === 0 ? sent : { ...sent, lines: (sent.lines ?? []).map(inCustomSizes) }
-  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { leftOutMoved: options.leftOutMoved === true, reopen: reopening, restyle: options.restyle === true, managesStyles: asksToChangeStyles(tools.context, fresh.companyId) })
+  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { leftOutMoved: options.leftOutMoved === true, putBack: options.putBack === true, reopen: reopening, restyle: options.restyle === true, managesStyles: asksToChangeStyles(tools.context, fresh.companyId) })
   if (isIssueList(plan)) {
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
     throw invalid(plan)
@@ -993,6 +1009,8 @@ export async function amendInCommand(
     },
     select: { id: true },
   })
+  // The customer's own order number stands on the box labels: one that is printed is not true any more.
+  if ((plan.before.header.customerRef ?? null) !== (plan.header.customerRef ?? null)) await movedLabelsDue(tx, shipmentsOfOrderWhere(order.id), 'CUSTOMER_ORDER')
   const revision = nextRevision((await tx.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
   const amendmentId = newId()
   // B-W2b-309: the priced parts and fee and the extra deposit the row names (append-only: named at insert). B-OP-010: no yes.

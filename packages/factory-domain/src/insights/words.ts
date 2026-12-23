@@ -303,6 +303,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'APPROVAL_TASK.PENDING': 'Say yes or no to a {taskKind}: {summary}.',
   'APPROVAL_TASK.CHANGED': '{summary}: it changed after the yes was asked. {asker} must ask again.',
   'YES_AGAIN.CHANGED': 'You asked for a yes, and it changed since: {summary}. Ask again.',
+  'YES_AGAIN.LEFT_ALONE': '{asker} asked for a yes, and it changed since: {summary}. Take it back and send it again.',
   'YES_AGAIN.blocks': 'Nobody can say yes to it as it was asked.',
   'APPROVAL_TASK.blocks': 'Nothing of it is carried out until someone who did not ask for it approves it.',
   // B-W2b-385 (NT1:02)
@@ -371,6 +372,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.YES_AGAIN.approvals_request': 'You asked for it.',
+  'why.YES_AGAIN.purchasing_send': 'You may send it too.',
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
@@ -760,6 +762,11 @@ export function approvalTaskWords(facts: { readonly kind: string; readonly summa
 export function yesChangedWords(facts: { readonly summary: string; readonly asker: string | null }): RowWords {
   const summary = facts.summary.replace(/[.\s]+$/, '')
   return facts.asker === null ? { sentence: phrase('YES_AGAIN.CHANGED', { summary }), blocks: phrase('YES_AGAIN.blocks') } : { sentence: phrase('APPROVAL_TASK.CHANGED', { summary, asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
+}
+
+/** The same for who may send it too, when who asked is gone or did nothing for a day. */
+export function yesLeftAloneWords(facts: { readonly summary: string; readonly asker: string }): RowWords {
+  return { sentence: phrase('YES_AGAIN.LEFT_ALONE', { summary: facts.summary.replace(/[.\s]+$/, ''), asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
 }
 
 /** B-W2b-385 (NT1:02): an inquiry waiting for us over a working day, the assignee's or nobody's yet. */

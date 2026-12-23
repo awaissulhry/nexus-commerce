@@ -1,10 +1,41 @@
 'use client'
 
-import { Check, Circle, CircleSlash, ListChecks } from 'lucide-react'
+import { Check, Circle, CircleCheck, CircleSlash, ListChecks, ShieldCheck } from 'lucide-react'
 import { FloorButton, FloorList, FloorListRow } from '@nexus/ui/floor'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { instructionIcon } from '../../../../lib/production/instruction-icons'
-import type { OperationSteps, StepOutcome } from '../checks'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
+import { useT } from '../../../../lib/i18n/provider'
+import { lookOpen, type OperationSteps, type StepOutcome } from '../checks'
+
+/**
+ * What somebody looks at before a good garment goes on from its Quality step: every open point by its name, and ONE press under them that says
+ * they are all good. A garment that is not good is counted as scrap or rework below: then nobody has to say that it is.
+ */
+export function LookPanel({ list, held, t, onAllGood }: { list: OperationSteps; held: string | null; t: Translate; onAllGood: () => void }) {
+  const item = useT('floor-final')
+  const basket = useFloorWords('floor-basket')
+  const open = lookOpen(list)
+  if (open.length === 0) return null
+  return (
+    <section className="fw-floor-stack" aria-labelledby="fw-scans-look">
+      <h3 id="fw-scans-look" className="fw-floor-subtitle fw-scans-panel-title">
+        <span className="fw-floor-inline-icon" aria-hidden="true">
+          <ShieldCheck />
+        </span>
+        {t('look.title')}
+      </h3>
+      <ul className="fw-scans-look">
+        {open.flatMap((tile) => tile.points).map((code) => (
+          <li key={code}>{item(`item.${code}`)}</li>
+        ))}
+      </ul>
+      <FloorButton size="lg" variant="primary" block icon={<CircleCheck />} heldReason={held} onClick={onAllGood}>
+        {basket('check.allGood')}
+      </FloorButton>
+    </section>
+  )
+}
 
 /**
  * SCR-090 "Steps in this operation" (MES-102; the DS has no FloorChecklist: composed of FloorList rows, named in the notes):

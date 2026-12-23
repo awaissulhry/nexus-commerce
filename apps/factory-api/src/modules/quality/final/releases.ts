@@ -481,7 +481,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
     const cellViews = []
     for (const cell of cells) {
       if (askedCell !== undefined && cell.id !== askedCell) continue
-      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, certificates, today: today(), makers })
+      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, numbersOf: asked && asked.status !== 'PASSED' ? asked : null, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, certificates, today: today(), makers })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
         workOrderSizeId: cell.id,

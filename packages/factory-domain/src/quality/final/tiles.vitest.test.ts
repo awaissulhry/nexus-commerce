@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen, firstLookTiles } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -159,12 +159,14 @@ describe('where a basket is passed and released in one press', () => {
 
   it('garments that leave with nobody having answered their packaging: the answered ones are counted as leaving first', () => {
     // 5 released, 2 of them open: 3 may leave without a word, a 4th may not.
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 3 })).toBe(0)
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 4 })).toBe(1)
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 5 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 3, here: 3 })).toBe(0)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 4, here: 4 })).toBe(1)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 5, here: 5 })).toBe(2)
     // More on the shipment than released: that is another warning's.
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 9 })).toBe(2)
-    expect(leavesUnpacked({ netReleased: 5, open: 0, onShipments: 5 })).toBe(0)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 9, here: 9 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 0, onShipments: 5, here: 5 })).toBe(0)
+    // Four of a size in two boxes: the box that leaves is asked of its own two.
+    expect(leavesUnpacked({ netReleased: 4, open: 4, onShipments: 4, here: 2 })).toBe(2)
     const check = packagingLeavesCheck([{ label: 'BLK 50', garments: 2 }])
     expect(check).toMatchObject({ overridable: true, words: expect.stringContaining('2 × BLK 50') })
   })
@@ -192,5 +194,35 @@ describe('a garment that is checked before its label is on it', () => {
     expect(labelNotLookedAt([...checklist, { code: 'ZIPS', ok: true }])).toBe(true)
     expect(labelNotLookedAt(checklist.map((answer) => (answer.code === 'SIZE_LABEL' ? { ...answer, ok: true } : answer)))).toBe(false)
     expect(labelNotLookedAt([])).toBe(false)
+  })
+})
+
+describe('the first look at a garment', () => {
+  const tiles = withTiles([], CHECK_TILES, 'en') as TileStep[]
+  it('asks for every point but the label, whoever ticked them; the open ones by their names', () => {
+    expect(firstLookOpen(tiles, [])?.message).toMatch(/Not looked at yet: .*Zips/)
+    const zips = tick('ZIPS', ['ZIPS', 'REFLECTIVES'])
+    expect(firstLookOpen(tiles, [zips])?.message).not.toMatch(/Zips/)
+    // Another person looked at the armour: two people may share the first look.
+    expect(firstLookOpen(tiles, [zips, tick('ARMOUR', ['ARMOUR_FITTED'], { workerId: 'w2' })])).toBeNull()
+    expect(firstLookCheck('Not looked at yet: Zips.')).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips.') })
+  })
+
+  it('what a refusal names is what the screen shows, whatever is ticked: a Done is stopped exactly while a tile shown is open', () => {
+    const photo = { code: 'ZIPS', words: 'Zips by photo', required: true, photo: true }
+    for (const steps of [tiles, withTiles([{ code: 'ZIPS', words: 'Pull each zip', required: true }], CHECK_TILES, 'en'), withTiles([photo], CHECK_TILES, 'en')] as TileStep[][]) {
+      const shown = firstLookTiles(steps, [])
+      expect(shown.map((tile) => tile.points.length > 0 && !tile.done)).toEqual([true, true])
+      // Every mix of: not ticked, ticked without its first point, ticked whole.
+      for (let mix = 0; mix < 3 ** shown.length; mix++) {
+        const ticks = shown.flatMap((tile, index) => {
+          const how = Math.floor(mix / 3 ** index) % 3
+          return how === 0 ? [] : [tick(tile.code, how === 1 ? tile.points.slice(1) : tile.points)]
+        })
+        expect(firstLookOpen(steps, ticks) === null).toBe(firstLookTiles(steps, ticks).every((tile) => tile.done))
+      }
+      // One press ticks what is shown, and nothing holds the Done any more.
+      expect(firstLookOpen(steps, shown.map((tile) => tick(tile.code, tile.points)))).toBeNull()
+    }
   })
 })

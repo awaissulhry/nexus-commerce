@@ -6,7 +6,7 @@ import { Button, Input } from '@nexus/ui/primitives'
 import { ListboxPanel } from '../../i18n/ds-parts'
 import type { ListboxPanelOption } from '@nexus/ui/components'
 import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
-import { filterChoices, isCurrent, takesRow } from '../choices'
+import { enterTakes, filterChoices, isCurrent, takesRow } from '../choices'
 
 /** The editor's words (the grid's catalogue, passed in: the popup is drawn under the page's body). */
 export interface ListEditorWords {
@@ -29,6 +29,8 @@ export interface ListEditorWords {
   readonly spokenSheet: string
   /** While the choices are read. */
   readonly reading: string
+  /** Enter on a word that fits several choices: how many, and how to take one. */
+  readonly several: (count: number) => string
 }
 
 export interface ListCellEditorProps {
@@ -64,7 +66,8 @@ const typedStart = (key: string | null | undefined): string => (key && key.lengt
  * choices in their groups (Your designs · The factory's range, each with its picture and kind), then New… (the host's small window,
  * the typed words as its start) and Other (the typed words as the cell's value). The design system's Input + ListboxPanel inside the
  * grid's own custom editor — factory code never imports the grid engine (check-ag-grid-import-boundary): like the orders sheet's day
- * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row; Esc
+ * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row: the one the
+ * arrows are on, else the only one that the typed word means (../choices enterTakes); none is highlighted while several fit. Esc
  * leaves the cell as it was. Tab takes a row only when the person typed or moved in the list: who only passes by takes nothing.
  */
 export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options: given, reading: readingNow = false, live, onPass, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
@@ -79,10 +82,10 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
   const options = useMemo(() => (live ? live.options() : given), [live, given, waits])
   const [query, setQuery] = useState(() => typedStart(eventKey))
   const current = typeof value === 'string' ? value : ''
-  // The list opens on the cell's own value; an empty cell's on the first row.
-  const [active, setActive] = useState(() => (typedStart(eventKey) === '' ? Math.max(0, options.findIndex((option) => isCurrent(option, current))) : 0))
-  // The person typed or moved in the list: only then a row is meant.
-  const [moved, setMoved] = useState(false)
+  // The row the person marked with the arrows; null: none yet.
+  const [marked, setMarked] = useState<number | null>(null)
+  // Enter was pressed while several fit: the list says so and stays.
+  const [several, setSeveral] = useState(false)
   const id = useId()
   // "Other" pressed before a word is typed: the same field asks for the words, and a button takes them.
   const [asks, setAsks] = useState(false)
@@ -92,9 +95,10 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
     if (!inSheet) input.current?.focus()
   }, [inSheet])
   const typed = query.trim()
+  const found = useMemo(() => filterChoices(query, options), [query, options])
   const panel = useMemo<ListboxPanelOption[]>(() => {
     if (asks) return []
-    const found = filterChoices(query, options).map((option) => ({
+    const rows = found.map((option) => ({
       value: option.value,
       label: option.label,
       ...(option.group ? { group: option.group } : {}),
@@ -106,8 +110,11 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       ...(offersNew ? [{ value: NEW, label: labels.newLabel, ...(labels.newHint ? { trailing: labels.newHint } : {}), leading: <Plus size={14} aria-hidden /> }] : []),
       ...(words ? [{ value: OTHER, label: labels.other, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
     ]
-    return [...found, ...more]
-  }, [asks, query, typed, options, offersNew, words, labels])
+    return [...rows, ...more]
+  }, [asks, found, typed, offersNew, words, labels])
+  // Nothing typed: the cell's own value, or the only choice there is. A word that no choice has: the row below them (New…, or the words themselves).
+  const own = options.findIndex((option) => isCurrent(option, current))
+  const active = marked ?? (typed === '' && own >= 0 ? own : found.length === 0 && typed !== '' ? 0 : enterTakes(query, found))
 
   /** What a row reports: a pick, New… with the typed words, or the typed words (Other without words reports nothing). */
   const reportOf = (chosen: string): string | null => {
@@ -132,17 +139,23 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       event.stopPropagation()
-      setMoved(true)
-      const last = panel.length - 1
-      setActive((at) => (event.key === 'ArrowDown' ? Math.min(last, at + 1) : Math.max(0, at - 1)))
+      setSeveral(false)
+      setMarked(event.key === 'ArrowDown' ? Math.min(panel.length - 1, active + 1) : Math.max(0, active - 1))
       return
     }
     if (event.key === 'Enter' || event.key === 'Tab') {
-      const row = panel[active]
-      const meant = moved || typed !== ''
+      const row = active < 0 ? undefined : panel[active]
+      const meant = marked !== null || typed !== ''
       if (event.key === 'Tab' && !meant && onPass?.(event.shiftKey)) {
         event.preventDefault()
         event.stopPropagation()
+        return
+      }
+      // Several fit, or the choices are still on their way: the key takes nothing, and the typed word stays.
+      if (typed !== '' && !asks && (active < 0 || (reading && found.length === 0 && marked === null))) {
+        event.preventDefault()
+        event.stopPropagation()
+        setSeveral(found.length > 0)
         return
       }
       const report = !takesRow(event.key, { meant, own: row !== undefined && isCurrent(row, current) }) ? null : row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
@@ -159,11 +172,12 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         {...(inSheet || asks ? {} : { suffix: <span className="fw-lg-quiet">{labels.keysHint}</span> })}
         value={query}
         aria-label={asks ? labels.ownWords : labels.search}
-        {...(asks ? {} : { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list' as const, 'aria-controls': `${id}-listbox`, 'aria-describedby': `${id}-how`, ...(panel.length > 0 ? { 'aria-activedescendant': `${id}-o${active}` } : {}) })}
+        {...(asks ? {} : { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list' as const, 'aria-controls': `${id}-listbox`, 'aria-describedby': `${id}-how`, ...(panel.length > 0 && active >= 0 ? { 'aria-activedescendant': `${id}-o${active}` } : {}) })}
         placeholder={asks ? labels.ownWords : labels.search}
         onChange={(event) => {
           setQuery(event.target.value)
-          setActive(0)
+          setMarked(null)
+          setSeveral(false)
         }}
         onKeyDownCapture={onKeyDownCapture}
       />
@@ -186,13 +200,14 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         autoFocus={false}
         optionTabIndex={-1}
         activeIndex={active}
-        onActiveIndexChange={setActive}
+        onActiveIndexChange={setMarked}
         onCommit={choose}
         onCancel={() => stopEditing?.(true)}
         emptyLabel={undefined}
         ariaLabel={label}
         className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
       />}
+      {several ? <p className="fw-lg-quiet" role="alert">{labels.several(found.length)}</p> : null}
       {reading && !asks ? <p className="fw-lg-quiet" role="status">{labels.reading}</p> : null}
       {panel.length === 0 && !asks && !reading ? <p className="fw-lg-quiet">{labels.none}</p> : null}
     </div>

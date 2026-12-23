@@ -1,6 +1,6 @@
 {
   "link": {
-    "title": "Prove che accettate con il preventivo",
+    "title": "Prove che accettate con l’offerta",
     "hint_one": "Accettate anche questa prova: la grafica, la tabella taglie o la scheda concordata con {seller}.",
     "hint_other": "Accettate anche queste {count} prove: la grafica, la tabella taglie e le schede concordate con {seller}.",
     "open": "Apri {name}",
@@ -13,9 +13,9 @@
     "loading": "Caricamento in corso…",
     "problem": "Questa prova non si può mostrare in questo momento.",
     "retry": "Riprova",
-    "signLine_one": "Con il preventivo accettate la prova qui sopra.",
-    "signLine_other": "Con il preventivo accettate le {count} prove qui sopra.",
-    "accepted": "Prove accettate con il preventivo"
+    "signLine_one": "Con l’offerta accettate la prova qui sopra.",
+    "signLine_other": "Con l’offerta accettate le {count} prove qui sopra.",
+    "accepted": "Prove accettate con l’offerta"
   },
   "office": {
     "title": "Prove che il cliente accetta con il preventivo",

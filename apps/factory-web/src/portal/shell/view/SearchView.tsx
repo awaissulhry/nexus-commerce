@@ -59,13 +59,14 @@ export function SearchView({ model, onQuery, onClose, onRetry, onOpen }: SearchV
   useEffect(() => {
     if (model.open) setTimeout(() => input.current?.focus(), 0)
   }, [model.open])
-  const first = model.single ?? model.groups[0]?.results[0]?.href ?? null
+  // Enter opens what was found when it is the one thing found. Of several it goes to the first, which a second Enter opens: nothing opens unseen.
+  const found = model.groups.flatMap((group) => group.results)
+  const only = model.single ?? (found.length === 1 ? found[0]!.href : null)
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' && first) {
+    if (event.key === 'Enter' && only) {
       event.preventDefault()
-      onOpen?.(first)
-    }
-    if (event.key === 'ArrowDown') {
+      onOpen?.(only)
+    } else if (event.key === 'ArrowDown' || (event.key === 'Enter' && found.length > 0)) {
       event.preventDefault()
       event.currentTarget.closest('.fw-psearch')?.querySelector<HTMLAnchorElement>('a.fw-presult')?.focus()
     }

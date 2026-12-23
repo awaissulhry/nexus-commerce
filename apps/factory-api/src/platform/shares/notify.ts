@@ -124,7 +124,7 @@ export async function notifyShares(caller: CommandCaller, event: Pick<EventEnvel
       return { outboundId }
     })
     if (replayed) continue
-    const outcome = await deliverMail(caller, result.outboundId, mail.body, null, clock)
+    const outcome = await deliverMail(caller, result.outboundId, { body: mail.body, link: null }, null, clock)
     if (outcome === 'SENT') sent++
   }
   return sent

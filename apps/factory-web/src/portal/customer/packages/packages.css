@@ -20,6 +20,10 @@
   .fw-ppk-cols {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   }
+  /* who may only look has no package beside the list */
+  .fw-ppk-cols.is-alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .fw-ppk-side-card {
     position: sticky;
     top: var(--nds-space-16);

@@ -260,7 +260,7 @@ export async function sendMeasureLink(request: FastifyRequest, body: MeasureLink
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { ...answer, url, delivery: null }
   const text = mailOf(new Date(result.expiresAt), url).body
-  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, text, sender?.name ?? null, auth.clock)
+  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { ...answer, url: null, delivery }
 }
 

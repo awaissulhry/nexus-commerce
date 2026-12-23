@@ -327,7 +327,7 @@ describe('the parts drawn, in both languages', () => {
     const office = draw('en', every('office'))
     for (const text of ['Waiting on supplier · Tannery delivery · 1 d', 'At risk, with a note', 'Shade difference on panel 3', 'Asked by Alex Demo', 'Planned', 'Ex-factory']) expect(office).toContain(text)
     const customer = draw('en', every('customer'))
-    for (const text of ['Waiting on us · 1 d', 'At risk · Extra quality checks', 'On hold since 14/11/2026: Extra quality checks', 'We tell you when it continues.', 'Being reviewed', 'Expected']) expect(customer).toContain(text)
+    for (const text of ['Waiting on us · 1 d', 'Date at risk · Extra quality checks', 'On hold since 14/11/2026: Extra quality checks', 'We tell you when it continues.', 'Being reviewed', 'Expected']) expect(customer).toContain(text)
     for (const text of ['supplier', 'Tannery', 'Lab re-run', 'Bea Esempio', 'Shade difference', 'Office only', 'Alex Demo', 'Ex-factory', 'Planned']) expect(customer).not.toContain(text)
   })
 

@@ -25,6 +25,9 @@ import { customerOf, orderManagersOf } from './brand-production'
 
 const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents, ...salesEvents].find((event) => event.type === type)!.payload.parse(raw) as T
 
+/** What was not asked after our second person's yes, in the words of who set it. */
+const NOT_ASKED_KEYS = { PRICE: 'notifications.orders.priceNotAsked', DEPOSIT: 'notifications.orders.depositNotAsked', DEPOSIT_IN_WHOLE: 'notifications.orders.depositInWhole' } as const
+
 export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'orders.cameIn',
@@ -66,12 +69,12 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
     name: 'orders.priceNotAsked',
     events: ['sales_order.price_not_asked'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const { orderId, what, setById } = payloadOf<{ orderId: string; what: 'PRICE' | 'DEPOSIT'; setById: string }>('sales_order.price_not_asked', raw)
+      const { orderId, what, setById } = payloadOf<{ orderId: string; what: keyof typeof NOT_ASKED_KEYS; setById: string }>('sales_order.price_not_asked', raw)
       const record = await priceRecordOf(context.tx, 'ORDER', orderId)
       const customer = record ? await customerOf(context, record.partyId) : null
       const reader = await context.reader(setById)
       if (!record || !customer || !reader || !setsPrices(record)(reader.actor)) return []
-      return [{ userId: setById, category: 'ASSIGNMENT', record: { type: 'SalesOrder', id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: what === 'DEPOSIT' ? 'notifications.orders.depositNotAsked' : 'notifications.orders.priceNotAsked', params: { customer: customer.name }, actorId: null }]
+      return [{ userId: setById, category: 'ASSIGNMENT', record: { type: 'SalesOrder', id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: NOT_ASKED_KEYS[what], params: { customer: customer.name }, actorId: null }]
     },
   },
   {

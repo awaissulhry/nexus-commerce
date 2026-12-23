@@ -2,6 +2,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isOwnNewFile } from '@nexus/factory-domain/threads/chat/waiting'
 import { command, type CommandCaller } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
 import { OWN_FILE, picturesAmong } from '../../files/known-content'
 import { removeContent } from '../../files/gone'
 import type { FilesRuntime } from '../../files/service'
@@ -16,7 +17,7 @@ const LIVE = ['AVAILABLE', 'PENDING_UPLOAD'] as const
  * waiting, passed on or sent, and that is no order's picture; anything else is left as it is (404, nothing said). It needs no right to delete files: it never was a file of the record.
  */
 export async function discardUpload(files: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string): Promise<{ discarded: boolean }> {
-  const context = contextOf(caller)
+  const context = contextOf(caller) as OfficeContext
   if (!isUuid(fileId)) throw new NotFoundError('File not found.')
   const { result } = await command(caller, { name: 'threads.discardUpload', idempotencyKey, input: { fileId } }, async (tools) => {
     const { tx, now } = tools

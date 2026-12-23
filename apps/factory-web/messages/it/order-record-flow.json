@@ -1173,17 +1173,22 @@
     "confirm_other": "{count} cose fermano la conferma",
     "print_one": "Puoi confermare. Una cosa ferma la stampa più tardi",
     "print_other": "Puoi confermare. {count} cose fermano la stampa più tardi",
+    "nothing_one": "Puoi confermare. Un prodotto si farebbe in un’altra pelle",
+    "nothing_other": "Puoi confermare. {count} prodotti si farebbero in un’altra pelle",
     "held": "Risolvi prima ciò che sta sopra.",
     "INVOICE_ADDRESS": "{label} non ha un indirizzo di fatturazione",
     "CERTIFICATE": "{label} non ha un certificato valido",
+    "LEATHER": "{label}: ordinato in {ordered}, la sua distinta dice {listed}",
     "who": {
       "INVOICE_ADDRESS": "Vendite o Amministrazione lo aggiunge nella pagina del cliente.",
       "CERTIFICATE": "Conformità lo aggiunge nella pagina del prodotto. Un certificato richiede giorni: avvisali ora.",
-      "OTHER": "Cambialo qui, o nelle righe."
+      "OTHER": "Cambialo qui, o nelle righe.",
+      "LEATHER": "La fabbrica compra e taglia ciò che dice la distinta. Chi segue i prodotti mette {ordered} nella distinta, o scegli l’altra pelle nella riga."
     },
     "open": {
       "INVOICE_ADDRESS": "Apri il cliente",
-      "CERTIFICATE": "Apri il prodotto"
+      "CERTIFICATE": "Apri il prodotto",
+      "LEATHER": "Apri i suoi materiali"
     }
   }
 }

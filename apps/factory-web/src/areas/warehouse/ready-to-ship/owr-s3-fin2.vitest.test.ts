@@ -5,7 +5,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { designScreen } from './fixtures'
 import { mayLeave, type ShipmentLine } from './model'
 import { ReadyToShipView, type ReadyToShipViewModel } from './view/ReadyToShipView'
-import { stopsOf, toLookAt } from './use-lacks'
+import { bringsPaper, stopsOf, toLookAt, toReadAgain } from './use-lacks'
 
 /**
  * owr-s3-fin2 — the finish audit 2026-12-03 (PEOPLE-SHIP-SHELL.md) rows 24 and 25 of lane S3 (prototype ship.js:136-140 shRow, :56
@@ -103,6 +103,14 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     expect(toLookAt(rows).map((row) => row.id)).toEqual([packed.id])
     const paper = { paper: 'DECLARATION', state: 'MISSING', by: 'QUALITY', stops: true, mine: false, product: null, number: null, asked: null }
     expect(stopsOf({ papers: [paper, { ...paper, passable: true }, { ...paper, stops: false }] } as unknown as Parameters<typeof stopsOf>[0])).toBe(1)
+  })
+
+  it('a paper that Quality files moves no version of the box: who lacked one is looked at again, then and when the page gets the focus back', () => {
+    expect(toReadAgain(new Map([['a', 2], ['b', 0], ['c', 1]]))).toEqual(['a', 'c'])
+    expect(['style.compliance_document_issued', 'style.compliance_document_taken_back', 'certificate.changed', 'shipment.created'].map(bringsPaper)).toEqual([true, true, true, false])
+    const [page, hook] = ['./ReadyToShipPage.tsx', './use-lacks.ts'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+    expect(page).toContain('if (bringsPaper(change.type)) lacksAgain()')
+    expect(hook).toContain("window.addEventListener('focus', again)")
   })
 
   it('several that wait for the driver leave with one press; a held one and one without its paper are not counted', () => {

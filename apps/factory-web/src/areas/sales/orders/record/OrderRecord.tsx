@@ -48,6 +48,7 @@ import { PART_LOADING, type Loaded, type OrderRecordModel, type Part, type Recor
 import { OrderRecordView } from './view/OrderRecordView'
 // ---- F-OP-134 (N-5): one acts hook per tab — the container mounts them and hands the view what they return as plain props ----
 import { useBandActs } from './use-band-acts'
+import { CREDIT_TERM, creditAgainDoorOf, withoutCreditTerm } from './credit-again-door'
 import { useOverviewActs } from './use-overview-acts'
 import { useLinesActs } from './use-lines-acts'
 import { useProductionActs } from './use-production-acts'
@@ -582,6 +583,16 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const addCharge = useAddCharge({ base: actsBase, order: ready, can, busy })
   const askAcceptance = useAskAcceptance({ base: actsBase, order: ready, enabled: tab === 'changes' && can.manage, againChanges: () => depth.actions.onRetry?.('changes') })
   const overview = useOverviewActs({ setDialog /* F-OO-144 */, base: actsBase /* F-OO-210 */, gates: { production: production.state, again: production.again, permissions: session.permissions, me: session.user.id, prefix, live: liveState } /* F-OO-145 */, credit: { permissions: session.permissions, reread: () => { depth.actions.onRetry?.('approval'); production.again(['headline']) }, approval: depth.model.approval?.value ?? null /* walk #2 */ } /* F-OO-106 */, stage: { permissions: session.permissions, production: production.state, reread: () => production.again(['headline']) } /* F-MS-103: the stage set by hand, then the headline again */ })
+  // `?credit=again` (Today's "Ask again…"): the window that checks the credit again is open on arrival, once.
+  const creditAsked = params?.get(CREDIT_TERM) ?? null
+  const creditDone = useRef(false)
+  const creditDoor = creditAgainDoorOf(creditAsked, { settled: !!ready && (ready.status !== 'PENDING_APPROVAL' || !!depth.model.approval?.value || !!depth.model.approval?.problem), credit: overview.model.credit ?? null })
+  useEffect(() => {
+    if (creditDone.current || !creditDoor) return
+    creditDone.current = true
+    if (creditDoor === 'open') setDialog({ kind: 'creditCheck' })
+    router.replace(withoutCreditTerm(window.location.href), { scroll: false })
+  }, [creditDoor, router])
 
   const reviewBanner = useReviewBanner(api, order.status === 'ready' ? order.value : null, session.permissions, prefix) // B-W2b-368
   // B-TH-256: read with the order and again whenever it is read again; an accepted or declined re-promise reads the order again.

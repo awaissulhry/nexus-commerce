@@ -1,5 +1,6 @@
 import { overrideIssues, overrideOutcome, OverrideNeededError, type CheckResult, type OverrideInput } from '../../core/overrides'
 import { DomainError, type Issue } from '../../core/errors'
+import { PACK_POINTS_NOT_TICKED } from '../../quality/final/rules'
 import { PAPERS_NOT_ON_FILE } from '../../quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '../../sales/warnings/kinds'
 
@@ -13,7 +14,8 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  *   BOX_LABEL_OLD_ON          a box with an old label on it, or it may be, whose new one was sent and never called printed: the same answers, or
  *                             "The new label is on the box"
  *   BOX_LABEL_NOT_OUT         a box whose good label never came out of the printer: print it, or say that it is on the box
- *   the others of the door    who fetched them, the customer's answer that is still to come, the bag and the tag
+ *   PACK_POINTS_NOT_TICKED    the tag, the paper for the user and the bag that nobody looked at: words about them (withPackAnswer)
+ *   the others of the door    who fetched them, the customer's answer that is still to come
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
  *
  * A stop is passed by the override kit, a warning by its own list; the refusal names both kinds at once, so a page asks once. Pure.
@@ -25,6 +27,8 @@ export const BOX_LABEL_NOT_OUT = 'BOX_LABEL_NOT_OUT'
 /** The answers that pass an old label, named beside the codes of the press: a new one was sent and is on the box; or somebody put it right by hand. */
 export const BOX_LABEL_NEW_ON = 'BOX_LABEL_NEW_ON'
 export const BOX_LABEL_BY_HAND = 'BOX_LABEL_BY_HAND'
+/** The answer that passes the tag, the paper and the bag that nobody looked at, named beside the codes of the press: the reason says something of them. */
+export const PACK_POINTS_SAID = 'PACK_POINTS_SAID'
 /** A label comes out in seconds. After this it did not: for the window that waits, and for the server that is asked later. */
 export const LABEL_COMES_WITHIN_MS = 20_000
 
@@ -101,6 +105,13 @@ const ABOUT_OLD: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON]
 export function withBoxAnswer<T extends OverrideInput | null | undefined>(override: T): T {
   if (!override) return override
   return { ...override, codes: [...new Set(override.codes.filter((code) => !ABOUT_OLD.includes(code)).flatMap((code) => ANSWERS[code] ?? [code]))] }
+}
+
+/** The same for the tag, the paper and the bag: "The customer puts the labels on" passes no missing bag, whoever sends it. */
+export function withPackAnswer<T extends OverrideInput | null | undefined>(override: T): T {
+  if (!override) return override
+  const others = override.codes.filter((code) => code !== PACK_POINTS_NOT_TICKED && code !== PACK_POINTS_SAID)
+  return { ...override, codes: override.codes.includes(PACK_POINTS_SAID) ? [...others, PACK_POINTS_NOT_TICKED] : others }
 }
 
 /** The path of a warning in the refusal (apps/factory-api platform/audit/passed-warnings says the same one). */

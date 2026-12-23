@@ -10,7 +10,7 @@ export type CustomerNumberKind = (typeof CUSTOMER_NUMBER_KINDS)[number]
 
 const WORDS: Readonly<Record<CustomerNumberKind, { readonly en: string; readonly it: string }>> = Object.freeze({
   REQUEST: { en: 'Your request', it: 'La vostra richiesta' },
-  QUOTE: { en: 'Your quote', it: 'Il vostro preventivo' },
+  QUOTE: { en: 'Your quote', it: 'La vostra offerta' },
   ORDER: { en: 'Your order', it: 'Il vostro ordine' },
   RETURN: { en: 'Your return', it: 'Il vostro reso' },
   COMPLAINT: { en: 'Your complaint', it: 'Il vostro reclamo' },

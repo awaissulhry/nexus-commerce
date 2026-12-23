@@ -169,7 +169,7 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     expect(labels.get(tasks.counter.id)).toEqual({ words: { it: 'Controproposta · #11', en: 'Counter-offer · #11' }, yours: order, detail: null, approval: 'COUNTER_OFFER' })
     expect(labels.get(tasks.newDate.id)).toEqual({ words: { it: 'Nuova data · #11', en: 'New date · #11' }, yours: order, detail: null, approval: 'REPROMISE' })
     // A quote's own number is a QUOTE's, not an order's.
-    expect(labels.get(tasks.quoteSample.id)).toEqual({ words: { it: 'Campione · #3', en: 'Sample · #3' }, yours: { kind: 'QUOTE', seq: 3, words: { it: 'Il vostro preventivo 3', en: 'Your quote 3' } }, detail: null, approval: 'SAMPLE' })
+    expect(labels.get(tasks.quoteSample.id)).toEqual({ words: { it: 'Campione · #3', en: 'Sample · #3' }, yours: { kind: 'QUOTE', seq: 3, words: { it: 'La vostra offerta 3', en: 'Your quote 3' } }, detail: null, approval: 'SAMPLE' })
   })
 
   it('a task on a customer’s record itself (no approval): its own number, the words after it in each language', async () => {

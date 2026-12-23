@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Call } from '../api'
 import { watchMade, wouldLose } from './leaving'
-import { callKeyOf, stillOpen } from './model'
-import { guard, shield } from './use-stray'
+import { callKeyOf, goingNow, READ_MS, stillComing, stillOpen } from './model'
+import { guard, rest, shield } from './use-stray'
 
 /** What lies under the page "Someone is hurt" stays as it was: windows, short menus, drawers and typed words. Every name is made up. */
 
@@ -191,4 +191,82 @@ it('the page is drawn above menus, drawers, notes and hints, for they are drawn 
   expect(css).toMatch(/\.nds-backdrop:has\(> \.fw-hurt-screen\) \{\s*z-index: calc\(var\(--nds-z-tooltip\) \+ 1\);/)
   // So its own button says "Sending…" itself: a hint would lie under the page.
   expect(readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')).toContain("{model.busy ? t('busy') : t('come')}")
+})
+
+describe('right after "I am coming"', () => {
+  /** The rest on a stand-in of the window; `reached`: what the page under it and the call's own window still get. */
+  const after = () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T)
+    const page = new EventTarget()
+    const end = rest(page as unknown as Window)
+    const reached: string[] = []
+    for (const kind of ['keydown', 'keyup', 'pointerdown', 'mousedown', 'click']) page.addEventListener(kind, (event) => reached.push(kind + ((event as { key?: string }).key ?? '')))
+    const send = (kind: string, more: object = {}) => {
+      const event = Object.assign(new Event(kind, { cancelable: true }), { repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...more })
+      page.dispatchEvent(event)
+      return event
+    }
+    const tap = () => ['pointerdown', 'pointerup', 'mousedown', 'mouseup'].map((kind) => send(kind)).concat(send('click', { detail: 1 }))
+    return { page, end, reached, send, tap }
+  }
+
+  it('the taps of a person who types on reach neither a menu nor "I cannot come"; the first one after a pause does', () => {
+    const { reached, tap } = after()
+    for (let taps = 0; taps < 12; taps++) {
+      const events = tap()
+      expect(events.at(-1)!.defaultPrevented).toBe(true)
+      // No field takes the cursor, so no keyboard comes up.
+      expect(events[2]!.defaultPrevented).toBe(true)
+      vi.advanceTimersByTime(300)
+    }
+    expect(reached).toEqual([])
+    vi.advanceTimersByTime(700)
+    expect(tap().at(-1)!.defaultPrevented).toBe(false)
+    expect(reached).toEqual(['pointerdown', 'mousedown', 'click'])
+  })
+
+  it('a finger that went down in it and up after it presses nothing; the click of a press on the page as it went neither', () => {
+    const { reached, send } = after()
+    expect(send('click', { detail: 1 }).defaultPrevented).toBe(true)
+    vi.advanceTimersByTime(1_000)
+    send('pointerdown')
+    vi.advanceTimersByTime(3_000)
+    expect(send('click', { detail: 1 }).defaultPrevented).toBe(true)
+    expect(reached).toEqual([])
+  })
+
+  it('keys too, but never those of the browser; over, it listens to nothing any more', () => {
+    const { reached, send, end } = after()
+    for (const key of ['a', 'Enter', 'Tab']) expect(send('keydown', { key }).defaultPrevented, key).toBe(true)
+    send('keyup', { key: 'a' })
+    expect(send('keydown', { key: 'c', ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(reached).toEqual(['keydownc'])
+    end()
+    send('keydown', { key: 'Enter' })
+    expect(reached).toEqual(['keydownc', 'keydownEnter'])
+  })
+
+  it('it is wired: it begins before the page goes, for "I am coming" and "Open the call", and ends when another person is hurt', () => {
+    const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
+    expect(screen.match(/resting\.current = rest\(window\)\n\s+close\(\)/g)).toHaveLength(2)
+    expect(screen).toMatch(/if \(page !== null\) resting\.current\?\.\(\)/)
+    // The small page opens after the browser's step back, which would close it (seen in a browser).
+    expect(screen).toMatch(/if \(where !== 'UNREAD'\) return[^]{0,250}window\.setTimeout\(\(\) => \(stillComing\(/)
+  })
+
+  it('where they are on their way to the call: away again at once, also back to where they came from, is not read', () => {
+    const going = { from: '/w/A/home', since: null }
+    const there = { from: '/w/A/home', since: T }
+    expect(goingNow(going, '/w/A/home', '/w/A/calls', T)).toBe('NOT_YET')
+    expect(goingNow(going, '/w/A/calls', '/w/A/calls', T)).toBe('THERE')
+    expect(goingNow(going, '/w/A/shipping', '/w/A/calls', T)).toBe('UNREAD')
+    for (const path of ['/w/A/home', '/w/A/shipping']) expect([goingNow(there, path, '/w/A/calls', T + READ_MS - 1), goingNow(there, path, '/w/A/calls', T + READ_MS)], path).toEqual(['UNREAD', 'READ'])
+  })
+
+  it('who left the call\'s own window before anybody could read it reads it again: while the call is open, nobody is there, and they did not take it back', () => {
+    const its = (over: object) => [{ id: 'c1', open: true, ring: { count: 0, comingAt: '2026-12-23T10:00:00.000Z', here: false }, ...over }] as unknown as Call[]
+    expect(stillComing(its({}), 'c1')).toBe(true)
+    expect([stillComing(its({ open: false }), 'c1'), stillComing(its({ ring: { count: 0, comingAt: null, here: false } }), 'c1'), stillComing(its({ ring: { count: 0, comingAt: '2026-12-23T10:00:00.000Z', here: true } }), 'c1'), stillComing([], 'c1')]).toEqual([false, false, false, false])
+  })
 })
