@@ -7,7 +7,8 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../../lib/session/session'
 import { WithMessages } from '../../../../../../record-panels/i18n'
-import type { Passed } from '../../../../../warehouse/leaving/door'
+import type { DoorDraft, Passed } from '../../../../../warehouse/leaving/door'
+import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useDoor } from '../../../../../warehouse/leaving/use-door'
 import { openPdfWhenMade } from '../../../../../warehouse/box-labels/open-pdf'
 import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
@@ -120,7 +121,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const pickedFacts = leg ? (facts.get(leg.shipmentId) ?? null) : null
 
   // Asked at once (no window drawn): closing the question closes the act.
-  const door = useDoor({ busy, act: t('leg.sendOn.act'), onDismiss: () => (drawn ? undefined : onClose()) })
+  const door = useDoor({ busy, act: t('leg.sendOn.act'), who: 'later', onDismiss: () => (drawn ? undefined : onClose()) })
   /** What became of the new box labels of this press. */
   const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[] } | null>(null)
   // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
@@ -141,7 +142,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     await forward()
     sent.current = (answer as Forwarded | null)?.newLabels ?? null
   }
-  const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}) => {
+  const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}, who: DoorDraft['who'] | null = null) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
@@ -149,7 +150,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     const all = [...new Set([...overrides, ...(passed.overrides ?? [])])]
     try {
       if (act === 'ARRIVED') await markArrived(api, target.shipmentId, target.version)
-      else await sendOn(target, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}) })
+      else await sendOn(target, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}), ...(who?.name.trim() ? { collectedBy: { name: who.name.trim(), ...(plateOf(who.plate) ? { plate: plateOf(who.plate) } : {}) } } : {}) })
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
       const label = act === 'SEND_ON' && sent.current ? newLabelSaid(sent.current.boxes, sent.current.missing) : null
@@ -160,7 +161,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     } catch (error) {
       const own = legRefusalOf(error)
       const item = { id: target.shipmentId, number: facts.get(target.shipmentId)?.number ?? '', gone: true }
-      if (act === 'SEND_ON' && door.ask(error, item, (next) => void run(target, overrides, next), passed)) return
+      if (act === 'SEND_ON' && door.ask(error, item, (next, said) => void run(target, overrides, next, said.who), passed)) return
       door.close()
       setAtOnce((value) => (value === 'running' ? 'failed' : value))
       if (own) setRefused({ code: own })

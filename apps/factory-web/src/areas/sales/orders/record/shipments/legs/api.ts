@@ -109,6 +109,8 @@ export interface ForwardBody {
   readonly overrides?: readonly OrderWarningKind[]
   /** The papers of the law that are not on file, passed with a reason where that may be. */
   readonly override?: OverrideInput
+  /** The customer fetches it there: who takes it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string }
 }
 
 const forwardedSchema = z.object({
@@ -124,7 +126,7 @@ export type Forwarded = z.infer<typeof forwardedSchema>
 export function forwardShipment(api: ApiClient, shipmentId: string, body: ForwardBody): Promise<Forwarded> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/forward`, {
     // The new labels come with this press: from the warehouse's printer, else as one PDF (newLabelsPdf).
-    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, printsLabels: true, ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
+    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, printsLabels: true, ...(body.collectedBy ? { collectedBy: body.collectedBy } : {}), ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
     schema: forwardedSchema,
   })
 }

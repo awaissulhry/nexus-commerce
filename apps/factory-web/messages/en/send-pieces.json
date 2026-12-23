@@ -92,7 +92,8 @@
     "CAME_ALREADY": "Somebody said so already.",
     "WHOLE_ASKED": "A package waits for some pieces of it. Send those first.",
     "ANSWERED_NOW": "Somebody works on the packages of this customer just now. Press again.",
-    "WHO_TAKES": "Say who takes it."
+    "WHO_TAKES": "Say who takes it.",
+    "ANSWER_FIRST": "The customer asks for pieces of it in a package. Answer that package first."
   },
   "problem": {
     "lost": "No answer. Try again.",

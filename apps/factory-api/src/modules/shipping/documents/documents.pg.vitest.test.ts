@@ -705,18 +705,42 @@ describe('a wrong paper is taken back after it was copied onto a shipment', () =
 })
 
 describe('goods that leave our own warehouse', () => {
-  it('get the right paper of the law, on the link the customer has, and no second mail', async () => {
-    const [copy] = await admin<{ id: string; sourceFileId: string }>(`SELECT id, "sourceFileId" FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2 AND status = 'AVAILABLE'`, [sh2(), sha(BODY.jkt3DocIt)])
-    const now = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2 ORDER BY "createdAt", id`, [sh2(), sha(BODY.jkt3DocIt)])).map((row) => row.status)
-    // Taken off while the goods lay in our warehouse; the right one is on file by now.
-    await admin(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, [copy!.id])
-    const mails = ses.mails.length
-    const left = (type: string) => shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: newId(), type, version: 1, tenantId: A.tenant, payload: { shipmentId: sh2(), number: 'SEED' } } as never, { caller: system(), attempt: 1 })
-    await left('shipment.forwarded')
-    expect(await now()).toEqual(['REMOVED', 'AVAILABLE'])
-    await left('shipment.part_sent')
-    expect(await now()).toEqual(['REMOVED', 'AVAILABLE'])
-    expect(ses.mails.length).toBe(mails)
+  const RIGHT = pdf('SEED-JKT-03 DoC r1 it, the right one')
+  const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+  /** The declarations on the shipment that its link shows: the wrong one, the right one. */
+  const shown = async () => (await admin<{ sha256: string }>(`SELECT sha256 FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND status = 'AVAILABLE' AND sha256 = ANY ($2::text[])`, [sh2(), [sha(BODY.jkt3DocIt), sha(RIGHT)]])).map((row) => (row.sha256 === sha(RIGHT) ? 'RIGHT' : 'WRONG')).sort()
+  const left = (type: string) => shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: newId(), type, version: 1, tenantId: A.tenant, payload: { shipmentId: sh2(), number: 'SEED' } } as never, { caller: system(), attempt: 1 })
+
+  it('a wrong paper taken back while they lie there goes off them; the right one is put on when they leave, on the link the customer has, without a second mail', async () => {
+    const [shipment] = await admin<{ status: string; companyId: string; siteId: string; partyId: string }>(`SELECT status::text AS status, "companyId", "siteId", "partyId" FROM "Shipment" WHERE id = $1`, [sh2()])
+    const [paper] = await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(BODY.jkt3DocIt)])
+    const press = (act: string) => ok('quality', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper!.documentId}/files/${paper!.id}/${act}`)
+    const place = `'${A.tenant}', '${shipment!.companyId}', '${shipment!.siteId}', '${shipment!.partyId}', '${sh2()}', '${shipment!.siteId}'`
+    try {
+      await past(`INSERT INTO "ShipmentWarehouseLeg" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", "arrivedAt") VALUES (gen_random_uuid(), ${place}, now()); UPDATE "Shipment" SET status = 'SHIPPED' WHERE id = '${sh2()}'`)
+      // The wrong one is on the goods, as it was put on when they left the factory.
+      await left('shipment.forwarded')
+      expect(await shown()).toEqual(['WRONG'])
+      const mails = ses.mails.length
+      await press('take-back')
+      expect(await shown()).toEqual([])
+      await uploadDoc(seedA.quality.serialStyleId, seedA.quality.serialRevisionId, 'DECLARATION_OF_CONFORMITY', 'it', RIGHT)
+      await left('shipment.forwarded')
+      expect(await shown()).toEqual(['RIGHT'])
+      // Pieces that follow on their own bring no second one.
+      await left('shipment.part_sent')
+      expect(await shown()).toEqual(['RIGHT'])
+      expect(ses.mails.length).toBe(mails)
+
+      // One piece went on by itself: the paper travelled with it, so its copy stays when that paper is taken back.
+      await past(`INSERT INTO "ShipmentWarehousePart" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", seq, pieces, "shipTo", "transportBy", packages, "grossWeightKg", "sentAt", "sentById", "updatedAt") VALUES (gen_random_uuid(), ${place}, 1, 1, '{}', 'SENDER', 1, 1, now(), gen_random_uuid(), now())`)
+      const [right] = await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(RIGHT)])
+      const wentOut = await ok('qualityShips', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${right!.documentId}/files/${right!.id}/take-back`)
+      expect(await shown()).toEqual(['RIGHT'])
+      expect(wentOut.wentOut.shipments).toHaveLength(1)
+    } finally {
+      await past(`DELETE FROM "ShipmentWarehousePart" WHERE "shipmentId" = '${sh2()}'; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; UPDATE "Shipment" SET status = '${shipment!.status}' WHERE id = '${sh2()}'`)
+    }
   })
 })
 

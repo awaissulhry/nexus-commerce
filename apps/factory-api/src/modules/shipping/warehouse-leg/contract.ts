@@ -1,3 +1,4 @@
+import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -37,6 +38,8 @@ export const forwardContract = defineContract({
     override: overrideField().optional(),
     /** This press prints the new box labels, with the customer's address: at the warehouse's label printer, or the page opens them. */
     printsLabels: z.boolean().optional(),
+    /** The customer fetches it from our warehouse: who takes it. */
+    collectedBy: input({ name: z.string().trim().max(COLLECTION_LIMITS.name), plate: z.string().trim().max(COLLECTION_LIMITS.plate * 2).nullish() }).optional(),
   }),
   response: {
     200: output({

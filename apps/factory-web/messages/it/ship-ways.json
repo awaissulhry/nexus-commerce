@@ -97,6 +97,14 @@
         "title": "Ancora nessun DDT di vendita",
         "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
         "link": "Apri i suoi documenti in Magazzino"
+      },
+      "WHOLE_ASKED": {
+        "title": "Un pacco aspetta alcuni di questi capi",
+        "body": "Spedisci prima quelli con “Spedisci capi…”, poi il resto."
+      },
+      "ANSWER_FIRST": {
+        "title": "Il cliente chiede dei capi in un pacco",
+        "body": "Rispondi prima a quel pacco: è in Spedizioni, sotto Da mandare."
       }
     },
     "newLabel": {

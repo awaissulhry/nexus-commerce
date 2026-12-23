@@ -7,6 +7,8 @@ import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nex
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { SHIPPING_MANAGE, SHIPPING_PLAN, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
+import { PART_WORDS, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 // owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" — a warning in the act's audit row, never a stop.
 import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/shipping/shipments/left-warnings'
@@ -15,6 +17,7 @@ import { actorOf } from '../../../core/context'
 import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { withGateRecords } from '../../compliance/gates/gate'
 import { mayOn, officeContextOf } from '../access'
+import { COLLECTION_INCOMPLETE } from '../collection/collection'
 import type { PackCallers } from '../cells'
 import { countryOf as toCountryOf, leavingFrom, shipToPlace } from '../customs/facts'
 import { liveDdtOf } from '../ddt/store'
@@ -94,6 +97,8 @@ export interface ForwardBody {
   readonly override?: OverrideInput | undefined
   /** This press prints the new labels itself (at the warehouse's printer; without one the page opens them): then none is asked about. */
   readonly printsLabels?: boolean | undefined
+  /** The customer fetches it: who takes it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string | null | undefined } | undefined
 }
 
 /** POST /shipping/shipments/:shipmentId/forward (shipping.manage): Send on to the customer, each box with a new label (./new-labels.ts). */
@@ -110,7 +115,11 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     if (leg.forwardedAt === null && (await partsStand(tools.tx, current.id))) partRefused('PARTS_LEFT')
     // Nor while a package waits for some pieces of it: those leave with that package.
     await holdPackages(tools, current.partyId)
-    if (leg.forwardedAt === null && (await piecesAskedOf(tools.tx, current.id)).length > 0) partRefused('WHOLE_ASKED')
+    const waits = leg.forwardedAt === null ? wholeHeld(await piecesAskedOf(tools.tx, current.id)) : null
+    if (waits) partRefused(waits)
+    // The customer fetches the box there: who takes it, as at the factory's own door.
+    const fetched = (await tools.tx.packageLine.count({ where: { warehouseShipmentId: current.id, boxPieces: false, takenOutAt: null, package: { state: 'CONFIRMED', courier: 'COLLECTS' } } })) > 0
+    const taker = body.collectedBy ? { name: collectorOf(body.collectedBy.name), plate: body.collectedBy.plate ? plateOf(body.collectedBy.plate) : null } : null
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
@@ -120,6 +129,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
       toOurWarehouse: false,
       law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
       boxLabels: body.printsLabels !== true,
+      more: fetched && !taker?.name ? [{ code: COLLECTION_INCOMPLETE, words: PART_WORDS.WHO_TAKES.en, said: PART_WORDS.WHO_TAKES, overridable: true }] : [],
       to: await customerAddressOf(tools.tx, current),
       override: body.override,
       overrides: body.overrides,
@@ -142,6 +152,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
         forwardedWithoutLabel: withoutLabel,
         customerLabelFileId: leg.customerLabelFileId,
         ddt: live?.number ?? null,
+        ...(taker?.name ? { collectedBy: taker } : {}),
         carrier,
         trackingNumber,
         // Sent on without the customer's label: allowed, with this warning in the history (design `sendOn`).

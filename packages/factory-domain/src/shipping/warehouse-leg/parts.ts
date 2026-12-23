@@ -46,6 +46,7 @@ export const PART_REFUSALS = [
   // what the shipment itself says once a part left
   'PARTS_LEFT',
   'WHOLE_ASKED',
+  'ANSWER_FIRST',
 ] as const
 export type PartRefusalCode = (typeof PART_REFUSALS)[number]
 
@@ -70,8 +71,18 @@ export const PART_WORDS: Readonly<Record<PartRefusalCode, { readonly en: string;
   CAME: { en: 'It arrived already: say first that it did not.', it: 'È già arrivata: di’ prima che non è arrivata.' },
   CAME_ALREADY: { en: 'Somebody said so already: read the page again.', it: 'Qualcuno l’ha già detto: rileggi la pagina.' },
   WHOLE_ASKED: { en: 'A package of the customer waits for some pieces of it: send those first, then the rest.', it: 'Un pacco del cliente aspetta alcuni di questi capi: spedisci prima quelli, poi il resto.' },
+  ANSWER_FIRST: { en: 'The customer asks for some pieces of it in a package: answer that package first.', it: 'Il cliente chiede alcuni di questi capi in un pacco: rispondi prima a quel pacco.' },
   PARTS_LEFT: { en: 'Some pieces of it left our warehouse already: send the rest the same way, piece by piece or all together.', it: 'Alcuni capi sono già usciti dal nostro magazzino: invia il resto allo stesso modo, un capo alla volta o tutti insieme.' },
 })
+
+/** Why the whole box waits for packages that ask for pieces of it (their states): one nobody answered first, else one whose pieces still go. */
+export const wholeHeld = (packages: readonly { readonly state: string }[]): 'ANSWER_FIRST' | 'WHOLE_ASKED' | null =>
+  packages.length === 0 ? null : packages.some((pack) => pack.state !== 'CONFIRMED') ? 'ANSWER_FIRST' : 'WHOLE_ASKED'
+
+/** The code of the delivery the app writes when the last piece that left our warehouse on its own arrived. */
+export const ALL_PIECES_ARRIVED_CODE = 'ALL_PIECES_ARRIVED'
+/** Every piece left it, and each that stands arrived: then the shipment arrived too. */
+export const allCame = (leg: { readonly forwardedAt: Date | null } | null, parts: readonly { readonly arrivedAt: Date | null }[]): boolean => leg?.forwardedAt != null && parts.length > 0 && parts.every((part) => part.arrivedAt !== null)
 
 export const partRefusalPath = (code: PartRefusalCode): string => `refusal/${code}`
 

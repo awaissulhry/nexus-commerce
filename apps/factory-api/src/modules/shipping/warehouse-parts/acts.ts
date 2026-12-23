@@ -10,8 +10,14 @@ import { postalAddressOf, usualAppearance } from '@nexus/factory-domain/shipping
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
-import { PART_SOURCE, partBackHeld, partLabelFits, partPieces, partRemark, piecesLeft, type PartAsk } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
+import { hasCarrierLabel } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { SHIPPING_DELIVERY_UNDO } from '@nexus/factory-domain/shipping/overrides/permissions'
+import { deliveryUndoCheck, deliveryUndoStops } from '@nexus/factory-domain/shipping/undo'
+import { LAST_BOX_UNDO_MS } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { ALL_PIECES_ARRIVED_CODE, allCame, PART_SOURCE, partBackHeld, partLabelFits, partPieces, partRemark, piecesLeft, type PartAsk } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -24,9 +30,12 @@ import { closeAsksInCommand } from '../papers-needed/came'
 import { forgetAwaitedInCommand, markAwaitedInCommand } from '../documents/evidence'
 import { lawHoldsAt } from '../documents/law'
 import { askAtTheDoor } from '../leaving/door'
+import { factsOf, recordWholeStatus } from '../own-transport/own-transport'
+import { carriageOf } from '../packages/settle'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
-import { readShipment } from '../store'
+import { readShipment, type ShipmentHeader } from '../store'
+import { deliveryBackInCommand, deliveryUndoFactsOf } from '../undo/undo'
 import { labelFileOf, legOf } from '../warehouse-leg/store'
 import { goesWith, holdPackages } from './package'
 import { partFactsOf, readPart } from './read'
@@ -93,10 +102,13 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     const goes = await goesWith(tools, current, { lines, pieces: chosen.pieces, packageId: body.packageId ?? null })
     if (goes.refusal !== null) partRefused(goes.refusal)
     const to = { ...body.to, ...goes.to }
+    // The package was agreed with its way: what the page sends says only what the package leaves open.
+    const agreed = goes.pack ? carriageOf(goes.pack) : null
+    const transportBy = agreed?.transportBy ?? body.transportBy
     const address = postalAddressOf(to)
     if (!address || !to.name.trim()) partRefused('NO_ADDRESS')
     // Goods never go without the name of who took them, as at the factory's own door.
-    const collector = body.transportBy === 'RECIPIENT' ? { collectedByName: body.collectedBy?.name ?? '', vehiclePlate: body.collectedBy?.plate ?? null } : null
+    const collector = transportBy === 'RECIPIENT' ? { collectedByName: body.collectedBy?.name ?? '', vehiclePlate: body.collectedBy?.plate ?? null } : null
     if (collector && !collector.collectedByName.trim()) partRefused('WHO_TAKES')
     const wrong = collector ? collectionProblems(collector).map((issue) => ({ ...issue, path: issue.path.endsWith('vehiclePlate') ? 'body/collectedBy/plate' : 'body/collectedBy/name' })) : []
     if (wrong.length > 0) throw new ValidationError(wrong[0]!.message, wrong)
@@ -117,8 +129,8 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     const pieces = chosen.pieces.reduce((sum, piece) => sum + piece.quantity, 0)
     const last = await tools.tx.shipmentWarehousePart.aggregate({ where: { shipmentId: current.id }, _max: { seq: true } })
     const seq = (last._max.seq ?? 0) + 1
-    const carrierName = body.transportBy === 'CARRIER' ? typed(body.carrierName) : null
-    if (body.transportBy === 'CARRIER' && carrierName === null) throw new ValidationError('Say which courier takes it.', [{ path: 'body/carrierName', message: 'Say which courier takes it.' }])
+    const carrierName = transportBy === 'CARRIER' ? (agreed?.carrierName ?? typed(body.carrierName)) : null
+    if (transportBy === 'CARRIER' && carrierName === null) throw new ValidationError('Say which courier takes it.', [{ path: 'body/carrierName', message: 'Say which courier takes it.' }])
     const trackingNumber = typed(body.trackingNumber)
     await tools.tx.shipmentWarehousePart.create({
       data: {
@@ -131,7 +143,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
         seq,
         pieces,
         shipTo: { name: to.name.trim(), ...address } as unknown as Prisma.InputJsonValue,
-        transportBy: body.transportBy,
+        transportBy,
         carrierName,
         trackingNumber,
         ...(collector ? { collectedByName: collectorOf(collector.collectedByName), vehiclePlate: collector.vehiclePlate ? plateOf(collector.vehiclePlate) : null } : {}),
@@ -153,7 +165,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
       const site = await tools.tx.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { name: true, address: true } })
       const city = site?.address !== null && typeof site?.address === 'object' ? (site.address as Record<string, unknown>).city : null
       const issued = await issueSourceDdtInCommand(tools, company, { type: PART_SOURCE, id: partId }, {
-        transportBy: body.transportBy,
+        transportBy,
         ...(carrierName ? { carrier: { name: carrierName } } : {}),
         packages: body.packages,
         grossWeightKg: body.grossWeightKg,
@@ -223,9 +235,38 @@ export async function partArrived(caller: CommandCaller, partId: string, body: {
     tools.audit({ ...on, before: { partId: now.id, seq: now.seq, arrivedAt: now.arrivedAt ? toUtcIso(now.arrivedAt) : null }, after: { partId: now.id, seq: now.seq, arrivedAt: body.arrived ? toUtcIso(tools.now) : null } })
     const current = (await readShipment(tools.tx, now.shipmentId))!
     tools.emit({ type: 'shipment.part_arrived', subject: now.shipmentId, companyId: now.companyId, siteId: now.siteId, payload: { shipmentId: now.shipmentId, number: current.number, partId: now.id, arrived: body.arrived, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: now.partyId } })
+    await settleArrival(tools, context, current, now, body.arrived)
     return { shipmentId: now.shipmentId, version: tools.record!.version }
   })
   return result
+}
+
+/**
+ * The last piece that left our warehouse on its own arrived: the shipment arrived with the same press, so its orders and the money that waits for
+ * it follow. When one did not arrive after all it is on its way again: who may take a delivery back, or whose own press it was a moment ago. A
+ * delivery somebody said in another way stays theirs.
+ */
+async function settleArrival(tools: CommandTools, context: OfficeContext, current: ShipmentHeader, part: { readonly companyId: string; readonly siteId: string; readonly partyId: string }, arrived: boolean): Promise<void> {
+  const { tx } = tools
+  if (arrived) {
+    if (current.status !== 'SHIPPED') return
+    const parts = await tx.shipmentWarehousePart.findMany({ where: { shipmentId: current.id, takenBackAt: null }, select: { arrivedAt: true } })
+    if (!allCame(await legOf(tx, current.id), parts)) return
+    const locale = (await tx.company.findUnique({ where: { id: current.companyId }, select: { locale: true } }))?.locale
+    const words = locale === 'en' ? 'All its pieces arrived.' : 'Tutti i suoi capi sono arrivati.'
+    const overrode = hasCarrierLabel(await factsOf(tx, current))
+    await recordWholeStatus(tools, current, { status: 'DELIVERED', description: words, location: null, occurredAt: tools.now, byId: actorIdOf(tools), overrode, reason: overrode ? words : null, code: ALL_PIECES_ARRIVED_CODE })
+    return
+  }
+  if (current.status !== 'DELIVERED') return
+  const said = await tx.trackingEvent.findFirst({ where: { shipmentId: current.id, parcelId: null, status: 'DELIVERED' }, orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }], select: { carrierStatusCode: true, createdById: true, recordedAt: true } })
+  const ownPress = said !== null && said.createdById === actorIdOf(tools) && tools.now.getTime() - said.recordedAt.getTime() <= LAST_BOX_UNDO_MS
+  if (said?.carrierStatusCode !== ALL_PIECES_ARRIVED_CODE || (!ownPress && !mayOn(context, SHIPPING_DELIVERY_UNDO, part))) partRefused('OVER')
+  if (deliveryUndoStops(await deliveryUndoFactsOf(tx, current)).length > 0) partRefused('OVER')
+  const reason = 'A piece of it did not arrive.'
+  const back = deliveryUndoCheck(current.number, current.status)
+  await passChecks(tools, [back], { reason, codes: [back.code] })
+  await deliveryBackInCommand(tools, current, { reason, reopened: new Set(), told: !ownPress })
 }
 
 /** PUT /shipping/warehouse-parts/:partId/tracking (shipping.manage): the courier and its number, known after the pieces left. */

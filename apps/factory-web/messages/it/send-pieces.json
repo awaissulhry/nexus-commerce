@@ -92,7 +92,8 @@
     "CAME_ALREADY": "Qualcuno l’ha già detto.",
     "WHOLE_ASKED": "Un pacco aspetta alcuni di questi capi. Spedisci prima quelli.",
     "ANSWERED_NOW": "Qualcuno sta lavorando ora sui pacchi di questo cliente. Premi di nuovo.",
-    "WHO_TAKES": "Di’ chi lo prende."
+    "WHO_TAKES": "Di’ chi lo prende.",
+    "ANSWER_FIRST": "Il cliente chiede dei capi in un pacco. Rispondi prima a quel pacco."
   },
   "problem": {
     "lost": "Nessuna risposta. Riprova.",
