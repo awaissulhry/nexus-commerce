@@ -75,6 +75,7 @@ function Home({ view }: { readonly view: View }) {
   const [said, setSaid] = useState<MailboxProblem | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [done, setDone] = useState<Tried | null>(null)
+  const [asksReturned, setAsksReturned] = useState(false)
   const [asksCode, setAsksCode] = useState(false)
   const [code, setCode] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
@@ -230,6 +231,9 @@ function Home({ view }: { readonly view: View }) {
     if (answer.problem) return setSaid(answer.problem)
     setDraft((current) => ({ ...current, password: '' }))
     setDone(answer)
+    // Asked once, of a mailbox that is new here: whoever kept the same one has answered already.
+    const { mailbox } = answer.state
+    setAsksReturned(open?.kind === 'connect' && !open.only && mailbox?.address !== open.was && mailbox?.returned.possible === true && !mailbox.returned.on)
     void loadHome()
     void loadNotSent()
   }
@@ -427,8 +431,8 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
-        actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
+        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited), asksReturned }}
+        actions={{ onReturned: () => void yesReturned(), onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )
   } else if (open?.kind === 'disconnect' && mail?.mailbox) {
@@ -481,6 +485,29 @@ function Home({ view }: { readonly view: View }) {
       {window}
     </>
   )
+
+  /** "Yes" right after connecting: the code is fresh, so it is one press; when it is no longer, the window asks for it. */
+  async function yesReturned() {
+    const known = done?.state.mailbox
+    if (!known) return
+    setBusy(true)
+    try {
+      const state = await setReturned(api, { version: known.version, on: true })
+      setMail(state)
+      setDone((current) => (current ? { ...current, state } : current))
+    } catch (error) {
+      if (isApiError(error) && error.kind === 'step_up') {
+        setAsksCode(true)
+        setRefused(null)
+        setOpen({ kind: 'returned' })
+      } else {
+        toast(words(error), 'danger')
+        void loadHome()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   /** On: said in its window first, with a fresh code. */
   async function submitReturned() {

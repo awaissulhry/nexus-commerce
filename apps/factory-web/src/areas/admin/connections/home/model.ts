@@ -131,7 +131,7 @@ export interface MailboxDraft {
   /** "Look for mails that came back" (asked only where the app can). */
   readonly returned: boolean
 }
-export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', password: '', host: '', port: 465, returned: true }
+export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', password: '', host: '', port: 465, returned: false }
 
 /** Can the app look for mails that came back there? (The practice mailbox always.) */
 export const canAskReturned = (draft: Pick<MailboxDraft, 'service'>, mode: MailboxState['mode']): boolean => mode === 'FAKE' || canLookForReturned(draft.service)
