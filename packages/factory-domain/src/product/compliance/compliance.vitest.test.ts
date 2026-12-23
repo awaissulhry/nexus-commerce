@@ -241,6 +241,14 @@ describe('what blocks production, labels and shipping', () => {
     })
   })
 
+  it('a change of the approved type that nobody answered holds the label and the shipping, beside a certificate that covers everything; without one nothing is said', () => {
+    const facts = { styleId: JACKET.id, classification: classificationOf(JACKET), revision, released: revision, label, cells: grid(base([cover('A', [])])), documents: { DECLARATION_OF_CONFORMITY: [current('DECLARATION_OF_CONFORMITY', 'it')], USER_INFORMATION: [current('USER_INFORMATION', 'it')] } }
+    expect(complianceChecks(facts).map((check) => check.code)).not.toContain('CERTIFICATE_CHECK')
+    expect(blockersOf(complianceChecks({ ...facts, certificateWaits: ['Version 2 changes the lining.'] }))).toEqual([
+      { code: 'CERTIFICATE_CHECK', state: 'BLOCKED', blocks: ['LABELS', 'SHIPPING'], message: 'Version 2 changes the lining.', problems: [{ path: 'certificateCheck', message: 'Version 2 changes the lining.' }] },
+    ])
+  })
+
   it('blocks shipping while the DoC is for an older revision, or a language is missing', () => {
     const cells = grid(base([cover('A', [])]))
     const checks = complianceChecks({

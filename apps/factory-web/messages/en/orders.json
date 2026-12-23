@@ -1678,6 +1678,8 @@
       "shared_one": "{numbers} also makes another customer's work: it is lifted on its own page",
       "shared_other": "{numbers} also make another customer's work: each is lifted on its own page",
       "qualityWho": "Quality releases it: a quality inspector or the Owner, with a code",
+      "certificateWho": "Compliance answers it. Then the labels print.",
+      "certificateDoor": "Open the question",
       "release": "Release on Quality ›",
       "releaseOf": "Release on Quality: the holds of {number}",
       "openWo": "Open {number} ›",

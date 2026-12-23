@@ -337,6 +337,8 @@ export type WhereStrip =
   | (StripBase & { readonly kind: 'yes' | 'credit'; readonly task: OpenApproval | null; readonly asked: boolean; readonly who: string | null })
   /** The factory review of the made-to-measure units (MEASUREMENTS): how many wait (null: not said). */
   | (StripBase & { readonly kind: 'review'; readonly count: number | null; /** We asked the customer for more: it waits for them. */ readonly more?: boolean })
+  /** A version in work changes what its certificate covers: no label is printed, so no piece is ready, before Compliance answers. */
+  | (StripBase & { readonly kind: 'certificate'; readonly words: Words; readonly certificateId: string | null })
   /** One hold kind: the reasons' words, the work orders it stops; `blocker` is the list's kind (another kind: its own words). */
   | (StripBase & { readonly kind: 'quality' | 'production' | 'pause' | 'other'; readonly blocker: string; readonly reasons: readonly Words[]; readonly workOrders: StripWorkOrders })
 
@@ -403,7 +405,7 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
     group.rows.push(row)
     groups.set(key, group)
   }
-  const holdStrips = [...groups.entries()].map(([key, group]): WhereStrip => {
+  const holdStrips = [...groups.entries()].map(([key, group]): Extract<WhereStrip, { readonly workOrders: StripWorkOrders }> => {
     const ids = [...new Set(group.rows.flatMap((row) => (row.ref?.type === 'WorkOrder' ? [row.ref.id] : [])))]
     const reached = ids
       .map((id): StripWorkOrder => {
@@ -421,7 +423,8 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
   })
   // Most blocking first: quality, production, the customer's pause; other kinds after them, the oldest first (no known start last).
   holdStrips.sort((a, b) => ORDER_OF.indexOf(a.kind) - ORDER_OF.indexOf(b.kind) || byStart(a.since, b.since))
-  return { strips: [...strips, ...holdStrips], holds }
+  const answers = (read?.headline?.certificateWaits ?? []).map((wait, index): WhereStrip => ({ key: `certificate:${index}`, kind: 'certificate', words: wait.words, certificateId: wait.certificateId, since: null }))
+  return { strips: [...strips, ...answers, ...holdStrips], holds }
 }
 // ---- end F-OO-104
 
@@ -463,6 +466,8 @@ export type StripDoor =
   /** Release on Quality ›: only for who may open Quality's holds (quality.holds.view; F-PT-301 — hidden otherwise). */
   | { readonly kind: 'quality'; readonly href: string; readonly number: string }
   | { readonly kind: 'review'; readonly href: string | null; readonly held: Phrase | null }
+  /** The question at the certificate, where it is answered: only for who may read certificates. */
+  | { readonly kind: 'certificate'; readonly href: string }
   // ---- F-OO-106: the order's own credit hold — Check credit again (held without the credit right), Ask for a yes… (only when one may
   // be asked: its check id is the lock), Try again when its read failed ----
   | { readonly kind: 'creditCheck'; readonly held: Phrase | null }
@@ -517,6 +522,8 @@ export function stripDoorsOf(strip: WhereStrip, input: StripDoorsInput): StripDo
       if (!input.can.measurements || !rider) return [{ kind: 'review', href: null, held: phrase('where.strip.reviewDoor.noRight') }]
       return [{ kind: 'review', href: profileHref(input.prefix, rider.profileId, 'measurements', 'review'), held: null }]
     }
+    case 'certificate':
+      return strip.certificateId ? [{ kind: 'certificate', href: `${input.prefix}/compliance/certificates/${encodeURIComponent(strip.certificateId)}?tab=renewals` }] : []
     case 'quality': {
       const first = strip.workOrders.reached[0]
       if (!first) return []

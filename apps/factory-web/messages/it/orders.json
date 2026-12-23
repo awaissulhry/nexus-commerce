@@ -1678,6 +1678,8 @@
       "shared_one": "{numbers} fa anche il lavoro di un altro cliente: si sblocca dalla sua pagina",
       "shared_other": "{numbers} fanno anche il lavoro di un altro cliente: ognuno si sblocca dalla sua pagina",
       "qualityWho": "Lo sblocca la qualità: un ispettore qualità o il titolare, con il codice",
+      "certificateWho": "Risponde la conformità. Poi si stampano le etichette.",
+      "certificateDoor": "Apri la domanda",
       "release": "Sblocca in Qualità ›",
       "releaseOf": "Sblocca in Qualità: i blocchi di {number}",
       "openWo": "Apri {number} ›",

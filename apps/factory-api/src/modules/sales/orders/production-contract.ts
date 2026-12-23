@@ -102,6 +102,11 @@ export const headlineView = output({
     version: z.number().int().nullable(),
     // ── end B-MS-006 ──
   }).nullable(),
+  /**
+   * What a version in work changes of its certificate and nobody answered yet: no label is printed before, so no such piece is released. In words, for every
+   * reader of the order; the certificate only for who may read certificates (the way to the question). Empty: nothing waits.
+   */
+  certificateWaits: z.array(output({ words, certificateId: id().nullable() })),
   /** What is in work now, as counts only: the order's ACTIVE bundles and its pieces between the steps (never a person). */
   inWork: output({
     bundles: z.number().int(),

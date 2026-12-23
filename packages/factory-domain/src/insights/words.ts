@@ -37,7 +37,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
-  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
+  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', CERTIFICATE_CHECK: 'a change that nobody checked for the certificate yet', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
     DMARC_FAIL: 'we could not prove who sent it',
@@ -346,6 +346,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.USER_INFORMATION': 'The paper for the user of {style} is missing.',
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
+  'PAPER_MISSING.CERTIFICATE_CHECK': '{style} was changed: does certificate {number} still cover it? The label waits for your answer.',
+  'PAPER_MISSING.CERTIFICATE_CHECK.blocks': 'It is in work. No finished piece can be released before.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
   'PAPER_MISSING.box.DECLARATION': 'Box {number} for {customer} is packed and can not leave: the EU declaration of {style} is missing.',
   'PAPER_MISSING.box.USER_INFORMATION': 'Box {number} for {customer} is packed and can not leave: the paper for the user of {style} is missing.',
@@ -740,8 +742,9 @@ export const supplierInvoiceYesWords = (facts: { readonly number: string; readon
 })
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE' | 'CERTIFICATE_CHECK'; /** The certificate that a change waits at. */ readonly certificate?: string | undefined; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
   const { box, moreBoxes = 0, papers, style } = facts
+  if (papers === 'CERTIFICATE_CHECK') return { sentence: phrase('PAPER_MISSING.CERTIFICATE_CHECK', { style, number: facts.certificate ?? '' }), blocks: facts.baskets === '' ? phrase('PAPER_MISSING.CERTIFICATE_CHECK.blocks') : phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
   if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
   return {
     sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),

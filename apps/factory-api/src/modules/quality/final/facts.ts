@@ -1,6 +1,7 @@
 import { withItalian } from '@nexus/factory-domain/quality/release/checks-it'
 import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
+import { certificateWaits, type CertificateWait } from '../../compliance/type-changes/waiting'
 import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
@@ -138,6 +139,12 @@ export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode
   return answer.reasons.map((reason) => reason.message).join(' ') || `No valid certificate covers ${cellText(cell)} today.`
 }
 
+/** What the work order's version changes of the certificate that covers its garment, and nobody answered yet: no label is printed before (compliance/type-changes). */
+export async function waitsOf(db: Reader, header: Pick<LabelHeader, 'styleRevisionId'>, certificate: GateAnswer): Promise<CertificateWait['said'] | null> {
+  const covering = certificate.outcome === 'covered' ? certificate.certificate : null
+  return covering ? ((await certificateWaits(db, [header.styleRevisionId])).find((wait) => wait.certificateId === covering.id)?.said ?? null) : null
+}
+
 export async function certificateOf(db: Reader, header: Pick<LabelHeader, 'styleId'>, cell: CellRow, today: BusinessDate): Promise<GateAnswer> {
   return certificateOfCell(db, { ...cell, styleId: header.styleId }, today)
 }
@@ -242,7 +249,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },
     // What these garments lack themselves: the label another basket was released without is not theirs to wait for (production/serials/owed).
     labels: { printed: tracking === 'BATCH' ? netReleased + (input.quantity ?? 1) - (await labelsAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).lacks : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
-    certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
+    certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell), waits: await waitsOf(db, header, certificate) },
     documents: input.documents.map(paperOf),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),
     maker: input.releaser ? makerCheck(input.releaser, makers, header.number) : null,

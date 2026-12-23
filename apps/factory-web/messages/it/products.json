@@ -543,6 +543,11 @@
       "OK": "Ogni colore e taglia attivi coperti da un certificato valido",
       "NOT_REQUIRED": "Ogni colore e taglia attivi coperti da un certificato valido: non richiesto"
     },
+    "CERTIFICATE_CHECK": {
+      "BLOCKED": "Questa versione cambia quello che copre il suo certificato, e nessuno l’ha ancora controllata",
+      "OK": "Quello che questa versione cambia del suo certificato è controllato",
+      "NOT_REQUIRED": "Quello che questa versione cambia del suo certificato: non richiesto"
+    },
     "DECLARATION_OF_CONFORMITY": {
       "BLOCKED": "Manca la dichiarazione di conformità firmata della versione",
       "OK": "La dichiarazione di conformità firmata della versione",

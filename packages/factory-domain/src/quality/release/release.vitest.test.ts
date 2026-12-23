@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { releaseWaits } from './basket'
 import { papersInItalian, withItalian } from './checks-it'
 import {
   fourEyesInForce,
@@ -41,6 +42,19 @@ const facts = (over: Partial<ReleaseFacts> = {}): ReleaseFacts => ({
 const open = (input: ReleaseFacts) => openChecks(releaseChecks(input)).map((check) => check.code)
 
 describe('the release gate', () => {
+  it('a change that waits for its answer at the certificate: the label and the certificate say it before anybody presses, once; a label that is printed already stands', () => {
+    const waits = { en: 'Version 2 changes it, and nobody checked it yet.', it: 'La versione 2 lo cambia, e nessuno l’ha controllata.' }
+    const held = facts({ labels: { printed: 2 }, certificate: { allowed: true, words: 'Covered.', waits } })
+    const checks = withItalian(releaseChecks(held), held)
+    for (const code of ['LABELS', 'CERTIFICATE']) expect(checks.find((check) => check.code === code), code).toMatchObject({ state: 'OPEN', message: waits.en, messageIt: waits.it, fix: expect.stringContaining('Compliance answers it') })
+    // One thing to wait for: the refusal and the count say it once, and the check page asks for the label, never for a certificate that is there.
+    expect([releaseSummary(checks), releaseRefusalIssues(checks).map((issue) => issue.path)]).toEqual(['Release · 1 check open', ['checks/LABELS', 'checks/LABELS/fix']])
+    expect(releaseWaits(checks).map((wait) => wait.code)).toEqual([])
+    expect(open(facts({ certificate: { allowed: true, words: 'Covered.', waits } }))).toEqual([])
+    // A certificate that covers nothing is said as that.
+    expect(releaseChecks(facts({ labels: { printed: 2 }, certificate: { allowed: false, words: 'No certificate.', waits: null } })).filter((check) => check.state === 'OPEN').map((check) => check.message)).toContain('No certificate.')
+  })
+
   it('passes when every check holds: the inspector who made none of the garments releases alone', () => {
     const checks = releaseChecks(facts())
     expect(open(facts())).toEqual([])

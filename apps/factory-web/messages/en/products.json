@@ -543,6 +543,11 @@
       "OK": "Every switched-on colour and size covered by a valid certificate",
       "NOT_REQUIRED": "Every switched-on colour and size covered by a valid certificate: not required"
     },
+    "CERTIFICATE_CHECK": {
+      "BLOCKED": "This version changes what its certificate covers, and nobody checked it yet",
+      "OK": "What this version changes of its certificate is checked",
+      "NOT_REQUIRED": "What this version changes of its certificate: not required"
+    },
     "DECLARATION_OF_CONFORMITY": {
       "BLOCKED": "The signed declaration of conformity of the version is missing",
       "OK": "The signed declaration of conformity of the version",
