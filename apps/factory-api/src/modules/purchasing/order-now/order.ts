@@ -157,6 +157,7 @@ async function justOrdered(tools: CommandTools, context: OfficeContext, things: 
   const check = justOrderedCheck(
     lines.map((line) => ({
       key: `${line.itemId}|${line.itemColourId ?? ''}`,
+      orderId: line.purchaseOrder.id,
       thing: [line.item.name, line.itemColour?.name].filter(Boolean).join(', '),
       quantity: quantityText(line.quantity),
       uom: line.uom,

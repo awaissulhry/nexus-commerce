@@ -189,6 +189,47 @@ describe('SAL-084: a supplier and a workshop find what their portal shows', { ti
   })
 })
 
+describe('our claim is found by whoever sent us the goods, and by nobody else', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('two workshops, one claim: its own finds it by our number, the order’s and its delivery note’s, once we sent it; the other finds nothing', async () => {
+    const other = newId()
+    const who = { id: newId(), email: `jobs2.${NS}@workshop-gamma.example`, name: 'Gina Jobs' }
+    await inTenant(h, world, async (client) => {
+      await client.party.create({ data: { id: other, code: `P${other.slice(-6)}`, kind: 'ORGANISATION', legalName: 'Workshop Gamma S.r.l.', roles: ['SUBCONTRACTOR'] }, select: { id: true } })
+      await client.portalSettings.create({ data: { id: other, partyId: other, portalOn: true }, select: { id: true } })
+      const { id: roleId } = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key: 'subcontractor-jobs' }, select: { id: true } })
+      await client.user.create({ data: { id: who.id, email: who.email, displayName: who.name, status: 'ACTIVE', audience: 'PARTNER', partyId: other, partnerKind: 'SUBCONTRACTOR', locale: 'en' }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: who.id, roleId, allCompanies: true, partyIds: [other], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    })
+    const second = await signIn(h, world, who)
+    const [claim] = await admin<{ id: string; number: string; po: string; ddt: string }>(
+      `SELECT c.id, c.number, p.number AS po, r."supplierDdtNumber" AS ddt FROM "SupplierClaim" c JOIN "PurchaseOrder" p ON p.id = c."purchaseOrderId" JOIN "GoodsReceipt" r ON r.id = c."goodsReceiptId" WHERE c."tenantId" = $1 AND c."partyId" = $2 AND c.status = 'DRAFT' LIMIT 1`,
+      [world.tenantId, world.p2],
+    )
+    expect(claim, 'the seeds hold a claim we did not send yet').toBeDefined()
+    const words = [claim!.number, claim!.po, claim!.ddt]
+    const claimsOf = async (browser: Browser, word: string) => all(await search(browser, q(word))).filter((result) => result.recordType === 'SupplierClaim')
+    for (const browser of [workshop, orders]) expect(await claimsOf(browser, claim!.number)).toEqual([])
+    const status = async (to: string) => {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "SupplierClaim" SET status = $2::"SupplierClaimStatus", "sentAt" = CASE WHEN $2 = 'SENT' THEN now() END WHERE id = $1`, [claim!.id, to])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    await status('SENT')
+    try {
+      for (const browser of [workshop, orders]) for (const word of words) expect(await claimsOf(browser, word), word).toEqual([expect.objectContaining({ recordId: claim!.id, group: 'returns', ourRef: claim!.number, theirRef: claim!.ddt, subtitle: claim!.po })])
+      // The order itself still comes first for who reads our orders; a workshop finds the claim and no order.
+      expect(all(await search(orders, q(claim!.po)))[0]).toMatchObject({ recordType: 'PurchaseOrder' })
+      for (const word of words) expect((await search(second, q(word))).found, word).toBe(0)
+      expect((await second.get(`/portal/claims/${claim!.id}`)).status).toBe(404)
+    } finally {
+      await status('DRAFT')
+    }
+  })
+})
+
 // ---- B-TH-097 (threads plan TH-9, G11; wall test T28): message text is in the office's search index; a portal session never
 // searches messages — not another customer's, not its own, never an office note.
 describe('B-TH-097: the portal search never reaches a message', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
