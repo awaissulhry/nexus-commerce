@@ -104,7 +104,7 @@ export const shipmentsHistory = defineExportSource<Query, SearchRow>({
       'hold.OTHER': 'Another reason',
       'match.NUMBER': 'Shipment number',
       'match.ORDER': 'Order',
-      'match.CUSTOMER_PO': "Customer's PO",
+      'match.CUSTOMER_PO': "Customer's order number",
       'match.CUSTOMER': 'Customer',
       'match.TRACKING': 'Tracking',
       'match.CARTON': 'Carton',

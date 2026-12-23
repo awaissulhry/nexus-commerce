@@ -88,7 +88,7 @@
   },
   "col": {
     "date": "Data",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "bundle": "Fascio, taglia e parte",
     "operation": "Fase",
     "pieces": "Pezzi",
@@ -109,7 +109,7 @@
     "sizePart": "{size} · {part}",
     "whole": "capo intero",
     "rowMenu": "Azioni per {number}",
-    "workOrder": "Apri l’ordine di produzione",
+    "workOrder": "Apri l’ordine di lavoro",
     "failed": "Non è stato possibile leggere scarti e rilavorazioni",
     "noMatch": {
       "title": "Nessuna riga corrisponde a questi filtri",
@@ -149,7 +149,7 @@
   },
   "csv": {
     "date": "Data",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "bundle": "Fascio",
     "operation": "Fase",
     "size": "Taglia",
@@ -190,7 +190,7 @@
     "bundle": "Fascio",
     "station": "Postazione",
     "noStation": "non registrata",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "value": "Valore",
     "valueHint": "al costo del prelievo delle pelli",
     "leather": "Pelle che conteneva",
@@ -302,7 +302,7 @@
       "own": "Questo scarto l’hai dichiarato tu: il sì o il no lo dice un’altra persona.",
       "answered": "Qualcuno ha già risposto.",
       "corrected": "Nel frattempo la dichiarazione è stata annullata o corretta: non attende più niente.",
-      "closed": "L’ordine di produzione è finito: non attende più niente."
+      "closed": "L’ordine di lavoro è finito: non attende più niente."
     }
   },
   "notice": {

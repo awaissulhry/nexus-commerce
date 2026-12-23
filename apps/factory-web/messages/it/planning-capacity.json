@@ -14,8 +14,8 @@
     "keys": "Scorciatoie da tastiera",
     "printHead": "Capacità e carico · {site} · {from} – {to} · per {bucket}",
     "noSites": "Questa società non ha siti che pianifichi.",
-    "withoutLine_one": "{count} ordine di produzione aperto non è ancora su una linea: i suoi minuti caricano solo i suoi centri di lavoro.",
-    "withoutLine_other": "{count} ordini di produzione aperti non sono ancora su una linea: i loro minuti caricano solo i loro centri di lavoro."
+    "withoutLine_one": "{count} ordine di lavoro aperto non è ancora su una linea: i suoi minuti caricano solo i suoi centri di lavoro.",
+    "withoutLine_other": "{count} ordini di lavoro aperti non sono ancora su una linea: i loro minuti caricano solo i loro centri di lavoro."
   },
   "bucket": {
     "DAY": "Giorno",
@@ -103,9 +103,9 @@
     "last": "È l’ultima cella della tabella.",
     "board": "Apri sul tabellone",
     "orders": "Ordini prenotati in questi giorni",
-    "noOrders": "Nessun ordine di produzione aperto prenota questa linea in questi giorni.",
+    "noOrders": "Nessun ordine di lavoro aperto prenota questa linea in questi giorni.",
     "col": {
-      "workOrder": "Ordine di produzione",
+      "workOrder": "Ordine di lavoro",
       "operation": "Operazione",
       "pieces": "Capi da fare",
       "minutes": "Minuti",

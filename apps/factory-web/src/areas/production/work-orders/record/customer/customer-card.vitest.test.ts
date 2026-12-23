@@ -219,7 +219,7 @@ describe('F-PR-05b — the card on screen', () => {
 
   it('the dialog names the order, asks the reason the customer reads, offers Also lock, says a fresh code and no second person', () => {
     const text = textOf(draw('customer-card-regular'))
-    expect(text).toContain(`Set ${ORDER.customerRef ? `PO ${ORDER.customerRef} · ${ORDER.number}` : ORDER.number} back to Regular`)
+    expect(text).toContain(`Set ${ORDER.customerRef ? `Their number ${ORDER.customerRef} · ${ORDER.number}` : ORDER.number} back to Regular`)
     expect(text).toContain('Reason the customer reads')
     expect(text).toContain('Also lock it at Regular')
     expect(text).toContain('No second person')

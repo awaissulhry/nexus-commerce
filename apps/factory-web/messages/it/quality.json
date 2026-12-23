@@ -217,7 +217,7 @@
     "ALWAYS": "Seconda persona: sempre"
   },
   "gate": {
-    "WORK_ORDER": "Ordine di produzione",
+    "WORK_ORDER": "Ordine di lavoro",
     "INSPECTION": "Ispezione",
     "QUANTITY": "Quantità",
     "SERIALS": "Numeri di serie",
@@ -230,7 +230,7 @@
   },
   "held": {
     "noRecord": "Il tuo ruolo non registra ispezioni.",
-    "noWorkOrders": "Per scegliere un ordine di produzione serve il permesso di vedere gli ordini di lavoro.",
+    "noWorkOrders": "Per scegliere un ordine di lavoro serve il permesso di vedere gli ordini di lavoro.",
     "decided": "L'esito è firmato: non cambia più (una correzione sarà un emendamento, più avanti).",
     "cancelled": "L'ispezione è annullata.",
     "notYours": "Solo l'ispettore che l'ha aperta la registra e la firma.",
@@ -245,7 +245,7 @@
     "noSettings": "Solo il titolare modifica le regole qualità.",
     "noParties": "Per aggiungere clienti serve il permesso di vedere clienti e fornitori.",
     "noLots": "Per i lotti serve il permesso di vedere la scheda qualità di un lotto.",
-    "noBatch": "L'ordine di produzione non ha ancora un numero di lotto.",
+    "noBatch": "L'ordine di lavoro non ha ancora un numero di lotto.",
     "noHoldPlace": "Mettere un blocco richiede il permesso di mettere blocchi (chiedi al responsabile qualità).",
     "assignedOther": "Assegnata a un altro ispettore, che la registra e la firma."
   },
@@ -296,7 +296,7 @@
     },
     "empty": {
       "title": "Nessuna ispezione per ora",
-      "body": "Un'ispezione finale giudica i capi finiti di un ordine di produzione; la apre il banco, oppure l'ufficio con Nuova ispezione."
+      "body": "Un'ispezione finale giudica i capi finiti di un ordine di lavoro; la apre il banco, oppure l'ufficio con Nuova ispezione."
     },
     "none": {
       "open": "Nessuna ispezione aperta.",
@@ -344,7 +344,7 @@
   },
   "col": {
     "inspection": "Ispezione",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "status": "Stato",
     "lot": "Lotto · campione",
     "released": "Rilasciati",
@@ -384,7 +384,7 @@
   },
   "csv": {
     "inspection": "Ispezione",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "status": "Stato",
     "lot": "Lotto",
     "sample": "Campione",
@@ -408,13 +408,13 @@
   },
   "new": {
     "title": "Nuova ispezione finale",
-    "subtitle": "Un lotto dei capi finiti dell'ordine di produzione, ispezionato su un campione.",
-    "workOrder": "Ordine di produzione",
+    "subtitle": "Un lotto dei capi finiti dell'ordine di lavoro, ispezionato su un campione.",
+    "workOrder": "Ordine di lavoro",
     "workOrderHint": "Rilasciato, in corso o completato: si ispezionano i suoi capi finiti.",
-    "workOrderPick": "Scegli un ordine di produzione",
+    "workOrderPick": "Scegli un ordine di lavoro",
     "workOrderSearch": "Cerca per numero o modello",
-    "noWorkOrder": "Nessun ordine di produzione da ispezionare",
-    "workOrdersFailed": "Non è stato possibile leggere gli ordini di produzione",
+    "noWorkOrder": "Nessun ordine di lavoro da ispezionare",
+    "workOrdersFailed": "Non è stato possibile leggere gli ordini di lavoro",
     "finished_one": "{style}: {count} capo finito su {pieces} (buono all'ultima operazione).",
     "finished_other": "{style}: {count} capi finiti su {pieces} (buoni all'ultima operazione).",
     "finishedUnknown": "{style}: nessuna operazione finale scansionata, quindi i suoi {pieces} pezzi contano come finiti.",
@@ -449,7 +449,7 @@
     "create": "Crea ispezione",
     "keyHint": "crea",
     "problem": {
-      "workOrder": "Scegli un ordine di produzione.",
+      "workOrder": "Scegli un ordine di lavoro.",
       "taken": "Un altro collaudo guarda già tutti i cesti che aspettano. Finisci o annulla prima quello.",
       "lotSize": "Il lotto è un numero intero di capi da 1.",
       "lotOverPieces": "Il lotto è al massimo i pezzi dell'ordine di lavoro.",
@@ -458,7 +458,7 @@
       "accept": "I numeri di accettazione sono interi da 0.",
       "aql": "Un AQL è una percentuale con al massimo tre decimali (\"2,5\").",
       "level": "Indica il livello di ispezione.",
-      "refused": "L'ispezione non è stata aperta: l'ordine di produzione o la sua numerazione ora non lo consentono.",
+      "refused": "L'ispezione non è stata aperta: l'ordine di lavoro o la sua numerazione ora non lo consentono.",
       "due": "La scadenza è dopo adesso e al massimo tra un anno."
     },
     "kind": {
@@ -633,7 +633,7 @@
     "garments": "Capi",
     "takenBack": "Revocati",
     "onHold": "Bloccati",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "inspection": "Ispezione",
     "openInspection": "Apri l'ispezione",
     "releasedBy": "Rilasciato da",
@@ -967,7 +967,7 @@
     "finalFailed": "Non è stato possibile leggere lo stato del rilascio",
     "releaseAfterSign": "I capi si rilasciano dopo che l'esito è firmato come superato.",
     "failedNoRelease": "Un'ispezione non superata non rilascia nulla: rilavora, poi ispeziona di nuovo.",
-    "notNewest": "I rilasci partono dall'ultima ispezione superata dell'ordine di produzione:",
+    "notNewest": "I rilasci partono dall'ultima ispezione superata dell'ordine di lavoro:",
     "cell": "Colore e taglia",
     "pieces": "Pezzi",
     "released": "Rilasciati",
@@ -1020,7 +1020,7 @@
     "verdictAll": "È presente tutto ciò che serve ({present} di {required})",
     "verdictGaps_one": "{count} mancanza: {present} di {required} presenti",
     "verdictGaps_other": "{count} mancanze: {present} di {required} presenti",
-    "workOrder": "ordine di produzione {number}",
+    "workOrder": "ordine di lavoro {number}",
     "batch": "lotto {batch}",
     "serial": "numero di serie {serial} ({status})",
     "chain": "La catena delle prove",
@@ -1043,8 +1043,8 @@
     "templateStatus": "Stato del modello",
     "languages": "Lingue",
     "printed": "Etichette stampate",
-    "noTemplate": "L'ordine di produzione non indica un modello di etichetta.",
-    "noLots": "Nessun lotto di materiale è collegato a questo ordine di produzione.",
+    "noTemplate": "L'ordine di lavoro non indica un modello di etichetta.",
+    "noLots": "Nessun lotto di materiale è collegato a questo ordine di lavoro.",
     "lot": "Lotto",
     "material": "Materiale",
     "lotStatus": "Stato del lotto",

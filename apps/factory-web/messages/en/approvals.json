@@ -200,7 +200,7 @@
     "review": {
       "title": "{kind} · {order}",
       "titleUnknown": "Customer request",
-      "po": "PO {ref}",
+      "po": "Their number {ref}",
       "notFound": "This request is not there any more.",
       "forbidden": "This request is outside your rights.",
       "inBatch": "One of {count} asked together",
@@ -260,7 +260,7 @@
       "orders": "The orders of the batch",
       "col": {
         "order": "Order",
-        "po": "Their PO",
+        "po": "Their order number",
         "state": "Where it stands",
         "asked": "Asked",
         "answer": "Answer"

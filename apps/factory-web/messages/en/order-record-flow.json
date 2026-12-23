@@ -626,7 +626,7 @@
       "customer": "Customer",
       "facts": "Order facts",
       "order": "Order",
-      "theirPo": "Their PO",
+      "theirPo": "Their order number",
       "overview": "Overview",
       "lines": "Lines",
       "tabs": "The order’s tabs"

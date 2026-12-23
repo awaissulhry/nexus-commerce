@@ -108,7 +108,7 @@
       "noteLong": "At most 4,000 characters.",
       "refLong": "At most 100 characters."
     },
-    "ref": "Your PO number",
+    "ref": "Your order number",
     "refHint": "Your own number for this order: we print it on every document.",
     "shipTo": "Ship to",
     "shipToChoose": "Choose a delivery address",
@@ -235,9 +235,9 @@
     },
     "lines": {
       "fromOwn": "from the customer’s order {seq}",
-      "fromOwnRef": "from the customer’s order {seq} (their PO {ref})",
+      "fromOwnRef": "from the customer’s order {seq} (their number {ref})",
       "fromDay": "from the customer’s order of {day}",
-      "fromDayRef": "from the customer’s order of {day} (their PO {ref})"
+      "fromDayRef": "from the customer’s order of {day} (their number {ref})"
     },
     "draftPage": {
       "measure": {
@@ -416,7 +416,7 @@
     "wanted": "Wanted for",
     "wantedPh": "dd/mm/yyyy",
     "reference": "Your reference",
-    "referencePh": "PO number",
+    "referencePh": "Order number",
     "newAddress": "New address…",
     "lines": "Lines",
     "message": "Message to the factory",

@@ -60,8 +60,8 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(css).not.toContain('fw-ptop-money') // no phone rule hides it: logo · customer · eye · Chat · bell · letters fits 390
   })
 
-  it('the search says "Search your orders… (your PO number works)" (it: voi)', () => {
-    expect(draw('customer')).toContain('Search your orders… (your PO number works)')
+  it('the search says "Search your orders… (your own order number works)" (it: voi)', () => {
+    expect(draw('customer')).toContain('Search your orders… (your own order number works)')
     expect(draw('customer', 'it')).toContain('Cercate i vostri ordini…')
   })
 })
