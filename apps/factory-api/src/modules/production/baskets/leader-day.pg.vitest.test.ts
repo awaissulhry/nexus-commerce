@@ -551,7 +551,13 @@ describe('the leader’s day: the read', () => {
         expect(waits).toMatchObject([{ bundleId: one.id, code: one.code }])
         expect(waits[0]!.people.map((person: Json) => person.key)).toContain(A.second)
         expect(waits[0]).not.toHaveProperty('operationId')
+        // The work order is finished by then: named all the same, and nothing else of it is given.
+        const status = (await admin<{ status: string }>('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.status
+        await replica(`UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id = $1`, [A.wo1])
+        const stepOf = await call('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, workOrderOperationId: last!.id })
         const given = await name(one.id)
+        await replica('UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1', [A.wo1, status])
+        expect(stepOf.statusCode).toBe(409)
         expect(given.statusCode, given.body).toBe(201)
         expect((given.json() as Json).assignment).toMatchObject({ workerId: A.second })
         expect(await row()).toEqual([])
