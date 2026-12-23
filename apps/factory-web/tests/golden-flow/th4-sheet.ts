@@ -5,7 +5,7 @@ import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testin
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
 import { COMPANY, gotoSettled, reloadSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
-import { answerOf } from './_harness/ui'
+import { answerOf, typeIntoCell } from './_harness/ui'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { startsWith, words } from './_harness/words'
 import { openOrdersSheet } from './_harness/portal-sheet'
@@ -155,10 +155,8 @@ const cellOf = (page: Page, rowId: string, colId: string) => page.locator(`.ag-r
 async function typeInCell(page: Page, rowId: string, colId: string, value: string): Promise<void> {
   const cell = cellOf(page, rowId, colId)
   await cell.waitFor({ state: 'visible' })
-  await cell.dblclick()
   const editor = page.locator('.ag-cell-inline-editing input').first()
-  await editor.waitFor({ state: 'visible' })
-  await editor.fill(value)
+  await typeIntoCell(cell, editor, value)
   await editor.press('Enter')
 }
 
