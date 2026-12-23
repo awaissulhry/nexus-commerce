@@ -8,6 +8,7 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -312,6 +313,25 @@ describe('the proforma invoice (LOG-058)', () => {
       [2, true],
       [1, false],
     ])
+  })
+
+  it('is not made while our own second person has not said yes to the order\'s price', async () => {
+    const [order] = await admin<{ id: string; companyId: string }>('SELECT o.id, o."companyId" FROM "SalesOrder" o JOIN "Shipment" s ON s."salesOrderId" = o.id WHERE s.id = $1', [sh2()])
+    const task = newId()
+    // A made-up question on the order (past the guards: how it is asked is not this test's).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(
+        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId", status, "updatedAt") SELECT $1, $2, 'SALES_ORDER', 'SalesOrder', $3, $4, 'Made-up question', '{"changes":[],"facts":[]}', 'made-up', min(u.id::text)::uuid, max(u.id::text)::uuid, 'PENDING', now() FROM "User" u WHERE u."tenantId" = $2`,
+        [task, A.tenant, order!.id, order!.companyId],
+      )
+      expect((await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).problems).toEqual([PAPER_AFTER_YES_WORDS.WAITS.en])
+      expect((await refused('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 409)).message).toContain(PAPER_AFTER_YES_WORDS.WAITS.en)
+    } finally {
+      await admin('DELETE FROM "ApprovalTask" WHERE id = $1', [task])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    expect((await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).problems).toEqual([])
   })
 
   it('puts the proforma in the pack of someone who sees prices; the floor still reads its own pack', async () => {

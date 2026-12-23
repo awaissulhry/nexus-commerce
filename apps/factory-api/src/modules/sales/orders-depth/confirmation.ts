@@ -15,6 +15,7 @@ import { CONFIRMATION_KIND, confirmationDocument, confirmationFingerprint, confi
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customerPaperNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { priceBasisOf, priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -24,6 +25,7 @@ import { sendEmail } from '../../../platform/email-out/outbound'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
+import { priceYesOpen } from './approval'
 import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow, type Reader } from '../orders/store'
@@ -153,9 +155,16 @@ interface Prepared {
 
 const VERSION_COLUMNS = { id: true, version: true, fingerprint: true, language: true, fileId: true, number: true, createdAt: true, createdById: true } as const
 
+/** Our promise in writing holds no price that a second person of the factory has not said yes to. */
+async function refusePaperBeforeYes(db: Reader, orderId: string): Promise<void> {
+  const open = await priceYesOpen(db, orderId)
+  if (open) throw new InvalidStateError(PAPER_AFTER_YES_WORDS[open].en)
+}
+
 /** Prepares the order's confirmation OUTSIDE any transaction (the store put); refused in words while it may not have one. */
 async function prepare(files: FilesRuntime, caller: CommandCaller, order: OrderRow, asked: DocumentLanguage | undefined): Promise<Prepared> {
   if (NOT_NOW.has(order.status)) throw new InvalidStateError(order.status === 'PENDING_APPROVAL' ? `${order.number} waits for a yes: its confirmation is made once it goes on.` : `${order.number} is cancelled: it has no confirmation.`)
+  await caller.withClient((db) => refusePaperBeforeYes(db, order.id))
   const company = await companyLegalOf(caller, order.companyId, { partyId: order.partyId })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems)
@@ -336,6 +345,7 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     const { tx, now } = tools
     const locked = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
     if (!locked[0] || NOT_NOW.has(locked[0].status)) throw new InvalidStateError(`${order.number} may not be confirmed now.`)
+    await refusePaperBeforeYes(tx, order.id)
     const kept = await keepInCommand(tools, order, prepared)
     // Q2b = A: the mail names the paper as it prints ("#12 v2"), never the office's SO-….
     const number = customerPaperNumber('ORDER', order.customerSeq, kept.version)

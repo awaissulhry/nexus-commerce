@@ -888,7 +888,6 @@
     "revoked_other": "{count} pagine precedenti hanno smesso di aprirsi.",
     "contactTyped": "il contatto amministrativo del cliente"
   },
-
   "sdiSend": {
     "title": "Invia {number} allo SDI",
     "body": "La fattura di acconto del {date} va al Sistema di Interscambio, che la consegna al cliente. Dopo non si può cambiare.",
@@ -1031,7 +1030,13 @@
       "rate_limited": "Troppe richieste: aspetta un momento.",
       "unavailable": "Il server della fabbrica non risponde: non è cambiato nulla.",
       "step_up": "Serve il codice dell'app di autenticazione.",
-      "internal": "Qualcosa non ha funzionato sul server: non è cambiato nulla."
+      "internal": "Qualcosa non ha funzionato sul server: non è cambiato nulla.",
+      "second": {
+        "ASK_WAITS": "Prima si chiede il prezzo a una seconda persona della fabbrica. Al cliente si chiede da solo, dopo il suo sì.",
+        "ASK_NO": "La seconda persona della fabbrica ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si chiede al cliente.",
+        "PAPER_WAITS": "Prima si chiede il prezzo a una seconda persona della fabbrica. Il documento si fa dopo il suo sì.",
+        "PAPER_NO": "La seconda persona della fabbrica ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si fa il documento."
+      }
     }
   },
   "amend": {
