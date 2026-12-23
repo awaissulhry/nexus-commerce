@@ -46,7 +46,7 @@
     "wrong": "That code does not match.",
     "triedOut": "Too many tries. Ask for a new code.",
     "expired": "This code has expired. We can send a new one.",
-    "useLink": "Too many codes typed today. Open the link in the e-mail: it signs you in.",
+    "useLink": "Too many codes typed today. Open the link in the newest e-mail. If it no longer works, ask for a new one.",
     "format": "Type the 6 digits of the code.",
     "incomplete": "Type the 6 digits of the code first.",
     "failed": "Sign-in failed on our side. Try again.",

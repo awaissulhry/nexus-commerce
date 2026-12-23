@@ -46,7 +46,7 @@
     "wrong": "Il codice non corrisponde.",
     "triedOut": "Troppi tentativi. Chiedete un nuovo codice.",
     "expired": "Il codice è scaduto. Possiamo mandarne uno nuovo.",
-    "useLink": "Troppi codici digitati oggi. Aprite il link nell’e-mail: vi fa entrare.",
+    "useLink": "Troppi codici digitati oggi. Aprite il link nell’ultima e-mail. Se non funziona più, chiedetene uno nuovo.",
     "format": "Scrivete le 6 cifre del codice.",
     "incomplete": "Scrivete prima le 6 cifre del codice.",
     "failed": "L'accesso non è riuscito per un problema nostro. Riprovate.",

@@ -500,6 +500,34 @@ describe('the day’s number of codes for one e-mail', { timeout: SLOW_TEST_TIME
     h.clock.advance(PORTAL_CODE.dayMs)
     expect((await type((await codeOf()).code)).status).toBe(200)
   })
+
+  it('a browser the person was in with before counts for itself: open when the e-mail’s number is used up, and with a number of its own', async () => {
+    const email = 'kaia@brand-alpha.example'
+    await addPartner(h, world, email)
+    const mail = async (browser: Browser) => {
+      h.clock.advance(16 * 60_000)
+      expect(await askCode(h, browser, 'portal-a', email)).toBe(200)
+      return mailedCode(h, email)!.code
+    }
+    const type = (browser: Browser, code: string) => browser.post('/portal/signin/code', { tenant: 'portal-a', email, code })
+    const wrong = (code: string) => (code === '111111' ? '222222' : '111111')
+    // The day's number of a count, typed over as many mails as it takes.
+    const useUp = async (browserOf: () => Promise<Browser>) => {
+      for (let mails = 0; mails < PORTAL_CODE.triesADay / PORTAL_CODE.maxTries; mails++) {
+        const code = await mail(await portalBrowser(h))
+        for (let n = 0; n < PORTAL_CODE.maxTries; n++) expect((await type(await browserOf(), wrong(code))).status).toBe(401)
+      }
+    }
+    const known = await portalBrowser(h)
+    expect((await type(known, await mail(known))).status).toBe(200)
+    await useUp(() => portalBrowser(h)) // with the one right code above: past the number of the e-mail
+    const code = await mail(known)
+    expect((await type(await portalBrowser(h), code)).body.error.issues[0].path).toBe('code/USE_LINK')
+    expect((await type(known, code)).status).toBe(200)
+    h.clock.advance(PORTAL_CODE.dayMs)
+    await useUp(async () => known)
+    expect((await type(known, await mail(known))).body.error.issues[0].path).toBe('code/USE_LINK')
+  })
 })
 
 describe('eight o’clock at a customer’s house, with the real numbers', { timeout: 4 * SLOW_TEST_TIMEOUT_MS }, () => {
