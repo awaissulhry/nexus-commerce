@@ -1,0 +1,24 @@
+{
+  "title": "VAT 0 only when the number is checked",
+  "titleWaits": "The deposit is paid, and its VAT is not clear",
+  "waits": "{amount} of the deposit waits. No invoice is made by itself.",
+  "check": "Check the number",
+  "checking": "Asking VIES…",
+  "invoice": "Invoice the deposit with {rate} %",
+  "customer": "Open their tax details",
+  "ask": "Ask somebody who may check VAT numbers or issue invoices.",
+  "final": "An invoice gets its number for good: only a credit note repairs it.",
+  "said": {
+    "valid": "The number is valid. VAT 0 stays.",
+    "validWaits": "The number is valid. VAT 0 stays, and the deposit comes off the invoice of the goods.",
+    "invalid": "VIES says that the number is not valid.",
+    "noAnswer": "VIES gave no answer. Try again in some minutes.",
+    "made": "Invoice {number} is made."
+  },
+  "problem": {
+    "right": "You may not do this: ask the owner.",
+    "setup": "The number cannot be checked now: the connection to VIES or our own VAT number is missing. Look in Admin.",
+    "changed": "It changed meanwhile. Look at it again.",
+    "failed": "It could not be done. Try again."
+  }
+}

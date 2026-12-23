@@ -292,7 +292,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
       causale: (body.causale === undefined ? defaultCausale : blankToNull(body.causale))?.slice(0, MAX_CAUSALE) ?? null,
       documentRefs: refs.length > 0 ? (refs.map((number) => ({ kind: 'PURCHASE_ORDER', number })) as Prisma.InputJsonValue) : null,
       payment: body.payment ?? null,
-      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, partyId: scope.partyId }),
+      termsSource: body.payment ? null : await orderTermsSource(tx, { salesOrderId, orderIds, partyId: scope.partyId }),
       internalNote: blankToNull(body.internalNote),
     },
     lines,

@@ -244,7 +244,12 @@ function Paid({ rows, model, actions }: { readonly rows: readonly PaidRow[]; rea
                 <b className="fw-fin-ellipsis">{row.supplier.name}</b>
                 <span className="fw-fin-hint fw-mtp-for">{[t('row.number', { number: row.number }), row.words].filter(Boolean).join(' · ')}</span>
               </span>
-              {row.amount !== undefined && <b className="fw-mtp-amount">{money(row.amount, row.currency, locale)}</b>}
+              {row.wentOut !== undefined && (
+                <span className="fw-mtp-amount">
+                  <b>{money(row.wentOut, row.currency, locale)}</b>
+                  {row.wentOut !== row.amount && <span className="fw-fin-hint"> {t('paid.of', { whole: money(row.amount, row.currency, locale) })}</span>}
+                </span>
+              )}
               <span className="fw-mtp-due">{formatDate(dayInstant(row.paidOn), { locale })}</span>
               <span className="fw-mtp-state">
                 <Pill tone="success">{t('state.PAID')}</Pill>

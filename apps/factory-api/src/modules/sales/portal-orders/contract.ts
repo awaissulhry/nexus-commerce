@@ -626,6 +626,8 @@ export const moneyContract = defineContract({
       totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** No tax details yet: the order total is without VAT, and VAT is added later. */
       vatLater: z.boolean(),
+      /** The transport no invoice asks yet, without VAT: a known sum (ALL), or a price for each delivery or box. */
+      transport: output({ amount: money.price(z.number().int()), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullable(),
       /** How it adds up: lines, charges, VAT, never billed, credit notes, paid, written off (negative), paid too much (next round A4: it comes to still to pay). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */
@@ -635,7 +637,7 @@ export const moneyContract = defineContract({
       notices: z.array(notice),
       may: output({ notify: z.boolean() }),
       /** While something is still to pay: the factory's account (null: none on record) and what to write in the transfer. */
-      pay: output({ bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), reference: z.string() }).nullable(),
+      pay: output({ bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), reference: z.string() }).nullable(),
     }),
   },
 })

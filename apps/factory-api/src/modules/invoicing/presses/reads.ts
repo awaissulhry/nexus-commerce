@@ -8,6 +8,8 @@ import { officeContextOf } from '../store'
 import { PRESS_COLUMNS, outcomeOf, pressViews, type PressRow } from './store'
 
 const LOOK_BACK_MS = 30 * 86_400_000
+/** A mail that left and did not arrive. */
+const CAME_BACK = new Set(['BOUNCED', 'FAILED'])
 
 /**
  * GET /invoicing/presses (invoices.view): what a person still looks at: presses that wait or are under way; those that were refused while
@@ -30,9 +32,12 @@ export async function openPresses(caller: CommandCaller, query: { readonly compa
     const refused = seen.filter((row) => row.status === 'REFUSED')
     const drafts = new Set((await db.invoice.findMany({ where: { id: { in: refused.map((row) => row.recordId) }, status: 'DRAFT' }, select: { id: true } })).map((row) => row.id))
     const reminders = new Set((await db.paymentReminder.findMany({ where: { id: { in: refused.map((row) => row.recordId) }, status: { in: ['PREPARED', 'APPROVED'] } }, select: { id: true } })).map((row) => row.id))
-    const unsent = seen.filter((row) => row.status === 'DONE' && row.kind === 'INVOICE_SEND' && outcomeOf(row).mail?.state === 'NOT_SENT')
-    const mailed = new Set((await db.emailOutbound.findMany({ where: { recordType: 'Invoice', recordId: { in: unsent.map((row) => row.recordId) } }, select: { recordId: true } })).map((row) => row.recordId))
-    const shown = seen.filter((row) => row.status === 'WAITING' || row.status === 'ACTED' || (row.status === 'REFUSED' ? drafts.has(row.recordId) || reminders.has(row.recordId) : unsent.includes(row) && !mailed.has(row.recordId)))
-    return { presses: await pressViews(db, context, shown, now) }
+    // The newest mail of an invoice speaks for it: none went, or it came back days later. A later one that went takes the row away.
+    const sent = seen.filter((row) => row.status === 'DONE' && row.kind === 'INVOICE_SEND' && (outcomeOf(row).mail?.state === 'NOT_SENT' || outcomeOf(row).mail?.state === 'QUEUED'))
+    const lastMail = new Map((sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'Invoice', recordId: { in: sent.map((row) => row.recordId) } }, select: { recordId: true, status: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }] })).map((row) => [row.recordId, row.status as string]))
+    const cameBack = new Set([...lastMail].flatMap(([id, status]) => (id && CAME_BACK.has(status) ? [id] : [])))
+    const unsent = sent.filter((row) => (lastMail.has(row.recordId) ? cameBack.has(row.recordId) : outcomeOf(row).mail?.state === 'NOT_SENT'))
+    const shown = seen.filter((row) => row.status === 'WAITING' || row.status === 'ACTED' || (row.status === 'REFUSED' ? drafts.has(row.recordId) || reminders.has(row.recordId) : unsent.includes(row)))
+    return { presses: await pressViews(db, context, shown, now, cameBack) }
   })
 }

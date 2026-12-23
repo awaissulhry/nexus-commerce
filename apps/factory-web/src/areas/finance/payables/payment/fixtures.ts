@@ -10,7 +10,9 @@ import { PaymentBatchCard, type PaymentBatchModel } from './view/PaymentBatchCar
 const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(n).padStart(12, '0')}`
 const BATCH: InvoiceBatch = {
   proposal: { id: uid('3737', 1), week: 46, weekStart: '2026-11-09', weekEnd: '2026-11-15', status: 'APPROVED', paidAt: null, currency: 'EUR' },
-  line: { id: uid('3636', 1), invoice: { id: uid('3434', 2), number: 'AP-118', issueDate: '2026-10-12', dueDate: '2026-11-12', due: 'THIS_WEEK', status: 'APPROVED', grossTotal: 215050, withholdingAmount: 0 }, supplier: { id: uid('2323', 2), code: 'F-0202', name: 'Accessori Prova Spa' }, amount: 210749, discountAmount: 4301, account: { id: uid('3535', 2), masked: 'IT** **** **** 3310', usable: true }, held: false, problems: [], version: 1 },
+  line: { id: uid('3636', 1), invoice: { id: uid('3434', 2), number: 'AP-118', issueDate: '2026-10-12', dueDate: '2026-11-12', due: 'THIS_WEEK', status: 'APPROVED', grossTotal: 215050, withholdingAmount: 0 }, supplier: { id: uid('2323', 2), code: 'F-0202', name: 'Accessori Prova Spa' }, amount: 210749, discountAmount: 4301,
+    creditsOff: 0,
+    creditsWaiting: [], account: { id: uid('3535', 2), masked: 'IT** **** **** 3310', usable: true }, held: false, problems: [], version: 1 },
 }
 const model = (over: Partial<PaymentBatchModel> = {}): PaymentBatchModel => ({ prefix: '/w/ALFA', batch: BATCH, more: false, problem: null, cost: true, ...over })
 
