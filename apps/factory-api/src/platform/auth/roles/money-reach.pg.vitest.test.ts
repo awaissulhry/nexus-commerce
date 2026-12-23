@@ -171,8 +171,32 @@ describe('who holds two such roles already', () => {
     }
     const ended = await end(finance)
     expect(ended.status, JSON.stringify(ended.body)).toBeLessThan(300)
+    // Who takes the wide money role away thinks it is done: the answer says what is left, and because of which two roles.
+    expect(ended.body.stillShows).toMatchObject({ grains: ['price'], limited: { name: 'Prices of some' }, wider: { name: 'Reads every order' }, person: 'Made-up Already', more: 0 })
     expect(await mine()).toMatchObject([{ kind: 'moneyFurther', href: `/admin/users/${id}?tab=roles`, severity: 'critical' }])
-    expect((await end(reader)).status).toBeLessThan(300)
+    const last = await end(reader)
+    expect([last.status, last.body.stillShows]).toEqual([200, null])
     expect(await mine()).toEqual([])
+  })
+
+  it('a role that loses its money, or is put away, says who still sees it all the same, and for how many', async () => {
+    const wide = await roleMade('Every price of the desk', { permissions: ['orders.view'], grains: ['price', 'cost'], requireMfa: true })
+    for (const name of ['Made-up Berta', 'Made-up Carlo']) {
+      const id = await somebody(name)
+      await hadBefore(id, prices, { partyIds: [PARTY] })
+      await hadBefore(id, reader)
+      await hadBefore(id, wide.id)
+    }
+    // Somebody who holds nothing beside it sees nothing any more.
+    await hadBefore(await somebody('Made-up Alone'), wide.id)
+    const version = async () => ((await owner.get('/auth/roles')).body.roles as Json[]).find((role) => role.id === wide.id)!.version as number
+    const renamed = await asOwner('patch', `/auth/roles/${wide.id}`, { version: await version(), name: 'Every price of the office' })
+    expect([renamed.status, renamed.body.stillShows]).toEqual([200, null])
+    const lowered = await asOwner('patch', `/auth/roles/${wide.id}`, { version: await version(), grains: ['cost'] })
+    expect(lowered.status, JSON.stringify(lowered.body)).toBe(200)
+    expect(lowered.body.stillShows).toMatchObject({ grains: ['price'], limited: { name: 'Prices of some' }, person: 'Made-up Berta', more: 1 })
+    const away = await asOwner('post', `/auth/roles/${wide.id}/archive`, { version: await version(), reason: 'Made-up: not used any more' })
+    expect(away.status, JSON.stringify(away.body)).toBe(200)
+    expect(away.body.stillShows).toMatchObject({ person: 'Made-up Berta', wider: { name: 'Reads every order' }, more: 1 })
   })
 })

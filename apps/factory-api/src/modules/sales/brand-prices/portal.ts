@@ -109,7 +109,7 @@ async function portalCheckView(request: FastifyRequest, reader: PortalReader, fo
     rows: await rowsOf(client, order.id),
   }))
   const lines = linesAsCounted(stored, counted)
-  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))
+  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))], reader.locale))
   const check = checkOfOrder(order, lines, rows)
   const resultOf = new Map(check.lines.map((line) => [line.lineId, line]))
   const byLine = new Map(rows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))

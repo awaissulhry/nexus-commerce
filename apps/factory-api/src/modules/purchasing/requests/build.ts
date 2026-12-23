@@ -5,7 +5,6 @@ import { readDecisionNote, type SetAsideReason } from '@nexus/factory-domain/pla
 import { addDays, suggestionFor, supplyRulesFor, type RoundingStep } from '@nexus/factory-domain/planning/buy'
 import { whyLine } from '@nexus/factory-domain/planning/explain'
 import type { MissingCover } from '@nexus/factory-domain/planning/readiness/missing'
-import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import type { PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { decimalOf, QUANTITY_SCALE, toBase, type Uom } from '@nexus/factory-domain/product/units/units'
 import { defaultUnitPrice, estimatedHidesOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -29,10 +28,10 @@ import { approvedSupplierIds, buyFromSource, isApproved, priceIn, sourceFor, sou
 import { QUEUE_STATUS_OF, readShortage, type PurchaseRequestStatus, type ShortageSeen } from '@nexus/factory-domain/purchasing/ask-to-buy/ask-to-buy'
 import { supplierCalendarsFor, type LoadedSupplierCalendar } from '../../../platform/calendars/service'
 import { lyingAt } from '../../inventory/stock-now/lying'
-import { coversOf, waitingOf } from '../../planning/readiness/cover'
-import { withQualityHolds } from '../../planning/inputs'
+import { coversOf } from '../../planning/readiness/cover'
 import { livePlanOf } from '../../planning/readiness/service'
-import { lotFactsOf, readLots, readPurchases, readStock, SITE_COLUMNS, type PurchaseRead } from '../../planning/store'
+import { thereAt } from '../../planning/readiness/there'
+import { readPurchases, SITE_COLUMNS, type PurchaseRead } from '../../planning/store'
 import { sourcesOf } from '../../planning/views'
 import { dayOf, decimal, ITEM_COLUMNS, quantityText, unitsOf, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
@@ -174,6 +173,8 @@ export interface AskedPart {
   readonly orderedSince: readonly { readonly id: string; readonly number: string }[]
   /** What the orders still miss of it now, as this supplier sells it; null: nothing (or it is decided). */
   readonly forOrders: string | null
+  /** What is here of it already, in its base unit: good to use, and what only waits for its check; null: it is decided. */
+  readonly here: { readonly usable: string; readonly waiting: string } | null
   /** CONVERTED: the purchase order its line is on. */
   readonly purchaseOrder: { readonly id: string; readonly number: string; readonly status: PurchaseOrderStatus } | null
 }
@@ -287,17 +288,11 @@ const keyOf = (itemId: string, colourId: string | null): string => `${itemId}|${
 
 /** Usable stock, open purchase lines and open reservations of these items at one site. What is on hold, or lies at a hold place, is no stock (as the plan counts). */
 async function siteStock(db: Reader, siteId: string, itemIds: readonly string[]): Promise<SiteStock> {
-  const read = await readStock(db, siteId, itemIds)
-  const facts = (await readLots(db, read.flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))).map(lotFactsOf)
-  const { stock, lots: known } = await withQualityHolds(db, siteId, read, facts)
-  const lots = new Map(known.map((lot) => [lot.id, lot]))
   const usable = new Map<string, Dec>()
-  for (const entry of stock) {
-    const lot = entry.lotId ? lots.get(entry.lotId) : null
-    // A lot without facts stands for goods on hold (planning/inputs withQualityHolds).
-    if (lot === undefined || !usabilityOf(lot).usable) continue
-    const key = keyOf(entry.itemId, entry.itemColourId)
-    usable.set(key, (usable.get(key) ?? decimalOf('0')).plus(decimalOf(String(entry.quantity))))
+  const waiting = new Map<string, Dec>()
+  for (const entry of await thereAt(db, siteId, itemIds)) {
+    const [key, into] = [keyOf(entry.itemId, entry.itemColourId), entry.waits ? waiting : usable]
+    into.set(key, (into.get(key) ?? decimalOf('0')).plus(decimalOf(entry.quantity.toString())))
   }
   const purchases = await readPurchases(db, siteId, itemIds)
   const reservations = await db.reservation.findMany({ where: { siteId, itemId: { in: [...itemIds] }, status: 'ACTIVE' }, select: { itemId: true, itemColourId: true, quantity: true, issuedQuantity: true } })
@@ -305,7 +300,7 @@ async function siteStock(db: Reader, siteId: string, itemIds: readonly string[])
     const open = decimalOf(row.quantity.toString()).minus(decimalOf(row.issuedQuantity.toString()))
     return { itemId: row.itemId, itemColourId: row.itemColourId, open: open.isNegative() ? decimalOf('0') : open }
   })
-  return { usable, waiting: waitingOf(await lyingAt(db, siteId, { itemId: { in: [...itemIds] } })), purchases, reserved }
+  return { usable, waiting, purchases, reserved }
 }
 
 /** A rule's position: its colour's stock, or every colour's for a rule of every colour. */
@@ -417,6 +412,22 @@ async function orderedSinceAsked(db: Reader, raws: readonly Raw[]): Promise<Map<
   )
 }
 
+/** By request: what is here already of the thing somebody asked for (every colour together when no colour was asked). */
+async function hereOf(db: Reader, raws: readonly Raw[]): Promise<Map<string, { usable: string; waiting: string }>> {
+  const asked = raws.flatMap((raw) => (raw.kind === 'ASKED' && raw.request.status === 'OPEN' ? [raw.request] : []))
+  const here = new Map<string, { usable: string; waiting: string }>()
+  for (const siteId of [...new Set(asked.map((request) => request.siteId))].sort()) {
+    const mine = asked.filter((request) => request.siteId === siteId)
+    const there = await thereAt(db, siteId, [...new Set(mine.map((request) => request.itemId))])
+    for (const request of mine) {
+      const same = there.filter((entry) => entry.itemId === request.itemId && (request.itemColourId === null || entry.itemColourId === request.itemColourId))
+      const sum = (waits: boolean) => same.filter((entry) => entry.waits === waits).reduce((total, entry) => total.plus(decimalOf(entry.quantity.toString())), decimalOf('0')).toFixed(QUANTITY_SCALE)
+      here.set(request.id, { usable: sum(false), waiting: sum(true) })
+    }
+  }
+  return here
+}
+
 /** By `<site>|<item>|<colour or nothing>`: who was asked to send new ones for bad goods (a claim that went out and is not settled). */
 async function replacementsAsked(db: Reader, raws: readonly Raw[]): Promise<Map<string, string>> {
   if (raws.length === 0) return new Map()
@@ -497,6 +508,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
   const salesOrders = new Map((salesOrderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: salesOrderIds } }, select: { id: true, number: true } })).map((order) => [order.id, order.number]))
   const since = await orderedSinceAsked(db, live)
   const replacements = await replacementsAsked(db, live)
+  const here = await hereOf(db, live)
   const askers = await namesOf(db, drafts.flatMap((draft) => (draft.raw.kind === 'ASKED' ? [draft.raw.request.requestedById] : [])))
 
   // What each buys, its lead time and the day it is needed (or ordered by), before the calendars are read.
@@ -628,6 +640,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
             shortage: readShortage(raw.request.shortage),
             orderedSince: since.get(raw.request.id) ?? [],
             forOrders: forOrders?.quantity ?? null,
+            here: here.get(raw.request.id) ?? null,
             purchaseOrder: raw.request.purchaseOrderLineId ? ((ordered.get(raw.request.purchaseOrderLineId) as AskedPart['purchaseOrder']) ?? null) : null,
           }
         : null

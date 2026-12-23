@@ -31,6 +31,7 @@ import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
 import { keepTeam, keptTeamOf } from './kept'
 import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter, MISSING_ID } from './model'
+import { teamToName, type ToName } from './day/to-name'
 import { bringIntoView } from '../frame/into-view'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
@@ -91,6 +92,7 @@ export function LeaderHome() {
   // S5 N25: the person whose window is open; S5 N27: the order to give.
   const [personKey, setPersonKey] = useState<string | null>(null)
   const [giveFrom, setGiveFrom] = useState<GiveFrom | null>(null)
+  const [naming, setNaming] = useState<ToName | null>(null)
   const [tap, setTap] = useState<TeamTap>(NO_TAP)
   const [ask, setAsk] = useState<{ readonly open: boolean; readonly said: string | null }>({ open: false, said: null })
   // owr-s5-6 (F3): the handover window, the short line after a save (or a voice that did not play), the voice playing now.
@@ -333,6 +335,8 @@ export function LeaderHome() {
         return undefined // the day's own acts (day/use-leader-day.tsx)
       case 'part':
         return setPart(action.part)
+      case 'nameCheck':
+        return setNaming(team?.day?.toName.find((row) => row.bundleId === action.bundleId) ?? null)
       case 'missingOpen':
         setPart('team')
         // The keyboard goes along; what is read aloud is the line with the number and its − and +.
@@ -430,6 +434,7 @@ export function LeaderHome() {
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
+      {naming && team ? <GiveWindow open namesOnly onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover ? (
         <HandoverWindow

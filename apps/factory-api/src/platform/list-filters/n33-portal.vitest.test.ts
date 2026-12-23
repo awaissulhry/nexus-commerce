@@ -136,7 +136,7 @@ describe('N33 — the customer’s Returns & claims', () => {
 
   it('its choices ask the database about this party’s rows only', async () => {
     const { client, asked } = askOnlyClient()
-    await expect(returnChoiceFacts(client as never, { companyId: ID, partyId: ID })).resolves.toEqual({ reasons: [], orders: [], products: [] })
+    await expect(returnChoiceFacts(client as never, { companyId: ID, partyId: ID }, 'en')).resolves.toEqual({ reasons: [], orders: [], products: [] })
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.every((sql) => !/"(ReturnAuthorisation|Complaint)"/.test(sql) || sql.includes('"partyId"'))).toBe(true)
   })
@@ -357,7 +357,7 @@ describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money w
 
   it('Prices: its choices ask about this party’s rows only; an order is named by the customer’s own number, never the office’s', async () => {
     const { client, asked } = askOnlyClient()
-    await expect(portalPriceChoiceFacts(client, place)).resolves.toEqual({ orders: [], products: [], materials: [] })
+    await expect(portalPriceChoiceFacts(client, place, 'en')).resolves.toEqual({ orders: [], products: [], materials: [] })
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.every((sql) => !/"(PortalOrderRequest|PortalOrderRequestLine|SalesOrder|SalesOrderLine|SalesOrderLineOption)"/.test(sql) || sql.includes('"partyId"'))).toBe(true)
     const choice = priceOrderChoice({ id: O1, customerSeq: 12, customerRef: 'PO-77' })
