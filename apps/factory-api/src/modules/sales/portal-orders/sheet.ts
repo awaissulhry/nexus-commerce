@@ -117,8 +117,8 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
   // PR-16: a withdrawn or refused request has no route ahead (no bar).
   const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER' && !closedIds.has(item.id)).map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
-  // Who may open the board reads its word beside the order's state, from the same read: "In production · Cutting". With departments shown the
-  // bar says it.
+  // Who may open the board reads its word for an order in the work here too, from the same read ("Cutting"). With departments shown the bar
+  // says it.
   const inWork = !seesDepartments && can(reader.actor, PORTAL_PRODUCTION_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId }) ? items.filter((item) => item.kind === 'ORDER' && (item.status === 'CONFIRMED' || item.status === 'IN_PRODUCTION')).map((item) => item.id) : []
   const stages = inWork.length > 0 ? await boardStagesOf(reader, request, inWork, now) : new Map<string, { readonly words: Words }>()
   // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).

@@ -575,7 +575,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line is-emerald"')
     // owb-po-lm7 (S2's StateChip size md, #2229): the ONE shared chip draws it — the Home's own copy went.
     const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('return <StateChip life={card.life} tail={card.stage} size="md" />')
+    expect(view).toContain('return <StateChip life={card.life} stage={card.stage} size="md" />')
     expect(view).not.toMatch(/lifeChipOf|<Pill tone=\{chip\.tone\}/)
     expect(html).toContain('data-dept="3"')
     expect(html).toContain('data-dept="8"')
