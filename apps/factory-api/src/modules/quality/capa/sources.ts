@@ -8,6 +8,7 @@ import { QUALITY_NCR_MANAGE, QUALITY_NCR_VIEW } from '@nexus/factory-domain/qual
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { reachesNcr } from '../wall'
 import { assertOpen, held, officeCapa, officeOf, refuse } from './access'
 import { answerOf, lockCapaRow } from './capa'
 import { CAPA_COLUMNS, customersOf, type CapaRow, type Reader } from './store'
@@ -92,8 +93,9 @@ export async function addSourcesInCommand(tools: CommandTools, capa: CapaRow, so
     if (source.recordType === 'Nonconformance') {
       await tx.$queryRaw`SELECT "id" FROM "Nonconformance" WHERE "id" = ${source.recordId}::uuid FOR UPDATE`
       const ncr = await tx.nonconformance.findUnique({ where: { id: source.recordId }, select: NCR_SELECT })
-      if (!ncr || !can(actor, QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId })) refuse([{ path: at, message: 'Not an NCR you can see.' }], 'An NCR is not found.')
-      if (!can(actor, QUALITY_NCR_MANAGE, { companyId: ncr!.companyId, siteId: ncr!.siteId })) throw new ForbiddenError(`Escalating ${ncr!.number} needs the right to follow up NCRs at its site.`)
+      // The brand wall: an NCR of another customer's goods is no NCR this person can see, as on its own page.
+      if (!ncr || !(await reachesNcr(tx, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) refuse([{ path: at, message: 'Not an NCR you can see.' }], 'An NCR is not found.')
+      if (!(await reachesNcr(tx, actor, QUALITY_NCR_MANAGE, ncr!.id, ncr!))) throw new ForbiddenError(`Escalating ${ncr!.number} needs the right to follow up NCRs at its site.`)
       if (ncr!.companyId !== capa.companyId) throw held('OTHER_COMPANY', `${ncr!.number} is another company's: a CAPA takes the records of its own company.`)
       if (ncr!.stage === 'CANCELLED') throw held('NCR_CANCELLED', `${ncr!.number} is cancelled: it is escalated to no CAPA.`)
       if (others.length > 0) throw held('ESCALATED_ELSEWHERE', `${ncr!.number} is escalated to ${others[0]!.number} already.`)
@@ -201,7 +203,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
       const escalatedTo = capas[0] ? { capaId: capas[0].capaId, number: capas[0].number, status: capas[0].status } : null
       if (query.recordType === 'Nonconformance') {
         const ncr = await client.nonconformance.findUnique({ where: { id }, select: NCR_SELECT })
-        if (!ncr || !can(actor, QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new NotFoundError('NCR not found.')
+        if (!ncr || !(await reachesNcr(client, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) throw new NotFoundError('NCR not found.')
         const named = ncr.capaId && !escalatedTo ? await client.capa.findUnique({ where: { id: ncr.capaId }, select: { id: true, number: true, status: true } }) : null
         const problem =
           ncr.stage === 'CANCELLED'
@@ -210,7 +212,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
               ? { path: 'held/ESCALATED_ELSEWHERE', message: `${ncr.number} is escalated to ${escalatedTo.number} (${STATUS_WORDS[escalatedTo.status]}).` }
               : named && named.status === 'CANCELLED' && (ncr.stage === 'DECIDED' || ncr.stage === 'CLOSED')
                 ? { path: 'held/NCR_KEEPS_CAPA', message: `${ncr.number} is ${ncr.stage === 'CLOSED' ? 'closed' : 'decided'} and keeps the cancelled ${named.number}.` }
-                : !can(actor, QUALITY_NCR_MANAGE, { companyId: ncr.companyId, siteId: ncr.siteId })
+                : !(await reachesNcr(client, actor, QUALITY_NCR_MANAGE, ncr.id, ncr))
                   ? { path: 'held/NO_PERMISSION', message: `Escalating ${ncr.number} needs the right to follow up NCRs at its site.` }
                   : null
         records.push({ recordType: 'Nonconformance', recordId: id, number: ncr.number, title: ncr.title, companyId: ncr.companyId, state: ncr.stage, reasons: ncrReasons({ severity: ncr.severity, source: ncr.source, repeats: await repeatsOf(client, ncr) }), escalatedTo, problem })

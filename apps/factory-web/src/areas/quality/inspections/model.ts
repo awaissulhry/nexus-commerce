@@ -541,6 +541,9 @@ export interface ReturnDraft {
 }
 export const RETURN_DRAFT: ReturnDraft = Object.freeze({ returnId: null, lines: {} })
 
+/** The question "which is right?" goes away with its answer: the keyboard goes on at the cause of the same line. */
+export const toCause = (pressed: HTMLElement): void => pressed.closest('li')?.querySelector<HTMLElement>('select[data-cause]')?.focus()
+
 /** "No fault found" and a fault in the words of one line, until somebody says which is right. */
 export const lineUnsure = (line: ReturnDraft['lines'][string] | undefined): boolean => !!line && !line.sure && contradictsItself({ cause: line.cause, conditionNote: line.note })
 

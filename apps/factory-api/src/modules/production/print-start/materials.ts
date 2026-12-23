@@ -1,7 +1,11 @@
+import { restComesOn } from '@nexus/factory-domain/production/print-start/material'
 import { PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
+import { lyingAt, type Lying } from '../../inventory/stock-now/lying'
+import { coversOf, waitsHere, whoseTurn } from '../../planning/readiness/cover'
 import { missingFor, type MissingRow } from '../../planning/readiness/missing'
+import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS } from '../../planning/store'
 import { leathersOfOrder } from './leathers'
 import { draftGroupsOf, goodsLinesOf, printOrder, workOrdersOf } from './store'
@@ -14,6 +18,7 @@ import { draftGroupsOf, goodsLinesOf, printOrder, workOrdersOf } from './store'
  *   planned    false: none of its products has a list of materials in use, so nobody can say what is short. Never "nothing is missing"
  *   counted    false: nobody ever counted this material at the site. It may lie there: the app cannot know ("0 left" is another thing)
  *   comesOn    the day all of it is here; null: something of it is not ordered
+ *   waits      of what is missing: it lies here for this order and only its check is missing (`waitsIn`: the lots), as Stock and "To buy" say it
  *   notCounted sewing thread, tape by the metre: no order counts it, so nobody says here that it is short
  *   leathers   ordered in a leather its list of materials does not follow: the list's own leather is cut, and only this line says it
  *
@@ -32,7 +37,8 @@ export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
     const missing: ReturnType<typeof shown>[] = []
     const notCounted = new Map<string, string>()
     for (const site of sites) {
-      const [answer] = await missingFor(client, site, { orderIds: [order.id] })
+      const live = await livePlanOf(client, site)
+      const [answer] = await missingFor(client, site, { orderIds: [order.id] }, live)
       if (!answer?.planned) continue
       for (const thing of answer.notCounted) notCounted.set(thing.id, thing.name)
       const short = answer.materials.filter((row) => new Dec(row.missing).gt(0))
@@ -43,13 +49,32 @@ export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
       const uses = await client.bomLine.findMany({ where: { itemId: { in: itemIds }, OR: [{ revisionId: { in: revisions } }, { revision: { status: 'RELEASED' }, styleId: { in: lines.filter((line) => !line.styleRevisionId).map((line) => line.styleId) } }] }, select: { itemId: true, styleId: true, revisionId: true, colourwayId: true } })
       const linesOf = (itemId: string): number[] =>
         lines.filter((line) => uses.some((use) => use.itemId === itemId && (line.styleRevisionId ? use.revisionId === line.styleRevisionId : use.styleId === line.styleId) && (use.colourwayId === null || use.colourwayId === line.colourwayId))).map((line) => line.seq)
-      missing.push(...short.map((row) => shown(row, counted.has(row.item.id), linesOf(row.item.id))))
+      const lying = await lyingAt(client, site.id, { itemId: { in: itemIds } })
+      const turns = whoseTurn(live, coversOf(live, lying))
+      const waitingOf = (row: MissingRow): Waiting => {
+        const shares = (turns.get(keyOf(row.itemId, row.itemColourId)) ?? []).filter((share) => share.orderId === order.id && !share.sample)
+        const sum = (of: 'waits' | 'written' | 'toBuy') => shares.reduce((total, share) => total.plus(share[of]), new Dec(0))
+        const waits = sum('waits')
+        const lots = waits.gt(0) ? lying.filter((part) => waitsHere(part) && part.lot && keyOf(part.balance.itemId, part.balance.itemColourId) === keyOf(row.itemId, row.itemColourId)).map((part) => part.lot!) : []
+        return { waits: waits.toFixed(4), waitsIn: oldestFirst(lots), open: sum('written').plus(sum('toBuy')).gt(0) }
+      }
+      missing.push(...short.map((row) => shown(row, counted.has(row.item.id), linesOf(row.item.id), waitingOf(row))))
     }
     return { orderId: order.id, planned: lists > 0, missing, notCounted: [...notCounted].map(([id, name]) => ({ id, name })), leathers: await leathersOfOrder(client, lines) }
   })
 }
 
-const shown = (row: MissingRow, counted: boolean, lines: number[]) => ({
+interface Waiting {
+  readonly waits: string
+  readonly waitsIn: string[]
+  /** Something of it is still to buy, or stands on an order that did not go. */
+  readonly open: boolean
+}
+const keyOf = (itemId: string, itemColourId: string | null): string => `${itemId}|${itemColourId ?? ''}`
+const oldestFirst = (lots: readonly NonNullable<Lying['lot']>[]): Waiting['waitsIn'] =>
+  [...new Map(lots.map((lot) => [lot.id, lot])).values()].sort((a, b) => (a.receivedAt ?? '').localeCompare(b.receivedAt ?? '') || a.code.localeCompare(b.code)).map((lot) => lot.id)
+
+const shown = (row: MissingRow, counted: boolean, lines: number[], waiting: Waiting) => ({
   itemId: row.item.id,
   itemColourId: row.colour?.id ?? null,
   name: row.item.name,
@@ -59,7 +84,9 @@ const shown = (row: MissingRow, counted: boolean, lines: number[]) => ({
   there: new Dec(row.given).plus(row.there).toFixed(4),
   missing: row.missing,
   toOrder: row.toOrder,
-  comesOn: row.comesOn,
+  comesOn: restComesOn(row, waiting),
   counted,
   lines,
+  waits: waiting.waits,
+  waitsIn: waiting.waitsIn,
 })

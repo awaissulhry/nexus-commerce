@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DdtReason } from '@nexus/factory-domain/documents/model'
@@ -104,7 +104,7 @@ export async function takeBackRepair(caller: CommandCaller, repairId: string, bo
     const note = await noteOfSending(tx, actorOf(context), repair)
     if (note) {
       const billed = await tx.invoiceLine.findMany({ where: { ddtId: note.id, invoice: { number: { not: null } } }, distinct: ['invoiceId'], select: { invoice: { select: { number: true } } } })
-      if (billed.length > 0) throw new InvalidStateError(takeBackBilledWords(repair.number, billed.map((row) => row.invoice.number!)))
+      if (billed.length > 0) throw new DomainError('invalid_state', takeBackBilledWords(repair.number, billed.map((row) => row.invoice.number!)), [{ path: 'refusal/INVOICED', message: billed.map((row) => row.invoice.number!).join(', ') }])
       if (note.annulled) await cancelSourceDdtInCommand(tools, note.id, reason)
     }
     await moveStageInCommand(tools, repair, left.fromStage as RepairStage, { data: { shippedAt: null }, note: reason, ddtId: note?.id ?? null, audit: { takenBack: true, sentAt: repair.shippedAt ? toUtcIso(repair.shippedAt) : null, ddt: note } })

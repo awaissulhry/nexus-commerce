@@ -9,6 +9,8 @@ export async function givenLabelIds(client: CommandTx, shipment: { readonly id: 
   const pack = shipment.packageId ? await client.package.findUnique({ where: { id: shipment.packageId }, select: { labelFileId: true } }) : null
   const leg = await client.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { customerLabelFileId: true } })
   const own = await client.storedFile.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, status: 'AVAILABLE', category: 'CUSTOMER_LABEL' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
-  const later = firstWay && leg ? [] : [leg?.customerLabelFileId, pack?.labelFileId]
-  return [...new Set([own?.id, ...later].filter((id): id is string => typeof id === 'string'))]
+  // The customer's label for our warehouse is a file of the shipment too: it is not the one of this way.
+  const later = [leg?.customerLabelFileId, pack?.labelFileId]
+  const given = firstWay && leg ? [own?.id].filter((id) => !later.includes(id)) : [own?.id, ...later]
+  return [...new Set(given.filter((id): id is string => typeof id === 'string'))]
 }

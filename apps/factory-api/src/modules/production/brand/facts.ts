@@ -17,6 +17,7 @@ import { readStages, stageOfLine } from '../../sales/order-changes/stages'
 import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders/store'
 import { DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE } from '../../sales/orders/ask-sources' // owr-s3-asks
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 
 /**
  * B-PR-17 (production plan §4 "5 plain stages", "Health", "Waiting on"; 08-backend §3 "Keeper"; review fixes R-21, R-31, R-35;
@@ -310,9 +311,11 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   const ofStyles = await styleApprovalsWhere(db, order.partyId, facts.lines.map((line) => line.styleId))
   const approvals = await db.approvalRequest.findMany({
     where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, { kind: 'PROOF', recordType: 'SalesOrderLine', recordId: { in: goodsIds } }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : []), ...ofStyles] },
-    select: { id: true, createdAt: true },
+    select: { id: true, createdAt: true, kind: true, status: true, recordType: true, recordId: true },
   })
-  for (const row of approvals) blockers.push({ kind: 'APPROVAL', since: row.createdAt, ref: { type: 'ApprovalRequest', id: row.id } })
+  // A design that was changed since the question waits for the office's new one, not for the customer.
+  const changed = await openAboutBefore(db, approvals)
+  for (const row of approvals.filter((approval) => !changed.has(approval.id))) blockers.push({ kind: 'APPROVAL', since: row.createdAt, ref: { type: 'ApprovalRequest', id: row.id } })
   // ── B-OC-002 (order changes tab R2; 13-backend §2; lead settle L11): the customer's new yes for a revised order is asked on the
   // order's AMENDMENT, never on the order — each OPEN ask waits on the customer; a no to the latest revision waits on us ──
   for (const blocker of await revisedOrderBlockersOf(db, order)) blockers.push(blocker)

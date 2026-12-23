@@ -303,6 +303,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'GARMENT_ON_HOLD.WAITS_other': '{garment}: {count} pieces in quarantine at {place}.',
   'GARMENT_ON_HOLD.RETURNED_one': '{garment}: {count} piece in quarantine at {place} (return {returns}).',
   'GARMENT_ON_HOLD.RETURNED_other': '{garment}: {count} pieces in quarantine at {place} (return {returns}).',
+  'GARMENT_ON_HOLD.MAYBE_one': '{garment}: {count} piece in quarantine at {place}. It may be of return {returns}: look at the garment.',
+  'GARMENT_ON_HOLD.MAYBE_other': '{garment}: {count} pieces in quarantine at {place}. They may be of return {returns}: look at the garments.',
   'GARMENT_ON_HOLD.blocks': 'Nobody can sell it. You say what comes next: it is good and goes to its shelf, with your reason, or it is scrapped.',
   'RETURN_TURN.DECIDE_one': '{customer}, return {number}: {count} piece was looked at. Decide what happens with it.',
   'RETURN_TURN.DECIDE_other': '{customer}, return {number}: {count} pieces were looked at. Decide what happens with them.',
@@ -313,6 +315,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'RETURN_TURN.NOTE_one': '{customer}, return {number}: {count} piece goes back to them, and its transport document is missing.',
   'RETURN_TURN.NOTE_other': '{customer}, return {number}: {count} pieces go back to them, and their transport document is missing.',
   'RETURN_TURN.blocks': 'The customer waits, and nobody else brings it on.',
+  'NOTE_MISSING.PACKED': '{number} for {customer} is packed: its delivery note is missing.',
+  'NOTE_MISSING.blocks': 'The goods do not leave without it.',
+  'REPAIR_TURN.RECEIVE': 'The floor works on {number} already: say that the garment is here ({garment}, {customer}).',
   'REPAIR_TURN.ESTIMATE': '{number} is here and waits for its estimate ({garment}, {customer}).',
   'REPAIR_TURN.DECLINED': '{customer} said no to the price of {number}: send the garment back, or make a new estimate ({garment}).',
   'REPAIR_TURN.MAKE_ORDER': '{number} waits for its work order ({garment}, {customer}).',
@@ -408,6 +413,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.GARMENT_ON_HOLD.quality_lots_release': 'You say at this site when goods on hold are good.',
   'why.RETURN_TURN.sales_returns_decide': 'You decide what happens with returned goods.',
   'why.RETURN_TURN.shipping_ddt_issue': 'You write the transport documents at this site.',
+  'why.NOTE_MISSING.shipping_ddt_issue': 'You write the transport documents at this site.',
+  'why.REPAIR_TURN.sales_repairs_receive': 'You take in garments for their repair.',
   'why.REPAIR_TURN.sales_repairs_manage': 'You run the repairs.',
   'why.REPAIR_TURN.workorders_manage': 'You make work orders at this site.',
   'why.REPAIR_TURN.workorders_release': 'You release work orders at this site.',
@@ -810,13 +817,16 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
 /** Returned goods that arrived and that nobody looked at yet; `number`: the customer's own ("#4"). */
 export const returnToInspectWords = (facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase('RETURN_TO_INSPECT.HERE', facts), blocks: phrase('RETURN_TO_INSPECT.blocks') })
 
-/** Finished garments of one size on a hold place; `returns`: the returns that brought them, null when none did (or the reader sees no returns). */
-export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null }): RowWords {
-  const { returns, ...base } = facts
-  return { sentence: returns ? phrase('GARMENT_ON_HOLD.RETURNED', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
+/** Finished garments of one size on a hold place; `returns`: the returns that may have brought them, null when none did (or the reader sees no returns); `sure`: it is they. */
+export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null; readonly sure: boolean }): RowWords {
+  const { returns, sure, ...base } = facts
+  return { sentence: returns ? phrase(sure ? 'GARMENT_ON_HOLD.RETURNED' : 'GARMENT_ON_HOLD.MAYBE', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
 }
 /** The next act of ours on a return whose goods are here; `number`: the customer's own ("#4"), `count`: the pieces it is about. */
 export const returnTurnWords = (turn: 'DECIDE' | 'REPLACE' | 'REPAIR' | 'NOTE', facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase(`RETURN_TURN.${turn}`, facts), blocks: phrase('RETURN_TURN.blocks') })
+
+/** A packed shipment that leaves with a delivery note and has none. */
+export const noteMissingWords = (facts: { readonly number: string; readonly customer: string }): RowWords => ({ sentence: phrase('NOTE_MISSING.PACKED', facts), blocks: phrase('NOTE_MISSING.blocks') })
 
 /** The next act of ours on a repair. */
 export const repairTurnWords = (turn: Exclude<RepairTurn, 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })

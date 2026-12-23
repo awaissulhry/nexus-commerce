@@ -473,7 +473,11 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
           LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${me}::uuid
           LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
          WHERE m."threadId" = ANY(${ids}::uuid[])
-           AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since} WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ../first-day.ts
+           AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since}
+                   OR (m."direction" = 'INBOUND' -- somebody outside waits: not answered, and not marked done
+                       AND EXISTS (SELECT 1 FROM "Thread" ot WHERE ot."id" = m."threadId" AND ot."status" = 'OPEN' AND ot."doneAt" IS NULL)
+                       AND NOT EXISTS (SELECT 1 FROM "Message" ours WHERE ours."tenantId" = m."tenantId" AND ours."threadId" = m."threadId" AND ours."direction" = 'OUTBOUND' AND ours."eventKey" IS NULL AND (ours."at", ours."id") > (m."at", m."id")))
+                 WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ../first-day.ts
            AND m."authorId" IS DISTINCT FROM ${me}::uuid
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
            AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall

@@ -258,7 +258,8 @@
     "CREDIT_ONLY": "Una nota di credito",
     "RETURN_UNCHANGED": "Vi viene rispedito com'è arrivato",
     "SCRAP": "Non viene rispedito",
-    "SIZE_EXCHANGE": "Lo stesso capo in un’altra taglia"
+    "SIZE_EXCHANGE": "Lo stesso capo in un’altra taglia",
+    "OURS": "È nostro: resta da noi, non dovete nulla"
   },
   "outcome": {
     "REPLACE": "Una sostituzione",
