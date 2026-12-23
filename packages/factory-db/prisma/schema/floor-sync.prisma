@@ -52,6 +52,8 @@ model FloorSyncEvent {
   @@unique([tenantId, siteId, id])
   // A tablet's recorded events by time ("Recorded today").
   @@index([tenantId, deviceId, serverTime])
+  // Which press became this record: the history of a person asks from the calls (platform/audit/hurt-wall.ts).
+  @@index([tenantId, resultType, resultId])
 }
 
 /// ACCEPTED: the module recorded the event now. DUPLICATE: the module had recorded it before (a resend whose ledger

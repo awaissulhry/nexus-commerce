@@ -19,6 +19,9 @@ const giveRow = z.object({
   things: z.number(), missing: z.array(thing.extend({ waitsForQuality: z.boolean().optional() })), nothingHere: z.boolean(),
 })
 export type GiveRow = z.infer<typeof giveRow>
+/** Pallets between our plants. */
+const palletRows = z.object({ rows: z.array(z.object({ id: z.string(), number: z.string(), plant: z.string(), things: z.number(), first: z.string(), packages: z.number().nullable(), due: z.string().nullable(), late: z.boolean(), startedBefore: z.boolean() })), more: z.number() })
+export type PalletRow = z.infer<typeof palletRows>['rows'][number]
 const callRow = z.object({
   id: z.string(), place: z.string(), department: departmentLookSchema.nullable(), reason: z.string().nullable(), words: z.string().nullable(), quantity: z.string().nullable(), sentAt: z.string(), minutes: z.number(),
   coming: z.boolean(), basket: z.string().nullable(), workOrderId: z.string().nullable(), givenAt: z.string().nullable(),
@@ -37,6 +40,7 @@ export const homeSchema = z.object({
   putAway: z.object({ tasks: z.array(taskSchema), more: z.boolean() }).nullable(),
   send: z.object({ boxes: z.number(), more: z.boolean() }).nullable(),
   count: z.object({ places: z.array(countPlace), more: z.number() }).nullable(),
+  transfers: z.object({ comes: palletRows, goes: palletRows }).nullable().optional(),
   unread: z.array(z.string()),
 })
 export type WarehouseHome = z.infer<typeof homeSchema>

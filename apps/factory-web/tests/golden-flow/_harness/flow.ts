@@ -80,12 +80,19 @@ export async function closedWindowSettled(page: Page): Promise<void> {
  * own Back has landed (closedWindowSettled, owr-b-74), so that Back never cancels it. Every stage and harness load goes through these two.
  */
 export async function gotoSettled(page: Page, url: string): Promise<void> {
-  await closedWindowSettled(page)
-  await page.goto(url)
+  await settledMove(page, () => page.goto(url))
 }
 export async function reloadSettled(page: Page): Promise<void> {
+  await settledMove(page, () => page.reload())
+}
+/** A window that is still on the screen because its page reads slowly closes a moment later: its Back cancels the load once. Then the load goes again. */
+async function settledMove(page: Page, move: () => Promise<unknown>): Promise<void> {
   await closedWindowSettled(page)
-  await page.reload()
+  await move().catch(async (error: Error) => {
+    if (!error.message.includes('net::ERR_ABORTED')) throw error
+    await closedWindowSettled(page)
+    await move()
+  })
 }
 
 export interface Person {

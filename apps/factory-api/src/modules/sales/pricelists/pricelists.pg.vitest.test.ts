@@ -85,6 +85,10 @@ SESSIONS.onlyP4 = { audience: 'office', tenantId: tenant, actorId: newId(), gran
 const keptTo = (party: string, permissions: readonly Permission[]): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties: [party] }] })
 SESSIONS.onlyP1 = keptTo(P1, ['parties.view', 'pricelists.view'])
 SESSIONS.keeperP4 = keptTo(P4, ['parties.view', 'parties.manage', 'pricelists.view', 'pricelists.manage', 'money.price'])
+/** Everything the pages of prices and products ask, for one customer. */
+const WIDE: readonly Permission[] = ['parties.view', 'pricelists.view', 'pricelists.manage', 'money.price', 'product.styles.view', 'files.read']
+SESSIONS.wideP1 = keptTo(P1, WIDE)
+SESSIONS.wideP4 = keptTo(P4, WIDE)
 SESSIONS.partner = { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: P1, grants: [{ permissions: ['parties.view', 'pricelists.view', 'paymentterms.view', 'money.price'], companies: 'all', sites: 'all', parties: [P1] }] }
 
 type Json = Record<string, any>
@@ -343,6 +347,62 @@ describe("the customer's commercial terms (SAL-012)", () => {
     expect((await told('keeperP4')).map((issues) => issues[0]!.message)).toEqual(['No price list PL-P1.', 'No price list PL-NONE.'])
     expect((await told('owner'))[0]!.map((issue) => issue.message)).not.toContain('No price list PL-P1.')
     await ok('owner', 'POST', `/sales/price-lists/${nobodys.id}/archive`, { version: nobodys.version })
+  })
+
+  it('asks whose it is at every read of a list: its prices, their count, the comparison, the rules, the file, the minimums, where a product is used and the PDF', async () => {
+    const at = `/sales/price-lists/${lists.BASE.id}`
+    const active = (await ok('owner', 'GET', at)).list.versions.find((row: Json) => row.status === 'ACTIVE')
+    const draft = (await ok('owner', 'POST', `${at}/versions`, {}, 201)).version
+    const own = await ok('owner', 'GET', `${at}/versions/${draft.id}`)
+    const entry = own.entries.find((row: Json) => row.styleId === jacket)
+    const rules = await ok('owner', 'PUT', `${at}/versions/${draft.id}/breaks`, { version: own.version.version, breaks: [{ entryId: entry.id, minQuantity: 10, unitPrice: '1', discountPct: null }] })
+    const priced = await ok('owner', 'PUT', `${at}/versions/${draft.id}/size-surcharges`, { version: rules.version.version, surcharges: [{ styleId: jacket, size: '54', amount: '15', pct: null }] })
+    // The jacket is made for P1: every way to read the list of the house says as much as its page does.
+    const read = async (session: string) => {
+      const page = await ok(session, 'GET', `${at}/versions/${draft.id}`)
+      const tab = await ok(session, 'GET', `${at}/versions/${draft.id}/rules`)
+      const file = await call(session, 'GET', `${at}/versions/${draft.id}/export?format=csv`)
+      const compared = await ok(session, 'GET', `${at}/versions/${draft.id}/compare?with=${active.id}`)
+      const record = (await ok(session, 'GET', at)).list
+      const listed = (await ok(session, 'GET', '/sales/price-lists')).lists.find((row: Json) => row.id === lists.BASE.id)
+      return { page: page.entries.length, breaks: tab.breaks.length, surcharges: tab.sizeSurcharges.length, file: file.body.includes('SEED-JKT-01'), compared: compared.rows.length, counted: record.versions.find((row: Json) => row.id === draft.id).entries, listed: listed.stylesPriced }
+    }
+    const whole = { page: 1, breaks: 1, surcharges: 1, file: true, compared: 1, counted: 1, listed: 1 }
+    expect([await read('owner'), await read('wideP1')]).toEqual([whole, whole])
+    expect(await read('wideP4')).toEqual({ page: 0, breaks: 0, surcharges: 0, file: false, compared: 0, counted: 0, listed: 0 })
+    // Nor is it theirs to price: as a product nobody has.
+    const price = (styleId: string) => refused('wideP4', 'PUT', `${at}/versions/${draft.id}/entries`, { version: priced.version.version, entries: [{ styleId, colourwayId: null, unitPrice: '1' }] }, 400)
+    expect((await price(jacket)).issues).toEqual((await price(newId())).issues)
+    const version = (await ok('owner', 'GET', at)).list.version
+    expect((await refused('wideP4', 'POST', `${at}/archive`, { version }, 409)).message).not.toContain('PL-P1')
+
+    // A minimum of a list is for who sees that list.
+    const minimum = (priceListId: string) => ({ companyId: companyA, priceListId, productType: 'JACKET', minQuantity: 10, per: 'ORDER', action: 'WARN' })
+    const made = (await ok('owner', 'POST', '/sales/minimums', minimum(lists.P1.id), 201)).minimum
+    const minimums = async (session: string) => (await ok(session, 'GET', '/sales/minimums')).minimums.map((row: Json) => row.id)
+    expect([await minimums('owner'), await minimums('wideP1'), await minimums('wideP4')]).toEqual([[made.id], [made.id], []])
+    expect((await call('wideP4', 'GET', `/sales/minimums/${made.id}`)).statusCode).toBe(404)
+    expect((await refused('wideP4', 'POST', '/sales/minimums', minimum(lists.P1.id), 400)).issues).toEqual((await refused('wideP4', 'POST', '/sales/minimums', minimum(newId()), 400)).issues)
+
+    // Where a product of the house is used names the lists the reader sees; the kept PDF of a list opens to who sees the list.
+    const brand = (value: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "brandPartyId" = ${value === null ? 'NULL' : `'${value}'`} WHERE id = '${jacket}'; END $$`)
+    const [p1Version] = (await ok('owner', 'GET', `/sales/price-lists/${lists.P1.id}`)).list.versions
+    const [file, account] = [newId(), newId()]
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [account, tenant])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storageKey", "storeAccountId", visibility, status, priced, "createdAt", "updatedAt") VALUES ('${file}', '${tenant}', '${companyA}', 'PriceListVersion', '${p1Version.id}', 'DOCUMENT', 'made-up.pdf', 'application/pdf', 3, '${'a'.repeat(64)}', 'made-up/${file}', '${account}', '{OFFICE}', 'AVAILABLE', true, now(), now()); END $$`)
+    await brand(null)
+    try {
+      const used = async (session: string) => (await ok(session, 'GET', `/product/styles/${jacket}/where-used`)).whereUsed.groups.find((group: Json) => group.kind === 'PRICE_LISTS').rows.map((row: Json) => row.number)
+      expect(await used('wideP1')).toEqual(expect.arrayContaining(['PL-BASE', 'PL-P1']))
+      const theirs = await used('wideP4')
+      expect([theirs.includes('PL-BASE'), theirs.includes('PL-P1')]).toEqual([true, false])
+      const files = async (session: string) => [(await ok(session, 'GET', `/files?recordType=PriceListVersion&recordId=${p1Version.id}`)).files.length, (await call(session, 'GET', `/files/${file}`)).statusCode]
+      expect([await files('owner'), await files('wideP1'), await files('wideP4')]).toEqual([[1, 200], [1, 200], [0, 404]])
+    } finally {
+      await brand(P1)
+    }
+    await ok('owner', 'DELETE', `/sales/minimums/${made.id}?version=${made.version}`)
+    await ok('owner', 'DELETE', `${at}/versions/${draft.id}?version=${priced.version.version}`)
   })
 
   it('N33: the filter bar — whose list it is inside the reader\'s own customers, the state per row, the tiles without the state', async () => {

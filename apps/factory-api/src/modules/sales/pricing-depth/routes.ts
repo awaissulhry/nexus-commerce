@@ -1,4 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { officeContextOf } from '../quotes/store'
 import { defineRoutes } from '../../../core/manifest'
 import { inlineDisposition } from '../quotes/preview'
 import {
@@ -36,7 +38,7 @@ import { getStyleSurcharges, setBreaks, setDatedPrices, setDiscountDisplay, setS
 export default defineRoutes('sales.pricing-depth', manifest, async (app) => {
   app.get('/sales/price-lists/:listId/versions/:versionId/rules', { schema: rulesContract }, async (request) => {
     const { list, version } = await readVersionFor(request, request.params.listId, request.params.versionId)
-    return request.withClient((client) => rulesViewOf(client, list, version))
+    return request.withClient((client) => rulesViewOf(client, actorOf(officeContextOf(request)), list, version))
   })
 
   app.put('/sales/price-lists/:listId/versions/:versionId/breaks', { schema: setBreaksContract }, async (request) => setBreaks(request, request.params.listId, request.params.versionId, request.body, idempotencyKeyFrom(request)))

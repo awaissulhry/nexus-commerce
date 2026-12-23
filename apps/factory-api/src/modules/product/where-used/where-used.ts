@@ -7,6 +7,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { CERTIFICATE_SCOPE } from '../../compliance/certificates/certificates'
+import { priceListWall } from '../../sales/pricelists/store'
 import { contextOf, readStyle } from '../styles/store'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
 
@@ -156,7 +157,7 @@ async function priceLists(db: Reader, actor: Actor, styleId: string, today: stri
   if (entries.length === 0) return groupOf('PRICE_LISTS', [])
   const versions = await db.priceListVersion.findMany({ where: { id: { in: entries.map((entry) => entry.versionId) } }, select: { id: true, listId: true, revision: true, status: true, validFrom: true, validTo: true } })
   const lists = await db.priceList.findMany({
-    where: { AND: [{ id: { in: [...new Set(versions.map((row) => row.listId))] } }, scopeWhere(actor, WHERE_USED_PERMISSION.PRICE_LISTS, { company: { field: 'companyId', nullable: true } }) as Prisma.PriceListWhereInput] },
+    where: { AND: [{ id: { in: [...new Set(versions.map((row) => row.listId))] } }, priceListWall(actor)] },
     select: { id: true, code: true, name: true, companyId: true },
   })
   const listOf = new Map(lists.map((row) => [row.id, row]))

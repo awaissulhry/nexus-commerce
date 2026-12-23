@@ -182,6 +182,24 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     CHAT_SWITCHES.writerSendsOwnFiles = true
     try {
       for (const id of [theirs.id, again.id]) await refused(id)
+      // A paper that lies in the factory already, taken down, renamed and put into the box: one with prices, a body's measures, or any file of the order.
+      const lies = async (set: string | null) => {
+        const bytes = `lies here ${newId()}`
+        const paper = await made(owner(), bytes)
+        if (set) await planted(h, [{ sql: `UPDATE "StoredFile" SET ${set} WHERE id = $1`, values: [paper.id] }])
+        return (await made(plain, bytes)).id
+      }
+      const theCustomers = `visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = '${world.p1}'`
+      for (const set of [null, `priced = true, ${theCustomers}`, `category = 'MEASUREMENTS', ${theCustomers}`]) await refused(await lies(set))
+      // What this customer has already goes, and so does the same photo put into the box a second time.
+      const twice = `twice ${newId()}`
+      await made(plain, twice)
+      for (const id of [await lies(theCustomers), (await made(plain, twice)).id]) await undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [id] }, `wait-${newId()}`)).waiting.id)
+      // Who writes to the customer but manages no orders (the money desk, the planner, the warehouse) writes words.
+      const speaker = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage' && permission !== 'orders.manage')))
+      const theirOwn = await made(speaker, `theirs alone ${newId()}`)
+      await expect(writeToCustomer(speaker, ORDER(), { body: 'Made-up: see', attachments: [theirOwn.id] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/NO_SHARE_RIGHT' })]) })
+      await undoWaiting(speaker, (await writeToCustomer(speaker, ORDER(), { body: 'Made-up: words alone' }, `wait-${newId()}`)).waiting.id)
       await expect(writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [priced.id] })).rejects.toMatchObject({ code: 'validation_failed' })
       const { waiting } = await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [mine.id] }, `wait-${newId()}`)
       const sight = async () => (await adminOf(h)<{ visibility: string[] }>(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.visibility

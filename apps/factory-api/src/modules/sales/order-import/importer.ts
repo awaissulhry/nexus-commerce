@@ -5,6 +5,7 @@ import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-dom
 import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { styleBrandWhere } from '../../product/styles/store'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { seasonByCode } from '../seasons/store'
@@ -71,7 +72,8 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     if (refusedAt(answers, at)) continue
     const code = text(order.header.customer) ?? ''
     const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true, teamPartyId: true /* s2-lines-tabs */ } })
-    if (!party) {
+    // A customer whose orders this person does not see is one nobody has.
+    if (!party || !can(actor, ORDERS_VIEW, { companyId, partyId: party.id })) {
       all({ column: 'customer', message: `No customer ${code} in this company.` })
       continue
     }
@@ -100,7 +102,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
-      const style = await client.style.findFirst({ where: { code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true } })
+      const style = await client.style.findFirst({ where: { AND: [{ code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, ORDERS_VIEW)] }, select: { id: true, code: true } })
       if (!style) {
         rowsOf.forEach((index) => answers[index]!.push({ column: 'style', message: `No style ${line.style} in this company.` }))
         continue

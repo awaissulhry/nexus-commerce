@@ -73,7 +73,7 @@ const officeRequestView = output({
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
-  may: output({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
+  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
   version: z.number().int(),
 })
 
@@ -124,6 +124,12 @@ export const officeRequestContract = defineContract({
 export const withdrawContract = defineContract({
   params: requestParams,
   body: input({ version: version(), reason: z.string().max(APPROVAL_LIMITS.reason).nullish() }),
+  response: { 200: output({ request: officeRequestView }) },
+})
+
+export const takeFilesBackContract = defineContract({
+  params: requestParams,
+  body: input({ version: version() }),
   response: { 200: output({ request: officeRequestView }) },
 })
 

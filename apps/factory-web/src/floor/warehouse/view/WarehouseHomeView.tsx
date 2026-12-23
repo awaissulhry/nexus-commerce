@@ -42,6 +42,7 @@ export type WarehouseHomeAction =
   | { readonly type: 'send' }
   | { readonly type: 'comesBack' }
   | { readonly type: 'customer'; readonly id: string }
+  | { readonly type: 'pallet'; readonly id: string }
   | { readonly type: 'noOrder' }
   | { readonly type: 'count'; readonly code: string; readonly countId: string }
   | { readonly type: 'all' }
@@ -56,6 +57,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
   const rtl = locale === 'ur'
   const todo = home ? todoOf(home) : []
   const hidden = home?.give?.more ?? 0
+  const palletsMore = (home?.transfers?.comes.more ?? 0) + (home?.transfers?.goes.more ?? 0)
   const shown = model.all ? todo : todo.slice(0, TODO_OPEN)
   // Two deliveries of one supplier on a day: the number on the paper tells them apart.
   const twice = new Set((home?.comesIn?.rows ?? []).filter((row, at, rows) => rows.some((other, index) => index !== at && other.supplier === row.supplier)).map((row) => row.id))
@@ -124,6 +126,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
           </FloorButton>
         ) : null}
         {(home?.comesIn?.customersMore ?? 0) > 0 ? <p className="fw-floor-muted">{t('customer.more', { count: home!.comesIn!.customersMore! })}</p> : null}
+        {palletsMore > 0 ? <p className="fw-floor-muted">{t('pallet.more', { count: palletsMore })}</p> : null}
         {home?.comesIn && home.comesIn.later > 0 ? <p className="fw-floor-muted">{t('delivery.later', { count: home.comesIn.later })}</p> : null}
         {!home && model.state === 'loading' ? <FloorState tone="info" icon={<Warehouse />} title={t('loading')} busy /> : null}
         {!home && model.state === 'offline' ? <FloorState tone="warning" icon={<CloudOff />} title={t('offline')} /> : null}
@@ -142,7 +145,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
 /** A number is never cut at its line: it is read against a label. */
 const whole = (code: string): string => code.replaceAll('-', '-\u2060')
 
-const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'customer' ? `customer-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
+const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'customer' ? `customer-${entry.row.id}` : entry.kind === 'pallet' ? `pallet-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
 
 function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; readonly number: boolean; readonly locale: string; readonly rtl: boolean; readonly onAction: (action: WarehouseHomeAction) => void }) {
   const t = useT(WAREHOUSE_NS)
@@ -193,6 +196,17 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           title={t('customer.row')}
           sub={[t('customer.for', { order: whole(entry.row.number) }), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first].join(' · ')}
           onOpen={() => onAction({ type: 'customer', id: entry.row.id })}
+        />
+      )
+    case 'pallet':
+      return (
+        <TodoRow
+          icon={<Truck />}
+          tone="blue"
+          rtl={rtl}
+          title={t(entry.comes ? (entry.row.late ? 'pallet.rowLate' : 'pallet.row') : 'pallet.rowGoes', { plant: entry.row.plant })}
+          sub={[whole(entry.row.number), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first].filter(Boolean).join(' · ')}
+          onOpen={() => onAction({ type: 'pallet', id: entry.row.id })}
         />
       )
     case 'comesBack':

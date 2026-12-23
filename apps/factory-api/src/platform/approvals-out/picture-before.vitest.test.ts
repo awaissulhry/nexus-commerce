@@ -5,15 +5,15 @@ import { askedAboutBefore, yesesForBefore } from './picture-before'
 const at = (hour: number): Date => new Date(Date.UTC(2026, 11, 22, hour))
 const asked = { id: 'ask', kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'order', createdAt: at(10), status: 'APPROVED' }
 
-interface File { id: string; sha256: string; at: number; seriesId?: string; old?: boolean; line?: string }
+interface File { id: string; sha256: string; at: number; seriesId?: string; old?: boolean; line?: string; source?: string }
 /** Made-up rows: one order with its picture and the drawings of its lines; `asked`: the content of the question's copies. */
 function rows(over: { picture?: { id: string; setAt: number } | null; files?: File[]; asked?: string[]; lines?: string[] }): FactoryClient {
-  const files = (over.files ?? []).map((file) => ({ id: file.id, seriesId: file.seriesId ?? null, sha256: file.sha256, status: 'AVAILABLE', createdAt: at(file.at), supersededAt: file.old ? at(file.at + 1) : null, recordType: 'SalesOrderLine', recordId: file.line ?? null, originalName: 'Made-up.png', contentType: 'image/png', sizeBytes: 1, visibility: ['OFFICE'], category: 'ARTWORK' }))
+  const files = (over.files ?? []).map((file) => ({ id: file.id, seriesId: file.seriesId ?? null, sha256: file.sha256, status: 'AVAILABLE', createdAt: at(file.at), sourceFileId: file.source ?? null, supersededAt: file.old ? at(file.at + 1) : null, recordType: 'SalesOrderLine', recordId: file.line ?? null, originalName: 'Made-up.png', contentType: 'image/png', sizeBytes: 1, visibility: ['OFFICE'], category: 'ARTWORK' }))
   const picture = { pictureFileId: over.picture?.id ?? null, pictureSetAt: over.picture ? at(over.picture.setAt) : null }
   return {
     salesOrder: { findMany: async () => [{ id: 'order', ...picture }] },
     portalOrderRequest: { findMany: async () => [{ id: 'draft', pictureFileId: 'first', pictureSetAt: at(8), salesOrderId: 'order' }] },
-    salesOrderLine: { findMany: async () => (over.lines ?? []).map((id) => ({ id, orderId: 'order', quoteLineId: null })) },
+    salesOrderLine: { findMany: async ({ where }: { where: { takenOut?: boolean } }) => (over.lines ?? []).filter((id) => !(where.takenOut === false && id.startsWith('out'))).map((id) => ({ id, orderId: 'order', quoteLineId: null })) },
     storedFile: {
       findMany: async ({ where }: { where: { recordType?: string; category?: string; id?: { in: string[] }; OR?: { id?: { in: string[] }; seriesId?: { in: string[] } }[] } }) => {
         if (where.recordType === 'ApprovalRequest') return (over.asked ?? []).map((sha256, index) => ({ id: `copy-${index}`, recordId: 'ask', sha256, sourceFileId: null }))
@@ -57,6 +57,14 @@ describe('what a design’s question was about', () => {
     expect(await moved({ picture: { id: 'first', setAt: 8 }, lines: ['l1'], files: [first, drawing('bear', 12)], asked: ['lion'] })).toBe(true)
     // A question about that line alone is asked about its own drawing.
     expect(await moved({ lines: ['l1'], files: [drawing('bear', 12)], asked: ['lion'] }, { ...asked, kind: 'PROOF', recordType: 'SalesOrderLine', recordId: 'l1' })).toBe(true)
+  })
+  it('one drawing for several lines: the copy on the second line, made after the yes, is as old as the first; a copy from another order is new here', async () => {
+    const first: File = { id: 'one', sha256: 'bear', at: 8, line: 'l1' }
+    expect(await moved({ lines: ['l1', 'l2'], files: [first, { id: 'two', sha256: 'bear', at: 12, line: 'l2', source: 'one' }], asked: ['lion'] })).toBe(false)
+    expect(await moved({ lines: ['l1'], files: [{ ...first, line: 'elsewhere' }, { id: 'two', sha256: 'bear', at: 12, line: 'l1', source: 'one' }], asked: ['lion'] })).toBe(true)
+  })
+  it('a line that was taken out of the order shows no drawing', async () => {
+    expect(await moved({ lines: ['out'], files: [{ id: 'one', sha256: 'bear', at: 12, line: 'out' }], asked: ['lion'] })).toBe(false)
   })
   it('asked on a draft that is an order now: what the order shows counts', async () => {
     const draft = { ...asked, recordType: 'PortalOrderRequest', recordId: 'draft' }
