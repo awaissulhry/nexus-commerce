@@ -29,6 +29,7 @@ import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { hasProductionPart } from '../../production/brand/facts' // next round D3: the ONE rule of the production read's 404
 import { lineMockupsOf } from './line-mockups' // owr-s4-f2b
@@ -454,7 +455,6 @@ export function progressOfLines(lines: readonly PortalLine[], shipped: readonly 
  * cancelled order owes 0). Read in the tenant's scope for this one order only: never another customer's figure.
  */
 async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], order: { readonly id: string; readonly grossAmount: number; readonly status: string }, requestIds: readonly string[]) {
-  const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: [...requestIds] } }, _sum: { amount: true } }) : []
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
@@ -462,7 +462,7 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   // `neverBilled` — the Money tab's NEVER_BILLED row (pieces closed short and credited charges; the page names each part by its lines), and
   // the charges the factory credited (the same lines the rule read), so each line can say so (`feeCredited`).
   const creditedFees = new Set(lines.filter((line) => line.kind === 'FEE' && line.feeCreditedAt !== null).map((line) => line.id))
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
+  return { paidOn: await paidOnDeposits(client, requestIds), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
