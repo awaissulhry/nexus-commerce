@@ -194,7 +194,6 @@
       "which": "Line {seq}: say first which garment it is. Then it can go into stock or be credited.",
       "place": "Line {seq}: say in which place the goods go.",
       "noPlace": "Line {seq}: this site has no place for these goods yet. Make one in Warehouse › Locations, or decide another way.",
-      "look": "Line {seq}: a protective garment. Grade it “No fault found”, or say why it goes back into stock.",
       "cause": "Line {seq}: a protective garment. Say first what was found: “Change the grade…”, then “No fault found”, “Normal wear” or another cause."
     },
     "repairNext": "After the decision, make the repair order from this line.",
@@ -211,8 +210,8 @@
       "SECOND_QUALITY": "This site has no place for second quality yet."
     },
     "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press.",
-    "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept.",
-    "none": "Decide"
+    "none": "Decide",
+    "quarantineNext": "Quality has it on Today and says what comes next: good, back to its shelf with a reason, or scrapped. Until then nobody can sell it."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -317,7 +316,11 @@
     "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
     "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
     "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market.",
-    "submitNone": "Grade"
+    "submitNone": "Grade",
+    "which": "You chose “No fault found” and wrote of a fault: which is right?",
+    "noFaultStands": "No fault: my words stay",
+    "otherCause": "There is a fault: choose the cause",
+    "whichFirst": "Line {seq}: say which is right, the cause or your words."
   },
   "held": {
     "rejectInstead": "Say no with Reject: the customer reads why.",

@@ -45,17 +45,22 @@ export interface FinishedPlace {
   readonly root: boolean
 }
 
-/** The site's finished-goods places, in code order (archived ones left out). */
+/**
+ * The site's finished-goods places, in code order (archived ones left out). A hold place that stands inside one, and what is inside the hold
+ * place, is none of them: nothing is sent, promised or put away as good from there, wherever somebody puts the place.
+ */
 export async function finishedPlaces(db: Reader, siteId: string): Promise<FinishedPlace[]> {
   const rows = await db.location.findMany({ where: { siteId }, select: { id: true, code: true, name: true, kind: true, parentId: true, status: true }, orderBy: { code: 'asc' } })
   const byId = new Map(rows.map((row) => [row.id, row]))
   const inside = (row: (typeof rows)[number]): boolean => {
     let place: (typeof rows)[number] | undefined = row
+    let finished = false
     for (let depth = 0; place && depth < 32; depth++) {
-      if (place.kind === 'FINISHED_GOODS') return true
+      if (place.kind === 'QUARANTINE') return false
+      if (place.kind === 'FINISHED_GOODS') finished = true
       place = place.parentId ? byId.get(place.parentId) : undefined
     }
-    return false
+    return finished
   }
   return rows.filter((row) => row.status !== 'ARCHIVED' && inside(row)).map((row) => ({ ...row, root: row.kind === 'FINISHED_GOODS' }))
 }

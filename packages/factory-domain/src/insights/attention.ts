@@ -28,6 +28,7 @@ import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
+import { INVENTORY_STOCK_VIEW } from '../inventory/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
@@ -167,6 +168,8 @@ export const ATTENTION_KINDS = [
   'OUTSIDE_ASKS',
   // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
   'RETURN_TO_INSPECT',
+  // Finished garments on a hold place, until Quality said what comes next: for who says that stock is good.
+  'GARMENT_ON_HOLD',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
@@ -589,6 +592,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SALES_RETURNS_INSPECT],
     decide: 'OPEN',
     live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
+  }),
+  // A finished garment on a hold place (modules/insights/sources/garments-on-hold.ts): opened where the stock is moved.
+  GARMENT_ON_HOLD: rule({
+    kind: 'GARMENT_ON_HOLD',
+    category: 'ALERT',
+    label: 'Finished garments in quarantine',
+    view: INVENTORY_STOCK_VIEW,
+    act: [QUALITY_LOTS_RELEASE],
+    decide: 'OPEN',
+    live: ['return.decided', 'inventory.moved', 'inventory.count_applied', 'inventory.written_off'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({
