@@ -1,8 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
+import { portalWho } from '../../../platform/approvals-out/answer'
+import { asPerson } from '../../../platform/portal/tasks/as-person'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import { ownRequest } from './requests'
@@ -25,14 +27,16 @@ export async function askToSend(app: FastifyInstance, request: FastifyRequest, r
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
   const place = { companyId: writer.companyId, partyId: writer.partyId }
-  const { result } = await commandOn(app, request, { name: ACTION, idempotencyKey, input: { requestId } }, async (tools) => {
+  if (writer.preview) throw new ForbiddenError('A preview reads the portal; it asks nobody.')
+  const own = asPerson(request, { ...portalWho(request), userId: writer.userId })
+  const { result } = await commandOn(app, own.caller, { name: ACTION, idempotencyKey, input: { requestId, userId: writer.userId } }, async (tools) => {
     if (row.status !== 'DRAFT') throw new InvalidStateError(WORDS.NOT_DRAFT[writer.locale])
-    const who = await writer.inTenant((client) => partyReaders(client as FactoryClient, writer.tenantId, place.partyId, place.companyId, tools.now))
+    const who = await partyReaders(tools.tx as unknown as FactoryClient, writer.tenantId, place.partyId, place.companyId, tools.now)
     const may = who.filter((reader) => can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, place))
     if (can(writer.actor, PORTAL_ORDER_REQUESTS_MANAGE, place)) throw new InvalidStateError(WORDS.YOU_MAY[writer.locale])
     if (may.length === 0) throw new InvalidStateError(WORDS.NOBODY[writer.locale])
-    const before = await writer.inTenant((client) => client.auditLog.findFirst({ where: { action: ACTION, recordType: 'PortalOrderRequest', recordId: row.id, after: { path: ['told'], equals: true }, at: { gte: new Date(tools.now.getTime() - AGAIN_MS) } }, select: { id: true } }))
-    tools.audit({ action: ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: writer.companyId, after: { told: before === null } })
+    const before = await tools.tx.auditLog.findFirst({ where: { action: ACTION, recordType: 'PortalOrderRequest', recordId: row.id, after: { path: ['told'], equals: true }, at: { gte: new Date(tools.now.getTime() - AGAIN_MS) } }, select: { id: true } })
+    tools.audit({ action: ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: writer.companyId, after: { told: before === null }, as: own.as })
     if (before === null) tools.emit({ type: 'portal_order_request.send_asked', subject: row.id, companyId: writer.companyId, payload: { requestId: row.id, partyId: writer.partyId, askedById: writer.userId } })
     return { names: may.map((reader) => reader.displayName), again: before !== null }
   })
