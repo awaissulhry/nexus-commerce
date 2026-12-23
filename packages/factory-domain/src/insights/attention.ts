@@ -611,7 +611,8 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   // A packed shipment that leaves with a delivery note and has none (modules/insights/sources/notes-missing.ts): written on its page.
   NOTE_MISSING: rule({
     kind: 'NOTE_MISSING',
-    category: 'ALERT',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Packed goods without their delivery note',
     view: SHIPPING_VIEW,
     act: [SHIPPING_DDT_ISSUE],
@@ -622,7 +623,8 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   // replacement, make the repair, write the note of what goes back as it came. Each to whoever may do it.
   RETURN_TURN: rule({
     kind: 'RETURN_TURN',
-    category: 'ALERT',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Returns that wait for you',
     view: SALES_RETURNS_VIEW,
     act: [SALES_RETURNS_DECIDE, SHIPPING_DDT_ISSUE],
@@ -632,7 +634,8 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   // The next act of ours on a repair (factory-domain sales/repairs/turn; its safety check is REPAIR_TO_CHECK).
   REPAIR_TURN: rule({
     kind: 'REPAIR_TURN',
-    category: 'ALERT',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Repairs that wait for you',
     view: SALES_REPAIRS_VIEW,
     act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP],

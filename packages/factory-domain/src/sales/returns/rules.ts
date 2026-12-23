@@ -406,6 +406,13 @@ export const OUTCOMES_BY_DISPOSITION: Readonly<Record<ReturnDisposition, readonl
   OURS: ['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE'],
 })
 
+/**
+ * "It is ours" is not offered and not taken yet: the app does not ask where that garment is now (in our stock already, sold to this customer or to
+ * another one, never passed), and would count it twice. Until it does, the page says what to do by hand.
+ */
+export const OURS_OFFERED: boolean = false
+export const OURS_BY_HAND_WORDS = 'The app cannot take a garment back as ours yet: the warehouse puts it into quarantine and corrects the count by hand.'
+
 /** Only a row in the customer's own words can be ours; one that names what was sold to them has the other answers. */
 export const OURS_SOLD_WORDS = 'This was sold to them: credit, repair, replace it or send it back.'
 /** The stock needs to know the garment: what stands on its label says it. */

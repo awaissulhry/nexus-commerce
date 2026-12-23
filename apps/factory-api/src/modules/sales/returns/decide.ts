@@ -18,6 +18,8 @@ import {
   effectWords,
   followUpOf,
   OUTCOMES_BY_DISPOSITION,
+  OURS_BY_HAND_WORDS,
+  OURS_OFFERED,
   OURS_SOLD_WORDS,
   OURS_UNKNOWN_WORDS,
   OURS_WHICH_WORDS,
@@ -231,7 +233,8 @@ async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 
     // s4 (N29): a free row (nothing sold named yet) takes no credit until it is linked to a delivered line: said in words.
     const free = line.kind === 'FREE'
     if (disposition === 'OURS') {
-      if (!free) problems.push({ path: `${at}/disposition`, message: OURS_SOLD_WORDS })
+      if (!OURS_OFFERED) problems.push({ path: `${at}/disposition`, message: OURS_BY_HAND_WORDS })
+      else if (!free) problems.push({ path: `${at}/disposition`, message: OURS_SOLD_WORDS })
       else if (!entry.garment?.trim()) problems.push({ path: `${at}/garment`, message: OURS_WHICH_WORDS })
       else if (!named) problems.push({ path: `${at}/garment`, message: OURS_UNKNOWN_WORDS })
       else if (!named.sku) problems.push({ path: `${at}/garment`, message: `${named.style.code} ${named.colourway.code} size ${named.size} has no item code yet: make the product's sizes first.` })
@@ -271,7 +274,7 @@ const amountText = (amount: number | null, currency: string | null): string | nu
 /** Every disposition with its outcomes for a line, each held with its reason; B-W2b-368: REMAKE only for a made-to-measure unit's line. */
 function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | null, remake: RemakeChoice | undefined, agreed: number | null) {
   const graded = factsOf(line, sold)
-  return RETURN_DISPOSITIONS.filter((disposition) => (disposition !== 'REMAKE' || remake !== undefined) && (disposition !== 'OURS' || line.kind === 'FREE')).map((disposition) => ({
+  return RETURN_DISPOSITIONS.filter((disposition) => (disposition !== 'REMAKE' || remake !== undefined) && (disposition !== 'OURS' || (OURS_OFFERED && line.kind === 'FREE'))).map((disposition) => ({
     disposition,
     outcomes: OUTCOMES_BY_DISPOSITION[disposition].map((outcome) => {
       const held = decisionProblems({ disposition, goodsOutcome: outcome }, { received: line.receivedQuantity, value, ...(graded ?? {}) }).find((problem) => problem.path === 'goodsOutcome')

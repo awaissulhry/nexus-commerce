@@ -218,7 +218,8 @@
     "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano.",
     "label": "Che cosa c’è sulla sua etichetta",
     "labelOf": "Riga {seq}: la matricola, il codice articolo o il codice a barre sull’etichetta del capo",
-    "labelIs": "{code} {name}, {colour}, taglia {size}"
+    "labelIs": "{code} {name}, {colour}, taglia {size}",
+    "oursByHand": "Questo capo è nostro e non è mai stato venduto a loro? Il magazzino lo mette in quarantena e corregge il conteggio a mano. Poi qui decidi «Scarta»: il cliente legge «Non viene rispedito» e non si muovono soldi."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -1183,7 +1184,8 @@
     "doneNote": "Ripreso: il capo è qui. Il DDT {number} è annullato: togli il foglio dal pacco.",
     "doneNoteStays": "Ripreso: il capo è qui. Il DDT {number} resta: parte con la prossima spedizione.",
     "noteStays": "Il DDT {number} resta com’è e parte con la prossima spedizione.",
-    "sentOn": "Rispedito:"
+    "sentOn": "Rispedito:",
+    "invoiced": "La fattura {numbers} comprende questa spedizione, quindi non si riprende più. Se il capo è ancora qui, spediscilo ora; per la fattura chiedi all’amministrazione."
   },
   "ask": {
     "REPAIR_PRICE": "Chiedi il prezzo…",

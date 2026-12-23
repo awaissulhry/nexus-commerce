@@ -218,7 +218,8 @@
     "replaceFree": "Nobody knows which garment it was, so the app cannot order the new one. Say which garment it is, or make the order by hand.",
     "label": "What stands on its label",
     "labelOf": "Line {seq}: the number, item code or barcode on the garment’s label",
-    "labelIs": "{code} {name}, {colour}, size {size}"
+    "labelIs": "{code} {name}, {colour}, size {size}",
+    "oursByHand": "Is this garment ours, and was never sold to them? The warehouse puts it into quarantine and corrects the count by hand. Then decide “Scrap” here: the customer reads “Not sent back”, and no money moves."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -1183,7 +1184,8 @@
     "doneNote": "Taken back: the garment is here. DDT {number} is annulled: take its paper out of the box.",
     "doneNoteStays": "Taken back: the garment is here. DDT {number} stays: it goes with the next sending.",
     "noteStays": "DDT {number} stays as it is and goes with the next sending.",
-    "sentOn": "Sent back:"
+    "sentOn": "Sent back:",
+    "invoiced": "Invoice {numbers} bills this sending, so it is not taken back any more. If the garment is still here, send it now; about the invoice, ask Finance."
   },
   "ask": {
     "REPAIR_PRICE": "Ask for the price…",

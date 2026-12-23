@@ -6,6 +6,7 @@ import { Check, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { OURS_OFFERED } from '@nexus/factory-domain/sales/returns/rules'
 import { noFaultOpens } from '@nexus/factory-domain/sales/returns/rules'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -637,6 +638,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}
           </p>
         )}
+        {!decided && !OURS_OFFERED && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.oursByHand')}</p>}
         {!decided && draft.disposition === 'REPLACE' && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.replaceFree')}</p>}
         {!decided && draft.disposition === 'REPAIR' && <p className="fw-q-hint">{t('decide.repairNext')}</p>}
         {model.depth && <LineDepth lineId={line.id} model={model} depthModel={model.depth} actions={actions} />}

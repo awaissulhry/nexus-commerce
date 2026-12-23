@@ -1,4 +1,4 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
+import { OURS_OFFERED, OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
 import { repairTurnOf, type RepairTurn } from '@nexus/factory-domain/sales/repairs/turn'
 import type { EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -139,6 +139,8 @@ export function refusalOf(error: unknown): Words {
   if (quantity) {
     return refusalOfMessage(quantity.message ?? '')
   }
+  const invoiced = error.issues.find((entry) => issuePath(entry) === 'refusal/INVOICED')
+  if (invoiced) return { key: 'takeBack.invoiced', params: { numbers: invoiced.message ?? '' } }
   if (error.kind === 'conflict') return error.code === 'invalid_state' ? { key: 'refusal.state' } : { key: 'refusal.stale' }
   if (error.kind === 'invalid') {
     const paths = error.issues.map((entry) => issuePath(entry).replace(/\./g, '/'))
@@ -438,7 +440,7 @@ export const PICKABLE_DISPOSITIONS: readonly ReturnDisposition[] = ['REPAIR', 'R
   'REMAKE']
 
 /** What this row can be decided to: "It is ours" is for a garment nobody sold them, a row in their own words. */
-export const pickableFor = (line: Pick<ReturnLine, 'kind'>): readonly ReturnDisposition[] => (line.kind === 'FREE' ? ['OURS', ...PICKABLE_DISPOSITIONS] : PICKABLE_DISPOSITIONS)
+export const pickableFor = (line: Pick<ReturnLine, 'kind'>): readonly ReturnDisposition[] => (OURS_OFFERED && line.kind === 'FREE' ? ['OURS', ...PICKABLE_DISPOSITIONS] : PICKABLE_DISPOSITIONS)
 
 /** Where the goods may go for a disposition, the usual one first. */
 export const outcomesFor = (disposition: ReturnDisposition | ''): readonly GoodsOutcome[] => (disposition ? OUTCOMES_BY_DISPOSITION[disposition] : [])

@@ -57,6 +57,10 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect([mine.items.map((row) => row.key), mine.alerts]).toEqual([['YES_AGAIN:t-1'], 0])
   })
 
+  it('whose turn it is with a return, a repair or a missing delivery note is a row of who does it, never only a number', () => {
+    for (const kind of ['RETURN_TURN', 'REPAIR_TURN', 'NOTE_MISSING'] as const) expect(MINE, kind).toContain(KIND_RULES[kind].category)
+  })
+
   it('where a person was hurt is a row before everything, and no alert that is counted a second time', () => {
     const accident = item('ACCIDENT_REPORTED:i-1', 'ALERT')
     const mine = queueOf([answer([item('a', 'APPROVAL')], 4, null, [accident]), answer([item('t', 'TASK')], 4, null, [accident])])

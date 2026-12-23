@@ -90,8 +90,8 @@ describe('the W2b parts of a return (B-W2b-352)', () => {
 
   it('a size exchange is picked like any disposition, with the size the customer gets instead', () => {
     expect(PICKABLE_DISPOSITIONS).toContain('SIZE_EXCHANGE')
-    // "We did not order it": only a row in their own words can be ours, named by its label; it waits for a look unless somebody says otherwise.
-    expect([pickableFor({ kind: 'FREE' }).includes('OURS'), pickableFor({ kind: 'SOLD' }).includes('OURS')]).toEqual([true, false])
+    // "It is ours" is offered to nobody until the app asks where that garment is now.
+    expect([pickableFor({ kind: 'FREE' }).includes('OURS'), pickableFor({ kind: 'SOLD' }).includes('OURS')]).toEqual([false, false])
     const free = { id: 'f', seq: 10, kind: 'FREE', suggestedOutcome: null, ppe: true, cause: 'NO_FAULT', safety: false } as never
     const draft = { disposition: 'OURS', outcome: '', credit: '' } as const
     expect(decisionDraftProblems({ f: draft }, [free], false)).toEqual([{ key: 'decide.problem.label', params: { seq: 10 } }])
