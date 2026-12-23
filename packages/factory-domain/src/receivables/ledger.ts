@@ -20,7 +20,8 @@ import { isBusinessDate, type BusinessDate } from '../core/time'
  * (B-W2b-GB02: and a TD05's)
  * gross total less its issued credit notes and the payments allocated to it, spread over its instalments oldest first.
  * Each open instalment is aged by its due date (days late as of the day asked): not due yet, 1–30, 31–60, 61–90, over 90.
- * An invoice without a due date is due on its date (said so: `dueDateKnown` false).
+ * An invoice without an agreed day counts from 30 days after its own date, as the law says (D.Lgs. 231/2002 art. 4; `dueDateKnown` false: the
+ * office reads why, and a customer reads no day).
  */
 
 /** Calendar days from one business date to another (to − from). */
@@ -43,16 +44,19 @@ export interface Instalment {
   readonly amount: MinorUnits
 }
 
+/** When nobody agreed on a day: the days the law gives. */
+export const DAYS_WITHOUT_TERMS = 30
+
 export interface InvoiceInstalments {
   readonly instalments: readonly Instalment[]
-  /** False when the invoice names no due date: it is due on its own date. */
+  /** False when the invoice names no due date: it counts from DAYS_WITHOUT_TERMS after its own date. */
   readonly dueDateKnown: boolean
 }
 
 /**
  * An invoice's instalments from its stored payment terms (Invoice.paymentTerms: `{ condition, installments: [{ amount,
  * dueDate }] }`): used as they are when each has a due date and they add up to the gross total; else one instalment of
- * the whole gross on the latest due date named, or on the invoice's own date when none is.
+ * the whole gross on the latest due date named, or DAYS_WITHOUT_TERMS after the invoice's own date when none is.
  */
 export function instalmentsOf(paymentTerms: unknown, gross: MinorUnits, issueDate: BusinessDate): InvoiceInstalments {
   const raw = paymentTerms && typeof paymentTerms === 'object' ? (paymentTerms as { installments?: unknown }).installments : null
@@ -69,7 +73,7 @@ export function instalmentsOf(paymentTerms: unknown, gross: MinorUnits, issueDat
     return { instalments: [...read].sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).map((entry) => ({ dueDate: entry.dueDate!, amount: entry.amount! })), dueDateKnown: true }
   }
   const latest = dated.map((entry) => entry.dueDate!).sort().at(-1) ?? null
-  return { instalments: [{ dueDate: latest ?? issueDate, amount: gross }], dueDateKnown: latest !== null }
+  return { instalments: [{ dueDate: latest ?? addDays(issueDate, DAYS_WITHOUT_TERMS), amount: gross }], dueDateKnown: latest !== null }
 }
 
 export interface OpenInstalment extends Instalment {

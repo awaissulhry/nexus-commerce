@@ -173,6 +173,7 @@
     "repair": "Fai prima quello che sta sopra il documento."
   },
   "late": {
+    "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
     "approved": "Qualcuno ha detto sì a questo sollecito. Parte quando i solleciti sono accesi.",
     "call": "Il prossimo passo è una telefonata. Scrivi cosa hanno detto nella pagina dei solleciti.",
     "days_one": "1 giorno di ritardo",

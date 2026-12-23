@@ -536,6 +536,7 @@
     },
     "creditNotesTitle": "Credit notes of this invoice",
     "creditOf": "This credit note corrects invoice",
+    "byLaw": "no day was agreed: 30 days, as the law says",
     "credited": "Credit notes",
     "deductedHere": "Deducted on this invoice: {amount} (VAT included)",
     "deposit": "{kind} · order {order}",

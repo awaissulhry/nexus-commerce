@@ -349,8 +349,9 @@ export const SDI_STATUSES = ['ISSUED', 'SENT', 'DELIVERED', 'NOT_DELIVERABLE', '
 /** "Overdue by 3 days" / "Due today" / "Due on 12 Nov": the due date in words (`due.*` keys). */
 export function dueWords(row: Pick<PayRow, 'daysLate' | 'dueDate' | 'dueDateKnown'>, today: string): { key: string; params?: Record<string, string | number>; tone: 'danger' | 'warning' | 'neutral' } {
   if (row.daysLate > 0) return { key: 'due.overdue', params: { count: row.daysLate }, tone: 'danger' }
+  if (!row.dueDateKnown) return { key: 'due.onIssue', tone: 'neutral' }
   if (row.dueDate.slice(0, 10) === today) return { key: 'due.today', tone: 'warning' }
-  return { key: row.dueDateKnown ? 'due.on' : 'due.onIssue', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
+  return { key: 'due.on', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
 }
 
 /** A payment under way (the bank decides, or someone started it): Pay opens it where it stands. */

@@ -74,9 +74,9 @@ export function sumsOf(rows: readonly PayRow[]): { readonly papers: number; read
     byCurrency: currencies.map((currency) => {
       const mine = owed.filter((row) => row.currency === currency)
       const ahead = mine.filter((row) => row.daysLate <= 0)
-      const day = ahead.map((row) => row.dueDate.slice(0, 10)).sort()[0] ?? null
+      const day = ahead.filter((row) => row.dueDateKnown).map((row) => row.dueDate.slice(0, 10)).sort()[0] ?? null
       const sum = (list: readonly PayRow[]) => list.reduce((total, row) => total + (row.open ?? 0), 0)
-      return { currency, open: sum(mine), late: sum(mine.filter((row) => row.daysLate > 0)), next: day === null ? null : { day, amount: sum(ahead.filter((row) => row.dueDate.slice(0, 10) === day)) } }
+      return { currency, open: sum(mine), late: sum(mine.filter((row) => row.daysLate > 0)), next: day === null ? null : { day, amount: sum(ahead.filter((row) => row.dueDateKnown && row.dueDate.slice(0, 10) === day)) } }
     }),
   }
 }

@@ -536,6 +536,7 @@
     },
     "creditNotesTitle": "Note di credito di questa fattura",
     "creditOf": "Questa nota di credito corregge la fattura",
+    "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
     "credited": "Note di credito",
     "deductedHere": "Detratto in questa fattura: {amount} (IVA inclusa)",
     "deposit": "{kind} · ordine {order}",

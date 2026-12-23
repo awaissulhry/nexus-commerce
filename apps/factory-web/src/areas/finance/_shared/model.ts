@@ -22,6 +22,7 @@ import {
 } from './api'
 import { parsePrice } from '../../../lib/typed-price'
 // N33: the filter bars above the lists.
+import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/ledger'
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
@@ -200,15 +201,20 @@ export const PAY_TONE: Record<PayState, Tone> = { NONE: 'neutral', BY_DEPOSIT: '
  * Whether an invoice is paid (A2 SCR-080 "Payment: Unpaid · Part paid · Paid · Overdue 12 days"): null without the price
  * grain (the column is not drawn). A draft is nothing yet; a TD02 is paid by its deposit; a TD04 asks nothing.
  */
-export function payStateOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'paidAmount' | 'openAmount' | 'dueDate'>, today: string): { state: PayState; days: number } | null {
+export function payStateOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'paidAmount' | 'openAmount' | 'dueDate'> & Partial<Pick<InvoiceRow, 'issueDate'>>, today: string): { state: PayState; days: number } | null {
   if (invoice.status === 'DRAFT') return { state: 'NONE', days: 0 }
   if (invoice.docType === 'TD02') return { state: 'BY_DEPOSIT', days: 0 }
   if (invoice.docType === 'TD04') return { state: 'CREDIT', days: 0 }
   if (invoice.openAmount === undefined) return null
   if (invoice.openAmount <= 0) return { state: 'PAID', days: 0 }
-  if (invoice.dueDate && invoice.dueDate < today) return { state: 'OVERDUE', days: daysBetween(invoice.dueDate, today) }
+  // Nobody agreed on a day: it counts from the day the law gives, as in To do and in the reminders.
+  const due = invoice.dueDate ?? lawDayOf(invoice.issueDate)
+  if (due && due < today) return { state: 'OVERDUE', days: daysBetween(due, today) }
   return { state: (invoice.paidAmount ?? 0) > 0 ? 'PART_PAID' : 'UNPAID', days: 0 }
 }
+
+/** The day an invoice counts from when nobody agreed on one: 30 days after its own. */
+export const lawDayOf = (issueDate: string | null | undefined): string | null => (issueDate ? addDays(issueDate, DAYS_WITHOUT_TERMS) : null)
 
 /** The invoice's due date from its payment terms (the first instalment that has one). */
 export function dueDateOf(invoice: Pick<Invoice, 'paymentTerms'>): string | null {

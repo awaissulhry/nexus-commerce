@@ -15,6 +15,7 @@ import { balanceOf, filesPending, invoiceDetail, officeContextOf, officeInvoice,
 import { INVOICE_FILTERS, invoiceDueOf, invoicePaymentOf } from '@nexus/factory-domain/views/filters/lists/finance'
 import { dayPasses, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
+import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/ledger'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 
@@ -163,7 +164,7 @@ export async function listInvoices(caller: CommandCaller, query: ListInvoicesQue
     for (let cursor = query.cursor; ; ) {
       const rows = await client.invoice.findMany({ where: { AND: [where, cursor ? { id: { lt: cursor } } : {}] }, orderBy: { id: 'desc' }, take, select: LIST_COLUMNS })
       const views = await withMoney(client, rows)
-      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due })) : views))
+      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due: due ?? (row.issueDate ? addDays(businessDate(row.issueDate, 'UTC'), DAYS_WITHOUT_TERMS) : null) })) : views))
       if (!passes || rows.length < take || out.length > query.limit) return out
       cursor = rows[rows.length - 1]!.id
     }

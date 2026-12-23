@@ -173,6 +173,7 @@
     "repair": "Do first what stands above the paper."
   },
   "late": {
+    "byLaw": "no day was agreed: 30 days, as the law says",
     "approved": "Somebody said yes to this reminder. It goes when reminders are on.",
     "call": "The next step is a call. Write down what they said on the reminders page.",
     "days_one": "1 day late",
