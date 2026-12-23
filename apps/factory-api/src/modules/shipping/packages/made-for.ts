@@ -48,10 +48,13 @@ export async function madeForOf(db: Reader, partyId: string, lineIds: readonly s
     for (const row of rows.filter((entry) => entry.requestId === requestId)) {
       const into = made?.find((entry) => entry.requestLineId === row.id)?.into ?? []
       const own = people.filter((person) => person.lineId === row.id)
-      // By the people the Confirm kept for the line. An order without that: one person's row is theirs, and a line is of all of them
-      // while it has as many pieces as people (not once it was divided on Lines); else nobody can say.
-      const ofAll = own.length === 1 || (into.length === 1 && lines.find((line) => line.id === into[0])?.quantity === own.length)
-      const nameOf = (lineId: string): string => own.filter((person) => (whose.has(lineId) ? whose.get(lineId)!.includes(person.id) : ofAll)).map((person) => person.name.trim()).filter((name) => name !== '').join(', ')
+      // By the people the Confirm kept for the line. An order without that: one person's row is theirs, and a row that stayed one line is of all of
+      // them. Of several only while it has as many pieces as people (not once it was divided on Lines); else nobody can say.
+      const peopleOf = (lineId: string) => {
+        const of = whose.has(lineId) ? own.filter((person) => whose.get(lineId)!.includes(person.id)) : own.length === 1 || into.length === 1 ? own : []
+        return of.length === 1 || lines.find((line) => line.id === lineId)?.quantity === of.length ? of : []
+      }
+      const nameOf = (lineId: string): string => peopleOf(lineId).map((person) => person.name.trim()).filter((name) => name !== '').join(', ')
       for (const lineId of into) if (open.has(lineId) && (row.kind === 'MADE_TO_MEASURE' || out.has(lineId))) out.set(lineId, { person: nameOf(lineId) || null })
     }
   }

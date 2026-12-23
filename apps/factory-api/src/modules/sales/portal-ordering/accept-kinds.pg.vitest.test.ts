@@ -725,9 +725,12 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     const roster = await ok('aBuyer', 'POST', `${base(id)}/lines/${lineId}/people`, { version: read.request.version, people: people(files) })
     return { id, version: roster.request.version, lineId, files }
   }
-  const confirmedOf = async (draft: { id: string; version: number; lineId: string }, into: Json[] = [{ styleId: G.style, colourwayId: G.black }]): Promise<string> => {
-    const confirmed = await confirmRequest(office(), draft.id, { version: draft.version, as: 'ORDER', map: [{ lineId: draft.lineId, into: into as never }], override: { reason: 'Made-up: they race next week', codes: ['MTM_AS_ORDER'] } })
+  /** What the office reads with the order made: how many sheets lie on no line. */
+  let said: string[] = []
+  const confirmedOf = async (draft: { id: string; version: number; lineId: string }, into: Json[] = [{ styleId: G.style, colourwayId: G.black }], more: string[] = []): Promise<string> => {
+    const confirmed = await confirmRequest(office(), draft.id, { version: draft.version, as: 'ORDER', map: [draft.lineId, ...more].map((lineId) => ({ lineId, into: into as never })), override: { reason: 'Made-up: they race next week', codes: ['MTM_AS_ORDER'] } })
     expect(confirmed.made!.artwork?.notCarried ?? []).toEqual([])
+    said = confirmed.made!.warnings.map((words) => words.en).filter((words) => words.includes('of measures'))
     return confirmed.made!.salesOrderId!
   }
   /** Each line of the order: its size, the sheets on it by name, and the name the customer reads on its garment. */
@@ -746,6 +749,7 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     ])
     const orderId = await confirmedOf(draft)
     expect(await garments(orderId)).toEqual([['50', [], 'Made-up Nove'], ['MTM', ['sette'], 'Made-up Sette'], ['MTM', ['otto'], 'Made-up Otto']])
+    expect(said).toEqual([])
     // The very files moved: nothing of the measures is left behind or doubled, and nobody's name is in the history.
     expect(await admin(`SELECT count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND "recordType" = 'SalesOrderLine'`, [Object.values(draft.files)])).toEqual([{ n: 2 }])
     const [accept] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'lineMap'`, [draft.id])
@@ -753,7 +757,7 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     expect(JSON.stringify(accept!.after)).not.toMatch(/Sette|Otto|Nove/)
   })
 
-  it('one sheet for two riders is on the line of each; a sheet nobody names is on every measured line, never on a normal size', async () => {
+  it('one sheet for two riders is on the line of each; a sheet nobody names is on no line: it lies on the order, and that is said', async () => {
     const both = await rowOf('PO-WHOSE-2', ['pair', 'team'], (files) => [
       { name: 'Made-up Dieci', measureBy: 'SIZE', size: '52' },
       { name: 'Made-up Undici', measureBy: 'SHEET', measurementFileId: files.pair },
@@ -763,13 +767,14 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     const orderId = await confirmedOf(both)
     expect(await garments(orderId)).toEqual([
       ['52', [], 'Made-up Dieci'],
-      ['MTM', ['pair', 'team'], 'Made-up Undici'],
-      ['MTM', ['pair', 'team'], 'Made-up Dodici'],
-      ['MTM', ['team'], 'Made-up Tredici'],
+      ['MTM', ['pair'], 'Made-up Undici'],
+      ['MTM', ['pair'], 'Made-up Dodici'],
+      ['MTM', [], 'Made-up Tredici'],
     ])
+    expect(said).toEqual(['A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.'])
     // A copy stays what it was: a sheet of measures that names its source, shared as the first one.
     const copies = await admin<{ visibility: string[]; partyId: string }>(`SELECT visibility, "partyId" FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[]) AND category = 'MEASUREMENTS'`, [Object.values(both.files)])
-    expect(copies).toHaveLength(3)
+    expect(copies).toHaveLength(1)
     const first = await admin<{ visibility: string[]; partyId: string }>(`SELECT visibility, "partyId" FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [Object.values(both.files)])
     for (const copy of copies) expect(copy).toEqual(first[0])
   })
@@ -781,6 +786,32 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     ])
     const orderId = await confirmedOf(draft, [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }, { styleId: G.style, colourwayId: G.red, sizes: grid([['50', 1]]) }])
     expect(await garments(orderId)).toEqual([['50', [], null], ['50', [], null]])
+    expect(said).toEqual(['2 sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.'])
     expect(await admin(`SELECT count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND "recordType" = 'SalesOrder' AND "recordId" = $2`, [Object.values(draft.files), orderId])).toEqual([{ n: 2 }])
+  })
+
+  it('a sheet is of who names it, wherever it lies: a jacket and trousers of one rider, a rider of another row, one on the draft itself', async () => {
+    const draft = await rowOf('PO-WHOSE-4', ['sedici'], (files) => [
+      { name: 'Made-up Sedici', measureBy: 'SHEET', measurementFileId: files.sedici },
+      { name: 'Made-up Diciassette', measureBy: 'LATER' },
+    ])
+    const onDraft = (await upload('aBuyer', draft.id, 'made-up-diciotto.png', png('measures diciotto'), undefined, 'SHEET')).id as string
+    const second = await ok('aBuyer', 'POST', `${base(draft.id)}/custom-lines`, { version: (await ok('aBuyer', 'GET', base(draft.id))).request.version, line: { kind: 'MADE_TO_MEASURE', garmentType: 'TROUSERS', description: 'Made-up trousers' } })
+    const trousers = second.request.customLines.at(-1).id as string
+    const roster = await ok('aBuyer', 'POST', `${base(draft.id)}/lines/${trousers}/people`, {
+      version: second.request.version,
+      people: [
+        { name: 'Made-up Sedici', measureBy: 'SHEET', measurementFileId: draft.files.sedici },
+        { name: 'Made-up Diciotto', measureBy: 'SHEET', measurementFileId: onDraft },
+      ],
+    })
+    const orderId = await confirmedOf({ ...draft, version: roster.request.version }, undefined, [trousers])
+    expect(await garments(orderId)).toEqual([
+      ['MTM', ['sedici'], 'Made-up Sedici'],
+      ['MTM', [], 'Made-up Diciassette'],
+      ['MTM', ['sedici'], 'Made-up Sedici'],
+      ['MTM', ['diciotto'], 'Made-up Diciotto'],
+    ])
+    expect(said).toEqual([])
   })
 })

@@ -92,6 +92,7 @@
       "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "SEVERAL_TO_MEASURE": "A line made to measure is for one person: divide it on Lines first.",
+      "SEVERAL_SHEETS": "A line has more than one sheet of measures: leave the one of its person.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to version {revision}, which is obsolete: a person who manages the products decides which version they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",

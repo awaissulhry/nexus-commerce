@@ -56,7 +56,7 @@ import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, orderFullProblem, 
 import type { CommandTx } from '../../../core/command'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { lineTarget } from '../quotes/lines'
-import { carryArtwork, moveRequestFiles, type CarriedArtwork } from './accept-artwork' // s2-lines-tabs: an order takes the files themselves
+import { carryArtwork, moveRequestFiles, sheetsOnOrder, type CarriedArtwork } from './accept-artwork' // s2-lines-tabs: an order takes the files themselves
 import type { MovedFile } from '../../../platform/files/move-record'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" in the draft, its value, and its carry onto the order (cp-2b's store).
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -719,7 +719,7 @@ function acceptFactsOf(lines: readonly LineRow[], people: readonly PersonRow[], 
     quantity: line.quantity,
     byPerson: line.byPerson,
     peopleSizes: people.filter((person) => person.lineId === line.id).map((person) => (person.measureBy === 'SIZE' ? person.size : null)),
-    people: people.filter((person) => person.lineId === line.id).map((person) => ({ id: person.id, size: person.measureBy === 'SIZE' ? person.size : null })),
+    people: people.filter((person) => person.lineId === line.id).map((person) => ({ id: person.id, size: person.measureBy === 'SIZE' ? person.size : null, sheet: person.measureBy === 'SHEET' || person.measurementFileId !== null })),
     note: line.note,
     ownWords: isCatalogueLine(line) ? null : ownWordsOf(line),
     colourText: line.colourText,
@@ -958,6 +958,8 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     await carryLineAddresses(tx, read, lineMap) // s2-grid (D8): a line's own delivery address goes onto the order lines made from it
     await carryCustomerWords(tx, read, plan.lines, orderLines, await leathersOf(tx, plan, read)) // s2-lines-tabs: its note, its size and its material in words
     moved = await moveRequestFiles(tools, current.id, outcome.orderId, lineMap, await readPeople(tx, [current.id])) // s2-lines-tabs (N8): its files go with it, the SAME files
+    const unplaced = sheetsOnOrder(moved)
+    if (unplaced) made = { ...made, warnings: [...made.warnings, unplaced] }
     // owb- po1.5 (order workflow): the customer's own columns go with it — the request's columns ON it in their places, each request
     // line's values onto the order lines the map made from it (a line taken out is in no map: its values stay behind).
     ownColumns = await carryOwnColumns(tx, current, outcome.orderId, lineMap, actorId, now)

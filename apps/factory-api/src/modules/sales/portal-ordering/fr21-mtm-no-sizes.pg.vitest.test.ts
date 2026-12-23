@@ -22,6 +22,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { createOfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { toMeasureOf } from '../../production/baskets/to-measure'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
@@ -67,6 +68,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
   sales: office([grant(fromTemplate('sales'))]),
   manager: office([grant(fromTemplate('planner'))]),
+  measures: office([grant([...fromTemplate('planner'), 'sales.measurements.view'])]),
 }
 
 type Json = Record<string, any>
@@ -469,7 +471,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     const stopped = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
     expect(stopped.refused).toBe(true)
     const stop = (stopped.problems as Json[]).find((problem) => problem.code === 'SEVERAL_TO_MEASURE')
-    expect(stop, JSON.stringify(stopped.problems)).toMatchObject({ class: 'STRUCTURE', params: { line: 10, count: 3 }, said: { en: expect.stringContaining('for 3 people'), it: expect.stringContaining('per 3 persone') } })
+    expect(stop, JSON.stringify(stopped.problems)).toMatchObject({ class: 'STRUCTURE', params: { line: 10, count: 3 }, said: { en: expect.stringContaining('has 3 pieces and is made to measure'), it: expect.stringContaining('ha 3 capi ed è su misura') } })
     const material = stopped.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}
     await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version: await versionOf(orderId), ...material, override: { reason: REASON, codes: [...stopped.overrideCodes, 'SEVERAL_TO_MEASURE'] } }, 409)
     expect(await sizesNow(orderId)).toMatchObject([{ pieces: 3, sizes: null }])
@@ -492,6 +494,99 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     await refused('sales', 'POST', url, { version: await versionOf(orderId), lines: (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])).map((row, place) => (place === 0 ? { id: row.id, sizes: [{ size: 'MTM', quantity: 2 }] } : { id: row.id })) }, 400)
     const { cells } = await printedWith(orderId)
     expect(new Set(cells.map((cell) => cell.workOrderId)).size).toBe(3)
+  })
+
+  describe('a sheet of measures cuts one garment, up to the basket and the printed page', () => {
+    /** A made-up page of measures on a record, in the state a finished upload leaves it. */
+    async function sheetOn(recordType: 'PortalOrderRequestLine' | 'SalesOrderLine', recordId: string, name: string): Promise<string> {
+      const id = newId()
+      const [account] = await admin<{ id: string }>(`SELECT id::text AS id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant])
+      await force(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, 'DOCUMENT', 'MEASUREMENTS', $6, 'application/pdf', 4000, repeat('a', 64), $7, $8, 'AVAILABLE', '{OFFICE,PARTNER}', $9, now(), now())`,
+        [id, A.tenant, A.companyA, recordType, recordId, `${name}.pdf`, account!.id, `t/${A.tenant}/c/${A.companyA}/2026/${id}`, A.customer],
+      )
+      return id
+    }
+    /** A draft of one row counted by person; `riders`: a name with its size, or with its sheet. */
+    async function counted(kind: 'DESCRIBED' | 'MADE_TO_MEASURE', riders: Readonly<Record<string, string | null>>): Promise<{ id: string; version: number; lineId: string; files: Record<string, string> }> {
+      const draft = await draftWith({ kind, description: 'Made-up team suits as last year', styleId: G.style, colourwayId: G.black, ...(kind === 'DESCRIBED' ? { byPerson: true } : {}) })
+      const files: Record<string, string> = {}
+      for (const [name, size] of Object.entries(riders)) if (size === null) files[name] = await sheetOn('PortalOrderRequestLine', draft.lineId, name)
+      const people = Object.entries(riders).map(([name, size]) => ({ name: `Made-up ${name}`, ...(size === null ? { measureBy: 'SHEET', measurementFileId: files[name] } : { measureBy: 'SIZE', size }) }))
+      const roster = await ok('sales', 'POST', `/sales/order-requests/${draft.id}/lines/${draft.lineId}/people`, { version: draft.version, people })
+      return { ...draft, version: roster.request.version, files }
+    }
+    async function confirmed(draft: { id: string; version: number }, map?: Json[]): Promise<{ orderId: string; warnings: string[] }> {
+      const body = { version: draft.version, as: 'ORDER', ...(map ? { map } : {}) }
+      const asked = await call('sales', 'POST', confirmOf(draft.id), body)
+      const codes = asked.statusCode === 200 ? [] : (asked.json().error.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
+      expect(codes, 'who has a sheet waits for no size').not.toContain('SIZES_TO_FOLLOW')
+      const answer = asked.statusCode === 200 ? asked.json() : await ok('sales', 'POST', confirmOf(draft.id), { ...body, override: { reason: REASON, codes } })
+      return { orderId: answer.made.salesOrderId, warnings: (answer.made.warnings as { en: string }[]).map((words) => words.en) }
+    }
+    /** Each line after the print: its size, the page of measures printed with it, and whether its baskets are cut to a body. */
+    async function floorOf(orderId: string): Promise<[string, string | null, boolean][]> {
+      await printedWith(orderId)
+      const rows = await admin<{ line: string; cell: string; size: string }>(`SELECT l.id AS line, c.id AS cell, c.size FROM "SalesOrderLine" l JOIN "WorkOrderSize" c ON c."salesOrderLineId" = l.id WHERE l."orderId" = $1 ORDER BY l.seq, c.size`, [orderId])
+      const { pages } = await ok('measures', 'GET', `/production/orders/${orderId}/print-sheet`)
+      const names = new Map((await admin<{ id: string; name: string }>(`SELECT id, "originalName" AS name FROM "StoredFile" WHERE category = 'MEASUREMENTS'`)).map((file) => [file.id, file.name.replace('.pdf', '')]))
+      return database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+        const cut = await toMeasureOf(client, rows.map((row) => row.cell))
+        return rows.map((row) => [row.size, names.get((pages as Json[]).find((page) => page.kind === 'MEASUREMENTS' && page.salesOrderLineId === row.line)?.fileId) ?? null, cut.has(row.cell)])
+      })
+    }
+    const inSizes = async (work: () => Promise<void>) => {
+      await covered(true)
+      await force(`UPDATE "Style" SET sizes = $2, "mtmAllowed" = true WHERE id = $1`, [G.style, G.sizes])
+      try { await work() } finally { await force(`UPDATE "Style" SET sizes = '{}' WHERE id = $1`, [G.style]) }
+    }
+
+    it('a row in words counted by person: Anna in size 50 and Bo with a sheet: only Bo’s suit is cut to it', () =>
+      inSizes(async () => {
+        const { orderId, warnings } = await confirmed(await counted('DESCRIBED', { Anna: '50', Bo: null }))
+        expect(warnings.filter((words) => words.includes('of measures'))).toEqual([])
+        expect(await floorOf(orderId)).toEqual([['50', null, false], ['MTM', 'Bo', true]])
+      }))
+
+    it('the office types a size of ours for two riders with a sheet each: a line each, each cut to its own', () =>
+      inSizes(async () => {
+        const draft = await counted('MADE_TO_MEASURE', { Cleo: null, Dan: null })
+        const { orderId } = await confirmed(draft, [{ lineId: draft.lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 2 }] }] }])
+        expect(await floorOf(orderId)).toEqual([['50', 'Cleo', true], ['50', 'Dan', true]])
+      }))
+
+    it('two sizes for two riders with a sheet: nobody can know, so both are cut plain, the Confirm says it and the print asks', () =>
+      inSizes(async () => {
+        const draft = await counted('MADE_TO_MEASURE', { Eva: null, Fred: null })
+        const { orderId, warnings } = await confirmed(draft, [{ lineId: draft.lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 1 }] }] }])
+        expect(warnings).toContain('2 sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.')
+        const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+        expect((preview.problems as Json[]).filter((problem) => problem.code === 'MEASUREMENTS').map((problem) => [problem.class, problem.params])).toEqual([['WARN', { sheets: 2 }]])
+        expect(await floorOf(orderId)).toEqual([['50', null, false], ['52', null, false]])
+      }))
+
+    it('THE NET: a sheet laid on a line by hand: with several pieces, or beside another sheet, the print stops, whatever is ticked', () =>
+      inSizes(async () => {
+        const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up team jackets', styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 2 }] })
+        const { orderId } = await confirmed(draft)
+        const [line] = await admin<{ id: string; seq: number }>(`SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+        await sheetOn('SalesOrderLine', line!.id, 'Gina')
+        const stops = async () => {
+          const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+          const found = (preview.problems as Json[]).filter((problem) => problem.code.startsWith('SEVERAL_')).map((problem) => [problem.code, problem.class, problem.params])
+          if (found.length > 0) await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version: await versionOf(orderId), ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}), override: { reason: REASON, codes: [...preview.overrideCodes, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS'] } }, 409)
+          return found
+        }
+        expect(await stops()).toEqual([['SEVERAL_TO_MEASURE', 'STRUCTURE', { line: 10, count: 2 }]])
+        const second = await sheetOn('SalesOrderLine', line!.id, 'Hugo')
+        expect(await stops()).toEqual([['SEVERAL_TO_MEASURE', 'STRUCTURE', { line: 10, count: 2 }], ['SEVERAL_SHEETS', 'STRUCTURE', { line: 10, count: 2 }]])
+        await ok('sales', 'POST', `/sales/orders/${orderId}/amendments`, { version: await versionOf(orderId), lines: [{ id: line!.id, sizes: [{ size: '50', quantity: 1 }] }] }, 201)
+        expect(await stops()).toEqual([['SEVERAL_SHEETS', 'STRUCTURE', { line: 10, count: 2 }]])
+        await force(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, [second])
+        expect(await stops()).toEqual([])
+        expect(await floorOf(orderId)).toEqual([['50', 'Gina', true]])
+      }))
   })
 
   it('a size in words that the office answers with "made to measure" is a line for each piece too, and keeps the words', async () => {

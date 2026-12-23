@@ -1,5 +1,6 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
+import { sheetsOnOrderWords } from '@nexus/factory-domain/production/print-start/checks'
 import type { AcceptAs, AcceptLineMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { ApiError } from '../../../core/errors'
@@ -66,36 +67,47 @@ interface Made {
  * made from it, the draft's own onto the order. A row that became no line keeps its files (nothing is lost); so does an upload that never
  * arrived.
  *
- * A SHEET OF MEASURES goes to the garment of the person it is about, never to the first line: a suit is cut to the sheet on its line. The person who
- * names it on the request: their line; several who name one sheet: each of their lines (`also`: copies after the command). A sheet nobody names is
- * about all of them: every line that is made to measure without a size, never one in a normal size. Where nobody can know whose line is whose (the
- * office divided the row by hand), it goes to the order itself: its lines then say that their measures are missing, and nobody cuts by a guess.
+ * A SHEET OF MEASURES cuts every garment of the line it lies on, so it goes to a line only when everybody on that line names it: the people of the
+ * WHOLE request are asked, whichever row the sheet lies on (or none), and a sheet that names two garments of a rider, or several riders, goes to each of
+ * them (`also`: copies after the command). One that nobody names is of the one person of its row, or of its row's one garment. Every other sheet goes
+ * to the order itself, and that is said (sheetsOnOrderWords): nobody is cut by a guess.
  */
 export async function moveRequestFiles(tools: CommandTools, requestId: string, orderId: string, lineMap: readonly AcceptLineMapEntry[], people: readonly { readonly id: string; readonly lineId: string; readonly measurementFileId: string | null }[]): Promise<MovedFile[]> {
-  const ROW = 'PortalOrderRequestLine' as const
-  const divided = lineMap.filter((entry) => entry.into.length > 1)
-  const sheets = divided.length === 0 ? [] : await tools.tx.storedFile.findMany({ where: { recordType: ROW, recordId: { in: divided.map((entry) => entry.requestLineId) }, category: 'MEASUREMENTS' }, select: { id: true, recordId: true, seriesId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const toOrder = { recordType: 'SalesOrder' as const, recordId: orderId }
+  const rowIds = (await tools.tx.portalOrderRequestLine.findMany({ where: { requestId }, select: { id: true } })).map((row) => row.id)
+  const sheets = await tools.tx.storedFile.findMany({ where: { category: 'MEASUREMENTS', OR: [{ recordType: 'PortalOrderRequest', recordId: requestId }, { recordType: 'PortalOrderRequestLine', recordId: { in: rowIds } }] }, select: { id: true, recordType: true, recordId: true, seriesId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  // Every version of a sheet goes with it, so its series stays one.
+  const series = new Map<string, (typeof sheets)[number][]>()
+  for (const file of sheets) series.set(file.seriesId ?? file.id, [...(series.get(file.seriesId ?? file.id) ?? []), file])
+  const lines = lineMap.flatMap((entry) => entry.into)
   const also = new Map<string, readonly string[]>()
-  const moves: FileMove[] = [{ from: { recordType: 'PortalOrderRequest', recordIds: [requestId] }, to: { recordType: 'SalesOrder', recordId: orderId }, uploadsStay: true }]
-  for (const entry of lineMap) {
-    if (entry.into.length === 0) continue
-    const from = { recordType: ROW, recordIds: [entry.requestLineId] }
-    // Every version of a sheet goes with it, so its series stays one.
-    const series = new Map<string, string[]>()
-    for (const file of sheets) if (file.recordId === entry.requestLineId) series.set(file.seriesId ?? file.id, [...(series.get(file.seriesId ?? file.id) ?? []), file.id])
-    for (const fileIds of series.values()) {
-      const ofRow = people.filter((person) => person.lineId === entry.requestLineId)
-      const naming = ofRow.filter((person) => person.measurementFileId !== null && fileIds.includes(person.measurementFileId))
-      // The sheet of a row with one person is that person's, named or not.
-      const named = (naming.length > 0 ? naming : ofRow.length === 1 ? ofRow : []).map((person) => person.id)
-      const lines = entry.into.filter((line) => (named.length > 0 ? line.people?.some((id) => named.includes(id)) : line.measured)).map((line) => line.lineId)
-      moves.push({ from, fileIds, to: lines[0] === undefined ? { recordType: 'SalesOrder', recordId: orderId } : { recordType: 'SalesOrderLine', recordId: lines[0] }, uploadsStay: true })
-      if (lines.length > 1) for (const id of fileIds) also.set(id, lines.slice(1))
+  const moves: FileMove[] = []
+  for (const versions of series.values()) {
+    const [first] = versions as [(typeof sheets)[number]]
+    const fileIds = versions.map((file) => file.id)
+    const row = first.recordType === 'PortalOrderRequestLine' ? first.recordId! : null
+    const made = lineMap.find((entry) => entry.requestLineId === row)?.into ?? []
+    const ofRow = people.filter((person) => person.lineId === row)
+    const naming = people.filter((person) => person.measurementFileId !== null && fileIds.includes(person.measurementFileId))
+    const names = new Set((naming.length > 0 ? naming : ofRow.length === 1 ? ofRow : []).map((person) => person.id))
+    const to = (names.size > 0 ? lines.filter((line) => line.people !== undefined && line.people.length > 0 && line.people.every((id) => names.has(id))) : made.length === 1 && made[0]!.alone ? made : []).map((line) => line.lineId)
+    // A row that became no line keeps what is on it.
+    if (to.length === 0 && row !== null && made.length === 0) continue
+    for (const recordType of ['PortalOrderRequest', 'PortalOrderRequestLine'] as const) {
+      const from = versions.filter((file) => file.recordType === recordType)
+      if (from.length > 0) moves.push({ from: { recordType, recordIds: [...new Set(from.map((file) => file.recordId!))] }, fileIds: from.map((file) => file.id), to: to[0] === undefined ? toOrder : { recordType: 'SalesOrderLine', recordId: to[0] }, uploadsStay: true })
     }
-    // What is left of the row (of a row that stayed one line, its sheets too).
-    moves.push({ from, to: { recordType: 'SalesOrderLine', recordId: entry.into[0]!.lineId }, uploadsStay: true })
+    if (to.length > 1) for (const id of fileIds) also.set(id, to.slice(1))
   }
+  moves.push({ from: { recordType: 'PortalOrderRequest', recordIds: [requestId] }, to: toOrder, uploadsStay: true })
+  for (const entry of lineMap) if (entry.into.length > 0) moves.push({ from: { recordType: 'PortalOrderRequestLine', recordIds: [entry.requestLineId] }, to: { recordType: 'SalesOrderLine', recordId: entry.into[0]!.lineId }, uploadsStay: true })
   return (await moveFilesInCommand(tools, moves)).map((file) => (also.has(file.fileId) ? { ...file, also: also.get(file.fileId)! } : file))
+}
+
+/** How many sheets of measures lie on the order and on none of its lines; null: none. */
+export function sheetsOnOrder(moved: readonly MovedFile[]): Words | null {
+  const count = moved.filter((file) => file.category === 'MEASUREMENTS' && file.to.recordType === 'SalesOrder').length
+  return count === 0 ? null : sheetsOnOrderWords(count)
 }
 
 /** The logos of the request (its own and its lines'), carried to the order or quote it became (see the module's head). `files`: the store, asked only when a logo is copied. */

@@ -3,7 +3,7 @@ import type { Problem } from './rules' // B-CP-075: each problem's part of the c
 // B-CP-077: the accept's line map (a size run's shape, the order line's text limits).
 import type { Issue } from '../../core/errors'
 import { MAX_QUOTE_LINES, MAX_TEXT } from '../quotes/quotes'
-import { forItsPeople, type LinePerson } from './whose-line'
+import { forItsPeople, sheetsForTheRest, type LinePerson } from './whose-line'
 import { lineShapeProblems } from './rules'
 // B-CP-076: the customer's amount of a price (the price check's own rounding).
 import { brandAmountOf } from '../brand-prices/match'
@@ -319,7 +319,8 @@ export function acceptPlanOf(input: {
   const mappable = (line: AcceptLineFacts): boolean => isCustom(line) || !completeLine(line)
   // owr-s2-ov2b: an ORDER takes a counted row as it is when its sizes may follow.
   // A made-to-measure row never waits for a size: its pieces without one are made to measure (forItsPeople).
-  const toFollow = (line: Pick<AcceptLineFacts, 'kind'>): boolean => input.as === 'ORDER' && (input.sizesToFollow === true || line.kind === 'MADE_TO_MEASURE')
+  // Nor does who is measured by a sheet, in a row of any kind.
+  const toFollow = (line: Pick<AcceptLineFacts, 'kind' | 'people'>): boolean => input.as === 'ORDER' && (input.sizesToFollow === true || line.kind === 'MADE_TO_MEASURE' || sheetsForTheRest(line))
   const takenAsIs = (line: AcceptLineFacts): boolean => completeLine(line) || (toFollow(line) && countedRow(line))
   const mapped = new Map<string, { readonly entry: AcceptMapEntry; readonly index: number }>()
   input.map.forEach((entry, index) => {
@@ -430,16 +431,16 @@ export function acceptPlanOf(input: {
 export interface AcceptLineMapEntry {
   readonly requestLineId: string
   readonly requestSeq: number
-  /** `people`: whom the line is made for (their ids on the request); `measured`: to measure, with no size. */
-  readonly into: readonly { readonly lineId: string; readonly seq: number; readonly people?: readonly string[] | undefined; readonly measured?: boolean | undefined }[]
+  /** `people`: whom the line is made for (their ids on the request); `alone`: there is one garment on it. */
+  readonly into: readonly { readonly lineId: string; readonly seq: number; readonly people?: readonly string[] | undefined; readonly alone?: boolean | undefined }[]
 }
 
 /**
  * The map from the plan and the lines made, in the plan's order: `made` are the new order (or quote) lines in their own order;
  * `left` the plan's places a copy left out (a quote leaves out a style no longer sold), so the made lines pair with the rest.
  */
-export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 'requestSeq' | 'people' | 'measured'>[], made: readonly { readonly id: string; readonly seq: number }[], left: ReadonlySet<number> = new Set()): AcceptLineMapEntry[] {
-  const out = new Map<string, { requestLineId: string; requestSeq: number; into: { lineId: string; seq: number; people?: readonly string[]; measured?: boolean }[] }>()
+export function lineMapOf(plan: readonly (Pick<PlannedLine, 'requestLineId' | 'requestSeq' | 'people' | 'pieces'> & { readonly sizes?: PlannedLine['sizes'] | undefined })[], made: readonly { readonly id: string; readonly seq: number }[], left: ReadonlySet<number> = new Set()): AcceptLineMapEntry[] {
+  const out = new Map<string, { requestLineId: string; requestSeq: number; into: { lineId: string; seq: number; people?: readonly string[]; alone?: boolean }[] }>()
   let next = 0
   plan.forEach((line, place) => {
     const entry = out.get(line.requestLineId) ?? { requestLineId: line.requestLineId, requestSeq: line.requestSeq, into: [] }
@@ -447,7 +448,7 @@ export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 're
     if (left.has(place)) return
     const row = made[next]
     next += 1
-    if (row) entry.into.push({ lineId: row.id, seq: row.seq, ...(line.people ? { people: line.people.map((person) => person.id) } : {}), ...(line.measured ? { measured: true } : {}) })
+    if (row) entry.into.push({ lineId: row.id, seq: row.seq, ...(line.people ? { people: line.people.map((person) => person.id) } : {}), ...((line.pieces ?? (line.sizes ?? []).reduce((sum, size) => sum + size.quantity, 0)) === 1 ? { alone: true } : {}) })
   })
   return [...out.values()]
 }
