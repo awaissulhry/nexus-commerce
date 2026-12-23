@@ -790,6 +790,16 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     expect(await admin(`SELECT count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND "recordType" = 'SalesOrder' AND "recordId" = $2`, [Object.values(draft.files), orderId])).toEqual([{ n: 2 }])
   })
 
+  it('one piece typed for a row of two people, and a sheet that nobody names: nobody knows whose, so it lies on the order', async () => {
+    const two = await rowOf('PO-WHOSE-5', ['nobody'], () => [{ name: 'Made-up Diciannove', measureBy: 'LATER' }, { name: 'Made-up Venti', measureBy: 'LATER' }])
+    expect(await garments(await confirmedOf(two, [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }]))).toEqual([['50', [], null]])
+    expect(said).toHaveLength(1)
+    // A row of one person: it is theirs, named or not.
+    const one = await rowOf('PO-WHOSE-6', ['ventuno'], () => [{ name: 'Made-up Ventuno', measureBy: 'LATER' }])
+    expect(await garments(await confirmedOf(one))).toEqual([['MTM', ['ventuno'], 'Made-up Ventuno']])
+    expect(said).toEqual([])
+  })
+
   it('a sheet is of who names it, wherever it lies: a jacket and trousers of one rider, a rider of another row, one on the draft itself', async () => {
     const draft = await rowOf('PO-WHOSE-4', ['sedici'], (files) => [
       { name: 'Made-up Sedici', measureBy: 'SHEET', measurementFileId: files.sedici },
