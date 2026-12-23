@@ -43,7 +43,7 @@ export function designerContactApiOf(client: ApiClient) {
     passes: (order: OrderRef, signal?: AbortSignal): Promise<PassesRead> => client.get(passes(order), { schema: passesSchema, ...(signal ? { signal } : {}) }),
     handOver: (order: OrderRef, body: { readonly kind: 'MESSAGE' | 'ASK'; readonly body: string; readonly attachments?: readonly string[] }, key: string) => client.post(passes(order), { body, schema: onePassSchema, idempotencyKey: key }),
     show: (order: OrderRef, body: { readonly userId: string; readonly messageId?: string; readonly approvalRequestId?: string }) => client.post(`${passes(order)}/show`, { body, schema: onePassSchema, idempotencyKey: newIdempotencyKey() }),
-    send: (pass: Pick<Pass, 'id' | 'version'>, more: { readonly body?: string; readonly namesNoOtherCustomer?: boolean; readonly pricesInWordsOk?: boolean } = {}) =>
+    send: (pass: Pick<Pass, 'id' | 'version'>, more: { readonly body?: string; readonly namesNoOtherCustomer?: boolean; readonly sameFileOk?: boolean; readonly pricesInWordsOk?: boolean } = {}) =>
       client.post(`/designer-passes/${enc(pass.id)}/send`, { body: { version: pass.version, ...more }, schema: onePassSchema }),
     decline: (pass: Pick<Pass, 'id' | 'version'>) => client.post(`/designer-passes/${enc(pass.id)}/decline`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: newIdempotencyKey() }),
     takeBack: (pass: Pick<Pass, 'id' | 'version'>, key?: string) => client.post(`/designer-passes/${enc(pass.id)}/take-back`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: key ?? newIdempotencyKey() }),

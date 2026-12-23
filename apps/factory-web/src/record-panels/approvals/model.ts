@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../lib/window-shell/override'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError, issuePath } from '../../lib/api/errors'
 import type { OfficeRequest } from './api'
@@ -42,7 +44,7 @@ export interface ApprovalsPanelModel {
   can: { ask: boolean }
   read: { status: 'loading' } | { status: 'ready'; kinds: ApprovalKind[]; held: string | null; requests: OfficeRequest[] } | { status: 'failed'; problem: string }
   /** The ask dialog, open with its draft and the problems of its last try (message keys of `record-approvals`). */
-  ask: { draft: AskDraft; problems: Partial<Record<AskField, string>>; problem: string | null } | null
+  ask: { draft: AskDraft; problems: Partial<Record<AskField, string>>; problem: string | null; /** What a person may say yes to and ask all the same (one waits already; the factory has the same file). */ warnings?: readonly OverrideWarning[] | null } | null
   /** The record's files that may go with a request (null while the files are read). */
   files: readonly AskFile[] | null
   /** The record's partner as the page knows it, and its addresses on file. */
@@ -62,7 +64,8 @@ export interface ApprovalsPanelActions {
   onRetry?: () => void
   onAsk?: (open: boolean) => void
   onDraft?: (change: Partial<AskDraft>) => void
-  onSend?: () => void
+  onSend?: (override?: OverrideInput) => void
+  onWarningsClose?: () => void
   onWithdraw?: (requestId: string | null) => void
   onWithdrawReason?: (reason: string) => void
   onWithdrawConfirm?: () => void
@@ -143,6 +146,7 @@ export function askRefusal(error: unknown): { problems: Partial<Record<AskField,
   if (error.kind === 'conflict') {
     const paths = error.issues.map((issue) => issuePath(issue).replace(/\./g, '/'))
     if (paths.includes('refusal/SUPPRESSED')) return { problems: { email: 'ask.problem.suppressed' }, problem: null }
+    if (paths.includes('refusal/SAME_FILE_HERE')) return { problems: { fileIds: 'ask.problem.sameFile' }, problem: null }
     if (paths.some((path) => path.startsWith('refusal/'))) return { problems: {}, problem: 'ask.problem.refused' }
     return { problems: {}, problem: error.code === 'invalid_state' ? 'ask.problem.held' : 'ask.problem.open', reload: true }
   }

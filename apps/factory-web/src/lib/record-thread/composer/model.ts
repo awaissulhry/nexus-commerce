@@ -81,6 +81,8 @@ export interface ComposerContext {
    * they put into the box themselves goes, no other file of the record. Absent: they go.
    */
   showsFiles?: boolean | 'OWN'
+  /** What the server says about the files in the box, before the press (absent: nothing to ask). */
+  sameFile?: SameFile | undefined
   // ---- F-SA-282 (sales page plan R7; the Orders sheet's Reply to N): N mode — the same words go into the own conversation of each of
   // N records of ONE customer, in the portal only (an office note on N records is Note to N…; a mail goes per record).
   many?: boolean
@@ -148,6 +150,8 @@ export interface ComposerDraft {
   // writer's tick "This text names no other customer" (`namesNoOtherCustomer`), sent with the next try.
   namesOther?: boolean
   namesNoOtherCustomer?: boolean
+  /** The writer said that the files the factory has already are right for this customer: for these files (`sameFileKey`), not for others. */
+  sameFileOk?: string
   // ---- F-CP-147 (B-CP-020): the API held these words once — they look like a price (409 NAMES_A_PRICE); the next Send of the SAME
   // words is "Send anyway" (pricesInWordsOk). A change of the words, of the audience, or a saved reply lets it go (checked again).
   namesPrice?: boolean
@@ -284,6 +288,19 @@ export const trayModeOf = (mode: ComposerMode): ComposerMode => (mode === 'porta
 
 /** What is written now goes to the customer, and this person's own files cannot go with it. */
 export const filesStay = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === false && draft.mode === 'portal' && !draft.forFloor
+
+/** What the server says about the files in the box before the press: one the factory has already is asked about once, or does not go as a new one. */
+export interface SameFile {
+  readonly word: 'ASK' | 'STAYS'
+  /** Which files it was said about: other files are asked about again. */
+  readonly key: string
+}
+/** Whether the box asks it now: the customer reads this message, and its files are the ones that were looked at. */
+export const sameFileAsked = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'sameFile'>): SameFile | null => (draft.mode === 'portal' && !draft.forFloor ? (context.sameFile ?? null) : null)
+export const sameFileSaid = (draft: Pick<ComposerDraft, 'mode' | 'forFloor' | 'sameFileOk'>, context: Pick<ComposerContext, 'sameFile'>): boolean => {
+  const asked = sameFileAsked(draft, context)
+  return asked?.word === 'ASK' && draft.sameFileOk === asked.key
+}
 
 /** The name in the empty box's hint, short enough for one line of a phone: whole words, never half of one. The tab above says it whole. */
 export function hintName(name: string): string {
@@ -445,6 +462,9 @@ export function heldReason(
   if (floorAsks(draft, context)) return { key: 'held.floorPick' }
   // ---- F-SA-282a (B-SA-073): the API held the text — it names another customer of ours — until it changes or the writer ticks it.
   if (namesOtherAsked(draft) && draft.namesNoOtherCustomer !== true) return { key: 'held.namesOther' }
+  const same = sameFileAsked(draft, context)
+  if (same?.word === 'STAYS') return { key: 'held.sameFileStays' }
+  if (same && !sameFileSaid(draft, context)) return { key: 'held.sameFile', params: { party: context.party?.name ?? '' } }
   const crossed = crossedAsked(draft)
   if (crossed) return { key: `held.crossed.${crossed}`, params: { party: context.party?.name ?? '' } }
   return null

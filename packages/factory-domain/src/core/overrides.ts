@@ -123,7 +123,7 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  * the law on purpose: MEASURES_NOT_COMPARED (a made-to-measure piece whose certificate covers it: a main measure was compared,
  * another place was not). The certificate's own answer is no tick, and without one main measure it asks for words (NO_MEASURE_COMPARED).
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', 'SAME_FILE_KNOWN', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

@@ -94,19 +94,46 @@ export interface TwinFile extends OwnFile {
   /** Its content is another customer's: it stands on their record or in their chat (platform/files/content-wall). */
   readonly walled: boolean
   readonly withThisCustomer: boolean
+  /** One of our own people in the office put it here (never a customer, a mail or the floor). */
+  readonly byOffice: boolean
+  /** The same person put it into a chat or a note a moment after it came: it was that message's own photo or file. */
+  readonly forAMessage: boolean
+  /** It is the picture of an order. */
+  readonly ordersPicture: boolean
+  /** It was taken away again. */
+  readonly deleted: boolean
 }
 
-/** The writer's own upload that went nowhere yet, for this same customer: the same photo put into the box twice. */
-const wentNowhere = (twin: TwinFile, writerId: string): boolean => !twin.walled && !twin.measures && isOwnNewFile(twin, writerId, twin.createdAt)
+/** GOES: nothing to say. ASK: a person says once that it is right for this customer. STAYS: it does not go as a new file. */
+export type ContentWord = 'GOES' | 'ASK' | 'STAYS'
+
+const isPlain = (twin: TwinFile): boolean => !twin.measures && !twin.ordersPicture && twin.createdById !== null && isOwnNewFile({ ...twin, onAMessage: false }, twin.createdById, twin.createdAt)
+
+/** The writer's own upload that went nowhere: put into this customer's box twice, or into another box by mistake and taken out again. */
+const wentNowhere = (twin: TwinFile, writerId: string): boolean => isPlain(twin) && twin.createdById === writerId && !twin.onAMessage && (!twin.walled || twin.deleted)
+
+/** Our own people's photo or file that another customer's chat holds: it can show their goods, or it is one notice for everybody. Only a person knows. */
+const isOurPhotoThere = (twin: TwinFile, writerId: string): boolean => twin.byOffice && isPlain(twin) && (twin.forAMessage || (twin.createdById === writerId && !twin.onAMessage))
 
 /**
- * Whether what lies here already holds a new file back, whatever its name is now. Another customer's content always does, also a photo of our own people
- * that went into that customer's chat (it can show their goods); so do a paper with prices and a body's measures. A colleague's file, or one that stands on
- * an internal note, holds it too, unless this customer has the same already: taken down, renamed and put into the box, it is still that file.
+ * What another customer's content says about a file that is to go to this one, at every door (a message, a question): what came from them, or stands on
+ * their record as their design, picture, paper or file, stays theirs; our own people's photo in their chat is asked about.
  */
-export function contentIsHeld(twins: readonly TwinFile[], writerId: string): boolean {
+export function anothersContent(twins: readonly TwinFile[], writerId: string): ContentWord {
+  const theirs = twins.filter((twin) => twin.walled && !wentNowhere(twin, writerId))
+  return theirs.length === 0 ? 'GOES' : theirs.every((twin) => isOurPhotoThere(twin, writerId)) ? 'ASK' : 'STAYS'
+}
+
+/**
+ * What lies here already says about a writer's own new file, whatever its name is now. A paper with prices, a body's measures and a filed paper stay: taken
+ * down, renamed and put into the box, they are still that. A colleague's file, one on an internal note and our own photo in another customer's chat are
+ * asked about, once: what this customer has already goes.
+ */
+export function contentWord(twins: readonly TwinFile[], writerId: string): ContentWord {
   const counted = twins.filter((twin) => !wentNowhere(twin, writerId))
-  return counted.some((twin) => twin.walled || twin.priced || twin.measures) || (counted.length > 0 && !counted.some((twin) => twin.withThisCustomer))
+  if (counted.some((twin) => twin.priced || twin.measures) || anothersContent(counted, writerId) === 'STAYS') return 'STAYS'
+  if (counted.length === 0 || counted.some((twin) => twin.withThisCustomer)) return 'GOES'
+  return counted.some((twin) => twin.category !== null || twin.documentTypeCode !== null) ? 'STAYS' : 'ASK'
 }
 
 /** The switch and the file together. */

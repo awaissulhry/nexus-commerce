@@ -37,7 +37,7 @@ import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-pan
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { takeBackMail, type MessageLinks } from './api'
-import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
+import { discardUpload, draftOfTaken, lookAtFiles, sameFileOf, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type FileWord, type LinkedMessage, type WaitingMessage } from './waiting'
 import { backInBox, inWhoseName, NO_MAIL_NAMES } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, answerFloorAsk, postFloorNote } from './api'
@@ -50,7 +50,7 @@ import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/
 import { correctionWay } from '../../../lib/record-thread/card/model'
 import { answersFloor, floorLocked, floorToOf, withoutCrossed, type ComposerMode, type DraftLink, type VoiceAudience } from '../../../lib/record-thread/composer/model'
 // F-SA-282a (B-SA-073): the API held a portal text that names another customer: the box holds it with the tick, then it goes again.
-import { heldForNamesOther, namesNoOtherCustomerOf } from '../../../lib/record-thread/composer/model'
+import { heldForNamesOther, namesNoOtherCustomerOf, sameFileSaid } from '../../../lib/record-thread/composer/model'
 // F-CP-147 (B-CP-020): words that look like a price are held once with a warning; "Send anyway" sends them with pricesInWordsOk.
 import { heldForNamesPrice, pricesInWordsOkOf } from '../../../lib/record-thread/composer/model'
 import { namesPriceRefused } from '../../../lib/record-thread/send-check/model'
@@ -694,6 +694,18 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         .map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, available: file.status === 'AVAILABLE', shared: partyId !== null && file.partyId === partyId && (file.visibility.includes('PARTNER') || file.visibility.includes('LINK')), ...(file.locked ? { locked: file.locked } : {}) /* F-CP-144: never offered to attach */ })),
     [files, partyId],
   )
+  // Before the press: does the factory have one of these files already? Asked once for each file that is to go to the customer.
+  const [fileWords, setFileWords] = useState<Readonly<Record<string, FileWord>>>({})
+  const goingIds = work.draft.mode === 'portal' && !work.draft.forFloor && !passesOn ? sendable(work.files).map((file) => file.fileId as string) : []
+  const unasked = goingIds.filter((id) => !(id in fileWords)).join(',')
+  useEffect(() => {
+    if (unasked === '') return
+    const control = new AbortController()
+    // Not answered: the press says it (the server asks again there).
+    lookAtFiles(api, key, unasked.split(','), control.signal).then((words) => setFileWords((now) => ({ ...now, ...words }))).catch(() => undefined)
+    return () => control.abort()
+  }, [api, key, unasked])
+  const sameFile = sameFileOf(goingIds, fileWords)
   const context: ComposerContext = {
     recordType: host.record.type,
     recordId: host.record.id, // owr-s1-7b: the chat panel's @ is for THIS chat only
@@ -713,6 +725,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
     // other file of the record, and everybody else's, needs the right to share files.
     ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles && held.has('orders.manage') ? ('OWN' as const) : false }),
+    ...(sameFile ? { sameFile } : {}),
     // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
     ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
@@ -943,11 +956,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
 
-  const sendPortal = async (item: { key: string; idempotencyKey: string; body: string; attachments: string[]; links?: MessageLinks; snapshot: Work; /* F-SA-282a */ namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] }) => {
+  const sendPortal = async (item: { key: string; idempotencyKey: string; body: string; attachments: string[]; links?: MessageLinks; snapshot: Work; /* F-SA-282a */ namesNoOtherCustomer?: boolean; sameFileOk?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] }) => {
     setSending(true)
     try {
       // Checked now, then it waits ten seconds on the server with Undo.
-      const waiting = await writeToCustomer(api, key, { body: item.body, attachments: item.attachments, ...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {}), ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
+      const waiting = await writeToCustomer(api, key, { body: item.body, attachments: item.attachments, ...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {}), ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.sameFileOk ? { sameFileOk: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
       waitingWork.current.set(waiting.id, item.snapshot)
       setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], waiting) }))
       setWork((now) => ({ ...now, outbox: now.outbox.filter((entry) => entry.key !== item.key) }))
@@ -959,6 +972,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         return
       }
       // ---- end F-CP-147
+      // The factory got the same file meanwhile (or the look before the press had no answer): back into the box, which asks it now.
+      if (refusalCode(error) === 'SAME_FILE_ASK') {
+        const snapshot = item.snapshot
+        setFileWords((now) => ({ ...now, ...Object.fromEntries(item.attachments.map((id) => [id, 'ASK' as const])) }))
+        setWork((now) => ({ ...now, draft: { ...snapshot.draft, sameFileOk: undefined }, files: snapshot.files, outbox: now.outbox.filter((entry) => entry.key !== item.key) }))
+        return
+      }
       const refusal = portalRefusal(error)
       if (refusal) {
         // The person must change it: the text and files come back into the box, with why. Nobody reads the portal here: the choice goes.
@@ -1102,7 +1122,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // owr-s1-7b: the people of the chat the text names (ids still written in it, at most 20) — only while the panel shows THIS chat.
       const named = chatMentions ? chatMentionsIn(now.draft.body, chatMentions) : []
       const card: CardMessage = { id: outboxKey, kind: 'ours', channel: 'PORTAL', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: now.draft.body, mentions: named.map((person) => person.name), files: [], ...mineOf }
-      const item = { key: outboxKey, idempotencyKey, body: now.draft.body, attachments, links, snapshot: now, /* F-SA-282a */ namesNoOtherCustomer: namesNoOtherCustomerOf(now.draft), /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft), /* owr-s1-7b */ mentions: named.map((person) => person.id) }
+      const item = { key: outboxKey, idempotencyKey, body: now.draft.body, attachments, links, snapshot: now, /* F-SA-282a */ namesNoOtherCustomer: namesNoOtherCustomerOf(now.draft), sameFileOk: sameFileSaid(now.draft, contextRef.current), /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft), /* owr-s1-7b */ mentions: named.map((person) => person.id) }
       retries.current.set(outboxKey, () => sendPortal(item))
       setWork((latest) => ({ ...latest, draft: { mode: latest.draft.mode, body: '', forFloor: false }, notes: [], files: [], followUp: false /* B-TH-289 */, outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))
       forgetDraft()
@@ -1389,8 +1409,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onFiles: addFiles,
     onRemoveFile: (fileKey) => {
       uploads.current.delete(fileKey)
-      dropPreview(workRef.current.files.find((file) => file.key === fileKey))
+      const gone = workRef.current.files.find((file) => file.key === fileKey)
+      dropPreview(gone)
       setWork((now) => ({ ...now, files: now.files.filter((file) => file.key !== fileKey) }))
+      // It was put in here and goes nowhere: it does not stay on the record (a photo dropped into the wrong chat).
+      if (gone?.fileId && gone.source === 'device') void discardUpload(api, gone.fileId).then(() => loadFiles()).catch(() => undefined)
     },
     onRetryFile: (fileKey) => {
       const file = uploads.current.get(fileKey)

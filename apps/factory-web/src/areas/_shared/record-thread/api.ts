@@ -263,13 +263,14 @@ export async function postPortalReplyKeyed(api: ApiClient, record: RecordKey, in
 }
 
 /** What a message to the customer says: at once (Reply to N), or from the box, where it waits its ten seconds first (./waiting.ts). */
-export type ReplyBody = { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks
+export type ReplyBody = { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /** A file the factory has already is right for this customer. */ sameFileOk?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks
 export const replyBodyOf = (input: ReplyBody) => ({
   body: input.body,
   attachments: [...input.attachments],
   ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
   ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}),
   ...(input.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), // F-SA-282a
+  ...(input.sameFileOk ? { sameFileOk: true } : {}),
   ...(input.pricesInWordsOk ? { pricesInWordsOk: true } : {}), // F-CP-147 (B-CP-020): "Send anyway" after the price warning
   ...(input.about ? { about: { kind: input.about.kind, id: input.about.id } } : {}), // F-SA-265
   // owr-s1-7b (S1-contract § 4): the people of the chat the reply names (400 refusal/MENTION_NOT_IN_CHAT for anyone outside it).

@@ -4,16 +4,17 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { isBodyData } from '@nexus/factory-domain/files/measurements'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
-import { contentIsHeld, mayOwnFileGo } from '@nexus/factory-domain/threads/chat/waiting'
+import { mayOwnFileGo } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
 import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
+import { serverClock } from '../../core/time'
 import { contentWalledFor } from '../files/content-wall'
+import { knownContentOf, OWN_FILE, wordFor } from '../files/known-content'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
 import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
@@ -75,6 +76,8 @@ export interface ReplyInput {
   readonly correctsMessageId?: string | undefined
   // ---- B-SA-073: the writer's tick "This text names no other customer" (R-47).
   readonly namesNoOtherCustomer?: boolean | undefined
+  /** The writer's tick "The same file is in the factory already: it is right for this customer". */
+  readonly sameFileOk?: boolean | undefined
   // ---- B-SA-061: the part of its order the reply is about (a sales order's reply only; never a work order).
   readonly about?: About | undefined
   // ---- B-CP-020: the writer's "Send it anyway" for words that look like a price.
@@ -151,17 +154,21 @@ interface ReadyReply {
   readonly links: { readonly replyToMessageId: string | null; readonly correctsMessageId: string | null }
 }
 
-const sharedFilesProblems = (tx: CommandTx, context: OfficeContext, thread: ThreadRow, _wall: WallScope, fileIds: readonly string[], _now: Date): Promise<Issue[]> => attachmentProblems(tx, context, thread, fileIds, 'PARTNER')
+const sharedFilesProblems = (tx: CommandTx, context: OfficeContext, thread: ThreadRow, _wall: WallScope, fileIds: readonly string[], _now: Date, _sameFileOk: boolean): Promise<Issue[]> => attachmentProblems(tx, context, thread, fileIds, 'PARTNER')
 
-/** What factory-domain threads/chat/waiting asks of a writer's own new file. */
-const OWN_FILE = { createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true } as const
+/** Never whose the same file is, or where: only that it is no new one. */
+function refusedFile(code: 'NO_SHARE_RIGHT' | 'SAME_FILE_ASK' | 'SAME_FILE_HERE', path: string): Issue[] {
+  const words = chatDoorWords(code, 'office', 'en')
+  return [{ path: `refusal/${code}`, message: words }, { path, message: words }]
+}
 
 /**
  * The files of a message that waits: files of this record its writer may open, whose content is this customer's to see, and that the customer has
  * already — or that the writer may share (files.manage over the customer; a designer the office lets write: their own), as every share asks; or, for who
- * manages this customer's orders, their own new file of a moment ago (factory-domain threads/chat/waiting CHAT_SWITCHES).
+ * manages this customer's orders, their own new file of a moment ago (factory-domain threads/chat/waiting CHAT_SWITCHES). What lies here already with the
+ * same content (../files/known-content.ts) may hold it, or ask the writer once: `sameFileOk` is their "it is right for this customer".
  */
-async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: ThreadRow, wall: WallScope, fileIds: readonly string[], now: Date): Promise<Issue[]> {
+async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: Pick<ThreadRow, 'recordType' | 'recordId' | 'companyId' | 'partyId'>, wall: WallScope, fileIds: readonly string[], now: Date, sameFileOk: boolean): Promise<Issue[]> {
   const issues = await attachmentProblems(tx, context, thread, fileIds, 'OFFICE')
   if (issues.length > 0 || fileIds.length === 0 || thread.partyId === null) return issues
   const actor = actorOf(context)
@@ -170,22 +177,9 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     select: { ...OWN_FILE, id: true, companyId: true, partyId: true, visibility: true, sha256: true, contentType: true, supersededAt: true },
   })
   const walled = await contentWalledFor(tx, thread.partyId, fileIds)
-  // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of a file that lies here as somebody's.
-  const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true } })
-  const twinIds = twins.map((twin) => twin.id)
-  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds, ...twinIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
-  const twinWalled = await contentWalledFor(tx, thread.partyId, twinIds)
-  const isHeld = (sha256: string): boolean =>
-    contentIsHeld(
-      twins.filter((twin) => twin.sha256 === sha256).map((twin) => ({
-        ...twin,
-        onAMessage: carried.has(twin.id),
-        measures: isBodyData(twin),
-        walled: twinWalled.has(twin.id),
-        withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === thread.partyId && twin.visibility.includes('PARTNER'),
-      })),
-      context.actorId,
-    )
+  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
+  const { partyId } = thread
+  const known = await knownContentOf(tx, rows, { partyId, writerId: context.actorId })
   const own = designerStepOf(actor, thread.recordType, wall) === 'WRITE'
   const byId = new Map(rows.map((row) => [row.id, row] as const))
   return fileIds.flatMap((fileId, index): Issue[] => {
@@ -200,13 +194,14 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     if (file.visibility.includes('PARTNER')) return []
     // An earlier version is never shared more widely (the database holds the same rule): the newest one goes.
     if (file.supersededAt !== null) return [{ path, message: 'There is a newer version of this file: take that one.' }]
-    if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
-    const mine = can(actor, ORDERS_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId }) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)
-    if (mine && !isHeld(file.sha256)) return []
-    // Never whose the same file is: only that it is no new one.
-    const code = mine ? 'SAME_FILE_HERE' : 'NO_SHARE_RIGHT'
-    const words = chatDoorWords(code, 'office', 'en')
-    return [{ path: `refusal/${code}`, message: words }, { path, message: words }]
+    const at = { companyId: file.companyId, siteId: null, partyId }
+    const shares = (own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, at)
+    const mine = !shares && can(actor, ORDERS_MANAGE, at) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)
+    if (!shares && !mine) return refusedFile('NO_SHARE_RIGHT', path)
+    const { asNew, anothers } = known.get(fileId)!
+    const word = wordFor(actor, { companyId: file.companyId, partyId }, mine ? asNew : anothers)
+    if (word === 'GOES' || (word === 'ASK' && sameFileOk)) return []
+    return refusedFile(word === 'ASK' ? 'SAME_FILE_ASK' : 'SAME_FILE_HERE', path)
   })
 }
 
@@ -214,15 +209,32 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
  * The files of a message that waited, asked again by its writer's rights of NOW, before one of them is shown (chat/waiting.ts). `writtenAt`: "a file of a
  * moment ago" is meant at the press, however late it goes. One that is shown already (a try after a crash) is not asked twice.
  */
-export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date): Promise<void> {
+export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date, sameFileOk: boolean): Promise<void> {
   if (fileIds.length === 0) return
   const context = contextOf(caller) as OfficeContext
   const issues = await caller.withClient(async (client) => {
     const thread = (await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_OFFICE })) as ThreadRow | null
     if (!thread) throw new NotFoundError('Record not found.') // made when it was written
-    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt)
+    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt, sameFileOk)
   })
   if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+}
+
+/** What the box says about these files before the press: each one's word (GOES, or why not), the same as at the press. */
+export async function lookAtFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[]): Promise<{ files: { fileId: string; word: 'GOES' | 'ASK' | 'STAYS' | 'NO' }[] }> {
+  const context = contextOf(caller) as OfficeContext
+  const at = (await caller.withClient((client) => threadPlaceOf(client, record))) ?? record
+  const issues = await caller.withClient(async (client) => {
+    const { thread, scope } = await officeRecord(client, at)
+    if (!mayOnThread(actorOf(context), THREADS_POST, at.type, scope)) throw new NotFoundError('Record not found.')
+    return filesToShowProblems(client as unknown as CommandTx, context, thread ?? { recordType: at.type, recordId: at.id, companyId: scope.companyId ?? null, partyId: scope.partyId ?? null }, scope, fileIds, serverClock.now(), false)
+  })
+  const said = (index: number): 'GOES' | 'ASK' | 'STAYS' | 'NO' => {
+    const issue = issues.find((one) => one.path === `body/attachments/${index}`)
+    if (!issue) return 'GOES'
+    return issue.message === chatDoorWords('SAME_FILE_ASK', 'office', 'en') ? 'ASK' : issue.message === chatDoorWords('SAME_FILE_HERE', 'office', 'en') ? 'STAYS' : 'NO'
+  }
+  return { files: fileIds.map((fileId, index) => ({ fileId, word: said(index) })) }
 }
 
 /** Every check of a message to the customer (this file's head), in one command that then writes it (`write`): the message now, or what waits. */
@@ -265,7 +277,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: R
   // The designer's wall: a designer who may write shows their own pictures with the message (they hold no right over sharing); not sent, they are
   // the office's again.
   const own = !act.toShow && designerStepOf(actor, record.type, scope) === 'WRITE' && draft.attachments.length > 0 && scope.partyId ? { shownFor: newId(), record, partyId: scope.partyId, fileIds: draft.attachments } : null
-  if (own) await showFiles(caller, context, own, (file) => file.createdById === context.actorId)
+  if (own) await showFiles(caller, context, { ...own, sameFileOk: input.sameFileOk === true }, (file) => file.createdById === context.actorId)
   const notSent = async (error: unknown): Promise<never> => {
     if (own) {
       await command(caller, { name: 'threads.designerPass.hideAgain', input: { shownFor: own.shownFor } }, async (tools) => {
@@ -279,7 +291,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: R
 
   const { result } = await command(
     caller,
-    { name: act.name, idempotencyKey: act.idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
+    { name: act.name, idempotencyKey: act.idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* asked once */ sameFileOk: input.sameFileOk === true, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       // The thread as it is now (made by this command or a racing one): its scope decides — with its wall party, as the note route
@@ -296,10 +308,12 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: R
       // ---- end B-SA-073
       const links = { replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null } // B-TH-050
       const issues = [
-        ...(await (act.toShow ? filesToShowProblems : sharedFilesProblems)(tools.tx, context as OfficeContext, thread, wall, draft.attachments, tools.now)),
+        ...(await (act.toShow ? filesToShowProblems : sharedFilesProblems)(tools.tx, context as OfficeContext, thread, wall, draft.attachments, tools.now, input.sameFileOk === true)),
         ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'OUTBOUND', channel: 'PORTAL' })),
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'PARTNER')), // B-SA-061
       ]
+      // Only the writer's word is missing: 409, as every question of the box.
+      if (issues.length > 0 && issues.every((issue) => issue.path === 'refusal/SAME_FILE_ASK' || issues.some((other) => other.path === 'refusal/SAME_FILE_ASK' && other.message === issue.message))) throw new DomainError('conflict', issues[0]!.message, issues)
       if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
       return write(tools, { context: context as OfficeContext, actor, record, thread, wall, draft, mentions, links })
     },
