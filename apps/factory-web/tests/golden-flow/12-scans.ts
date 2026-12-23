@@ -88,6 +88,19 @@ export default defineStage({
       })
     }
 
+    await flow.step('at the quality bench a ticket says that its basket waits for the final inspection, before anybody presses', async () => {
+      const device = await tablet(flow, 'QC')
+      const { page } = device
+      await signIn(flow, device, await worker(flow, 'qc'))
+      await tile(page, 'Operation')
+      const code = bundles[0]!
+      await scanUntil(page, code, page.getByText(words('floor-scans')('refusal.WAITS_INSPECTION.message', { code })), { field: 'Scan the bundle ticket' })
+      // Nothing to press here, so nothing of it waits on the tablet and nothing is refused.
+      await expect(page.getByRole('button', { name: /^Finish\b/ })).toHaveCount(0)
+      expect(await waiting(page)).toBe(0)
+      await flow.shot(page, 'scan-waits-for-inspection')
+    })
+
     await flow.settle()
     const planner = await flow.desk('planner')
     const wip = await flow.read(planner.page, `/production/scans/work-orders/${workOrder.id}/wip`)
