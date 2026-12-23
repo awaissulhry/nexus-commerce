@@ -19,6 +19,7 @@ import { callerFor } from '../../../core/command'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { orderDepartmentsIn } from '../../sales/portal-orders/departments'
 import { repairFollowsHandler } from '../../sales/repairs/follow-work'
+import { notLeft } from '../baskets/left'
 import { basketsOfOrders } from '../order-teams/read'
 
 /**
@@ -35,7 +36,7 @@ let seeded: ReturnsSeed
 const ns = 'repair-basket'
 const idOf = (key: string) => seedUuid(ns, key)
 const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('site:A1'), operator: idOf('worker:A1:operator'), phone: newId(), session: newId() }
-const OFFICE: Permission[] = ['workorders.view', 'workorders.manage', 'workorders.release', 'production.finish', 'production.bundles.view', 'orders.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'production.print.start']
+const OFFICE: Permission[] = ['workorders.view', 'workorders.manage', 'workorders.release', 'production.finish', 'production.bundles.view', 'orders.view', 'quality.inspections.view', 'quality.inspections.record', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'production.print.start']
 const SESSIONS: Record<string, SessionContext> = {
   planner: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: OFFICE, companies: 'all', sites: 'all', parties: 'all' }] },
   sewer: { audience: 'floor', tenantId: A.tenant, actorId: A.operator, siteId: A.siteA1, deviceId: A.phone, grants: [{ permissions: ['floor.work', 'production.scan'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
@@ -237,6 +238,11 @@ describe('a repair is on the floor', () => {
     expect(JSON.stringify(await ok('planner', 'GET', `/production/scans/work-orders/${second!.work}/wip`))).toContain('"readyToComplete":true')
     const now = ((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => (row.baskets as Json[]).some((one) => one.code === second!.code))
     expect(now).toMatchObject({ kind: 'WORK', repair: true, reason: 'READY', act: 'LOOK', group: 'DO' })
+    // Quality has nothing to inspect or release of it, and cannot open an inspection by mistake: it would give the garment a second number.
+    expect(((await ok('planner', 'GET', '/quality/final/work-orders?limit=50')).workOrders as Json[]).map((row) => row.id)).not.toContain(second!.work)
+    const inspection = await call('planner', 'POST', '/quality/inspections', { workOrderId: second!.work, lotSize: 1 })
+    expect(inspection.statusCode, inspection.body).toBe(409)
+    expect(inspection.json().error.message).toContain('is a repair')
   })
 
   it('a repair owes no label: its garment has one, also when Quality released it again', async () => {
@@ -270,6 +276,8 @@ describe('a repair is on the floor', () => {
     const live = await board()
     const cells = await admin<{ cell: string; codes: string[]; garments: number }>(`SELECT b."workOrderSizeId"::text AS cell, array_agg(b.code) AS codes, sum(b.quantity)::int AS garments FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b.status = 'ACTIVE' AND b."parentBundleId" IS NULL AND w.kind <> 'REPAIR' AND b.code = ANY($1) GROUP BY 1 ORDER BY 1`, [live])
     const one = cells[0]!
+    const count = async () => (await ok('planner', 'GET', '/production/baskets/board/count')).count as number
+    const counted = await count()
     const shipment = newId()
     await admin('SET session_replication_role = replica')
     try {
@@ -279,6 +287,8 @@ describe('a repair is on the floor', () => {
       const after = await board()
       for (const code of one.codes) expect(after, code).not.toContain(code)
       expect(after.length).toBe(live.length - one.codes.length)
+      // The number in the menu says the same.
+      expect(await count()).toBeLessThan(counted)
       expect(await board(`?salesOrderId=${orderId}`)).toEqual(expect.arrayContaining(one.codes))
       // It came back to being packed: it is here again.
       await admin(`UPDATE "Shipment" SET status = 'PACKED' WHERE id = $1`, [shipment])
@@ -286,6 +296,39 @@ describe('a repair is on the floor', () => {
     } finally {
       await admin(`DELETE FROM "ShipmentLine" WHERE "shipmentId" = $1`, [shipment])
       await admin(`DELETE FROM "Shipment" WHERE id = $1`, [shipment])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
+  it('a part of a size left: what Quality released goes first, a basket that is still here stays, and two teams are told of different ones', async () => {
+    const [from] = await admin<{ id: string; cell: string; work: string }>(`SELECT b.id::text AS id, b."workOrderSizeId"::text AS cell, b."workOrderId"::text AS work FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w.kind <> 'REPAIR' AND w.status = 'IN_PROGRESS' AND b.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM "ShipmentLine" l WHERE l."workOrderSizeId" = b."workOrderSizeId") ORDER BY b.code LIMIT 1`)
+    const made = [1, 2, 3, 4].map((number) => ({ id: newId(), code: `T-LEFT-${number}` }))
+    const [shipment, inspection] = [newId(), newId()]
+    await admin('SET session_replication_role = replica')
+    try {
+      for (const [index, one] of made.entries()) {
+        await admin(`INSERT INTO "Bundle" SELECT (jsonb_populate_record(b, jsonb_build_object('id', $1::text, 'code', $2::text, 'quantity', 1, 'parentBundleId', NULL, 'clientEventId', NULL, 'createdAt', now() + make_interval(secs => $3)))).* FROM "Bundle" b WHERE b.id = $4`, [one.id, one.code, index, from!.id])
+        await admin(`INSERT INTO "BasketMove" (id, "tenantId", "siteId", "workOrderId", "bundleId", kind, "serverTime", "groupId", "userId") SELECT $1, "tenantId", "siteId", "workOrderId", id, 'FORWARD', now(), $2, $3 FROM "Bundle" WHERE id = $4`, [newId(), newId(), newId(), one.id])
+      }
+      // The oldest is checked and still waits for its release: it is here.
+      await admin(`INSERT INTO "Inspection" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $1::text, 'workOrderId', $2::text, 'bundleId', $3::text, 'number', 'T-INS-LEFT', 'decidedAt', now() + interval '1 minute'))).* FROM "Inspection" i WHERE i."tenantId" = $4 AND i.status = 'PASSED' LIMIT 1`, [inspection, from!.work, made[0]!.id, A.tenant])
+      await admin(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $1::text, 'number', 'T-PART', 'status', 'SHIPPED'))).* FROM "Shipment" s WHERE s."tenantId" = $2 LIMIT 1`, [shipment, A.tenant])
+      const sent = (await admin<{ n: number }>(`SELECT coalesce(sum(l.quantity), 0)::int AS n FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId" WHERE l."workOrderSizeId" = $1 AND s.status IN ('SHIPPED', 'DELIVERED')`, [from!.cell]))[0]!.n
+      expect(sent).toBe(0)
+      await admin(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'workOrderSizeId', $3::text, 'quantity', 3))).* FROM "ShipmentLine" l WHERE l."tenantId" = $4 LIMIT 1`, [newId(), shipment, from!.cell, A.tenant])
+      const ready = (await ok('planner', 'GET', '/production/baskets/board')).readyToShip as Json[]
+      expect(ready.map((one) => one.code).filter((code) => String(code).startsWith('T-LEFT'))).toEqual(['T-LEFT-1'])
+      // Two teams, each with two of the four: together three are gone, as many as left, and no one twice.
+      const system = callerFor(database, systemContext(A.tenant, newId()))
+      const told = async (ids: readonly string[]) => system.withClient(async (db) => (await notLeft(db, ids.map((bundleId) => ({ bundleId, workOrderSizeId: from!.cell })), new Date())).map((one) => one.bundleId))
+      expect(await told([made[0]!.id, made[1]!.id])).toEqual([made[0]!.id])
+      expect(await told([made[2]!.id, made[3]!.id])).toEqual([])
+    } finally {
+      await admin(`DELETE FROM "ShipmentLine" WHERE "shipmentId" = $1`, [shipment])
+      await admin(`DELETE FROM "Shipment" WHERE id = $1`, [shipment])
+      await admin(`DELETE FROM "Inspection" WHERE id = $1`, [inspection])
+      await admin(`DELETE FROM "BasketMove" WHERE "bundleId" = ANY($1)`, [made.map((one) => one.id)])
+      await admin(`DELETE FROM "Bundle" WHERE id = ANY($1)`, [made.map((one) => one.id)])
       await admin('SET session_replication_role = DEFAULT')
     }
   })

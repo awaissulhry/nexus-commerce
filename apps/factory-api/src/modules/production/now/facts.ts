@@ -76,7 +76,7 @@ export async function basketsNow(db: Reader, actor: Actor, sites: readonly SiteN
     ],
   }
   const read = await basketFacts(db, where, now, { profiles: true }, true)
-  return { ...read, facts: await notLeft(db, read.facts) }
+  return { ...read, facts: await notLeft(db, read.facts, now) }
 }
 
 export interface WorkNow {
