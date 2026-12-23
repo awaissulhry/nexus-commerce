@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useId } from 'react'
 import Link from 'next/link'
 import { ArrowLeftRight, Check, MessageSquareWarning, PencilRuler, Send } from 'lucide-react'
@@ -241,7 +242,7 @@ function RangePanel({ model, record, actions }: { model: ProfileRecordModel; rec
       id: 'alterations',
       state: beyond.length === 0 ? 'OK' : 'OPEN',
       name: t('range.alterations'),
-      text: beyond.length === 0 ? t('range.alterationsOk') : beyond.map((entry) => t('range.beyond', { point: points(record, entry.code), difference: entry.difference ?? '—', unit: entry.uom.toLowerCase() })).join(' · '),
+      text: beyond.length === 0 ? t('range.alterationsOk') : beyond.map((entry) => t('range.beyond', { point: points(record, entry.code), difference: entry.difference ?? '—', unit: unitShort(entry.uom, locale) })).join(' · '),
     })
     if (check.certificate) checks.push({ id: 'certificate', state: check.certificate.allowed ? 'OK' : 'OPEN', name: t('range.certificate'), text: check.certificate.allowed ? t('range.certificateOk', { number: check.certificate.certificateNumber ?? '—' }) : check.certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at') ? t('range.certificateLook') : t('range.certificateNo', { count: check.certificate.reasons.length, points: [...new Set(check.certificate.reasons.flatMap((reason) => (reason.point ? [points(record, reason.point)] : [])))].join(', ') || '—' }) })
   }

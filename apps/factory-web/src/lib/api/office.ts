@@ -21,7 +21,7 @@ export const officeMeSchema = z.object({
     absoluteExpiresAt: z.string(),
     stepUpUntil: z.string().nullable(),
   }),
-  mfa: z.object({ enabled: z.boolean(), required: z.boolean(), satisfied: z.boolean(), recoveryCodesLeft: z.number() }),
+  mfa: z.object({ enabled: z.boolean(), required: z.boolean(), satisfied: z.boolean(), recoveryCodesLeft: z.number(), /** A set-up of the authenticator waits for its code. */ setupWaits: z.boolean().optional() }),
   /** The page this person begins with; null or absent: Today. */
   startPage: z.string().nullable().optional(),
   partsOn: z.array(z.string()).optional(),

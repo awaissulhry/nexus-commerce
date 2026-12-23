@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, CircleAlert, Hand, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play, RotateCcw } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleAlert, Hand, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play, RotateCcw, Wrench } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
@@ -48,6 +48,8 @@ export interface RowLook {
   readonly mine?: boolean
   /** owr-s5-6 (F5; P/fsteps.js lbRow): its order is restricted on the floor ("Restricted", slate, the lock). */
   readonly restricted?: boolean
+  /** A garment that came back and is mended ("Repair", orange, the wrench). */
+  readonly repair?: boolean
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold — ONE "On hold" chip in the place of the state. */
   readonly onHold?: boolean
   /** S5 N25 (picture floor-baskets): given to this person today, not started — "Given · Omar" in the place of the state. */
@@ -158,6 +160,11 @@ function RowChips({ look }: { readonly look: RowLook }) {
       {look.newDesign ? (
         <ToneChip tone="yellow" icon={<ImageIcon />}>
           {tb('flag.newDesign')}
+        </ToneChip>
+      ) : null}
+      {look.repair ? (
+        <ToneChip tone="orange" icon={<Wrench />}>
+          {tb('flag.repair')}
         </ToneChip>
       ) : null}
       {look.restricted ? (

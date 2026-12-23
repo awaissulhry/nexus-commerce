@@ -18,7 +18,7 @@ import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, safetyCallsOf, shownAsOwn } from './own'
-import { pressPlaceOf, pressPlacesOf, type Pressed } from './press-place'
+import { isAtPlaceOf, wentFrom, type Pressed } from './press-place'
 import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
@@ -257,23 +257,18 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const stood = standsAt ? station : null
   // Sent from no station: the call says the place it knows, or that nobody knows it yet, never the station it hangs on.
   const known = standsAt ? null : await knownPlaceOf(caller, station.companyId, place)
-  const pressed = async (): Promise<Pressed> => {
-    const picked = hurts && !standsAt && known !== null ? await pickedAt(caller, context) : null
-    const kept = pressedThen !== null
-    // Kept on the phone, and another place picked since: where they stood then nobody knows.
-    return { station: stood, known: kept && picked !== null && picked > pressedThen ? null : known, where: { ...place, stationId: standsAt }, pickedAt: kept ? now : picked }
-  }
-  const at = await pressed()
+  // Kept on the phone, and another place picked since: where they stood then nobody knows.
+  const pickedSince = pressedThen !== null && hurts && !standsAt && known !== null && ((await pickedAt(caller, context)) ?? pressedThen) > pressedThen
+  const at: Pressed = { station: stood, known: pickedSince ? null : known, deviceId: context.deviceId }
   /** A person hurt: the calls of theirs that this press answers (factory-domain calls/press). They may be about another person, so none is closed. */
   const answersNow = async () => {
     const theirs = await caller.withClient((db) => safetyCallsOf(db, presser))
-    if (presser.workerId === null) return theirs.filter((call) => Math.abs(call.sentAt.getTime() - pressedAt.getTime()) <= (body.another ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs)).slice(-1)
+    // They name nobody: after a minute the press may be of somebody else, and "call again" says that it is not.
+    const open = presser.workerId !== null || body.again ? theirs : theirs.filter((call) => Math.abs(call.sentAt.getTime() - pressedAt.getTime()) <= CALL_LIMITS.samePressMs)
     // A press kept with no network: who made it saw no card, so nothing asks them if it is another person. Only a call of the very same station answers
     // it (whoever comes there sees both); a department is too big, and where nobody knows the place it may be anybody.
-    const placeOfPress = late
-      ? (call: CallRow) => (stood !== null && !call.standsElsewhere && call.stationId === stood.id ? 'SAME' : 'OTHER')
-      : await pressPlacesOf(caller, theirs, at)
-    return answeredBy(theirs, { at: pressedAt, another: body.another ?? false }, placeOfPress)
+    if (late) return answeredBy(open, { at: pressedAt, another: body.another ?? false }, (call) => stood !== null && !call.standsElsewhere && call.stationId === stood.id)
+    return answeredBy(open, { at: pressedAt, another: body.another ?? false, again: body.again }, isAtPlaceOf(at))
   }
   if (hurts) {
     await ringOldCalls(caller, presser)
@@ -284,7 +279,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
       for (const call of answered) {
         // Where who called is since, beside the place of the call: said of now, so not by a press of before. Nothing when they stand at it.
         const here = stood ? placeOfStation(stood) : known
-        const walked = late || (here === null && call.callerPlace === null) ? call.callerPlace : (await pressPlaceOf(caller, call, at)) === 'SAME' ? null : (here ?? call.callerPlace)
+        const walked = late || here === null ? call.callerPlace : (await wentFrom(caller, call, { station: stood, known: here, where: { ...place, stationId: standsAt }, deviceId: context.deviceId })) ? here : null
         const told = walked === call.callerPlace ? null : await tellCaller(caller, call, walked)
         // Everybody hears it again.
         const rung = await pressedAgain(caller, told ?? call, pressedAt, call.id === last.id ? (key ?? keyOf(context, body.clientEventId)) : `${key ?? keyOf(context, body.clientEventId)}:${call.id}`)
@@ -335,7 +330,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), another: body.another, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: at.known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
+        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), /* Which call answers it is decided above: here only the second tap is the same call. */ another: hurts, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: at.known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
         return { call: await callForReceipt(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )

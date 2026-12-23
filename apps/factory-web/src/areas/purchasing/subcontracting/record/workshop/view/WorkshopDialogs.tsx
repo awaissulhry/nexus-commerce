@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
@@ -315,7 +316,7 @@ function ReturnsDialog({ answer, model, actions, dialog }: DialogProps<'returns'
           <legend className="fw-by-h3">{t('returnsDialog.material')}</legend>
           <div className="fw-by-fields">
             {sentLines(answer.job).map((line) => (
-              <Field key={line.id} label={t('returnsDialog.materialLine', { line: line.seq, code: line.item.code, sent: `${plain(line.quantity)} ${line.uom}` })}>
+              <Field key={line.id} label={t('returnsDialog.materialLine', { line: line.seq, code: line.item.code, sent: `${plain(line.quantity)} ${unitShort(line.uom, locale)}` })}>
                 <Input size="sm" inputMode="decimal" value={dialog.material[line.id] ?? ''} onChange={(event) => set({ material: { ...dialog.material, [line.id]: event.target.value } })} />
               </Field>
             ))}

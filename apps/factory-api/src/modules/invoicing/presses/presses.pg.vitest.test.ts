@@ -26,7 +26,8 @@ import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { portalWorld } from '../../../platform/auth/portal/testing/portal'
-import { partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
+import { NOT_CARRIED } from '../../../platform/portal/notifications/digest'
+import { mailPaperNewsAfterAll, paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { onlinePaymentHandlers as paymentFollowUpHandlers } from '../../payments/online/follow-up'
 import { goPress, pressHandlers } from './go'
@@ -995,6 +996,37 @@ describe('one paper, one piece of news for its customer', () => {
     const number = await pressed(quiet, { mail: false })
     expect((await news('sameAddress', quiet.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
     expect(await mailed('sameAddress', number)).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
+  })
+
+  it('the mail with the paper does not go: their news goes by mail after all, once; read in the bell before, no mail', async () => {
+    const after = (invoiceId: string) => mailPaperNewsAfterAll(callerFor(h.database, systemContext(A.tenant, newId())), invoiceId, { unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    const fails = async (invoiceId: string) => admin(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "lastError" = 'Made-up: refused' WHERE "recordId" = $1`, [invoiceId])
+    const one = await draft()
+    const number = await pressed(one)
+    const own = expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))
+    expect(await after(one.id), 'it still goes').toBe(0)
+    await fails(one.id)
+    const handler = paperMailNotGoneHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET })
+    const failed = { eventId: newId(), type: 'email.status_changed', payload: { recordType: 'Invoice', recordId: one.id, status: 'FAILED' } }
+    await handler.handle(failed as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
+    expect(await mailed('sameAddress', number)).toEqual([own, `Invoice ${number} was issued: please pay it by 31 Dec`])
+    expect(await after(one.id), 'once').toBe(0)
+    expect(await mailed('pays', number)).toHaveLength(1)
+    // The news fails too: the next summary carries it.
+    const lost = await draft()
+    const third = await pressed(lost)
+    await fails(lost.id)
+    const waits = () => callerFor(h.database, systemContext(A.tenant, newId())).withClient((client) => client.notification.count({ where: { recordId: lost.id, userId: ids.sameAddress, ...NOT_CARRIED } }))
+    expect(await waits()).toBe(0)
+    h.ses.failNext = { httpStatus: 400, message: 'Made-up: refused' }
+    await after(lost.id)
+    expect(await waits(), third).toBe(1)
+    const read = await draft()
+    const second = await pressed(read)
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1`, [read.id])
+    await fails(read.id)
+    expect(await after(read.id)).toBe(0)
+    expect(await mailed('sameAddress', second)).toHaveLength(1)
   })
 })
 

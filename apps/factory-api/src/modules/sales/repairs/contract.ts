@@ -91,6 +91,8 @@ export const repairView = output({
   earlierWorkOrders: z.array(workOrderRef),
   /** B-W2b-16: back into repair after it was repaired: a new repair work order may follow a done one. */
   reworkRound: z.boolean(),
+  reworkWaits: z.boolean(),
+  workFinished: z.boolean(),
   repairedAt: instant().nullable(),
   safety: output({
     required: z.boolean(),
@@ -109,6 +111,7 @@ export const repairView = output({
   /** What the customer's page shows of the repair's texts now; `asSent`: they asked for it themselves and keep reading what they sent. */
   customerReads: output({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }),
   /** How many people of the customer hear that the garment goes back, in the portal and by e-mail; null: it went, or ended. */
+  backNote: z.strictObject({ number: z.string(), annulled: z.boolean() }).nullable(),
   hearsOfIt: z.strictObject({ people: z.number().int(), inPortal: z.number().int() }).nullable(),
   /** An alteration that a fitting asked for: what the fitting found, only for people who may read measures (`words` null: not for the reader). */
   fitting: output({ profileId: id(), fittedAt: instant(), words: z.string().nullable(), points: z.array(output({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(DOCUMENT_LANGUAGES) }).nullable(),
@@ -323,6 +326,13 @@ export const shipContract = defineContract({
       warnings: z.array(issue),
     }),
   },
+})
+
+/** "Send back" taken back: the garment did not leave. `note`: its transport document, annulled, or live and going with the next sending. */
+export const takeBackContract = defineContract({
+  params: repairParams,
+  body: input({ version: version.optional(), reason: z.string().trim().min(3).max(500) }),
+  response: { 200: output({ repair: repairView, note: output({ number: z.string(), annulled: z.boolean() }).nullable() }) },
 })
 
 export const cancelContract = defineContract({

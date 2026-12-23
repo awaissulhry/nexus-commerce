@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { processCarrier } from './carrier'
 import { buyLabelsContract, getLabelsContract, printLabelsContract, trackingContract, voidAllLabelsContract, voidLabelContract } from './contract'
 import { buyLabels, getLabels, printLabels, voidAllLabels, voidLabel } from './labels'
@@ -15,6 +16,7 @@ import { getTracking } from './tracking'
  * tracking. Sendcloud's webhooks arrive through the inbound ledger (POST /inbound/sendcloud/<tenant>/<account>).
  */
 export default defineRoutes('shipping.labels', manifest, async (app) => {
+  onlyForNamedPeople(app)
   app.get('/shipping/shipments/:shipmentId/labels', { schema: getLabelsContract }, async (request) => getLabels(request, request.params.shipmentId))
 
   app.post('/shipping/shipments/:shipmentId/labels', { schema: buyLabelsContract }, async (request, reply) => {

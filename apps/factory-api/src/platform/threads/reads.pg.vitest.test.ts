@@ -16,6 +16,7 @@ import { callerFor, command, COMMAND_SETTINGS, runCommand, type CommandSettings 
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { startHarness, type Harness } from '../auth/sessions/testing/harness'
+import { openedByFactory } from './chat/seen'
 import { moveMark } from './reads'
 import { ensureThread, writeMessage } from './threads'
 // pg-s1 S1.4: the one helper of every portal write path, in the two scopes they write in.
@@ -146,9 +147,14 @@ describe('B-TH-027 each person’s own read mark (office)', () => {
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: M.question })).reading.lastReadMessageId).toBe(M.brunoNote)
     // Unread from the answer: the answer is new again (his own note after it never counts).
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.answer })).reading).toEqual({ lastReadMessageId: M.question, newCount: 1, firstNewMessageId: M.answer })
-    // From the first message on: no mark at all, everything new again (but Bruno's own note).
+    // From the first message on: nothing is read, everything new again (but Bruno's own note); the mark says so.
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.adaNote })).reading).toEqual({ lastReadMessageId: null, newCount: 3, firstNewMessageId: M.adaNote })
-    expect(await admin('SELECT "userId" FROM "ThreadRead" WHERE "tenantId" = $1', [T])).toEqual([])
+    expect(await admin(`SELECT "userId", "readAt" = 'epoch' AS nothing FROM "ThreadRead" WHERE "tenantId" = $1`, [T])).toEqual([{ userId: PEOPLE.bruno, nothing: true }])
+    // The two ticks of who wrote it: a mark that says "nothing read" is no sign that somebody opened it.
+    const threadId = (await one('SELECT id FROM "Thread" WHERE "recordId" = $1', [inquiry])).id as string
+    const opened = await callerFor(h.database, systemContext(T, `test-${newId()}`)).withClient((client) => openedByFactory(client, threadId))
+    const [first] = await admin<{ id: string; at: Date }>('SELECT id, at FROM "Message" WHERE id = $1', [M.adaNote])
+    expect(opened(first!)).toBe(false)
   })
 
   it('two pages of one person say "read" in the same moment: both are answered, the mark stands once', async () => {
@@ -379,3 +385,41 @@ describe('B-OP-061: POST /threads/unread {readable: true} — readable per recor
   })
 })
 // ── end B-OP-061 ──
+
+describe('a new colleague begins with 0', () => {
+  it('what was written before is there to read, never new, but a customer who waits for an answer; what comes after is new', async () => {
+    const nina = newId()
+    SESSIONS.nina = { ...SESSIONS.bruno, actorId: nina } as SessionContext
+    // Made weeks ago, they accepted the invitation a moment ago: that is the first day.
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "createdAt") VALUES ($1, $2, $3, 'Made-up Nina', 'ACTIVE', now() - interval '20 days')`, [nina, T, `th2-nina-${run}@example.test`])
+    expect((await unread('nina'))[0]!.newCount).toBeGreaterThan(3)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Invitation" (id, "tenantId", "userId", email, "tokenHash", "expiresAt", "acceptedAt") VALUES ('${newId()}', '${T}', '${nina}', 'th2-nina-${run}@example.test', 'made-up-${run}', now() + interval '5 days', now()); COMMIT`)
+    // The customer wrote last and nobody answered: these words stay new, or a waiting customer would disappear on the day when everybody is new.
+    const waiting = await admin<{ id: string }>(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INBOUND' AND (m.at, m.id) > (SELECT o.at, o.id FROM "Message" o WHERE o.id = $2) ORDER BY m.at, m.id`, [inquiry, M.question])
+    expect(waiting[0]!.id).toBe(M.answer)
+    expect((await unread('nina'))[0]).toMatchObject({ newCount: waiting.length })
+    expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: waiting.length, firstNewMessageId: M.answer })
+    const done = (value: string) => admin(`UPDATE "Thread" SET "doneAt" = ${value}, "doneById" = ${value === 'NULL' ? 'NULL' : `'${PEOPLE.ada}'`} WHERE "recordId" = $1`, [inquiry])
+    await done('now()')
+    expect([(await unread('nina'))[0]!.newCount, (await reading('nina')).newCount]).toEqual([0, 0])
+    await done('NULL')
+    // We answer: nothing of before their first day is new any more.
+    await message('ada', 'OUTBOUND', 'Made-up: fifty to fifty-four, noted.')
+    await admin(`UPDATE "Invitation" SET "acceptedAt" = now() WHERE "userId" = $1`, [nina])
+    expect((await unread('nina'))[0]).toMatchObject({ newCount: 0, lastAt: null })
+    expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: 0, firstNewMessageId: null })
+
+    const late = await message('ada', 'INTERNAL_NOTE', 'Made-up: welcome, this one is new.')
+    expect((await unread('nina'))[0]!.newCount).toBe(1)
+    expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: 1, firstNewMessageId: late })
+
+    // "Unread" from the very first message on still works for them, and reading all clears it again.
+    const [first] = await admin(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 ORDER BY m.at, m.id LIMIT 1`, [inquiry])
+    const back = (await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: first!.id })).reading
+    expect(back).toMatchObject({ lastReadMessageId: null, firstNewMessageId: first!.id })
+    expect(back.newCount).toBeGreaterThan(3)
+    expect((await unread('nina'))[0]!.newCount).toBe(back.newCount)
+    expect((await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: first!.id })).reading.newCount).toBe(back.newCount - 1)
+    expect((await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/read`, {})).reading).toEqual({ lastReadMessageId: late, newCount: 0, firstNewMessageId: null })
+  })
+})

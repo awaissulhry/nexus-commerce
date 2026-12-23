@@ -49,6 +49,14 @@ describe('NO-1 the read', () => {
     const priced = (await w.get('priced', `/sales/orders/${w.ids.so1}/payment-notices`)).json().notices as Record<string, unknown>[]
     expect(priced.find((row) => row.id === first)).toMatchObject({ amount: 123_456 })
   })
+  it('who only sees orders hears of no payment: no notice, no plan, and the order says neither', async () => {
+    const read = await w.get('measures', `/sales/orders/${w.ids.so1}/payment-notices`)
+    expect([read.statusCode, read.json()]).toEqual([200, { notices: [] }])
+    expect((await w.get('measures', `/sales/orders/${w.ids.so1}/schedule`)).statusCode).toBe(403)
+    expect((await w.get('sales', `/sales/orders/${w.ids.so1}/schedule`)).statusCode).toBe(200)
+    const order = (await w.get('measures', `/sales/orders/${w.ids.so1}`)).json().order
+    expect([order.depositRequired, order.chain.depositRequests]).toEqual([null, []])
+  })
 })
 
 describe('NO-2 answered once', () => {

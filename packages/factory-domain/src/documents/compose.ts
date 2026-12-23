@@ -20,6 +20,7 @@ import { lookOf, type AttachedLook } from './look/attached'
 import { withRequired, type DesignColumn } from './look/design'
 import { isOwnColumn, paperOf, type LookColumnKey, type Paper } from './look/papers'
 import { isPieceUnit, LOOK_WORDS } from './look/words'
+import { unitShort } from '../product/units/words'
 import {
   DDT_FREIGHT,
   DDT_REASONS,
@@ -354,7 +355,8 @@ function cell(key: ColumnKey, line: DocumentLine, currency: string, language: Do
     case 'quantity':
       return formatQuantity(line.quantity, language)
     case 'uom':
-      return abroad ? unitInWords(line.uom, line.quantity, language) : line.uom.trim()
+      // Never a code: whole words on a paper from abroad (it has the room), the short ones on ours.
+      return abroad ? unitInWords(line.uom, line.quantity, language) : unitShort(line.uom, language, line.quantity)
     case 'unitPrice':
       return line.unitPrice === null || line.unitPrice === undefined ? '' : formatUnitPrice(line.unitPrice, language)
     case 'discount':
@@ -439,7 +441,7 @@ function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): s
   const byUnit = new Map<string, Decimal>()
   for (const line of lines) {
     if (line.counts === false) continue
-    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim()
+    const unit = isPieceUnit(line.uom) ? '' : unitShort(line.uom, language)
     byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
   }
   return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unit}` : ''}`).join(' + ')

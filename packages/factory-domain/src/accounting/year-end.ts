@@ -80,7 +80,7 @@ export function valuationCells(row: ValuationRowFacts): ExportCell[] {
 export const LEFT_OUT_HEADINGS = { en: ['Value not counted', 'Why'], it: ['Valore non contato', 'Perché'] } as const
 const LEFT_OUT_WORDS = {
   en: (claims: string) => `On hold: the supplier gave the money back (${claims})`,
-  it: (claims: string) => `In attesa: il fornitore ha reso i soldi (${claims})`,
+  it: (claims: string) => `In attesa: il fornitore ha restituito i soldi (${claims})`,
 } as const
 const leftOutCells = (row: ValuationRowFacts, language: 'en' | 'it'): ExportCell[] => (row.moneyBack ? [{ minor: row.moneyBack.value, currency: row.currency }, LEFT_OUT_WORDS[language](row.moneyBack.claims.join(', '))] : [null, null])
 

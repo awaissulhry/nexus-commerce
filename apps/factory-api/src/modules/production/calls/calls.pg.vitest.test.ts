@@ -707,10 +707,10 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('leadAtSew', second.call.id)
   })
 
-  it('SAFETY pressed again at a station says where who called is; the place of the hurt person stays "not said yet": it may be another one', async () => {
+  it('SAFETY, "Call again" at a station says where who called is; the place of the hurt person stays "not said yet": it may be another one', async () => {
     const lost = await send('phone', safetyTypeId)
     expect(lost.call.saidPlace).toEqual({ name: null })
-    const again = await send('operator', safetyTypeId, 200)
+    const again = await ok('operator', 'POST', '/production/calls/station', { typeId: safetyTypeId, clientEventId: clientId(), again: true }, 200)
     expect(again).toMatchObject({ existing: true, call: { id: lost.call.id, saidPlace: { name: null }, station: { name: expect.stringMatching(/ora è vicino a SEW-01 · |is near SEW-01 · /) } } })
     // Only the question on the card tells the place itself.
     const [cutting] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 2`, [A.tenant])
@@ -759,7 +759,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(await count()).toBe(before)
   })
 
-  it('only a press of now says where who called is: a saved one speaks of then, and is a call of its own beside one that says no place', async () => {
+  it('only a "Call again" of now says where who called is: a saved one speaks of then, and is a call of its own beside one that says no place', async () => {
     await signedInThere()
     const lost = await send('phone', safetyTypeId)
     const late = await saved(safetyTypeId, minutesAgo(70))
@@ -768,7 +768,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('operator', late)
     expect(await kept(lost.call.id)).toMatchObject({ standsElsewhere: true, place: null })
     // The same tablet, now, through its queue as every tap goes.
-    const [now] = await sync('operator', [pressed(safetyTypeId, new Date())])
+    const [now] = await sync('operator', [pressed(safetyTypeId, new Date(), { payload: { typeId: safetyTypeId, again: true } })])
     expect(now).toMatchObject({ status: 'duplicate', result: { id: lost.call.id } })
     expect((await admin(`SELECT place, "callerPlace" AS caller FROM "HelpCall" WHERE id = $1`, [lost.call.id]))[0]).toEqual({ place: null, caller: expect.stringMatching(/^SEW-01 · /) })
     await cancel('phone', lost.call.id)

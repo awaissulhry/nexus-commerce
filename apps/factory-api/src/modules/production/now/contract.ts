@@ -75,6 +75,8 @@ const lateWarning = output({ id: id(), version: z.number().int(), days: z.number
 const row = output({
   key: z.string(),
   kind: z.enum(['ORDER', 'WORK', 'CALL']),
+  /** Work of its own: a garment that came back and is mended. */
+  repair: z.boolean(),
   orderId: id().nullable(),
   /** The order's number, or the work order's when no order stands behind it; null: a call that names no work. */
   number: z.string().nullable(),

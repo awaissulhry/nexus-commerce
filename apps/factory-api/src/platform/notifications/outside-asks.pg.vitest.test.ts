@@ -118,6 +118,9 @@ describe('a question from outside reaches who answers it', () => {
     // Their own page's conversation is among the buyer's chats, and in no list of who has nothing to do with purchases.
     expect(await chatsOf('bob')).toEqual(expect.arrayContaining([supplier, workshop]))
     expect((await chatsOf('sara')).filter((id) => [supplier, workshop].includes(id))).toEqual([])
+    // Opened by its id alone (a notice, Today), the chat says whose it is, to who may open it.
+    expect(await ok('bob', 'GET', `/chat/threads/Party/${workshop}/info`)).toMatchObject({ kind: 'GENERAL', party: { id: workshop, name: 'Seed Workshop Nine' } })
+    await ok('sara', 'GET', `/chat/threads/Party/${workshop}/info`, undefined, 404)
   })
 
   it('read, it rings again with the next question; answered, the row is gone', async () => {
@@ -126,6 +129,17 @@ describe('a question from outside reaches who answers it', () => {
     expect(await bells(workshop)).toEqual({ bob: 2, sara: 0, fia: 0 })
     await wrote({ type: 'Party', id: workshop }, 'OUTBOUND', 'Made-up: it comes tomorrow.')
     expect((await rowsOf('bob')).map((row) => row[1])).toEqual([supplier, purchaseOrder.id])
+  })
+
+  it('a colleague who begins now: among their chats only what still waits for an answer is new', async () => {
+    const nina = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, 'nina@outside-asks.example.com', 'Made-up nina', 'ACTIVE', 'en')`, [nina, T])
+    sessions.set('nina', { audience: 'office', tenantId: T, actorId: nina, grants: [grantOf('bob')] })
+    const rows = (await ok('nina' as Person, 'GET', '/chat/conversations?tab=ALL')).rows as Json[]
+    const newOn = (recordId: string) => rows.find((row) => row.key.recordId === recordId)!.unread
+    // The supplier wrote twice and waits; the workshop was answered.
+    expect([newOn(supplier), newOn(workshop)]).toEqual([2, 0])
+    expect((await ok('nina' as Person, 'GET', '/chat/count')).unread).toBe(rows.reduce((sum, row) => sum + (row.unread as number), 0))
   })
 
   it('answered, or read in the conversation itself, the next question rings again; the bell row was never pressed', async () => {

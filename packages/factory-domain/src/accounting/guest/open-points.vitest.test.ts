@@ -42,8 +42,8 @@ describe('what is still open in a month', () => {
   it('the text file of the zip says the month, the point and the words; none when nothing is open', () => {
     const points = openPoints([{ number: 'EXP-1', exportedAt: ONE, checks: [failed('PAYMENTS_PLACED', 2, 'Two wait.\nThey close in November.')] }], true)
     const file = openPointsFile([{ month: '2026-09', points: [] }, { month: '2026-10', points }], 'Demo Maker', 'en')!
-    expect(file.name).toBe('what-is-open.txt')
-    expect(file.text).toBe('\uFEFFWhat is still open, in the words of Demo Maker\r\n\r\nOctober 2026\r\n- 2 payments not matched to what they pay (EXP-1, 01/11/2026)\r\n  Two wait.\r\n  They close in November.\r\n')
+    expect(file.name).toBe('what-was-open.txt')
+    expect(file.text).toBe('\uFEFFWhat was open when it was handed over, in the words of Demo Maker\r\n\r\nOctober 2026\r\n- 2 payments not matched to what they pay (EXP-1, 01/11/2026)\r\n  Two wait.\r\n  They close in November.\r\n')
     expect(openPointsFile([{ month: '2026-10', points }], 'Demo Maker', 'it')!.text).toContain('ottobre 2026\r\n- 2 incassi non abbinati')
     expect(openPointsFile([{ month: '2026-09', points: [] }], 'Demo Maker', 'en')).toBeNull()
   })

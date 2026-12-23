@@ -13,11 +13,12 @@ import { companyPrefix } from '../../../../../lib/session/session'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { adminHref, problemKey } from '../../../shared/model'
+import { isStepUpCancelled, useStepUp } from '../../../shared/step-up'
 import { pickedLogo, uploadLookPicture } from '../../branding/api'
 import { applyInvoiceLook, applyLook, draftLook, dropInvoiceLook, getInvoicePaper, getLook, invoicePdfHref, listPapers, samplePdfHref, saveDesign, savePaperWords, takeBack, type BillPaper, type InvoicePaper, type ShownPaper } from '../api'
 import { papersWords } from '../model'
 import { dataUrlOf, PictureError, pictureFor } from '../pictures'
-import { designerHref } from '../LooksSection'
+import { ACCOUNT_CODE, designerHref } from '../LooksSection'
 import { addThing, historyOf, otherLanguage, problemWords, redone, refusedWords, settled, stepped, undone, usualPlace, type History, type Selected } from './model'
 import type { DesignerModel, SaveState, UseDialog } from './state'
 import { DesignerView } from './view/DesignerView'
@@ -50,6 +51,7 @@ function Page({ lookId }: { lookId: string }) {
   const locale = useLocale()
   const t = useT('admin-looks')
   const { doneWithUndo } = useUndo()
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const invoiceId = params?.get('invoice') ?? null
@@ -305,7 +307,7 @@ function Page({ lookId }: { lookId: string }) {
         return
       }
       const on = PAPERS.filter((name) => name === paper || dialog.papers.includes(name))
-      const look = await applyLook(api, lookId, { version: kept.current!.version, papers: on, ...(dialog.whom === 'CUSTOMER' && customer ? { partyId: customer.id } : {}) }, key)
+      const look = await guard(ACCOUNT_CODE, () => applyLook(api, lookId, { version: kept.current!.version, papers: on, ...(dialog.whom === 'CUSTOMER' && customer ? { partyId: customer.id } : {}) }, key))
       setDialog(null)
       router.push(`${adminHref(prefix, '/documents')}?company=${encodeURIComponent(look.companyId)}`)
       doneWithUndo({
@@ -313,6 +315,7 @@ function Page({ lookId }: { lookId: string }) {
         undo: (undoKey) => takeBack(api, lookId, false, undoKey),
       })
     } catch (error) {
+      if (isStepUpCancelled(error)) return // the window with the choice is still there
       setDialog((current) => (current ? { ...current, problem: problemKey(error) } : current))
     } finally {
       setBusy(null)
@@ -341,8 +344,10 @@ function Page({ lookId }: { lookId: string }) {
 
   return (
     <DesignerView
-      model={model}
+      model={{ ...model, stepUp }}
       actions={{
+        onSubmitStepUp: (code) => void submitStepUp(code),
+        onCancelStepUp: cancelStepUp,
         onRetry: () => {
           setRead({ status: 'loading' })
           void load()

@@ -11,7 +11,7 @@ import { asAddress } from './send-facts'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf, type PreviewMode } from '@nexus/factory-domain/files/preview/rules'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
-import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules' // s4 (review #10)
+import { expectsGoods, namesFault } from '@nexus/factory-domain/sales/returns/rules' // s4 (review #10)
 import { returnInstructions } from '@nexus/factory-domain/sales/portal-returns/label'
 import type { CommandCaller } from '../../../core/command'
 import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
@@ -175,7 +175,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     goodsDueBy: rma.goodsDueBy ? rma.goodsDueBy.toISOString().slice(0, 10) : null,
     freightPaidBy: facts.policy.freightPaidBy,
     // s4 (review #10): the paper lists what is sent back: a row that expects no goods ("Only tell us") is not on it.
-    lines: facts.lines.filter((line) => expectsGoods(line)).map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: line.serial })),
+    lines: facts.lines.filter((line) => expectsGoods(line)).map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: line.serial, faulty: namesFault({ cause: null, reasonCode: line.reasonCode, reasonNote: line.reasonNote, conditionNote: null, ownWords: line.kind === 'FREE' ? line.description : null }) })),
     conditions: facts.policy.conditions,
   })
   return { pdf: await renderEightD(report), fileName: report.fileName }

@@ -15,7 +15,7 @@ import { contactsInForce } from '../threads/designer/contacts' // the designer's
 import { insertNotifications, latestOfGroup, settleNotifications, type NotificationInsert } from './store'
 import { FAN_OUT_RULES } from './rules'
 // B-W2b-385 (PLT-141): each person's matrix decides the bell, the instant mail and the push.
-import { choiceOfNotice, type KindChoice } from '@nexus/factory-domain/notifications/preferences/preferences'
+import { choiceOfNotice, isAlwaysTold, type KindChoice } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { deliverInstant, type InstantWay } from './preferences/deliver'
 import { matrixOf } from './preferences/store'
 
@@ -163,7 +163,8 @@ export async function fanOut(caller: CommandCaller, event: Pick<EventEnvelope, '
         if (!choice.made) continue
         const id = newId()
         // B-TH-045: a batch's rows are one group per reader and kind (whatever their records); else the record's group.
-        const groupKey = draft.batchId ? batchGroupKey(draft.batchId, draft.category) : groupKeyFor(await latestOfGroup(tx, draft.userId, draft.record.type, draft.record.id, draft.category, new Date(now.getTime() - GROUP_WINDOW_MS)), id, now)
+        // The news nobody can switch off stands alone: a small change right after it must not cover it.
+        const groupKey = isAlwaysTold(draft.messageKey) ? id : draft.batchId ? batchGroupKey(draft.batchId, draft.category) : groupKeyFor(await latestOfGroup(tx, draft.userId, draft.record.type, draft.record.id, draft.category, new Date(now.getTime() - GROUP_WINDOW_MS)), id, now)
         rows.push({
           id,
           userId: draft.userId,

@@ -78,16 +78,17 @@ export const designScreen = defineDesignScreen<MeCase>({
       note: 'B-W2b-F58: the session began before the app was proved here, so the role opens nothing: the row and the card say to sign in again.',
     },
     { id: 'off', label: 'Two-factor off (optional)', model: { ...base, authenticator: { state: 'off', required: false } } },
+    { id: 'setup-back', label: 'Set-up: back from the app, the page was read again', model: { ...base, authenticator: { state: 'setup', key: null } } },
     {
       id: 'setup',
       label: 'Set-up: scan and enter the code',
-      model: { ...base, authenticator: { state: 'setup', secret: SECRET, otpauthUri: OTPAUTH } },
+      model: { ...base, authenticator: { state: 'setup', key: { secret: SECRET, otpauthUri: OTPAUTH } } },
       note: 'The QR code holds the otpauth address; the key under it is for typing in.',
     },
     {
       id: 'setup-wrong',
       label: 'Set-up: the code does not match',
-      model: { ...base, authenticator: { state: 'setup', secret: SECRET, otpauthUri: OTPAUTH, problem: 'wrongCode' } },
+      model: { ...base, authenticator: { state: 'setup', key: { secret: SECRET, otpauthUri: OTPAUTH }, problem: 'wrongCode' } },
     },
     {
       id: 'recovery-codes',

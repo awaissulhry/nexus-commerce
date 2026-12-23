@@ -434,6 +434,8 @@ enum ReturnDisposition {
   SCRAP
   /// W2b-5 (SAL-351): the same garment in another size (ReturnLine.exchangeSize), on the replacement order's line.
   SIZE_EXCHANGE
+  /// "We did not order it": a garment of ours, never sold to this customer (a FREE row only): it stays with us, no credit.
+  OURS
 }
 
 /// Where the returned goods go (floor.returnsin "the suggested outcome": restock, repair, second quality, scrap).

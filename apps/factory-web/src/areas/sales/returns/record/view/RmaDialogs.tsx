@@ -2,14 +2,14 @@
 
 import { useId } from 'react'
 import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
-import { Banner, Field } from '@nexus/ui/components'
+import { Banner, Field, useNarrow } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PARCEL_CONDITIONS, RETURN_CAUSES, RETURN_GRADES, type ParcelCondition } from '../../api'
 import { ddtProblems, garmentOf, receiptProblems } from '../../model'
-import { gradesOf, unsureOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
+import { gradesOf, toCause, unsureOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
 import { say, useWords } from '../../view/parts'
 import { askedByCustomer, CustomerSaid } from './CustomerSaid'
@@ -122,6 +122,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
   const graded = gradesOf(dialog.lines).length
   const lost = withoutGrade(dialog.lines)
   const unsure = unsureOf(dialog.lines)
+  const narrow = useNarrow()
   const seqOf = (id: string) => model.rma.lines.find((line) => line.id === id)?.seq ?? 0
   const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : unsure ? t('grade.whichFirst', { seq: seqOf(unsure.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
   return (
@@ -150,7 +151,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
                   </Select>
                 </Field>
                 <Field label={t('inspect.cause')} hint={line.ppe && draft.cause === '' ? t('grade.causeAsked') : undefined}>
-                  <Select value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value, sure: false })} aria-label={t('grade.causeOf', { seq: line.seq })}>
+                  <Select data-cause value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value, sure: false })} aria-label={t('grade.causeOf', { seq: line.seq })}>
                     <option value="">{t('grade.noCause')}</option>
                     {RETURN_CAUSES.map((value) => (
                       <option key={value} value={value}>
@@ -167,10 +168,10 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
                 <div className="fw-q-stack" role="group" aria-label={t('grade.which')}>
                   <strong aria-live="polite">{t('grade.which')}</strong>
                   <span className="fw-q-actions">
-                    <Button size="sm" onClick={() => set(draft.id, { sure: true })}>
+                    <Button touch={narrow} onClick={(event) => (toCause(event.currentTarget), set(draft.id, { sure: true }))}>
                       {t('grade.noFaultStands')}
                     </Button>
-                    <Button size="sm" onClick={() => set(draft.id, { cause: '' })}>
+                    <Button touch={narrow} onClick={(event) => (toCause(event.currentTarget), set(draft.id, { cause: '' }))}>
                       {t('grade.otherCause')}
                     </Button>
                   </span>

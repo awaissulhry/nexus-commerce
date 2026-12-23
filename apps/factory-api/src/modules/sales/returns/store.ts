@@ -6,6 +6,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import {
   closeWarningsOf,
+  type ReturnRun,
   effectWithAmount,
   effectWords,
   expectsGoods,
@@ -368,6 +369,7 @@ export interface RecordFacts {
   readonly company: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly site: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly salesOrder: { readonly id: string; readonly number: string } | null
+  readonly runs: readonly ReturnRun[]
   readonly replacementOrder: { readonly id: string; readonly number: string; readonly status: string } | null
   readonly reasons: Map<string, { readonly labelIt: string; readonly labelEn: string; readonly active: boolean }>
   readonly linePhotos: Map<string, number>
@@ -400,10 +402,25 @@ export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFa
   const ddts = await sourceDdtsOf(db as CommandTx, { type: 'ReturnAuthorisation', id: rma.id })
   const policy = await policyOf(db, rma.companyId)
   const repairs = await liveRepairsByLine(db, lines.map((line) => line.id))
-  return { rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs, before }
+  const runs = await stillRunning(db, lines, replacementOrder)
+  return { runs, rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs, before }
 }
 
 /** B-W2b-16: the repair orders made from each of these lines that are not cancelled (one per garment received). */
+/** What was decided on these lines and still runs (factory-domain RETURN_RUNS): no amount, no number. */
+async function stillRunning(db: Reader, lines: readonly LineRow[], replacement: { readonly status: string } | null): Promise<ReturnRun[]> {
+  const ids = lines.map((line) => line.id)
+  if (ids.length === 0) return []
+  // Goods nobody invoiced yet have no invoice to credit: no credit note is waited for.
+  const credited = lines.filter((line) => (line.creditAmount ?? 0) > 0 && line.invoiceLineId !== null).map((line) => line.id)
+  const out = credited.length > 0 ? new Set((await db.invoiceLine.findMany({ where: { returnLineId: { in: credited }, invoice: { number: { not: null } } }, select: { returnLineId: true } })).map((row) => row.returnLineId)) : new Set()
+  return [
+    ...((await db.repairOrder.count({ where: { returnLineId: { in: ids }, stage: { notIn: ['SHIPPED', 'CANCELLED'] } } })) > 0 ? (['REPAIR'] as const) : []),
+    ...(credited.some((id) => !out.has(id)) ? (['CREDIT_NOTE'] as const) : []),
+    ...(replacement && !['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'].includes(replacement.status) ? (['REPLACEMENT'] as const) : []),
+  ]
+}
+
 export async function liveRepairsByLine(db: Reader, lineIds: readonly string[]): Promise<Map<string, number>> {
   if (lineIds.length === 0) return new Map()
   const rows = await db.repairOrder.groupBy({ by: ['returnLineId'], where: { returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, _count: { _all: true } })
@@ -593,6 +610,7 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).
     closeWarnings: closeWarningsFor(facts.lines, facts.repairs, facts.ddts.live.length > 0),
+    stillRuns: [...facts.runs],
     policy: { ...facts.policy, freightPaidByNow: freightPayerNow(facts.policy, received.map((line) => line.cause as ReturnCause | null)) },
     stockOutcomes: [...STOCK_OUTCOMES],
     version: rma.version,

@@ -81,7 +81,7 @@ export async function basketsOfOrders(client: Client, orderIds: readonly string[
   if (orderIds.length === 0) return result
   // A fee line (tooling, set-up, freight) makes nothing: only the lines that make garments count.
   const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: [...orderIds] }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, quantity: true } })
-  const sizes = lines.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) } }, select: { workOrderId: true, salesOrderLineId: true, quantity: true } })
+  const sizes = lines.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) }, workOrder: { is: { kind: { not: 'REPAIR' } } } }, select: { workOrderId: true, salesOrderLineId: true, quantity: true } })
   const workOrderIds = [...new Set(sizes.map((size) => size.workOrderId))]
   const workOrders = workOrderIds.length === 0 ? [] : await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, status: true, styleId: true, lineId: true } })
   const styleIds = [...new Set(workOrders.map((order) => order.styleId))]
@@ -173,6 +173,7 @@ export async function orderTeamsAnswer(client: Client, context: OfficeContext, o
     orderId: order.id,
     version: await orderTeamsVersion(client, order.id),
     printed,
+    restricted: (await client.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { floorRestricted: true } })).floorRestricted,
     mode: orderTeamMode(rows),
     plannedBaskets: planned,
     rows: rows.flatMap((row) => {

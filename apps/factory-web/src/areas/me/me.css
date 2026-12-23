@@ -61,11 +61,18 @@
   justify-content: center;
 }
 
-/* On the phone itself: the link into its app, and the key to copy; the picture to scan is for another screen. */
-.fw-me-onphone {
+/* On the phone itself: the link into its app, and the key to copy; the picture to scan is for another screen. A tablet shows the picture and
+   the link: the app may be on the person's phone. */
+.fw-me-onphone,
+.fw-me-touch {
   display: none;
 }
 @media (hover: none) and (pointer: coarse) {
+  .fw-me-touch {
+    display: grid;
+  }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 719px) {
   .fw-me-onphone {
     display: grid;
   }

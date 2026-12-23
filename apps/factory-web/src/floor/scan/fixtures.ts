@@ -125,6 +125,6 @@ export const designScreen = defineDesignScreen<ScanViewModel>({
     { id: 'badge-refused', label: 'A badge that does not open this tablet', model: scan({ kind: 'unknown', code: '', reason: 'badge' }) },
     { id: 'loading', label: 'Looking it up', model: scan(null, { loading: HIDE, recent }) },
     { id: 'unavailable', label: 'Server not answering', model: scan({ kind: 'unavailable', code: HIDE }) },
-    { id: 'held', label: 'Scans held by the worker notice', model: scan(null, { held: true }) },
+    { id: 'held', label: 'Scans held by the worker notice', model: scan(null, { held: 'Read the notice first' }) },
   ],
 })

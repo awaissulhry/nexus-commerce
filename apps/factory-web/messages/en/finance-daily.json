@@ -492,6 +492,7 @@
       "from": "Choose the event it counts from.",
       "inUse": "These terms are used by quotes or orders: their rules are fixed. Save them as new terms instead.",
       "invalid": "Something typed is not accepted: check the fields.",
+      "account": "This names a bank account that is not ours. Take it out. Is it ours? Bring in a statement file of that bank first (Finance, Bank).",
       "method": "Choose a payment method.",
       "moved": "Someone changed these terms meanwhile: read again.",
       "name": "The printed name, 1 to 200 characters.",

@@ -72,7 +72,11 @@ export const meContract = defineContract({
         /** B-W2b-404: how many wrong codes in a row from now lock step-up (0 while locked). */
         stepUpFailuresLeft: z.number().int(),
       }),
-      mfa: mfaView.extend({ recoveryCodesLeft: z.number().int() }),
+      mfa: mfaView.extend({
+        recoveryCodesLeft: z.number().int(),
+        /** A set-up waits for its code (the first one, or a new phone's): the key itself is never given out a second time. */
+        setupWaits: z.boolean(),
+      }),
       /** The screen's company's staff privacy notice in force and whether this person acknowledged it (B-W1-36); null: none. */
       staffNotice: output({ noticeId: id(), label: z.string(), acknowledged: z.boolean() }).nullable(),
       /** The page this person begins with, inside their company ("Start with this page"); null: Today. */

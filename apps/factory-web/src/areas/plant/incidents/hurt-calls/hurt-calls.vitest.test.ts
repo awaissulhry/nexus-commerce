@@ -28,6 +28,7 @@ const call: HurtCall = {
   calledTwice: false,
   calledOff: false,
   takenBack: false,
+  mistake: false,
   canOpen: false,
   came: [
     { name: 'Sara Seed', office: false, at: '2026-12-01T09:43:00.000Z', here: '2026-12-01T09:45:00.000Z', withdrew: false },

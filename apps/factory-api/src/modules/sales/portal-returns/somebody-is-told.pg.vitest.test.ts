@@ -286,7 +286,13 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(marked.status, JSON.stringify(marked.body)).toBe(200)
     await work()
     expect(await backTasks(browsers.buyer)).toEqual([])
-    expect((await ok(browsers.buyer, `/portal/returns/${asked.id}`)).return.next).toMatchObject({ forYou: false, code: 'ON_ITS_WAY' })
+    expect((await ok(browsers.buyer, `/portal/returns/${asked.id}`)).return).toMatchObject({ next: { forYou: false, code: 'ON_ITS_WAY' }, progress: { saidSent: true } })
+    // We ask them something meanwhile: the next step is their answer, and that the goods left stays said.
+    const question = newId()
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    await past(`INSERT INTO "PartnerTask" SELECT (jsonb_populate_record(NULL::"PartnerTask", to_jsonb(t) || jsonb_build_object('id', '${question}', 'kind', 'UPLOAD_DOCUMENT', 'status', 'OPEN', 'doneAt', NULL, 'doneById', NULL, 'sourceKey', 'MadeUp:${question}'))).* FROM "PartnerTask" t WHERE t.id = '${task!.id}'`)
+    expect((await ok(browsers.buyer, `/portal/returns/${asked.id}`)).return).toMatchObject({ next: { forYou: true, code: 'ANSWER_US' }, progress: { saidSent: true } })
+    await past(`DELETE FROM "PartnerTask" WHERE id = '${question}'`)
     expect(await keysOf(officeId, asked.id)).toEqual(['notifications.returns.customerAsks', 'notifications.returns.customerSent'])
     expect(await bellsOf(asked.id)).toEqual(['notifications.returns.customerSent'])
     // A new day of ours does not ask again for what they sent.

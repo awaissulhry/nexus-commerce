@@ -16,6 +16,7 @@ import { officeContextOf } from './access'
 import { customerOfferOf, type CustomerOffer } from '../portal-ordering/catalogue'
 import type { CustomerWaitKind } from './customer-waits-contract'
 import { ownOrdersOf } from './on-the-order'
+import { hearsWaitsOf } from './money-waits'
 import { whereOf } from './orders'
 import type { Reader } from './store'
 import { waitingForTheYes } from './waits' // next round 2026-12-18 (B4): ACCEPT = the ONE rule of "waits for the new yes"
@@ -47,6 +48,7 @@ import { orderDesignRecords } from './design-records' // owr-s1-r5-2
  *               after a change (SEED-SO-W39-02: depositRequired false, its request OPEN) waited on the customer in the portal and
  *               was missing here ("Nothing waits for the customer.").
  *   REST        an OPEN before-shipping request of the order (the rest of the payment)
+ *   (DEPOSIT and REST only to who hears that an order waits for money: ./money-waits.ts; to everybody else the answer says neither)
  * A read: no command, no event, nothing written.
  */
 
@@ -84,6 +86,8 @@ export interface CustomerWaitsAnswer {
   readonly partyId: string
   /** What the customer finds on its product page: a list or agreed prices, only its own products (there was never a list), or nothing. */
   readonly offer: CustomerOffer
+  /** false: of one of these orders this person does not hear whether a payment is open. */
+  readonly moneyTold: boolean
   readonly orders: { readonly orderId: string; readonly number: string; readonly things: CustomerWaitThing[] }[]
 }
 
@@ -102,18 +106,20 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
     if (!reached) throw new NotFoundError('Customer not found.')
     const orders = await db.salesOrder.findMany({
       where: { AND: [whereOf(context, { partyId }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
-      select: { id: true, number: true, partyId: true, status: true },
+      select: { id: true, number: true, partyId: true, companyId: true, status: true },
       orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
       take: CUSTOMER_WAITS_ORDERS,
     })
-    const things = await waitsOf(db, partyId, orders)
+    // An open payment is said only to who hears of it, order by order; the rest of the list is everybody's.
+    const unheard = new Set(orders.filter((order) => !hearsWaitsOf(actor, order)).map((order) => order.id))
+    const things = await waitsOf(db, partyId, orders, unheard)
     const offer = context.companyId ? await customerOfferOf(db, { companyId: context.companyId, partyId, day: businessDate(serverClock.now()) }) : 'LISTED'
-    return { partyId, offer, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
+    return { partyId, offer, moneyTold: unheard.size === 0, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
   })
 }
 
 /** The things that wait on the customer, per order (the order ids are the reader's own, of this customer). */
-export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string }[]): Promise<Map<string, CustomerWaitThing[]>> {
+export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string }[], unheard: ReadonlySet<string> = new Set()): Promise<Map<string, CustomerWaitThing[]>> {
   const out = new Map<string, CustomerWaitThing[]>(orders.map((order) => [order.id, []]))
   if (orders.length === 0) return out
   const orderIds = orders.map((order) => order.id)
@@ -152,7 +158,7 @@ export async function waitsOf(db: Reader, partyId: string, orders: readonly { re
   }
   // DEPOSIT / REST: an open payment request of the order — its state only, never its amount. owr-s2-29: every OPEN request (the
   // portal's "Deposit to pay by …" rule), not only on an order marked depositRequired.
-  for (const request of await db.depositRequest.findMany({ where: { partyId, orderId: { in: orderIds }, status: 'OPEN' }, select: { orderId: true, milestones: { select: { kind: true } } }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })) {
+  for (const request of await db.depositRequest.findMany({ where: { partyId, orderId: { in: orderIds.filter((id) => !unheard.has(id)) }, status: 'OPEN' }, select: { orderId: true, milestones: { select: { kind: true } } }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })) {
     const rest = request.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING')
     add(request.orderId, rest ? 'REST' : 'DEPOSIT', rest ? CUSTOMER_WAIT_WORDS.REST : CUSTOMER_WAIT_WORDS.DEPOSIT)
   }

@@ -328,7 +328,7 @@
     },
     "none": {
       "title": "No notice to read",
-      "body": "No worker notice is in force for this company."
+      "body": "The office has not published the notice for the workers yet. Tell your team leader."
     },
     "newer": {
       "title": "A newer version is in force",
@@ -439,6 +439,7 @@
     },
     "held": {
       "notice": "Read the notice first",
+      "noNotice": "The office has not published the notice for the workers yet. Tell your team leader.",
       "coming": "This page does not open here"
     },
     "machine": "Machine problem",

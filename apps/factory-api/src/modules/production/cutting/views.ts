@@ -301,7 +301,9 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
     }
     // The last cut of the hide: when, for which work order, at which table (never who: MES-051, Statuto art. 4).
     const last = await db.cutLog.findFirst({ where: { hideId: hide.id, reversalOfId: null }, orderBy: [{ serverTime: 'desc' }, { id: 'desc' }], select: { serverTime: true, workOrderId: true, stationId: true } })
-    const lastOrder = last ? await db.workOrder.findUnique({ where: { id: last.workOrderId }, select: { number: true } }) : null
+    // Its work order's number only for who reaches it: another customer's work order is not named (as in the list above).
+    const lastOf = last ? await db.workOrder.findUnique({ where: { id: last.workOrderId } }) : null
+    const lastOrder = lastOf && mayCut(context, PRODUCTION_CUT, lastOf) ? lastOf : null
     const stations = await readStations(db, last?.stationId ? [last.stationId] : [])
     return {
       hide: {

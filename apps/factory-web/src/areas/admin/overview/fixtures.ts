@@ -65,6 +65,7 @@ export const EMPTY_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: 0, safety: 'NONE', missing: NAMED_CALLS, may: true }] },
+  shiftEnds: { sites: [{ ...plant, ends: [], usual: ['17:00'], may: true }] },
   emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: false, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 0, missing: USUAL_CARTONS.map((carton) => ({ name: carton.name.en, lengthCm: Number(carton.innerLengthCm), widthCm: Number(carton.innerWidthCm), heightCm: Number(carton.innerHeightCm), maxWeightKg: Number(carton.maxWeightKg) })), may: true }] },
@@ -77,7 +78,7 @@ export const EMPTY_SETUP: SetupAnswer = {
   languages: { sites: [{ ...plant, locales: ['it', 'en'], waiting: [{ locale: 'ur', workers: 3, letter: false }], may: true }] },
 }
 /** The parts that are about sites, while there is none. */
-export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, emergency: { sites: [] }, teams: { sites: [] }, floorNames: { sites: [] }, languages: { sites: [] } } satisfies Partial<SetupAnswer>
+export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, shiftEnds: { sites: [] }, emergency: { sites: [] }, teams: { sites: [] }, floorNames: { sites: [] }, languages: { sites: [] } } satisfies Partial<SetupAnswer>
 /** Nobody has a phone of their own yet. */
 export const NO_PHONES: PhonesLine = { count: 0, broken: 0, names: [], more: 0, withoutPhone: 0, ringNow: 0, phones: [] }
 export const FULL_SETUP: SetupAnswer = {
@@ -88,6 +89,7 @@ export const FULL_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, safety: 'READY', missing: [], may: true }] },
+  shiftEnds: { sites: [{ ...plant, ends: ['17:00'], usual: ['17:00'], may: true }] },
   emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: true, may: true }] },
   machines: { may: true, types: 8, missing: 0 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 3, missing: [], may: true }] },
@@ -242,16 +244,16 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, shiftEnds: null, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },
       }),
       note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, stations: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14, cartons: 3 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, stations: 6, baskets: 1, places: 4, morningRun: 1, shiftEnds: 1, helpCalls: USUAL_CALLS.length, machines: 14, cartons: 3 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
     { id: 'packages-on', label: 'The customers can ask for a package: switched on here, and back with one press', model: { ...started, notice: { kind: 'packages', on: true, companyId: COMPANIES[0]!.id, name: 'Officina Demo' } } },
-    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
     { id: 'window-calls', label: 'The list of "Fill in": a site with four help calls, one with SAFETY switched off', model: { ...callsShort, open: 'fill' }, note: 'What a site has stays; the calls it lacks are named, SAFETY first. Only a SAFETY call that is off is switched on again, and the window says so.' },
@@ -264,6 +266,6 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'attention', label: 'Something went wrong since', model: { ...allReady, attention: { count: 2, critical: false, first: 'Restore drill due in 8 days', href: `${PREFIX}/admin/security#attention` } }, note: 'One line; the list stands on Security.' },
     { id: 'asks', label: 'A customer asks for a new link', model: model(DONE, {}, RUNNING, every, { ...LOGINS, brands: [RACING, brand('p9', 'Seed Vries', [VERA])] }) },
     { id: 'supervisor', label: 'The floor supervisor', model: model({ ...DONE, setup: ok({ ...FULL_SETUP, departments: { ...FULL_SETUP.departments!, may: false } }) }, {}, { ...RUNNING, bank: null, mail: null, office: null, roles: null, papers: null }, ofRole('floor_supervisor')), note: 'Only the cards they may change something on.' },
-    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, emergency: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
+    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, shiftEnds: null, emergency: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
   ],
 })

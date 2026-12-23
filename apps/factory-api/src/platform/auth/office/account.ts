@@ -110,7 +110,7 @@ export async function me(auth: OfficeAuth, request: FastifyRequest) {
       // B-W2b-05: the screen company's sites this person reaches (the top bar's switcher).
       place: context.companyId ? await sitesOf(client, held, context.companyId) : { sites: [], allSites: false },
       parts: context.companyId ? await partsOn(client, context.companyId) : [],
-      user: await client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { recoveryCodeHashes: true, startPage: true } }),
+      user: await client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { recoveryCodeHashes: true, totpPendingSecretEnc: true, startPage: true } }),
       // The screen's company's staff notice in force (B-W1-36): the web shows it once per version (GET /privacy/staff-notice).
       staffNotice: await staffNoticeState(client, context.companyId, context.actorId),
       // B-W2b-404: whether step-up is locked and how many wrong codes in a row lock it (the StepUpModal says so).
@@ -139,6 +139,7 @@ export async function me(auth: OfficeAuth, request: FastifyRequest) {
       required: mfaRequired(session.user),
       satisfied: mfaSatisfied(session.user, session),
       recoveryCodesLeft: user.recoveryCodeHashes.length,
+      setupWaits: user.totpPendingSecretEnc !== null,
     },
     staffNotice,
     startPage: user.startPage,

@@ -44,7 +44,7 @@ describe('F-OP-115: Cancel… from a work-order row (R-16)', () => {
     expect(html).toContain('<textarea')
     expect(text).toContain('Cancel work order')
     // What stays with it: the stock issued to it (until returned by hand).
-    expect(text).toContain('Issued to it (it stays on it until returned by hand): DEMO-LEATHER-BLK 96.0 dm2')
+    expect(text).toContain('Issued to it (it stays on it until returned by hand): DEMO-LEATHER-BLK 96.0 dm²')
     expect(textOf(draw('wo-cancel-cut', 'it'))).toContain("8 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi")
   })
 

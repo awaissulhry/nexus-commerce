@@ -343,8 +343,15 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect([shown.find((file) => file.fileId === old)!.current, shown.find((file) => file.fileId === next)!.current]).toEqual([false, true])
     const ask = (fileIds: string[], status: number) => as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: 'Made-up: and now?', fileIds, send: false }, status)
     await ask(shown.map((file) => file.fileId), 400)
-    await ask(shown.filter((file) => file.current).map((file) => file.fileId), 201)
+    const third = (await ask(shown.filter((file) => file.current).map((file) => file.fileId), 201)).request.id as string
     expect((await sheetRow())?.news.design).toBe('WAITS')
+    // It waits for the customer: on the order's page, and in what the order waits for. Changed again, it waits for the office alone.
+    const onThem = async () => [(await waitsOfOrder()).includes('DESIGN'), ((await as(owner.browser, 'GET', `/sales/orders/${orderId}/production?parts=headline`)).headline.waiting.blockers as { ref: { id: string } | null }[]).some((blocker) => blocker.ref?.id === third)]
+    expect(await onThem()).toEqual([true, true])
+    h.clock.advance(60_000)
+    await drawing('Made-up, a third drawing.png', Buffer.concat([PNG, Buffer.from('Made-up, a third one')]))
+    expect((await sheetRow())?.news.design).toBe('BEFORE')
+    expect(await onThem()).toEqual([false, false])
   })
 })
 

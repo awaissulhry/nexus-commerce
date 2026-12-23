@@ -42,6 +42,12 @@ interface PlaceFacts {
   readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
 }
 
+/**
+ * Who moves a finished garment: false: its own act (its inspection, its return, its shipment), by its own rules. True: a hand. An object: a decision
+ * of a quality report, whose note is the reason; the word is Quality's own, or the second person's who approved it.
+ */
+export type ByHand = boolean | { readonly secondYes: boolean }
+
 /** Moves that take goods without a lot off their hold place without giving them to anybody: a correction, a count; and the way back of what put them there. */
 const TAKES_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT'])
 const BACK_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT', 'TRANSFER', 'RETURN'])
@@ -52,9 +58,9 @@ export const backTakesOffHold = (move: { readonly reason: StockMoveReason; reado
 /**
  * `passable` / `good`: a blocked place, a transfer off a hold place, passed with a reason by who may. `said`: the word that takes goods
  * without a lot off their hold place by a correction, a count or a way back was said: Quality's, a second person's, or the one who put them there takes it back at once.
- * `byHand`: a person moves or counts the goods, no act of their own does.
+ * `byHand`: a person moves or counts the goods, no act of their own does; or a decision of a quality report does (`secondYes`: a second person approved it).
  */
-export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false, said: (index: number) => boolean = () => false, byHand = false): CheckResult[] {
+export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false, said: (index: number) => boolean = () => false, byHand: ByHand = false): CheckResult[] {
   const holds: Issue[] = []
   moves.forEach((move, index) => {
     const item = facts.items.get(move.itemId)
@@ -69,12 +75,14 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
   const warnings: CheckResult[] = []
   for (const [index, move] of moves.entries()) {
     if ((move.lotId ?? null) !== null) continue
-    const off = move.reversalOfId ? BACK_OFF.has(move.reason) : TAKES_OFF.has(move.reason)
+    // A garment's way back by hand asks whatever brought it there: also what a return, or the work, put there.
+    const garment = facts.items.get(move.itemId)?.kind === 'FINISHED'
+    const off = move.reversalOfId ? BACK_OFF.has(move.reason) || (garment && byHand !== false) : TAKES_OFF.has(move.reason)
     if (!off && (move.reversalOfId || (move.reason !== 'ISSUE' && move.reason !== 'TRANSFER'))) continue
     const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
     const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
     if (from?.kind !== 'QUARANTINE' || into?.kind === 'QUARANTINE') continue
-    if (facts.items.get(move.itemId)?.kind === 'FINISHED' && !byHand) continue
+    if (garment && (byHand === false || (byHand !== true && (byHand.secondYes || said(index))))) continue
     if (off && said(index)) continue
     const words = off ? holdPlaceAloneWords(from.code) : holdPlaceWords(from.code)
     if (!off && move.reason === 'TRANSFER' && good(index)) {

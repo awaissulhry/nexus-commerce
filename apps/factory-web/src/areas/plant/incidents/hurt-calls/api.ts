@@ -20,6 +20,8 @@ const hurtCall = z.object({
   calledOff: z.boolean(),
   /** The caller took it back when somebody stood there already. */
   takenBack: z.boolean(),
+  /** Said to be a mistake by who called, as far as anybody can tell: the first question is whether it was. (An older API does not say it.) */
+  mistake: z.boolean().default(false),
   /** Who called, the words and the files may be opened (each opening is recorded). */
   canOpen: z.boolean(),
   came: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), at: z.string(), here: z.string().nullable(), withdrew: z.boolean() })),

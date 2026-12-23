@@ -3,6 +3,7 @@ import { defineRoutes } from '../../../core/manifest'
 import { systemCallerOf } from '../../../platform/files/files'
 import { attachmentDisposition } from '../../../platform/files/rules'
 import { scanIntoCarton } from '../packing/scan'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { closeCarton, getBench, getShipmentCartons, takeOut } from './cartons'
 import { benchContract, closeContract, marksPdfContract, printMarksContract, scanContract, takeOutContract } from './contract'
 import { manifest } from './manifest'
@@ -14,6 +15,7 @@ import { marksPdfOf, printMarks } from './marks'
  * cartons of a shipment.
  */
 export default defineRoutes('shipping.cartons', manifest, async (app) => {
+  onlyForNamedPeople(app)
   app.get('/shipping/packing/:shipmentId/cartons', { schema: benchContract }, async (request) => getBench({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))
 
   app.post('/shipping/packing/:shipmentId/scan', { schema: scanContract }, async (request) => scanIntoCarton({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))

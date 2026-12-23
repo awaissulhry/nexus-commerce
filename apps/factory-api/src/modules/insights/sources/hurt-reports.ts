@@ -17,14 +17,15 @@ export const hurtReports: Source = async ({ caller }) => {
     const place = call.station?.name ?? call.place ?? call.site.name
     return {
       kind: 'HURT_REPORT' as const,
-      state: 'WAITS',
-      severity: 'HIGH' as const,
+      // Somebody said that it was a mistake: one press answers it, so it does not shout for a report.
+      state: call.mistake ? 'CALLED_OFF' : 'WAITS',
+      severity: call.mistake ? ('MEDIUM' as const) : ('HIGH' as const),
       record: { type: 'HelpCall', id: call.id, label: place },
       scope: { companyId: call.companyId, siteId: call.site.id, partyId: null },
-      ...hurtReportWords({ place, calledAt: deadlineWords(new Date(call.calledAt), zoneOf.get(call.site.id) ?? BUSINESS_TIME_ZONE) }),
+      ...hurtReportWords({ mistake: call.mistake, place, calledAt: deadlineWords(new Date(call.calledAt), zoneOf.get(call.site.id) ?? BUSINESS_TIME_ZONE) }),
       due: null,
       since: new Date(call.closedAt ?? call.calledAt),
-      condition: ['WAITS'],
+      condition: [call.mistake ? 'CALLED_OFF' : 'WAITS'],
     }
   })
   return { kind: 'HURT_REPORT', candidates, complete: !more }

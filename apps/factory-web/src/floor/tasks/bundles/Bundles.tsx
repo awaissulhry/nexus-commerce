@@ -617,6 +617,7 @@ export function FloorBundles() {
       id: value.bundle.id,
       code: value.bundle.code,
       scanned: value.scanned,
+      onlyNamed: value.onlyNamed,
       status: value.bundle.status,
       refusal: value.refusal,
       workOrder: { number: value.workOrder.number, batchNumber: value.workOrder.batchNumber, style: [value.workOrder.style.code, value.workOrder.style.name].filter(Boolean).join(' · ') },

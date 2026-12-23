@@ -8,6 +8,7 @@ import { checkPaymentTerms, type InstalmentInput, type PaymentTermsFields } from
 import { normalSkipMonths, skipMonthsProblems } from '@nexus/factory-domain/money/terms/due-dates'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { refuseStrangeAccount } from '../../../platform/documents/accounts'
 import { officeContextOf } from '../quotes/store'
 import { assertMayChangeTerms, customersOf, mayOnTerms, readTermsFor, TERMS_COLUMNS, TERMS_SCOPE, termsFactsOf, termsUse, termsViewOf, type TermsRow, type TermsView } from './store'
 
@@ -105,6 +106,9 @@ export interface TermsBody {
   readonly skipMonths?: readonly number[] | undefined
 }
 
+/** The name of the terms in every language: every quote, order and invoice prints it. */
+export const wordsOfTerms = (terms: { readonly name: string; readonly nameI18n: unknown }): string[] => [terms.name, ...Object.values((terms.nameI18n ?? {}) as Record<string, unknown>).filter((name): name is string => typeof name === 'string')]
+
 /** POST /sales/payment-terms (paymentterms.manage over the company, or every company for terms of every company). */
 export async function createTerms(caller: CommandCaller, body: TermsBody & { companyId?: string | null | undefined }, idempotencyKey?: string): Promise<{ terms: TermsView }> {
   const context = officeContextOf(caller)
@@ -113,6 +117,7 @@ export async function createTerms(caller: CommandCaller, body: TermsBody & { com
   const checked = checkPaymentTerms(body)
   if (!checked.ok) throw invalid(checked.issues)
   const fields = { ...checked.terms, ...conventionsInput(body.fromEndOfMonth, body.skipMonths, { fromEndOfMonth: false, skipMonths: [] }) }
+  await caller.withClient((db) => refuseStrangeAccount(db, companyId, 'body/name', wordsOfTerms(fields)))
   const { result } = await command(caller, { name: 'paymentTerms.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'No such company.' }])
@@ -177,6 +182,7 @@ export async function updateTerms(caller: CommandCaller, termsId: string, body: 
     })
     if (!checked.ok) throw invalid(checked.issues)
     const next = { ...checked.terms, ...conventionsInput(body.fromEndOfMonth, body.skipMonths, before) }
+    await refuseStrangeAccount(tx, row.companyId, 'body/name', wordsOfTerms(next), wordsOfTerms(before))
     const changed = FIELDS.filter((field) => JSON.stringify(auditOf(before)[field]) !== JSON.stringify(auditOf(next)[field]))
     // Terms in use keep their rules: quotes sent with them, the deposit requests and payment schedules made from them,
     // and the invoices' due dates follow them. Their names may still change (each document keeps its printed copy).

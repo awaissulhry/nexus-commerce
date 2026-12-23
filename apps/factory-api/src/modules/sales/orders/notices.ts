@@ -7,7 +7,9 @@ import { asMoney, money } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_RECORD } from '@nexus/factory-domain/payments/permissions'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check' // owr-s3-asks
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from './access'
+import { hearsWaitsOf } from './money-waits'
 import { officeOrder } from './moves'
 
 /**
@@ -125,6 +127,8 @@ const viewOf = (row: NoticeRow) => ({
 /** GET /sales/orders/:orderId/payment-notices (see the file's head): the open ones first, then newest first. */
 export async function orderPaymentNotices(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
+  // "I paid" says that a payment is open: to who does not hear of it there is no notice.
+  if (!hearsWaitsOf(actorOf(officeContextOf(caller)), { companyId: order.companyId, partyId: order.partyId })) return { notices: [] }
   const rows = (await caller.withClient((client) =>
     client.paymentNotice.findMany({ where: { salesOrderId: order.id }, select: NOTICE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
   )) as NoticeRow[]

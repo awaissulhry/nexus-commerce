@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Check, CircleAlert, CircleCheckBig, CircleHelp, ClipboardCheck, CloudOff, Gauge, House, Layers, Lock, RotateCcw, Ruler, ScanLine, Scissors, Send, ShieldCheck, ShieldX, TrafficCone, Undo2, Workflow } from 'lucide-react'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner, type FloorAction, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -18,7 +19,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { TaskProblem } from '../../shared/task-api'
 import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway' // owr-ov-c54web (C54)
-import { OnlyNamed } from '../../shared/view/OnlyNamed'
+import { OnlyNamed, OnlyNamedHere } from '../../shared/view/OnlyNamed'
 import { ListFooter, ProblemState, TaskCard, TaskLine, Ticks, type PinProblem, type TickState } from '../../shared/view/TaskParts'
 import { MeasureStep as SharedMeasureStep } from '../../shared/view/MeasureStep'
 import { tilesOf, type PickerReason } from '../../reasons/model'
@@ -296,7 +297,8 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
                     key={kind}
                     icon={KIND_ICON[kind]}
                     label={t(`kind.${kind}`)}
-                    hint={t(`kindHint.${kind}`)}
+                    // Held: why stands where its hint would, for everybody to read.
+                    hint={t(held ? `kindHeld.${held}` : `kindHint.${kind}`)}
                     count={count}
                     countLabel={count ? t('kinds.waiting', { count }) : undefined}
                     tone={kind === 'FIRST_PIECE' && count ? 'warning' : 'neutral'}
@@ -734,9 +736,9 @@ function BundleCardFacts({ card, t, number, asOf, time }: { card: BundleCard; t:
       code={card.bundle.code}
       id="fw-in-card"
       big={{ value: number(card.bundle.quantity), label: t('fact.pieces', { count: card.bundle.quantity }) }}
+      flags={<OnlyNamedHere on={card.onlyNamed} />}
       facts={[
-        { label: t('fact.style'), value: `${card.workOrder.style.code} · ${card.workOrder.style.name}` },
-        { label: t('fact.workOrder'), value: card.workOrder.number },
+        ...(card.onlyNamed ? [] : [{ label: t('fact.style'), value: `${card.workOrder.style.code} · ${card.workOrder.style.name}` }, { label: t('fact.workOrder'), value: card.workOrder.number }]),
         { label: t('fact.size'), value: [card.bundle.colourwayName || card.bundle.colourwayCode, card.bundle.size].filter(Boolean).join(' · ') },
       ]}
     >
@@ -866,7 +868,7 @@ function FirstPieceChecks({ record, busy, online, t, locale, lang, send }: { rec
                   tone={result ? (result.outcome === 'PASS' ? 'success' : result.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
                   title={checkWords(check, lang)}
                   meta={[
-                    check.nominal !== null ? t('fp.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: check.uom ?? '' }) : null,
+                    check.nominal !== null ? t('fp.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: unitShort(check.uom, locale) }) : null,
                     result ? t(`fp.result.${result.outcome}`, { value: result.value ?? '' }) : check.mandatory ? t('fp.toMeasure') : t('fp.optional'),
                   ]
                     .filter(Boolean)

@@ -13,7 +13,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { HeldLine, ProblemState, TaskCard, TaskLine } from '../../shared/view/TaskParts'
 import type { TaskProblem } from '../../shared/task-api'
 import { EXTRA_NOTE, type ExtraChoices, type ExtraDraft, type ExtraReasonCode } from '../extra'
-import type { BundleCard } from '../model'
+import { orderNameOf, type BundleCard } from '../model'
 import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
@@ -41,7 +41,7 @@ export function ExtraBody({ card, choices, draft, problem, busy, online, t, send
   return (
     <div className="fw-task-split">
       <div className="fw-floor-stack">
-        <TaskCard icon={<Shirt />} type={t('extra.title')} code={card.workOrder.number} id="fw-scans-extra-subject" />
+        <TaskCard icon={<Shirt />} type={t('extra.title')} code={orderNameOf(card)} id="fw-scans-extra-subject" />
         {!online ? <HeldLine text={t('extra.offline')} /> : null}
         {problem ? <ProblemState problem={problem} /> : null}
         {online && choices === null && !problem ? (

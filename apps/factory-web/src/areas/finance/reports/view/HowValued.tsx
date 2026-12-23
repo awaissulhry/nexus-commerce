@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -41,7 +42,7 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
     )
   }
   const currency = layers.currency
-  const uom = layers.item.baseUom
+  const uom = unitShort(layers.item.baseUom, locale)
   return (
     <div className="fw-frv-pop">
       <p className="fw-frv-pop-title">{title}</p>
@@ -74,7 +75,7 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
             align={[undefined, undefined, 'right', 'right', 'right']}
             rows={layers.layers.map((layer) => {
               const po = layer.purchaseOrder
-              const from = layer.receipt ? t('how.receipt', { receipt: layer.receipt.number, order: po?.number ?? '—', price: po ? `${unitCostText(po.unitPrice ?? null, po.currency, locale)}/${po.uom}` : '—' }) : layer.reference
+              const from = layer.receipt ? t('how.receipt', { receipt: layer.receipt.number, order: po?.number ?? '—', price: po ? `${unitCostText(po.unitPrice ?? null, po.currency, locale)}/${unitShort(po.uom, locale)}` : '—' }) : layer.reference
               return {
                 id: layer.moveId,
                 cells: [

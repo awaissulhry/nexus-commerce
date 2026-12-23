@@ -1,3 +1,4 @@
+import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
@@ -34,6 +35,7 @@ import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { drawingProblems } from './drawing'
 import { untoldOf } from './untold'
+import { sheetsKeptBack } from './kept-back'
 import { divideShared, type Divided } from './divide'
 import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -160,7 +162,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const { drafts, checks } = found
         // A press with no window asks what the window would have said; the approved drawing that is on no paper is asked by both.
-        const refusals = [...found.refusals, ...yes, ...(options.kit ? await untoldOf(tx, context, current, lines) : await drawingProblems(tx, current.id, lines))]
+        const refusals = [...found.refusals, ...yes, ...(options.kit ? [...(await untoldOf(tx, context, current, lines)), ...(await sheetsKeptBack(tx, context, current, lines, true))] : await drawingProblems(tx, current.id, lines))]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
@@ -298,7 +300,7 @@ const labelParamsOf = (style: { readonly id: string; readonly code: string }): R
 export async function printChecksInCommand(
   tools: CommandTools,
   context: Parameters<typeof createWorkOrderInCommand>[1],
-  current: Parameters<typeof draftGroupsOf>[1] & { readonly id: string },
+  current: Parameters<typeof draftGroupsOf>[1] & { readonly id: string; readonly partyId: string },
   lines: readonly PrintLine[],
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
@@ -371,11 +373,13 @@ export async function printChecksInCommand(
   const drafts: PrintDraft[] = []
   const checks: WorkOrderChecks[] = []
   const starting = new Set<string>()
+  const sizeIds: string[] = []
   for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
     for (const cell of facts.cells) if (cell.salesOrderLineId) starting.add(cell.salesOrderLineId)
+    sizeIds.push(...facts.cells.map((cell) => cell.id))
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
     const range = facts.style.sizes.join(', ')
     const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !sizeFitsStyle(cell.size, facts.style))
@@ -384,7 +388,8 @@ export async function printChecksInCommand(
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
-  refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
+  const numbers = can(actorOf(context), CERTIFICATES_VIEW, { companyId: current.companyId, partyId: current.partyId })
+  refusals.push(...(await certificateProblems(tx, { sizeIds, revisions: new Map(drafts.map((draft) => [draft.id, draft.revisionId])), numbers }, todayOfCommand(tools))))
   // Whose measures: every line this print PRINTS a page of, whatever became of its work order before (prepared, or released by hand).
   refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.

@@ -180,6 +180,9 @@ export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, gr
 /** What is sent: the lines with a grade that say something new, each with its own. */
 export const gradesOf = (lines: readonly GradeDraft[]) =>
   lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null, ...(line.sure ? { noFaultStands: true } : {}) }))
+/** The question "which is right?" goes away with its answer: the keyboard goes on at the cause of the same line. */
+export const toCause = (pressed: HTMLElement): void => pressed.closest('section')?.querySelector<HTMLElement>('select[data-cause]')?.focus()
+
 /** The first line whose "No fault found" and note do not agree, until somebody says which is right. */
 export const unsureOf = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => !line.sure && looked(line.grade, line.cause, line.note) !== line.was && contradictsItself({ cause: line.cause, conditionNote: line.note })) ?? null
 /** A cause or a note without a grade would be lost with the press: the first such line. */
@@ -305,6 +308,8 @@ export type RepairDialog =
   | { readonly kind: 'sheet'; readonly words: string; readonly language: 'it' | 'en' }
   // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
   | { readonly kind: 'scrap'; readonly reason: string }
+  /** It did not leave after all: why. */
+  | { readonly kind: 'takeBack'; readonly reason: string }
 
 export interface PhotoView {
   readonly id: string
@@ -340,6 +345,8 @@ export interface RepairModel {
 }
 
 export interface RepairActions extends EstimateActions {
+  /** The next act is somebody else's: ask them. */
+  readonly onAsk?: (act: 'REPAIR_PRICE' | 'REPAIR_SEND') => void
   onReload?: () => void
   onDismissReceipt?: () => void
   onEdit?: () => void
@@ -357,5 +364,13 @@ export interface RepairActions extends EstimateActions {
   onCopy?: (text: string) => void
 }
 
-/** Behind an open window: is what the server has newer than what the page read last? Its own press is in the page already. */
+/**
+ * News while a window is open: did somebody ELSE change it? The news of one's own press comes some moments later, often into the next window; by then
+ * the page has read what that press made. While a press runs, its answer reads the page again anyway.
+ */
+export async function changedByOthers<Page extends { readonly version: number }>(now: { readonly busy: () => boolean; readonly page: () => Page | null; readonly read: () => Promise<Page | null> }): Promise<boolean> {
+  if (now.busy()) return false
+  const next = await now.read().catch(() => null)
+  return !now.busy() && isNewer(next, now.page())
+}
 export const isNewer = (server: Pick<Rma, 'version'> | null, page: Pick<Rma, 'version'> | null): boolean => server !== null && page !== null && server.version !== page.version

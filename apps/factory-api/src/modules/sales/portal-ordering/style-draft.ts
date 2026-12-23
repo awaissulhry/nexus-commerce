@@ -7,6 +7,7 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { STYLE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { StaleVersionError } from '../../../core/command'
 import { commandOn } from '../../../platform/portal/tasks/clock'
+import { createRevisionInCommand } from '../../product/styles/revisions'
 import { codeConflict, makeStyleInCommand, prepareStyle } from '../../product/styles/styles'
 import { isUniqueViolation } from '../../product/styles/store'
 import { carryFiles } from '../inquiries/carry'
@@ -78,7 +79,9 @@ export async function styleDraftOfRequest(app: FastifyInstance, request: Fastify
     if (current.status !== 'DRAFT' && current.status !== 'SENT') throw refused('CLOSED', STYLE_DRAFT_WORDS.CLOSED.en)
     const before = (await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: current.id }, select: { styleIds: true } })).styleIds
     if (before.length >= STYLE_DRAFTS_MAX) throw refused('STYLE_DRAFTS_FULL', STYLE_DRAFT_WORDS.STYLE_DRAFTS_FULL.en)
-    const style = await makeStyleInCommand(tools, styleBody, prepared)
+    // The draft's own customer, a brand or a plain one (a shop, a club, a rider), as from a request and from the portal; version 1 begins with it.
+    const style = await makeStyleInCommand(tools, styleBody, prepared, { ownCustomer: true })
+    await createRevisionInCommand(tools, style.id, { changeNote: 'Made from a draft order.' })
     const after = [...before, style.id]
     const { count } = await tools.tx.portalOrderRequest.updateMany({ where: { id: current.id, version: current.version }, data: { styleIds: after, version: current.version + 1, updatedAt: tools.now } })
     if (count === 0) throw new StaleVersionError('PortalOrderRequest', current.id, current.version + 1, current.version)

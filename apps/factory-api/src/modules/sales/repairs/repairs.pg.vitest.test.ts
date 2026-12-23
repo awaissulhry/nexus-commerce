@@ -61,7 +61,7 @@ const RETURNS: Permission[] = ['sales.returns.view', 'sales.returns.manage', 'sa
 const SESSIONS: Record<string, () => SessionContext> = {
   sales: office([...REPAIRS, ...RETURNS, 'threads.read', 'threads.post']),
   production: office(['sales.repairs.view', 'sales.repairs.manage', 'workorders.view', 'workorders.manage', 'workorders.release', 'workorders.complete']),
-  warehouse: office(['sales.repairs.view', 'sales.repairs.receive', 'sales.repairs.ship', 'shipping.view', 'shipping.ddt.issue']),
+  warehouse: office(['sales.repairs.view', 'sales.repairs.receive', 'sales.repairs.ship', 'shipping.view', 'shipping.ddt.issue', 'shipping.ddt.cancel']),
   shipperOnly: office(['sales.repairs.view', 'sales.repairs.ship']),
   viewer: office(['sales.repairs.view']),
   companyB: office([...REPAIRS, 'sales.repairs.ship', 'shipping.ddt.issue'], [companyB]),
@@ -179,7 +179,9 @@ describe('a repair order from a return line decided Repair (SAL-383)', () => {
     expect(await events('repair.created', repair.id)).toEqual([{ repairId: repair.id, number: repair.number, partyId: P1, kind: 'REPAIR', stage: 'RECEIVED', returnLineId: fromRma.lineId, complaintId: null, safetyCheckRequired: true }])
     expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [repair.id])).toEqual([{ action: 'repairs.create' }])
     // B-W2b-16: with its repair order made, closing the return leaves nothing behind.
-    expect((await ok('sales', 'GET', `/sales/returns/${fromRma.rma.id}`)).return.closeWarnings).toEqual([])
+    const after = (await ok('sales', 'GET', `/sales/returns/${fromRma.rma.id}`)).return
+    // Every repair is made, and none is back with the customer: "Close" is not the next thing to do.
+    expect([after.closeWarnings, after.stillRuns]).toEqual([[], ['REPAIR']])
     expect(repair).toMatchObject({ earlierWorkOrders: [], reworkRound: false })
     fromRma.repair = repair
   })
@@ -347,6 +349,48 @@ describe('the stages through the repair work order (SAL-390, MES-019)', () => {
     expect((await events('ddt.source_issued', repair.id)).map((payload) => payload.ddtId)).toEqual([shipped.ddt.id])
     expect((await events('repair.stage_changed', repair.id)).at(-1)).toMatchObject({ from: 'REPAIRED', to: 'SHIPPED', ddtId: shipped.ddt.id, workOrderId })
     expect((await refused('warehouse', 'POST', `/sales/repairs/${repair.id}/ship`, { version: shipped.repair.version }, 409)).message).toBe('Repair SEED-REP-0001 is shipped back: it changes no more.')
+  })
+
+  it('pressed too early: the garment is here again as it was, its transport document is annulled, and the next sending gets its own', async () => {
+    let sent = await recordOf(repair.id)
+    const url = `/sales/repairs/${repair.id}/take-back`
+    const reason = 'The courier did not come.'
+    // The same right as the press; and why.
+    expect((await refused('sales', 'POST', url, { version: sent.version, reason }, 403)).message).toBeTruthy()
+    expect((await refused('warehouse', 'POST', url, { version: sent.version, reason: 'x' }, 400)).issues[0].path).toBe('body/reason')
+    // An invoice that bills the sending stops it.
+    const note = sent.ddts.at(-1)
+    const [line] = await admin(`SELECT l.id, i.number FROM "InvoiceLine" l JOIN "Invoice" i ON i.id = l."invoiceId" WHERE l."tenantId" = $1 AND i.number IS NOT NULL AND l."ddtId" IS NULL ORDER BY l.id LIMIT 1`, [T])
+    const billed = (ddtId: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "InvoiceLine" SET "ddtId" = ${ddtId ? `'${ddtId}'` : 'NULL'} WHERE id = '${line!.id}'; END $$`)
+    await billed(note.id)
+    expect((await refused('warehouse', 'POST', url, { version: sent.version, reason }, 409)).message).toContain(`Invoice ${line!.number} bills the sending of repair SEED-REP-0001, so it is not taken back any more.`)
+    await billed(null)
+
+    // Each reads before the press what becomes of the paper.
+    expect((await ok('warehouse', 'GET', `/sales/repairs/${repair.id}`)).repair.backNote).toEqual({ number: note.number, annulled: true })
+    expect((await ok('shipperOnly', 'GET', `/sales/repairs/${repair.id}`)).repair.backNote).toEqual({ number: note.number, annulled: false })
+    const back = await ok('warehouse', 'POST', url, { version: sent.version, reason })
+    expect(back.note).toEqual({ number: note.number, annulled: true })
+    expect(back.repair).toMatchObject({ stage: 'REPAIRED', safety: { state: 'PASSED' }, ddts: [{ number: note.number, live: false }] })
+    expect(back.repair.stages.at(-1)).toMatchObject({ from: 'SHIPPED', to: 'REPAIRED', note: reason })
+    expect(held(back.repair, 'ship')).toBeNull()
+    expect(held(back.repair, 'takeBack')).toBe('Repair SEED-REP-0001 is repaired: only a garment that was sent back is taken back.')
+    expect((await events('repair.stage_changed', repair.id)).at(-1)).toMatchObject({ from: 'SHIPPED', to: 'REPAIRED' })
+    expect((await refused('warehouse', 'POST', url, { version: back.repair.version, reason }, 409)).message).toContain('only a garment that was sent back')
+
+    // It leaves again with a paper of its own. Who may send but annuls no paper takes it back too: the paper stays and goes with the next sending.
+    const again = await ok('warehouse', 'POST', `/sales/repairs/${repair.id}/ship`, { version: back.repair.version, ddt: DDT })
+    expect(again.ddt.number).not.toBe(note.number)
+    const kept = await ok('shipperOnly', 'POST', url, { version: again.repair.version, reason })
+    expect(kept.note).toEqual({ number: again.ddt.number, annulled: false })
+    sent = (await ok('shipperOnly', 'POST', `/sales/repairs/${repair.id}/ship`, { version: kept.repair.version })).repair
+    expect(sent.ddts.map((ddt: Json) => [ddt.number, ddt.live])).toEqual([[note.number, false], [again.ddt.number, true]])
+
+    // The database: only to the stage it left from, and nothing else with it.
+    await expect(admin(`UPDATE "RepairOrder" SET stage = 'RECEIVED', "shippedAt" = NULL, version = version + 1 WHERE id = $1`, [repair.id])).rejects.toThrow(/taken back to the stage it left from/)
+    await expect(admin(`UPDATE "RepairOrder" SET stage = 'REPAIRED', "shippedAt" = NULL, problem = 'x', version = version + 1 WHERE id = $1`, [repair.id])).rejects.toThrow(/changes nothing else/)
+    await expect(admin(`UPDATE "RepairOrder" SET stage = 'REPAIRED', "shippedAt" = NULL, version = version + 1 WHERE id = $1`, [repair.id])).rejects.toThrow(/without its stage event/)
+    await expect(admin(`UPDATE "RepairOrder" SET problem = 'x' WHERE id = $1`, [repair.id])).rejects.toThrow(/never changes/)
   })
 })
 

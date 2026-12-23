@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, takerGroups, takerOf, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
 import { cameOf, lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
@@ -156,6 +156,38 @@ describe('the way back', () => {
     const said = [...code.matchAll(/'((?:act|done|undo|problem|back)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
     expect(said.length).toBeGreaterThan(10)
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
+  })
+})
+
+describe('goods that several customers fetch, in one press', () => {
+  const who = (id: string, customer: string): DoorItem => ({ id, number: id.toUpperCase(), customer, stops: [{ code: 'COLLECTION_INCOMPLETE', words: 'who took it', way: 'WHO' }] })
+  const items = [who('sh-1', 'Seed Racing'), who('sh-2', 'Seed Moto'), who('sh-3', 'Seed Racing')]
+  it('one name for each customer; a name that is kept already stays with its own goods', () => {
+    expect(takerGroups(items, {}).map((group) => group.map((item) => item.id))).toEqual([['sh-1', 'sh-3'], ['sh-2']])
+    // Another person came for the third one, and said so before.
+    expect(takerGroups(items, { 'sh-3': { name: 'Seed Second Driver', plate: '' } }).map((group) => group.map((item) => item.id))).toEqual([['sh-1'], ['sh-2'], ['sh-3']])
+    expect(takerGroups([items[0]!, items[2]!], {})).toHaveLength(1)
+    // The same person with two cars: each plate stays with its own goods.
+    expect(takerGroups([items[0]!, items[2]!], { 'sh-1': { name: 'Seed Driver', plate: 'AB123CD' }, 'sh-3': { name: 'Seed Driver', plate: 'EF456GH' } })).toHaveLength(2)
+  })
+  it('each goods have the name of their own taker, and nothing leaves while one of them is empty', () => {
+    const one = { name: 'Seed Driver', plate: 'AB 123 CD' }
+    const typed = { ...EMPTY_DRAFT, takers: { 'sh-1': one, 'sh-3': one } }
+    expect([takerOf(typed, items[0]!), takerOf(typed, items[1]!), takerOf({ ...EMPTY_DRAFT, who: one }, items[1]!)]).toEqual([one, EMPTY_DRAFT.who, one])
+    expect(doorHeld(items, typed)).toBe('took.nameFirst')
+    const all = { ...typed, takers: { ...typed.takers, 'sh-2': { name: 'Seed Other', plate: '??' } } }
+    expect([doorHeld(items, all), doorHeld(items, { ...all, takers: { ...all.takers, 'sh-2': { name: 'Seed Other', plate: '' } } })]).toEqual(['took.plateWrong', null])
+    expect(nextDraft(all, false).takers).toEqual(all.takers)
+  })
+})
+
+describe('a box without the courier’s label', () => {
+  it('is a line of its own with "Buy it now…" to the shipment and "They have their own"; goods with no shipment yet have no such way', () => {
+    const stop = { code: 'COURIER_LABEL_MISSING', words: '1 box has no courier label.', way: 'WORDS' as const }
+    const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [stop] }
+    expect(doorHeld([item], EMPTY_DRAFT)).toBe('door.held.why')
+    const said = { ...EMPTY_DRAFT, said: { [solvedKey(item, stop.code)]: { words: 'They have their own', code: stop.code } } }
+    expect([doorHeld([item], said), passedOf(item, said)]).toEqual([null, { override: { reason: 'They have their own', codes: [stop.code] } }])
   })
 })
 

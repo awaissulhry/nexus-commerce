@@ -896,7 +896,8 @@
       "productionStatus": "The factory makes your pieces.",
       "ready": "The factory ships it.",
       "shipped": "The carrier brings it.",
-      "delivered": "Nothing more: it is delivered.",
+      "shippedPartly": "Part of it left. The factory sends the rest.",
+      "delivered": "It is delivered.",
       "gone": "Nothing more: it is cancelled."
     },
     "facts": {
@@ -999,6 +1000,8 @@
       "deposit": "The deposit is open",
       "depositPart": "The deposit is part paid",
       "reads": "The factory reads your order and confirms it",
+      "offer": "Offer {number} waits for your yes or no",
+      "openOffer": "Open the offer",
       "designHelp": "The factory works on your graphics",
       "designAsked": "The factory has your ask for help with the graphics",
       "openFiles": "Open Files",

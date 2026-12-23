@@ -17,6 +17,7 @@ import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { postMoves } from '../../inventory/ledger/post-moves'
 import { postDispositionInCommand } from './stock'
 
 /**
@@ -272,6 +273,36 @@ describe('a disposition moves the stock through the ledger (QHS-005)', () => {
     await expect(run({ dispositionCodeId: await codeId('QUARANTINE'), siteId: A.siteA1, lines: [{ hideId: A.hideH2 }], toLocationId: id('inventory:location:A1-STORE-01'), reference: 'X', note: 'y' })).rejects.toMatchObject({ message: 'A1-STORE-01 is not a quarantine place.' })
     const issueCode = (await admin<{ id: string }>(`INSERT INTO "DispositionCode" (id, "tenantId", code, "labelIt", "labelEn", outcome, "stockMoveReason") VALUES ($1, $2, 'USE_ON_WO', 'Usa', 'Use on the order', 'REGRADE', 'ISSUE') RETURNING id`, [newId(), A.tenant]))[0]!.id
     await expect(run({ dispositionCodeId: issueCode, siteId: A.siteA1, lines: [{ hideId: A.hideH2 }], workOrderId: A.wo1, reference: 'X', note: 'y' })).rejects.toMatchObject({ message: `Hide SEED-HIDE-0002 is on hold (Quality check, since 21 Nov 2026): it is not issued until quality releases the hold.` }) // owr-b-89: the seeded hold happened, as written
+  })
+
+  it('a finished garment leaves a hold place by a decision only with Quality\u2019s word or a second person\u2019s; never into the good garments', async () => {
+    const [jacket, second, finished] = [newId(), newId(), newId()]
+    const [some] = await admin<{ id: string; companyId: string }>(`SELECT i.id, s."companyId" FROM "Item" i, "Site" s WHERE i."tenantId" = $1 AND i.tracking = 'NONE' AND i."variantId" IS NULL AND s.id = $2 LIMIT 1`, [A.tenant, A.siteA1])
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-JKT-DEC', 'name', 'Seed jacket', 'kind', 'FINISHED', 'baseUom', 'PCS', 'tracking', 'NONE'))).* FROM "Item" i WHERE i.id = $2`, [jacket, some!.id])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $3, $4, $5, 'SECOND-T', 'second quality', 'BIN'), ($2, $3, $4, $5, 'GOOD-T', 'good garments', 'FINISHED_GOODS')`, [second, finished, A.tenant, some!.companyId, A.siteA1])
+    const by = (permissions: Permission[]) => callerFor(database, { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(permissions)], requestId: newId() })
+    await command(by(['inventory.adjust']), { name: 'quality.testStock', input: {} }, async (tools) => {
+      await postMoves(tools, [{ siteId: A.siteA1, reason: 'ADJUSTMENT', itemId: jacket, toLocationId: A.quarantine, quantity: '3', uom: 'PCS', note: 'Made-up.' }], { key: `quality.testStock:${newId()}` })
+      tools.audit({ recordType: 'Tenant', recordId: A.tenant, after: {} })
+      return {}
+    })
+    const regrade = (await admin<{ id: string }>(`SELECT id FROM "DispositionCode" WHERE "tenantId" = $1 AND outcome = 'REGRADE' AND "stockMoveReason" = 'TRANSFER' AND active LIMIT 1`, [A.tenant]))[0]!.id
+    const decide = (caller: ReturnType<typeof by>, toLocationId: string, secondYes?: boolean) =>
+      command(caller, { name: 'quality.testDisposition', input: { toLocationId, secondYes: secondYes ?? null } }, async (tools) => {
+        const result = await postDispositionInCommand(tools, { dispositionCodeId: regrade, siteId: A.siteA1, lines: [{ itemId: jacket, fromLocationId: A.quarantine, quantity: '1' }], toLocationId, reference: 'NCR-T', note: 'A stain (made-up)', secondYes, key: `quality.testDisposition:${newId()}` })
+        tools.audit({ recordType: 'Tenant', recordId: A.tenant, after: { moves: result.moves.length } })
+        return result.moves.map((move) => ({ to: move.toLocationId, note: move.note }))
+      })
+    const none: Permission[] = ['inventory.stock.view', 'inventory.transfer', 'quality.ncr.manage']
+    await expect(decide(by(none), second)).rejects.toMatchObject({ issues: [{ path: 'warehouse/HOLD_PLACE' }] })
+    expect((await decide(by(none), second, true)).result).toMatchObject([{ to: second, note: expect.stringMatching(/A stain/) }])
+    expect((await decide(by([...none, 'quality.lots.release']), second)).result).toMatchObject([{ to: second }])
+    await expect(decide(by([...none, 'quality.lots.release']), finished, true)).rejects.toMatchObject({ issues: [{ path: 'body/toLocationId', message: expect.stringMatching(/good garments/) }] })
   })
 
   it('scraps stock with a SCRAP move; use as is moves nothing', async () => {

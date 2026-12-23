@@ -23,7 +23,7 @@ export async function floorSaysOf(db: Reader, orderIds?: readonly string[]): Pro
   if (orderIds?.length === 0) return out
   const ofOrders = { salesOrderLine: { is: { takenOut: false, ...(orderIds ? { orderId: { in: [...new Set(orderIds)] } } : {}) } } } satisfies Prisma.WorkOrderSizeWhereInput
   const works = await db.workOrder.findMany({
-    where: { status: { in: [...OPEN_WORK] }, floorLateWarnings: { some: { state: 'OPEN' } }, sizes: { some: ofOrders } },
+    where: { status: { in: [...OPEN_WORK] }, kind: { not: 'REPAIR' }, floorLateWarnings: { some: { state: 'OPEN' } }, sizes: { some: ofOrders } },
     select: { id: true, floorLateWarnings: { where: { state: 'OPEN' }, select: { bundleId: true, days: true } }, sizes: { where: ofOrders, select: { salesOrderLine: { select: { orderId: true } } } } },
   })
   if (works.length === 0) return out

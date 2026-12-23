@@ -15,6 +15,8 @@ export interface PersonAsk {
   readonly act: WhoAct
   readonly companyId: string
   readonly siteId?: string
+  /** The record it is about, when it has one: the task opens it. */
+  readonly record?: { readonly type: string; readonly id: string }
   /** What is asked, in one line, ready to send or to change. */
   readonly words: string
 }
@@ -50,7 +52,7 @@ export function useAskPerson({ api }: { readonly api: ApiClient }) {
     const person = state.people?.find((entry) => entry.id === state.personId)
     setState({ ...state, busy: true, failed: false })
     try {
-      const task = await askWithTask(api, { title: words.slice(0, TITLE), description: words.length > TITLE ? words : null, companyId: state.companyId, assigneeId: state.personId }, key.current)
+      const task = await askWithTask(api, { title: words.slice(0, TITLE), description: words.length > TITLE ? words : null, assigneeId: state.personId, ...(state.record ? { record: state.record } : { companyId: state.companyId }) }, key.current)
       setState(null)
       doneWithUndo({ message: t('person.sent', { name: person?.name ?? '' }), undo: async (undoKey) => void (await takeTaskBack(api, task, undoKey)) })
     } catch {

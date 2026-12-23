@@ -18,7 +18,7 @@
   },
   "column": {
     "none": "No team yet",
-    "noneHint": "Every worker sees these baskets.",
+    "noneHint": "Every worker sees these baskets, but not those of a restricted order.",
     "leader": "Leader: {name}",
     "noLeader": "No leader yet",
     "people_one": "{count} person",
@@ -121,6 +121,7 @@
   "notice": {
     "saved": "The teams are saved.",
     "noTeam": "The order has no team now. Every worker sees its baskets.",
+    "noTeamNamed": "The order has no team now. Only team leaders, the people named for it today, and the people who cut, pick or repair it see its baskets.",
     "dismiss": "Dismiss"
   },
   "common": {

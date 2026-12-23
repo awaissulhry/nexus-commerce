@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../../core/overrides'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, noteNotOutCheck, withBoxAnswer, withPackAnswer } from './door'
+import { boxLabelsCheck, courierLabelCheck, doorRefusal, inDoorOrder, labelsOwedCheck, noteNotOutCheck, withBoxAnswer, withPackAnswer } from './door'
 
 const papers: CheckResult = { code: 'PPE_PAPERS_NOT_ON_FILE', words: 'The declaration is not on file.', overridable: false }
 const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took it?', overridable: true }
@@ -67,5 +67,12 @@ describe('what is asked where goods leave', () => {
     expect(doorRefusal(asked, { override: { reason: 'The customer sews them', codes: ['GARMENT_LABELS_OWED', 'COLLECTION_INCOMPLETE'] }, overrides: ['PAYMENT_DUE_AT_SHIP', 'PRICE_TO_FOLLOW'] })).toBeNull()
     // A paper of the law is a stop: no words pass it.
     expect(paths(doorRefusal({ stops: [papers], warnings: [] }, { override: { reason: 'It comes later', codes: ['PPE_PAPERS_NOT_ON_FILE'] } }))).toEqual(['check/PPE_PAPERS_NOT_ON_FILE'])
+  })
+})
+
+describe('a box that goes by courier without its label', () => {
+  it('says how many; none: nothing is asked; it stands after what is on the box and with it', () => {
+    expect([courierLabelCheck(0), courierLabelCheck(1)?.words, courierLabelCheck(2)?.said]).toEqual([null, '1 box has no courier label.', { en: '2 boxes have no courier label.', it: '2 scatole non hanno l’etichetta del corriere.' }])
+    expect(inDoorOrder([courierLabelCheck(2)!, noteNotOutCheck('7'), labelsOwedCheck(1)!]).map((stop) => stop.code)).toEqual(['GARMENT_LABELS_OWED', 'NOTE_NOT_OUT', 'COURIER_LABEL_MISSING'])
   })
 })

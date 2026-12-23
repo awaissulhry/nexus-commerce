@@ -88,6 +88,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   safetyB: office(newId(), [fromTemplate('safety_officer', [companyB])]),
   hr: office(newId(), [fromTemplate('hr')]),
   production: office(newId(), [fromTemplate('production_manager')]),
+  ordersOnly: office(PEOPLE.nobody, [{ permissions: ['home.view', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }]),
   nobody: office(PEOPLE.nobody, [{ permissions: ['home.view'], companies: 'all', sites: 'all', parties: 'all' }]),
   noHome: office(newId(), [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: 'all' }]),
   floor: () => ({ audience: 'floor', tenantId: T, actorId: newId(), siteId: siteA, deviceId: newId(), grants: [{ permissions: ['floor.work', 'home.view'], companies: [companyA], sites: [siteA], parties: 'all' }] }),
@@ -349,7 +350,9 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + OUTSIDE_ASKS (a question of the accountant, a supplier or a workshop).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
     // + GARMENT_ON_HOLD (finished garments in quarantine).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(47)
+    // + RETURN_TURN, REPAIR_TURN (the next act of ours on a return whose goods are here, and on a repair).
+    // + NOTE_MISSING (packed goods without their delivery note).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(50)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -455,7 +458,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN', /* the next act of ours on a return and on a repair */ 'RETURN_TURN', 'REPAIR_TURN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {
@@ -710,6 +713,10 @@ describe('the flow strip', () => {
     const open = await one<{ n: number }>(`SELECT count(*)::int AS n FROM "SalesOrder" WHERE "tenantId" = $1 AND status IN ('CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED')`, [T])
     expect(orders.stages.reduce((sum: number, stage: Json) => sum + stage.count, 0)).toBe(open.n)
     expect(orders.stages.reduce((sum: number, stage: Json) => sum + (stage.late ?? 0), 0)).toBeGreaterThanOrEqual(1)
+    // Who only sees orders does not hear that one waits for its deposit: no such stage, not even "0"; every order is still counted.
+    const theirs = ((await ok('ordersOnly', '/home/flow')).lenses as Json[]).find((lens) => lens.lens === 'ORDERS')!
+    expect([orders, theirs].map((lens) => lens.stages.some((stage: Json) => stage.key === 'WAITING_FOR_DEPOSIT'))).toEqual([true, false])
+    expect(theirs.stages.reduce((sum: number, stage: Json) => sum + stage.count, 0)).toBe(open.n)
     const lots = (owner.lenses as Json[]).find((lens) => lens.lens === 'LOTS')!
     expect(lots.stages.find((stage: Json) => stage.key === 'QUARANTINE')).toMatchObject({ count: 1, late: null, oldestDays: 2, filter: null })
     expect(lots.stages.find((stage: Json) => stage.key === 'BLOCKED')).toMatchObject({ count: 1 })

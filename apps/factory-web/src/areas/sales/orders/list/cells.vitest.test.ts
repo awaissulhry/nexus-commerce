@@ -493,9 +493,9 @@ describe('F-CW-102: the row\'s chips', () => {
       customerUrgencyState: { state: 'URGENT', urgentRank: 2, locked: false, requestId: null },
       production: { ...part(), readyNow: 24, openIssuesSince: '2026-11-21T08:00:00.000Z' },
     })
-    expect([now.reaccept, now.deposit.extraOpenDue, now.progress?.ordered, now.customerUrgencyState?.urgentRank, now.production?.readyNow, now.production?.openIssuesSince]).toEqual([true, '2026-11-25', 244, 2, 24, '2026-11-21T08:00:00.000Z'])
+    expect([now.reaccept, now.deposit?.extraOpenDue, now.progress?.ordered, now.customerUrgencyState?.urgentRank, now.production?.readyNow, now.production?.openIssuesSince]).toEqual([true, '2026-11-25', 244, 2, 24, '2026-11-21T08:00:00.000Z'])
     const older = orderRowSchema.parse({ ...base, production: part(), progress: { inWork: 200, cut: 180, sewn: 152, finished: 24 } })
-    expect([older.reaccept, older.deposit.extraOpenDue, older.progress?.ordered, older.customerUrgencyState, older.production?.readyNow, older.production?.openIssuesSince]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
+    expect([older.reaccept, older.deposit?.extraOpenDue, older.progress?.ordered, older.customerUrgencyState, older.production?.readyNow, older.production?.openIssuesSince]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
     expect(orderRowSchema.parse({ ...base, customerUrgencyState: null }).customerUrgencyState).toBeNull()
     expect(orderRowSchema.safeParse({ ...base, customerUrgencyState: { state: 'RUSH', urgentRank: 1, locked: false, requestId: null } }).success).toBe(false)
   })

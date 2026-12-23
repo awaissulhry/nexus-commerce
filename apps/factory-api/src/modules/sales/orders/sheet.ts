@@ -441,7 +441,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         late: false,
         label: null,
         next: row.status === 'SENT' && mayManage ? 'CONFIRM' : null,
-          shipChosen: false,
+        shipChosen: false,
         paymentNotices: 0,
         fileChangedAfterPrint: false, // a Draft or Sent order is on no print
       },

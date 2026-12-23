@@ -141,7 +141,7 @@ function RowCard({ item, line, door, t, locale, hands, onPhotos, onEdit }: Retur
               <dt>{`${t(`col.brand.${door}`)} · ${t('col.same').toLocaleLowerCase(locale)}`}</dt>
               <dd className="fw-rgr-card-same">
                 {own === 'brand' ? field('brand', t(`col.brand.${door}`), <AmountValue side="brand" line={line} ctx={ctx} />) : <AmountValue side="brand" line={line} ctx={ctx} />}
-                <SameValue same={sameOf(money)} ctx={ctx} onOpen={() => hands.onAmounts(item, line)} />
+                <SameValue same={sameOf(money)} ctx={ctx} onOpen={money.match === 'NONE' ? undefined : () => hands.onAmounts(item, line)} />
               </dd>
             </div>
             <div>

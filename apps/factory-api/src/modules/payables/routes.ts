@@ -1,7 +1,8 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
-import { invoiceClaims, keptBackDone } from './to-pay/claims'
-import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, settleClaim, withdrawApproval } from './approval'
+import { claimCredits, invoiceClaims, notForClaim, settleClaim } from './to-pay/claim-tie'
+import { keptBackDone } from './to-pay/claims'
+import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, withdrawApproval } from './approval'
 import {
   acceptContract,
   addLineContract,
@@ -30,6 +31,8 @@ import {
   namesContract,
   invoiceClaimsContract,
   settleClaimContract,
+  notForClaimContract,
+  claimCreditsContract,
   versionContract,
   xmlContract, addNewSupplierContract, newSuppliersContract } from './contract'
 import { invoiceXml } from './files'
@@ -86,6 +89,8 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.post('/payables/invoices/:invoiceId/names', { schema: namesContract }, async (request) => nameInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.get('/payables/invoices/:invoiceId/claims', { schema: invoiceClaimsContract }, async (request) => invoiceClaims(request, request.params.invoiceId))
   app.post('/payables/invoices/:invoiceId/settle-claim', { schema: settleClaimContract }, async (request) => settleClaim(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.post('/payables/invoices/:invoiceId/not-for-claim', { schema: notForClaimContract }, async (request) => notForClaim(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.get('/payables/claims/:claimId/credit-notes', { schema: claimCreditsContract }, async (request) => claimCredits(request, request.params.claimId))
 
   app.post('/payables/invoices/:invoiceId/approve', { schema: approveContract }, async (request) => approveInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/approve', { schema: bulkApproveContract }, async (request) => approveMany(request, request.body, idempotencyKeyFrom(request)))

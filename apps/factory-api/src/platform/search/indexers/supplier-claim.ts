@@ -15,6 +15,7 @@ export default defineIndexer({
     'supplier_claim.sent': 'subject',
     'supplier_claim.answered': 'subject',
     'supplier_claim.closed': 'subject',
+    'supplier_claim.reopened': 'subject',
     'supplier_claim.cancelled': 'subject',
     'party.updated': bySubjectIn((tx, partyId, take) => tx.supplierClaim.findMany({ where: { partyId }, select: { id: true }, orderBy: { id: 'asc' }, take })),
   },

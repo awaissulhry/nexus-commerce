@@ -193,7 +193,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
         // (model giveHeldOf), so it never promises "this order will have no team"
         // owr-s3-17 (teams.js:93 `<div class="note info">${ic('info')}<div class="body">…`): as the design's info note with its icon
         <Note tone="info" icon={<Info aria-hidden />}>
-          {t('give.empty')}
+          {t(draft.restricted ? 'give.emptyNamed' : 'give.empty')}
         </Note>
       )}
 
@@ -245,7 +245,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
       {/* owr-s3-15 (D12; teams.js:98 `.qo-tmoff`, q-office.css:56): for an order that has a team — the line and "Take every team out" */}
       {mayTakeAllOut(draft) ? (
         <div className="fw-tm-off">
-          <span className="fw-tm-quiet">{t('give.off.line')}</span>
+          <span className="fw-tm-quiet">{t(draft.restricted ? 'give.off.lineNamed' : 'give.off.line')}</span>
           <Button size="sm" className="fw-tm-off-act" disabled={model.busy} heldReason={offHeld ? t(offHeld.key, offHeld.params) : null} onClick={actions.onTakeAllOut}>
             <X size={14} aria-hidden />
             {t('give.off.act')}

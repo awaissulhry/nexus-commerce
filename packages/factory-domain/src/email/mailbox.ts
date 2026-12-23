@@ -179,7 +179,7 @@ export const ASK_AGAIN_AFTER_MS = 10 * 60_000
 export const MAX_WAIT_MS = 3 * DAY_WINDOW_MS
 
 /**
- * Who goes first: FIRST what somebody waits for at a door (an invitation, a sign-in link the office sent); PUBLIC the same, asked for by anybody without a
+ * Who goes first: FIRST what somebody waits for at a door (an invitation, a sign-in link the office sent) and an alarm (the factory's own bank account changed); PUBLIC the same, asked for by anybody without a
  * login (a sign-in code, a forgotten password, a link that ran out); LINKS a mail that cannot wait, since its text with its
  * link is kept nowhere (a quote, a purchase order, a deposit, the papers of a shipment, a tracking link that goes by itself); NORMAL a mail a person wrote on a record, which
  * can wait in the queue; LAST the app's own notices and lists, which also stand on the screen.
@@ -193,7 +193,7 @@ export const MAX_PUBLIC_A_DAY = 10
 /** Asked for by somebody without a login; the same mail sent by a person of the office (`byOffice`) is not. */
 export const isPublicMail = (mail: { readonly templateKey: string; readonly byOffice: boolean }): boolean => !mail.byOffice && PUBLIC_TEMPLATES.test(mail.templateKey)
 /** Only these may use the whole day: every other mail stops before the number of the codes, however many the app sends by itself. */
-const DOOR_TEMPLATES = /^auth\./
+const DOOR_TEMPLATES = /^(auth|alarm)\./
 const LAST_TEMPLATES = /^(notifications|portal|exports|insights|production|reports)\./
 
 /** `canWait`: its whole text is kept, so it can go later. */

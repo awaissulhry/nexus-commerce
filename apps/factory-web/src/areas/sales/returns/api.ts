@@ -281,6 +281,7 @@ export const returnSchema = z.object({
   actions: z.array(z.object({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean() })),
   /** B-W2b-16: what a close would leave behind (said in the close dialog before the click; the API's words are English). */
   closeWarnings: z.array(z.object({ code: z.enum(CLOSE_WARNING_CODES), seqs: z.array(z.number()), lineIds: z.array(z.string()) })).default([]),
+  stillRuns: z.array(z.string()).default([]),
   policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   version: z.number(),
   createdAt: z.string(),
@@ -447,6 +448,7 @@ export interface DecisionLine {
   toLocationId?: string | null
   /** B-W2b-346 (SIZE_EXCHANGE): the size the customer gets instead. */
   exchangeSize?: string | null
+  garment?: string | null
   /** Why goods with a named fault go back into stock all the same. */
   outcomeReason?: string | null
 }
@@ -460,6 +462,7 @@ const decisionPreviewSchema = z.object({
       seq: z.number(),
       disposition: z.enum(RETURN_DISPOSITIONS),
       goodsOutcome: z.enum(GOODS_OUTCOMES),
+      garment: z.object({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable().optional(),
       creditAmount: z.number().optional(),
       receivedValue: z.number().nullable().optional(),
       currency: z.string().nullable(),
@@ -601,6 +604,8 @@ export const repairSchema = z.object({
   earlierWorkOrders: z.array(z.object({ id: z.string(), number: z.string(), status: z.string() })).default([]),
   /** B-W2b-16: back into repair after it was repaired: a new repair work order may follow a done one. */
   reworkRound: z.boolean().default(false),
+  reworkWaits: z.boolean().default(false),
+  workFinished: z.boolean().default(false),
   repairedAt: z.string().nullable(),
   safety: z.object({
     required: z.boolean(),
@@ -619,6 +624,7 @@ export const repairSchema = z.object({
   /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
   customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
   /** How many people of the customer hear that the garment goes back; null: it went, or ended (absent on an older answer). */
+  backNote: z.looseObject({ number: z.string(), annulled: z.boolean() }).nullable().optional(),
   hearsOfIt: z.looseObject({ people: z.number(), inPortal: z.number() }).nullable().optional(),
   /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
   fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable(), points: z.array(z.object({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(['it', 'en']) }).nullable().optional(),
@@ -744,6 +750,9 @@ export const cancelRepair = (api: ApiClient, repair: RepairVersioned, reason: st
   api.post(`/sales/repairs/${seg(repair.id)}/cancel`, { body: { version: repair.version, reason }, schema: repairWithWarnings, idempotencyKey: newIdempotencyKey() })
 
 /** B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped, never returned unsafe. */
+/** "Send back" taken back: the garment did not leave. `note`: its transport document, annulled, or live and going with the next sending. */
+export const takeBackRepair = (api: ApiClient, repair: Pick<Repair, 'id' | 'version'>, reason: string, idempotencyKey: string) =>
+  api.post(`/sales/repairs/${seg(repair.id)}/take-back`, { body: { version: repair.version, reason }, schema: z.object({ repair: repairSchema, note: z.object({ number: z.string(), annulled: z.boolean() }).nullable() }), idempotencyKey })
 export const scrapRepair = (api: ApiClient, repair: RepairVersioned, reason: string) =>
   api.post(`/sales/repairs/${seg(repair.id)}/scrap`, { body: { version: repair.version, reason }, schema: repairWithWarnings, idempotencyKey: newIdempotencyKey() })
 

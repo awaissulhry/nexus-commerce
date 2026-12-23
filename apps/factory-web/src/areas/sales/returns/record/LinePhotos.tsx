@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { Lightbox } from '../../../../lib/i18n/ds-parts'
 import { readPhoto, readPhotoList } from '../../../../lib/returns-grid/api'
+import type { ListedPhoto } from '../../../../lib/returns-grid/model'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { useWords } from '../view/parts'
+import { useDayWords, useWords } from '../view/parts'
 
 /**
  * The photos of one garment of a return (`lineId`), or of the whole return (null): small ones where the garment is judged; a press shows them
@@ -24,6 +25,13 @@ export interface LinePhotosProps {
 interface Shown {
   readonly id: string
   readonly url: string | null
+  /** Whose it is: who pays hangs on it. */
+  readonly from?: ListedPhoto['from']
+}
+/** The customer's first, then what was added before the goods came, then what our dock saw; each in its own order. */
+export const customersFirst = (photos: readonly Shown[]): Shown[] => {
+  const place = ({ from }: Shown) => (from?.side !== 'FACTORY' ? 0 : from.beforeGoods ? 1 : 2)
+  return [0, 1, 2].flatMap((at) => photos.filter((photo) => place(photo) === at))
 }
 
 export function LinePhotos({ api, returnId, lineId, count, what }: LinePhotosProps) {
@@ -38,7 +46,7 @@ export function LinePhotos({ api, returnId, lineId, count, what }: LinePhotosPro
       (list) => {
         if (gone) return
         setFailed(false)
-        setPhotos(list.filter((photo) => photo.removed === null).map(({ id, url }) => ({ id, url })))
+        setPhotos(customersFirst(list.filter((photo) => photo.removed === null).map(({ id, url, from }) => ({ id, url, from }))))
       },
       () => (gone ? undefined : setFailed(true)),
     )
@@ -54,24 +62,29 @@ export function LinePhotos({ api, returnId, lineId, count, what }: LinePhotosPro
     },
     [api, photos],
   )
-  return <PhotosView photos={photos} failed={failed && (count ?? 0) > 0} what={what} whole={lineId === null} open={open} full={full} onOpen={show} onClose={() => setOpen(null)} />
+  return <PhotosView photos={photos} failed={failed} what={what} whole={lineId === null} open={open} full={full} onOpen={show} onClose={() => setOpen(null)} />
 }
 
 /** View only. */
 export function PhotosView({ photos, failed = false, what, whole = false, open = null, full = new Map(), onOpen, onClose }: { readonly photos: readonly Shown[]; readonly failed?: boolean; readonly what: string; readonly whole?: boolean; readonly open?: number | null; readonly full?: ReadonlyMap<string, string | null>; readonly onOpen?: (at: number) => void; readonly onClose?: () => void }) {
   const t = useWords()
-  if (failed) return <span className="fw-q-hint">{t('photos.failed')}</span>
+  const day = useDayWords()
+  if (failed) return <span className="fw-q-hint">{t(whole ? 'photos.failedWhole' : 'photos.failed')}</span>
   if (photos.length === 0) return null
-  const alt = (at: number) => t('photos.alt', { at: at + 1, count: photos.length, what })
+  const whose = (photo: Shown) => (photo.from ? t(`photos.whose.${photo.from.beforeGoods ? 'BEFORE' : photo.from.side}`, { day: day(photo.from.at) }) : null)
+  const alt = (at: number) => [t('photos.alt', { at: at + 1, count: photos.length, what }), whose(photos[at]!), photos[at]!.from?.name || null].filter(Boolean).join(' · ')
   const number = (at: number) => <span className="fw-q-hint">{t('photos.number', { at: at + 1 })}</span>
   return (
     <div className="fw-rr-photos" role="group" aria-label={t('photos.of', { what })}>
       {whole ? <span className="fw-q-hint">{t('photos.whole')}</span> : null}
       {photos.map((photo, at) => (
-        <button key={photo.id} type="button" className="fw-rr-photo" aria-label={t('photos.open', { photo: alt(at) })} onClick={() => onOpen?.(at)}>
-          {/* No small picture (a photo that just came, or a HEIC): its number stands there. */}
-          {photo.url ? <StoreImage src={photo.url} alt="" fallback={number(at)} /> : number(at)}
-        </button>
+        <span key={photo.id} className="fw-rr-photo-of">
+          <button type="button" className="fw-rr-photo" aria-label={t('photos.open', { photo: alt(at) })} onClick={() => onOpen?.(at)}>
+            {/* No small picture (a photo that just came, or a HEIC): its number stands there. */}
+            {photo.url ? <StoreImage src={photo.url} alt="" fallback={number(at)} /> : number(at)}
+          </button>
+          {photo.from ? <small className="fw-q-hint">{whose(photo)}</small> : null}
+        </span>
       ))}
       {open !== null && photos[open] ? (
         <Lightbox

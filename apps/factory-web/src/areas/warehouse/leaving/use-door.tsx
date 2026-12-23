@@ -8,7 +8,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useOfficeApi } from '../../../lib/session/context'
 import { recordCollection } from '../shipments/collection/api'
-import { doorStopsOf, EMPTY_DRAFT, nameOf, nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { doorStopsOf, EMPTY_DRAFT, nameOf, nextDraft, passedOf, takerOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { LEAVING_NS } from './model'
 import { DoorWindow } from './DoorWindow'
 import { readsLists } from '../../../lib/i18n/program-lists'
@@ -79,9 +79,10 @@ export function useDoor({ busy, act, reload, who = 'before', onDismiss }: DoorOp
       if (item.stops.some((stop) => stop.code === WHO_TOOK)) {
         whoReason = t('took.reason')
         if (who === 'before') {
-          const plate = plateOf(draft.who.plate)
+          const taker = takerOf(draft, item)
+          const plate = plateOf(taker.plate)
           setWorking(true)
-          const kept = await recordCollection(api, item.id, { collectedByName: draft.who.name.trim(), vehiclePlate: plate || null }, newIdempotencyKey()).catch(() => null)
+          const kept = await recordCollection(api, item.id, { collectedByName: taker.name.trim(), vehiclePlate: plate || null }, newIdempotencyKey()).catch(() => null)
           setWorking(false)
           // Goods never leave without the name that was typed: nothing left, and the window says so.
           if (!kept) return void toast(t('took.notKept'), 'danger')

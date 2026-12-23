@@ -77,6 +77,12 @@ function Profile({ me }: { me: OfficeMe }) {
     }
   }
 
+  const forget = (problem: MeProblem) => {
+    memory.remove()
+    setAuthenticator({ ...authenticatorAtRest(me.mfa), problem } as AuthenticatorCard)
+    router.refresh()
+  }
+
   const onAction = async (action: MeAction) => {
     switch (action.type) {
       case 'locale': {
@@ -100,8 +106,8 @@ function Profile({ me }: { me: OfficeMe }) {
       case 'totp-setup': {
         setAuthenticator({ state: 'off', required, busy: true })
         const answer = await startTotpSetup(api)
-        if (answer.ok) keepSetup(memory, owner, answer.value, Date.now())
-        return setAuthenticator(answer.ok ? { state: 'setup', ...answer.value } : { state: 'off', required, problem: answer.problem })
+        if (answer.ok) keepSetup(memory, owner, { replace: false }, Date.now())
+        return setAuthenticator(answer.ok ? { state: 'setup', key: answer.value } : { state: 'off', required, problem: answer.problem })
       }
       case 'totp-cancel':
         memory.remove()
@@ -112,8 +118,8 @@ function Profile({ me }: { me: OfficeMe }) {
         setAuthenticator({ ...card, busy: true })
         const answer = await withCode(() => startTotpReplace(api, guard))
         if (answer === null) return setAuthenticator(null)
-        if (answer.ok) keepSetup(memory, owner, { ...answer.value, replace: true }, Date.now())
-        return setAuthenticator(answer.ok ? { state: 'setup', replace: true, ...answer.value } : { ...card, problem: answer.problem })
+        if (answer.ok) keepSetup(memory, owner, { replace: true }, Date.now())
+        return setAuthenticator(answer.ok ? { state: 'setup', replace: true, key: answer.value } : { ...card, problem: answer.problem })
       }
       case 'codes-renew': {
         const card = atRestOn()
@@ -129,11 +135,14 @@ function Profile({ me }: { me: OfficeMe }) {
         setAuthenticator({ ...setup, busy: true, problem: null })
         if (setup.replace) {
           const replaced = await confirmTotpReplace(api, action.code)
+          // Nothing waits any more (the new app was accepted and the answer got lost, or it began somewhere else): the card as it is now.
+          if (!replaced.ok && replaced.problem === 'changed') return forget(replaced.problem)
           if (!replaced.ok) return setAuthenticator({ ...setup, busy: false, problem: replaced.problem })
           memory.remove()
           return setAuthenticator({ state: 'codes', recoveryCodes: replaced.value.recoveryCodes, replaced: true })
         }
         const answer = await confirmTotp(api, action.code)
+        if (!answer.ok && answer.problem === 'changed') return forget(answer.problem)
         if (!answer.ok) return setAuthenticator({ ...setup, busy: false, problem: answer.problem })
         memory.remove()
         setAuthenticator({ state: 'codes', recoveryCodes: answer.value.recoveryCodes })
@@ -171,12 +180,14 @@ function Profile({ me }: { me: OfficeMe }) {
   const asked = useSearchParams()?.get(SETUP_PARAM) === '1'
   const begun = useRef(false)
   useEffect(() => {
-    const kept = keptSetup(memory, owner, Date.now())
+    const kept = keptSetup(memory, owner, me.mfa, Date.now())
     if (asked) window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`)
     if (authenticator !== null || begun.current) return
-    if (kept && (kept.replace === true) === me.mfa.enabled) return setAuthenticator({ state: 'setup', resumed: true, ...kept })
+    if (kept) return setAuthenticator({ state: 'setup', key: null, ...(kept.replace ? { replace: true } : {}) })
     if (!asked || me.mfa.enabled) return
     begun.current = true
+    // One waits already, perhaps with its key in the app since the computer: a new key would make that one useless. The page asks.
+    if (me.mfa.setupWaits) return setAuthenticator({ state: 'setup', key: null })
     void onAction({ type: 'totp-setup' })
     // Once for each arrival: what the person does on the page meanwhile is theirs.
   }, [asked])

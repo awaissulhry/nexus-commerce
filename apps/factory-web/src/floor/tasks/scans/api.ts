@@ -48,6 +48,7 @@ export const firstPieceSchema = z.object({
 
 export const cardSchema = z.object({
   scanned: z.string(),
+  onlyNamed: z.boolean().optional(),
   refusal: z.object({ code: z.string(), message: z.string() }).nullable(),
   bundle: z.object({
     id: z.string(),

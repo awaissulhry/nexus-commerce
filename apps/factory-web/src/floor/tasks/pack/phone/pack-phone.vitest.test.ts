@@ -14,10 +14,10 @@ import { HomeView } from '../../../home/view/HomeView'
 import { phoneNavOf } from '../../../frame/phone-nav'
 import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
-import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
+import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage, boxRowSchema } from './api'
 import { BoxesWait } from './view/BoxesPart'
 import { BoxView, type BoxViewModel } from './view/BoxView'
-import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
+import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT, CLOSED_ROW } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
 import { boxNow, boxSizes, closedBoxOf, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_COMES_MS, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, oldLabelSays, openBoxes, openBoxOf, otherWeight, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
@@ -269,6 +269,27 @@ describe('every case draws in the floor\'s three languages', () => {
   })
 
   const html = (id: string) => draw(createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model }), 'en')
+
+  it.each(['en', 'it', 'ur'] as const)('%s: a box of an order that is only for named people says so, by its own number, and names nothing; it is packed all the same', (locale) => {
+    const ask = { en: 'Restricted: ask the team leader', it: 'Riservato: chiedi al capo squadra', ur: 'محدود: ٹیم لیڈر سے پوچھیں' }[locale]
+    const at = (id: string) => draw(createElement(View, { model: { ...designScreen.cases.find((item) => item.id === id)!.model, locale: locale === 'it' ? 'it' : 'en', rtl: locale === 'ur' } }), locale)
+    const list = at('list-named')
+    expect(list.split(ask).length - 1).toBe(2)
+    for (const number of ['SH-2026-0011', 'SH-2026-0012']) expect(list).toContain(number)
+    expect(list).toContain('SEED-K2')
+    const box = at('open-named')
+    expect(box).toContain(ask)
+    expect(box).toContain('B-0466J1')
+    // Never an empty place where a name stood.
+    expect(box).not.toMatch(/<strong><\/strong>|aria-label="[:,]/)
+    for (const name of ['Racing suit', 'Racing gloves', 'Black and red', 'SEED-B4']) expect(box).not.toContain(name)
+  })
+
+  it('the office leaves the customer empty: the box is called by its own number', () => {
+    const sent = { ...CLOSED_ROW, customer: '' }
+    expect(boxRowSchema.parse(sent)).toMatchObject({ onlyNamed: true, customer: 'SH-2026-0011' })
+    expect(boxRowSchema.parse({ ...sent, onlyNamed: undefined, customer: 'SEED-K2' })).toMatchObject({ customer: 'SEED-K2' })
+  })
 
   it('the first page takes the first three boxes; with none to pack it says nothing', () => {
     expect(firstBoxes(BOXES)).toMatchObject({ waiting: 4, toPack: BOXES.toPack.slice(0, 3) })

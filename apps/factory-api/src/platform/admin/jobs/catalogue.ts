@@ -38,6 +38,7 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('exports.expire', '17 * * * *', 'check'),
   job('reasons.standardForNewTenants', '25 3 * * *', 'check'),
   job('notifications.digest', '*/15 * * * *', 'schedule'),
+  job('notifications.alarmsAgain', '*/5 * * * *', 'check'),
   job('alerts.evaluate', '*/5 * * * *', 'check'),
   job('timers.fire', '* * * * *', 'check'),
   job('production.dailyReport', '*/15 * * * *', 'schedule'),

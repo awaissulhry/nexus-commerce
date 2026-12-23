@@ -7,7 +7,7 @@ import type { BasketRow } from '../../api'
 import { basketNameOf, deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
 import { BasketSub, RowSize, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
-import { HoldFlag, RestrictedFlag } from '../../hold-flags'
+import { HoldFlag, RepairFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
 import { isSizeCode, SizeChip } from '../../check/SizeChip'
 import './home.css'
@@ -85,6 +85,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
           ) : null}
           {row.flags.late ? <RowFlags late /> : null}
           {/* owr-s5-6 (F5; P/floor.js fbRow `restrictedW`): after Late, before the person. */}
+          {row.repair ? <RepairFlag /> : null}
           {row.restricted ? <RestrictedFlag /> : null}
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>

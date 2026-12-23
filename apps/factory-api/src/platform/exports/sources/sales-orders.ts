@@ -277,6 +277,7 @@ export function urgencyText(row: Pick<Row, 'customerUrgency' | 'customerUrgencyS
 
 /** The Deposit cell: the state's word, or the order page's words for an extra deposit still open with its due day. Exported for its unit test. */
 export function depositText(row: Pick<Row, 'deposit'>, words: (code: string) => string): string {
+  if (row.deposit === null) return ''
   return row.deposit.extraOpenDue ? words('deposit.extraOpen').replace('{date}', row.deposit.extraOpenDue) : words(`deposit.${row.deposit.state}`)
 }
 
