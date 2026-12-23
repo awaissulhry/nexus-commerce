@@ -1218,6 +1218,25 @@ describe('who checks one basket after the other types the PIN once in ten minute
     expect((await call('pack', 'GET', `/production/scans/card?code=${four.code}`)).json().hint?.code ?? null).not.toBe('NOT_CHECKED')
   })
 
+  it('a worker of Packing does not take an unchecked basket from Quality: it stays on Quality\'s list, and the page says why', async () => {
+    const [, , , , five] = BASKETS.quick as [Json, Json, Json, Json, Json]
+    const take = async () => ok('taker', 'POST', '/production/baskets/move', { bundleIds: [five.id], toOperationId: opOf('quick', 40), kind: 'TAKEN_HERE', clientEventId: press() }, 201)
+    expect(await take()).toMatchObject({ moved: 0, stayWords: [expect.stringMatching(/is not checked yet/)] })
+    expect((await basketRead(bench, five)).place.operationId).toBe(opOf('quick', 30))
+    // The page of somebody who stands at Packing.
+    const [session] = await admin<Json>('SELECT id::text, "departmentId"::text AS department, "stationId"::text AS station FROM "FloorSession" WHERE "workerId" = $1 AND "endedAt" IS NULL ORDER BY "startedAt" DESC LIMIT 1', [benchWorker])
+    const quoted = (id: string | null) => (id === null ? 'NULL' : `'${id}'`)
+    const standing = (department: string | null, station: string | null) =>
+      h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "FloorSession" SET "departmentId" = ${quoted(department)}, "stationId" = ${quoted(station)} WHERE id = '${session!.id}'; COMMIT;`)
+    await standing(seedDepartmentId(ns, 6), null)
+    try {
+      const page = await basketRead(bench, five)
+      expect([page.here.sameDepartment, page.here.takeHereOperationId, page.inspection]).toEqual([false, null, 'NOT_CHECKED'])
+    } finally {
+      await standing(session!.department, session!.station)
+    }
+  })
+
   it('nothing is packed that nobody checked, wherever it stands: at Quality, back at the sewing to be mended, mended and not looked at again', async () => {
     const [, , , , five] = BASKETS.quick as [Json, Json, Json, Json, Json]
     // It stands at Quality: the ticket at the packing station says it before the press.
