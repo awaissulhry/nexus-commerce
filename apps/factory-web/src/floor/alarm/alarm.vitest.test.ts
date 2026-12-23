@@ -195,7 +195,7 @@ describe('a touched notice where nobody is signed in', () => {
     expect(isTheBigOne({ hurt: true, status: 'SENT' })).toBe(true)
     expect(isTheBigOne({ hurt: false, status: 'SENT' })).toBe(false)
     expect(isTheBigOne({ hurt: true, status: 'SOLVED' })).toBe(false)
-    expect(readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')).toContain('below={frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call)}')
+    expect(readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')).toContain('hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))')
   })
   it('another kind of call says what and where and has no button; a closed one says so', () => {
     expect(card({ hurt: false })).not.toContain('<button')

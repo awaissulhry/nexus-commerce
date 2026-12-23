@@ -22,13 +22,13 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { knownToCustomerOf } from '../../../platform/threads/chat/known-people'
 import { portalSees } from '../../brand-privacy/facts'
 import { portalReader, type PortalReader } from '../../sales/portal-orders/access'
-import { linePicturesFor, type LinePicture } from '../../sales/portal-orders/line-pictures'
 import { portalBoxReader } from '../box-receipt/portal'
 import { legsOf } from '../warehouse-leg/store'
 import { answerChange, askToStop, changeAsk, makePackage, takeBackAsk, undoLast } from './acts'
 import { planAsk, type AskBody } from './ask'
-import { customerPieces, pieceNames, warehouseBoxes, type PieceOf } from './pieces'
-import { ruleOf, transportFor } from './rule'
+import { customerPieces, pieceNames, warehouseBoxes } from './pieces'
+import { customerPicturesOf, madeForOf } from './made-for'
+import { payerOpenOf, ruleOf, transportFor } from './rule'
 import { boxesOfPackages, lockCustomer, readPackage, readPackages, recordStep, refused, stageOfPackage, type Actor, type Locale, type PackageRow } from './store'
 import { factsOf, lineIdsOf, portalOrders, portalPieceView, portalShipments, portalView, type PortalFacts } from './views'
 
@@ -80,18 +80,16 @@ async function portalFacts(request: FastifyRequest, { reader, place, maySend }: 
     const company = await client.company.findUnique({ where: { id: place.companyId }, select: { currency: true } })
     return {
       names,
+      madeFor: await madeForOf(client, place.partyId, lineIds),
       ownPeople: new Set(people.filter((person) => person.partyId === place.partyId).map((person) => person.id)),
       people: new Map(people.filter((person) => person.partyId === place.partyId || (person.partyId === null && given.has(person.id))).map((person) => [person.id, person.displayName])),
       shipments: await portalShipments(client, shipmentIds, place.partyId, portalBoxReader(reader)),
       currency: company?.currency ?? 'EUR',
     }
   })
-  const pictures = await picturesOf(request, reader, read.names)
-  return { ...read, pictures, seesAddress: sees.address, maySend }
+  const pictures = await customerPicturesOf(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), place.partyId, read.names)
+  return { ...read, pictures, payerOpen: new Set(), seesAddress: sees.address, maySend }
 }
-
-const picturesOf = (request: FastifyRequest, reader: PortalReader, names: ReadonlyMap<string, Omit<PieceOf, 'size'>>): Promise<Map<string, LinePicture>> =>
-  linePicturesFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, [...names.values()].map((name) => ({ id: name.salesOrderLineId, styleId: name.styleId, colourwayId: name.colourwayId })))
 
 async function viewsOf(request: FastifyRequest, open: Door, packs: readonly PackageRow[]) {
   const facts = await open.reader.inTenant((client) => factsOf(client, packs, serverClock.now(), { where: false }))
@@ -102,7 +100,8 @@ async function viewsOf(request: FastifyRequest, open: Door, packs: readonly Pack
     [...facts.values()].flatMap((fact) => fact.boxes.map((box) => box.shipmentId)),
     [...facts.values()].flatMap((fact) => [fact.pack.answeredById, ...fact.steps.map((step) => step.byUserId)].filter((id): id is string => id !== null)),
   )
-  return packs.map((pack) => portalView(facts.get(pack.id)!, own))
+  const payerOpen = await open.reader.inTenant((client) => payerOpenOf(client, open.place, [...facts.values()]))
+  return packs.map((pack) => portalView(facts.get(pack.id)!, { ...own, payerOpen }))
 }
 
 async function oneView(request: FastifyRequest, open: Door, packageId: string) {
@@ -247,7 +246,7 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
 export async function portalPrice(app: FastifyInstance, request: FastifyRequest, body: { readonly lines: readonly string[]; readonly courier: PackageCourier }) {
   const open = await door(app, request)
   const transport = await open.reader.inTenant(async (client) => transportFor(client, { ...open.place, rule: await ruleOf(client, open.place.companyId, open.place.partyId), courier: body.courier, salesOrderLineIds: body.lines }))
-  return { payer: transport.payer, price: asMoney('price', transport.price), currency: transport.currency }
+  return { payer: transport.payer, decided: transport.decided, price: asMoney('price', transport.price), currency: transport.currency }
 }
 
 // ---- the acts ------------------------------------------------------------------------------------------------------------------------------

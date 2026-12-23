@@ -23,10 +23,11 @@ export function useModelStyles(input: {
   readonly upload?: (picture: File) => Promise<string>
   /** Why the picture did not come along, in the reader's language. */
   readonly onSaid?: (words: string) => void
-}): { readonly styles: readonly ModelStyle[]; /** null: not read yet. */ readonly currency: string | null; readonly newProduct: NewProductDoor } {
+}): { readonly styles: readonly ModelStyle[]; /** null: not read yet. */ readonly currency: string | null; /** Still being read (a failed read is over: a product can be typed in words). */ readonly reading: boolean; readonly newProduct: NewProductDoor } {
   const { api, locale, enabled = true } = input
   const [styles, setStyles] = useState<readonly ModelStyle[]>(NONE)
   const [currency, setCurrency] = useState<string | null>(null)
+  const [reading, setReading] = useState(enabled)
   useEffect(() => {
     if (!enabled) return
     let here = true
@@ -35,10 +36,11 @@ export function useModelStyles(input: {
         if (!here) return
         setCurrency(read.currency)
         setStyles(read.styles)
+        setReading(false)
         const withPictures = await read.pictures()
         if (here) setStyles((before) => withPictures(before)) // without pictures the list shows each kind's sign
       })
-      .catch(() => undefined)
+      .catch(() => (here ? setReading(false) : undefined))
     return () => {
       here = false
     }
@@ -61,5 +63,5 @@ export function useModelStyles(input: {
     }),
     [api, locale, picture],
   )
-  return { styles, currency, newProduct }
+  return { styles, currency, reading, newProduct }
 }

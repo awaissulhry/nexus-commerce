@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { QUIET_FILE_KEYS, QUIET_LINE_KEYS, quietFileOf } from './quiet-lines'
+import { portalQuietArgs, QUIET_FILE_KEYS, QUIET_LINE_KEYS, quietFileOf } from './quiet-lines'
 
 /** Session 6 (N22): the file a quiet line is about — what a reader's right is checked against. */
 describe('quiet lines: the file a line is about', () => {
@@ -28,5 +28,15 @@ describe('quiet lines: the file a line is about', () => {
 
   it('every key whose words are about a file is in the list, but the ask for one', () => {
     expect(QUIET_LINE_KEYS.filter((key) => key.startsWith('quiet.file') && key !== 'quiet.fileAskedAgain').every((key) => (QUIET_FILE_KEYS as readonly string[]).includes(key))).toBe(true)
+  })
+})
+
+describe('a file the factory renamed, as the portal reads the line', () => {
+  it('says that it was renamed and neither name; a file the customer renamed itself says both; the office’s own line keeps them', () => {
+    const args = { fileId: 'made-up', from: 'Seed Brand Beta jacket.jpg', to: 'Jacket.jpg' }
+    expect(portalQuietArgs({ ...args, by: 'FACTORY' }, 'quiet.fileRenamed')).toEqual({ fileId: 'made-up', by: 'FACTORY' })
+    expect(portalQuietArgs({ ...args, by: 'CUSTOMER' }, 'quiet.fileRenamed')).toEqual({ ...args, by: 'CUSTOMER' })
+    expect(portalQuietArgs({ from: '2026-12-12', to: '2026-12-19', by: 'FACTORY' }, 'quiet.promiseSet')).toEqual({ from: '2026-12-12', to: '2026-12-19', by: 'FACTORY' })
+    expect(portalQuietArgs({ ...args, by: 'FACTORY' })).toEqual({ ...args, by: 'FACTORY' })
   })
 })

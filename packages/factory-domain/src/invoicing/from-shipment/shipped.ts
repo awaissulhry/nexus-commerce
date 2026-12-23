@@ -140,6 +140,8 @@ export interface OrderLinePrice {
   readonly sizePrices: Readonly<Record<string, string | null>>
   /** The order line's VAT rate when it is taxed ("22.00"), else null (zero-rated as accepted). */
   readonly vatRatePct: string | null
+  /** Made to measure: its size is only what the factory works from. */
+  readonly madeToMeasure?: boolean
 }
 
 export interface DraftSource {
@@ -162,9 +164,10 @@ export interface DraftGoodsLine {
 /**
  * The GOODS lines of an invoice of shipped goods: one per (DDT, order line, size), in DDT then order then size order,
  * priced from the order (the size's own price, else the line's; net), taxed as `vatOf` decides for the buyer today
- * (FIN-098: the VAT rules on the order line's rate). Problems: a line without a price on its order.
+ * (FIN-098: the VAT rules on the order line's rate). Problems: a line without a price on its order. `abroad`: from a company outside
+ * Italy the line keeps the bare product and its size apart: the paper says both in its own language (documents/abroad.ts).
  */
-export function draftGoodsLines(sources: readonly DraftSource[], prices: ReadonlyMap<string, OrderLinePrice>, vatOf: (line: OrderLinePrice) => VatTreatment | Issue): { readonly lines: DraftGoodsLine[]; readonly problems: Issue[] } {
+export function draftGoodsLines(sources: readonly DraftSource[], prices: ReadonlyMap<string, OrderLinePrice>, vatOf: (line: OrderLinePrice) => VatTreatment | Issue, abroad = false): { readonly lines: DraftGoodsLine[]; readonly problems: Issue[] } {
   const problems: Issue[] = []
   const sorted = [...sources].sort((a, b) => {
     const pa = prices.get(a.salesOrderLineId)
@@ -191,9 +194,9 @@ export function draftGoodsLines(sources: readonly DraftSource[], prices: Readonl
       continue
     }
     const unitPrice = price.sizePrices[source.size] ?? price.unitPrice
-    const description = `${price.description}, taglia ${source.size}`.slice(0, 1000)
-    const itemCode = price.itemCode ? `${price.itemCode}-${source.size}`.slice(0, 35) : null
-    const core: CoreLine = { kind: 'GOODS', description, itemCode, quantity: source.quantity.toFixed(4), uom: 'PZ', unitPrice: new Dec(unitPrice).toFixed(6), discountPct: null, vat }
+    const description = (abroad ? price.description : `${price.description}, taglia ${source.size}`).slice(0, 1000)
+    const itemCode = price.itemCode ? (abroad && price.madeToMeasure ? price.itemCode : `${price.itemCode}-${source.size}`).slice(0, 35) : null
+    const core: CoreLine = { kind: 'GOODS', description, itemCode, quantity: source.quantity.toFixed(4), uom: abroad ? 'PCS' : 'PZ', unitPrice: new Dec(unitPrice).toFixed(6), discountPct: null, vat }
     const issues = lineProblems(core, `lines/${lines.length}`)
     if (issues.length > 0) problems.push(...issues)
     else lines.push({ core, salesOrderLineId: source.salesOrderLineId, size: source.size, ddtId: source.ddtId })

@@ -1,3 +1,5 @@
+import { PRICE_YES_WORDS } from '@nexus/factory-domain/production/print-start/checks'
+import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -32,10 +34,12 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
+import type { FactoryClient } from '@nexus/factory-db'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { unitProblems } from '../print-start/units'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { holdFirstPieces, keepWithoutYes, piecesAskedFor, yesProblemsOf } from '../one-first/yes'
+import { customerAsksProblems } from '../print-start/store'
 import type { PieceRow } from '../one-first/store'
 
 /**
@@ -185,19 +189,25 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
 }
 
 /**
- * What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, the certificate,
- * and what a made-to-measure piece says of itself. */
-async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null, day: BusinessDate): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
-  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
-  await holdFirstPieces(tx, orders.map((order) => order.orderId))
+ * What the print asks of a whole order, asked of a work order released by hand (and said before the press, where many are released at once: ./bulk-release):
+ * an open wish of the customer, their yes to the first piece that speaks for these lines, the
+ * certificate, and what a made-to-measure piece says of itself. `hold`: the release itself holds the
+ * first pieces until it ends; who only reads holds nothing.
+ */
+export async function orderQuestions(db: FactoryClient | CommandTx, lineIds: readonly string[], revisionId: string | null, day: BusinessDate, hold?: (orderIds: readonly string[]) => Promise<void>): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
+  const orders = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true, order: { select: { number: true } } }, distinct: ['orderId'] })
+  await hold?.(orders.map((order) => order.orderId))
   const problems: ExtraProblem[] = []
   const pieces: PieceRow[] = []
-  for (const { orderId } of orders) {
-    const mine = await piecesAskedFor(tx, orderId, lineIds)
+  for (const { orderId, order } of orders) {
+    // One work order may make several orders: each wish says whose it is.
+    const wishes = await customerAsksProblems(db, orderId)
+    problems.push(...(orders.length === 1 ? wishes : wishes.map((wish) => ({ ...wish, words: `${order.number}: ${wish.words}`, ...(wish.said ? { said: { en: `${order.number}: ${wish.said.en}`, it: `${order.number}: ${wish.said.it}` } } : {}) }))))
+    const mine = await piecesAskedFor(db, orderId, lineIds)
     pieces.push(...mine.map(({ piece }) => piece))
     problems.push(...yesProblemsOf(mine))
   }
-  problems.push(...(await certificateProblems(tx, [revisionId])), ...(await unitProblems(tx, lineIds.map((id) => ({ id })), day)))
+  problems.push(...(await certificateProblems(db, [revisionId])), ...(await unitProblems(db, lineIds.map((id) => ({ id })), day)))
   const codes = [...new Set(problems.map((problem) => problem.code))]
   return {
     pieces,
@@ -211,6 +221,15 @@ async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisio
 /** Two releases at one site take their turns (waited for, never refused): each sees what the other promised. */
 async function lockSiteReleases(tx: CommandTx, tenantId: string, siteId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.work-order-release', ${tenantId}::uuid, ${siteId}::uuid), 0))`
+}
+
+/** Released by hand: the second person's yes to the price of its orders, while it is not there, is asked in words, as "Print and start the work" asks it. */
+async function priceYesChecks(tx: CommandTx, cells: readonly { readonly salesOrderLineId: string | null }[]): Promise<CheckResult[]> {
+  const lineIds = [...new Set(cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))]
+  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true }, distinct: ['orderId'] })
+  const open = new Set<'WAITS' | 'NO'>()
+  for (const { orderId } of orders) { const yes = await priceYesOpen(tx, orderId); if (yes) open.add(yes) }
+  return [...open].map((yes) => ({ ...PRICE_YES_WORDS[yes], overridable: true }))
 }
 
 export interface ReleaseInput {
@@ -279,8 +298,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, todayOfCommand(tools)) : { pieces: [], checks: [] }
-    const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
+    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, todayOfCommand(tools), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
+    const price = options.byHand && current.kind !== 'REPAIR' ? await priceYesChecks(tx, facts.cells) : []
+    const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks, ...price], body.override)).map((check) => check.code))
     if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.

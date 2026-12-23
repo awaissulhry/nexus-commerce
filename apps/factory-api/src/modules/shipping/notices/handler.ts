@@ -2,7 +2,7 @@ import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/und
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
-import { companyMailReady } from '../../../platform/email-out/outbound'
+import { companyNewsReady } from '../../../platform/email-out/outbound'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { sendNotice } from './notices'
 
@@ -34,7 +34,7 @@ export function customerNoticeHandler(runtime: { readonly email?: () => EmailRun
       // No mail can go from this company: the task of the papers' link says it (documents/by-hand.ts); nothing to try again here.
       const ready = await tools.caller.withClient(async (client) => {
         const shipment = await client.shipment.findUnique({ where: { id: payload.shipmentId }, select: { companyId: true } })
-        return shipment !== null && (await companyMailReady(client, shipment.companyId))
+        return shipment !== null && (await companyNewsReady(client, shipment.companyId))
       })
       if (!ready) return
       await sendNotice({ caller: tools.caller, delivery: tools.caller, email: email(), clock, shipmentId: payload.shipmentId, automatic: true, sender: null, idempotencyKey: `customer-notice:${payload.shipmentId}:${event.eventId}`, causationId: event.eventId })

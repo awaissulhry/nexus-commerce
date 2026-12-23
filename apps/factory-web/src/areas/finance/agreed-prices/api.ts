@@ -81,6 +81,7 @@ export async function runOfficeAct(api: ApiClient, sheet: Pick<AgreedSheet, 'par
     }
     case 'yes':
     case 'ask':
+    case 'askBack':
       // The customer's acts: the office never says yes for the customer, nor asks a price of itself.
       throw new Error(`agreed prices: "${act.kind}" is not an office act`)
   }

@@ -63,10 +63,10 @@ export async function planEntryOptions(
   const base = netOfBasis(draft.unitPrice, ctx.basis, ctx.vatRatePct)
   const frozen = frozenSurcharges(check.check.chosen.map((entry) => entry.valueId), await valuePrices(db, check.check.chosen.map((entry) => entry.valueId)), base, ctx.currency)
   if (!frozen.ok) return [{ path: at, message: frozen.message.en }]
-  // owr-s4-1 (step 1.3; lead 68 answer 7): an agreed price is for the product IN its leather — it holds the leather option's own
+  // owr-s4-1 (step 1.3; lead 68 answer 7): an agreed (or offered) price is for the product IN its leather — it holds the leather option's own
   // price effect, so that option adds nothing on top (its row keeps no surcharge); every other option adds as before.
   const surcharges = new Map(frozen.rows)
-  if (draft.priceSource === 'AGREED' && draft.materialValueId && surcharges.has(draft.materialValueId)) surcharges.set(draft.materialValueId, { amount: null, pct: null })
+  if ((draft.priceSource === 'AGREED' || draft.yearPrice === 'OFFER') && draft.materialValueId && surcharges.has(draft.materialValueId)) surcharges.set(draft.materialValueId, { amount: null, pct: null })
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const addsNet = surchargeTotal(rows.map((row) => ({ amount: row.surchargeAmount })))
   // On the order's basis: a VAT-included order adds the options with the line's VAT.

@@ -5,6 +5,8 @@ import type { CommandTx } from '../../../core/command'
  * owr-s2-9 (web C's ask, walk 106: a "New: <kind>" line's Material select; LF2/shared-asks.md S2-web C owr-s2-12): the leathers the
  * customer may pick on its draft — the ACTIVE values of the ACTIVE option groups that take a MATERIAL, named on a product it may order
  * (a style of its own label or of our own collection, the group ACTIVE on it), by name in the reader's language, each once, A → Z.
+ * `styleIds`: at the customer's own door only the products it may name (./catalogue namedByCustomer): a leather of a product nobody labelled
+ * may be another customer's.
  * Names only: never a price, a material cost or a surcharge (the money of a leather stays the ONE price function's, S4).
  * Read in the tenant's scope for the draft's party (the brand wall: another customer's own label never lends its leathers).
  */
@@ -16,9 +18,9 @@ export interface DraftMaterial {
   readonly name: string
 }
 
-export async function materialsOf(db: Reader, partyId: string, locale: 'it' | 'en'): Promise<DraftMaterial[]> {
+export async function materialsOf(db: Reader, partyId: string, locale: 'it' | 'en', styleIds?: ReadonlySet<string>): Promise<DraftMaterial[]> {
   const links = await db.styleOptionGroup.findMany({
-    where: { status: 'ACTIVE', style: { OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, group: { is: { takes: 'MATERIAL', status: 'ACTIVE' } } },
+    where: { status: 'ACTIVE', style: { OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, ...(styleIds ? { styleId: { in: [...styleIds] } } : {}), group: { is: { takes: 'MATERIAL', status: 'ACTIVE' } } },
     select: { groupId: true },
   })
   const groupIds = [...new Set(links.map((link) => link.groupId))]

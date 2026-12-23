@@ -384,6 +384,78 @@ describe('the series waits for the yes, by every door', () => {
   })
 })
 
+describe('a wish of the customer that nobody settled, by every door that starts work', () => {
+  const codesOf = (response: { readonly body: string }): string[] => ((JSON.parse(response.body) as Json).error.issues as { path: string }[]).map((issue) => issue.path)
+  const asks = async (order: string, kind: string): Promise<string> => {
+    const id = newId()
+    await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) SELECT $1, "tenantId", "companyId", "partyId", id, $3::text::"OrderChangeRequestKind", 'OPEN' FROM "SalesOrder" WHERE id = $2`, [id, order, kind])
+    return id
+  }
+  const settled = (request: string) => force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [request])
+  const REASON = 'Made-up: they take it all the same, said by phone'
+  const kept = async (recordType: string, recordId: string) => (await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND after->'overridden'->'codes' ? 'CUSTOMER_ASKS'`, [recordType, recordId])).map((row) => row.after.overridden.reason)
+
+  it('"Make one first" asks: nothing is made without words, and the history keeps them', async () => {
+    const id = await order()
+    const pick = await pickOf(id)
+    await asks(id, 'CANCEL')
+    const no = await call('sales', 'POST', door(id), pick)
+    expect(no.statusCode, no.body).toBe(409)
+    expect(codesOf(no)).toContain('override/CUSTOMER_ASKS')
+    expect(no.body).toContain('The customer asks to cancel')
+    // A tick is not enough for it.
+    const codes = codesOf(no).map((path) => path.slice('override/'.length))
+    expect((await call('sales', 'POST', door(id), { ...pick, override: { reason: '', codes, ticked: codes } })).statusCode).toBe(400)
+    expect(await workOf(id)).toEqual([])
+    const { piece } = await ok('sales', 'POST', door(id), { ...pick, override: { reason: REASON, codes } }, 201)
+    expect(await kept('FirstPiece', piece.id)).toEqual([REASON])
+  })
+
+  it('"Make the rest" asks', async () => {
+    const id = await order()
+    const { piece } = await started(id)
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const wish = await asks(id, 'CANCEL')
+    const rest = `/production/orders/${id}/make-the-rest`
+    const no = await call('manager', 'POST', rest, {})
+    expect(no.statusCode, no.body).toBe(409)
+    expect(codesOf(no)).toContain('override/CUSTOMER_ASKS')
+    expect(await workOf(id)).toHaveLength(1)
+    // Answered: nothing asks any more.
+    await settled(wish)
+    expect((await call('manager', 'POST', rest, {})).body).not.toContain('CUSTOMER_ASKS')
+  })
+
+  it('a work order released by hand asks, one of two orders by its number, and also among many at once', async () => {
+    const [id, other] = [await order(), await order()]
+    const lineOf = async (one: string) => (await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [one]))[0]!.id
+    const number = (await admin<{ number: string }>(`SELECT number FROM "SalesOrder" WHERE id = $1`, [id]))[0]!.number
+    const both = await call('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: await lineOf(id) }, { salesOrderLineId: await lineOf(other) }] })
+    // Two orders of one size: one work order makes them only where the product allows it. Else each has its own.
+    const { workOrder } = both.statusCode === 201 ? both.json() : await ok('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: await lineOf(id) }] }, 201)
+    await asks(id, 'CANCEL')
+    const url = `/production/work-orders/${workOrder.id}/release`
+    const materialOverride = { reason: 'Made-up: it comes tomorrow' }
+    const no = await call('manager', 'POST', url, { version: workOrder.version, materialOverride })
+    expect(no.statusCode, no.body).toBe(409)
+    expect(codesOf(no)).toContain('override/CUSTOMER_ASKS')
+    expect(no.body.includes(`${number}: The customer asks to cancel`)).toBe(both.statusCode === 201)
+    expect((await workOf(id)).map((row) => row.status)).toEqual(['DRAFT'])
+    // Many at once: the preview says it before anybody presses, with the way on; the press releases nothing and says the same.
+    const listKey = 'production.work-orders.release'
+    const preview = (await ok('manager', 'POST', '/views/bulk/preview', { listKey, ids: [workOrder.id], changes: { status: 'RELEASED' } })).rows[0] as Json
+    expect(preview.refusal, JSON.stringify(preview)).toMatchObject({ code: 'held' })
+    expect(JSON.stringify(preview.refusal.said)).toContain('The customer asks to cancel')
+    expect(JSON.stringify(preview.refusal.said)).toContain('Il cliente chiede di annullare')
+    const pressed = await ok('manager', 'POST', '/views/bulk/apply', { listKey, rows: [{ id: workOrder.id, version: preview.version, changes: { status: 'RELEASED' } }] })
+    expect(pressed.results[0], JSON.stringify(pressed)).toMatchObject({ ok: false, refusal: { code: 'held' } })
+    expect(JSON.stringify(pressed.results[0].refusal)).toContain('The customer asks to cancel')
+    expect((await workOf(id)).map((row) => row.status)).toEqual(['DRAFT'])
+    await ok('manager', 'POST', url, { version: workOrder.version, materialOverride, override: { reason: REASON, codes: codesOf(no).map((path) => path.slice('override/'.length)) } })
+    expect((await kept('WorkOrder', workOrder.id)).length).toBeGreaterThan(0)
+  })
+})
+
 describe('an order in several colours: a first piece speaks for its own', () => {
   const linesOf = (id: string) => admin<{ id: string; colour: string; pieces: number }>(`SELECT l.id::text AS id, l."colourwayId"::text AS colour, (SELECT sum(s.quantity)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS pieces FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`, [id])
   const madeOf = async (lineIds: readonly string[]) => (await admin<{ n: number }>(`SELECT coalesce(sum(c.quantity), 0)::int AS n FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.status NOT IN ('CANCELLED', 'DRAFT')`, [lineIds]))[0]!.n

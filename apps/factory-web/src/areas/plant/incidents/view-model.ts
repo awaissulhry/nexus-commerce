@@ -144,6 +144,8 @@ export interface IncidentRecordActions {
   onDismissNotice?: () => void
   onOpenPeople?: () => void
   onHidePeople?: () => void
+  /** "Say who it was": a person without a staff record; `then`: what goes on after it. */
+  onWho?: (person: IncidentPerson, then?: 'filing') => void
   onOpenFilings?: () => void
   onHideFilings?: () => void
   onConfirmNote?: () => void

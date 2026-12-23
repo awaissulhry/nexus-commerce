@@ -40,6 +40,8 @@ export const officeRequestSchema = z.object({
   withdrawn: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: z.string(),
+  /** The order has another picture since the question went (absent: an older answer of the API). */
+  pictureBefore: z.boolean().optional(),
   files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })),
   links: z.array(z.object({ id: z.string(), email: z.string().nullable(), expiresAt: z.string(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: z.string().nullable() })),
   may: z.object({ withdraw: z.boolean() }),

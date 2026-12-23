@@ -98,6 +98,7 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'code-wrong', label: 'Step 2 — wrong code', model: base(code, { code: { kind: 'wrong', triesLeft: 4 } }) },
     { id: 'code-tried-out', label: 'Step 2 — too many tries', model: base(code, { code: { kind: 'triedOut' } }), note: 'The code is dead: the field is held with the reason; Send a new code stays.' },
     { id: 'code-expired', label: 'Step 2 — expired', model: base(code, { code: { kind: 'expired' } }) },
+    { id: 'code-use-link', label: 'Step 2 — the link of the mail instead', model: base(code, { code: { kind: 'useLink' } }) },
     { id: 'code-checking', label: 'Step 2 — checking', model: base(code, { busy: true }) },
     { id: 'code-resend-wait', label: 'Step 2 — new code waits', model: base(later({ kind: 'code', email: EMAIL, resendAt: null } as SignInScreen, 'resendAt', 0.7)), note: '"Send a new code" opens a minute after the last one.' },
     { id: 'code-resent', label: 'Step 2 — new code sent', model: base(code, { resent: true }) },

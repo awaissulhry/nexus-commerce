@@ -20,7 +20,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
-import { giveFirstPrice } from '../sales/order-price/write'
+import { giveLinePrice, priceIsAsked } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
@@ -260,8 +260,8 @@ function assertLineVersion(found: Awaited<ReturnType<typeof orderLineFor>>, vers
   if (found.line.version !== version) throw new ConflictError(AGREED_WORDS.stale.en)
 }
 
-/** The customer's agreed (or offered) price of an order line now, on the order's basis; null: none. */
-async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>): Promise<string | null> {
+/** The customer's agreed price of an order line now, on the order's basis, or our offer they have not said yes to (`offer`); null: none. */
+async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>): Promise<{ readonly price: string; readonly offer: boolean } | null> {
   const { order, goods, line } = found
   return caller.withClient(async (client) => {
     const now = serverClock.now()
@@ -269,7 +269,7 @@ async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typ
     const leathers = await orderLineLeathers(client, goods.map((entry) => entry.id))
     const answers = await agreedOrListPrices(client, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), chain: chain.levels, lines: goods.map((entry) => ({ id: entry.id, styleId: entry.styleId, colourwayId: entry.colourwayId, materialValueId: leathers.get(entry.id) ?? null, pieces: entry.quantity })) })
     const answer = answers.get(line.id) ?? null
-    return answer && answer.source !== 'LIST' ? agreedOnBasis(answer.unitPrice, order.taxMode, party) : null
+    return answer && answer.source !== 'LIST' ? { price: agreedOnBasis(answer.unitPrice, order.taxMode, party), offer: answer.source === 'OFFER' } : null
   })
 }
 
@@ -347,10 +347,11 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   wantsWords(found.line.priceToFollow ? null : found.line.unitPrice.toString())
   if (same && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
-  const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
+  const agreed = found.line.agreedUnitPrice === null ? ((await liveAgreedOf(caller, found))?.price ?? null) : priceText(found.line.agreedUnitPrice.toString())
   if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
   // Its first price is no change of the order: it may come after the goods left too, and the customer is asked with the last one (sales/order-price).
-  else if (found.line.priceToFollow) await giveFirstPrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
+  // The same while they still think about it: another price is asked in place of the one before, so they never have two questions about it.
+  else if (found.line.priceToFollow || (await priceIsAsked(caller, found.order.id))) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
   else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed, freeReason: body.freeReason }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
@@ -367,11 +368,15 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
-  const agreed = await liveAgreedOf(caller, found)
-  if (agreed === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
+  const live = await liveAgreedOf(caller, found)
+  if (live === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
+  const agreed = live.price
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
+    // Our offer is no price they agreed to: the line does not say so.
+    if (live.offer) return { line: await officeLineView(caller, body.orderId, lineId) }
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
-  } else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
+  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, undefined, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
+  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 

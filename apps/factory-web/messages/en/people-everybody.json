@@ -373,6 +373,7 @@
     "openedNoBadge": "{name} can sign in again. There is no badge: print one.",
     "sent": "The mail to {name} is on its way.",
     "notSent": "The mail to {name} did not go. Try “Send again”.",
+    "codeGone": "The mail to {name} went before. Its code is not kept: press “Send again” for a new link and code.",
     "rolesLeft": "These roles did not come back: {roles}.",
     "takenBack_one": "1 person taken back.",
     "takenBack_other": "{count} people taken back.",
@@ -438,7 +439,7 @@
   },
   "phoneCode": {
     "title": "The code for {name}",
-    "body": "Tell them this code. They type it on the page of the link. You see it once.",
+    "body": "Tell them this code. They type it on the page of the link. You see it once. A lost code: send a new link. Only the newest code counts.",
     "why": "Tell it by voice, not by mail: the mail alone must not open the login."
   },
   "takeBack": {

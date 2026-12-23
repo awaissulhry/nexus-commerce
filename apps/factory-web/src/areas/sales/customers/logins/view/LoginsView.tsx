@@ -98,31 +98,49 @@ function Who({ person }: { readonly person: Login }) {
   )
 }
 
+/** The brand is shut out and the reader may let it in again. */
+const mayOpenDoor = (brand: LoginBrand): boolean => brand.people.length > 0 && !brand.portalOn && brand.may.manage && !brand.closed
+
 /** The buttons of a person's row: the next act first, the rest behind ⋯. */
-function RowActs({ brand, person, actions }: { readonly brand: LoginBrand; readonly person: Login; readonly actions?: LoginsActions | undefined }) {
+function RowActs({ brand, person, ofBrand = null, actions }: { readonly brand: LoginBrand; readonly person: Login; /** The row stands for the brand too (its only person): its acts are here. */ readonly ofBrand?: { readonly preview: () => void } | null; readonly actions?: LoginsActions | undefined }) {
   const t = useT(NS)
+  const opens = ofBrand !== null && mayOpenDoor(brand)
   const { buttons, urgent, menu } = rowActs(person, brand.may)
   const open = (kind: Act) => actions?.onOpen?.({ kind, brand, person })
+  const brandItems = ofBrand
+    ? [
+        ...(brand.may.preview ? [{ id: 'preview', label: t('act.preview'), onSelect: ofBrand.preview }] : []),
+        ...(brand.may.invite && !brand.closed ? [{ id: 'invite', label: t('act.add'), onSelect: () => actions?.onOpen?.({ kind: 'invite', brand, person: null }) }] : []),
+      ]
+    : []
   const words = (kind: Act) => (kind === 'newLink' && person.way === 'PASSWORD' && !buttons.includes('newLink') ? t('act.passwordLink') : t(`act.${kind}`))
   return (
     <span className="fw-lg-acts">
+      {opens ? (
+        <Button size="sm" onClick={() => actions?.onOpen?.({ kind: 'openDoor', brand, person: null })}>
+          {t('act.openDoor')}
+        </Button>
+      ) : null}
       {buttons.map((kind, index) => (
         <Button key={kind} size="sm" variant={urgent && index === 0 ? 'primary' : 'secondary'} onClick={() => open(kind)}>
           {words(kind)}
         </Button>
       ))}
-      {menu.length > 0 && (
+      {menu.length + brandItems.length > 0 && (
         <Menu
           align="right"
           label={<MoreHorizontal size={15} aria-hidden />}
           triggerProps={{ className: 'nds-btn sm', 'aria-label': t('act.more', { name: person.displayName }) }}
-          items={menu.map((kind) => ({
-            id: kind,
-            label: words(kind),
-            ...(kind === 'takeAway' ? { tone: 'danger' as const, description: t('act.takeAwayHint') } : {}),
-            ...(kind === 'newLink' && person.way === 'PASSWORD' ? { description: t('act.passwordLinkHint') } : {}),
-            onSelect: () => open(kind),
-          }))}
+          items={[
+            ...brandItems,
+            ...menu.map((kind) => ({
+              id: kind,
+              label: words(kind),
+              ...(kind === 'takeAway' ? { tone: 'danger' as const, description: t('act.takeAwayHint') } : {}),
+              ...(kind === 'newLink' && person.way === 'PASSWORD' ? { description: t('act.passwordLinkHint') } : {}),
+              onSelect: () => open(kind),
+            })),
+          ]}
         />
       )}
     </span>
@@ -197,7 +215,32 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
       <Plus size={13} aria-hidden /> {t('newBrand')}
     </Button>
   ) : undefined
+  /** `alone`: the brand's only person. One row for the two: the brand's name above, its acts behind the person's. */
+  const cellsOf = (brand: LoginBrand, person: Login, alone: boolean) => [
+    alone ? (
+      <span key="who" className="fw-lg-cell">
+        <Link href={model.hrefOf(brand)}>{brand.party.name}</Link>
+        <Who person={person} />
+      </span>
+    ) : (
+      <Who key="who" person={person} />
+    ),
+    mayDo(t, roles, person, false),
+    t(person.seesPrices ? 'yes' : 'no'),
+    person.since ? day(person.since) : person.invitedAt ? t('invitedOn', { date: day(person.invitedAt) }) : '—',
+    person.last ? (
+      <span key="last" className="fw-lg-cell">
+        <span>{when(t, locale, person.last.at, now)}</span>
+        {fromWhere(person) && <span className="fw-lg-sub">{fromWhere(person)}</span>}
+      </span>
+    ) : (
+      t('never')
+    ),
+    <State key="state" person={person} now={now} closed={brand.closed} inList />,
+    <RowActs key="acts" brand={brand} person={person} ofBrand={alone ? { preview: () => actions?.onPreview?.(brand) } : null} actions={actions} />,
+  ]
   const rows = model.brands.slice(0, model.shown).flatMap((brand) => {
+    if (brand.people.length === 1) return [{ id: brand.party.id, cells: cellsOf(brand, brand.people[0]!, true) }]
     const inviteWords = brand.people.length === 0 && brand.contact ? t('act.inviteName', { name: brand.contact.name }) : t('act.invite')
     return [
       {
@@ -214,7 +257,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           '',
           '',
           <span key="acts" className="fw-lg-acts is-brand">
-            {brand.people.length > 0 && !brand.portalOn && brand.may.manage && !brand.closed && (
+            {mayOpenDoor(brand) && (
               <Button size="sm" onClick={() => actions?.onOpen?.({ kind: 'openDoor', brand, person: null })}>
                 {t('act.openDoor')}
               </Button>
@@ -232,25 +275,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           </span>,
         ],
       },
-      ...brand.people.map((person) => ({
-        id: person.id,
-        cells: [
-          <Who key="who" person={person} />,
-          mayDo(t, roles, person, false),
-          t(person.seesPrices ? 'yes' : 'no'),
-          person.since ? day(person.since) : person.invitedAt ? t('invitedOn', { date: day(person.invitedAt) }) : '—',
-          person.last ? (
-            <span key="last" className="fw-lg-cell">
-              <span>{when(t, locale, person.last.at, now)}</span>
-              {fromWhere(person) && <span className="fw-lg-sub">{fromWhere(person)}</span>}
-            </span>
-          ) : (
-            t('never')
-          ),
-          <State key="state" person={person} now={now} closed={brand.closed} inList />,
-          <RowActs key="acts" brand={brand} person={person} actions={actions} />,
-        ],
-      })),
+      ...brand.people.map((person) => ({ id: person.id, cells: cellsOf(brand, person, false) })),
     ]
   })
   return (

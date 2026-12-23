@@ -19,11 +19,12 @@ import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { Button } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
-import { TODAY_INCLUDE, type TodayItem } from '../model'
+import { TODAY_INCLUDE } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { ToInvoiceCard, useToInvoice } from '../to-invoice/use-to-invoice'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
@@ -56,7 +57,8 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
  * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
  * (./my-queue). ONE row for one order (./one-order): its next act, and "+ 3 more on this order" with the other points in place; the number of the
- * card is the number of its rows. The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
+ * card is the number of its rows. Where a person was hurt (an accident to read, the hours of the report to INAIL) stands first, for who keeps it. The
+ * other alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
  * a factory without an order says what is still to do before the first one. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
@@ -64,7 +66,7 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  */
 export function OrdersNow() {
   return (
-    <WithMessages namespaces={[TODAY_NS, 'home', 'orders-sheet', 'order-life', 'department']}>
+    <WithMessages namespaces={[TODAY_NS, 'home', 'home-to-invoice', 'orders-sheet', 'order-life', 'department']}>
       <Now />
     </WithMessages>
   )
@@ -82,7 +84,7 @@ function Now() {
   const [production, setProduction] = useState<Read<{ rows: readonly SheetRowRead[]; partial: boolean }>>({ status: 'loading' })
   const [board, setBoard] = useState<Read<Board>>({ status: 'loading' })
   // owb-of-lm11: every row that needs the person (approvals, alerts, tasks, mentions: today's queue), page by page ("Show more").
-  const [queue, setQueue] = useState<Read<{ items: readonly TodayItem[]; cursor: string | null; more: boolean }>>({ status: 'loading' })
+  const [queue, setQueue] = useState<Read<Pick<MyQueue, 'items' | 'first'> & { cursor: string | null; more: boolean }>>({ status: 'loading' })
   // owr-s2-5 (O5 b): the 7 newest log lines across the orders the reader sees.
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
@@ -114,17 +116,17 @@ function Now() {
     if (!queued) return
     const control = new AbortController()
     fetchToday(api, { include: TODAY_INCLUDE }, control.signal)
-      .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, cursor: answer.nextCursor, more: false } }))
+      .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, first: new Set(answer.first.map((item) => item.key)), cursor: answer.nextCursor, more: false } }))
       .catch(() => !control.signal.aborted && setQueue({ status: 'failed' }))
     return () => control.abort()
   }, [api, queued])
   const onMore = () => {
     if (queue.status !== 'ready' || !queue.value.cursor || queue.value.more) return
-    const { items, cursor } = queue.value
-    setQueue({ status: 'ready', value: { items, cursor, more: true } })
+    const { items, first, cursor } = queue.value
+    setQueue({ status: 'ready', value: { items, first, cursor, more: true } })
     fetchToday(api, { include: TODAY_INCLUDE, cursor })
-      .then((page) => setQueue({ status: 'ready', value: { items: [...items, ...page.items], cursor: page.nextCursor, more: false } }))
-      .catch(() => setQueue({ status: 'ready', value: { items, cursor, more: false } }))
+      .then((page) => setQueue({ status: 'ready', value: { items: [...items, ...page.items], first, cursor: page.nextCursor, more: false } }))
+      .catch(() => setQueue({ status: 'ready', value: { items, first, cursor, more: false } }))
   }
 
   useEffect(() => {
@@ -167,8 +169,10 @@ function Now() {
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
-  const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []
-  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers: numbersOf(rows ?? []) }))
+  const asked = queued ? (queue.status === 'ready' ? queue.value : null) : mine.status === 'ready' ? mine.value : null
+  // Goods that left and have no invoice, for who may make it; the queue's own words for the same goods then stay away.
+  const toInvoice = useToInvoice()
+  const orderRows = onePerOrder(pointsOf({ invoices: toInvoice.rows, prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
@@ -178,6 +182,7 @@ function Now() {
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
+  const settled = ready && toInvoice.ready
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -253,6 +258,7 @@ function Now() {
   }
   // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
   const cardOf = (point: Point, more?: ReactNode): ReactNode => {
+    if (point.of === 'invoice') return <ToInvoiceCard key={point.key} row={point.invoice} prefix={prefix} more={more} />
     if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />
     if (point.of === 'lack') {
       // One order waits for it: the row is that order's, so it has its picture.
@@ -311,8 +317,8 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={ready ? waiting : null}>
-          {!ready ? (
+        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
+          {!settled ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
           ) : waiting === 0 && unread > 0 && !needsFailed ? (
             <RowCards>

@@ -103,6 +103,13 @@
 .fw-in-pick {
   min-width: 0;
 }
+/* two tiles a row on a phone: a word ("Somewhere") stays whole */
+@media (max-width: 30rem) {
+  .fw-in-pick .nds-floor-reason-label {
+    font-size: var(--nds-density-font-body);
+    hyphens: manual;
+  }
+}
 
 /* ── "Send without my name": the DS Toggle at its floor size and its words; the whole row is the target (ds-controls PR-D) ── */
 .fw-in-switch {

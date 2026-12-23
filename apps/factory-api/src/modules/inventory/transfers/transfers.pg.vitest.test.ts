@@ -234,6 +234,34 @@ describe('the draft (SCM-219)', () => {
 })
 
 describe('the ship and its DDT (SCM-219, SCM-220)', () => {
+  it('goods that Quality holds do not travel: not offered, not added, and not shipped when the hold came after the line', async () => {
+    const hold = newId()
+    const putOnHold = () => f.admin(`INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", number, "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "updatedAt") SELECT $1, l."tenantId", l."companyId", l."siteId", 'SEED-HOLD-TRF', 'Lot', ARRAY[l.id]::uuid[], 'MATERIAL', 'Made-up fault', now(), now() FROM "Lot" l WHERE l.id = $2`, [hold, ids.liningLot])
+    await putOnHold()
+    const { rows } = await ok(call('sender', 'GET', `/inventory/transfer-orders/${transfer.id}/stock`))
+    expect((rows as Json[]).filter((row) => row.lot?.id === ids.liningLot).map((row) => row.refusal)).toEqual(['LOT_NOT_SENT'])
+    expect((rows as Json[]).filter((row) => row.lot?.id !== ids.liningLot).map((row) => row.refusal).every((code) => code === null)).toBe(true)
+    expect(refusal(await refused(call('sender', 'PATCH', `/inventory/transfer-orders/${transfer.id}/lines/${liningLine.id}`, { version: liningLine.version, quantity: '24' }), 409))).toBe('LOT_NOT_SENT')
+    expect(refusal(await refused(call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' }), 409))).toBe('LOT_NOT_SENT')
+    const released = async () => {
+      await f.admin('BEGIN')
+      await f.admin('SET LOCAL session_replication_role = replica')
+      await f.admin('DELETE FROM "QualityHold" WHERE id = $1', [hold])
+      await f.admin('COMMIT')
+    }
+    await released()
+    // Put on hold in the very second it is sent: the question before the command saw nothing, the one inside it does.
+    await f.admin('BEGIN')
+    await f.admin('SELECT 1 FROM "TransferOrder" WHERE id = $1 FOR UPDATE', [transfer.id])
+    await putOnHold()
+    const sending = call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' })
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await f.admin('COMMIT')
+    expect(refusal(await refused(sending, 409))).toBe('LOT_NOT_SENT')
+    expect((await ok(call('sender', 'GET', `/inventory/transfer-orders/${transfer.id}`))).transfer?.status ?? 'DRAFT').toBe('DRAFT')
+    await released()
+  })
+
   it('is refused in words before a number is taken: a carrier unnamed, the receiver, a stale version', async () => {
     await refused(call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'CARRIER', packages: 2, grossWeightKg: '18.5' }), 400)
     await refused(call('receiver', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' }), 403)

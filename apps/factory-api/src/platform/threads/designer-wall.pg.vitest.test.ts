@@ -317,6 +317,7 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
     'DELETE /threads/:recordType/:recordId/draft': () => ({}),
     'POST /threads/:recordType/:recordId/notes': () => ({ body: { body: 'Made-up: a note' } }),
     'POST /threads/:recordType/:recordId/replies': () => ({ body: { body: 'Made-up: a word' }, opens: false }),
+    'POST /threads/:recordType/:recordId/replies/waiting': () => ({ body: { body: 'Made-up: a word that waits' }, opens: false }),
     'POST /threads/:recordType/:recordId/designer-passes': () => ({ body: { kind: 'ASK' }, opens: false }),
     'POST /threads/:recordType/:recordId/read': () => ({ body: {} }),
     'POST /threads/:recordType/:recordId/unread': (id) => ({ body: { messageId: firstOf(id) } }),
@@ -347,7 +348,7 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
   const standsOn = async (id: string): Promise<Json> => {
     const count = async (table: string, where = '"recordId" = $1') => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE ${where}`, [id]))[0]!.n
     const [thread] = await admin(`SELECT "ownerId", "doneAt", status::text AS status FROM "Thread" WHERE "recordId" = $1`, [id])
-    return { thread, follows: await count('RecordFollower'), drafts: await count('ComposerDraft'), tasks: await count('Task'), reminders: await count('Reminder'), files: await count('StoredFile'), messages: await messagesOn(id), asks: await count('ApprovalRequest'), passes: await count('DesignerPass') }
+    return { thread, follows: await count('RecordFollower'), drafts: await count('ComposerDraft'), tasks: await count('Task'), reminders: await count('Reminder'), files: await count('StoredFile'), messages: await messagesOn(id), waits: await count('ChatWait'), asks: await count('ApprovalRequest'), passes: await count('DesignerPass') }
   }
   const followsOf = (id: string, userId: string) => admin(`SELECT reason::text AS reason, muted, "createdById" FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [id, userId])
 

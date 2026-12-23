@@ -7,7 +7,7 @@ import { codeForTreatment, codesInForce } from '@nexus/factory-domain/invoicing/
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { decidedVat, onDraft, refreshDraft, storedPrepared, type PreparedLine } from '../drafts'
 import { partyFacts } from '../facts'
-import { invoiceDetail, officeInvoice, readInvoice } from '../store'
+import { invoiceDetail, officeInvoice, readInvoice, type InvoiceRow } from '../store'
 import { storedSourceOf } from '../terms'
 import { codeFactsOf, lockSwitches, readCodes, refused, refusingInWords } from '../tax-codes/store'
 import { readDeclaration } from './declarations'
@@ -42,7 +42,7 @@ export async function nameDeclaration(caller: CommandCaller, invoiceId: string, 
         const law = switches.taxCodesOn ? (codeForTreatment(codesInForce((await readCodes(tools.tx, current.companyId)).map(codeFactsOf), day), intentTreatment(null))?.legalRef ?? INTENT_LEGAL_REF) : INTENT_LEGAL_REF
         lines = stored.map((line) => (takesIntent({ kind: line.core.kind, chargeKind: line.chargeKind ?? null, vat: line.core.vat }) ? { ...line, core: { ...line.core, vat: intentTreatment(law) } } : line))
       } else {
-        lines = await withBuyersVat(tools, current.buyerPartyId, stored, day)
+        lines = await withBuyersVat(tools, current, stored, day)
       }
       await refreshDraft(tools, current, lines, current.priceBasis, storedSourceOf(current.paymentTerms))
       await tools.tx.invoice.update({ where: { id: current.id }, data: { declarationOfIntentId: body.declarationOfIntentId }, select: { id: true } })
@@ -54,8 +54,8 @@ export async function nameDeclaration(caller: CommandCaller, invoiceId: string, 
 }
 
 /** The lines a declaration made N3.5, with the VAT the rules decide for the buyer again (FIN-098). */
-async function withBuyersVat(tools: CommandTools, buyerPartyId: string, lines: readonly PreparedLine[], day: string): Promise<PreparedLine[]> {
-  const profile = (await partyFacts(tools.tx, buyerPartyId, day, tools.now))?.profile ?? null
+async function withBuyersVat(tools: CommandTools, invoice: Pick<InvoiceRow, 'companyId' | 'buyerPartyId'>, lines: readonly PreparedLine[], day: string): Promise<PreparedLine[]> {
+  const profile = (await partyFacts(tools.tx, invoice.buyerPartyId, day, tools.now, invoice.companyId))?.profile ?? null
   return lines.map((line, index) => {
     if (!leavesIntent({ kind: line.core.kind, vat: line.core.vat })) return line
     const vat = decidedVat(profile, line.core.kind === 'SERVICE' ? 'SERVICE' : line.core.kind === 'CHARGE' ? 'CHARGE' : 'GOODS', `lines/${index}/vatRatePct`)

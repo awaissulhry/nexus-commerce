@@ -12,6 +12,8 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
+import { takeBackLabels } from '../cartons/label-jobs'
+import type { PackCallers } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 
 /**
@@ -171,7 +173,8 @@ function printerProblem(printer: PrinterRow | undefined, shipment: Pick<Shipment
 }
 
 /** POST /shipping/shipments/:shipmentId/label-jobs/reprint. */
-export async function reprintLabels(caller: CommandCaller, shipmentId: string, body: ReprintBody, idempotencyKey?: string) {
+export async function reprintLabels(callers: PackCallers, shipmentId: string, body: ReprintBody, idempotencyKey?: string) {
+  const { caller } = callers
   const { context, shipment } = await packerShipment(caller, shipmentId)
   const reason = reprintReasonOf(body.reason)
   if ('problem' in reason) throw refused('REASON', reason.problem)
@@ -265,7 +268,10 @@ export async function reprintLabels(caller: CommandCaller, shipmentId: string, b
       after: { reason: reason.reason, jobs: made.map((entry) => ({ jobId: entry.jobId, reprintOfId: entry.reprintOfId, parcelSeq: entry.seq, kind: entry.kind, test: entry.test })), ...(inside.audience === 'floor' ? { deviceId: inside.deviceId } : {}) },
     })
     emit({ type: 'shipping.label_reprinted', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: current.number, jobs: made.length } })
-    return { shipmentId: shipment.id, number: current.number, reason: reason.reason, jobs: made }
+    return { shipmentId: shipment.id, number: current.number, reason: reason.reason, jobs: made, at: toUtcIso(now) }
   })
-  return result
+  const { at, ...answer } = result
+  // The label that still waited at a printer is the one that is printed now.
+  await takeBackLabels(callers, answer, answer.jobs.flatMap((job) => (job.kind === 'MARKS' ? [job.parcelId] : [])), at)
+  return answer
 }

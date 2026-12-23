@@ -11,6 +11,8 @@ import { fillPlaceholders, type PlaceholderValues } from '../templates/placehold
 import { optionWords, withOptions } from './options-block'
 // B-W2b-409: the commercial invoice's reasons and EORI.
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
+import { abroadReasonWords, isTaxName, taxNumberName, type TaxNumberField } from '../tax/abroad'
+import { abroadWords, sizeInWords, unitInWords } from './abroad'
 import { addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
 import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
 import { lookOf, type AttachedLook } from './look/attached'
@@ -154,7 +156,7 @@ function lineProblems(input: DocumentInput, priced: boolean): Issue[] {
     if (line.unitPrice !== null && line.unitPrice !== undefined && !fitsDecimal(line.unitPrice, 18, 6)) problems.push({ path: `${at}/unitPrice`, message: 'Expected a unit price with at most 6 decimals.' })
     if (line.discountPercent !== null && line.discountPercent !== undefined && !fitsDecimal(line.discountPercent, 5, 2)) problems.push({ path: `${at}/discountPercent`, message: 'Expected a percentage.' })
     if (line.deliveryDate !== null && line.deliveryDate !== undefined && !isBusinessDate(line.deliveryDate)) problems.push({ path: `${at}/deliveryDate`, message: 'Expected YYYY-MM-DD.' })
-    if (priced && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, message: 'A priced line needs its amount in minor units.' })
+    if (priced && line.priceToFollow !== true && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, message: 'A priced line needs its amount in minor units.' })
     if (input.type === 'INVOICE_COPY' && !fitsDecimal(line.vatRate, 5, 2)) problems.push({ path: `${at}/vatRate`, message: 'An invoice line needs its VAT rate.' })
   })
   return problems
@@ -181,6 +183,8 @@ function totalsProblems(input: DocumentInput): Issue[] {
   const vat = totals.vat.reduce((sum, entry) => sum + entry.vatMinor, 0)
   if (totals.vat.length > 0 && bases !== totals.netMinor) problems.push({ path: 'document/totals/vat', message: 'The VAT bases do not add up to the net amount.' })
   if (totals.vatLater === true && totals.vat.length > 0) problems.push({ path: 'document/totals/vatLater', message: 'A total whose VAT is added later names no VAT.' })
+  if (totals.paidBefore?.some((paid) => !isMinorUnits(paid.amountMinor) || paid.amountMinor <= 0)) problems.push({ path: 'document/totals/paidBefore', message: 'Expected what was paid before in minor units.' })
+  else if (totals.paidBefore && totals.paidBefore.length > 0 && totals.dueMinor !== totals.grossMinor - totals.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0)) problems.push({ path: 'document/totals/dueMinor', message: 'What is still to pay is not the total less what was paid before.' })
   if (totals.netMinor + vat !== totals.grossMinor) problems.push({ path: 'document/totals/grossMinor', message: 'The gross is not the net amount plus the VAT.' })
   return problems
 }
@@ -313,37 +317,42 @@ function validZone(zone: string): boolean {
   }
 }
 
-function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage): string[] {
+function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage, abroad: boolean): string[] {
   const lines = [party.name.trim()]
-  if (party.address) lines.push(addressLine(party.address, language))
-  const tax = [filled(party.vatNumber) ? `${words.party.vat} ${party.vatNumber.trim()}` : null, filled(party.fiscalCode) ? `${words.party.fiscalCode} ${party.fiscalCode.trim()}` : null].filter(
+  if (party.address) lines.push(addressLine(party.address, language, abroad))
+  // The paper of a company outside Italy names a tax number as its own country does, not as an Italian one.
+  const nameOf = (field: TaxNumberField): string => (abroad ? taxNumberName(party.address?.country ?? '', field, party[field] ?? '', language) : field === 'vatNumber' ? words.party.vat : words.party.fiscalCode)
+  const tax = [filled(party.vatNumber) ? `${nameOf('vatNumber')} ${party.vatNumber.trim()}` : null, filled(party.fiscalCode) ? `${nameOf('fiscalCode')} ${party.fiscalCode.trim()}` : null].filter(
     (part): part is string => part !== null,
   )
   if (tax.length > 0) lines.push(tax.join(' · '))
-  if (type === 'INVOICE_COPY') {
+  if (type === 'INVOICE_COPY' && !abroad) {
     if (filled(party.sdiCode)) lines.push(`${words.party.sdiCode}: ${party.sdiCode.trim()}`)
     if (filled(party.pec)) lines.push(`${words.party.pec}: ${party.pec.trim()}`)
   }
   return lines
 }
 
-const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage): string[] => [
+const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage, abroad: boolean): string[] => [
   ...(filled(place.name) ? [place.name.trim()] : []),
-  addressLine(place, language),
+  addressLine(place, language, abroad),
 ]
 
-function cell(key: ColumnKey, line: DocumentLine, currency: string, language: DocumentLanguage, printsOptions = false): string {
+/** What a line is, with its size in words where the description does not name it and no column does. */
+const described = (line: DocumentLine, language: DocumentLanguage, sizeColumn: boolean): string => [line.description.trim(), ...(line.sizeApart && !sizeColumn ? [sizeInWords(line, language)] : [])].filter(filled).join(', ')
+
+function cell(key: ColumnKey, line: DocumentLine, currency: string, language: DocumentLanguage, printsOptions = false, abroad = false, sizeColumn = false): string {
   switch (key) {
     case 'code':
       return line.code?.trim() ?? ''
     case 'description':
     case 'goods':
       // B-W2b-374 (XF3:03): the options after the description, where the layout prints them.
-      return printsOptions ? withOptions(line.description.trim(), line.options, language) : line.description.trim()
+      return printsOptions ? withOptions(described(line, language, sizeColumn), line.options, language) : described(line, language, sizeColumn)
     case 'quantity':
       return formatQuantity(line.quantity, language)
     case 'uom':
-      return line.uom.trim()
+      return abroad ? unitInWords(line.uom, line.quantity, language) : line.uom.trim()
     case 'unitPrice':
       return line.unitPrice === null || line.unitPrice === undefined ? '' : formatUnitPrice(line.unitPrice, language)
     case 'discount':
@@ -358,7 +367,7 @@ function cell(key: ColumnKey, line: DocumentLine, currency: string, language: Do
       return line.parcel?.trim() ?? ''
     // A look's columns: "–" where the line has none, so a gap is never read as forgotten.
     case 'size':
-      return line.size?.trim() || '–'
+      return (line.sizeApart && line.madeToMeasure ? sizeInWords(line, language) : line.size?.trim()) || '–'
     case 'colour':
       return line.colour?.trim() || '–'
     case 'ddt':
@@ -378,22 +387,24 @@ function lookTable(input: DocumentInput, paper: Paper, look: AttachedLook, words
   const sheet = withRequired(look.design, paper).lines
   const has = (key: string): boolean => sheet.columns.some((entry) => entry.key === key)
   const inPieces = input.lines.every((line) => isPieceUnit(line.uom))
+  const abroad = !inItaly(input.company)
   const layout = DOCUMENT_LAYOUTS[input.type]
   const nameOf = (entry: DesignColumn): string => {
     const own = entry.label?.[language].trim() || entry.label?.[other].trim()
     if (own) return own
     const key = entry.key as ColumnKey
-    return key === 'quantity' && !inPieces ? said.amountOf : (said.columns[key] ?? words.columns[key])
+    return key === 'quantity' && !inPieces ? said.amountOf : key === 'vat' && abroad ? abroadWords(language).tax : (said.columns[key] ?? words.columns[key])
   }
   const right: readonly string[] = ['quantity', 'unitPrice', 'discount', 'vat', 'amount']
   const alignOf = (entry: DesignColumn): ComposedColumn['align'] => (entry.align === 'LEFT' ? 'left' : entry.align === 'RIGHT' ? 'right' : entry.align === 'CENTRE' ? 'center' : right.includes(entry.key) ? 'right' : 'left')
-  const columns = sheet.columns.filter((entry) => layout.priced || !(PRICED_ONLY as readonly string[]).includes(entry.key)).map((entry): ComposedColumn => ({ key: entry.key as LookColumnKey, width: entry.width, align: alignOf(entry), label: nameOf(entry) }))
+  const plain = sheet.columns.filter((entry) => layout.priced || !(PRICED_ONLY as readonly string[]).includes(entry.key)).map((entry): ComposedColumn => ({ key: entry.key as LookColumnKey, width: entry.width, align: alignOf(entry), label: nameOf(entry) }))
+  const columns = abroad ? withRoomForWords(plain) : plain
   const cellOf = (key: LookColumnKey, line: DocumentLine, index: number): string => {
     if (isOwnColumn(key)) return line.own?.[key]?.trim() ?? ''
     if (key === 'no') return String(index + 1)
-    const text = cell(key, line, currency, language)
+    const text = cell(key, line, currency, language, false, abroad, has('size'))
     // What a column left out would say stands beside the number it changes: a unit that is no piece, a discount.
-    if (key === 'quantity' && !has('uom') && !isPieceUnit(line.uom)) return `${text} ${line.uom.trim()}`
+    if (key === 'quantity' && !has('uom') && !isPieceUnit(line.uom)) return `${text} ${cell('uom', line, currency, language, false, abroad)}`
     if (key === 'unitPrice' && text !== '' && !has('discount')) {
       const discount = cell('discount', line, currency, language)
       return discount === '' ? text : `${text} ${said.lessDiscount(discount)}`
@@ -434,7 +445,7 @@ function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): s
 
 function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
   return (input.references ?? []).map((reference) => ({
-    label: look && reference.kind === 'DDT' ? LOOK_WORDS[input.language].columns.ddt! : words.facts.reference[reference.kind],
+    label: reference.kind === 'DDT' && !inItaly(input.company) ? words.deliveryNoteAbroad : look && reference.kind === 'DDT' ? LOOK_WORDS[input.language].columns.ddt! : words.facts.reference[reference.kind],
     value: reference.date ? words.facts.referenceDated(reference.number.trim(), formatDate(reference.date, input.language)) : reference.number.trim(),
   }))
 }
@@ -531,24 +542,25 @@ const isSelfInvoiceCopy = (input: Pick<DocumentInput, 'type' | 'invoice'>): bool
 function blocks(input: DocumentInput, words: DocumentWords, look = false): ComposedBlock[] {
   const language = input.language
   // W2b (B-W2b-19): a DDT's party is the "cessionario" only when the goods are sold to it (i18n ddtPartyHeading).
+  const abroad = !inItaly(input.company)
   // B-W2b-GB02 (G150): a self-invoice's party is its supplier, the seller.
   const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : look && input.type === 'INVOICE_COPY' ? (input.invoice?.kind === 'TD04' ? LOOK_WORDS[language].creditNoteTo : LOOK_WORDS[language].invoiceTo) : words.headings.party[input.type]
-  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language) }]
-  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language) })
+  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language, abroad) }]
+  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language, abroad) })
   if (input.type === 'DDT') {
     const transport = input.transport!
-    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language) })
+    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language, abroad) })
     if (transport.transportBy === 'CARRIER' && transport.carrier) {
       const carrier = transport.carrier
       result.push({
         heading: words.headings.carrier,
-        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
+        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language, abroad)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
       })
     }
   }
   // A look says on a bill where the goods went, when that is another place.
-  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language) })
-  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language) })
+  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language, abroad) })
+  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language, abroad) })
   return result
 }
 
@@ -558,13 +570,24 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
   const money = (amount: MinorUnits): string => formatMoney(amount, input.currency, input.language)
   const rows: ComposedTotal[] = [{ label: words.totals.net, value: money(totalsOf.netMinor), strong: false }]
   for (const entry of totalsOf.vat) {
+    if (!inItaly(input.company)) {
+      // A zero says why under the totals; a rate is called by the name of its tax.
+      const name = filled(entry.reason) && isTaxName(entry.reason) ? abroadReasonWords(entry.reason, input.language) : abroadWords(input.language).tax
+      rows.push({ label: `${name} ${formatPercent(entry.rate, input.language)}`, value: money(entry.vatMinor), strong: false })
+      continue
+    }
     const exempt = filled(entry.nature) && parseDecimal(entry.rate)?.isZero() === true
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
   if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
   rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
-  if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: words.totals.due, value: money(totalsOf.dueMinor), strong: true })
+  const paidBefore = totalsOf.paidBefore ?? []
+  for (const paid of paidBefore) {
+    const said = abroadWords(input.language)
+    rows.push({ label: `${paid.takenOff ? said.paid : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
+  }
+  if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: paidBefore.length > 0 ? abroadWords(input.language).toPay : words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows
 }
 
@@ -587,11 +610,12 @@ function payBlock(input: DocumentInput, words: DocumentWords): ComposedBlock | n
   const payment = input.payment
   if (!payment) return null
   const transfer = !payment.method || payment.method === 'MP05'
-  const bank = transfer && filled(payment.bank?.iban) ? payment.bank : null
+  const bank = transfer && payment.bank && (filled(payment.bank.iban) || filled(payment.bank.accountNumber)) ? payment.bank : null
+  const own = inItaly(input.company) ? null : abroadWords(input.language)
   const lines: string[] = []
   if (bank) {
-    lines.push([bank.bankName?.trim(), ibanText(bank.iban)].filter(filled).join(' · '))
-    const holder = [filled(bank.accountHolder) ? words.pay.holder(bank.accountHolder.trim()) : null, filled(bank.bic) ? `BIC: ${bank.bic.trim()}` : null].filter((part): part is string => part !== null)
+    lines.push([bank.bankName?.trim(), filled(bank.iban) ? ibanText(bank.iban) : `${abroadWords(input.language).account} ${bank.accountNumber!.trim()}`].filter(filled).join(' · '))
+    const holder = [filled(bank.accountHolder) ? words.pay.holder(bank.accountHolder.trim()) : null, filled(bank.bic) ? `${own ? own.swift : 'BIC'}: ${bank.bic.trim()}` : null].filter((part): part is string => part !== null)
     if (holder.length > 0) lines.push(holder.join(' · '))
     lines.push(words.pay.reference(input.number.trim()))
   } else if (!transfer && isPaymentMethod(payment.method)) {
@@ -606,6 +630,7 @@ function payBlock(input: DocumentInput, words: DocumentWords): ComposedBlock | n
 /** Why no VAT applies, once per nature that has its words (the law its lines name). */
 function vatReasons(input: DocumentInput, words: DocumentWords): string[] {
   if (!DOCUMENT_LAYOUTS[input.type].priced) return []
+  if (!inItaly(input.company)) return [...new Set((input.totals?.vat ?? []).flatMap((entry) => (filled(entry.reason) && !isTaxName(entry.reason) ? [abroadReasonWords(entry.reason.trim(), input.language)] : [])))]
   const said = (input.totals?.vat ?? []).filter((entry) => filled(entry.nature) && filled(entry.reason)).map((entry) => words.vatReason(entry.nature!.trim(), entry.reason!.trim()))
   return [...new Set(said)]
 }
@@ -629,7 +654,7 @@ function noticesOf(input: DocumentInput, words: DocumentWords): string[] {
   const italian = inItaly(input.company)
   switch (input.type) {
     case 'INVOICE_COPY':
-      return italian ? [words.notices.courtesyCopy] : []
+      return italian ? [(input.party.address?.country ?? 'IT').trim().toUpperCase() === 'IT' ? words.notices.courtesyCopy : words.notices.courtesyCopyAbroad] : []
     case 'PURCHASE_ORDER':
       return [words.notices.purchaseOrder]
     case 'PROFORMA':
@@ -640,6 +665,17 @@ function noticesOf(input: DocumentInput, words: DocumentWords): string[] {
     default:
       return []
   }
+}
+
+/** What a unit in words ("pieces") and the long name of a discount need, so that no word breaks. */
+const ROOM_FOR_WORDS: Readonly<Record<string, number>> = { uom: 90, discount: 95 }
+/** The columns of a paper abroad with that room: it comes from the column that says what a line is. */
+function withRoomForWords<T extends { readonly key: string; readonly width: number }>(columns: readonly T[]): T[] {
+  const more = (entry: T): number => Math.max(0, (ROOM_FOR_WORDS[entry.key] ?? 0) - entry.width)
+  const main = columns.find((entry) => entry.key === 'description' || entry.key === 'goods')
+  const taken = columns.reduce((sum, entry) => sum + more(entry), 0)
+  if (!main || main.width - taken < 150) return [...columns]
+  return columns.map((entry) => ({ ...entry, width: entry === main ? entry.width - taken : entry.width + more(entry) }))
 }
 
 /** The document's fixed layout with every word and number in place. Throws a ValidationError listing every problem. */
@@ -660,7 +696,9 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
   const footerText = template && filled(template.footer) ? templateWords(template.footer) : filled(input.company.documentFooter) ? input.company.documentFooter.trim() : null
   const language = input.language
   const name = legalName(input.company, language)
-  const columns = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, label: words.columns[entry.key] }))
+  const abroad = !inItaly(input.company)
+  const plain = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, label: entry.key === 'vat' && abroad ? abroadWords(language).tax : words.columns[entry.key] }))
+  const columns = abroad ? withRoomForWords(plain) : plain
   const dressed = look !== null
   const title = titleOf(input, words, dressed)
   const notices = noticesOf(input, words)
@@ -684,7 +722,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
     banner: input.sample === true ? words.notices.sample : null,
     blocks: blocks(input, words, dressed),
     facts: facts(input, words, dressed),
-    table: look ? lookTable(input, paper, look, words) : { columns, rows: input.lines.map((line) => columns.map((entry) => cell(entry.key, line, input.currency, language, layout.printsOptions === true))) },
+    table: look ? lookTable(input, paper, look, words) : { columns, rows: input.lines.map((line) => columns.map((entry) => cell(entry.key, line, input.currency, language, layout.printsOptions === true, abroad))) },
     totals: totals(input, words, dressed),
     ...(reasons.length > 0 ? { vatReasons: reasons } : {}),
     ...(pay ? { pay } : {}),

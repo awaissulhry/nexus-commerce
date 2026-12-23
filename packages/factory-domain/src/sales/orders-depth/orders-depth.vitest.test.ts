@@ -95,6 +95,8 @@ const ORDER: CustomerOrder = {
   deposit: { amount: 19_764, kind: 'ACCONTO' },
 }
 
+const COMPANY: CompanyLegal = { legalName: 'Pelletteria Esempio S.r.l.', address: { line1: 'Via Esempio 1', postalCode: '50100', city: 'Firenze', province: 'FI', country: 'IT' }, vatNumber: 'IT00000000001', fiscalCode: '00000000001', reaOffice: 'FI', reaNumber: '000000', shareCapital: '10000.00', currency: 'EUR' }
+
 describe('the order confirmation (SAL-208)', () => {
   it('composes the fixed ORDER_CONFIRMATION layout: lines with sizes, PPE class and deliveries, the discount, the references and terms', () => {
     const document = confirmationDocument(ORDER, (minor) => `€ ${(minor / 100).toFixed(2)}`)
@@ -109,12 +111,22 @@ describe('the order confirmation (SAL-208)', () => {
     expect(document.notes).toContain('Season: FW27 - Autumn-winter 2027.')
     expect(document.notes).toContain('Deposit asked: € 197.64.')
     expect(DOCUMENT_LAYOUTS.ORDER_CONFIRMATION.priced).toBe(true)
-    const company: CompanyLegal = { legalName: 'Pelletteria Esempio S.r.l.', address: { line1: 'Via Esempio 1', postalCode: '50100', city: 'Firenze', province: 'FI', country: 'IT' }, vatNumber: 'IT00000000001', fiscalCode: '00000000001', reaOffice: 'FI', reaNumber: '000000', shareCapital: '10000.00', currency: 'EUR' }
-    const composed = composeDocument({ ...document, company, sample: false })
+    const composed = composeDocument({ ...document, company: COMPANY, sample: false })
     expect(composed.title).toBe('Order confirmation')
     expect(composed.layout).toBe('ORDER_CONFIRMATION/2')
     expect(composed.identity[0]).toEqual({ label: 'Number', value: '#12 v2' })
     expect(composed.meta.title).toBe('Order confirmation #12 v2')
+  })
+
+  it('a line whose price is still to come: the paper says so, prints no 0, and the total says what it leaves out', () => {
+    const later = { ...ORDER, lines: ORDER.lines.map((line, index) => (index === 0 ? { ...line, unitPrice: '0', priceToFollow: true as const } : line)) }
+    const document = confirmationDocument(later, String)
+    expect(document.lines[0]).toMatchObject({ unitPrice: null, amountMinor: null, priceToFollow: true, description: expect.stringContaining('price to follow') })
+    expect(document.notes).toContain('is not in the total')
+    expect(confirmationDocument(ORDER, String).notes).not.toContain('is not in the total')
+    const composed = composeDocument({ ...document, company: COMPANY, sample: false })
+    expect(composed.type).toBe('ORDER_CONFIRMATION')
+    expect(confirmationFingerprint(later)).not.toBe(confirmationFingerprint(ORDER))
   })
 
   it('Q2b = A: an order without a PO is named by its own number; nothing printed holds an office series', () => {

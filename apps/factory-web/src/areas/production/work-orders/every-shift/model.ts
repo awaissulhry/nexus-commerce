@@ -44,12 +44,13 @@ export function releaseHeld(rows: readonly Pick<WorkOrderRow, 'status'>[], can: 
   return rows.some((row) => row.status === 'DRAFT') ? null : shift('release.noDraft')
 }
 
-/** What a refused row says: the release checks that hold it (RELEASE_CHECKS codes the record's checklist words), or its state. */
-export function refusedWords(refusal: NonNullable<ReleasePreviewRow['refusal']>): { checks: readonly string[]; key: string } {
+/** What a refused row says: the release checks that hold it (RELEASE_CHECKS codes the record's checklist words), what its orders ask in the server's own words (`said`), or its state. */
+export function refusedWords(refusal: NonNullable<ReleasePreviewRow['refusal']>): { checks: readonly string[]; said: readonly { readonly en: string; readonly it: string }[]; key: string } {
   const checks = refusal.reasons ?? []
-  if (checks.length > 0) return { checks, key: 'release.heldBy' }
-  if (refusal.code === 'held') return { checks: [], key: 'release.heldState' }
-  return { checks: [], key: `release.refusal.${refusal.code}` }
+  const said = refusal.said ?? []
+  if (checks.length + said.length > 0) return { checks, said, key: 'release.heldBy' }
+  if (refusal.code === 'held') return { checks: [], said, key: 'release.heldState' }
+  return { checks: [], said, key: `release.refusal.${refusal.code}` }
 }
 
 // ---- travellers --------------------------------------------------------------------------------------------------------------

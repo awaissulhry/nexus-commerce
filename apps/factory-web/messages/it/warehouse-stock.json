@@ -241,7 +241,7 @@
     "oneAtATime": "Uno storno è un atto deliberato: apri un movimento per stornarlo.",
     "exportLoaded": "Esporta le righe caricate (CSV)",
     "held": {
-      "noKey": "Apri i Movimenti da un numero di giacenza (un materiale in una sede) per rettificarlo qui."
+      "noKey": "Apri Storia da un numero di giacenza (un materiale in una sede) per rettificarlo qui."
     },
     "empty": {
       "title": "Ancora nessun movimento",
@@ -256,9 +256,9 @@
       "adjustFailed": "Non è stato possibile leggere la giacenza da rettificare. Riprova.",
       "writeOffNone": "Di questa merce non c'è giacenza: non c'è nulla da scaricare.",
       "writeOffHides_one": "Questa pelle è {count} pelle: scaricala da Pelli › Rottama.",
-      "writeOffHides_other": "Questa pelle sono {count} pelli: rottamale da Pelli (selezionale, Rottama…), o apri Movimenti da una pelle.",
+      "writeOffHides_other": "Questa pelle sono {count} pelli: rottamale da Pelli (selezionale, Rottama…), o apri Storia da una pelle.",
       "writeOffSeveral_one": "Questa merce è in {count} posto: scaricala da Giacenze, una riga alla volta.",
-      "writeOffSeveral_other": "Questa merce è in {count} posti: apri Movimenti da un posto (una riga di Giacenze) per scaricarla.",
+      "writeOffSeveral_other": "Questa merce è in {count} posti: apri Storia da un posto (una riga di Giacenze) per scaricarla.",
       "writeOffFailed": "Non è stato possibile leggere la merce da scaricare. Riprova."
     },
     "why": {
@@ -360,6 +360,8 @@
       "used": "Giacenza già usata da movimenti successivi: questo movimento non si può stornare ora. Storna prima i movimenti successivi, o rettifica.",
       "notNow": "Questo movimento non si storna dal libro (un ricevimento si storna con il suo ricevimento merci).",
       "cut": "Una parte di questa pelle è già tagliata per il suo ordine di lavoro: il prelievo non si annulla. Rendi invece quello che resta della pelle.",
+      "partBack": "Una parte è già tornata sullo scaffale: riporta il resto da Prelievi e kit.",
+      "substitute": "È stato dato come un solo sostituto con altre pelli: riportalo indietro tutto insieme in Giacenze › Storia.",
       "changed": "È cambiato nel frattempo (forse già stornato). Chiudi e rileggilo.",
       "forbidden": "Il tuo ruolo non può stornare movimenti.",
       "offline": "Nessuna connessione: non è stato registrato nulla. Riprova quando torna la rete.",

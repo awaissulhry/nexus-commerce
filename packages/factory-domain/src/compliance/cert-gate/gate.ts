@@ -208,7 +208,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
   const { measurements, sizeMeasures, notLookedAt, onlyMeasured } = request.madeToMeasure
   const waiting = coveredSizes.filter((size) => (notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
-    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
+    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
   const ranges = rangesOf(coveredSizes, sizeMeasures)
   if (ranges.size === 0) {

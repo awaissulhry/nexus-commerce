@@ -48,6 +48,9 @@ export const manifest = defineManifest({
   'POST /payments/link/pay/intents': { audiences: ['link'], permission: 'links.open', scope: 'party' },
   'GET /payments/link/pay/intents/:intentId': { audiences: ['link'], permission: 'links.open', scope: 'party' },
   'GET /portal/payments/open-items': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
+  // "I paid it": told for one paper or many, taken back while nobody answered (an invoice also asks portal.payments.view: ./online/paid-notices).
+  'POST /portal/payments/notices': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
+  'POST /portal/payments/notices/take-back': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
   'GET /portal/payments/statement': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
   'GET /portal/payments/statement/pdf': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
   'POST /portal/payments/intents': { audiences: ['partner'], permission: 'portal.payments.pay', scope: 'party' },

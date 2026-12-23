@@ -353,7 +353,7 @@ function valueWords(field: LineField | HeaderField, value: string | null, langua
   if (value === null) return words.none
   if (field === 'quantity') {
     const [quantity, uom] = value.split(' ')
-    return `${formatQuantity(quantity!, language)} ${uomText(uom ?? '')}`.trim()
+    return `${formatQuantity(quantity!, language)} ${uomText(uom ?? '', language)}`.trim()
   }
   if (field === 'needDate' || field === 'requestedDate') return formatDate(value, language)
   if (field === 'itemColourId') return labels.colourName?.(value) ?? value

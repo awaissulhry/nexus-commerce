@@ -274,7 +274,6 @@
     "city": "City",
     "province": "Province",
     "country": "Country",
-    "countryHint": "Two letters: IT, FR, DE …",
     "contactName": "Who receives the goods",
     "phone": "Phone",
     "notes": "Notes for the carrier",
@@ -285,7 +284,8 @@
       "postalCode": "Type the postcode.",
       "capIt": "An Italian postcode has 5 digits.",
       "city": "Type the city.",
-      "country": "Two letters, for example IT.",
+      "country": "Choose the country.",
+      "province": "An Italian address has its province: two letters, for example MI.",
       "tooLong": "This is too long."
     },
     "failed": {

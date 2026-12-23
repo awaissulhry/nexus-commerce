@@ -83,6 +83,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string = MESSAGE_OF[code],
+    /** What the page words itself: a path that names the case. */
+    readonly issues?: readonly Issue[],
   ) {
     super(message)
   }
@@ -435,7 +437,7 @@ export function mapError(error: unknown, audience?: string): MappedError {
     return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...issues, unexpected: false }
   }
   if (error instanceof ApiError) {
-    return { status: STATUS_OF[error.code], code: error.code, message: error.message, unexpected: error.code === 'internal_error' }
+    return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...(error.issues ? { issues: error.issues } : {}), unexpected: error.code === 'internal_error' }
   }
   const closedMonth = hardPeriodLockRefusal(error)
   if (closedMonth) return closedMonth

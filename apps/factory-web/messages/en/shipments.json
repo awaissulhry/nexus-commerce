@@ -424,7 +424,8 @@
       "ok_one": "{count} carton packed",
       "ok_other": "{count} cartons packed",
       "open_one": "{count} thing still to pack",
-      "open_other": "{count} things still to pack"
+      "open_other": "{count} things still to pack",
+      "ready": "Everything is in. The shipment is not marked as packed yet."
     },
     "ddt": {
       "name": "Delivery note issued",

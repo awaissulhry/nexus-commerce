@@ -243,7 +243,7 @@ export async function createSelfInvoice(caller: CommandCaller, body: CreateSelfI
     unitPrice: fromMinorUnits(line.netEur, EURO).toFixed(2),
     vatRatePct: body.vatRatePct ?? DEFAULT_INTEGRATION_RATE,
   }))
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, supplier.partyId, businessDate(serverClock.now()), serverClock.now()))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, supplier.partyId, businessDate(serverClock.now()), serverClock.now(), supplier.companyId))?.profile ?? null)
   const prepared = prepareLines(lines, profile)
   const deadline = selfInvoiceDeadline(day(supplier.receivedOn))
   const { result } = await refusingDepth(() =>

@@ -20,7 +20,7 @@ import { clausesText, type QuoteTerms } from './terms'
  * Owner answer Q2 = A), never the office's series; the date the day it was sent. A
  * consumer's lines show VAT-inclusive prices and amounts (Codice del Consumo art. 49), a business's net ones; the totals
  * show the net, the VAT per rate or nature and the gross either way. While the VAT is undecided (a customer without tax
- * details yet) the prices are net, `totals.vat` is empty and the document says that VAT is added later.
+ * details yet) the prices are net, `totals.vat` is empty and the document says that VAT comes with the invoice.
  */
 
 export interface CustomerSize {
@@ -71,7 +71,7 @@ export interface CustomerQuote {
   readonly language: DocumentLanguage
   readonly currency: CurrencyCode
   readonly priceBasis: PriceBasis
-  /** Null: undecided ("VAT is added later"). */
+  /** Null: undecided ("VAT comes with the invoice"). */
   readonly taxMode: SaleTaxMode
   readonly customerRef: string | null
   readonly validUntil: BusinessDate
@@ -165,7 +165,7 @@ const MAIL = {
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
     intro: (number: string, until: string) => `vi inviamo la nostra offerta ${number}, valida fino al ${until}: il documento è in allegato.`,
     again: (number: string, until: string) => `vi inviamo un nuovo link personale per l'offerta ${number}, valida fino al ${until}: il documento è in allegato.`,
-    vatLater: "I prezzi sono senza IVA: l'IVA sarà aggiunta in seguito.",
+    vatLater: "I prezzi sono senza IVA: l'IVA arriva con la fattura.",
     linkStored: (until: string) => `Per accettarla o rifiutarla usate il link personale contenuto nell'e-mail inviata (valido fino al ${until}).`,
     link: (until: string) => `Per accettarla o rifiutarla aprite questo link personale (valido fino al ${until}); vi chiederemo di digitare nome e cognome:`,
     confirmSubject: (number: string) => `Conferma di accettazione dell'offerta ${number}`,
@@ -176,7 +176,7 @@ const MAIL = {
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
     intro: (number: string, until: string) => `please find attached our quotation ${number}, valid until ${until}.`,
     again: (number: string, until: string) => `here is a new personal link for our quotation ${number}, valid until ${until}; the document is attached.`,
-    vatLater: 'The prices are without VAT: VAT is added later.',
+    vatLater: 'The prices are without VAT: VAT comes with the invoice.',
     linkStored: (until: string) => `To accept or decline it, use the personal link in the e-mail we sent (valid until ${until}).`,
     link: (until: string) => `To accept or decline it, open this personal link (valid until ${until}); we will ask you to type your full name:`,
     confirmSubject: (number: string) => `Acceptance of quotation ${number} confirmed`,
@@ -195,7 +195,7 @@ export interface QuoteMailInput {
   /** The office's own words; null: the standard text. */
   readonly message: string | null
   readonly resend: boolean
-  /** The customer has no tax details yet: the mail says that VAT is added later, after the office's own words too. */
+  /** The customer has no tax details yet: the mail says that VAT comes with the invoice, after the office's own words too. */
   readonly vatLater?: boolean
 }
 

@@ -130,6 +130,8 @@ export interface ReaderTab {
   readonly tone: Exclude<BoxTone, 'plain'>
   readonly icon: ReactNode
   readonly label: string
+  /** The part of the label that is a customer's own name: it alone gets shorter where there is no room (whole in the hint and for a screen reader). Every other word says who reads it and always stands whole: "Office only", "Floor", "… and the floor". */
+  readonly name?: string | undefined
   readonly pressed: boolean
   /** Why nobody of this reader can be reached now ("Starts with Print and start"): grey, still focusable, a press says why. */
   readonly held?: string | null
@@ -156,25 +158,40 @@ export function ReaderTabs({ label, tabs }: { label: string; tabs: readonly Read
     <div ref={row} className="fw-rt-cx-tabs" role="group" aria-label={label}>
       {tabs.map((tab, at) => {
         const more = tab.held ?? tab.about
+        const hint = tab.name ? [tab.label, more].filter(Boolean).join(' · ') : more
+        const look = `fw-rt-cx-tab is-${tab.tone}${tab.name ? ' is-name' : ''}`
         const inside = (
           <>
             {tab.icon}
-            <span className="fw-rt-cx-tab-w">{tab.label}</span>
+            <TabWords label={tab.label} name={tab.name} />
             {/* The reason for a screen reader too (a title alone is hover-only). */}
             {more ? <span className="nds-vh">{` ${more}`}</span> : null}
           </>
         )
         return alone ? (
-          <span key={tab.id} className={`fw-rt-cx-tab is-${tab.tone} is-alone`} title={more}>
+          <span key={tab.id} className={`${look} is-alone`} title={hint}>
             {inside}
           </span>
         ) : (
-          <button key={tab.id} type="button" className={`fw-rt-cx-tab is-${tab.tone}`} aria-pressed={tab.pressed} aria-disabled={tab.held ? true : undefined} title={more} onClick={tab.onPick} onKeyDown={(event) => onKeyDown(event, at)}>
+          <button key={tab.id} type="button" className={look} aria-pressed={tab.pressed} aria-disabled={tab.held ? true : undefined} title={hint} onClick={tab.onPick} onKeyDown={(event) => onKeyDown(event, at)}>
             {inside}
           </button>
         )
       })}
     </div>
+  )
+}
+
+function TabWords({ label, name }: { label: string; name: string | undefined }): ReactNode {
+  const at = name ? label.indexOf(name) : -1
+  if (!name || at < 0) return <span className="fw-rt-cx-tab-w">{label}</span>
+  const [before, after] = [label.slice(0, at), label.slice(at + name.length)]
+  return (
+    <span className="fw-rt-cx-tab-w">
+      {before ? <span>{before}</span> : null}
+      <span className="fw-rt-cx-tab-name">{name}</span>
+      {after ? <span>{after}</span> : null}
+    </span>
   )
 }
 

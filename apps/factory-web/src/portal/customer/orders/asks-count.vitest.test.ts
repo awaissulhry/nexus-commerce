@@ -6,6 +6,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import type { YesTogether } from './use-order-page'
 import { asksCountOf, openWaitsOf } from './asks-count'
 import type { RequestRowModel } from './overview/model'
+import { designHelpOf } from './model'
 import { AsksLook, type WaitRow } from './view/overview/LookCards'
 
 const wait = (kind: string, id: string): OrderWait => ({ kind, label: { it: kind, en: kind }, since: '2026-12-01T10:00:00.000Z', late: false, door: { to: 'APPROVAL', id } })
@@ -68,6 +69,19 @@ describe('next round B1 (Q3 = A): one number on both doors — yours, else the f
     expect(numbersOf(card(mine))).toEqual([1, 1, 4])
     expect(textOf(card(mine))).toContain('1 thing waits for you')
     expect(numbersOf(card([]))).toEqual([4, 4])
+  })
+  it('"Nothing waits for you" is never said over a thing the customer can do already', () => {
+    const card = (you: WaitRow[], inWindow: boolean) => textOf(render(createElement(AsksLook, { requests: null, items: [], you, factory: [], waits: { rows: { forYou: [], onOther: theirs }, doors }, inWindow }), 'en'))
+    for (const inWindow of [true, false]) {
+      expect(card([], inWindow)).toContain('Nothing waits for you.')
+      expect(card([row('task-pay', 'approval', '/p/x/orders/1')], inWindow)).not.toContain('Nothing waits for you.')
+      expect(card([row('task-pay', 'approval', '/p/x/orders/1')], inWindow)).toContain('What you can do already stands below.')
+    }
+  })
+  it('the factory draws the graphics only while they can be drawn: not once the pieces are ready', () => {
+    const of = (status: string, design: string | null) => designHelpOf({ status, design } as never)
+    expect([of('CONFIRMED', 'HELP'), of('IN_PRODUCTION', 'ASKED'), of('CONFIRMED', 'WAITING_YOU')]).toEqual(['HELP', 'ASKED', null])
+    for (const status of ['READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CANCELLED']) expect(of(status, 'HELP'), status).toBeNull()
   })
 })
 

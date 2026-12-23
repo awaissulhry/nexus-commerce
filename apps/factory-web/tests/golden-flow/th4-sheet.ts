@@ -5,9 +5,10 @@ import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testin
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
 import { COMPANY, gotoSettled, reloadSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
-import { answerOf } from './_harness/ui'
+import { answerOf, typeIntoCell } from './_harness/ui'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { startsWith, words } from './_harness/words'
+import { openOrdersSheet } from './_harness/portal-sheet'
 
 /**
  * B-TH-247 — UI golden flow TH-4 (threads plan; SHEET.portal-sheet, SHEET.overall, SHEET.brand-fields; wall W10, W17, W39 — the
@@ -154,10 +155,8 @@ const cellOf = (page: Page, rowId: string, colId: string) => page.locator(`.ag-r
 async function typeInCell(page: Page, rowId: string, colId: string, value: string): Promise<void> {
   const cell = cellOf(page, rowId, colId)
   await cell.waitFor({ state: 'visible' })
-  await cell.dblclick()
   const editor = page.locator('.ag-cell-inline-editing input').first()
-  await editor.waitFor({ state: 'visible' })
-  await editor.fill(value)
+  await typeIntoCell(cell, editor, value)
   await editor.press('Enter')
 }
 
@@ -422,6 +421,7 @@ export default defineStage({
     await flow.step('T39: customer A reads its own sheet in its portal — its column as edited, never B’s, never the office note — and downloads it', async () => {
       const { page } = alpha
       await alpha.go('/orders')
+      await openOrdersSheet(page)
       // pg- (D8): the ticked portal columns join one at a time while the list's room holds them — at this flow's 1440 the room (a
       // 1138 px grid) holds two after the fixed cells, and each customer has ONE of its own: it is on screen, never in a sideways scroll.
       await reveal(page, portalColumnOf(COLUMN.alpha.code))
@@ -446,6 +446,7 @@ export default defineStage({
     await flow.step('T17 / T00: customer B’s sheet, its file, its order and the address of A’s order hold nothing of customer A', async () => {
       const { page } = beta
       await beta.go('/orders')
+      await openOrdersSheet(page)
       await reveal(page, portalColumnOf(COLUMN.beta.code))
       await expect(page.getByRole('columnheader', { name: COLUMN.beta.labelEn })).toBeVisible({ timeout: 60_000 })
       await revealText(page, VALUE.beta)

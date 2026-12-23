@@ -89,6 +89,14 @@ describe("the customer's own materials (SAL-306)", () => {
     expect(shareReceived(rows, new Map([['i|-', '12']])).received).toEqual(new Map([['old', '8.0000'], ['new', '4.0000']]))
     expect(shareReceived(rows, new Map([['i|-', '30']])).received).toEqual(new Map([['old', '10.0000'], ['new', '20.0000']]))
     expect(shareReceived(rows, new Map([['i|-', '2']])).short).toEqual(['i|-'])
+    // What came for the new one stays its own: the old one gets only what is over.
+    const kept = rows.map((row) => (row.id === 'new' ? { ...row, keeps: '9' } : row))
+    expect(shareReceived(kept, new Map([['i|-', '12']])).received).toEqual(new Map([['old', '3.0000'], ['new', '9.0000']]))
+    // Never more than it expects, and never more than there is.
+    expect(shareReceived(rows.map((row) => ({ ...row, keeps: '99' })), new Map([['i|-', '12']])).received).toEqual(new Map([['old', '8.0000'], ['new', '4.0000']]))
+    // Somebody said "that is all" of the old one when it had 6: what comes after that is the new one's.
+    const ended = rows.map((row) => (row.id === 'old' ? { ...row, keeps: '6', ended: true } : row))
+    expect(shareReceived(ended, new Map([['i|-', '12']])).received).toEqual(new Map([['old', '6.0000'], ['new', '6.0000']]))
     expect([...apportion('10', [{ id: 'a', weight: '1' }, { id: 'b', weight: '2' }]).values()]).toEqual(['3.3333', '6.6667'])
     expect(leftOf({ received: '10', used: '4', returned: '1' })).toBe('5.0000')
   })

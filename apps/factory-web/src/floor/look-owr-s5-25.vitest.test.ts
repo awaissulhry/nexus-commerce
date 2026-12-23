@@ -145,7 +145,7 @@ describe('step 7 — no network = ONE line in the foot, as the design\'s fNet (W
   const view = src('./frame/view/FloorFrameView.tsx')
 
   it('the frame places BASE\'s FloorOfflineLine FIRST in its foot (phone: above the dock and the bottom bar; tablet: above the dock)', () => {
-    expect(view).toContain("import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'")
+    expect(view).toContain("import { FloorDeviceContext, FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'")
     // owr-a-gh5 (pin moved; glitch hunt A10): the office out of reach counts as no network too.
     // pin moved (fix round 21 Dec, FR-4 R3 #11): + the device's word (this phone / this tablet / this device)
     expect(view).toContain("const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} /> : null")

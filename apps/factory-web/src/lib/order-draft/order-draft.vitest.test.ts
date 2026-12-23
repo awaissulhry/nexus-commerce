@@ -143,7 +143,7 @@ describe('Send is never held by a missing cell', () => {
     expect(places).toEqual({ TOO_MANY_LINES: 'lines', DATE_PAST: 'date', SHIP_TO_ARCHIVED: 'address', STYLE_NOT_SOLD: 'product', COLOUR_DISCONTINUED: 'colour', PRICE_CHANGED: 'price:factory', SIZES_NOT_TOTAL: 'pieces', MTM_CLOSED: 'size', GARMENT_TYPE_GONE: 'size' })
     // The window draws this line IN PLACE OF "Only a subject is needed. Nothing else is required."
     const win = readFileSync(new URL('./view/DraftWindow.tsx', import.meta.url), 'utf8')
-    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? t\('window\.onlyRest'\) : t\('window\.only'\)\}<\/span>\}/)
+    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? t\('window\.readyToSend'\) : t\('window\.only'\)\}<\/span>\}/)
   })
 
   it('the first problem, then how many more; offline says why; prices no longer today’s are taken right there', () => {
@@ -291,7 +291,6 @@ describe('owb-po3: the New order window', () => {
     sendHeld: null,
     busy: false,
     deleteHeld: null,
-    deleteAsk: false,
     writeHeld: null,
     banner: null,
     sent: null,
@@ -385,12 +384,11 @@ describe('owb-po3: the New order window', () => {
     const win = source('./view/DraftWindow.tsx')
     // owb-po-lm2d: made small, the shell closes and the bar stands for it (moved on purpose: the prototype's minimise).
     expect(win).toContain('open={model.open && !small}')
-    // owr-s2-12 (walk 35): while the bin asks, Esc / the X / Cancel take the question back.
-    expect(win).toContain('onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}')
+    expect(win).toContain('onClose={actions.onClose}')
     // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
     // owr-s2-12 (walks 35 + 105; moved on purpose): the question's Cancel, "Save and close" while written, Close once sent; the Sent window lg (620 px).
     // Session 2 PR 2 (design 1; moved on purpose): "Make it small" is a button of the head with its words, "Delete draft" stands before "Save and close".
-    expect(win).toContain("{...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}")
+    expect(win).toContain("{...(editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}")
     expect(win).toMatch(/className="fw-odw-small" onClick=\{makeSmall\}>\s*\{t\('window\.makeSmall'\)\}/)
     // Session 2 PR 2 (the lead's point 2): the grid leaves the screen then, so cells that are not saved are said first.
     expect(win).toContain('const makeSmall = () => void (actions.onLeaveLines?.() ?? Promise.resolve(true)).then((go) => (go ? setSmall(true) : undefined))')
@@ -458,13 +456,13 @@ describe('owb-po3: the New order window', () => {
     expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > .grow { order: -1; }')
   })
 
-  it('the bin\'s question REPLACES the foot: bold words, Cancel, the red Delete — never a banner at the top (walk 35)', () => {
-    expect(body({ deleteAsk: true })).not.toContain('Delete this draft? It was not sent:')
+  it('a draft goes with one press and comes back with one: no question, the message has the Undo', () => {
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toContain("? { words: t('window.deleteGo'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => actions.onDelete?.(), held: model.deleteHeld }")
-    expect(win).toContain('<span className="fw-odw-askfoot" role="alert">')
-    expect(win).not.toContain('title={t(\'window.deleteAsk\')}')
-    expect(source('./order-draft.css')).toContain('.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f { background: var(--nds-warning-soft); }')
+    expect(win).toContain('onClick={() => actions.onDelete?.()}')
+    expect(win).not.toMatch(/deleteAsk|onAskCancel/)
+    const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(host).toMatch(/holdDiscards\(api[\s\S]*doneWithUndo\([\s\S]*bringBack\(api/)
+    expect(host).not.toContain('discardDraft')
   })
 
   it('the office draws its draft PAGE: the fields on top, THE lines grid under them, never a price without the right', () => {
@@ -506,7 +504,6 @@ describe('owb-po-lm2d: the New order window', () => {
     sendHeld: null,
     busy: false,
     deleteHeld: null,
-    deleteAsk: false,
     writeHeld: null,
     banner: null,
     sent: null,
@@ -586,7 +583,7 @@ describe('owb-po-lm2e: the New order window, final round', () => {
   })
   it('a phone: the foot holds "Add lines" and "Send" only; Still open and Delete draft stand at the body\u2019s end', () => {
     const css = source('./order-draft.css')
-    expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }')
+    expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }')
     expect(css).toContain('.fw-odw > .fw-odw-phoneend { display: flex;')
     const win = source('./view/DraftWindow.tsx')
     // Session 2 PR 2 (pin moved): what holds Send stands there too, first, in words.

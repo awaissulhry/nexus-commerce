@@ -66,6 +66,8 @@
     "sheet": "Tabella"
   },
   "board": {
+    "sent": "Inviati, li leggiamo",
+    "sentOn": "Inviato il {date}",
     "notStarted": "Da iniziare",
     "ready": "Da spedire",
     "here": "{count} di {of}",

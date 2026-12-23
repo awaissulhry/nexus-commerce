@@ -191,11 +191,11 @@
     "faces": "A photo of the spec or the piece only: keep faces out of the picture.",
     "photo": "Photo of the problem",
     "photoOptional": "Add a photo (if it helps)",
-    "photoOffline": "A photo needs the network: send without it, the report is saved on this tablet",
+    "photoOffline": "A photo needs the network: send without it, the report is saved on this device",
     "drop": "Take off {name}",
     "words": "A few words (if they help)",
     "detail": "Say in a few words what is wrong.",
-    "offline": "No network: the report is saved on this tablet and goes when the network is back.",
+    "offline": "No network: the report is saved on this device and goes when the network is back.",
     "linked": "It goes to the office with this work order, operation and bundle. Your name is not on it.",
     "held": {
       "tile": "Tap what is wrong first",

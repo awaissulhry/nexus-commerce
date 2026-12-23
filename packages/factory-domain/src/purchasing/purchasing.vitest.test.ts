@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { composeDocument } from '../documents/compose'
 import type { CompanyLegal } from '../documents/model'
-import type { ItemUnits } from '../product/units/units'
-import { cancellationMail, lineText, purchaseOrderDocument, purchaseOrderDocumentNumber, purchaseOrderMail, type SupplierLine, type SupplierOrder } from './document'
+import { UOMS, type ItemUnits } from '../product/units/units'
+import { cancellationMail, lineText, purchaseOrderDocument, purchaseOrderDocumentNumber, purchaseOrderMail, uomText, type SupplierLine, type SupplierOrder } from './document'
 import {
   baseQuantityOf,
   cancelProblem,
@@ -178,6 +178,11 @@ describe('the office actions by state (SCM-053)', () => {
     expect(newLinkProblem('CONFIRMED')).toMatch(/waits for no confirmation/)
   })
 
+  it('says every unit in the reader’s language, never our code', () => {
+    for (const language of ['en', 'it'] as const) for (const uom of UOMS) expect(uomText(uom, language), `${uom} ${language}`).not.toBe(uom)
+    expect([uomText('PCS', 'it'), uomText('PCS', 'en'), uomText('PAIR', 'it'), uomText('FT2', 'it')]).toEqual(['pz', 'pcs', 'paia', 'ft²'])
+  })
+
   it('cancels a draft or an order the supplier has not confirmed; never a confirmed or received one', () => {
     expect(['DRAFT', 'SENT', 'DECLINED'].map((status) => cancelProblem(status as 'DRAFT'))).toEqual([null, null, null])
     expect(cancelProblem('CONFIRMED')).toMatch(/^The supplier confirmed this order: it is a contract now/)
@@ -260,7 +265,7 @@ describe('the document and the mails (SCM-054, SCM-055)', () => {
   it('composes the PURCHASE_ORDER layout with prices, need dates and the net total (no VAT on an order)', () => {
     const composed = composeDocument({ ...purchaseOrderDocument(order), company: COMPANY, sample: false })
     expect(composed.layout).toBe('PURCHASE_ORDER/1')
-    expect(composed.table.rows[0]).toEqual(['CF-A12', expect.stringContaining('circa 5 pelli'), '5', 'HIDE', '220,50', '18/12/2026', '€ 1.102,50'])
+    expect(composed.table.rows[0]).toEqual(['CF-A12', expect.stringContaining('circa 5 pelli'), '5', 'pelli', '220,50', '18/12/2026', '€ 1.102,50'])
     expect(composed.totals.map((row) => row.value)).toEqual(['€ 1.142,50', '€ 1.142,50'])
     expect(composed.facts.map((fact) => fact.value)).toEqual(['EXW Santa Croce', '60 giorni data fattura'])
     expect(purchaseOrderDocumentNumber('PO-00012', 1)).toBe('PO-00012')

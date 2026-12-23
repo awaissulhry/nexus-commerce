@@ -16,6 +16,7 @@ import { processFiles } from '../../../platform/files/service'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { balancesAt } from '../../inventory/counts/ledger-at'
 import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
+import { workOrderBalances } from '../../inventory/trace/wall'
 import { pdfFileIdsOf } from '../../shipping/ddt/store'
 import { quantityText, type Reader } from '../store'
 import { sendKitAs } from './kit'
@@ -198,7 +199,8 @@ async function kitView(db: Reader, order: OrderRow) {
   const places = await db.location.findMany({ where: { siteId: order.siteId, status: 'ACTIVE', kind: { not: 'SUBCONTRACTOR' } }, select: { id: true, code: true, name: true, kind: true }, orderBy: { code: 'asc' } })
   const placeOf = new Map(places.map((place) => [place.id, place]))
   const planned = detail.kitLines.filter((line) => line.status === 'PLANNED')
-  const stock = await balancesOf(db, order.siteId, unique(planned.map((line) => line.item.id)), places.map((place) => place.id))
+  // Never another customer's own goods: this work cannot take them.
+  const stock = await workOrderBalances(db, { id: detail.workOrder.id }, await balancesOf(db, order.siteId, unique(planned.map((line) => line.item.id)), places.map((place) => place.id)))
   const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(stock.map((row) => row.lotId)) } }, select: { id: true, code: true, qualityStatus: true } })).map((row) => [row.id, row]))
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(stock.map((row) => row.hideId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const quality = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId), placeIds: placesWithoutLot(stock) })

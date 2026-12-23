@@ -110,7 +110,7 @@ export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: s
 
 /** The rate and nature a line or a total prints for a treatment. */
 const printed = (treatment: VatTreatment): { rate: DecimalString; nature: string | null } =>
-  treatment.kind === 'TAXABLE' ? { rate: String(treatment.rate), nature: null } : { rate: '0', nature: treatment.natura }
+  treatment.kind === 'NON_TAXABLE' ? { rate: '0', nature: treatment.natura } : { rate: String(treatment.rate), nature: null }
 
 /** The proforma as a document (without the company, which the API reads from its Company row). */
 export function proformaDocument(source: ProformaSource): Omit<DocumentInput, 'company' | 'sample'> {

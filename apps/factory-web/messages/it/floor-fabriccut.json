@@ -159,7 +159,7 @@
     "splices_other": "{count} giunte",
     "endLoss": "scarto {length} {unit}",
     "shade": "tonalità {shade}",
-    "kept": "Salvato su questo tablet",
+    "kept": "Salvato su questo dispositivo",
     "plies_one": "strato",
     "plies_other": "strati"
   },
@@ -303,8 +303,8 @@
     "held": {
       "empty": "Prima scansiona un fascio sul carrello."
     },
-    "kept_one": "{count} fascio salvato su questo tablet: {codes}",
-    "kept_other": "{count} fasci salvati su questo tablet: {codes}",
+    "kept_one": "{count} fascio salvato su questo dispositivo: {codes}",
+    "kept_other": "{count} fasci salvati su questo dispositivo: {codes}",
     "receiveLead_one": "{count} fascio su questo carrello. Tocca un fascio che non c'è, poi conferma.",
     "receiveLead_other": "{count} fasci su questo carrello. Tocca un fascio che non c'è, poi conferma.",
     "receive": "Ricevuto",

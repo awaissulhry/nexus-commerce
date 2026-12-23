@@ -85,6 +85,7 @@ export const BAND_TAG_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze
   'tag.DESIGN_HELP': ImageIcon, // owr-s2-f1: the design's `image` sprite (office.js:74)
   'tag.DESIGN_WAITS': Hourglass,
   'tag.DESIGN_CHANGE': ArrowRightLeft,
+  'tag.DESIGN_BEFORE': ArrowRightLeft,
   'tag.DESIGN_APPROVED': Check,
   'tag.RESTRICTED': Lock,
   'tag.PROBLEMS': CircleAlert,

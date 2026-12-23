@@ -41,10 +41,13 @@
   color: var(--nds-text-3);
 }
 .fw-ppk-pic img {
+  /* Out of the flow: a tall picture never makes its box taller. The whole piece is seen. */
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  object-fit: cover;
+  object-fit: contain;
 }
 .fw-ppk-pic-count {
   position: absolute;
@@ -111,6 +114,9 @@
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-regular);
 }
+.fw-ppk-fold .nds-disclosure-summary { min-height: 44px; padding-inline: var(--nds-space-14); font-size: var(--nds-font-size-md-minus); }
+.fw-ppk-fold .nds-disclosure-body { padding: 0; }
+.fw-ppk-fold .fw-ppk-foldcount { color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .fw-ppk-group ul,
 .fw-ppk-packs,
 .fw-ppk-inside,

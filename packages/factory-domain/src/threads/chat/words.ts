@@ -127,6 +127,10 @@ export const CHAT_DOOR_WORDS = Object.freeze({
     office: { en: 'Showing this file to the customer needs the right to share files. Ask a colleague who has it.', it: 'Per mostrare questo file al cliente serve il diritto di condividere i file. Chiedi a un collega che lo ha.' },
     portal: { en: 'Showing this file to the customer needs the right to share files. Ask a colleague who has it.', it: 'Per mostrare questo file al cliente serve il diritto di condividere i file. Chiedete a un collega che lo ha.' },
   },
+  PICTURE_STAYS: {
+    office: { en: 'The customer cannot open this picture: its type keeps the place and the camera it was taken with (HEIC, for example). Send it as a JPEG or a PNG.', it: 'Il cliente non può aprire questa immagine: il suo tipo conserva il luogo e la fotocamera dello scatto (per esempio HEIC). Inviala come JPEG o PNG.' },
+    portal: { en: 'The customer cannot open this picture: its type keeps the place and the camera it was taken with (HEIC, for example). Send it as a JPEG or a PNG.', it: 'Il cliente non può aprire questa immagine: il suo tipo conserva il luogo e la fotocamera dello scatto (per esempio HEIC). Inviatela come JPEG o PNG.' },
+  },
   FLOOR_FILE_STAYS: {
     office: { en: 'A file with prices, a person’s measurements or a photo of a person’s body stays in the office: the floor never gets it.', it: 'Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio: il reparto non lo riceve mai.' },
     portal: { en: 'A file with prices, a person’s measurements or a photo of a person’s body stays in the office: the floor never gets it.', it: 'Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio: il reparto non lo riceve mai.' },

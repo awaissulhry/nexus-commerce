@@ -72,7 +72,7 @@ export const auditSearchExport = defineExportSource<SearchQuery, SearchEntryView
     who: { value: (row, words) => row.actorName ?? (row.deviceName ? `${words(`surface.${row.audience}`)} · ${row.deviceName}` : words(`surface.${row.audience}`)) },
     surface: { value: (row, words) => words(`surface.${row.audience}`) },
     action: { value: (row) => row.action },
-    record: { value: (row) => `${row.recordType} · ${row.recordId}` },
+    record: { value: (row) => row.recordId ? `${row.recordType} · ${row.recordId}` : row.recordType },
     changed: { value: (row, words) => row.lines.map((line) => fieldLineText(line, words('hidden'))).join('; ') },
     reason: { value: (row) => row.reason },
     request: { value: (row) => row.requestId },

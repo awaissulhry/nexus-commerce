@@ -308,6 +308,15 @@ export function standing(steps: readonly StepRow[]): StepRow[] {
  */
 export const agreedOf = (steps: readonly StepRow[]): StepRow | null => [...standing(steps)].reverse().find((step) => step.toState === 'ASKED' || step.toState === 'CONFIRMED') ?? null
 
+/** Whether the office said who pays the transport of the package as it is asked now: a new ask of the customer asks it again. */
+export function payerSaid(steps: readonly StepRow[]): boolean {
+  for (const step of [...standing(steps)].reverse()) {
+    if (step.picture!.header.payerSaid) return true
+    if (step.toState === 'ASKED') return false
+  }
+  return false
+}
+
 /** The package with the header of a step: how its address, courier, payer and price stood then. */
 export function asIn(pack: PackageRow, step: StepRow): PackageRow {
   const header = step.picture!.header
@@ -343,7 +352,7 @@ export const THE_APP: Actor = Object.freeze({ side: 'APP', userId: null, workerI
 export async function recordStep(
   tools: CommandTools,
   packageId: string,
-  step: { readonly kind: StepKind; readonly by: Actor; readonly from: PackageState | null; readonly words?: string | null; readonly undoesId?: string | null; readonly picture?: PackagePicture },
+  step: { readonly kind: StepKind; readonly by: Actor; readonly from: PackageState | null; readonly words?: string | null; readonly undoesId?: string | null; readonly picture?: PackagePicture; readonly payerSaid?: boolean },
 ): Promise<{ pack: PackageRow; stepId: string }> {
   const pack = (await readPackage(tools.tx, packageId))!
   const last = await tools.tx.packageStep.findFirst({ where: { packageId }, select: { seq: true }, orderBy: { seq: 'desc' } })
@@ -362,7 +371,7 @@ export async function recordStep(
       byWorkerId: step.by.workerId,
       words: step.words?.trim() ? step.words.trim() : null,
       undoesId: step.undoesId ?? null,
-      picture: (step.picture ?? pictureOf(pack)) as unknown as Prisma.InputJsonValue,
+      picture: (step.picture ?? (step.payerSaid ? { ...pictureOf(pack), header: { ...headerOf(pack), payerSaid: true } } : pictureOf(pack))) as unknown as Prisma.InputJsonValue,
       transportPrice: pack.transportPrice,
       at: tools.now,
     },

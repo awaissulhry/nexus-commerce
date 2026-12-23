@@ -14,8 +14,8 @@ import { shareDesignsWithFloor } from '../../sales/orders/floor-designs'
 import { basketNameOfCode } from '../baskets/name'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
+import { basketsAtPrintBySite, customerAsksProblems, draftGroupsOf, goodsLinesOf, orderNow, type PrintLine, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { stopNames } from '../print-start/names'
-import { basketsAtPrintBySite, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf, type PrintLine } from '../print-start/store'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { moveInCommand } from '../work-orders/moves'
@@ -26,7 +26,8 @@ import { livePieces, oldPieceCounts, restStarted, type PieceRow } from './store'
  * as "Print and start the work" releases them (the same checks, ../print-start/start printChecksInCommand: law, money, structure and holds
  * refuse, each problem an issue `problem/<CODE>`), its basket where the site makes baskets at print, and the row that waits for the
  * customer's answer. The order is NOT printed: its other pieces stay to make. What may be passed (a material short, a size out of the range)
- * is the override kit's: 409 `override/<CODE>`, then the same press with `override`. `another`: in place of the piece that is there, after a
+ * is the override kit's: 409 `override/<CODE>`, then the same press with `override`. An open wish of the customer (CUSTOMER_ASKS) is asked here
+ * as at the print: the one piece is cut on what they may no longer want. `another`: in place of the piece that is there, after a
  * change or when it is lost, for as long as the rest is not started; the old one leaves the order (its work is cancelled) or counts as one of it.
  *
  * POST /production/orders/:orderId/make-the-rest — "Print and start the work" of what is left (its own command and answer: every line less the
@@ -73,7 +74,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const own = drafts.filter((draft) => draft.made)
         const numbers = new Set(own.map((draft) => draft.number))
         const mine = checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber))
-        const answer = printProblems(mine, refusals, releaseRightsOf(context, current.companyId))
+        const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
         const names = await stopNames(tx, mine, [line.styleId])
         if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })))
         const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)

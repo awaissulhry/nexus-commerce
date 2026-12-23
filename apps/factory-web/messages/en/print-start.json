@@ -8,6 +8,8 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
+    "designBefore": "The customer said yes to the picture before this one.",
+    "designBeforeWhy": "The work gets the new picture. Ask the customer again, or print now: the history keeps that you went on.",
     "first": {
       "MAKING": "{piece} is made first. The rest follows after the customer's yes.",
       "WAITS": "{piece} was made first and waits for the customer's yes.",
@@ -23,7 +25,9 @@
       "cards_one": "{count} basket card",
       "cards_other": "{count} basket cards",
       "withCards": "{pages} on {sheets} and {cards} print.",
-      "atCutting": "{pages} on {sheets} print."
+      "atCutting": "{pages} on {sheets} print.",
+      "nothing": "Nothing prints: this starts the work.",
+      "nothingYet": "Nothing prints now: this starts the work. The basket cards print at cutting."
     },
     "noPages": "No piece of this order has a design page yet.",
     "pieceLine_one": "{on} of {count} page · code on {codes}",
@@ -189,7 +193,8 @@
       "to": "The work goes to: {names}.",
       "inCharge": "{name} (in charge)",
       "none": "No team has this order yet: each team can take it."
-    }
+    },
+    "actStart": "Start the work"
   },
   "held": {
     "noRight": "Your role does not print and start the work",

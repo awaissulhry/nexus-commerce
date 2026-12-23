@@ -64,7 +64,6 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
 }
 
 /** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
-const smallPicture = (picture: BasketPictureView | undefined) => (picture ? { fileId: picture.fileId, src: picture.contentType.startsWith('image/') ? picture.src : null } : null)
 
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
@@ -84,11 +83,12 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const hands = await handsNow(db, siteIds, facts, now)
     const gates = await workerGatesFor(db, siteIds)
     const { holds: standing, reasons } = await holdsNow(db, work.map((row) => row.id), facts.map((fact) => fact.bundleId))
-    const warnings = await db.floorLateWarning.findMany({
+    // One the floor took back is neither open nor answered: it is never here.
+    const warnings = (await db.floorLateWarning.findMany({
       where: { workOrderId: { in: work.map((row) => row.id) }, OR: [{ state: 'OPEN' }, { answeredAt: { gte: new Date(now.getTime() - ANSWER_AGAIN_MS) } }] },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       select: { id: true, siteId: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, version: true, createdAt: true, workerId: true },
-    })
+    })).flatMap((warning) => (warning.state === 'TAKEN_BACK' ? [] : [{ ...warning, state: warning.state }]))
     const callSites = sites.filter((site) => can(actor, PRODUCTION_CALLS_VIEW, { companyId: site.companyId, siteId: site.id })).map((site) => site.id)
     const calls = callSites.length === 0 ? [] : await db.helpCall.findMany({ where: { AND: [{ siteId: { in: callSites }, status: { in: [...OPEN_CALL_STATUSES] } }, callWall(context, PRODUCTION_CALLS_VIEW)] }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: CALLS_MAX, select: CALL_COLUMNS })
     const localeOf = await placeLocalesOf(db, calls.filter((call) => call.standsElsewhere).map((call) => call.station.companyId))

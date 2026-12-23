@@ -86,7 +86,9 @@ export const paymentNoticeSchema = z.object({
   /** Only with the price grain (never for sales or the designer). */
   amount: z.number().optional(),
   currency: z.string(),
-  state: z.enum(['OPEN', 'RECORDED', 'DISMISSED']),
+  state: z.enum(['OPEN', 'RECORDED', 'DISMISSED', 'TAKEN_BACK']),
+  /** The invoice it pays; null: the order, or its `step`. Absent from an older answer. */
+  invoice: z.object({ id: z.string(), number: z.string() }).nullable().optional(),
   at: z.string(),
 })
 export type PaymentNotice = z.infer<typeof paymentNoticeSchema>

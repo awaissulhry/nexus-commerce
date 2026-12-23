@@ -71,7 +71,7 @@ export const entryContract = defineContract({
         deviceTime: instant().nullable(),
       }),
       /** The other rows the same request wrote (at most 50), oldest first. */
-      siblings: z.array(output({ id: id(), at: instant(), action: z.string(), recordType: z.string(), recordId: id(), before: grainedJson(), after: grainedJson() })),
+      siblings: z.array(output({ id: id(), at: instant(), action: z.string(), recordType: z.string(), recordId: id().nullable(), before: grainedJson(), after: grainedJson() })),
     }),
   },
 })

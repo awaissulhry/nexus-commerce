@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { Check, CheckCheck, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
+import { Check, CheckCheck, Eye, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { Banner, KeyValue, type TimelineStep } from '@nexus/ui/components'
 import { Button, Kbd } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
@@ -23,8 +24,8 @@ const STEP_TONE = { SENT: 'neutral', SEEN: 'info', ON_THE_WAY: 'info', SOLVED: '
  * by a row or `?open=<call>`): the timeline of the call (sent, seen, on the way, solved or cancelled — when, and who where
  * the API names them), where it came from, the team called and who is coming, the station's words, the times (response,
  * on the way, resolve: the call's), how it was solved, what it led to (a maintenance job, an NCR, a task: its link), and
- * the waiting booked to off-standard time (MES-148). Keys: A acknowledge, D done (solved, with a resolution code), J / K
- * the previous and next call of the list. A machine call opens a maintenance job (plant.jobs) linked as its outcome. Each
+ * the waiting booked to off-standard time (MES-148). Keys: A acknowledge, D done (solved, with a resolution code; neither for a person hurt),
+ * J / K the previous and next call of the list. A machine call opens a maintenance job (plant.jobs) linked as its outcome. Each
  * step held with its reason. The caller is named only here, and only where the site's floor records name workers.
  */
 export function CallDetail({ model, actions, ids }: { model: CallsModel; actions?: CallsActions; ids: readonly string[] }) {
@@ -39,6 +40,8 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
   const ack = call ? ackHeld(call, state) : 'held.loading'
   const come = call ? comeHeld(call, state) : 'held.loading'
   const close = call ? closeHeld(call, state) : 'held.loading'
+  /** The letters A and D: never for a person hurt. */
+  const letters = call !== null && !isPerPersonCode(call.type.code)
   /** A person hurt: the reader said that they come. */
   const mine = call?.open ? call.comers?.find((comer) => comer.me) : undefined
   const job = record && call ? jobHeld(call, record.canNameOutcome, model.can, model.busy) : 'held.loading'
@@ -54,6 +57,8 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
       const target = event.target as HTMLElement | null
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]') || target.isContentEditable)) return
       const now = latest.current
+      // A person hurt is answered with a button only: a letter typed for something else would silence every phone, or end the call.
+      if (now.call && isPerPersonCode(now.call.type.code)) return
       const key = event.key.toLowerCase()
       if (key === 'a' && !now.ack && now.call) {
         event.preventDefault()
@@ -115,22 +120,22 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
                 <Footprints size={14} aria-hidden /> {t('detail.coming')}
               </Button>
             )}
-            <Button size="sm" heldReason={ack ? t(ack) : null} onClick={() => actions?.onAcknowledge?.([call.id])} aria-keyshortcuts="a">
-              <Check size={14} aria-hidden /> {t('detail.ack')} <Kbd>A</Kbd>
+            <Button size="sm" heldReason={ack ? t(ack) : null} onClick={() => actions?.onAcknowledge?.([call.id])} aria-keyshortcuts={letters ? 'a' : undefined}>
+              <Check size={14} aria-hidden /> {t('detail.ack')} {letters ? <Kbd>A</Kbd> : null}
             </Button>
-            <Button size="sm" variant="primary" heldReason={close ? t(close) : null} onClick={() => actions?.onSolveOpen?.([call.id])} aria-keyshortcuts="d">
-              <CheckCheck size={14} aria-hidden /> {t('detail.done')} <Kbd>D</Kbd>
+            <Button size="sm" variant="primary" heldReason={close ? t(close) : null} onClick={() => actions?.onSolveOpen?.([call.id])} aria-keyshortcuts={letters ? 'd' : undefined}>
+              <CheckCheck size={14} aria-hidden /> {t('detail.done')} {letters ? <Kbd>D</Kbd> : null}
             </Button>
           </>
         ) : undefined
       }
     >
-      {record && call && <CallDetailBody model={model} call={call} place={place} />}
+      {record && call && <CallDetailBody model={model} actions={actions} call={call} place={place} />}
     </DetailModal>
   )
 }
 
-export function CallDetailBody({ model, call, place }: { model: CallsModel; call: CallRecord; place: { locale: ReturnType<typeof useLocale>; timeZone: string } }) {
+export function CallDetailBody({ model, actions, call, place }: { model: CallsModel; actions?: CallsActions | undefined; call: CallRecord; place: { locale: ReturnType<typeof useLocale>; timeZone: string } }) {
   const t = useCallsT()
   const who = (person: CallRecord['caller']) => say(t, personPhrase(person, true))
   const steps: TimelineStep[] = call.timeline.map((entry, index) => ({
@@ -209,7 +214,21 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
               { label: t('detail.onTheWay'), value: <Duration seconds={call.times.onTheWaySeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               { label: t('detail.resolve'), value: <Duration seconds={call.times.resolveSeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               ...(asks ? [{ label: t('detail.asks'), value: asks }] : []),
-              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : call.healthHidden ? [{ label: t('detail.note'), value: t('detail.healthHidden') }] : []),
+              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : call.healthHidden
+                ? [
+                    {
+                      label: t('detail.note'),
+                      value: call.healthOpens ? (
+                        <Button size="sm" onClick={() => actions?.onOpenHealth?.(call.id)}>
+                          <Eye size={13} aria-hidden /> {t('detail.openHealth')}
+                        </Button>
+                      ) : (
+                        t('detail.healthHidden')
+                      ),
+                      hint: call.healthOpens ? t('detail.openHealthHint') : undefined,
+                    },
+                  ]
+                : []),
               ...(resolution || call.resolutionNote ? [{ label: t('detail.resolution'), value: resolution ?? '—', hint: call.resolutionNote ?? undefined }] : []),
               {
                 label: t('detail.outcome'),

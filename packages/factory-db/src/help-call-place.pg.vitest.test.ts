@@ -160,9 +160,9 @@ describe('the rows of before', () => {
   }
 
   it('moves only what is surely the app\'s own line, keeps every other note, and no old row stops it', async () => {
-    // The database as it was: no new rule, the old two indexes (…_owr_wave2_guards).
+    // The database as it was: no new rule (with every trigger that runs it), the old two indexes (…_owr_wave2_guards).
     await db.admin.query(`
-      DROP TRIGGER "HelpCall_place" ON "HelpCall"; DROP FUNCTION "factory_help_call_place_check"();
+      DROP FUNCTION "factory_help_call_place_check"() CASCADE;
       ALTER TABLE "HelpCall" DROP CONSTRAINT "HelpCall_place_elsewhere", DROP CONSTRAINT "HelpCall_place_text";
       DROP INDEX "HelpCall_one_open_per_device_type", "HelpCall_one_open_per_person_type", "HelpCall_one_open_per_station_type", "HelpCall_one_open_per_station_type_basket";
       CREATE UNIQUE INDEX "HelpCall_one_open_per_station_type" ON "HelpCall" ("tenantId", "stationId", "typeId") WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "bundleId" IS NULL;

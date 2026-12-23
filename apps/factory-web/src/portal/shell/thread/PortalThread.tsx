@@ -538,7 +538,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     setCardBusy(cardId)
     setCardProblem(null)
     try {
-      const { rows } = await sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null })), newIdempotencyKey())
+      const { rows } = await sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null, files: request.files })), newIdempotencyKey())
       // One of several that takes no answer any more: its card stands again and says why; the others wait their seconds.
       if (!rows.some((row) => row.held)) setCardProblem(rows.find((row) => row.refusal)?.refusal?.message ?? partnerWords('card.failedYes'))
       await loadCards()

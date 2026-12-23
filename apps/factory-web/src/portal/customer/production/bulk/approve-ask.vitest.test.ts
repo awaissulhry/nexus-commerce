@@ -145,9 +145,9 @@ describe('Ask N: the kinds the limits open, one request per order with its impac
   })
 
   it('the impact in one line: frozen or not, the cost (an amount only for a price role), what a pause means; blocked cannot be asked', () => {
-    expect(impactLineOf('HOLD', impact(), money, enOrders)).toEqual({ line: 'Nothing you ask is frozen. No price applies. A pause may move your date.', blocked: false })
-    expect(impactLineOf('CANCEL', impact({ kind: 'CANCEL', priced: true, frozen: [{ field: 'SIZE_QUANTITY', lineId: null, line: null, size: null, state: 'CHANGE_REQUEST', words: w('Cut pieces') }] }, 29550), money, enOrders).line).toBe('Part of what you ask is frozen: it becomes a priced change. A fee of 295.50 EUR applies.')
-    expect(impactLineOf('CANCEL', impact({ kind: 'CANCEL', priced: true }), money, enOrders).line).toBe('Nothing you ask is frozen. A price may apply: we will tell you.')
+    expect(impactLineOf('HOLD', impact(), money, enOrders)).toEqual({ line: 'All you ask can still be changed. No price applies. A pause may move your date.', blocked: false })
+    expect(impactLineOf('CANCEL', impact({ kind: 'CANCEL', priced: true, frozen: [{ field: 'SIZE_QUANTITY', lineId: null, line: null, size: null, state: 'CHANGE_REQUEST', words: w('Cut pieces') }] }, 29550), money, enOrders).line).toBe('Part of what you ask is made already: changing it has a price. A fee of 295.50 EUR applies.')
+    expect(impactLineOf('CANCEL', impact({ kind: 'CANCEL', priced: true }), money, enOrders).line).toBe('All you ask can still be changed. A price may apply: we will tell you.')
     expect(impactLineOf('CANCEL', impact({ kind: 'CANCEL', blocked: true, frozen: [{ field: 'SIZE_QUANTITY', lineId: null, line: null, size: null, state: 'BLOCKED', words: w('Packed') }] }), money, enOrders).blocked).toBe(true)
   })
 
@@ -158,7 +158,7 @@ describe('Ask N: the kinds the limits open, one request per order with its impac
       [B1, 'ASK', 'Asked: pause'],
       [B2, 'CANNOT', 'Stays as it is'],
     ])
-    expect(ready.rows[0]?.note).toBe('Nothing you ask is frozen. No price applies. A pause may move your date.')
+    expect(ready.rows[0]?.note).toBe('All you ask can still be changed. No price applies. A pause may move your date.')
     expect(ready.send).toEqual([B1])
     const common = { preview: false, offline: false, busy: false }
     expect(askHeldOf(ready, null, common, en)).toBeNull()

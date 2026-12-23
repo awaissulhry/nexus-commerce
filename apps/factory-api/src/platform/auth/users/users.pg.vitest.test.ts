@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PUBLIC, type RouteManifestEntry } from '../../../core/manifest'
 import { SESSION_COOKIE } from '../sessions/cookies'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant, type TestUser } from '../sessions/testing/harness'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
 /**
  * The user lifecycle on the local stack: suspend (sessions end at once, sign-in refused), reactivate, deactivate
@@ -180,7 +181,8 @@ describe('a suspended tenant', () => {
 })
 
 describe('without a session', () => {
-  it('every route that is not public answers 401, before reading the body', async () => {
+  // It asks every route of the API: slow by nature, and it grows with them.
+  it('every route that is not public answers 401, before reading the body', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const routes = h.app.factoryRouteManifest.routes().filter(([, entry]: [string, RouteManifestEntry]) => entry.audiences !== PUBLIC)
     expect(routes.length).toBeGreaterThanOrEqual(12)
     const stranger = new Browser(h.app)

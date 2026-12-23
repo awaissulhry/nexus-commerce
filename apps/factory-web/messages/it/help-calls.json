@@ -159,8 +159,8 @@
   },
   "keys": {
     "title": "Tasti",
-    "ack": "Prendi in carico la chiamata aperta",
-    "done": "Fatto: risolta, con il modo",
+    "ack": "Prendi in carico la chiamata aperta (mai per una persona ferita)",
+    "done": "Fatto: risolta, con il modo (mai per una persona ferita)",
     "next": "Chiamata successiva / precedente"
   },
   "person": {
@@ -231,7 +231,9 @@
     "cameOnly": "Lo ha detto alle {time}",
     "cameNot": "Lo ha detto alle {time}, poi non ha potuto",
     "healthHidden": "Lo legge solo chi segue la sicurezza: riguarda la salute di una persona.",
-    "report": "Segnalazione {number}"
+    "report": "Segnalazione {number}",
+    "openHealth": "Chi ha chiamato e cosa ha detto",
+    "openHealthHint": "Ogni apertura è registrata."
   },
   "step": {
     "SENT": "Inviata",

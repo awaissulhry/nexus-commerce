@@ -4,7 +4,7 @@ import { WifiOff } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../record-panels/i18n'
-import type { CatalogueRead } from '../api'
+import type { CatalogueRead, StyleCard } from '../api'
 import { useOrderingWords } from '../../neworder/words'
 import { Loading, ReadFailed } from '../../neworder/view/parts'
 import { NewDesignWindow, type NewDesignActions, type NewDesignModel } from './NewDesignWindow'
@@ -14,7 +14,7 @@ import '../catalogue.css'
 /**
  * SCR-226 › the customer's Products (design portal.customer.catalogue; owr-s4-6b P6, prototype `prod.js:146-152` prodCatalogue): TWO
  * cards only — "Your designs" and "The factory's range" — each a head (name · count · one line) and its products, or "Nothing here yet."
- * No search (it stays in the top bar), no filter chips, no Cards | List. The notices of a lost connection and of a catalogue that changed
+ * A search by name, code, kind or colour, and the kinds to pick from; no Cards | List. The notices of a lost connection and of a catalogue that changed
  * stay. owr-s4-19 (A13; prod.js:146-150: no window, no sheet door): no style quick look any more — a card opens the product page.
  * P8: "A new design…" (the band) opens its own window (`NewDesignWindow`).
  * Nothing here writes but that window; "Order it…" opens the draft. It brings its own `portal-product` words (the cards', the window's):
@@ -27,6 +27,12 @@ export interface CatalogueViewModel {
   prefix: string
   /** Why "Order it…" cannot act (a key), or null. */
   addHeld: string | null
+  /** Why a design the factory works on cannot be put on a draft (a key), or null. */
+  draftHeld?: string | null
+  /** The product whose order is being made now. */
+  busy?: string | null
+  /** The words the address asks for. */
+  startWith?: string
   /** No connection: what was loaded and when. */
   offlineSince: string | null
   /** The catalogue changed since it was read ("Catalogue updated · Show"). */
@@ -39,7 +45,7 @@ export interface CatalogueViewModel {
 
 export interface CatalogueActions {
   onOpen?: (id: string) => void
-  onAdd?: (ids: readonly string[]) => void
+  onOrder?: (style: StyleCard) => void
   onRetry?: () => void
   onShowUpdate?: () => void
   newDesign?: NewDesignActions
@@ -72,7 +78,7 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
           <ReadFailed title={t('catalogue.failed')} onRetry={actions?.onRetry} />
         ) : (
           // owb-pd-lm8 (A8) + owr-s4-6b (P6): the two cards; an empty one says "Nothing here yet." (also when nothing is open yet).
-          <ProductGroups styles={read.styles} pictures={model.pictures ?? {}} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} onOpen={actions?.onOpen} onAdd={actions?.onAdd} />
+          <ProductGroups styles={read.styles} pictures={model.pictures ?? {}} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} draftHeld={model.draftHeld ? t(model.draftHeld) : null} busy={model.busy ?? null} prefix={model.prefix} startWith={model.startWith ?? ''} onOpen={actions?.onOpen} onOrder={actions?.onOrder} />
         )}
         {model.newDesign ? <NewDesignWindow model={model.newDesign} actions={actions?.newDesign} /> : null}
       </div>

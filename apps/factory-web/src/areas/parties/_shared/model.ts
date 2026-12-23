@@ -3,7 +3,7 @@ import { contactProblems, normaliseContact } from '@nexus/factory-domain/parties
 import { isCountryCode, isLanguageCode } from '@nexus/factory-domain/parties/geo'
 import { PARTY_CODE } from '@nexus/factory-domain/parties/rules'
 import { OPEN_QUOTES as DOMAIN_OPEN_QUOTES } from '@nexus/factory-domain/sales/before-order/groups' // F-CQ-302
-import { EU_VAT_FORMATS, normaliseTaxIdentity, splitEuVatNumber, suggestTaxMode, taxIdentityProblems, vatPrefixOf } from '@nexus/factory-domain/parties/tax'
+import { compactTaxNumber, EU_VAT_FORMATS, normaliseTaxIdentity, splitEuVatNumber, suggestTaxMode, taxIdentityProblems, vatPrefixOf } from '@nexus/factory-domain/parties/tax'
 import { isValidPartitaIva } from '@nexus/factory-domain/tax/tax-ids'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { PARTY_WORK_GROUPS } from './api' // F-CL-201
@@ -484,6 +484,18 @@ export const identityDraftOf = (identity: TaxIdentity): IdentityDraft => ({
   pec: identity.pec ?? '',
   validFrom: identity.validFrom,
 })
+
+/**
+ * The tax number of a customer of a company outside Italy, as one field: what kind of customer it makes for the Italian rules follows from
+ * its country and the number, and nobody is asked. What an Italian company of the same factory typed (SDI code, PEC) stays.
+ */
+export function plainIdentity(draft: IdentityDraft, country: string, typed: string): IdentityDraft {
+  const number = compactTaxNumber(typed)
+  const person = country === 'IT' && /^[A-Z0-9]{16}$/.test(number)
+  const taxMode = person ? 'IT_B2C' : suggestTaxMode({ country, hasVatNumber: true })
+  return { ...draft, country, taxMode, vatNumber: person ? '' : typed, fiscalCode: person ? typed : draft.vatNumber.trim() !== '' && taxMode === 'IT_B2B' ? draft.fiscalCode : '' }
+}
+export const plainNumberOf = (draft: Pick<IdentityDraft, 'vatNumber' | 'fiscalCode'>): string => draft.vatNumber || draft.fiscalCode
 
 /** Which fields a tax mode asks for. */
 export function identityFields(mode: TaxMode): { vat: boolean; fiscal: boolean; sdi: boolean } {
@@ -1023,6 +1035,8 @@ export type RecordDialog =
   | { kind: 'identity'; mode: 'new' | 'correct' }
 
 export interface PartyRecordModel {
+  /** A company outside Italy sells here: a customer has a tax number, and none of the Italian tax kinds. */
+  plainTax?: boolean
   side: Side
   prefix: string
   tab: RecordTab

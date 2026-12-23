@@ -163,8 +163,8 @@
     "ordersLabel": "The orders this report is about",
     "what": "What is wrong?",
     "whatHint": "Write it as you would write to us: each order's conversation gets this message.",
-    "pictures": "Photos (optional)",
     "pointer": {
+      "open": "It is about a file or a message…",
       "label": "It is about (optional)",
       "hint": "A file we shared on this order, or a message of its conversation.",
       "none": "Nothing in particular",
@@ -200,9 +200,7 @@
       "sending": "Sending…",
       "offline": "No connection: try again when you are back online.",
       "empty": "Write what is wrong first.",
-      "long": "At most {max} characters.",
-      "uploading": "A photo is still going up. One moment.",
-      "scanning": "We check the photo for viruses. One moment."
+      "long": "At most {max} characters."
     },
     "failed": {
       "unavailable": "The message was not sent: we could not be reached.",
@@ -228,7 +226,8 @@
       "answeredNoDate": "Answered",
       "answeredIn": "Answered in your order {seq}",
       "answeredInRef": "Answered in {ref}"
-    }
+    },
+    "told": "The factory has it. It answers in the chat of this order."
   },
   "bulk": {
     "selectAll": "Select all {count}",

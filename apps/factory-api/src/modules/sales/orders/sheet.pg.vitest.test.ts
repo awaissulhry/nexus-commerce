@@ -13,7 +13,7 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *   SH-1  both kinds in ONE page: a Sent request (REQUEST) beside the confirmed orders (ORDER), newest change first
  *   SH-2  a party-limited role sees only its parties' rows — the REQUEST rows too
  *   SH-3  no price / amount / cost / margin / total key anywhere in the answer (for a price holder neither)
- *   SH-4  withdrawn rows hidden by default; `life=withdrawn` shows them; a draft only under `life=drafts`
+ *   SH-4  withdrawn rows hidden by default; `life=withdrawn` shows them; a draft under `life=drafts` and under all
  *   SH-5  an office number never on a REQUEST row; a Sent request carries its own RQ number
  *   SH-6  the designer (orders.view.own) lists only the rows it is on; not on → absent
  *   SH-7  the cursor walks without a repeat; a cursor that is not ours is 400
@@ -104,10 +104,12 @@ describe('SH-3 no money', () => {
 })
 
 describe('SH-4 withdrawn and drafts', () => {
-  it('withdrawn rows only on ask; a draft only under drafts', async () => {
+  it('withdrawn rows only on ask; a draft under drafts and under all, counted in both', async () => {
     const all = (await sheet('sales', '?limit=100')).rows.map((row) => row.id)
     expect(all).not.toContain(w.ids.rq3)
-    expect(all).not.toContain(draft)
+    expect(all).toContain(draft)
+    const { counts } = await sheet('sales', '?limit=1')
+    expect(counts.all).toBe(counts.drafts + counts.incoming + counts.confirmed + counts.production + counts.ready + counts.shipped + counts.delivered)
     const withdrawn = await sheet('sales', '?life=withdrawn&limit=100')
     expect(withdrawn.rows.find((row) => row.id === w.ids.rq3)).toMatchObject({ kind: 'REQUEST', life: 'WITHDRAWN' })
     for (const row of withdrawn.rows) expect(row.life).toBe('WITHDRAWN')
@@ -434,5 +436,30 @@ describe('SH-11 the filter bar (N33)', () => {
 
   it('a field this list does not know is refused in words', async () => {
     expect((await w.get('sales', `/sales/orders/sheet${asked('price:1')}`)).statusCode).toBe(400)
+  })
+})
+
+describe('one shipment for two orders', () => {
+  it('counts for each order it carries: the second is delivered with it, also in the list', async () => {
+    const line = newId()
+    const T = w.tenant
+    const [was] = await w.admin<{ order: string; shipment: string; delivered: Date | null }>(`SELECT o.status::text AS "order", s.status::text AS shipment, s."deliveredAt" AS delivered FROM "SalesOrder" o, "Shipment" s WHERE o."tenantId" = $1 AND o.number = 'SEED-SO-0003' AND s."tenantId" = $1 AND s.number = 'SEED-SH-0001'`, [T])
+    const states = (order: string, shipment: string, delivered: Date | null) => w.planted([
+      { sql: `UPDATE "SalesOrder" SET status = $2::text::"SalesOrderStatus" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, values: [T, order] },
+      { sql: `UPDATE "Shipment" SET status = $2::text::"ShipmentStatus", "deliveredAt" = $3 WHERE "tenantId" = $1 AND number = 'SEED-SH-0001'`, values: [T, shipment, delivered] },
+    ])
+    const lifeOf = async () => (await sheet('sales', '?limit=100')).rows.find((row) => row.number === 'SEED-SO-0003')?.life
+    await states('SHIPPED', 'DELIVERED', new Date())
+    try {
+      expect(await lifeOf()).toBe('SHIPPED')
+      await w.planted([{ sql: `INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity)
+        SELECT $1, c."tenantId", c."siteId", s."partyId", s.id, c."workOrderId", c.id, c."salesOrderLineId", c.size, 1
+          FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId", "Shipment" s
+         WHERE o."tenantId" = $2 AND o.number = 'SEED-SO-0003' AND s."tenantId" = $2 AND s.number = 'SEED-SH-0001' LIMIT 1`, values: [line, T] }])
+      expect(await lifeOf()).toBe('DELIVERED')
+    } finally {
+      await w.planted([{ sql: 'DELETE FROM "ShipmentLine" WHERE id = $1', values: [line] }])
+      await states(was!.order, was!.shipment, was!.delivered)
+    }
   })
 })

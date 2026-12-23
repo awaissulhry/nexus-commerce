@@ -678,7 +678,7 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   if (model === 'MessageOk') return { ...copy, byId: randomUUID() }
   // A press and a portal answer start WAITING, with nothing done: the seeded ones were taken back.
   if (model === 'MoneyPress') return { ...copy, status: 'WAITING', takenBackAt: null, takenBackById: null, version: 1 }
-  if (model === 'ApprovalAnswerHold') return { ...copy, state: 'WAITING', endedAt: null, version: 1 }
+  if (model === 'ApprovalAnswerHold') return { ...copy, state: 'WAITING', endedAt: null, endedById: null, signedAs: 'Seed Portal Buyer', version: 1 }
   // A part's name is one of the app's own (CompanyPart_part_check): the copy is another part.
   if (model === 'CompanyPart') return { ...copy, part: 'riders' }
   // One rule per company and customer (the guards' partial unique index): the copy goes to another customer of the company without one.

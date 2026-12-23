@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
+import { PRICE_FROM } from '@nexus/factory-domain/sales/order-price/rules'
 import { acceptContract, addressShown } from '../portal-ordering/contract'
 import { AHEAD_CODES } from './ahead'
 
 /**
- * The Confirm of a customer's order, and its way back. The body of the look is the Confirm's own body; no money anywhere: the price is only
- * "there" or "comes later".
+ * The Confirm of a customer's order, and its way back. The body of the look is the Confirm's own body. Where each price
+ * comes from is said to everybody who confirms; its amount only to who sees prices.
  */
 
 const usualDay = output({ day: businessDate(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) })
@@ -25,6 +27,13 @@ const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.stri
 /** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet). */
 const note = output({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })
 
+const prices = output({
+  currency: z.string(),
+  lines: z.array(output({ seq: z.number().int(), from: notMoney(z.enum(PRICE_FROM)), price: money.price(z.string().nullable()), pieces: z.number().int(), /** false: the customer read no price for it; the confirmation tells it. */ seen: z.boolean() })),
+  /** The deposit the customer is asked for with the confirmation; null: none. */
+  depositAmount: money.price(z.number().int().nullable()),
+})
+
 const look = output({
   usualDay: usualDay.nullable(),
   sizes: z.array(sizeQuestion),
@@ -32,6 +41,10 @@ const look = output({
   notes: z.array(note),
   /** The delivery addresses the customer added that this yes is the yes to: the press names each with its version (`addressesRead`). */
   newAddresses: z.array(addressShown),
+  /** The lines that do not go where the order goes: where, in full, as the order takes it. */
+  lineAddresses: z.array(output({ seq: z.number().int(), words: z.string() })),
+  /** null: the order cannot be made yet. */
+  prices: notMoney(prices.nullable()),
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */

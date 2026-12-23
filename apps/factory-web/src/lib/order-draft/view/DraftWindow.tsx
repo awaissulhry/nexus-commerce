@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { Check, ChevronRight, CircleCheck, Image as ImageIcon, Mail, Maximize2, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
-import { Banner } from '@nexus/ui/components'
+import { Banner, useNarrow } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { DraftLinesGrid, type DraftGridDoor, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
@@ -58,6 +58,8 @@ export interface DraftWindowModel {
    * picture, through `pictureRecord`'s read) and its subject (null: not read, or none). */
   readonly remake?: { readonly order: string; readonly linked: boolean; readonly id?: string | null; readonly subject?: string | null } | null
   readonly header: HeaderDraft
+  /** The order's name while nobody typed one: its first product (null: no line yet). */
+  readonly subjectFrom?: string | null
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
   /** N22 (session 6): the addresses are hidden from this reader. */
@@ -73,9 +75,8 @@ export interface DraftWindowModel {
   /** The value that holds Send, in its own words (the foot says it, with "Show me"); absent or null: none does. */
   readonly hold?: SendHold | null
   readonly busy: boolean
-  /** Why the bin waits (words), or null; the question is open. */
+  /** Why the bin waits (words), or null. */
   readonly deleteHeld: string | null
-  readonly deleteAsk: boolean
   /** Why nothing can be written now (words), or null. */
   readonly writeHeld: string | null
   /** ONE banner, by weight (offline, changed elsewhere, a refusal, a done line). */
@@ -102,8 +103,7 @@ export interface DraftWindowActions {
   readonly onPicture?: () => void
   readonly onOpenDraft?: (id: string) => void
   readonly onDeleteDraft?: (id: string) => void
-  readonly onAsk?: () => void
-  readonly onAskCancel?: () => void
+  /** The draft goes at once; its message has the Undo. */
   readonly onDelete?: () => void
   readonly onFiles?: (part: DraftFilePart, files: File[]) => void
   readonly onRemoveFile?: (file: DraftFile) => void
@@ -154,6 +154,7 @@ export function drawnWindowModel(held: DraftWindowModel, given: DraftWindowModel
 function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots }) {
   const { t } = useDraftWords()
   const model = drawnWindowModel(useHeldModel(given, given.open), given)
+  const narrow = useNarrow()
   const sent = model.phase === 'sent'
   const editing = model.phase === 'draft'
   // owb-po-lm2d (prototype `composeWin`, mode 'min'): "Make it small" folds the window into a bar at the bottom right (title + saved line);
@@ -163,12 +164,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
     if (!given.open || given.phase !== 'draft') setSmall(false)
   }, [given.open, given.phase])
   const openHref = sent ? model.sent?.openHref : model.end?.openHref
-  // owr-s2-12 (walk 35; prototype composeWin `cmp-foot ask` — moved on purpose: the question was a banner at the window's top): the bin's
-  // question REPLACES the foot — its words in bold, Cancel, the red Delete. Esc, the X and Cancel take the question back (nothing goes).
-  const asking = editing && model.deleteAsk
-  const act = asking
-    ? { words: t('window.deleteGo'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => actions.onDelete?.(), held: model.deleteHeld }
-    : editing
+  const act = editing
       ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
       : openHref
         ? { words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />, onAct: () => actions.onOpenOrder?.() }
@@ -181,24 +177,24 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       own?.scrollIntoView({ block: 'center', behavior: 'smooth' })
       return void window.requestAnimationFrame(() => own?.focus({ preventScroll: true }))
     }
+    if (narrow && !document.getElementById('od-date')) document.querySelector<HTMLElement>('.fw-odw-topdoor')?.click()
+    window.requestAnimationFrame(() => goToTop(id))
+  }
+  const goToTop = (id: string) => {
     const place = document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')
     const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.nds-datefield button, .nds-datefield input')
     place?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }
-  const stillOpen = <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} onGo={goTo} />
+  const stillOpen = <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} subjectNeeded={!model.header.subject.trim() && !model.header.note.trim() && !model.subjectFrom} onGo={goTo} />
   // What holds Send is said here, never only by a pale button: the value's own words, and the way to it; else why nothing goes now (offline).
   const holds = model.hold || model.sendHeld ? <FootLine hold={model.hold ?? null} sendHeld={model.sendHeld} onShow={goTo} onTakePrices={actions.onTakePrices} writeHeld={model.writeHeld} /> : null
   const askDelete = (
-    <Button size="sm" variant="quiet" heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
+    <Button size="sm" variant="quiet" heldReason={model.deleteHeld} onClick={() => actions.onDelete?.()}>
       {t('window.deleteDraft')}
     </Button>
   )
-  const more = asking ? (
-    <span className="fw-odw-askfoot" role="alert">
-      <strong>{t('window.deleteAsk')}</strong>
-    </span>
-  ) : sent ? (
+  const more = sent ? (
     // owr-s2-12 (walk 105; prototype composeSent foot): Close · + Write another order · › Open the order, all at the right.
     <Button size="sm" className="fw-odw-another" onClick={() => actions.onNewOrder?.()}>
       <Plus size={14} aria-hidden /> {t('window.another')}
@@ -206,7 +202,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   ) : editing ? (
     <>
       {stillOpen}
-      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.onlyRest') : t('window.only')}</span>}
+      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.readyToSend') : t('window.only')}</span>}
     </>
   ) : null
   // The grid's own doors: a phone's foot draws "Add lines" beside Send; Still open takes you to a line's cell.
@@ -245,7 +241,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
           order 7" — the sent order's own number (prototype portal.js:114 `portalNo(o)`). */}
       <WindowShell
         open={model.open && !small}
-        onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}
+        onClose={actions.onClose}
         title={sent ? t('window.sentTitle') : editing ? t('window.newOrder') : model.title}
         subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}
         icon={sent ? Check : editing ? null : Mail}
@@ -259,9 +255,9 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
               ),
             }
           : {})}
-        {...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}
+        {...(editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}
         beside={
-          editing && !asking && gridDoor?.addLines ? (
+          editing && !narrow && gridDoor?.addLines ? (
             <Button size="sm" variant="secondary" className="fw-odw-addlines" onClick={gridDoor.addLines}>
               <Plus size={14} aria-hidden /> {t('window.addLines')}
             </Button>
@@ -319,6 +315,10 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
   // owr-s2-17 (look S2-5; P/portal.js composeWin + v2.css:832 `.cmp.drop`): a file dropped anywhere on the window joins the order's files
   // (no drop box): the window shows a dashed edge while a file is over it.
   const [dragging, setDragging] = useState(false)
+  const narrow = useNarrow()
+  const [topOpen, setTopOpen] = useState(false)
+  // A field on top that holds the order is never folded away.
+  const topShown = topOpen || Object.values(model.headerErrors).some(Boolean)
   const takesDrop = model.files.open && !model.files.addHeld && model.writeHeld === null && actions.onFiles !== undefined
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
     if (!takesDrop || !Array.from(event.dataTransfer.types).includes('Files')) return
@@ -346,26 +346,12 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
       </div>
     )
   }
-  return (
-    <div className={dragging ? 'fw-odw is-drop' : 'fw-odw'} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
-      {model.banner ? (
-        <Banner
-          tone={model.banner.tone}
-          title={model.banner.title}
-          action={
-            model.banner.action ? (
-              <Button size="sm" onClick={() => actions.onBanner?.(model.banner!.action!.run)}>
-                {model.banner.action.words}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : null}
-      {draftsShown && model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
+  const top = (
+    <>
       <OrderTop
         model={{
           header: model.header,
+          subjectFrom: model.subjectFrom ?? null,
           headerErrors: model.headerErrors,
           today: model.today,
           writeHeld: model.writeHeld,
@@ -400,9 +386,38 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
           </span>
         </div>
       ) : null}
+    </>
+  )
+  return (
+    <div className={dragging ? 'fw-odw is-drop' : 'fw-odw'} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
+      {model.banner ? (
+        <Banner
+          tone={model.banner.tone}
+          title={model.banner.title}
+          action={
+            model.banner.action ? (
+              <Button size="sm" onClick={() => actions.onBanner?.(model.banner!.action!.run)}>
+                {model.banner.action.words}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
+      {draftsShown && model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
+      {narrow ? null : top}
       <section className="fw-odw-lines" id="od-products" tabIndex={-1} aria-label={t('window.lines')}>
         <DraftLinesGrid model={model.lines} {...(actions.lines ? { actions: actions.lines } : {})} grid={{ ...actions.grid, moreKeys: [{ keys: ['⌘', '↵'], does: t('window.send') }], ...(onGridDoor ? { onDoor: onGridDoor, addLinesInFoot: true } : {}) }} />
       </section>
+      {narrow ? (
+        // A phone: the products first; the day, a reference, a message wait under one door.
+        <>
+          <Button size="sm" variant="secondary" className="fw-odw-topdoor" aria-expanded={topShown} onClick={() => setTopOpen(!topOpen)}>
+            {t(topShown ? 'window.topLess' : 'window.topMore')}
+          </Button>
+          {topShown ? top : null}
+        </>
+      ) : null}
       {slots?.panels ? <div className="fw-odw-panels">{slots.panels}</div> : null}
       {phoneEnd ? (
         <div className="fw-odw-phoneend">

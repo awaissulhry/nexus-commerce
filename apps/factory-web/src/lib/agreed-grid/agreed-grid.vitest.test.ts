@@ -75,6 +75,7 @@ function context(door: AgreedDoor, may: AgreedMay, sheet: AgreedSheet = SEED_SHE
     onPrice: async () => true,
     onAccept: () => undefined,
     onTakeBack: () => undefined,
+    onAskBack: () => undefined,
     onYes: () => undefined,
     onAskOpen: () => undefined,
     onAskSend: async () => true,

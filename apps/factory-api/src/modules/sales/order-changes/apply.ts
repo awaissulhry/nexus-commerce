@@ -132,7 +132,7 @@ async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input
     if (!(await caparraPenitenzialeOn(tools.tx, tenantOf(tools), order.companyId)).on) throw conflict(PENITENTIAL_OFF_WORDS.en, 'body/deposit/kind')
     fiscal = penitentialFiscal(PENITENTIAL_FISCAL_REASON)
   } else {
-    const party = await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now)
+    const party = await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now, order.companyId)
     fiscal = depositFiscalOf(kind, party?.profile ?? null)
   }
   const dueDate = input.asked?.dueDate ?? addDays(businessDate(tools.now), DEPOSIT_DUE_DAYS)

@@ -27,7 +27,8 @@
     "RESTRICTED": "Riservato",
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
-    "REMAKE": "Rifacimento"
+    "REMAKE": "Rifacimento",
+    "DESIGN_BEFORE": "Approvata: l’immagine precedente"
   },
   "people": {
     "button": "Persone",
@@ -62,7 +63,11 @@
     "waitsLabel": "Aspetta l’etichetta di spedizione del cliente.",
     "printStops_one": "Prima: {count} cosa ferma la stampa. È scritta in alto, con chi la risolve.",
     "printStops_other": "Prima: {count} cose fermano la stampa. Sono scritte in alto, con chi le risolve.",
-    "printReading": "Controlliamo che cosa manca ancora alla stampa…"
+    "printReading": "Controlliamo che cosa manca ancora alla stampa…",
+    "release": "La Qualità lo rilascia: poi è pronto da spedire.",
+    "shipmentDraft": "La spedizione {number} c’è: prepara la scatola.",
+    "shipmentPacked": "La spedizione {number} è imballata: consegnala, poi di’ che è partita.",
+    "printUnread": "Non siamo riusciti a leggere cosa manca per la stampa. Apri la stampa: controlla di nuovo prima di stampare."
   },
   "warehouse": {
     "labelHere": "L’etichetta è qui. Inoltralo.",
@@ -137,6 +142,21 @@
       "title": "Ancora nessun prezzo",
       "who": "{who} riceve una scheda per metterlo. Prima di allora niente fattura.",
       "nobody": "In ufficio nessuno può ancora mettere i prezzi. Senza prezzo niente fattura."
+    },
+    "cost": {
+      "title": "Il prezzo",
+      "each": "{price} al pezzo",
+      "AGREED": "concordato con questo cliente",
+      "LIST": "dal listino",
+      "HAND": "scritto per questo ordine",
+      "rows_one": "Riga {seqs}",
+      "rows_other": "Righe {seqs}",
+      "more_one": "e {count} altro prezzo",
+      "more_other": "e altri {count} prezzi",
+      "unread": "{customer} non ha ancora letto un prezzo: glielo dice la conferma.",
+      "theCustomer": "Il cliente",
+      "deposit": "Con la conferma si chiede un acconto di {amount}.",
+      "OFFER": "la nostra offerta, non hanno ancora detto sì"
     },
     "stillOpen": {
       "title_one": "{count} dettaglio ancora aperto",
@@ -261,7 +281,9 @@
       "words_other": "Con questo pulsante dici sì anche a questi indirizzi.",
       "readFirst_one": "Non è ancora partito niente. Leggi questo indirizzo, poi premi di nuovo: il pulsante dice sì anche a lui.",
       "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
-    }
+    },
+    "elsewhere_one": "La riga {seqs} va a un altro indirizzo",
+    "elsewhere_other": "Le righe {seqs} vanno a un altro indirizzo"
   },
   "cr": {
     "why": {
@@ -498,8 +520,10 @@
       "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
-      "CHANGE": "Grafica: il cliente chiede una modifica"
-    }
+      "CHANGE": "Grafica: il cliente chiede una modifica",
+      "BEFORE": "Il sì era per l’immagine precedente"
+    },
+    "again": "Chiedi di nuovo…"
   },
   "factoryPeople": {
     "title": "Persone della fabbrica",
@@ -529,7 +553,11 @@
       "allLines": "Tutte le righe",
       "allLinesCount": "Tutte le {count} righe",
       "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
-      "inWork_other": "{count} capi in lavorazione, {ready} pronti."
+      "inWork_other": "{count} capi in lavorazione, {ready} pronti.",
+      "partly_one": "{count} di {total} è partito",
+      "partly_other": "{count} di {total} sono partiti",
+      "stillHere_one": "{count} è ancora qui.",
+      "stillHere_other": "{count} sono ancora qui."
     },
     "facts": {
       "pieces": "Capi",
@@ -972,7 +1000,8 @@
         "NONE": "Non inviata per l’approvazione",
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
-        "CHANGE": "Il cliente chiede una modifica"
+        "CHANGE": "Il cliente chiede una modifica",
+        "BEFORE": "Il sì era per l’immagine precedente"
       },
       "chat": "Modifica della grafica: apri la chat"
     },

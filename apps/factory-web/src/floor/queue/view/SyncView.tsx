@@ -104,6 +104,10 @@ const KNOWN_REFUSALS = new Set([
   'ALREADY_REPORTED',
   'NOT_FOUND',
   'CONFLICT',
+  // a share-out of the team leader
+  'GIVE_OF_ANOTHER_DAY',
+  'SHARE_STOPPED',
+  'SHARE_ASKS',
 ])
 /** The refusal codes the screen has its own words for (the others show the server's). */
 export const REFUSAL_WORDS: readonly string[] = [...KNOWN_REFUSALS]

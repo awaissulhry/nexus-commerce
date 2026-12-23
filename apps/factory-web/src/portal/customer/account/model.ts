@@ -133,6 +133,9 @@ export interface AddressDraft {
 
 export const EMPTY_ADDRESS: AddressDraft = { name: '', line1: '', line2: '', postalCode: '', city: '', province: '', country: 'IT', contactName: '', phone: '', deliveryNotes: '' }
 
+/** An Italian address has its province, a postcode of 5 digits. */
+export const inItaly = (draft: Pick<AddressDraft, 'country'>): boolean => draft.country.trim().toUpperCase() === 'IT'
+
 /** The API's limits (portal-ordering contract): what holds the address, field by field (keys). */
 export function addressProblems(draft: AddressDraft): Partial<Record<keyof AddressDraft, string>> {
   const problems: Partial<Record<keyof AddressDraft, string>> = {}
@@ -141,7 +144,8 @@ export function addressProblems(draft: AddressDraft): Partial<Record<keyof Addre
   else if (draft.postalCode.trim().length > 20) problems.postalCode = 'address.problem.tooLong'
   if (draft.city.trim() === '') problems.city = 'address.problem.city'
   if (!/^[A-Za-z]{2}$/.test(draft.country.trim())) problems.country = 'address.problem.country'
-  if (draft.country.trim().toUpperCase() === 'IT' && draft.postalCode.trim() !== '' && !/^\d{5}$/.test(draft.postalCode.trim())) problems.postalCode = 'address.problem.capIt'
+  if (inItaly(draft) && !/^[A-Za-z]{2}$/.test(draft.province.trim())) problems.province = 'address.problem.province'
+  if (inItaly(draft) && draft.postalCode.trim() !== '' && !/^\d{5}$/.test(draft.postalCode.trim())) problems.postalCode = 'address.problem.capIt'
   for (const [field, max] of [['name', 200], ['line1', 200], ['line2', 200], ['city', 100], ['province', 50], ['contactName', 200], ['phone', 50], ['deliveryNotes', 1000]] as const) {
     if (draft[field].trim().length > max) problems[field] = 'address.problem.tooLong'
   }

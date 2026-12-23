@@ -9,6 +9,8 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
+import { HurtCallWindow } from '../../plant/incidents/hurt-calls/HurtCallWindow'
+import { INCIDENT_NAMESPACES } from '../../plant/incidents/view/parts'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import {
   callCounts,
@@ -87,6 +89,8 @@ function Container() {
   const [chartBy, setChartBy] = useState<ChartBy>('kind')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<CallsModel['notice']>(null)
+  /** The closed call for a hurt person whose words are open in their window. */
+  const [healthOf, setHealthOf] = useState<string | null>(null)
   const [detail, setDetail] = useState<CallsModel['detail']>(null)
   const [dialog, setDialog] = useState<CallDialog | null>(null)
   const readId = useRef(0)
@@ -353,47 +357,55 @@ function Container() {
   }
 
   return (
-    <CallsView
-      model={model}
-      phones={chartSite ? <CallPhones siteId={chartSite.id} siteName={chartSite.name} prefix={prefix} /> : null}
-      actions={{
-        onAddress: (next) => {
-          setNotice(null)
-          go(next)
-        },
-        onMore: () => {
-          if (!cursor || loadingMore) return
-          setLoadingMore(true)
-          const id = readId.current // N33: a page of the old filter never comes under the new one
-          listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, cursor, limit: PAGE, partyId, f, q: address.q })
-            .then((page) => {
-              if (id !== readId.current) return
-              setRows((current) => ({ items: [...(current.items ?? []), ...page.calls.filter((call) => !(current.items ?? []).some((row) => row.id === call.id))], problem: null }))
-              setCursor(page.nextCursor)
-            })
-            .catch((error: unknown) => id === readId.current && setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
-            .finally(() => setLoadingMore(false))
-        },
-        onRetry: () => {
-          void load()
-          void loadSite()
-        },
-        onChartBy: setChartBy,
-        onAcknowledge: acknowledge,
-        onComing: coming,
-        onHere: (id) => say(id, hereAtCall, 'notice.here'),
-        onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
-        onDialog: openDialog,
-        onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
-        onJobOpen: jobOpen,
-        onSolve: solve,
-        onCancel: cancel,
-        onJob: () => void job(),
-        onRetryDetail: () => {
-          if (address.open) void readDetail(address.open)
-        },
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <>
+      <CallsView
+        model={model}
+        phones={chartSite ? <CallPhones siteId={chartSite.id} siteName={chartSite.name} prefix={prefix} /> : null}
+        actions={{
+          onAddress: (next) => {
+            setNotice(null)
+            go(next)
+          },
+          onMore: () => {
+            if (!cursor || loadingMore) return
+            setLoadingMore(true)
+            const id = readId.current // N33: a page of the old filter never comes under the new one
+            listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, cursor, limit: PAGE, partyId, f, q: address.q })
+              .then((page) => {
+                if (id !== readId.current) return
+                setRows((current) => ({ items: [...(current.items ?? []), ...page.calls.filter((call) => !(current.items ?? []).some((row) => row.id === call.id))], problem: null }))
+                setCursor(page.nextCursor)
+              })
+              .catch((error: unknown) => id === readId.current && setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
+              .finally(() => setLoadingMore(false))
+          },
+          onRetry: () => {
+            void load()
+            void loadSite()
+          },
+          onChartBy: setChartBy,
+          onAcknowledge: acknowledge,
+          onComing: coming,
+          onHere: (id) => say(id, hereAtCall, 'notice.here'),
+          onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
+          onDialog: openDialog,
+          onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
+          onJobOpen: jobOpen,
+          onSolve: solve,
+          onCancel: cancel,
+          onJob: () => void job(),
+          onRetryDetail: () => {
+            if (address.open) void readDetail(address.open)
+          },
+          onOpenHealth: setHealthOf,
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+      {healthOf ? (
+        <WithMessages namespaces={INCIDENT_NAMESPACES}>
+          <HurtCallWindow callId={healthOf} onClose={() => setHealthOf(null)} />
+        </WithMessages>
+      ) : null}
+    </>
   )
 }

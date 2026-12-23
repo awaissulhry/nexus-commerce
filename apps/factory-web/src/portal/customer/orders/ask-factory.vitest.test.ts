@@ -17,15 +17,15 @@ const open = (kind: AskChoice['kind']): AskChoice => ({ kind, possible: true, he
 const closed = (kind: AskChoice['kind']): AskChoice => ({ kind, possible: false, held: { words: { it: 'No.', en: 'No.' } }, waiting: null })
 const waits = (kind: AskChoice['kind'], requestId: string, day: string | null = '2026-12-20'): AskChoice => ({ kind, possible: false, held: null, waiting: { requestId, day } as AskChoice['waiting'] })
 const every = [open('CHANGE'), open('CANCEL'), open('DESIGN'), open('RUSH'), open('HOLD'), open('SPLIT_SHIPMENT'), open('SAMPLE_ROUND')]
-const all = { choices: every, mayAsk: true, mayReport: true, mayChat: true }
+const all = { choices: every, whole: { day: true, address: true }, mayAsk: true, mayReport: true, mayChat: true }
 const idsOf = (doors: readonly AskDoor[]) => doors.map((door) => door.id)
 
 describe('the doors of "Ask the factory"', () => {
   it('stand in one order: a line first, the chat last', () => {
-    expect(idsOf(askDoorsOf(all))).toEqual(['LINE', 'DESIGN', 'RUSH', 'HOLD', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND', 'WRONG', 'CANCEL', 'CHAT'])
+    expect(idsOf(askDoorsOf(all))).toEqual(['LINE', 'DESIGN', 'DAY', 'ADDRESS', 'HOLD', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND', 'WRONG', 'CANCEL', 'CHAT'])
   })
   it('an ask that cannot be used is not there, never grey: the customer cannot change it', () => {
-    expect(idsOf(askDoorsOf({ ...all, choices: [open('CHANGE'), closed('CANCEL'), closed('HOLD')] }))).toEqual(['LINE', 'WRONG', 'CHAT'])
+    expect(idsOf(askDoorsOf({ ...all, whole: { day: false, address: false }, choices: [open('CHANGE'), closed('CANCEL'), closed('HOLD')] }))).toEqual(['LINE', 'WRONG', 'CHAT'])
   })
   it('one that waits stays, with its take-back; a line takes one more change while the first waits', () => {
     const doors = askDoorsOf({ ...all, choices: [waits('CHANGE', 'r-1'), waits('HOLD', 'r-2')] })
@@ -34,7 +34,7 @@ describe('the doors of "Ask the factory"', () => {
   })
   it('where the factory suggests something else it is the customer’s turn', () => {
     const doors = askDoorsOf({ ...all, choices: [{ ...waits('RUSH', 'r-3'), waiting: { requestId: 'r-3', day: null, status: 'COUNTERED' } as AskChoice['waiting'] }] })
-    expect(doors.find((door) => door.id === 'RUSH')?.waiting).toEqual({ requestId: 'r-3', day: null, suggested: true })
+    expect(doors.find((door) => door.id === 'DAY')?.waiting).toEqual({ requestId: 'r-3', day: null, suggested: true })
   })
   it('a colleague who does not order says what is wrong and writes; one who only reads has the chat', () => {
     expect(idsOf(askDoorsOf({ ...all, mayAsk: false }))).toEqual(['WRONG', 'CHAT'])
@@ -58,19 +58,19 @@ describe('the window', () => {
   it('says once what an ask is, then one card for each door; "Change a line" is a link to the lines of THIS order', () => {
     const html = draw()
     expect(textOf(html)).toContain('The factory says yes or no. Nothing changes before that.')
-    for (const words of ['Change a line', 'I need it sooner', 'Wait with this order', 'Ship what is ready', 'Another sample first', 'Something is wrong', 'Cancel this order', 'Ask something else']) expect(textOf(html), words).toContain(words)
+    for (const words of ['Change a line', 'Another day', 'Another address', 'Wait with this order', 'Ship what is ready', 'Another sample first', 'Something is wrong', 'Cancel this order', 'Ask something else']) expect(textOf(html), words).toContain(words)
     expect(html).toContain('href="/p/BRAND-ALPHA/orders/order-14?tab=lines"')
     expect(html).not.toContain('aria-disabled="true"')
   })
   it('an ask that waits: the day it was asked and "Take it back" in its card, no arrow', () => {
-    const html = draw({ doors: askDoorsOf({ ...all, choices: [waits('RUSH', 'r-9')] }) })
-    const card = html.slice(html.indexOf('data-choice="RUSH"'), html.indexOf('data-choice="WRONG"'))
+    const html = draw({ doors: askDoorsOf({ ...all, whole: { day: true, address: false }, choices: [waits('RUSH', 'r-9')] }) })
+    const card = html.slice(html.indexOf('data-choice="DAY"'), html.indexOf('data-choice="WRONG"'))
     expect(textOf(card)).toMatch(/You asked for it on .*20.*The factory answers\./)
     expect(textOf(card)).toContain('Take it back')
     expect(card).not.toContain('chevron-right')
   })
   it('the factory suggests something else: said, with one button to look at it; no take-back there', () => {
-    const html = draw({ doors: [{ id: 'RUSH', waiting: { requestId: 'r-3', day: null, suggested: true } }] })
+    const html = draw({ doors: [{ id: 'DAY', waiting: { requestId: 'r-3', day: null, suggested: true } }] })
     expect(textOf(html)).toContain('The factory suggests something else.')
     expect(textOf(html)).toContain('Look at it…')
     expect(textOf(html)).not.toContain('Take it back')
@@ -82,7 +82,7 @@ describe('the window', () => {
     expect(textOf(failed)).toContain('Something is wrong')
   })
   it('Italian speaks to a company (voi), with a word for every door', () => {
-    expect(textOf(draw({}, 'it'))).toContain('Mi serve prima')
+    expect(textOf(draw({}, 'it'))).toContain('Un altro giorno')
     for (const locale of ['en', 'it'] as const)
       for (const id of [...idsOf(askDoorsOf(all)), 'RESUME']) for (const part of ['title', 'hint']) expect(CATALOGUE[locale]['portal-order-page']![`askFactory.${id}.${part}`], `${locale} ${id}.${part}`).toBeTruthy()
   })

@@ -257,6 +257,10 @@ export const sendBack = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>
 
 const appliedAnswer = z.object({ count: countRecordSchema, moves: z.array(z.object({ id: z.string(), lineId: z.string(), seq: z.number(), direction: z.enum(['IN', 'OUT']), baseQuantity: z.string() })) })
 /** gh-s4 (glitch hunt SK-4): `lockReason` — why the differences go into a soft-locked month (the API asked it). */
+/** One press: the yes and the differences in the stock, by the same person. */
+export const approveAndWrite = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, lockReason?: string) =>
+  api.post(`${countPath(count.id)}/approve`, { body: { version: count.version, write: true, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }, schema: appliedAnswer, ...key() })
+
 export const applyCount = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, lockReason?: string) =>
   api.post(`${countPath(count.id)}/apply`, { body: { version: count.version, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }, schema: appliedAnswer, ...key() })
 

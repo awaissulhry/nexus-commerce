@@ -47,7 +47,7 @@ import { NumberLine } from './calls/view/NumberLine'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
-import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
+import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runReleaseUndo } from './basket/undo/release'
 import { runDoneUndo } from './basket/undo/done'
@@ -59,6 +59,7 @@ import { guardSamePlace } from './frame/same-place'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
+import { forgetIncidentStart } from './tasks/incident/starts'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
 import { FloorChatHost } from './chat/FloorChatHost'
@@ -318,6 +319,14 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // A share-out, or something told, that waited here has its answer: the bar never goes on saying that it waits.
+  const keptShare = undo.entry?.kind === 'give' || undo.entry?.kind === 'told' ? (undo.entry.kept?.clientEventId ?? null) : null
+  const keptAnswer = keptShare === null ? undefined : queueSnapshot.items.find((item) => item.clientEventId === keptShare)
+  useEffect(() => {
+    if (keptShare === null || !keptAnswer) return
+    if (keptAnswer.state === 'recorded' && keptAnswer.result) undoStore.settle(keptShare, keptAnswer.result.id)
+    if (keptAnswer.state === 'refused' && keptAnswer.refusal?.final) undoStore.settle(keptShare, null)
+  }, [keptShare, keptAnswer])
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
@@ -437,6 +446,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       setSessionLocale(null)
       forgetSessionLocales(sessionMemory) // owr-s5-f4 (N6): never kept after sign-out
       forgetAllDepartments() // N27: a leader's All departments, never kept after sign-out
+      forgetIncidentStart() // the names of the people of the site
       setSwitched(null)
       setArriving(false)
       setCrewStep(null)
@@ -938,10 +948,11 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
+  if (entry.kind === 'told') return undoStore.finish(await runToldUndo(api, queue, online, entry).catch(() => 'failed' as const))
   if (entry.kind === 'release') return undoStore.finish(await runReleaseUndo(api, online, entry).catch(() => 'failed' as const))
-  const hand = entry.kind === 'give' ? runGiveUndo(api, entry) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
+  const hand = entry.kind === 'give' ? (entry.kept ? runKeptShareUndo(api, queue, online, entry) : runGiveUndo(api, entry)) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
   const result = await hand.catch(() => 'failed' as const)
-  if (typeof result === 'object') return undoStore.ask(result)
+  if (typeof result === 'object' && result.kind === 'asks') return undoStore.ask(result)
   undoStore.finish(result)
 }
 

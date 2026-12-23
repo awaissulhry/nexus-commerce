@@ -34,7 +34,7 @@ const comingSchema = z.object({
   mayReceive: z.boolean(),
 })
 export type Coming = z.infer<typeof comingSchema>
-const customerSchema = z.object({ orderId: z.string(), number: z.string(), companyId: z.string(), customer: named, things: z.number(), first: z.array(thing), wantedBy: z.string().nullable(), saidAll: z.object({ at: z.string(), by: z.string().nullable() }).nullable(), mayReceive: z.boolean() })
+const customerSchema = z.object({ orderId: z.string(), number: z.string(), companyId: z.string(), customer: named, things: z.number(), first: z.array(thing), wantedBy: z.string().nullable(), saidAll: z.object({ at: z.string(), by: z.string().nullable() }).nullable(), waits: z.boolean(), mayReceive: z.boolean() })
 export type FromCustomer = z.infer<typeof customerSchema>
 const cameSchema = z.object({
   receiptId: z.string(),
@@ -181,7 +181,7 @@ const customerWindow = z.object({
   order: z.object({ id: z.string(), number: z.string(), companyId: z.string() }),
   customer: named,
   site: place,
-  lines: z.array(z.object({ item: z.object({ id: z.string(), code: z.string(), name: z.string(), tracking: z.string() }), colour: named.nullable(), uom, open: z.string(), place: place.nullable() })),
+  lines: z.array(z.object({ item: z.object({ id: z.string(), code: z.string(), name: z.string(), tracking: z.string() }), colour: named.nullable(), uom, open: z.string(), came: z.boolean(), place: place.nullable() })),
   places: z.array(place),
 })
 export type CustomerFacts = z.infer<typeof customerWindow>

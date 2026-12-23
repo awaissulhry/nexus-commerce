@@ -1,6 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { COMMERCE_IMPORTER_KEY } from '@nexus/factory-domain/product/commerce-import/importer'
 import { commerceImportInfo, type CommerceImportView, type StartedStylesView } from '@nexus/factory-domain/product/commerce-import/source'
@@ -8,6 +7,7 @@ import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permis
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf, STYLE_SCOPE } from '../styles/store'
+import { getImport } from '../../../platform/imports/jobs'
 
 /**
  * The Commerce import's reads (B-W2b-209):
@@ -28,7 +28,7 @@ export function commerceImport(): CommerceImportView {
 
 export async function startedStyles(caller: CommandCaller, jobId: string): Promise<StartedStylesView> {
   const actor = actorOf(contextOf(caller))
-  if (!isUuid(jobId)) throw new NotFoundError('Import not found.')
+  await getImport(caller, jobId) // an import they do not see is one nobody knows
   return caller.withClient(async (client) => {
     const job = await client.importJob.findUnique({ where: { id: jobId }, select: { id: true, importerKey: true, status: true, companyId: true, applyRequestedAt: true } })
     const scope = { companyId: job?.companyId ?? null }

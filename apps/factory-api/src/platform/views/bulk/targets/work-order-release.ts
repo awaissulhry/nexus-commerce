@@ -20,7 +20,9 @@ import { BulkRowRefused, defineBulkTarget } from '../target'
 const held = (row: ReleaseRow): BulkRefusal | null => {
   if (!beforeRelease(row)) return { code: 'held', status: row.status }
   // owr-ov-b2 (BLOCKS B19): `passable` — the screen offers the record's "Release as is…" for the row.
-  return row.blocking.length > 0 ? { code: 'held', field: 'status', status: row.status, reasons: row.blocking, ...(row.passable ? { passable: true } : {}) } : null
+  // What its orders ask, in words: the row waits for a person's own words, so the preview never says that it will be released.
+  const said = row.asks.flatMap((ask) => (ask.said ? [ask.said] : []))
+  return row.blocking.length + said.length > 0 ? { code: 'held', field: 'status', status: row.status, reasons: row.blocking, ...(said.length > 0 ? { said } : {}), ...(row.passable ? { passable: true } : {}) } : null
 }
 
 export const workOrderRelease = defineBulkTarget<ReleaseRow>({
@@ -40,7 +42,13 @@ export const workOrderRelease = defineBulkTarget<ReleaseRow>({
     try {
       return await releaseRow(caller, row, version, idempotencyKey)
     } catch (error) {
-      if (error instanceof ReleaseBlockedError) throw new BulkRowRefused({ code: 'held', field: 'status', status: row.status, reasons: [...error.codes], ...(row.passable ? { passable: true } : {}) })
+      if (error instanceof ReleaseBlockedError) {
+        // A wish that came after the preview is said too: the refusal has its words.
+        const passed = (error.issues ?? []).filter((issue) => issue.path.startsWith('override/'))
+        const said = passed.flatMap((issue) => (issue.words && !(error.codes as readonly string[]).includes(issue.path.slice('override/'.length)) ? [issue.words] : []))
+        const passable = row.passable || (passed.length > 0 && passed.length === error.issues?.length)
+        throw new BulkRowRefused({ code: 'held', field: 'status', status: row.status, reasons: [...error.codes], ...(said.length > 0 ? { said } : {}), ...(passable ? { passable: true } : {}) })
+      }
       throw error
     }
   },

@@ -40,6 +40,10 @@ export const inviteContract = defineContract({
       link: z.string().optional(),
       /** Only with `link`: why no mail goes — none can, or this address is blocked. */
       because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
+      /** Only with `sent` from the factory's own mailbox: the code to tell this person by voice, once. Never in the mail, never stored. */
+      code: z.string().optional(),
+      /** Only with `already_sent`: the link asks a code that was shown once, by the first answer. Lost: invite the person again. */
+      codeGone: z.literal(true).optional(),
     }),
   },
 })
@@ -47,7 +51,7 @@ export const inviteContract = defineContract({
 export const sendInvitationAgainContract = defineContract({
   params: input({ invitationId: id() }),
   /** `delivery`: `sent`; `not_sent`: the mail did not go (the new link reached nobody); `already_sent`: a repeated key. */
-  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) },
+  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']), /** As for an invitation: the code to tell by voice, once. */ code: z.string().optional(), codeGone: z.literal(true).optional() }) },
 })
 
 export const revokeInvitationContract = defineContract({
@@ -57,13 +61,15 @@ export const revokeInvitationContract = defineContract({
 
 export const previewInvitationContract = defineContract({
   body: input({ token: tokenText }),
-  response: { 200: output({ tenant: output({ name: z.string() }), email: z.string(), displayName: z.string(), expiresAt: instant() }) },
+  response: { 200: output({ tenant: output({ name: z.string() }), email: z.string(), displayName: z.string(), expiresAt: instant(), /** The page asks the code the office told. */ asksCode: z.boolean() }) },
 })
 
 export const acceptInvitationContract = defineContract({
   body: input({
     token: tokenText,
     password: z.string().min(1).max(1024),
+    /** The code the office told (`asksCode`). */
+    code: z.string().trim().max(20).optional(),
     displayName: z.string().trim().min(1).max(200).optional(),
     /** The language they chose to read in (their browser's or the one picked on the page): the app stays in it. Absent: the invitation's. */
     locale: language.optional(),

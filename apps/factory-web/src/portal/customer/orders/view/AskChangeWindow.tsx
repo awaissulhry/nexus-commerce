@@ -2,7 +2,7 @@
 
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ChevronRight, Clock, Columns3, Image as ImageIcon, MessageCircle, Pause, Play, Shirt, TriangleAlert, Truck, X } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, ChevronRight, Columns3, Image as ImageIcon, MapPin, MessageCircle, Pause, Play, Shirt, TriangleAlert, Truck, X } from 'lucide-react'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { AskDoor, DoorId } from '../ask-doors'
@@ -40,7 +40,8 @@ export interface AskChangeWindowActions {
 const LOOK: Readonly<Record<DoorId, { readonly icon: ReactNode; readonly tone: string }>> = {
   LINE: { icon: <Columns3 size={17} />, tone: 'blue' },
   DESIGN: { icon: <ImageIcon size={17} />, tone: 'blue' },
-  RUSH: { icon: <Clock size={17} />, tone: 'orange' },
+  DAY: { icon: <CalendarClock size={17} />, tone: 'orange' },
+  ADDRESS: { icon: <MapPin size={17} />, tone: 'blue' },
   HOLD: { icon: <Pause size={17} />, tone: 'slate' },
   RESUME: { icon: <Play size={17} />, tone: 'emerald' },
   SPLIT_SHIPMENT: { icon: <Truck size={17} />, tone: 'slate' },

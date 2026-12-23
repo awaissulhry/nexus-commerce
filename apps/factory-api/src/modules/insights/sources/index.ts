@@ -34,6 +34,7 @@ import { reminders } from './reminders'
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
 import { floorAsks } from './floor-asks'
+import { accidentsReported, inailDeadlines } from './accidents'
 import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
@@ -93,6 +94,9 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   MACHINE_BROKEN: machinesBroken,
   // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).
   MAIL_STOPPED: mailStopped,
+  // Accidents to read or to judge, and the hours the law gives for the report to INAIL.
+  ACCIDENT_REPORTED: accidentsReported,
+  INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,

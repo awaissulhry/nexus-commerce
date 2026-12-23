@@ -286,7 +286,7 @@ describe('what stops a quote, in words', () => {
   it('no tax details: said, and it stops neither the approval nor the send', () => {
     const issues = quoteIssues(facts({ party: { status: 'ACTIVE', legalName: 'Cliente Fittizio', taxMode: null, viesValid: false, viesMessage: null } }))
     expect(issues.map((issue) => [issue.code, issue.severity, issue.path])).toEqual([['VAT_UNDECIDED', 'WARNING', 'party/taxIdentity']])
-    expect(issues[0]!.message).toContain('VAT is added later')
+    expect(issues[0]!.message).toContain('VAT comes with the invoice')
     expect(submitBlockers(issues)).toEqual([])
     expect(sendBlockers(issues, 'DRAFT', false)).toEqual([])
   })

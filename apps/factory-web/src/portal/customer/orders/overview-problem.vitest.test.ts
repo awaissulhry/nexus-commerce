@@ -124,7 +124,7 @@ describe('the problems it reported on this order, and Report a problem', () => {
   })
 
   it('the ⋯ and the window of asks offer it; the band never has a button of its own for it while the order is in work', () => {
-    const band = orderBandOf({ words: orderWords('en'), record: betaRecord(), prefix: PREFIX, facts: { ask: { held: null } }, onWrong: () => undefined })
+    const band = orderBandOf({ words: orderWords('en'), record: betaRecord(), prefix: PREFIX, facts: { ask: { held: null } }, onAsk: () => undefined, onWrong: () => undefined })
     expect(band.actions?.map((action) => action.id)).toEqual(['ask'])
   })
 })

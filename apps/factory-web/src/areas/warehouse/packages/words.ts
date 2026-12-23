@@ -43,6 +43,7 @@ export const courierWords = (t: Translate, pack: Pick<OfficePackage, 'courier' |
 }
 /** Who pays; a sum only for a person who sees prices (else the answer holds none). */
 export function transportWords({ t, locale }: Pick<OfficeWords, 't' | 'locale'>, transport: OfficePackage['transport']): string {
+  if (transport.decided === false) return t('facts.pays_open')
   if (transport.payer !== 'CUSTOMER') return t(`facts.pays_${transport.payer}`)
   if (transport.price === undefined) return t('facts.pays_CUSTOMER_hidden')
   return transport.price === null ? t('facts.pays_CUSTOMER_open') : t('facts.pays_CUSTOMER', { price: formatMoney(transport.price / 100, transport.currency, locale) })

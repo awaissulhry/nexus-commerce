@@ -27,12 +27,15 @@ import { QUALITY_ALERT_RULES } from '../../../modules/quality/rules/notices'
 // B-W2b-125: a new incident report to the safety roles; an INAIL filing's reminders before and at its 48-hour deadline.
 import { INCIDENT_RULES } from '../../../modules/safety/incidents/notices'
 import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
+// A stock count waits for its second person, or for who may correct the stock.
+import { COUNT_NOTICE_RULES } from '../../../modules/inventory/counts/notices'
 // B-W2b-177: a document of a record stops being valid soon (SYSTEM to the record's owner and followers).
 import { EXPIRY_RULES } from '../../files/expiry/notices'
 // B-W2b-F17: the holder of a dead link with no renewer asked for a new one (SYSTEM to the person who made the link).
 import { LINK_RULES } from '../../links/notices'
 // The first visit by a link (to who made it); a login that is possible now (to who made the customer).
 import { PARTNER_NOTICE_RULES } from '../../auth/partners/notices'
+import { LOGIN_NOTICE_RULES } from '../../auth/office/notices'
 // B-W2b-226: change requests and change orders (PRD-175: who triages, the style's owner, approvers, the author, supervisors).
 import { CHANGE_RULES } from '../../../modules/product/changes/notices'
 // B-W2b-307: the approval engine's requests to their deciders and the decision to who asked; an SMV change to its approvers.
@@ -85,6 +88,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...COMPLAINT_RULES,
   // The factory's own mailbox stopped or its day is full (ALERT to the holders of integrations.manage); done when mail goes again.
   ...MAILBOX_RULES,
+  // Five wrong codes ended the mailed link of an office person (ALERT to who sent it).
+  ...LOGIN_NOTICE_RULES,
   // B-W2b-24: the restore drill is due within 14 days (SYSTEM to the holders of security.view).
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).
@@ -102,6 +107,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...INCIDENT_RULES,
   // quality.release_waits (ASSIGNMENT to who keeps the missing paper, or may release a checked basket as the second person).
   ...RELEASE_WAIT_RULES,
+  // inventory.count_changed, submitted (APPROVAL to who may say the second yes, or apply it); settled when it is answered.
+  ...COUNT_NOTICE_RULES,
   // B-W2b-177: a document expires within 30, then 7 days (SYSTEM to who added it and the record's followers).
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).

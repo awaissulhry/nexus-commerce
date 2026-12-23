@@ -13,6 +13,7 @@ import { piecesOfRow, requestsOf } from '../list-view-model' // next round 2026-
 import type { CustomerGroup } from '../../../../lib/order-groups/groups'
 import { waitsChipOf } from '../../../../lib/order-waits/chip' // N14 (Session 3 PR 2)
 import { waitsWordsFor } from '../../../../lib/order-waits/words'
+import { IN_WORK } from './in-work'
 
 /**
  * owb-po7.1 — the portal sheet read → the sheet's rows: ONE P row per order (an ORDER, a sent REQUEST or a DRAFT) and ONE C row per line
@@ -267,7 +268,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
  * tab holds the rows of its life words — In work: Sent…Ready to ship · Shipped: Shipped, At our warehouse · Delivered · Drafts.
  */
 export function tabHolds(filter: PortalSheetFilter, life: OrderLife): boolean {
-  if (filter === 'OPEN') return life === 'SENT' || life === 'CONFIRMED' || life === 'IN_PRODUCTION' || life === 'READY_TO_SHIP'
+  if (filter === 'OPEN') return IN_WORK.includes(life)
   if (filter === 'SHIPPED') return life === 'SHIPPED' || life === 'AT_OUR_WAREHOUSE'
   if (filter === 'DELIVERED') return life === 'DELIVERED'
   if (filter === 'DRAFT') return life === 'DRAFT'

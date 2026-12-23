@@ -35,7 +35,7 @@
     "title": "Chiamate",
     "none": "Nessuna chiamata aperta.",
     "unknown": "Le chiamate non si leggono ora. Tornano da sole.",
-    "saved": "Salvata su questo tablet"
+    "saved": "Salvata su questo dispositivo"
   },
   "status": {
     "SENT": "Inviata",
@@ -174,7 +174,7 @@
   "behalf": {
     "lead": "Registra il lavoro di chi non ha potuto scansionare. Quale postazione?",
     "station": "Postazioni",
-    "offline": "Nessuna rete: l'inserimento resta su questo tablet, e si scansiona solo un fascio che questo tablet può leggere.",
+    "offline": "Nessuna rete: l'inserimento resta su questo dispositivo, e si scansiona solo un fascio che questo dispositivo può leggere.",
     "nobody": "Ora non si può nominare nessuno: prima va confermata l'informativa.",
     "person": "Chi ha fatto il lavoro?",
     "scan": "Scansiona il fascio",
@@ -237,7 +237,7 @@
   },
   "held": {
     "offline": "Serve la rete: firma un documento. Aspetta che la rete torni.",
-    "saved": "La tua risposta è salvata su questo tablet.",
+    "saved": "La tua risposta è salvata su questo dispositivo.",
     "noAnswer": "Il tuo ruolo non risponde alle chiamate.",
     "own": "È un tuo lavoro: decide un altro capo squadra.",
     "withOffice": "L'hai mandato all'ufficio: decide lì.",

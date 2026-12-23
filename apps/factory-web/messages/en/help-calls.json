@@ -159,8 +159,8 @@
   },
   "keys": {
     "title": "Keys",
-    "ack": "Acknowledge the call shown",
-    "done": "Done: solved, with how",
+    "ack": "Acknowledge the call shown (never for a person hurt)",
+    "done": "Done: solved, with how (never for a person hurt)",
     "next": "Next / previous call"
   },
   "person": {
@@ -231,7 +231,9 @@
     "cameOnly": "Said it at {time}",
     "cameNot": "Said it at {time}, then could not come",
     "healthHidden": "Kept for the safety people: it is about somebody’s health.",
-    "report": "Accident report {number}"
+    "report": "Accident report {number}",
+    "openHealth": "Who called and what was said",
+    "openHealthHint": "Each opening is recorded."
   },
   "step": {
     "SENT": "Sent",

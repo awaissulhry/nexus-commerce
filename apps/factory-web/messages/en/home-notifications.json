@@ -221,6 +221,11 @@
         "releaseBothPapers": "Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket",
         "releaseCertificate": "Basket {record} passed its check. The certificate is missing: add it, then release the basket"
       },
+      "counts": {
+        "second": "{actor} asks you for the second yes: count {record} of {title}",
+        "apply": "{actor} counted {title}. Look at count {record} and write it into the stock",
+        "approved": "{actor} said yes to count {record} of {title}: write it into the stock"
+      },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
       "chatNotSent": "Your message for the customer did not go ({record}): open it to see why",
@@ -335,6 +340,9 @@
         "cameIn": "First visit: {title} of {record} is in the portal",
         "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",
         "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
+      },
+      "logins": {
+        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail"
       },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",

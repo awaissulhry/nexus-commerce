@@ -9,6 +9,7 @@ import {
   PACKAGE_LIMITS,
   PACKAGE_MAKERS,
   PACKAGE_PAYERS,
+  PAYER_CHOICES,
   PACKAGE_PLACES,
   PACKAGE_SIDES,
   PACKAGE_STAGES,
@@ -50,7 +51,8 @@ const askShape = {
 
 const addressOut = output({ from: z.enum(PACKAGE_ADDRESS_FROM), name: z.string(), lines: z.string(), postcode: z.string().nullable(), city: z.string(), country: z.string().nullable(), phone: z.string().nullable() })
 const courierOut = output({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() })
-const transportOut = output({ payer: z.enum(PACKAGE_PAYERS), /** Minor units; null: no price is known yet. Left out for who sees no price. */ price: money.price(amountMinor().nullable()), currency: currency() })
+/** `decided`: false while nobody chose who pays and we did not answer: the customer reads that we tell it. */
+const transportOut = output({ payer: z.enum(PACKAGE_PAYERS), decided: z.boolean(), /** Minor units; null: no price is known yet. Left out for who sees no price. */ price: money.price(amountMinor().nullable()), currency: currency() })
 const refusal = output({ code: z.enum(REFUSAL_CODES), words: z.string().nullable() }).nullable()
 
 // ---- the customer ---------------------------------------------------------------------------------------------------------------------
@@ -65,6 +67,8 @@ const portalPiece = output({
   colour: z.string(),
   /** null: made to measure (one garment, one rider). */
   size: z.string().nullable(),
+  /** Made to measure: for whom, as the customer wrote it; null: not known, or not made to measure. */
+  person: z.string().nullable(),
   picture,
 })
 const portalShare = output({ piece: portalPiece, quantity: z.number().int() })
@@ -133,6 +137,7 @@ const portalPackage = output({
       carrierName: z.string().nullable(),
       tracking: z.array(output({ number: z.string(), url: z.string().nullable() })),
       expectedOn: instant().nullable(),
+      packedAt: instant().nullable(),
       leftAt: instant().nullable(),
       arrivedAt: instant().nullable(),
       pieces: z.number().int(),
@@ -261,6 +266,8 @@ const officePackage = output({
   courier: courierOut,
   label: output({ fileId: id(), name: z.string() }).nullable(),
   transport: transportOut,
+  /** Nobody said who pays: the office says it with its yes. `last`: what it said the last time for this customer; null: never yet. */
+  payerAsk: output({ last: z.enum(PAYER_CHOICES).nullable() }).nullable(),
   wantedOn: businessDate().nullable(),
   leavesOn: businessDate().nullable(),
   whenNotReady: z.enum(WHEN_NOT_READY),
@@ -313,7 +320,7 @@ export const officeOneContract = defineContract({
   response: { 200: output({ package: officePackage, /** "Another piece…": the customer's other free pieces, for each line that misses one. */ others: z.array(output({ lineId: id(), pieces: z.array(output({ piece: officePiece, ready: z.number().int(), same: z.boolean(), after })) })), couriers: z.array(z.string()) }) },
 })
 const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.number().int().min(0).max(L.quantity), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable(), offers: z.array(input({ answer: z.enum(OFFER_ANSWERS), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable() })).max(L.offers).optional() })
-export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional() }), response: oneOffice })
+export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional(), /** Who pays the transport, when nobody said it (`payerAsk`). */ payer: z.enum(PAYER_CHOICES).optional() }), response: oneOffice })
 export const officeChangeContract = defineContract({
   params: packageParams,
   body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }),

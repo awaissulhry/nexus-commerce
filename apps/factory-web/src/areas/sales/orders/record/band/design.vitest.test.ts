@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf } from './model'
+import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -62,6 +62,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designFilesOf(order)).toEqual(['f-pic', 'f-1', 'f-2'])
     expect(designFilesOf({ ...order, pictureFileId: null })).toEqual(['f-1', 'f-pic', 'f-2'])
     expect([designFilesOf({ lines: [{}] }), designFilesOf(null)]).toEqual([[], []])
+    // All of them: what one question cannot hold is counted, never dropped here in silence.
+    expect(designFilesOf({ lines: Array.from({ length: DESIGNS_IN_ONE + 3 }, (_, place) => ({ artwork: [{ fileId: `f-${place}` }] })) })).toHaveLength(DESIGNS_IN_ONE + 3)
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', others: ['f-1', 'f-2'], language: 'en', today: '2026-12-08', question: (n) => n }).fileIds).toEqual(['f-pic', 'f-1', 'f-2'])
   })
   it('the state is the latest ARTWORK / PROOF request — the band\'s Design tag', () => {
@@ -69,11 +71,15 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designStateOf([{ kind: 'ARTWORK', status: 'REFUSED', createdAt: '2026-11-01T00:00:00Z' }])).toBe('CHANGE')
     expect(designStateOf([{ kind: 'SAMPLE', status: 'OPEN', createdAt: '2026-11-01T00:00:00Z' }])).toBeNull()
     expect(designStateOf([{ kind: 'ARTWORK', status: 'WITHDRAWN', createdAt: '2026-11-01T00:00:00Z' }])).toBeNull()
+    // Approved, and the order has another picture since: said, with "Ask again".
+    expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', pictureBefore: true }])).toBe('BEFORE')
+    expect(bandTagsOf({ life: 'CONFIRMED', design: 'BEFORE' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BEFORE' })
+    expect(read('../view/overview/FlowParts.tsx')).toContain("design.state === 'BEFORE' && !design.toOffice ? 'design.again'")
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'WAITS' })[0]).toMatchObject({ kind: 'DESIGN', key: 'tag.DESIGN_WAITS' })
     expect(read('../view/OrderRecordView.tsx')).toContain('design: model.flow?.design.state ?? null')
     expect(designDueOf('2026-11-28')).toBe('2026-12-05T12:00:00.000Z')
   })
   it('every new word in English and Italian', () => {
-    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.BEFORE', 'design.again', 'tag.DESIGN_BEFORE', 'owr.make.state.BEFORE', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

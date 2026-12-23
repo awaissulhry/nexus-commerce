@@ -559,10 +559,10 @@ export function confirmDocument(api: ApiClient, styleId: string, documentId: str
 
 /**
  * A wrong signed file is no paper any more (it is kept); `back`: it is one again. The one confirmed before it is in force meanwhile, or none.
- * Answers the shipments that left with a copy of it already.
+ * Answers the shipments that left with a copy of it already, and whether the file is the one in force now (put back, it may be an older version).
  */
-export const takeBackDocument = async (api: ApiClient, styleId: string, documentId: string, fileId: string, back = false, idempotencyKey?: string): Promise<WentOut | null> =>
-  (await api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/${back ? 'put-back' : 'take-back'}`, { schema: takenBack, ...(idempotencyKey ? { idempotencyKey } : key()) })).wentOut
+export const takeBackDocument = async (api: ApiClient, styleId: string, documentId: string, fileId: string, back = false, idempotencyKey?: string): Promise<{ readonly wentOut: WentOut | null; readonly inForce: boolean }> =>
+  api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/${back ? 'put-back' : 'take-back'}`, { schema: takenBack, ...(idempotencyKey ? { idempotencyKey } : key()) })
 
 const oneDownload = z.object({ download: presignedSchema })
 

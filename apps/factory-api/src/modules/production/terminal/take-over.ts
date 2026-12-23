@@ -8,7 +8,7 @@ import { basketTeamOf, basketTeamsOf, orderFactsOf } from '../baskets/store'
 import { basketPlacesOf } from '../baskets/board-store'
 import { leaderTeam } from '../baskets/team'
 import type { BundleRow } from '../bundles/store'
-import { givenToday } from '../dispatch/gives'
+import { giveDaysOf, givenToday } from '../dispatch/gives'
 import { systemView } from '../scans/access'
 import type { Reader, ScanHeader } from '../scans/store'
 import { readRow, type TimingScanRow } from './store'
@@ -58,7 +58,7 @@ export async function takeOverFactsOf(caller: CommandCaller, context: FloorConte
     const inNeed = async () =>
       (team !== null && basketTeamsOf(order.teams, input.bundle.id).includes(team.id)) ||
       // S5 N25: given to them today (dispatch/gives.ts), never a give of another day.
-      (await givenToday(db, { siteId: input.workOrder.siteId, workerId: context.actorId, bundleId: input.bundle.id, workOrderId: input.workOrder.id, operationId: (await basketPlacesOf(db, [input.bundle.id])).get(input.bundle.id)?.operationId ?? null, now: serverClock.now() }))
+      (await givenToday(db, { siteId: input.workOrder.siteId, workerId: context.actorId, bundleId: input.bundle.id, workOrderId: input.workOrder.id, operationId: (await basketPlacesOf(db, [input.bundle.id])).get(input.bundle.id)?.operationId ?? null, days: await giveDaysOf(db, input.workOrder.siteId, serverClock.now()) }))
     return { lead: true, leaderTeamId: team?.id ?? null, basketTeamId: basketTeamOf(order.teams, input.bundle.id), restrictedToThem: order.floorRestricted && !(await inNeed()) }
   })
 }

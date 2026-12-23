@@ -225,9 +225,13 @@ describe('2.2 the preview: what it would do', () => {
     try {
       expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(true)
       await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, [approvalId])
-      expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(false)
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: false })
+      // The yes, and then another picture on the order: the window says that the yes was for the picture before.
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now() + interval '1 minute' WHERE id = $1`, [ids.off, newId()])
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: true })
     } finally {
       await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [approvalId])
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL WHERE id = $1`, [ids.off])
     }
   })
 })
@@ -314,9 +318,9 @@ describe('a product with no garment label: said before the press, and made in on
 
     const made = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: style.id, companyId: A.companyA }, 201)
     expect(made).toMatchObject({ made: true, label: { code: `LBL-${style.code}` } })
-    // From the product's own facts: the maker, both languages, the fibres of its lining, the phrase for its leather.
+    // From the product's own facts: the maker, the language of who gets it and no other, the fibres of its lining, the phrase for its leather.
     const [label] = await admin<Json>('SELECT status::text, "styleId"::text AS style, languages, "makerName", "makerAddress", composition, "animalOriginPhrase" AS animal FROM "LabelTemplate" WHERE id = $1', [made.label.id])
-    expect(label).toMatchObject({ status: 'ACTIVE', style: style.id, languages: ['it', 'en'], animal: true })
+    expect(label).toMatchObject({ status: 'ACTIVE', style: style.id, languages: ['it'], animal: true })
     expect([label!.makerName, label!.makerAddress].every((words) => words !== '')).toBe(true)
     expect((label!.composition as Json[]).map((part) => part.part)).toContain('lining')
     expect(await labelProblems()).toEqual([])

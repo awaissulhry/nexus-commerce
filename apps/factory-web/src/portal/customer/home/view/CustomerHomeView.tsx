@@ -48,7 +48,7 @@ export interface CustomerHomeViewModel {
    * Waiting for you: what needs a yes (`looks`), the other rows, how many wait in all, and how many orders are in work (the one line when
    * nothing waits). `error`: a read failed (what was read stays).
    */
-  waiting: { readonly state: Async; readonly looks: readonly Ask[]; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly inWork: number | null }
+  waiting: { readonly state: Async; readonly looks: readonly Ask[]; /** What only a colleague who sees prices answers. */ readonly colleagues?: ReactNode; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly inWork: number | null }
   /** The page's batch picture read; none: the placeholder. */
   pictures?: ReadPictures | null
   /** A read takes longer than a second: "Still loading…". */
@@ -329,7 +329,7 @@ function Waiting({ model, packages, answers, pictures, slow, actions }: { model:
       ))}
     </ul>
   )
-  const nothing = model.state === 'ready' && model.count === 0 && model.looks.length === 0 && model.items.length === 0
+  const nothing = model.state === 'ready' && model.count === 0 && model.looks.length === 0 && model.items.length === 0 && !model.colleagues
   return (
     <Card padded className={nothing ? 'fw-pch-card' : 'fw-pch-card fw-pch-tone-yellow is-waiting'} role="region" aria-labelledby="fw-pch-waiting">
       <div className="fw-pch-cardhead" data-nothing={nothing || undefined}>
@@ -354,6 +354,7 @@ function Waiting({ model, packages, answers, pictures, slow, actions }: { model:
         <>
           {model.looks.length > 0 && answers ? <Looks asks={model.looks} answers={answers} /> : null}
           {waits.length > 0 ? list(waits, t('waiting.title')) : null}
+          {model.colleagues ?? null}
           {packages}
           {later.length > 0 ? (
             <>

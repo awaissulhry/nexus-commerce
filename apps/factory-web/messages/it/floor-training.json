@@ -6,7 +6,7 @@
     "trainingHint": "Ognuno firma con badge e PIN; il formatore controfirma",
     "ppe": "Ricevi DPI",
     "ppeHint": "DPI consegnati a una persona, che firma la ricevuta con il suo PIN",
-    "offline": "Per firmare serve la rete: ogni PIN è controllato subito dall’ufficio e non resta mai su questo tablet.",
+    "offline": "Per firmare serve la rete: ogni PIN è controllato subito dall’ufficio e non resta mai su questo dispositivo.",
     "paper": "Si firma qui invece che sulla carta: ognuno firma con il proprio PIN e l’ufficio tiene il registro."
   },
   "sessions": {
@@ -38,7 +38,7 @@
     "loading": "Lettura della sessione…",
     "signTitle": "Firma la tua presenza",
     "scan": "Scansiona il tuo badge",
-    "scanHint": "Poi digita il tuo PIN. L’ufficio lo controlla subito; non resta mai su questo tablet.",
+    "scanHint": "Poi digita il tuo PIN. L’ufficio lo controlla subito; non resta mai su questo dispositivo.",
     "pickName": "Scegli il tuo nome",
     "counts": "{signed} firme · {waiting} da controfirmare"
   },
