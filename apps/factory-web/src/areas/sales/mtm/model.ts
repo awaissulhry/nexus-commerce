@@ -795,6 +795,12 @@ export function changeProblem(text: string, measure?: string | null, verdict: Fi
   return null
 }
 
+/** A change that is allowed and still large (more than a tenth of the measure): "20" is often "2.0". Asked beside the field, never refused. */
+export function changeAsk(text: string, measure?: string | null): Phrase | null {
+  const change = Number(text.trim().replace('−', '-').replace(',', '.'))
+  return measure && text.trim() !== '' && Number.isFinite(change) && Number(measure) > 0 && Math.abs(change) > Number(measure) / 10 ? phrase('result.sure', { change: text.trim(), measure }) : null
+}
+
 export function resultHeld(draft: ResultDraft, measures: Readonly<Record<string, { readonly value: string }>> = {}): Phrase | null {
   if (!draft.appointmentId && !draft.orderLineId) return phrase('result.held.what')
   for (const [code, entry] of Object.entries(draft.changes)) if (changeProblem(entry.change, measures[code]?.value, draft.verdict)) return phrase('result.held.changes')

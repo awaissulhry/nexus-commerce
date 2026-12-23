@@ -855,7 +855,8 @@
     "preview": "Anteprima del DDT",
     "title": "Rispedisci {number}",
     "unrepairedPpe": "Un DPI che torna non riparato e non controllato: comunica per iscritto al cliente che potrebbe non proteggere più.",
-    "useLive": "Usa il DDT {number}, già emesso in Spedizioni"
+    "useLive": "Usa il DDT {number}, già emesso in Spedizioni",
+    "stays": "Premi quando il capo parte. Non si può annullare: il documento prende il numero e il cliente legge «Rispedito»."
   },
   "ship": {
     "cancelled": "Annullato",

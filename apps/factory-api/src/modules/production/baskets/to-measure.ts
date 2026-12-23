@@ -51,10 +51,16 @@ export interface MeasuredPerson {
  * The record of measures a garment was fitted with, when that fitting asked for the repair this work order does; else null. Its alteration sheet
  * brings numbers of a body to every step of the work (sales/fittings/of-repair.ts), so no step says whose they are.
  */
-export async function fittedProfileOf(db: Reader, workOrderId: string): Promise<string | null> {
-  const repairs = await db.repairOrder.findMany({ where: { workOrderId }, select: { id: true } })
-  if (repairs.length === 0) return null
-  return (await db.fittingResult.findFirst({ where: { alterationRepairId: { in: repairs.map((repair) => repair.id) } }, select: { measurementProfileId: true } }))?.measurementProfileId ?? null
+export const fittedProfileOf = async (db: Reader, workOrderId: string): Promise<string | null> => (await fittedProfilesOf(db, [workOrderId])).get(workOrderId) ?? null
+
+/** The same for many work orders, by their ids; one that no fitting asked for is not in the map. */
+export async function fittedProfilesOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, string>> {
+  if (workOrderIds.length === 0) return new Map()
+  const repairs = await db.repairOrder.findMany({ where: { workOrderId: { in: [...new Set(workOrderIds)] } }, select: { id: true, workOrderId: true } })
+  if (repairs.length === 0) return new Map()
+  const orderOf = new Map(repairs.map((repair) => [repair.id, repair.workOrderId!]))
+  const fittings = await db.fittingResult.findMany({ where: { alterationRepairId: { in: [...orderOf.keys()] } }, select: { alterationRepairId: true, measurementProfileId: true } })
+  return new Map(fittings.map((fitting) => [orderOf.get(fitting.alterationRepairId!)!, fitting.measurementProfileId]))
 }
 
 /**

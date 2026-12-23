@@ -690,7 +690,8 @@
       "moved": "Alteration {number} opened; the unit’s date moved from {from} to {to}.",
       "notMoved": "Alteration {number} opened; the unit’s date did not move (no order line date, lines fixed, or no right)."
     },
-    "named": "Version {revision} is named as the new measures."
+    "named": "Version {revision} is named as the new measures.",
+    "sure": "Is {change} right? The measure is {measure}."
   },
   "link": {
     "title": "Send a measurement link",

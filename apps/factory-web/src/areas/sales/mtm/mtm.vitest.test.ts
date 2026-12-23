@@ -24,6 +24,7 @@ import {
   bookBodyOf,
   bookDraftFor,
   bookHeld,
+  changeAsk,
   changeProblem,
   checkMeasuresOf,
   chipsOf,
@@ -211,6 +212,13 @@ describe('fittings', () => {
     expect(changeProblem('−1,5')).toBeNull()
     expect(changeProblem('0')?.key).toBe('result.problem.zero')
     expect(changeProblem('two')?.key).toBe('result.problem.change')
+    // The new measure typed for the change is asked back; a large change is only asked about.
+    expect(changeProblem('102', '100')?.key).toBe('result.problem.tooMuch')
+    expect(changeProblem('+30', '100', 'REMAKE')).toBeNull()
+    expect(changeAsk('20', '100')?.key).toBe('result.sure')
+    expect(changeProblem('20', '100')).toBeNull()
+    expect(changeAsk('2.0', '100')).toBeNull()
+    expect(changeAsk('', '100')).toBeNull()
     const body = resultBodyOf({ ...resultDraftFor('a', ''), verdict: 'ALTER', changes: { chest: { change: '2', note: ' ' }, riding_reach: { change: '−10', note: 'reach' }, sleeve: { change: '', note: '' } }, days: '5' }, RECORD, FORM_POINTS)
     expect(body).toMatchObject({ appointmentId: 'a', measurementProfileId: RECORD.latestId, verdict: 'ALTER', alterationDays: 5 })
     expect(body.pointChanges).toEqual({ chest: { change: '+2', unit: 'cm' }, riding_reach: { change: '-10', unit: 'mm', note: 'reach' } })
