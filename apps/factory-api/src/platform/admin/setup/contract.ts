@@ -129,7 +129,7 @@ export const productsPart = countedPart
 export const customersPart = countedPart
 
 /** Prices, never an amount: a price list in force with a price in it, or an agreed price; `draft`: one is written but not in force. */
-export const pricesPart = output({ may: z.boolean(), ready: z.boolean(), draft: z.boolean() })
+export const pricesPart = output({ may: z.boolean(), ready: z.boolean(), draft: z.boolean(), /** In force, and no customer has it. */ lone: output({ id: id(), name: z.string() }).nullable() })
 
 export const teamsPart = output({
   /** The active plants, and how many teams that take orders each has. */
