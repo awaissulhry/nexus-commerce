@@ -19,7 +19,8 @@ export function Push({ onClose, onPreferences }: { onClose: () => void; onPrefer
   const [push, setPush] = useState<PushModel['push']>({ status: 'loading' })
   const [browser] = useState(() => browserPush(browserFacts()))
   const [thisDevice, setThisDevice] = useState<string | null>(null)
-  const [step, setStep] = useState<PushStep>('urgent')
+  // A browser that can do it opens on the one button; what counts as urgent stands one step before it.
+  const [step, setStep] = useState<PushStep>(browser === 'ready' ? 'turnOn' : 'urgent')
   const [label, setLabel] = useState(() => (typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent)))
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<PushModel['notice']>(null)
@@ -76,8 +77,12 @@ export function Push({ onClose, onPreferences }: { onClose: () => void; onPrefer
             storeDevice(answer.deviceId)
             setThisDevice(answer.deviceId)
             setPush({ status: 'ready', data: answer })
-            setNotice({ key: 'push.notice.on', tone: 'success' })
             setStep('test')
+            // It rings at once: the person hears that it works without another press.
+            const rung = await testPush(api, answer.deviceId)
+            setPush({ status: 'ready', data: rung })
+            setTested(Object.fromEntries(rung.results.map((result) => [result.deviceId, result.outcome])))
+            setNotice(rung.results.some((result) => result.outcome === 'SENT') ? { key: 'push.notice.on', tone: 'success' } : { key: 'push.notice.testFailed', tone: 'warning' })
           })
         },
         onTurnOff: (device: PushDevice) =>

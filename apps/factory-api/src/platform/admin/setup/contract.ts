@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { LOCATION_KINDS } from '@nexus/factory-domain/inventory/locations/rules'
+import { notMoney } from '@nexus/factory-domain/money/marked'
 import { DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
 import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/ready'
@@ -41,6 +42,8 @@ export const departmentsPart = output({
   departments: z.array(departmentView),
   /** The kinds of the open departments that a plant has no work centre of. */
   missingCentres: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string() })),
+  /** The stations a plant lacks for them (named as a press makes them): without one a person stands nowhere on the phone. */
+  missingStations: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string(), name: z.string() })),
 })
 
 export const basketsPart = output({
@@ -72,11 +75,70 @@ export const helpCallsPart = output({
   sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), calls: number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })),
 })
 
+export const emergencyPart = output({
+  /** The active sites with a floor: the number its phones show when someone is badly hurt, what its country starts with, and whether the office said that it is right. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), number: z.string(), start: z.string(), confirmed: z.boolean(), may: z.boolean() })),
+})
+
 export const machinesPart = output({
   may: z.boolean(),
   types: number(),
   /** The types and signs of trouble a press adds: only for a factory with no type at all. */
   missing: number(),
+})
+
+export const cartonsPart = output({
+  /** The active companies: how many cartons and boxes each has in use, and the usual ones a press makes while it has none. */
+  companies: z.array(
+    output({
+      companyId: id(),
+      name: z.string(),
+      boxes: number(),
+      missing: z.array(output({ name: z.string(), lengthCm: number(), widthCm: number(), heightCm: number(), maxWeightKg: number() })),
+      may: z.boolean(),
+    }),
+  ),
+})
+
+export const packagesPart = output({
+  /**
+   * The active companies, and whether their customers can ask for a package in the portal. Off is a choice, never something missing: a press
+   * of its own switches it (PUT /shipping/package-rules), "Fill in" never does.
+   */
+  companies: z.array(output({ companyId: id(), name: z.string(), on: z.boolean(), may: z.boolean() })),
+})
+
+const countedPart = output({
+  /** The person may make one. */
+  may: z.boolean(),
+  count: number(),
+})
+
+/** The products (styles) that are not archived; the first one is what the first order needs. */
+export const productsPart = countedPart
+
+/** The customers and brands that are not archived: without one nobody can order. */
+export const customersPart = countedPart
+
+/** Prices, never an amount: a price list in force with a price in it, or an agreed price; `draft`: one is written but not in force. */
+export const pricesPart = output({ may: z.boolean(), ready: z.boolean(), draft: z.boolean() })
+
+export const teamsPart = output({
+  /** The active plants, and how many teams that take orders each has. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), teams: number(), may: z.boolean() })),
+})
+
+export const floorNamesPart = output({
+  /**
+   * The active sites with a floor: may its records start, by the site's own rule alone (NAMES: they name the worker and the legal basis is on
+   * record; STATION: they name the station only; NO_BASIS: they name the worker and no basis is on record: the floor waits).
+   */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), state: z.enum(['NAMES', 'STATION', 'NO_BASIS']), /** The three answers of the Italian article; else the day the workers got the letter. */ inItaly: z.boolean(), may: z.boolean() })),
+})
+
+export const languagesPart = output({
+  /** The active sites with a floor: the languages their screens offer, and those an active worker reads that wait (`letter`: the letter to the workers in force has it). */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), locales: z.array(z.string()), waiting: z.array(output({ locale: z.string(), workers: number(), letter: z.boolean() })), may: z.boolean() })),
 })
 
 export const setupView = output({
@@ -87,13 +149,23 @@ export const setupView = output({
   places: placesPart.nullable(),
   morningRun: morningRunPart.nullable(),
   helpCalls: helpCallsPart.nullable(),
+  /** Only read here: "this number is right" is said for one site at a time (PUT /auth/floor/sites/:siteId/emergency), never by "Fill in". */
+  emergency: emergencyPart.nullable(),
   machines: machinesPart.nullable(),
+  cartons: cartonsPart.nullable(),
+  packages: packagesPart.nullable(),
+  products: productsPart.nullable(),
+  prices: notMoney(pricesPart.nullable()),
+  customers: customersPart.nullable(),
+  teams: teamsPart.nullable(),
+  floorNames: floorNamesPart.nullable(),
+  languages: languagesPart.nullable(),
 })
 export type SetupView = z.infer<typeof setupView>
 
 export const readSetupContract = defineContract({ response: { 200: setupView } })
 
-export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'] as const
+export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'] as const
 export type FillPart = (typeof FILL_PARTS)[number]
 
 /** What the person saw in the list and pressed for. What is there already is left as it is; a part outside their rights is left out. */
@@ -104,6 +176,8 @@ export const fillBody = input({
   departments: z.array(number().min(1).max(READY_DEPARTMENTS.length)).max(READY_DEPARTMENTS.length).optional(),
   /** Work centres for the kinds of the departments that are there already (a new department brings its own). */
   workCentres: z.boolean().optional(),
+  /** Stations for the kinds of the departments that are there already (a new department brings its own). */
+  stations: z.boolean().optional(),
   /** The sites where a print makes the baskets from now on. */
   baskets: z.array(id()).max(200).optional(),
   /** The sites that get the usual places they lack. */
@@ -113,11 +187,13 @@ export const fillBody = input({
   /** The sites that get the usual help calls they lack. */
   helpCalls: z.array(id()).max(200).optional(),
   machines: z.boolean().optional(),
+  /** The companies that get the usual cartons, while they have no carton or box in use. */
+  cartons: z.array(id()).max(50).optional(),
 })
 export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
-  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number() }),
+  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number(), cartons: number() }),
   /** Each site that got help calls: which, in their order, and whether its SAFETY was switched on again. */
   helpCalls: z.array(output({ siteId: id(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */

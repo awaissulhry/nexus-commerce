@@ -17,6 +17,9 @@ import type { ShipmentStatus } from '../shipments'
  * (ATTACH) only takes the carton. Taking a garment out is the reverse: it goes back to the cell's loose line, its
  * serial out of the shipment.
  *
+ * The card of a BASKET puts all its garments in with one scan (basketTake): as many as the shipment still needs of its cell. Which
+ * basket lies in which carton is kept (factory-db ParcelBasket), so a card scanned twice counts once.
+ *
  * A carton is OPEN until Close carton numbers it ("n of N", its marks); a closed carton takes no more scans; taking a
  * garment out of it opens it again.
  */
@@ -50,6 +53,11 @@ export const CARTON_REFUSALS = [
   'PACKAGING_NEEDED',
   'PACKAGING_NOT_PARCEL',
   'PACKAGING_OFF',
+  /** The card of a basket: it lies in this carton already, or all its garments lie in other cartons. */
+  'BASKET_IN_CARTON',
+  'BASKET_ELSEWHERE',
+  /** The barcode of a hang tag on the floor: it names the product, not this garment. */
+  'CARD_NEEDED',
 ] as const
 export type CartonRefusalCode = (typeof CARTON_REFUSALS)[number]
 
@@ -111,9 +119,26 @@ export type ScannedPiece =
       readonly shipmentLineId: string | null
       readonly onThisShipment: boolean
       readonly parcelId: string | null
+      /** The basket it was made in, if any, and its work order: a carton lists its baskets. */
+      readonly bundleId: string | null
+      readonly workOrderId: string
     }
   | { readonly kind: 'SKU'; readonly code: string; readonly styleId: string; readonly styleCode: string; readonly colourwayId: string; readonly colourwayCode: string; readonly size: string }
   | { readonly kind: 'BATCH'; readonly code: string; readonly workOrderId: string; readonly cellId: string | null }
+  | {
+      /** The card of a basket: every garment in it is of one cell. */
+      readonly kind: 'BASKET'
+      readonly bundleId: string
+      readonly code: string
+      readonly workOrderId: string
+      readonly cellId: string
+      readonly styleId: string
+      readonly styleCode: string
+      readonly colourwayId: string
+      readonly colourwayCode: string
+      readonly size: string
+      readonly quantity: number
+    }
 
 /** Garments of a line not scanned into a carton. */
 const unscanned = (line: CartonLine): number => line.quantity - line.scanned
@@ -123,7 +148,7 @@ const describe = (line: Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>
 const refuse = (code: CartonRefusalCode, message: string): { readonly ok: false; readonly refusal: CartonRefusal } => ({ ok: false, refusal: { code, message } })
 
 /** The words of a refusal that names nothing but the carton or the shipment. */
-export function cartonRefusal(code: 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly max?: number } = {}): CartonRefusal {
+export function cartonRefusal(code: 'CARD_NEEDED' | 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly max?: number } = {}): CartonRefusal {
   switch (code) {
     case 'ON_HOLD':
       return { code, message: `This shipment is on hold (${facts.reason ?? 'a hold'}): nothing goes into its cartons, and it is not packed, until the hold is released.` }
@@ -137,6 +162,8 @@ export function cartonRefusal(code: 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 
       return { code, message: `A shipment has at most ${facts.max ?? 99} cartons.` }
     case 'EMPTY_CARTON':
       return { code, message: `Carton ${facts.seq ?? ''} is empty: scan its garments first.` }
+    case 'CARD_NEEDED':
+      return { code, message: 'This barcode names the product, not this garment: scan the card of its basket, or the label with its own number.' }
     case 'PACKAGING_NEEDED':
       return { code, message: 'Choose what the carton is packed in: no default packaging fits these garments.' }
     case 'PACKAGING_NOT_PARCEL':
@@ -173,6 +200,9 @@ export function cellsOfPiece(piece: ScannedPiece, lines: readonly CartonLine[], 
       if (!lines.some((line) => line.cellId === piece.cellId)) return { ok: false, refusal: notOnShipment(lines, piece) }
       return { ok: true, cellIds: [piece.cellId] }
     }
+    case 'BASKET':
+      if (!lines.some((line) => line.cellId === piece.cellId)) return { ok: false, refusal: notOnShipment(lines, piece) }
+      return { ok: true, cellIds: [piece.cellId] }
     case 'SKU': {
       const matching = lines.filter((line) => line.styleId === piece.styleId && line.colourwayId === piece.colourwayId && line.size === piece.size)
       if (matching.length === 0) return { ok: false, refusal: notOnShipment(lines, piece) }
@@ -265,6 +295,30 @@ export function takeInto(
   return refuse('EXTRA_PIECE', `All ${total} of ${describe(cell[0]!)} on this shipment are in cartons already: this one is an extra piece.`)
 }
 
+/** What one scan of a basket's card puts into the carton, or why nothing goes in. */
+export interface BasketFacts {
+  /** The basket as the floor names it. */
+  readonly code: string
+  readonly quantity: number
+  /** Its garments quality released (a check of the whole lot released them all). */
+  readonly released: number
+  /** Of its garments, those in this carton and in other cartons that are still going. */
+  readonly here: number
+  readonly elsewhere: number
+  /** Garments of its cell the shipment still has in no carton. */
+  readonly wanted: number
+}
+
+/** All garments of the basket that are free, but never more than the shipment still needs of them. */
+export function basketTake(basket: BasketFacts): { readonly ok: true; readonly quantity: number } | { readonly ok: false; readonly refusal: CartonRefusal } {
+  if (basket.here > 0) return refuse('BASKET_IN_CARTON', `Basket ${basket.code} is in this carton already.`)
+  if (basket.released === 0) return refuse('NOT_RELEASED', `Basket ${basket.code} is not released: only garments quality released are packed (QHS-073).`)
+  const free = Math.min(basket.quantity, basket.released) - basket.elsewhere
+  if (free <= 0) return refuse('BASKET_ELSEWHERE', `Basket ${basket.code} lies in another carton already.`)
+  if (basket.wanted <= 0) return refuse('EXTRA_PIECE', `Every garment like the one in basket ${basket.code} is in a carton of this shipment already: this one is an extra piece.`)
+  return { ok: true, quantity: Math.min(free, basket.wanted) }
+}
+
 /** Taking one garment out of a carton: its line there, and the cell's loose line it joins (null: it becomes one). */
 export interface TakeOut {
   readonly lineId: string
@@ -327,19 +381,31 @@ export interface NumberedParcel {
   readonly cartonNumber: number | null
   readonly cartonCount: number | null
   readonly marksPrinted: boolean
+  /** The count its printed label says; null (or left out): it says none, so more boxes leave the label true. */
+  readonly labelCount?: number | null
 }
 
 /**
  * The closed cartons whose "n of N" no longer matches their place and the shipment's carton count (a carton added or
- * removed since): their new numbers, their marks to print again.
+ * removed since): their new numbers, and whether the label on them stays true (else it is to be printed again).
  */
-export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: string; readonly cartonNumber: number; readonly cartonCount: number }[] {
+export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: string; readonly cartonNumber: number; readonly cartonCount: number; readonly labelStays: boolean }[] {
   const count = parcels.length
-  return parcels.filter((parcel) => parcel.cartonNumber !== null && (parcel.cartonNumber !== parcel.seq || parcel.cartonCount !== count)).map((parcel) => ({ id: parcel.id, cartonNumber: parcel.seq, cartonCount: count }))
+  return parcels.filter((parcel) => parcel.cartonNumber !== null && (parcel.cartonNumber !== parcel.seq || parcel.cartonCount !== count)).map((parcel) => ({ id: parcel.id, cartonNumber: parcel.seq, cartonCount: count, labelStays: labelStays(parcel, count) }))
 }
 
-/** The carton's marks say what it is now: closed, its "n of N" its place and the shipment's count, printed since. */
-export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count
+/** A label printed for this place, when the shipment has `count` boxes: true as long as it says this count, or none. */
+export const labelStays = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber === parcel.seq && (parcel.labelCount == null || parcel.labelCount === count)
+
+/** The carton's marks say what it is now: closed, its number its place, the count they say (if any) the shipment's, printed since. */
+export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonCount === count && labelStays(parcel, count)
+
+/**
+ * A box closed while pieces of the shipment still wait for another box: its label says "Box 1" and no count, because nobody knows it yet.
+ * The label of the last box says it ("Box 3 of 3"), and nothing is printed twice.
+ */
+export const countKnown = (lines: readonly CartonLine[], parcels: readonly (NumberedParcel & { readonly hasContents: boolean })[], status: ShipmentStatus): boolean =>
+  status !== 'DRAFT' || (lines.every((line) => unscanned(line) === 0) && parcels.every((parcel) => !parcel.hasContents || parcel.cartonNumber !== null))
 
 /**
  * The box's printed label says what the box is now. A box without a number (the office's, in a DRAFT) is labelled with its place and

@@ -38,6 +38,11 @@ export function modeOf(station: { workCentreKind: WorkCentreKind } | null, devic
   }
 }
 
+/** May this person say "I am at the warehouse"? On a phone, who gives, receives or moves material (a warehouse's tablet is there already). */
+export function mayBeAtWarehouse(me: { readonly device: { readonly mode?: string | undefined }; readonly permissions: readonly string[] } | null | undefined): boolean {
+  return me?.device.mode === 'PHONE' && ['inventory.issue', 'inventory.receive', 'inventory.transfer'].some((right) => me.permissions.includes(right))
+}
+
 // ---- the home tiles (design floor.home "tiles": the station's mode AND the person's permissions, fail closed) ----
 
 export const TILE_KEYS = ['mywork', 'operation', 'cut', /* B-W2b-121 */ 'fabriccut', 'bundles', 'receive', /* B-W2b-F37: Pick & issue before Move & put away, the design tree's order */ 'pick', /* B-W2b-308 */ 'move', /* B-W2b-310 */ 'count', /* B-W2a-76 */ 'returnsin', 'kits', 'labels', 'pack', /* B-W2b-115 */ 'incoming', 'final', /* B-W2b-105 */ 'inline', 'machine', /* B-W2b-67 */ 'clock', /* B-W2b-68 */ 'myday', /* B-W2b-145 */ 'training', /* B-W2b-232 */ 'instructions', /* B-W2b-70 */ 'help', /* B-W2b-137 */ 'incident', 'lineview', 'scan'] as const
@@ -90,7 +95,8 @@ export const TILE_RULES: readonly TileRule[] = [
   { key: 'kits', permission: 'purchasing.subcontract.kit', modes: ['warehouse'], built: true, takesScans: true },
   // SCR-096: garment labels at the final operation (production.serials: the API's permission; the print goes through it).
   { key: 'labels', permission: 'production.serials', modes: ['packing'], built: true, takesScans: true },
-  { key: 'pack', permission: 'shipping.pack', modes: ['packing'], built: true, takesScans: true },
+  // SCR-098: no station is needed to pack (2026-12-22): a new factory has none, and its tablet or a packer's own phone packs all the same.
+  { key: 'pack', permission: 'shipping.pack', modes: ['packing', 'warehouse'], devices: ['LINE', 'PHONE'], built: true, takesScans: true },
   // SCR-175 (B-W2b-115): Incoming inspection at the inspection bench (design floor.incoming Modes: inspection; tile family Quality,
   // before Final inspection so it stays on Home's first page of an inspection tablet, B-W2b-73); its writes ask
   // quality.incoming.record (floor_inspector). Its scans read a lot's label, a hide tag or an inspection number.
@@ -158,11 +164,14 @@ const KEPT_LAST: readonly TileKey[] = ['incident', 'lineview', 'scan']
  * labels and Pack, so an operator's first page there is My work, Garment labels, Pack, Report an incident, Scan + More (a team
  * leader's: My work, Garment labels; Pack on page two). A bundle scanned at the bench still opens Operation, a serial or a pack
  * slip Pack.
+ * At the warehouse (a tablet with no station too) Pack comes right after Pick & issue, so it is the first tile of page two: page one stays
+ * My work, Receive, Pick & issue.
  */
 const MOVED_AFTER: Partial<Record<FloorMode, { readonly tile: TileKey; readonly after: readonly TileKey[] }>> = {
   inspection: { tile: 'operation', after: ['incoming', 'final', 'inline'] },
   // B-W2b-F50
   packing: { tile: 'operation', after: ['labels', 'pack'] },
+  warehouse: { tile: 'pack', after: ['receive', 'pick'] },
 }
 
 /** The station's order of the tiles a person has: TILE_RULES' order, with MOVED_AFTER's tile after the last of its tiles held. */
@@ -217,18 +226,39 @@ export function tilePage(tiles: readonly HomeTile[], page: number): TilePage {
 // ---- language (PLT-062: the screen follows the signed-in person; before a sign-in the device's, or the one picked) ----
 
 /**
- * The screen's language: the person's (when we speak it), else the one picked on this screen, else the tenant's, else Italian.
+ * The screen's language: the person's (when we speak it), else the one picked on this screen, else the site's main one (`tenant`: the
+ * device's `defaultLocale`), else, on a phone that is no floor device yet, the phone's own (`browser`), else Italian.
  * owb-fl7 (pick J): Urdu only where the SITE's floor languages list it (`site`: Site.floorLocales; a site adds `ur` only with an Urdu
  * worker notice in force, factory-domain privacy/floor-languages.ts); unknown (no list): never Urdu.
  */
-export function floorLocale(input: { person?: string | null; picked?: string | null; tenant?: string | null; site?: readonly string[] | null }): FloorLocale {
+export function floorLocale(input: { person?: string | null; picked?: string | null; tenant?: string | null; site?: readonly string[] | null; browser?: string | null }): FloorLocale {
   const offered = (locale: FloorLocale | null): FloorLocale | null => (locale === 'ur' && !(input.site ?? []).includes('ur') ? null : locale)
-  return offered(floorLocaleOf(input.person)) ?? offered(isFloorLocale(input.picked) ? input.picked : null) ?? offered(floorLocaleOf(input.tenant)) ?? 'it'
+  return offered(floorLocaleOf(input.person)) ?? offered(isFloorLocale(input.picked) ? input.picked : null) ?? offered(floorLocaleOf(input.tenant)) ?? offered(floorLocaleOf(input.browser)) ?? 'it'
+}
+
+/**
+ * The screen's language while nobody is signed in: the one chosen on this screen now; on a person's own phone their language (never the
+ * factory's: they would meet a page they cannot read every morning); else the one this browser was used in; before the device is known (the
+ * enrolment) the phone's own language; else the factory's. `site`: null while no site is known, so the phone's own language decides alone.
+ */
+export function signedOutLocale(input: { chosen?: string | null; own?: string | null; used?: string | null; phone?: readonly string[]; tenant?: string | null; site: readonly string[] | null }): FloorLocale {
+  const offered = (value: string | null | undefined): FloorLocale | null => {
+    const locale = floorLocaleOf(value)
+    return locale === 'ur' && input.site !== null && !input.site.includes('ur') ? null : locale
+  }
+  const phone = input.site === null ? (input.phone ?? []) : []
+  return [input.chosen, input.own, ...phone, input.used, input.tenant].map(offered).find((locale) => locale !== null) ?? 'it'
 }
 
 /** The floor languages a site offers on its picker: Italian and English always (the app's own words), Urdu where the site lists it. */
 export function floorLocalesOf(site: readonly string[] | null | undefined): FloorLocale[] {
   return FLOOR_LOCALES.filter((locale) => locale !== 'ur' || (site ?? []).includes('ur'))
+}
+
+/** Whose own phone this is: only one person may sign in on it. Null: a shared device, or their PIN was never set (the badge step says it). */
+export function ownPersonOf(device: { readonly device: { readonly mode?: string | undefined }; readonly roster: readonly { readonly id: string; readonly displayName: string; readonly locale?: string }[] } | null): { readonly id: string; readonly name: string; readonly locale?: string | undefined } | null {
+  const [only, other] = device?.device.mode === 'PHONE' ? device.roster : []
+  return only && !other ? { id: only.id, name: only.displayName, locale: only.locale } : null
 }
 
 // ---- badges (factory-domain auth/floor/badge: 128 bits as 26 Crockford base32 characters) ----

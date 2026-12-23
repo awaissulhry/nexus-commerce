@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
@@ -9,6 +9,7 @@ import { editCompany, getCompany, type Company, type Site } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
 import { companyPatch, companyTabOf, type CompanyDraft } from './model'
+import { PutAway, useOpenAgain } from '../new-company/PutAway'
 import { CompanyRecordView } from './view/CompanyRecordView'
 // ---- B-TH-269: the docked thread on the company (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
@@ -16,7 +17,7 @@ import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThre
 /**
  * `/w/<company>/admin/companies/<id>` (SCR-008 Company record): reads the company and its sites
  * (`GET /org/companies/:id`), saves a form's changed fields with the version read (`PATCH`; a 409 reads it again and
- * says someone else changed it, COL-078), archives it (held while it has an active site), and docks the company's thread beside
+ * says someone else changed it, COL-078), puts it away with its sites and opens it again (../new-company/PutAway), and docks the company's thread beside
  * every tab (B-TH-269: notes only — an admin record has no party, W03; with threads.read). `?tab=legal|sites|defaults|calendars`; the
  * old `activity` lands on Legal & tax with the thread opened. The Calendars tab (B-W2a-59) is its own container
  * (calendars/CompanyCalendarsTab.tsx), mounted only on that tab.
@@ -37,7 +38,7 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [archiving, setArchiving] = useState(false)
+  const [away, setAway] = useState(false)
 
   const load = useCallback(async () => {
     // gh-b-12: without companies.view the record says so at once and asks nothing (the read answered 403).
@@ -59,6 +60,26 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   useEffect(() => {
     void load()
   }, [load])
+
+  const openAgain = useOpenAgain(useCallback(() => void load(), [load]))
+  const reopen = async () => {
+    if (!company || busy) return
+    setBusy(true)
+    const key = await openAgain({ id: company.id, name: company.tradeName ?? company.legalName, version: company.version })
+    setNotice(key ? { key, tone: 'danger' } : null)
+    setBusy(false)
+  }
+
+  // `?field=reaNumber` (All settings: what the papers of the company still need): the form opens at that field, once.
+  const askedField = params?.get('field') ?? null
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!company || !askedField || opened.current) return
+    opened.current = true
+    const field = document.getElementById(`company-${askedField}`)
+    field?.scrollIntoView({ block: 'center' })
+    field?.focus({ preventScroll: true })
+  }, [company, askedField])
 
   const save = async (body: Record<string, unknown> & { version: number }, done: string): Promise<boolean> => {
     setBusy(true)
@@ -83,39 +104,36 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   const thread = company && record && mayThread ? <OfficeRecordThread docked record={record} title={`${company.code} · ${company.legalName}`} recordLabel={company.code} party={null} /> : null
 
   return (
-    <CompanyRecordView
-      model={{
-        prefix,
-        tab,
-        company,
-        sites,
-        problem,
-        can: { manageCompanies: held.has('companies.manage'), viewSites: held.has('sites.view'), manageSites: held.has('sites.manage'), viewCalendars, manageCalendars: held.has('calendars.manage') },
-        busy,
-        notice,
-        archiving,
-        personId: session.user.id, // B-TH-269
-      }}
-      thread={thread}
-      calendars={company && tab === 'calendars' ? <CompanyCalendarsTab company={company} sites={sites.items ?? []} prefix={prefix} canManage={held.has('calendars.manage')} /> : null}
-      actions={{
-        onSave: (before: CompanyDraft, after: CompanyDraft, fields) => (company ? save(companyPatch(before, after, fields, company.version), 'company.saved') : Promise.resolve(false)),
-        onArchive: setArchiving,
-        onArchiveConfirm: async () => {
-          if (!company) return false
-          const ok = await save({ version: company.version, status: 'ARCHIVED' }, 'company.archived')
-          setArchiving(false)
-          return ok
-        },
-        onNewSite: () => router.push(`${adminHref(prefix, '/companies')}?new=site&company=${encodeURIComponent(companyId)}`),
-        onOpen: (path) => router.push(path),
-        onRetry: () => {
-          setProblem(null)
-          setCompany(null)
-          void load()
-        },
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <>
+      <CompanyRecordView
+        model={{
+          prefix,
+          tab,
+          company,
+          sites,
+          problem,
+          can: { manageCompanies: held.has('companies.manage'), viewSites: held.has('sites.view'), manageSites: held.has('sites.manage'), viewCalendars, manageCalendars: held.has('calendars.manage') },
+          busy,
+          notice,
+          personId: session.user.id, // B-TH-269
+        }}
+        thread={thread}
+        calendars={company && tab === 'calendars' ? <CompanyCalendarsTab company={company} sites={sites.items ?? []} prefix={prefix} canManage={held.has('calendars.manage')} /> : null}
+        actions={{
+          onSave: (before: CompanyDraft, after: CompanyDraft, fields) => (company ? save(companyPatch(before, after, fields, company.version), 'company.saved') : Promise.resolve(false)),
+          onPutAway: () => setAway(true),
+          onOpenAgain: () => void reopen(),
+          onNewSite: () => router.push(`${adminHref(prefix, '/companies')}?new=site&company=${encodeURIComponent(companyId)}`),
+          onOpen: (path) => router.push(path),
+          onRetry: () => {
+            setProblem(null)
+            setCompany(null)
+            void load()
+          },
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+      {away && company && <PutAway company={{ id: company.id, name: company.tradeName ?? company.legalName }} onClose={() => setAway(false)} onChanged={() => void load()} />}
+    </>
   )
 }

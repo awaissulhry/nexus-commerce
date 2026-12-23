@@ -17,53 +17,74 @@ import { shipRightsOf } from '../../sales/orders/record/shipments/legs/model'
 import { ShipWholeOrderWindow } from '../../sales/orders/record/shipments/ShipWholeOrderWindow'
 import { LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
 import { ShipmentWindow } from '../shipments/window/ShipmentWindow'
+import { openPdfWhenMade } from '../box-labels/open-pdf'
+import { useLeaving } from '../leaving/use-leaving'
+import { LEAVING_NS } from '../leaving/model'
+import { papersOf, takeBackPack } from '../pack-window/api'
+import { PaperBackWindow } from '../pack-window/PaperBackWindow'
+import { packProblem, PACK_NS, type PackFor } from '../pack-window/model'
+import { PackWindow } from '../pack-window/PackWindow'
+import { useLive } from '../shipments/hooks'
+import { useToast } from '@nexus/ui/components'
+import { OurWarehousesPage } from '../our-warehouses/OurWarehousesPage'
+import { ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
 import { pictureReader } from '../../../lib/record-picture/api'
-import { addLinesOf, addressOf, addressText, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ReadyAddress, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
+import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab } from './model'
 import { askedByOrder } from '../packages/model'
 import { PackagesOnTop } from '../packages/PackagesOnTop'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
- * `/w/<company>/warehouse/ready-to-ship` (owb-ss3 step 3.4; permission shipping.view; design plan § 5n "Shipping › Ready to ship"): reads
- * every order with garments released and on no shipment (`GET /shipping/ready`) and the shipments of the chosen chip
- * (`GET /shipping/shipments`); with the plan right (shipping.plan OR shipping.manage) the person ticks orders of ONE customer and makes
- * ONE DRAFT for them (today's create, its own Idempotency-Key per choice) or adds them to a DRAFT of that customer they may join
- * (`GET /shipping/shipments/joinable` of the first ticked order, then the DRAFT's lines), then opens that shipment in Warehouse to pack and
- * send (weights, the DDT, the holds stay there). N33: one filter bar (`?f=`) over both parts; the chip is `?shipments=`.
+ * `/w/<company>/warehouse/ready-to-ship?tab=` (shipping.view) — Shipping, the ONE page of what goes out: To send · On the way · In our
+ * warehouse · Arrived · All. `/warehouse/our-warehouses` opens it on its tab (`tab`), and an address of before (`?shipments=`) too.
+ *
+ * To send: the packages customers ask for (areas/warehouse/packages, `?package=`), the orders with ready pieces that nobody asked for
+ * (`GET /shipping/ready`), what is started and what waits for the driver. "Pack…" and "Ship…" open ONE window (../pack-window) for who packs;
+ * who only plans makes a draft as before. "It left" is one press with Undo (../leaving), for one row or for all.
  */
-export function ReadyToShipPage(): ReactElement {
+export function ReadyToShipPage({ tab }: { readonly tab?: ShippingTab } = {}): ReactElement {
   return (
-    <WithMessages namespaces={['ready-to-ship', 'shipments', 'orders']}>
-      <Container />
+    <WithMessages namespaces={['ready-to-ship', 'shipments', 'orders', LEAVING_NS, PACK_NS]}>
+      <Container {...(tab ? { tab } : {})} />
     </WithMessages>
   )
 }
 
-function Container(): ReactElement {
+/** The address every tab has, whichever door opened the page. */
+const HOME = '/warehouse/ready-to-ship'
+
+function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
   const prefix = session.company ? companyPrefix(session.company.code) : ''
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
   const plan = rights.plan
+  const mayPack = rights.send && session.permissions.includes('shipping.pack')
   const pictures = useMemo(() => pictureReader(api), [api])
   const [shipping, setShipping] = useState<{ readonly orderId: string; readonly companyId: string } | null>(null)
-  // owr-s3-fin2 (finish audit row 24; ship.js:139): a row's next step — Ship it / Mark delivered through the shipment window (one press;
-  // the window shows only when the Warehouse refuses or warns), It arrived at the warehouse through the leg's own window
-  const [rowAct, setRowAct] = useState<{ readonly shipmentId: string; readonly act: 'ship' | 'delivered' | 'arrived' } | null>(null)
+  // A row's next step once it left: Mark delivered through the shipment window (one press; the window shows only when the Warehouse
+  // refuses or warns), It arrived at the warehouse through the leg's own window
+  const [rowAct, setRowAct] = useState<{ readonly shipmentId: string; readonly act: 'delivered' | 'arrived' } | null>(null)
+  const [packing, setPacking] = useState<PackFor | null>(null)
+  const { toast } = useToast()
+  const w = useT(PACK_NS)
   const [orders, setOrders] = useState<Part<ReadyOrder[]>>({ state: 'reading' })
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [drafts, setDrafts] = useState<ReadyToShipViewModel['drafts']>([])
-  // N33: the filter bar over both parts and the chip are the page's address, so Back and a copied link keep them.
+  // N33: the filter bar over every part, the tab and Find are the page's address, so Back and a copied link keep them.
   const pathname = usePathname()
   const search = useSearchParams()?.toString() ?? ''
-  const address = useMemo(() => addressOf(new URLSearchParams(search)), [search])
-  const { chip, f } = address
-  const go = (next: Partial<ReadyAddress>) => router.replace(addressText(pathname, { ...address, ...next }), { scroll: false })
-  // owb-ss-lm1a (ship.js: every chip counts): each chip's first page, read once together; a chip shows its own page.
-  const [pages, setPages] = useState<Part<Readonly<Record<ShipmentChip, { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }>>>>({ state: 'reading' })
+  const address = useMemo(() => addressOf(new URLSearchParams(search), usual), [search, usual])
+  const { tab, f, q } = address
+  const go = (next: Partial<ReadyAddress>) => router.replace(addressText(usual && next.tab !== undefined ? `${prefix}${HOME}` : pathname, { ...address, ...next }), { scroll: false })
+  // What stands here and what is on its way are read together (both tabs count); Arrived and All when they are open.
+  type Page = { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }
+  const [pages, setPages] = useState<Part<Readonly<Partial<Record<ShippingTab, Page>>>>>({ state: 'reading' })
+  const [waiting, setWaiting] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [inPackages, setInPackages] = useState<Readonly<Record<string, number>>>({})
+  const [asked, setAsked] = useState(0)
   const [problem, setProblem] = useState<ReadyToShipViewModel['problem']>(null)
   const key = useRef<{ body: string; key: string } | null>(null)
   // owr-gh-s2-ship-anyway (glitch hunt F6): a stop the person may pass (409 override/*, e.g. overs SHIP_OVER_ORDERED) opens "Do it
@@ -83,22 +104,28 @@ function Container(): ReactElement {
   const pageSeq = useRef(0)
   const loadShipments = useCallback(() => {
     const mine = ++pageSeq.current
-    setPages({ state: 'reading' })
-    Promise.all(SHIPMENT_CHIPS.map((which) => listShipments(api, { ...chipQuery(which), f, limit: CHIP_PAGE })))
+    const wanted: ShippingTab[] = [...new Set<ShippingTab>(['send', 'way', ...(CHIP_OF[tab] ? [tab] : [])])]
+    Promise.all(wanted.map((which) => listShipments(api, { ...chipQuery(CHIP_OF[which]!), f, ...(q ? { q } : {}), limit: CHIP_PAGE })))
       .then((answers) => {
         if (mine !== pageSeq.current) return
-        const value = Object.fromEntries(SHIPMENT_CHIPS.map((which, index) => [which, { rows: shipmentLinesOf(answers[index]!.shipments), count: chipCountOf(answers[index]!) }])) as Record<ShipmentChip, { rows: ShipmentLine[]; count: ChipCount }>
-        setPages({ state: 'ready', value })
+        setPages({ state: 'ready', value: Object.fromEntries(wanted.map((which, index) => [which, { rows: shipmentLinesOf(answers[index]!.shipments), count: chipCountOf(answers[index]!) }])) as Partial<Record<ShippingTab, Page>> })
       })
       .catch((error: unknown) => mine === pageSeq.current && setPages({ state: 'failed', problem: readProblem(error) }))
-  }, [api, f])
+    // How many wait in our warehouse; not read, the tab says no number.
+    ourWarehouses(api).then((sites) => mine === pageSeq.current && setWaiting(sites.reduce((sum, site) => sum + site.atWarehouse.length, 0)), () => undefined)
+  }, [api, f, q, tab])
   useEffect(() => loadOrders(), [loadOrders])
   useEffect(() => loadShipments(), [loadShipments])
-  const shipments: ReadyToShipViewModel['shipments'] = pages.state === 'ready' ? { state: 'ready', value: pages.value[chip].rows } : pages
-  const counts = pages.state === 'ready' ? (Object.fromEntries(SHIPMENT_CHIPS.map((which) => [which, pages.value[which].count])) as Record<ShipmentChip, ChipCount>) : undefined
+  useLive((change) => {
+    if (change.type.startsWith('shipment.') || change.type.startsWith('ddt.')) loadShipments()
+    if (change.type === 'shipment.created' || change.type.startsWith('quality.release')) loadOrders()
+  }, loadShipments)
+  const page = pages.state === 'ready' ? pages.value[tab] : undefined
+  const shipments: ReadyToShipViewModel['shipments'] = pages.state !== 'ready' ? pages : page ? { state: 'ready', value: page.rows } : { state: 'reading' }
 
   const rows = orders.state === 'ready' ? orders.value : []
   const groups = useMemo(() => byCustomer(rows), [rows])
+  const shownGroups = useMemo(() => foundIn(groups, q), [groups, q])
   const selection = selectionOf(groups, ticked)
 
   // "Add to SH-…": the DRAFTs of the ticked orders' ONE customer that the first ticked order may join.
@@ -172,38 +199,87 @@ function Container(): ReactElement {
     }
   }
 
-  // Packages customers ask for: one line, so the page that sends next takes it over as it is.
+  const readAgain = () => {
+    loadOrders()
+    loadShipments()
+  }
+  const leaving = useLeaving({ onDone: loadShipments })
+  const papers = (row: ShipmentLine) => {
+    openPdfWhenMade(() => papersOf(api, [row.id]), `${row.number}.pdf`)
+      .then(loadShipments)
+      .catch((error: unknown) => {
+        const said = packProblem(error)
+        toast(said.detail ?? w(said.key), 'danger')
+      })
+  }
+  const [opening, setOpening] = useState<ShipmentLine | null>(null)
+  const paperBack = async (row: ShipmentLine) => {
+    setBusy(true)
+    try {
+      await takeBackPack(api, row.id, {}, newIdempotencyKey())
+      setOpening(null)
+      toast(w('done.undone', { number: row.number }), 'success')
+    } catch (error) {
+      const said = packProblem(error)
+      toast(said.detail ?? w(said.key), 'danger')
+    } finally {
+      setBusy(false)
+      readAgain()
+    }
+  }
+
+  // Packages customers ask for: one part, with its own windows.
   const customers = groups.map((group) => ({ partyId: group.partyId, name: group.name, companyId: rows.find((row) => row.partyId === group.partyId)?.companyId ?? session.company?.id ?? '' }))
   const top = (
     <PackagesOnTop
       customers={customers}
-      onPackages={(packs) => setInPackages(askedByOrder(packs))}
-      onMoved={() => {
-        loadOrders()
-        loadShipments()
+      onPackages={(packs) => {
+        setInPackages(askedByOrder(packs))
+        setAsked(packs.length)
       }}
+      onMoved={readAgain}
+      {...(mayPack ? { onPack: (shipmentId: string, name: string) => setPacking({ kind: 'shipment', shipmentId, name }) } : {})}
     />
   )
 
+  const here = pages.state === 'ready' && pages.value.send ? toSendRows(pages.value.send.rows) : null
+  const way = pages.state === 'ready' ? pages.value.way : undefined
+  const exact = (n: number): ChipCount => ({ n, more: false })
+  const counts: NonNullable<ReadyToShipViewModel['counts']> = {
+    ...(here && orders.state === 'ready' ? { send: exact(asked + groups.reduce((sum, group) => sum + group.orders.length, 0) + here.started.length + here.packed.length) } : {}),
+    ...(way ? { way: { n: onTheWayRows(way.rows).length, more: way.count.more } } : {}),
+    ...(waiting === null ? {} : { warehouse: exact(waiting) }),
+    ...(page && (tab === 'arrived' || tab === 'all') ? { [tab]: page.count } : {}),
+  }
+
+  // Several sites on the page: each row says where it stands, and one press lets the boxes of ONE site go.
+  const places = new Set([...(pages.state === 'ready' ? [...(pages.value.send?.rows ?? []), ...(way?.rows ?? []), ...(page?.rows ?? [])] : [])].map((row) => row.siteId))
+
   const model: ReadyToShipViewModel = {
+    siteNames: places.size > 1 ? new Map(session.sites.map((site) => [site.id, site.name])) : null,
     top,
     inPackages,
     prefix,
     plan,
     send: rights.send,
-    groups: orders.state === 'ready' ? { state: 'ready', value: groups } : orders,
+    pack: mayPack,
+    mayTakeBack: leaving.mayTakeBack,
+    mayTakeBackArrival: leaving.mayTakeBackArrival,
+    groups: orders.state === 'ready' ? { state: 'ready', value: shownGroups } : orders,
     ticked,
     picked: { orders: selection.orderIds.length, customers: selection.customers.length, pieces: selection.pieces },
-    one: { words: oneShipmentWords(selection.orderIds.length), held },
+    one: { words: mayPack ? { key: selection.orderIds.length > 1 ? 'act.together' : 'act.ship', params: { count: selection.orderIds.length } } : oneShipmentWords(selection.orderIds.length), held },
     drafts: selection.customers.length === 1 ? drafts : [],
-    busy,
+    busy: busy || leaving.busy,
     problem,
-    chip,
+    tab,
+    q,
     shipments,
     counts,
     pictures,
     term: f,
     oneSite: session.sites.length < 2,
+    warehouse: <OurWarehousesPage />,
   }
   return (
     <>
@@ -224,24 +300,41 @@ function Container(): ReactElement {
         },
         onShip: (salesOrderId) => {
           const order = rows.find((row) => row.salesOrderId === salesOrderId)
-          if (order) setShipping({ orderId: order.salesOrderId, companyId: order.companyId })
+          if (!order) return
+          if (mayPack) setPacking({ kind: 'orders', orders: packOrdersOf(rows, [salesOrderId]) })
+          else setShipping({ orderId: order.salesOrderId, companyId: order.companyId })
         },
-        onOneShipment: () => void oneShipment(),
+        onOneShipment: () => (mayPack ? (held ? undefined : setPacking({ kind: 'orders', orders: packOrdersOf(rows, selection.orderIds) })) : void oneShipment()),
         onAddTo: (id) => void addTo(id),
-        onChip: (next) => go({ chip: next }),
+        onTab: (next) => go({ tab: next }),
+        onFind: (next) => go({ q: next }),
         onFilter: (next) => go({ f: next }), // N33
         onRetry: (part) => (part === 'orders' ? loadOrders() : loadShipments()),
-        onShipIt: (shipmentId) => setRowAct({ shipmentId, act: 'ship' }),
+        onPack: (row) => setPacking({ kind: 'shipment', shipmentId: row.id, name: row.number }),
+        onLeft: leaving.left,
+        onPapers: papers,
+        onTakeBack: (row) => (row.status === 'PACKED' ? setOpening(row) : leaving.takeBack(row)),
         onDelivered: (shipmentId) => setRowAct({ shipmentId, act: 'delivered' }),
         onArrived: (shipmentId) => setRowAct({ shipmentId, act: 'arrived' }),
       }}
     />
-    {rowAct && rowAct.act !== 'arrived' ? (
+    {packing ? (
+      <PackWindow
+        target={packing}
+        onClose={() => setPacking(null)}
+        onDone={() => {
+          setTicked(new Set())
+          readAgain()
+        }}
+      />
+    ) : null}
+    {leaving.windows}
+    {opening ? <PaperBackWindow number={opening.number} note={opening.note} label={opening.labelled} busy={busy} onClose={() => setOpening(null)} onGo={() => void paperBack(opening)} /> : null}
+    {rowAct?.act === 'delivered' ? (
       <ShipmentWindow
         open
         shipmentId={rowAct.shipmentId}
-        shipAtOnce={rowAct.act === 'ship'}
-        deliverAtOnce={rowAct.act === 'delivered'}
+        deliverAtOnce
         onChanged={loadShipments}
         onClose={() => {
           setRowAct(null)

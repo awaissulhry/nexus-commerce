@@ -12,6 +12,8 @@ import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
   judgedAgain,
+  LABELS_OUTSIDE,
+  openChecks,
   releasable,
   releaseStops,
   releaseSummary,
@@ -19,13 +21,17 @@ import {
   secondPersonText,
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
+import { labelMayWait } from '@nexus/factory-domain/quality/release/basket'
+import { labelsOwed, saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
-import { readCells, type LabelHeader } from '../../production/serials/store'
+import { noteOfRelease, recordLabelNote } from '../../production/serials/owed'
+import { labelStopOf } from '../../production/serials/stop'
+import { lockLabelCells, readCells, type LabelHeader } from '../../production/serials/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
 import { holdOnRelease } from '../holds/checks'
@@ -143,11 +149,16 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // and overs above the cell's pieces within the lot (quality.garments.overs.override).
   const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
   const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
-  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
-  const split = releaseStops(before.checks, may(before.facts.tracking))
+  // Why these garments have no label: a reason passes a printer that is away, never the certificate or a rule of the label (serials/stop).
+  const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
+  const stop = lacksLabel ? await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: 'BATCH', printer: null, certificateSaid: !before.certificate.allowed }) : null
+  const held = stop !== null && !labelMayWait(stop.wait) ? stop.refusal : null
+  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { ...check, message: held.message, fix: held.fix } : check)) : before.checks
+  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
+  const split = releaseStops(checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
-    throw new ReleaseRefusedError(before.checks)
+    throw new ReleaseRefusedError(checks)
   }
   const unpassed = overrideOutcome(split.warnings, body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
@@ -243,6 +254,12 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     },
     select: { id: true, secondPersonReasons: true },
   })
+  // "The label is on the garment already": these garments are owed none. Every other reason leaves it owed (production/serials/owed).
+  if (saysItIsOnIt(body.override?.reason) && inside.warnings.some((warning) => warning.code === LABELS_OUTSIDE)) {
+    await lockLabelCells(tx, context.tenantId, header.siteId, [body.workOrderSizeId])
+    const bare = labelsOwed(gate.facts.cell.netReleased + body.quantity, gate.facts.labels.printed)
+    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim() })
+  }
   for (const serialId of serialIds) {
     await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   }
@@ -414,8 +431,12 @@ function readOnce<Db extends Reader>(db: Db): Db {
   })
 }
 
-/** GET /quality/final/work-orders/:id (office and floor): what the bench and the record show before a release. */
-export async function workOrderFinal(caller: CommandCaller, workOrderId: string) {
+/**
+ * GET /quality/final/work-orders/:id (office and floor): what the bench and the record show before a release. The cells are read against ONE
+ * passed check. A check of ONE basket speaks of its own basket: asked for by name (`inspectionId`) it is answered for itself, with that
+ * basket's cell alone, whatever was checked after it. A check of a lot: the newest passed one of a lot; none of a lot: the newest of all.
+ */
+export async function workOrderFinal(caller: CommandCaller, workOrderId: string, query: { readonly inspectionId?: string | undefined } = {}) {
   const context = inspectorOf(caller)
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_VIEW)
   const viewer = await callerIdentity(caller)
@@ -429,8 +450,15 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
     })
   }
   const inspectionsRows = await caller.withClient((db) => readWorkOrderInspections(db, header.id))
-  const newestPassed = [...inspectionsRows].reverse().find((row) => row.status === 'PASSED') ?? null
+  const asked = query.inspectionId === undefined ? null : (inspectionsRows.find((row) => row.id === query.inspectionId) ?? null)
+  if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.')
+  const passed = [...inspectionsRows].reverse().filter((row) => row.status === 'PASSED')
+  const newestPassed = (asked?.bundleId && asked.status === 'PASSED' ? asked : null) ?? (asked && asked.bundleId === null ? passed.find((row) => row.bundleId === null) : null) ?? passed[0] ?? null
   const [newestInspector] = newestPassed ? await inspectorsOf([newestPassed]) : [null]
+  const basketIds = [asked?.bundleId, newestPassed?.bundleId].filter((id): id is string => Boolean(id))
+  const cellOfBasket = new Map(basketIds.length === 0 ? [] : (await caller.withClient((db) => db.bundle.findMany({ where: { id: { in: basketIds } }, select: { id: true, workOrderSizeId: true } }))).map((bundle) => [bundle.id, bundle.workOrderSizeId]))
+  const askedCell = asked?.bundleId ? cellOfBasket.get(asked.bundleId) : undefined
+  const judgedCell = newestPassed?.bundleId ? cellOfBasket.get(newestPassed.bundleId) : undefined
   // B-W2a-75: the holds the bench shows (the NCR's number: the floor's role reads no NCR, so as the tenant's system).
   const holds = await (context.audience === 'office' ? caller : asTenantSystem(caller)).withClient((client) => benchHolds(client, header.id))
   return caller.withClient(async (client) => {
@@ -441,6 +469,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
     const makers = await makersOf(db, header.id)
     const cellViews = []
     for (const cell of cells) {
+      if (askedCell !== undefined && cell.id !== askedCell) continue
       const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today(), makers })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
@@ -450,7 +479,8 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
         pieces: cell.quantity,
         released: counts.released - counts.reversed,
         labelsPrinted: (await labelsOfCell(db, cell.id)).printed,
-        releasable: releasable(gate.facts),
+        // A check of one basket releases garments of its own colour and size only.
+        releasable: judgedCell !== undefined && cell.id !== judgedCell ? 0 : releasable(gate.facts),
         readySerials: gate.readySerials,
         summary: releaseSummary(gate.checks),
         checks: gate.checks,
@@ -463,7 +493,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
     }
     return {
       workOrder: { id: header.id, number: header.number, status: header.status, batchNumber: header.batchNumber, companyId: header.companyId, siteId: header.siteId },
-      /** The newest PASSED inspection the cells' gates are read against (null: none yet). */
+      /** The PASSED inspection the cells' gates are read against (null: none yet). */
       inspectionId: newestPassed?.id ?? null,
       inspections,
       cells: cellViews,

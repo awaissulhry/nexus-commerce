@@ -10,8 +10,11 @@ import {
   boxContents,
   boxStateOf,
   deliveredByBoxes,
+  deliveryFollowWaitMs,
   isBoxReceiptEvent,
+  LAST_BOX_UNDO_MS,
   moveOfAllReceived,
+  ownLastPress,
   receiptsFor,
   receiptsOf,
   receiveRefusal,
@@ -83,12 +86,12 @@ describe('what may be done now', () => {
 
   it('a shipment the carrier delivered already still takes its boxes, and gives them back', () => {
     expect(receiveRefusal(facts({ status: 'DELIVERED' }))).toBeNull()
-    expect(undoRefusal({ ...facts({ status: 'DELIVERED' }), byBoxes: false })).toBeNull()
+    expect(undoRefusal({ ...facts({ status: 'DELIVERED' }), byBoxes: false, ownPress: false })).toBeNull()
   })
 
   it('once the boxes made the delivery, that is undone first', () => {
-    expect(undoRefusal({ ...facts({ status: 'DELIVERED' }), byBoxes: true })).toBe('DELIVERED')
-    expect(undoRefusal({ ...facts(), byBoxes: false })).toBeNull()
+    expect(undoRefusal({ ...facts({ status: 'DELIVERED' }), byBoxes: true, ownPress: false })).toBe('DELIVERED')
+    expect(undoRefusal({ ...facts(), byBoxes: false, ownPress: false })).toBeNull()
   })
 
   it('through our warehouse: the office receives there, the brand only after Send on', () => {
@@ -129,6 +132,37 @@ describe('the last box', () => {
     expect(deliveredByBoxes(events, at(6))).toBe(false)
     expect(reopenedByDeliveryUndo(events, null, at(6))).toEqual([])
     expect(reopenedByDeliveryUndo(events, null, null)).toEqual([])
+  })
+})
+
+describe('the Undo of the last box', () => {
+  const whole = event({ parcelId: null, carrierStatusCode: ALL_BOXES_RECEIVED_CODE, recordedAt: at(5), createdById: 'lia' })
+  const events = [received('box-1', 5), whole]
+  const after = (ms: number) => new Date(at(5).getTime() + ms)
+
+  it('is the person\'s own, for a minute', () => {
+    expect(ownLastPress(events, at(5), 'lia', after(0))).toBe(true)
+    expect(ownLastPress(events, at(5), 'lia', after(LAST_BOX_UNDO_MS))).toBe(true)
+    expect(ownLastPress(events, at(5), 'lia', after(LAST_BOX_UNDO_MS + 1))).toBe(false)
+    expect(ownLastPress(events, at(5), 'ugo', after(0))).toBe(false)
+    expect(ownLastPress([received('box-1', 5)], at(5), 'lia', after(0))).toBe(false)
+    expect(ownLastPress(events, null, 'lia', after(0))).toBe(false)
+  })
+
+  it('takes the delivery with it; anybody else asks for the delivery first', () => {
+    const delivered = facts({ status: 'DELIVERED', door: 'portal' })
+    expect(undoRefusal({ ...delivered, byBoxes: true, ownPress: true })).toBeNull()
+    expect(undoRefusal({ ...delivered, byBoxes: true, ownPress: false })).toBe('DELIVERED')
+    expect(undoRefusal({ ...delivered, byBoxes: false, ownPress: false })).toBeNull()
+  })
+
+  it('what follows a delivery waits longer than the Undo stands, and nothing else waits', () => {
+    const moved = (to: string) => ({ occurredAt: at(5).toISOString(), payload: { to } })
+    expect(deliveryFollowWaitMs(moved('DELIVERED'), after(0))).toBeGreaterThan(LAST_BOX_UNDO_MS)
+    expect(deliveryFollowWaitMs(moved('DELIVERED'), after(70_000))).toBe(5_000)
+    expect(deliveryFollowWaitMs(moved('DELIVERED'), after(600_000))).toBe(0)
+    expect(deliveryFollowWaitMs(moved('SHIPPED'), after(0))).toBe(0)
+    expect(deliveryFollowWaitMs({ occurredAt: 'x', payload: { to: 'DELIVERED' } }, after(0))).toBeGreaterThan(LAST_BOX_UNDO_MS)
   })
 })
 

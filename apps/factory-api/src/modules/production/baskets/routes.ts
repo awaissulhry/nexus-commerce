@@ -3,12 +3,13 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { manifest } from './manifest'
 // ---- server A (owb-fl1/fl2) imports ----
-import { basketContract, homeContract, moveContract, photoAnnounceContract, photoCompleteContract, routeContract, routeNormalContract, sessionDepartmentContract, undoMovesContract } from './contract'
+import { basketContract, homeContract, moveContract, photoAnnounceContract, photoCompleteContract, routeContract, routeNormalContract, sessionDepartmentContract, undoMovesContract, undoRouteContract } from './contract'
 import { basketHome } from './home'
 import { moveBaskets, undoMoves } from './moves'
-import { changeRoute, normalRoute } from './route-edits'
+import { changeRoute, normalRoute, undoRoute } from './route-edits'
 import { announcePhoto, completePhoto } from './photo'
 import { readBasket } from './read'
+import { basketsOfPage } from './of-page'
 import { pickDepartment } from './session'
 // ---- end server A imports ----
 // ---- server B (owb-fl3/fl4) imports ----
@@ -16,7 +17,7 @@ import { setFlags } from './flags'
 import { sayLate } from './late'
 import { flagsContract, lateContract } from './signals-contract'
 import { basketsBoard, basketsOnBoard } from './board'
-import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, sharePhotoContract, teamContract } from './board-contract'
+import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, ofPageContract, sharePhotoContract, teamContract } from './board-contract'
 import { answerLate, fromTheFloor, keepPhotoInside, shareFloorPhoto } from './from-the-floor'
 import { teamHome } from './team'
 import { askOffice, setMissing, teamAsks } from './team-day'
@@ -60,6 +61,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // The office's Quality check: static too, before the basket's own read.
   app.get('/production/baskets/checks', { schema: checksContract }, async (request) => basketChecks(request))
 
+  // A printed design page's baskets: static, before the basket's own read.
+  app.get('/production/baskets/of-page', { schema: ofPageContract }, async (request) => basketsOfPage(request, request.query))
+
   app.get('/production/baskets/:bundleId', { schema: basketContract }, async (request) => readBasket(request, request.params.bundleId, request.query))
 
   app.post('/floor/session/department', { schema: sessionDepartmentContract }, async (request) => pickDepartment(request, request.body, idempotencyKeyFrom(request)))
@@ -89,6 +93,12 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   app.post('/production/baskets/route/normal', { schema: routeNormalContract }, async (request) => {
     const { replayed: _replayed, ...answer } = await normalRoute(request, request.body, idempotencyKeyFrom(request))
     return answer
+  })
+
+  // The one Undo of either: the route each basket of the act had before it.
+  app.post('/production/baskets/route/:groupId/undo', { schema: undoRouteContract }, async (request) => {
+    const { replayed: _replayed, ...answer } = await undoRoute(request, request.params.groupId, idempotencyKeyFrom(request))
+    return { ...answer, stayWords: [...answer.stayWords] }
   })
   // ---- end server A ----
 

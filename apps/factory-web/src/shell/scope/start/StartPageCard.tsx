@@ -1,27 +1,28 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { listKeyOf } from '@nexus/factory-domain/views/state'
 import { listViews } from '../../../areas/_shared/list-tools/api'
-import { readCookie, writeCookie } from '../../../lib/cookies'
+import { readCookie } from '../../../lib/cookies'
 import { useScopedT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { recallStart, rememberScope, SCOPE_COOKIE } from '../../../lib/session/scope-memory'
+import { recallStart, SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { permissionCheck } from '../../../lib/session/session'
 import { officeNavFor } from '../../nav/office-nav'
-import { useOfficeScope } from '../scope-context'
+import { saveStartPage } from './api'
 import { sameStart, startAddressOf, startChoiceOf, startPagesOf, type StartChoice } from './start-page'
 import { StartPageView, type StartPageViewModel } from './view/StartPageView'
 
 /**
- * B-W2b-05: the live "Where I work" card on My profile (SCR-007; design shell.scope sec:defaults). It reads the person's
- * start page from the scope cookie, offers their list pages and each page's saved views (GET /views?listKey=, the list
- * tools' own read), and keeps the choice with their company and site (per person, on this device).
+ * The live "Where I work" card on My profile (SCR-007): the page the person begins with (`session.startPage`, or the older choice of
+ * this computer), their pages and each list's saved views (GET /views?listKey=, the list tools' own read); the choice is kept with the
+ * person.
  */
 export function StartPageCard() {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const scope = useOfficeScope()
+  const router = useRouter()
   const named = useScopedT('shell')
   const person = useMemo(() => ({ tenantId: session.tenant.id, userId: session.user.id }), [session.tenant.id, session.user.id])
   const nav = useMemo(() => officeNavFor(permissionCheck(session.permissions)), [session.permissions])
@@ -31,12 +32,13 @@ export function StartPageCard() {
   const [draft, setDraft] = useState<StartChoice | { kind: 'view'; page: string | null; viewId: null }>({ kind: 'today' })
   const [views, setViews] = useState<StartPageViewModel['views']>({ status: 'idle' })
   const [saved, setSaved] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    const choice = startChoiceOf(recallStart(readCookie(SCOPE_COOKIE), person))
+    const choice = startChoiceOf(session.startPage ?? recallStart(readCookie(SCOPE_COOKIE), person))
     setKept(choice)
     setDraft(choice)
-  }, [person])
+  }, [person, session.startPage])
 
   const page = draft.kind === 'view' ? draft.page : null
   useEffect(() => {
@@ -55,7 +57,7 @@ export function StartPageCard() {
     }
   }, [api, page])
 
-  const complete: StartChoice | null = draft.kind === 'today' ? draft : draft.page && draft.viewId ? { kind: 'view', page: draft.page, viewId: draft.viewId } : null
+  const complete: StartChoice | null = draft.kind === 'today' ? draft : draft.page ? { kind: 'view', page: draft.page, viewId: draft.viewId } : null
   const changed = complete === null || !sameStart(complete, kept)
 
   return (
@@ -68,6 +70,7 @@ export function StartPageCard() {
         viewId: draft.kind === 'view' ? draft.viewId : null,
         changed,
         saved,
+        failed,
       }}
       actions={{
         onChoice: (choice) => {
@@ -80,17 +83,23 @@ export function StartPageCard() {
         },
         onView: (viewId) => {
           setSaved(false)
-          setDraft((current) => (current.kind === 'view' && current.page ? { kind: 'view', page: current.page, viewId } : current))
+          setDraft((current) => (current.kind === 'view' && current.page ? { kind: 'view', page: current.page, viewId: viewId || null } : current))
         },
         onDiscard: () => {
           setDraft(kept)
           setSaved(false)
         },
         onSave: () => {
-          if (!complete || !scope.company) return
-          writeCookie(SCOPE_COOKIE, rememberScope(readCookie(SCOPE_COOKIE), person, { company: scope.company.code, site: scope.siteId, start: startAddressOf(complete) }), 400)
-          setKept(complete)
-          setSaved(true)
+          if (!complete) return
+          setFailed(false)
+          saveStartPage(api, person, startAddressOf(complete)).then(
+            () => {
+              setKept(complete)
+              setSaved(true)
+              router.refresh()
+            },
+            () => setFailed(true),
+          )
         },
       }}
     />

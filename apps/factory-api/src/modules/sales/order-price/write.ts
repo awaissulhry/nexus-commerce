@@ -13,12 +13,14 @@ import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
 import { applyAmendment } from '../orders/amend'
+import { askAgainStep } from '../orders/ask-again'
 import { prepareRevisedAsk } from '../orders/ask-revised'
-import { theirOwnPrices } from '../orders/waiting-changes'
+import { openRevisedAsks, theirOwnPrices } from '../orders/waiting-changes'
+import { lockRequest } from '../../../platform/approvals-out/store'
 import { askedAnew, askPriceInCommand, heardInPortal, recordTypeOf, withdrawPriceAsks } from './ask'
 import { firstPriceInCommand } from '../orders/first-price'
-import { lockOrder } from '../orders/store'
-import { givenOf, lineOpen, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceLine, type PriceRecord } from './facts'
+import { lockOrder, readOrder } from '../orders/store'
+import { givenOf, lineOpen, priceFactsOf, priceRecordOf, pricesOpen, type GivenLine, type PriceFacts, type PriceLine, type PriceRecord } from './facts'
 import { pricedRecord, readPrice } from './read'
 
 /**
@@ -105,8 +107,23 @@ function sizesOf(line: PriceLine, back: readonly SizePrice[] | undefined) {
   return { sizes: (line.sizes ?? []).map((size) => ({ size: size.size, quantity: size.pieces, unitPrice: was.get(size.size) ?? null })) }
 }
 
+/**
+ * While a changed order waits for the customer's yes, its prices are a part of that change: its newest version is asked in place of every question
+ * before it, so the customer has one, and the order never waits for an answer nobody can give. The id of that question; null: the order does not
+ * wait, or nothing is left to accept on it.
+ */
+async function askedWithTheChange(caller: CommandCaller, context: OfficeContext, record: PriceRecord): Promise<(tools: CommandTools) => Promise<string | null>> {
+  const order = record.kind === 'ORDER' ? await caller.withClient((client) => readOrder(client, record.id)) : null
+  if (!order || order.reapprovalNeededAt === null) return async () => null
+  const again = await askAgainStep(caller, context, order, 'HERE')
+  return async (tools) => {
+    await again?.(tools)
+    return (await openRevisedAsks(tools.tx, record.id))[0]?.id ?? null
+  }
+}
+
 /** The order's lines as an amendment names them: every one, these with a new price of ours. */
-async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string): Promise<void> {
+async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND'): Promise<void> {
   const agreed = new Map(facts.lines.map((line) => [line.lineId, line.agreed ? line.price : line.behind]))
   await applyAmendment(
     caller,
@@ -117,7 +134,7 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
       // A colleague's change since the read refuses this one: a line they added is never taken for one that is left out.
       version: facts.record.version,
       lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)!, ...sizesOf(line, sizesBack.get(line.lineId)) } : { id: line.lineId })),
-      linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: 'HAND' as const, agreedUnitPrice: agreed.get(lineId) ?? null }])),
+      linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: source, agreedUnitPrice: source === 'AGREED' ? prices.get(lineId)! : (agreed.get(lineId) ?? null) }])),
     },
     idempotencyKey,
     { asks: async () => (tools) => then(tools) },
@@ -127,13 +144,23 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
 /** PUT /sales/order-price/:kind/:recordId */
 export const setOrderPrice = (caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> => givePrices(caller, kind, id, body, idempotencyKey)
 
+/** Whether the customer still thinks about the prices of this order: a question of ours about them is open. */
+export async function priceIsAsked(caller: CommandCaller, orderId: string): Promise<boolean> {
+  return caller.withClient(async (client) => {
+    const record = await priceRecordOf(client, 'ORDER', orderId)
+    return record !== null && (await priceFactsOf(client, record, serverClock.now(), { holds: false })).ask?.status === 'OPEN'
+  })
+}
+
 /**
- * The first price of ONE line of a confirmed order, typed in the Prices sheet: the same act. The sheet has no tick, so the customer is asked quietly by
- * itself, about the whole order, once its last price is there; never about prices that are all its own, nor when nobody of it could answer.
+ * The price of ONE line of a confirmed order, typed in the Prices sheet: its first one, and every later one while the customer still thinks about
+ * the prices (priceIsAsked). The same act as the window's: the order goes on, and the customer has ONE question, about the whole order as it is
+ * now. The sheet has no tick, so they are asked quietly by itself once the last price is there; never about prices that are all their own, nor when
+ * nobody of them could answer. `AGREED`: back to a price they agreed to, which needs no yes of its own.
  */
-export async function giveFirstPrice(caller: CommandCaller, orderId: string, line: { readonly lineId: string; readonly version: number; readonly price: string; /** The agreed price it is typed over; null: none. */ readonly agreed: string | null }, freeReason: string | undefined, idempotencyKey?: string): Promise<void> {
+export async function giveLinePrice(caller: CommandCaller, orderId: string, line: { readonly lineId: string; readonly version: number; readonly price: string; /** The agreed price it is typed over; null: none. */ readonly agreed: string | null }, freeReason: string | undefined, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND'): Promise<void> {
   const { agreed, ...typed } = line
-  await givePrices(caller, 'ORDER', orderId, { lines: [typed], ask: 'BY_ITSELF', ...(freeReason === undefined ? {} : { freeReason }) }, idempotencyKey, agreed)
+  await givePrices(caller, 'ORDER', orderId, { lines: [typed], ask: 'BY_ITSELF', ...(freeReason === undefined ? {} : { freeReason }) }, idempotencyKey, agreed, source)
 }
 
 /** Every price is the one the customer typed itself: that is its yes. */
@@ -146,7 +173,7 @@ async function allTheirOwn(caller: CommandCaller, record: PriceRecord, given: re
   })
 }
 
-async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: string, body: PricesTyped, idempotencyKey?: string, agreedNow: string | null = null): Promise<SetOrderPriceAnswer> {
+async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: string, body: PricesTyped, idempotencyKey?: string, agreedNow: string | null = null, source: 'HAND' | 'AGREED' = 'HAND'): Promise<SetOrderPriceAnswer> {
   const { context, record } = await pricedRecord(caller, kind, id)
   const now = serverClock.now()
   const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
@@ -155,7 +182,9 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   const given = allLines(facts, typed)
   const whole = given.length === facts.lines.length
   if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
-  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && !(await allTheirOwn(caller, record, given))) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
+  // Back at the agreed price a line asks nothing: the customer is asked only while the price of another line still waits for them.
+  const asksSomething = source !== 'AGREED' || facts.lines.some((line) => facts.holds.has(line.lineId) && !typed.some((entry) => entry.line.lineId === line.lineId))
+  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && !(await allTheirOwn(caller, record, given))) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
   const heardAtAll = heard || (prepared !== null && prepared.to !== null)
   const ask = body.ask === true || heardAtAll ? prepared : null
   if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
@@ -168,18 +197,23 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   const givenId = newId()
 
   const firstPrices = new Map(first.map((entry) => [entry.line.lineId, { price: entry.line.price, agreed: facts.lines.find((line) => line.lineId === entry.line.lineId)?.behind ?? agreedNow }]))
+  const askWithTheChange = await askedWithTheChange(caller, context, record)
   const askAndSay = async (tools: CommandTools) => {
+    // A later price from the sheet comes this way only while they still think about the one before. Their answer may land in this very moment.
+    if (body.ask === 'BY_ITSELF' && later.length > 0 && (facts.ask === null || (await lockRequest(tools.tx, facts.ask.id)).status !== 'OPEN')) throw new ConflictError(AGREED_WORDS.stale.en)
     // Inside an amendment the order is locked and moved on already.
     if (first.length > 0) await firstPriceInCommand(tools, record.id, firstPrices, later.length > 0 ? undefined : facts.record.version)
     await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
+    // A first price is no change of the order, so it is not in the version that waits: it keeps its own question.
+    const withTheChange = later.length > 0 ? await askWithTheChange(tools) : null
     // A second person of the factory is asked about this price first: the customer reads the question after their yes (./after-yes). The work goes on.
-    const afterYes = ask !== null && record.kind === 'ORDER' && (await priceYesOpen(tools.tx, record.id)) === 'WAITS'
-    if (ask && !afterYes) await askPriceInCommand(tools, context, record, ask)
-    auditGiven(tools, record, givenId, given, afterYes ? null : (ask?.requestId ?? null), body.freeReason ?? null, afterYes)
+    const afterYes = withTheChange === null && ask !== null && record.kind === 'ORDER' && (await priceYesOpen(tools.tx, record.id)) === 'WAITS'
+    if (ask && withTheChange === null && !afterYes) await askPriceInCommand(tools, context, record, ask)
+    auditGiven(tools, record, givenId, given, afterYes ? null : (withTheChange ?? ask?.requestId ?? null), body.freeReason ?? null, afterYes)
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
   if (record.kind === 'ORDER' && later.length > 0) {
-    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey)
+    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey, source)
   } else {
     await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))
@@ -212,9 +246,11 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
   if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
   const held = priceBackHeld({ answered, unchanged, confirmed: record.kind === 'ORDER', hadNone: moved.some((line) => line.before === null) })
   if (held) throw new ConflictError(held.en)
+  const askWithTheChange = await askedWithTheChange(caller, context, record)
   const withdraw = async (tools: CommandTools, by: OfficeContext) => {
     await withdrawPriceAsks(tools, by, record, PRICE_TAKEN_BACK.en)
     tools.audit({ action: PRICE_BACK_ACTION, recordType: recordTypeOf(record), recordId: record.id, companyId: record.companyId, after: { givenId: given.givenId, approvalRequestId: given.approvalRequestId } })
+    if (moved.length > 0) await askWithTheChange(tools)
   }
   if (record.kind === 'ORDER' && moved.length > 0) {
     await amendPrices(caller, facts, new Map(moved.map((line) => [line.lineId, line.before!])), new Map(moved.flatMap((line) => (line.sizesBefore ? [[line.lineId, line.sizesBefore] as const] : []))), PRICE_REASONS.typed, (tools) => withdraw(tools, context), idempotencyKey)

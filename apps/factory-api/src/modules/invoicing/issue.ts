@@ -24,7 +24,7 @@ import { ordersOfInvoices, settleOrders } from './from-shipment/settlement'
 import { creditedInvoiceOf } from './from-shipment/store'
 import { reviewIssue } from './facts'
 import { makeInvoiceFiles } from './invoice-files'
-import { invoiceDetail, officeInvoice, readInvoice, readLines, type InvoiceDetail, type Reader } from './store'
+import { invoiceDetail, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow, type Reader } from './store'
 import { storedSourceOf, termsJsonOf } from './terms'
 // B-W2b-330 (SAL-181): a fee is invoiced once.
 import { feesBilledTwice } from '../sales/price-waterfall/fee-invoicing'
@@ -196,20 +196,31 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
  * B-W2b-22: the month lock over today too, by the issue's own rule — HARD is a PERIOD_LOCKED problem (as at issue); SOFT is
  * the lock line only (`periodLock.needsReason`: the issue goes in with `periodLockOverride.reason`).
  */
-export async function issueChecks(caller: CommandCaller, invoiceId: string): Promise<{ ready: boolean; problems: IssueProblem[]; numberPreview: string | null; issueDate: string; periodLock: PeriodLockLine | null }> {
+export async function issueChecks(caller: CommandCaller, invoiceId: string): Promise<DraftChecks> {
   const invoice = await officeInvoice(caller, invoiceId)
   if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}, number ${invoice.number}: it is issued.`)
+  return caller.withClient((client) => draftChecks(client, invoice))
+}
+
+export interface DraftChecks {
+  readonly ready: boolean
+  readonly problems: IssueProblem[]
+  readonly numberPreview: string | null
+  readonly issueDate: string
+  readonly periodLock: PeriodLockLine | null
+}
+
+/** The same, for a draft read already: on the client, or inside a command (a press checks the draft it just made). */
+export async function draftChecks(db: Reader, invoice: InvoiceRow): Promise<DraftChecks> {
   const now = serverClock.now()
   const date = businessDate(now)
-  return caller.withClient(async (client) => {
-    const lines = await readLines(client, invoice.id)
-    const review = await reviewIssue(client, invoice, lines, date, now)
-    const kind = await seriesKindFor(client, invoice.companyId, invoice.docType)
-    const periodLock = await periodLockPreview(client, { companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})` })
-    const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(client, invoice, date))]
-    // owr-ov-d1 (BLOCKS D54): ready when only warnings are left (a blocked customer: the issue asks why, "Do it anyway…").
-    return { ready: issueStops(problems).stops.length === 0, problems, numberPreview: kind ? await numberPreview(client, invoice.companyId, kind, date) : null, issueDate: date, periodLock }
-  })
+  const lines = await readLines(db, invoice.id)
+  const review = await reviewIssue(db, invoice, lines, date, now)
+  const kind = await seriesKindFor(db, invoice.companyId, invoice.docType)
+  const periodLock = await periodLockPreview(db, { companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})` })
+  const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(db, invoice, date))]
+  // owr-ov-d1 (BLOCKS D54): ready when only warnings are left (a blocked customer: the issue asks why, "Do it anyway…").
+  return { ready: issueStops(problems).stops.length === 0, problems, numberPreview: kind ? await numberPreview(db, invoice.companyId, kind, date) : null, issueDate: date, periodLock }
 }
 
 /** The next number of the company's series of a kind for the year of `date`, read without a lock (a preview). */

@@ -9,7 +9,8 @@ import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } fr
  * person's navigation: the right decides) is HIDDEN, never held (the DS bar has no held tab, and a tab that opens "not allowed" would be a
  * dead door): the Factory designer, who opens neither Orders nor Shipping, sees fewer tabs. Every area that holds none of the person's
  * tabs is a row of the person menu on a phone (as the portal, owb-po-lm5); an area that holds a tab's page is reached from that page's
- * heading button (its sub-sidebar). A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
+ * heading button (its sub-sidebar). A place left empty in the bar is filled with the first pages of the person's own work (`OWN_WORK`,
+ * by the right that work needs), never with a page they may only look at. A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
  *
  * owr-b-12 (12.5 B-2; the Owner's O13 pick "follow the design", OWNER-YES 2026-11-30 00:49: a Design area, the Design desk, for the
  * designer): the designer opens no Today page, and the design's bar draws her the same Today tab (ui.js:177 ['today', 'Today', 'home']),
@@ -51,19 +52,45 @@ export interface PhonePlace {
   readonly icon: LucideIcon
 }
 
+/** How many tabs the bar has room for. */
+const ROOM = 4
+
+/**
+ * What fills an empty place of the bar: the page somebody's own work is on, told by the right that work needs (to look at a page is not to
+ * work on it). The first ones of this list whose page the person may open.
+ */
+export const OWN_WORK: ReadonlyArray<{ readonly href: string; readonly right: string }> = Object.freeze([
+  { href: '/admin', right: 'companies.manage' },
+  { href: '/finance/invoices', right: 'invoices.manage' },
+  { href: '/purchasing/orders', right: 'purchasing.manage' },
+  { href: '/quality/inspections', right: 'quality.inspections.record' },
+  { href: '/plant/jobs', right: 'plant.jobs.work' },
+  { href: '/plant/incidents', right: 'safety.incidents.manage' },
+  { href: '/people/employees', right: 'people.employees.manage' },
+  { href: '/people/attendance', right: 'people.attendance.manage' },
+  { href: '/plant/health', right: 'safety.health.manage' },
+  { href: '/production/floor', right: 'production.dispatch.manage' },
+  { href: '/plant/machines', right: 'plant.machines.manage' },
+  { href: '/products/materials', right: 'product.materials.manage' },
+  { href: '/products/styles', right: 'product.styles.manage' },
+])
+export const ownWorkOf = (can: (right: string) => boolean): string[] => OWN_WORK.filter((entry) => can(entry.right)).map((entry) => entry.href)
+
 /** The area of the person's navigation that holds a page (a row or a row under a row with exactly that address), or null. */
 function areaHolding(nav: AreaNav, href: string): AreaNavArea | null {
   const holds = (item: AreaNavItem): boolean => item.href === href || (item.children ?? []).some(holds)
   return nav.areas.find((area) => (area.sections ?? []).some((section) => section.items.some(holds))) ?? null
 }
 
+const navPageOf = (area: AreaNavArea, href: string): AreaNavItem | null => (area.sections ?? []).flatMap((section) => section.items.flatMap((item) => [item, ...(item.children ?? [])])).find((item) => item.href === href) ?? null
+
 /**
  * The phone's bar for the person's navigation (`nav`, already filtered by their rights) and the places it leaves to the person menu.
  * `bar`: one entry per tab the person may open, each an area of its own with no rows (so the DS BottomBar draws exactly these tabs and no
- * More), its word through `words` (the shell's translator; absent: the key). `places`: the person's areas holding none of their tabs, in
+ * More), its word through `words` (the shell's translator; absent: the key); `own`: the pages of their own work, for an empty place. `places`: the person's areas holding none of their tabs, in
  * rail order.
  */
-export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) => key): { readonly bar: AreaNav; readonly places: readonly PhonePlace[] } {
+export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) => key, own: readonly string[] = []): { readonly bar: AreaNav; readonly places: readonly PhonePlace[] } {
   // owr-b-12 (12.5 B-2): the Today tab opens the Design desk for a person who opens the desk and not Today (the designer).
   const hrefOf = (tab: PhoneTab): string => (tab.id === 'today' && !areaHolding(nav, tab.href) && areaHolding(nav, DESIGN_DESK) ? DESIGN_DESK : tab.href)
   const open = PHONE_TABS.map((tab) => ({ tab, href: hrefOf(tab), area: areaHolding(nav, hrefOf(tab)) })).filter((entry): entry is { tab: PhoneTab; href: string; area: AreaNavArea } => entry.area !== null)
@@ -74,8 +101,23 @@ export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) 
     return { bar: { ...nav, areas: tabs }, places }
   }
   const holding = new Set(open.map((entry) => entry.area.id))
+  const taken = new Set(open.map((entry) => entry.href))
+  const fill = own
+    .flatMap((href) => {
+      const area = taken.has(href) ? null : areaHolding(nav, href)
+      const page = area ? navPageOf(area, href) : null
+      return area && page ? [{ area, page }] : []
+    })
+    .slice(0, Math.max(0, ROOM - open.length))
+  for (const { area } of fill) holding.add(area.id)
   return {
-    bar: { ...nav, areas: open.map(({ tab, href }) => ({ id: tab.id, label: words(tab.label), href, icon: tab.icon, phone: 'tab' as const })) },
+    bar: {
+      ...nav,
+      areas: [
+        ...open.map(({ tab, href }) => ({ id: tab.id, label: words(tab.label), href, icon: tab.icon, phone: 'tab' as const })),
+        ...fill.map(({ area, page }) => ({ id: `own-${page.id}`, label: page.label, href: page.href, icon: page.icon ?? area.icon, phone: 'tab' as const })),
+      ],
+    },
     places: nav.areas.filter((area) => !holding.has(area.id)).map((area) => ({ id: area.id, label: area.label, href: area.href, icon: area.icon })),
   }
 }

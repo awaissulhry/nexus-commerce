@@ -12,10 +12,12 @@ import { seed as seedNumbering } from '../../../../../packages/factory-db/seed/n
 import { seed as seedProduction } from '../../../../../packages/factory-db/seed/production'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../core/app'
-import { testAuthenticator, type SessionContext } from '../../core/context'
+import { callerFor } from '../../core/command'
+import { testAuthenticator, type OfficeContext, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
+import { whatWaited } from '../../platform/email-out/mailbox/waited'
 import { OLDER_PLAN_CANCEL_REASON } from './lines'
 
 // The seeds' story as written, on a fixed day of it (as purchasing.pg: the plan reads the seeds' fixed days).
@@ -76,6 +78,8 @@ const grant = (permissions: Permission[]): Grant => ({ permissions, companies: '
 const SESSIONS: Record<string, () => SessionContext> = {
   // May send, but not to a supplier whose standing stops it (no purchasing.supplier.override).
   sender: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost'])] }),
+  // Reads the page Connections, and may send purchase orders.
+  keeper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['integrations.view', 'purchasing.view', 'purchasing.send', 'money.cost'])] }),
   manageOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
 }
 const wall = async (session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> => {
@@ -195,6 +199,16 @@ describe('F6: Mark as sent (outside the app)', () => {
     const row = await auditOf(order.id, 'purchasing.send')
     expect(row.after).toMatchObject({ outside: true, linkId: null, outboundId: null, to: null, confirmBy: null, overridden: { codes: ['SENT_OUTSIDE'], reason: REASON } })
     expect((await eventOf(order.id, 'purchase_order.sent')).payload).toMatchObject({ outside: true, linkId: null, outboundId: null })
+  })
+
+  it('stands in the list of what was made without mail, and goes from there with a link by its own command', async () => {
+    const order = await manualOrder()
+    const answer = await as('POST', `${orderUrl(order.id)}/send`, { version: order.version, outside: true, override: { reason: REASON, codes: ['SENT_OUTSIDE'] } })
+    const waited = async () => ((await whatWaited(callerFor(h.database, { ...(SESSIONS.keeper!() as OfficeContext), requestId: newId() }), new Date())).papers as Json[]).filter((paper) => paper.id === order.id)
+    const [paper] = await waited()
+    expect(paper).toMatchObject({ kind: 'PURCHASE_ORDER', number: answer.order.number, to: ORDERS_P2, newLink: true, blocked: false, version: answer.order.version })
+    expect(await as('POST', `${orderUrl(order.id)}/send-link`, { version: paper!.version })).toMatchObject({ delivery: 'sent', link: { to: ORDERS_P2 } })
+    expect(await waited()).toEqual([])
   })
 
   it('an order with no contact: the e-mail send is refused as today (KEEP); marked sent outside the app it goes', async () => {

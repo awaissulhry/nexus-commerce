@@ -518,7 +518,7 @@
       "tooBig": "The file is larger than 25 MB.",
       "type": "Only photos (JPEG, PNG, WebP, HEIC) and videos (MP4, WebM, MOV)."
     },
-    "markupGap": "Drawing on a photo comes later; mark the point in the caption meanwhile."
+    "markupGap": "You cannot draw on a photo: say in the caption where to look."
   },
   "versions": {
     "revision": "The routing revision",
@@ -578,8 +578,6 @@
       "gate": "A name shows only where the site recorded the legal basis; never a figure per person"
     },
     "failed": "The acknowledgements could not be read",
-    "remind": "Remind (sends to the floor)",
-    "remindHeld": "Not built yet: the floor has no message for a reminder. The tablet opens a new version at Start by itself.",
     "paper": "Record a paper acknowledgement",
     "current": "Version {number} in force",
     "noCurrent": "No version in force",

@@ -17,6 +17,7 @@ import { buildApp } from '../../../../core/app'
 import type { Clock } from '../../../../core/time'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../../env'
 import { emailAuthMailer } from '../../../email-out/auth-mail'
+import type { MailboxAdapter } from '../../../email-out/port'
 import { createEmailRuntime, useEmail, type EmailRuntime } from '../../../email-out/service'
 import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../files/service'
 import { createGateway } from '../../../gateway/gateway'
@@ -68,7 +69,7 @@ export function notBehindSystemClock(clock: MovableClock): void {
 
 const GENEROUS = { max: 10_000, timeWindowMs: 60_000 }
 /**
- * The harness app's request budget (core/rate-limit.ts: the Owner's 300 a minute per person is the production number): a test
+ * The harness app's request budget (core/rate-limit.ts: the Owner's 1500 a minute per person is the production number): a test
  * walks many doors as one person within seconds. A world's own app over the same database takes the same (urgency-world.ts).
  */
 export const HARNESS_REQUEST_LIMITS = GENEROUS
@@ -142,7 +143,13 @@ async function appFor(database: FactoryDatabase, auth: OfficeAuth, clock: Clock)
   )
 }
 
-export async function startHarness(label: string): Promise<Harness> {
+/** A test that gives its own mailbox (a made-up mail server on this machine); without it nothing is ever called. */
+export interface HarnessMail {
+  readonly mailbox: MailboxAdapter
+  readonly mailboxMode: EmailRuntime['mailboxMode']
+}
+
+export async function startHarness(label: string, mail: HarnessMail | null = null): Promise<Harness> {
   const db = await migratedDatabase(label)
   const database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
   const clock = movableClock()
@@ -160,7 +167,11 @@ export async function startHarness(label: string): Promise<Harness> {
       throw new Error('The test harness never calls SES; use a FAKE account or a FakeSesTransport.')
     },
   })
-  const email = createEmailRuntime({ gateway, fake: ses, webOrigin: WEB_ORIGIN, ses: neverSes, files: files.storage })
+  const never = async (): Promise<never> => {
+    throw new Error('The test harness never calls a mail server; give startHarness a made-up one.')
+  }
+  const neverMailbox: MailboxAdapter = { send: never, check: never }
+  const email = createEmailRuntime({ gateway, fake: ses, webOrigin: WEB_ORIGIN, ses: neverSes, files: files.storage, ...(mail ?? { mailbox: neverMailbox }) })
   useEmail(email)
   const mailer = emailAuthMailer({ database, clock, runtime: () => email })
   const make = (rateLimits: Partial<AuthRateLimits>) =>

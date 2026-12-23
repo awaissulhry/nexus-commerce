@@ -44,8 +44,8 @@ export const events = [
   defineEvent({
     type: 'customs.settings_changed',
     context: 'shipping-customs',
-    description: "A company's EORI for customs papers, or a site's switch for sending the broker's pack by link, changed.",
-    payload: z.strictObject({ companyId: z.uuid(), siteId: z.uuid().nullable(), what: z.enum(['EORI', 'BROKER_PACK']), on: z.boolean().nullable() }),
+    description: "A company's EORI for customs papers, a site's switch for sending the broker's pack by link, or who makes the customs papers there, changed.",
+    payload: z.strictObject({ companyId: z.uuid(), siteId: z.uuid().nullable(), what: z.enum(['EORI', 'BROKER_PACK', 'PAPERS_BY']), on: z.boolean().nullable() }),
     live: { permission: 'shipping.settings.view', fields: ['companyId', 'siteId', 'what', 'on'] },
   }),
 ] as const

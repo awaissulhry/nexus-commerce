@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { letterReference } from '@nexus/factory-domain/production/settings/monitoring'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { permissionCheck } from '../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER, OWNER_PERMISSIONS } from '../../../shell/design-data'
@@ -52,12 +53,13 @@ const BASIS = { kind: 'UNION_AGREEMENT' as const, reference: 'Accordo RSU n. 14/
 const AFFECTED = { openWorkOrders: 4, workersActive: 36, workersNotAcknowledged: 2, devicesWithoutStation: 1 }
 
 const rulesOf = (over: Partial<RulesDetail['rules']>): RulesDetail['rules'] => ({ scanSubject: 'WORKER', isDefault: false, legalBasis: BASIS, standardBundleSize: 12, version: 3, updatedAt: at(12, 15, 20), ...over })
-const detailOf = (site: typeof NORTH, rules: RulesDetail['rules'], ready = true): RulesDetail => ({ site, rules, status: { readyForFloor: ready }, affected: AFFECTED })
-const entryOf = (detail: RulesDetail): SiteRules => ({ site: detail.site, rules: detail.rules, status: detail.status })
+const detailOf = (site: typeof NORTH, rules: RulesDetail['rules'], ready = true): RulesDetail => ({ site, inItaly: true, rules, status: { readyForFloor: ready }, affected: AFFECTED })
+const entryOf = (detail: RulesDetail): SiteRules => ({ site: detail.site, inItaly: detail.inItaly, rules: detail.rules, status: detail.status })
 
 export const WORKER_SITE = detailOf(NORTH, rulesOf({}))
 const STATION_SITE = detailOf(NORTH, rulesOf({ scanSubject: 'STATION', legalBasis: null }))
 const DEFAULT_SITE = detailOf(NORTH, rulesOf({ isDefault: true, legalBasis: null, standardBundleSize: 10, version: null, updatedAt: null }), false)
+const ABROAD_SITE: RulesDetail = { ...DEFAULT_SITE, inItaly: false }
 const SOUTH_SITE = detailOf(SOUTH, rulesOf({ scanSubject: 'STATION', legalBasis: null, version: 1 }))
 const ACKS: NoticeAcks = { workers: { active: 36, acknowledged: 34, notAcknowledged: 2 }, versions: [{ noticeVersion: '2026-10', workers: 34 }, { noticeVersion: '2026-09', workers: 3 }] }
 
@@ -122,6 +124,8 @@ export const designScreen = defineDesignScreen<{ role: Role; model: FloorRulesMo
     { id: 'worker-basis', label: 'Owner: the site names the worker, the RSU agreement on record; notice counts only', model: base('owner'), note: 'Choose “Name the station only”: the save bar appears; Apply asks “Record stations only”.' },
     { id: 'station', label: 'Production manager: the site names the station only (ready for the floor)', model: base('production', STATION_SITE) },
     { id: 'default-no-basis', label: 'A site without floor rules: names workers by default, no basis — not ready, in words', model: base('production', DEFAULT_SITE) },
+    { id: 'abroad-no-letter', label: 'A site outside Italy: one plain question, when did the workers get the letter?', model: base('production', ABROAD_SITE), note: 'The three answers of the Italian article are not asked there.' },
+    { id: 'abroad-letter', label: 'A site outside Italy: the day of the letter on record', model: base('owner', { ...ABROAD_SITE, rules: rulesOf({ legalBasis: { ...BASIS, kind: 'WORKERS_INFORMED', reference: letterReference('2026-10-12') } }), status: { readyForFloor: true } }) },
     { id: 'widen-held', label: 'STATION → WORKER chosen, no basis yet: Apply held until the basis and reference are given', model: base('production', STATION_SITE, { draft: { subject: 'WORKER', basisKind: '', reference: '', reason: '' } }) },
     { id: 'widen-ready', label: 'STATION → WORKER with the basis and the reason: “Apply (asks a code)”, the reach in counts', model: base('production', STATION_SITE, { draft: widenDraft }) },
     { id: 'step-up', label: 'Widening: the fresh code is asked (step-up)', model: base('production', STATION_SITE, { draft: widenDraft, busy: 'switch', stepUp: { open: true, busy: false, problem: null } }) },

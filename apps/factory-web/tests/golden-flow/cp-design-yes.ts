@@ -12,15 +12,14 @@ import { words } from './_harness/words'
  * owr-s1-r5-5 — UI golden flow CP-DESIGN-YES: THE DESIGN YES BEFORE CONFIRM (no-stops wave 3, S1 row 5; plan-S1 § "Row 5" r5-5; prototype
  * rec.js:505-510 the Asks rows, :90 the customer's notice, sheet.js:280-284 the design window, office.js:62 the designer's act). Runs right
  * after cp-portal-draft (stages.ts AFTER_STAGES '16-close') or alone on a fresh stack (`--stages cp-design-yes`): it makes the world it
- * needs — the seeded P1 as Brand Alpha with its portal buyer (two-brands.ts), who may approve, Sara Sales named the brand's factory
+ * needs — the seeded P1 as Brand Alpha with its portal buyer (two-brands.ts), who may approve, Dina Designer named the brand's factory
  * designer, and the seed's draft order of P1 ("the spring restock", PO-SEED-7004: two lines with their sizes). Then:
- *   1  Sales opens the draft's office page, gives the graphics to the designer (the Asks row "The designer helps with the graphics"), and
+ *   1  Sales opens the draft's office page, gives the design to the brand's designer (the first line of "Before the work starts"), and
  *      makes a mockup of the order its picture (the band's picture window, a file from the computer: the office uploads onto a draft);
  *   2  the Buyer sends the draft to the factory (the portal's order window): a line of a style no longer sold to the brand is taken out
  *      first in the lines grid (one size per row: the Buyer ticks every row of that line, then "Take out n"); the order is Sent;
- *   3  Sales sends the design for approval from the Sent order's Asks row (r5-3): the band says "Waits for the customer’s
- *      approval" and the row "The design waits for the customer’s approval" waits on Brand Alpha; the API names ONE open artwork on the
- *      request (r5-1);
+ *   3  the designer sends the design to the OFFICE (the customer is asked nothing yet); Sales looks at it and sends it: the line says that
+ *      Brand Alpha looks at it, the band that it waits for the customer; the API names ONE open artwork on the request (r5-1);
  *   4  the Buyer opens its Sent order in the portal: the notice "The designer waits for your approval of the design." → "Look at the
  *      design" → the design window (r5-4) — the mockup named, its name, "Yes, the design is right"; the page says "Thank you. The designer
  *      is told." and the notice goes;
@@ -31,7 +30,8 @@ import { words } from './_harness/words'
  */
 
 const F = words('order-record-flow')
-const O = words('orders')
+const BW = words('before-work')
+const DC = words('designer-contact')
 const PO = words('portal-orders')
 const RP = words('record-picture')
 const DW = words('order-draft') // the portal's order window: its Subject and "Send to the factory" (cp-portal-draft's)
@@ -42,8 +42,8 @@ type Json = Record<string, any>
 const MOCKUP = pdf('Made-up race suit mockup CP-R55')
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** The Draft / Sent page's Asks row with these words (DraftOverview's WaitLine). */
-const askRow = (desk: Desk, text: string): Locator => desk.page.locator('.fw-dov-row').filter({ hasText: text })
+/** "Before the work starts" (the design, the price, the pieces, the day): the line that begins with these words. */
+const workLine = (desk: Desk, text: string): Locator => desk.page.locator('.fw-bw-line').filter({ hasText: text })
 
 /** F-OC T.2 (th9-order-page's rule): the brand's buyer may answer a yes ("Can approve"). Set-up, once per run. */
 async function buyerMayApprove(flow: Flow, office: Desk, partyId: string): Promise<void> {
@@ -58,17 +58,18 @@ async function buyerMayApprove(flow: Flow, office: Desk, partyId: string): Promi
 
 export default defineStage({
   proves:
-    'the design yes before Confirm: Sales gives the graphics of Brand Alpha’s draft order to the designer and makes a mockup its picture; its Buyer sends it; Sales sends the design for approval from the Sent order’s Asks row; the Buyer looks at the design on its own Sent order page and says yes in the design window; Sales confirms and the order reads the design approved — the customer is never asked twice; nothing of Brand Beta',
+    'the design yes before Confirm: Sales gives the design of Brand Alpha’s draft order to the brand’s designer and makes a mockup its picture; its Buyer sends it; the designer sends the design to the office, Sales looks at it and sends it to the customer; the Buyer looks at the design on its own Sent order page and says yes in the design window; Sales confirms and the order reads the design approved — the customer is never asked twice; nothing of Brand Beta',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
-    const salesPerson = await flow.person('sales')
+    const designer = await flow.desk('designer')
+    const designerName = 'Dina Designer' // as the flow makes its people (_harness/flow.ts NAMES)
 
-    const set = await flow.step('set-up: P1 as Brand Alpha, its buyer may approve, Sara Sales its factory designer; the seed’s draft order PO-SEED-7004', async () => {
+    const set = await flow.step('set-up: P1 as Brand Alpha, its buyer may approve, Dina Designer its factory designer; the seed’s draft order PO-SEED-7004', async () => {
       await ensureBrand(flow, sales, BRAND_ALPHA, alphaId)
       await buyerMayApprove(flow, sales, alphaId)
       const slot = (await flow.read(sales.page, `/partners/${alphaId}/factory-designer`)).factoryDesigner
-      if (slot.designer?.id !== salesPerson.id) await flow.write(sales.page, 'PUT', `/partners/${alphaId}/factory-designer`, { designerId: salesPerson.id, backupId: null, version: slot.version })
+      if (slot.designer?.id !== designer.person.id) await flow.write(sales.page, 'PUT', `/partners/${alphaId}/factory-designer`, { designerId: designer.person.id, backupId: null, version: slot.version })
       const drafts = (await flow.read(sales.page, `/sales/order-requests?status=DRAFT&partyId=${alphaId}`)).requests as Json[]
       const draft = drafts.find((row) => row.customerRef === 'PO-SEED-7004')
       expect(draft, 'the seed’s draft order of Brand Alpha').toBeTruthy()
@@ -78,12 +79,14 @@ export default defineStage({
     await flow.step('1 · Sales gives the graphics to the designer and makes a mockup the draft order’s picture (the band’s picture window)', async () => {
       const { page } = sales
       await sales.go(`/sales/orders/new?draft=${set.id}`)
-      // Give the graphics to the designer (the People card; not offered once the brand's factory designer is on it).
+      // Both lines are products of the catalogue, so nothing must be drawn ("Design: as the product is"): Sales gives it all the same, on the
+      // People card; the first line of "Before the work starts" then says who has it.
       const give = page.getByRole('button', { name: F('people.designer'), exact: true })
-      const helps = askRow(sales, O('waits.row.designHelp'))
-      await seen(give.or(helps).first(), 60_000) // the page read: the door, or the design already with the designer
+      const has = workLine(sales, BW('design.DESIGNER', { name: designerName }))
+      await seen(give.or(has).first(), 60_000)
       if (await give.isVisible()) await press(give)
-      await seen(helps, 60_000)
+      await seen(has, 60_000)
+      await seen(page.getByText(F('tag.DESIGN_HELP'), { exact: true }).first(), 60_000)
       // The band's picture opens its window; a file from the computer is uploaded and becomes the order's picture at once (the seed's
       // picture is no file of the order: the mockup replaces it).
       const pictureNow = async (): Promise<string | null> => (await flow.read(sales.page, `/sales/orders/requests/${set.id}/band`)).send?.pictureFileId ?? null
@@ -140,12 +143,28 @@ export default defineStage({
       await flow.settle()
     })
 
-    await flow.step('3 · Sales sends the design for approval from the Sent order’s Asks row: the band and the rows say it waits for Brand Alpha', async () => {
+    await flow.step('3 · the designer sends the design to the office: nothing of it goes to the customer before the office looked at it', async () => {
+      const { page } = designer
+      await designer.go(`/sales/orders/new?draft=${set.id}`)
+      await press(workLine(designer, BW('design.DESIGNER', { name: designerName })).getByRole('button', { name: BW('design.send'), exact: true }), 60_000)
+      await seen(page.getByText(F('design.withOffice')).first(), 60_000)
+      const asked = (await flow.read(sales.page, `/approvals-out?recordType=PortalOrderRequest&recordId=${set.id}`)).requests as Json[]
+      expect(asked.filter((request) => request.status === 'OPEN'), 'the customer is asked nothing yet').toEqual([])
+      await flow.shot(page, 'design-yes-with-the-office')
+    })
+
+    await flow.step('3b · Sales looks at the design and sends it: the order says it waits for Brand Alpha', async () => {
       const { page } = sales
       await sales.go(`/sales/orders/new?draft=${set.id}`)
-      const row = askRow(sales, O('waits.row.designHelp'))
-      await press(row.getByRole('button', { name: F('design.send'), exact: true }), 60_000)
-      await seen(askRow(sales, O('waits.row.designWaits')), 60_000)
+      const row = workLine(sales, BW('design.OFFICE'))
+      // One way for a design to the customer: the office looks at it first (the window shows it and names its file), then sends it.
+      await press(row.getByRole('button', { name: BW('design.look'), exact: true }), 60_000)
+      const look = page.getByRole('dialog', { name: DC('look.title', { customer: BRAND_ALPHA.tradeName }), exact: true })
+      await seen(look, 30_000)
+      await seen(look.getByText(MOCKUP.name, { exact: true }).first(), 60_000)
+      await press(look.getByRole('button', { name: DC('look.send', { customer: BRAND_ALPHA.tradeName }), exact: true }))
+      await expect(look).toBeHidden({ timeout: 60_000 })
+      await seen(workLine(sales, BW('design.CUSTOMER', { customer: BRAND_ALPHA.tradeName })), 60_000)
       await seen(page.getByText(F('tag.DESIGN_WAITS'), { exact: true }).first(), 60_000)
       const asked = ((await flow.read(sales.page, `/approvals-out?recordType=PortalOrderRequest&recordId=${set.id}`)).requests as Json[]).filter((request) => request.status === 'OPEN')
       expect(asked.map((request) => request.kind), 'ONE open artwork on the Sent order').toEqual(['ARTWORK'])

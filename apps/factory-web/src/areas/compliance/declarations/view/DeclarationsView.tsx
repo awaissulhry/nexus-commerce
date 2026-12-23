@@ -6,7 +6,7 @@ import { FileText, Languages, MoreHorizontal, Plus, ScrollText } from 'lucide-re
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { COVERAGE_FILTERS, DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
@@ -21,7 +21,7 @@ import {
   coverageChoices,
   coverageRows,
   DECLARATIONS_BAR,
-  gapsOf,
+  missingOf,
   isFiltered,
   LAW,
   languageCheck,
@@ -221,6 +221,21 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
 
 // ---- Language coverage (sec:dc-langs) ----------------------------------------------------------------------------------------
 
+/** What the goods still wait for: the paper itself where none is signed, and each language it is open in. "None" only when the final check lets them go. */
+export function Missing({ row }: { readonly row: CoverageRow }) {
+  const t = useWords()
+  const { languages, whole } = missingOf(row)
+  if (!whole && languages.length === 0) return <span className="fw-dc-muted">{t('coverage.none')}</span>
+  return (
+    <>
+      {whole ? <Tag tone="danger">{t('coverage.whole')}</Tag> : null}
+      {languages.map((tag) => (
+        <LanguageTag key={tag} tag={tag} />
+      ))}
+    </>
+  )
+}
+
 function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageModel; actions?: DeclarationsPageActions | undefined; onHelp: () => void }) {
   const t = useWords()
   const language = useLanguage()
@@ -280,7 +295,7 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
       // "User inform…" beside the Style column's empty room.
       { colId: 'kind', headerName: t('coverage.col.kind'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? t(`kindShort.${params.data.kind}`) : ''), headerTooltip: t('coverage.col.kind') },
       ...coverage.languages.map(cellColumn),
-      { colId: 'gaps', headerName: t('coverage.col.gaps'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? gapsOf(params.data).length : 0), cellRenderer: ({ data }: ICellRendererParams<CoverageRow>) => (data ? (gapsOf(data).length === 0 ? <span className="fw-dc-muted">{t('coverage.none')}</span> : gapsOf(data).map((tag) => <LanguageTag key={tag} tag={tag} />)) : null) },
+      { colId: 'gaps', headerName: t('coverage.col.gaps'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? Math.max(missingOf(params.data).languages.length, params.data.open.none ? 1 : 0) : 0), cellRenderer: ({ data }: ICellRendererParams<CoverageRow>) => (data ? <Missing row={data} /> : null) },
     ]
   }, [coverage, t, language, listRows, can, model.prefix, model.online, actions])
 

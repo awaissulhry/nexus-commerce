@@ -159,6 +159,42 @@ export function noticeMail(input: NoticeInput): { readonly subject: string; read
   return { subject: words.subject(reference, input.companyName).slice(0, 200), text: lines.join('\n'), html: html.join('') }
 }
 
+// ---- it did not leave after all --------------------------------------------------------------------------------------------------------
+
+export const TAKEN_BACK_TEMPLATE = 'shipping.taken_back'
+
+/** Of the mails of one shipment about its leaving: the addresses that believe it left (the last mail to each said so). */
+export function toldItLeft(mails: readonly { readonly to: readonly string[]; readonly templateKey: string; readonly queuedAt: Date }[]): string[] {
+  const last = new Map<string, { readonly at: number; readonly left: boolean }>()
+  for (const mail of mails) {
+    for (const address of mail.to) {
+      const known = last.get(address)
+      if (!known || mail.queuedAt.getTime() >= known.at) last.set(address, { at: mail.queuedAt.getTime(), left: mail.templateKey !== TAKEN_BACK_TEMPLATE })
+    }
+  }
+  return [...last].filter(([, told]) => told.left).map(([address]) => address).sort()
+}
+
+const BACK = {
+  en: {
+    subject: (reference: string, company: string) => `Your order ${reference} has not left yet - ${company}`,
+    lines: (reference: string) => ['Hello,', `we told you that your order ${reference} has left us. That was too early: it is still here.`, 'We write to you again when it goes.'],
+    thanks: 'Sorry for the trouble.',
+  },
+  it: {
+    subject: (reference: string, company: string) => `Il vostro ordine ${reference} non è ancora partito - ${company}`,
+    lines: (reference: string) => ['Gentile cliente,', `vi abbiamo scritto che il vostro ordine ${reference} è partito. Era troppo presto: è ancora qui.`, 'Vi scriviamo di nuovo quando parte.'],
+    thanks: 'Ci scusiamo per il disagio.',
+  },
+} as const
+
+/** The short mail to who was told that it left (the footer is the caller's). Never why, never a person of ours. */
+export function takenBackMail(input: Pick<NoticeInput, 'locale' | 'companyName' | 'shipmentNumber' | 'customerRef'>): { readonly subject: string; readonly text: string } {
+  const words = BACK[input.locale]
+  const reference = input.customerRef ?? input.shipmentNumber
+  return { subject: words.subject(reference, input.companyName).slice(0, 200), text: [...words.lines(reference).flatMap((line) => [line, '']), words.thanks, input.companyName].join('\n') }
+}
+
 /** The notice's language: the contact's, else the customer's, else the order's, else Italian. */
 export function noticeLocaleOf(...languages: readonly (string | null | undefined)[]): NoticeLocale {
   const first = languages.find((language) => typeof language === 'string' && language.trim() !== '')

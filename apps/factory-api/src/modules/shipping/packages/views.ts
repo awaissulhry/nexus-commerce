@@ -73,7 +73,11 @@ export const lineIdsOf = (facts: Iterable<PackageFacts>): string[] => [
 export const shownSize = (name: Pick<PieceOf, 'madeToMeasure' | 'sizeText'> | undefined, size: string): string | null => (name?.madeToMeasure ? null : (name?.sizeText ?? (size === '' ? null : size)))
 
 /** `picture`: the small picture of the line's product, where the reader's door shows one (office). */
-export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: LinePicture }>
+export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: PiecePicture | null }>
+/** A piece's picture for the office, the one the customer sees. `fileId`: its own line has a design, which keeps it apart from another line of the product. */
+interface PiecePicture extends NonNullable<LinePicture> {
+  readonly fileId?: string
+}
 const addressOf = (to: PictureHeader['to']) => ({ from: to.from, name: to.name, lines: to.lines, postcode: to.postcode, city: to.city, country: to.country, phone: to.phone })
 const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === '' ? null : { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
 const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
@@ -341,6 +345,7 @@ const countryOf = (address: unknown): string | null => {
 
 export function officePieceView(names: Names, piece: PieceRef) {
   const name = names.get(piece.salesOrderLineId)
+  const picture = name?.picture ?? null
   return {
     salesOrderLineId: piece.salesOrderLineId,
     sizeKey: piece.size,
@@ -352,7 +357,7 @@ export function officePieceView(names: Names, piece: PieceRef) {
     colour: name?.colourName ?? '',
     size: shownSize(name, piece.size),
     madeToMeasure: name?.madeToMeasure ?? false,
-    picture: name?.picture?.small ?? null,
+    picture: picture?.small ? { ...picture.small, fileId: picture.fileId ?? null } : null,
   }
 }
 export const officeShareView = (names: Names, share: PieceShare) => ({ piece: officePieceView(names, share), quantity: share.quantity })
@@ -415,7 +420,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     }),
     warnings: open ? warningsOf(fact, own, lines) : [],
     main: pack.state !== 'ASKED' ? null : mainAct(outlooks),
-    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
+    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
     proposal: proposal?.picture
       ? { stepId: proposal.id, ...(({ name, hidden }) => ({ by: name, byHidden: hidden }))(byOf(proposal)), words: proposal.words, at: toUtcIso(proposal.at), lines: proposal.picture.lines.filter((line) => line.answeredBy === 'FLOOR' && line.answer !== null && changedByBench(line, lines)).map((line) => ({ lineId: line.id, ...answerView(line) })) }
       : null,

@@ -114,7 +114,6 @@ export function TrackingTab({ shipment, model, actions, trackingLink, depth }: {
               ...(shipment.returnedAt ? [{ label: t('tracking.returnedAt'), value: formatDateTime(shipment.returnedAt, { locale }) }] : []),
             ]}
           />
-          <p className="fw-sh-hint">{t('tracking.podLater')}</p>
         </Card>
       )}
       {depth?.notice}

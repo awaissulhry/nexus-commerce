@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -32,6 +33,7 @@ import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
+import { designIsThePicture } from '../../modules/sales/orders/picture-set'
 import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
@@ -364,6 +366,8 @@ export interface AskBody {
   readonly question: string
   readonly dueAt?: string | undefined
   readonly fileIds?: readonly string[] | undefined
+  /** A factory designer's word to the office (./design-to-office.ts); never the customer's to read. */
+  readonly officeNote?: string | undefined
   readonly send: boolean
   readonly language?: ApprovalLocale | undefined
   /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
@@ -564,7 +568,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(
@@ -593,8 +597,11 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
         const at = { type: place.type as OrderType, id: place.id }
-        const whose = await designSent(tools, at, requestId, context.actorId)
-        if (path === 'on' || whose.length > 0) await designGone(tools, at, context.actorId, whose)
+        const { files, designers } = await designSent(tools, at, requestId, context.actorId)
+        // The customer reads it now: a designer's design is the picture of its order from here on (never before: nothing of it is the customer's to see).
+        const shown = body.kind === 'ARTWORK' ? picked.find((fileId) => files.includes(fileId) || path === 'on') : undefined
+        if (shown) await designIsThePicture(tools, { type: place.type, id: place.id }, shown, context.actorId)
+        if (path === 'on' || designers.length > 0) await designGone(tools, at, context.actorId, designers)
       }
       return { requestId, outboundId }
     },

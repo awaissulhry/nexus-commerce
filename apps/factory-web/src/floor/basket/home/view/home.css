@@ -260,11 +260,16 @@ button.fw-fy {
   gap: 3px;
   min-width: 0;
 }
+/* The number is what people read aloud: it is never cut. */
 .fw-bkc-id {
   font: var(--nds-font-weight-extrabold) 22px/1.1 var(--nds-font-mono);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+/* A size in words ("Made to measure"): a line of its own. */
+.fw-bkc-size {
+  justify-self: start;
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-bkc-sub {
   color: var(--nds-text-2);
@@ -509,4 +514,18 @@ button.fw-fy {
   .fw-bkc-id {
     font-size: 19px;
   }
+}
+
+/* My own next basket: its card and its one big button in one frame, first on the page */
+.fw-bk-mine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8);
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+}
+.fw-bk-mine > .fw-bkc {
+  border-width: 0;
 }

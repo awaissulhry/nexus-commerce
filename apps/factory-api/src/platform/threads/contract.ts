@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { oksView } from './chat/oks-contract'
+import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/threads/chat/waiting'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 import { AUTHOR_KINDS, MAX_ATTACHMENTS, MAX_BODY_LENGTH, MAX_MENTIONS, MESSAGE_AUDIENCES, MESSAGE_CHANNELS, MESSAGE_DIRECTIONS, RECORD_TYPE, THREAD_STATUSES } from '@nexus/factory-domain/threads/rules'
@@ -201,6 +203,7 @@ export const officeQuietEventView = quietEventView.extend({
   line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
 })
 
+
 export const messageView = output({
   id: id(),
   /** owb- po2.3: a quiet line's event; null: an ordinary message. */
@@ -267,9 +270,35 @@ export const messageView = output({
   // a message of the order's own thread.
   // `open`: the work order still takes a note for the floor (an answer to this message can go there).
   floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean() }).nullable().optional(),
+  /** What people said under it with one tap; absent: nobody. */
+  oks: oksView.optional(),
+  /** Office only, a message we sent the customer: somebody of the customer has opened the chat since. The company, never who or when. */
+  seen: z.boolean().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
+
+/**
+ * One message of the reader for the customer that has not gone (chat/waiting.ts): it waits (`inMs`, by the server's clock), it is going, or it could not
+ * go (`problem`). Its writer's alone: no colleague and nobody of the customer reads it anywhere.
+ */
+export const waitingView = output({
+  id: id(),
+  state: z.enum(CHAT_WAIT_STATES),
+  body: z.string(),
+  attachments: z.array(attachmentView),
+  at: instant(),
+  inMs: z.number().int(),
+  problem: z.enum(CHAT_WAIT_PROBLEMS).nullable(),
+  /** SENT: the message it became. */
+  messageId: id().nullable(),
+  replyToMessageId: id().nullable(),
+  /** The writer's own message it corrects, and the part of its order it is about (absent: none): Undo puts all of it back into the box. */
+  correctsMessageId: id().optional(),
+  about: aboutView.optional(),
+  /** The writer is reminded so many days after it went (absent: no reminder asked). */
+  remindInDays: z.number().int().optional(),
+})
 
 // ---- B-TH-027 (threads plan G10): the reader's own read mark ------------------------------------------------------------
 /** The reader's own reading of a thread: their mark, what is new to them after it, the first new message. Never anyone else's. */
@@ -326,6 +355,13 @@ export const readThreadContract = defineContract({
         }).nullable(),
       }).optional(),
       // ---- end B-TH-028
+      /**
+       * Office only, a sales order's page with its floor: whom a message for the floor can reach now — nobody yet (no work was started), nobody any
+       * more, or the work that is being made with its baskets. Absent: any other record, or work this person does not reach.
+       */
+      floorWork: output({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(output({ id: id(), number: z.string(), name: z.string(), baskets: z.array(output({ id: id(), name: z.string() })) })) }).optional(),
+      /** Office only: the reader's own messages for the customer that have not gone yet (absent: none). */
+      waiting: z.array(waitingView).optional(),
       // ---- B-TH-079: office only — mail for this conversation that waits for a person (null: none).
       waitingMail: waitingMailView.nullable().optional(),
       // ---- B-TH-093: office only — marked done, when and by whom (null: open work). A portal or link reader is never told.
@@ -432,6 +468,16 @@ export const postReplyContract = defineContract({
   }),
   response: { 201: output({ thread: threadView, message: messageView }) },
 })
+
+/**
+ * POST /threads/:recordType/:recordId/replies/waiting (threads.post, as a reply): the message is checked as a reply to the customer, and waits ten
+ * seconds before it goes. The body is the reply's own (no batch); its files may still be the office's own: they are shown to the customer when it goes
+ * (refusal/NO_SHARE_RIGHT without the right to share them). `remindInDays`: the writer is reminded at this message so many days after it went, unless the
+ * customer answered; taken back or not sent, there is no reminder.
+ */
+export const waitingReplyContract = defineContract({ params: recordParams, body: postReplyContract.body.omit({ batchId: true }).extend({ remindInDays: z.number().int().min(1).max(60).optional() }), response: { 201: output({ waiting: waitingView }) } })
+/** POST /threads/waiting/:waitId/undo and …/send: its writer's alone (404 for anybody else); the answer says how it stands then. */
+export const waitingActContract = defineContract({ params: z.strictObject({ waitId: z.string() }), response: { 200: output({ waiting: waitingView }) } })
 // ---- end B-TH-044
 
 /**

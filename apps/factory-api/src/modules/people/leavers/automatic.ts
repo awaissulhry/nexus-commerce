@@ -6,6 +6,7 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type Com
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { stopOwnPhones } from '../../../platform/auth/floor/registry'
 import { endSessions } from '../../../platform/auth/floor/store'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { actorIdOf, dateOf, dayOf, todayOf } from '../employees/access'
@@ -33,7 +34,10 @@ export interface Settled {
   readonly closed: boolean
 }
 
-/** Switches the person's active floor sign-ins off (deactivated, badges revoked, sessions ended); how many. */
+/**
+ * Switches the person's active floor sign-ins off (deactivated, badges revoked, own phones stopped, sessions ended); how many. The PIN goes too: who opens the
+ * sign-in again after "Came back" never wakes the PIN of the time before.
+ */
 async function switchOffFloor(tools: CommandTools, employeeId: string, caseId: string): Promise<number> {
   const { tx, now } = tools
   const workers = await tx.worker.findMany({ where: { employeeId, status: 'ACTIVE' }, select: { id: true, companyId: true, siteId: true } })
@@ -43,7 +47,8 @@ async function switchOffFloor(tools: CommandTools, employeeId: string, caseId: s
     if (badges.length > 0) {
       await tx.badge.updateMany({ where: { id: { in: badges.map((badge) => badge.id) }, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: actorIdOf(tools.context), version: { increment: 1 } } })
     }
-    await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', version: { increment: 1 } }, select: { id: true } })
+    await stopOwnPhones(tools, actorIdOf(tools.context), worker.id, 'the person left')
+    await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', pinHash: null, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'people.leaverFloorOff', recordType: 'Worker', recordId: worker.id, companyId: worker.companyId, siteId: worker.siteId, before: { status: 'ACTIVE' }, after: { status: 'INACTIVE', revokedBadges: badges.map((badge) => badge.id), sessionsEnded: ended.length, leaverCaseId: caseId } })
   }
   return workers.length

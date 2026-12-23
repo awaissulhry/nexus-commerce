@@ -27,6 +27,7 @@ import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/
 import { actorOf } from '../../core/context'
 import { CallRefusedError } from '../../modules/production/calls/access'
 import { answerCall } from '../../modules/production/calls/answer'
+import { answersThisAsFirstAider } from '../../modules/production/calls/heard'
 import { queuedAnswerBody, sendContract } from '../../modules/production/calls/contract'
 import { closeAtStation, sendCall } from '../../modules/production/calls/station'
 import { applyBasketSignal } from '../../modules/production/baskets/queued'
@@ -330,9 +331,12 @@ async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string,
   const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })
   if (!body.ok) return refusedBy(body.refusal)
   const { callId, step, ...rest } = body.value
+  // By the server's clock: "I am here" said before the person called again must not count as said after it. Beside the body, which is the same
+  // each time the answer is sent (its receipt knows it by that), while the clock of the send is not.
+  const saidAt = pressedAt(event.occurredAt, sentAt)
   const context = caller.factoryContext
-  const responder = context !== null && holds(actorOf(context), PRODUCTION_CALLS_ANSWER)
-  const result = !responder && (step === 'SOLVED' || step === 'CANCELLED') ? await closeAtStation(caller, callId, step, rest, key) : await answerCall(caller, callId, step, rest, key)
+  const responder = context !== null && (holds(actorOf(context), PRODUCTION_CALLS_ANSWER) || (await answersThisAsFirstAider(caller, callId, step)))
+  const result = !responder && (step === 'SOLVED' || step === 'CANCELLED') ? await closeAtStation(caller, callId, step, rest, key, saidAt) : await answerCall(caller, callId, step, rest, key, saidAt)
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
 }
 

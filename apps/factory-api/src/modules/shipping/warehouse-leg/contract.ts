@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 
@@ -30,6 +30,8 @@ export const forwardContract = defineContract({
     trackingNumber: z.string().trim().max(100).nullable(),
     /** The warnings the person saw and goes on with (PAYMENT_DUE_AT_SHIP). */
     overrides: overridesSchema,
+    /** The papers of the law that are not on file, passed with a reason where that may be. */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ shipmentId: id(), forwardedAt: instant(), forwardedWithoutLabel: z.boolean(), version: z.number().int() }) },
 })
@@ -41,6 +43,9 @@ export const customerLabelContract = defineContract({
 })
 
 // ---- the reads ----------------------------------------------------------------------------------------------------------------
+
+/** On the way to the customer: over a customs border (EXPORT), or to another state of the EU, whose proof of arrival is kept (EU). */
+const border = output({ from: z.string(), to: z.string(), destination: z.enum(['EXPORT', 'EU']) }).nullable()
 
 const legView = output({
   shipmentId: id(),
@@ -55,6 +60,10 @@ const legView = output({
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
   /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
   paymentDue: z.boolean(),
+  /** Pieces of it that left our warehouse on their own (../warehouse-parts): the rest follows the same way, so `sendOn` is off. */
+  gone: z.number().int(),
+  /** What Send on meets, said before it is pressed (null: nothing, or it is not in the warehouse). */
+  border,
   /** arrived and sendOn: shipping.manage; label: shipping.plan or shipping.manage (and only while it may happen). */
   may: output({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
 })
@@ -77,7 +86,7 @@ export const ourWarehousesContract = defineContract({
           city: z.string().nullable(),
           country: z.string(),
           atWarehouse: z.array(
-            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), arrivedAt: instant(), labelSentAt: instant().nullable() }),
+            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), /** Those that left it on their own already. */ gone: z.number().int(), arrivedAt: instant(), border, labelSentAt: instant().nullable() }),
           ),
           // owb-ss-lm1a (look match, office.js officeWarehouse): a shipment on its way names its orders and whether the label came too.
           onTheWay: z.array(output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), shippedAt: instant(), labelSentAt: instant().nullable() })),

@@ -5,6 +5,7 @@ import { processEmail, type EmailRuntime } from '../../../platform/email-out/ser
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { readShipment } from '../store'
 import { attachDocuments, attachStateProblem } from './attach'
+import { byHandWhy, tellByHand } from './by-hand'
 import { NoRecipientsError, sendDocumentLinks } from './link'
 import { readDocuments } from './read'
 
@@ -12,7 +13,8 @@ import { readDocuments } from './read'
  * The worker's handler of the goods leaving (B-W1-49; PLAN §4.7 14-ship "DoC by link"; Reg. (EU) 2016/425 art. 8(8)):
  *
  *   shipment.status_changed → SHIPPED   attach the documents (attach.ts), then mail the party's ORDERS and QUALITY
- *                                       contacts their link (link.ts, once per address: a repeated event sends nothing)
+ *                                       contacts their link (link.ts, once per address: a repeated event sends nothing); when no
+ *                                       mail can carry it, a task for who marked them handed over (by-hand.ts)
  *   ddt.issued, a replacement           attach again: the new DDT's copy joins the link the party already has
  *
  * The DDT's PDF is stored right after its issuing command commits, so the job may find it missing: it throws and the
@@ -38,6 +40,7 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
   const email = runtime.email ?? processEmail
   return defineHandler({
     name: SHIP_DOCUMENTS_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['shipment.status_changed', 'ddt.issued'],
     attempts: ATTEMPTS,
     delayMs: undoNoticeWaitMs,
@@ -66,6 +69,9 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
       }
       await attachDocuments(files(), tools.caller, shipment, { idempotencyKey: `ship-docs:attach:${event.eventId}`, causationId: event.eventId })
       if (!send) return
+      // No mail can carry the link: who marked the goods handed over is told to give it themselves. Nothing to try again.
+      const byHand = await byHandWhy(tools.caller, shipment)
+      if (byHand) return void (await tellByHand(tools.caller, event.tenantId, shipment, byHand, event.eventId))
       try {
         await sendDocumentLinks({
           email: email(),

@@ -97,13 +97,26 @@ export const shipmentRowSchema = z.object({
   serviceCode: z.string().nullable(),
   // B-W2b-GF2: the postal code tells a special fiscal territory apart (the Export column).
   shipTo: z.object({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable().optional(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable().optional() }),
+  /** The country it leaves from (its site's); absent in an older answer. */
+  leavesFrom: z.string().optional(),
   lines: z.number(),
   garments: z.number(),
   parcels: z.number(),
   grossWeightKg: z.string().nullable(),
   labelled: z.number(),
   trackingNumbers: z.array(z.string()),
+  /** Typed by hand where no label tracks it. */
+  typedTrackingNumbers: z.array(z.string()).optional(),
+  /** The courier's own page of it. */
+  trackingLink: z.string().nullable().optional(),
   ddt: z.object({ id: z.string(), number: z.string() }).nullable(),
+  /** Whether a delivery note travels with it, and the customer's package it carries; absent from an older server. */
+  ddtRequired: z.boolean().optional(),
+  /** Its invoice travels with it and is made: once it left it is not taken back. */
+  invoiceTravels: z.boolean().optional(),
+  /** Packed, and its note says another day than today. */
+  noteDay: z.string().nullable().optional(),
+  package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
   cancelledAt: instant.nullable(),
@@ -337,6 +350,10 @@ export const shipmentSchema = z.object({
   carrierName: z.string().nullable(),
   serviceCode: z.string().nullable(),
   ddtRequired: z.boolean(),
+  /** Each time its leaving was taken back: when, the moment it had left, and why. */
+  cameBack: z.array(z.object({ at: instant, leftAt: instant.nullable(), reason: z.string().nullable() })).optional(),
+  invoiceTravels: z.boolean().optional(),
+  noteDay: z.string().nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
   deliveredAt: instant.nullable(),
@@ -349,6 +366,11 @@ export const shipmentSchema = z.object({
   lines: z.array(lineSchema),
   parcels: z.array(parcelSchema),
   garments: z.number(),
+  /** Of them, how many quality released; absent in an older answer. */
+  releasedGarments: z.number().optional(),
+  /** The numbers typed by hand to follow it by, and the country it leaves from (its site's). */
+  typedTrackingNumbers: z.array(z.string()).optional(),
+  leavesFrom: z.string().optional(),
   packingProblems: z.array(z.string()),
   /** B-W2a-48 (LOG-105): the freight charged; `charge` and `byRule.charge` ABSENT without money.price. */
   freight: freightSchema,
@@ -617,7 +639,9 @@ export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 
 /** One undo door before the press: offered (the person's right and a status it undoes); held: the act's own first stop in the API's words. */
 const undoDoorSchema = z.object({ offered: z.boolean(), held: z.string().nullable() })
-export const undoReadSchema = z.object({ shipped: undoDoorSchema, delivered: undoDoorSchema })
+/** Of the leaving: the day it left when that is not today, and whether the customer was told that it left. */
+const leftDoorSchema = undoDoorSchema.extend({ stop: z.string().nullable().optional(), leftOn: z.string().nullable().optional(), told: z.boolean().optional(), filed: z.string().optional() })
+export const undoReadSchema = z.object({ shipped: leftDoorSchema, delivered: undoDoorSchema.extend({ /* fetched goods: what stops them from being here again */ here: z.object({ stop: z.string().nullable() }).nullable().optional() }) })
 export type UndoRead = z.infer<typeof undoReadSchema>
 
 /** GET …/undo: the two undo doors of the shipment as they stand now (shipping.view). */
@@ -625,14 +649,19 @@ export function readUndo(api: ApiClient, shipmentId: string, signal?: AbortSigna
   return api.get(`/shipping/shipments/${enc(shipmentId)}/undo`, { schema: undoReadSchema, signal })
 }
 
-/** Undo shipped: back to PACKED (the same day); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
-export function undoShipped(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
-  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+/** Undo shipped: back to PACKED (the same day or later); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
+export function undoShipped(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 /** Undo delivered / returned: back to SHIPPED; `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
-export function undoDelivered(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
-  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+export function undoDelivered(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+}
+
+/** Goods the customer fetched: their delivery and their leaving undone with one command, they are here again. `override` names both codes. */
+export function undoFetched(api: ApiClient, shipmentId: string, override: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { here: true, override }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 const ddtRowSchema = z.object({ id: z.string(), number: z.string(), documentDate: z.string(), status: z.enum(['LIVE', 'CANCELLED']), issuedAt: instant, cancelledAt: instant.nullable(), fileId: z.string().nullable() })
@@ -824,7 +853,7 @@ export function attachDocuments(api: ApiClient, shipmentId: string): Promise<{ a
 }
 
 export const sentLinksSchema = z.object({
-  links: z.array(z.object({ linkId: z.string(), email: z.string(), expiresAt: instant, maxUses: z.number(), delivery: z.string() })),
+  links: z.array(z.object({ linkId: z.string(), email: z.string().nullable(), expiresAt: instant, maxUses: z.number(), delivery: z.string(), url: z.string().nullable() })),
   skipped: z.array(z.object({ email: z.string(), reason: z.enum(['SUPPRESSED', 'ALREADY_SENT', 'ASKED_RECENTLY']) })),
   attached: z.number(),
   documents: documentsSchema,
@@ -936,6 +965,7 @@ export const evidenceSchema = z.object({
   completedById: z.string().nullable(),
   note: z.string().nullable(),
   neededBySale: z.boolean(),
+  toCountry: z.string().nullable().optional(),
   papers: z.array(evidencePaperSchema),
 })
 export type Evidence = z.infer<typeof evidenceSchema>

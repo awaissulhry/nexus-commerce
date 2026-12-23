@@ -2,6 +2,8 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { EMAIL_SEND, FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { mayGoByMail } from '@nexus/factory-domain/email/attached'
+import { isMailboxIdentity } from '@nexus/factory-domain/email/mailbox'
 import { addressDomain, isAddress, normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { companyDomainOf } from '@nexus/factory-domain/email-in/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -48,7 +50,7 @@ export async function checkMisSend(caller: CommandCaller, record: RecordRef, bod
     const partyIds = [...new Set([partyId, ...findings.map((finding) => finding.partyId)].filter((id): id is string => id !== null))]
     const names = new Map((partyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, nameOf(party)]))
 
-    const files = body.attachments.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: body.attachments } }, select: { id: true, originalName: true, sizeBytes: true, visibility: true, partyId: true, companyId: true, recordType: true, recordId: true } })
+    const files = body.attachments.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: body.attachments } }, select: { id: true, originalName: true, contentType: true, sizeBytes: true, visibility: true, partyId: true, companyId: true, recordType: true, recordId: true } })
     const attachments = body.attachments.flatMap((fileId) => {
       const file = files.find((row) => row.id === fileId)
       if (!file || file.recordType !== record.type || file.recordId !== record.id || !can(actor, FILES_READ, { companyId: file.companyId })) return []
@@ -63,6 +65,7 @@ export async function checkMisSend(caller: CommandCaller, record: RecordRef, bod
       NAMES_OTHER_CUSTOMER: others.map(nameOf),
       INTERNAL_MENTION: mentionedIn(body.body, colleagues).map((person) => person.displayName),
       OFFICE_FILE: attachments.filter((file) => file.audience === 'OFFICE').map((file) => file.name),
+      PHOTO_PLACE: attachments.filter((file) => !mayGoByMail(files.find((row) => row.id === file.id)!.contentType)).map((file) => file.name),
     }
 
     return {
@@ -105,16 +108,18 @@ async function recipientFacts(client: FactoryClient | CommandTx, addresses: read
   const [contacts, users, identities] = await Promise.all([
     client.partyContact.findMany({ where: { email: { in: [...addresses] }, status: 'ACTIVE' }, select: { email: true, name: true, partyId: true }, orderBy: { id: 'asc' } }),
     client.user.findMany({ where: { email: { in: [...addresses] }, status: { not: 'DEACTIVATED' } }, select: { email: true, audience: true, partyId: true, displayName: true } }),
-    client.emailIdentity.findMany({ select: { domain: true, replyDomain: true } }),
+    client.emailIdentity.findMany({ select: { domain: true, replyDomain: true, fromAddress: true } }),
   ])
-  const ours = new Set(identities.flatMap((identity) => [identity.domain, identity.replyDomain]).filter((domain): domain is string => !!domain).map((domain) => domain.toLowerCase()))
+  // The own mailbox's domain may be a mail service's (everybody's): only its address is ours.
+  const mailboxes = new Set(identities.filter(isMailboxIdentity).map((identity) => identity.fromAddress))
+  const ours = new Set(identities.filter((identity) => !isMailboxIdentity(identity)).flatMap((identity) => [identity.domain, identity.replyDomain]).filter((domain): domain is string => !!domain).map((domain) => domain.toLowerCase()))
   for (const address of addresses) {
     const parties = [
       ...contacts.filter((contact) => contact.email === address).map((contact) => ({ partyId: contact.partyId, source: 'CONTACT' as const, name: contact.name || null })),
       ...users.filter((user) => user.email === address && user.audience === 'PARTNER' && user.partyId !== null).map((user) => ({ partyId: user.partyId!, source: 'PORTAL_PERSON' as const, name: user.displayName || null })),
     ]
     const colleague = users.some((user) => user.email === address && user.audience === 'OFFICE')
-    facts.set(address, { parties, colleague, ourDomain: ours.has(addressDomain(address)), domainParty: null })
+    facts.set(address, { parties, colleague, ourDomain: ours.has(addressDomain(address)) || mailboxes.has(address), domainParty: null })
   }
   // Nobody with the address: the one party whose contacts share its company domain (never a shared mail domain).
   for (const address of addresses) {

@@ -311,7 +311,13 @@ describe('N20 — My production as a board', () => {
     expect([...new Set([...cardsOf(board).map((card) => card.orderId), ...board.unplaced])].sort()).toEqual([...ids].sort())
     // a lane only with a card in it, each card with pieces, never more than the order has
     const pieces = new Map<string, number>(board.items.map((row: Json) => [row.id, row.pieces]))
-    for (const lane of board.lanes as Json[]) expect(lane.cards.length, lane.key).toBeGreaterThan(0)
+    // the six fixed departments always have a lane, and Ready to ship; any other lane only with a card
+    const fixed = (await admin('SELECT name FROM "Department" WHERE "tenantId" = $1 AND number BETWEEN 1 AND 6 AND status = \'ACTIVE\' ORDER BY number', [T])).map((row) => row.name as string)
+    const named = (board.lanes as Json[]).flatMap((lane) => (lane.department ? [lane.department.name.en as string] : []))
+    expect(fixed.length).toBeGreaterThan(0)
+    expect(named.filter((name) => fixed.includes(name))).toEqual(fixed)
+    expect((board.lanes as Json[]).at(-1)!.key).toBe('READY')
+    for (const lane of board.lanes as Json[]) if (lane.department && !fixed.includes(lane.department.name.en)) expect(lane.cards.length, lane.key).toBeGreaterThan(0)
     for (const card of cardsOf(board)) expect(card.pieces > 0 && card.pieces <= pieces.get(card.orderId)!, card.orderId).toBe(true)
     // the departments are the order page's own tiles that hold a piece
     const tiles = (await get('alpha', `/portal/production/${A.order}`)).departments as Json[]

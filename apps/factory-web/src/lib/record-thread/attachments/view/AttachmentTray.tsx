@@ -1,101 +1,134 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { Camera, FileText, ImageIcon, Layers, Lock, Paperclip, RotateCw, Ruler, Upload, X } from 'lucide-react'
+import { FileText, Camera, ImageIcon, Layers, Lock, Plus, RotateCw, Ruler, Upload, X } from 'lucide-react'
 import { Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../i18n/ds-parts'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
 import { sizeWords } from '../../card/model'
+import { useThumbnail } from '../../card/use-thumbnails'
 import { kindKey, officeInReply, pickerGroups, type DraftFile, type RecordFile, type TrayMode } from '../model'
 import { pickerPricedLocked } from '../model' // F-CP-144
 import '../attachments.css'
 
 /**
- * The files of the message (B-TH-206, T6; picture 4): each file with its kind, size, progress and audience ("Office only" /
- * "Shared with Brand Alpha"), Retry on a failed upload, × to take it off; a refused file names why. Draws its model.
+ * What goes with the message, standing in the box until Send: pictures by their look (as many as there are, one row that scrolls), other files by name and
+ * size. Each with its progress, Retry on a failed upload, × to take it off; a refused file names why. Who sees them is the box's own reader; only an e-mail's
+ * files say it themselves (they are shared before it goes). Draws its model.
  */
-export function AttachmentTray({ files, partyName, onRemove, onRetry }: { files: readonly DraftFile[]; partyName: string; onRemove: (key: string) => void; onRetry: (key: string) => void }) {
+export function AttachmentTray({ files, partyName, mode = 'note', onRemove, onRetry }: { files: readonly DraftFile[]; partyName: string; mode?: TrayMode; onRemove: (key: string) => void; onRetry: (key: string) => void }) {
   const t = useT('record-thread-attach')
   const locale = useLocale()
   if (files.length === 0) return null
+  // A picture shows itself; one that was refused, or a measurement sheet, needs its words. An e-mail's files say who may see them.
+  const looks = mode === 'reply' ? [] : files.filter((file) => file.contentType.startsWith('image/') && file.phase !== 'refused' && !file.sheet)
+  const rows = files.filter((file) => !looks.includes(file))
   return (
-    <ul className="fw-rt-tray" aria-label={t('tray.label')}>
-      {files.map((file) => (
-        <li key={file.key} className={`fw-rt-file${file.phase === 'refused' ? ' is-refused' : ''}${file.phase === 'done' && file.audience === 'OFFICE' ? ' is-office' : ''}`}>
-          <span className="fw-rt-file-icon" aria-hidden="true">
-            {file.contentType.startsWith('image/') ? <ImageIcon size={16} /> : <FileText size={16} />}
-          </span>
-          <span className="fw-rt-file-name" title={file.name}>
-            {file.name}
-          </span>
-          <span className="fw-rt-file-meta">
-            {file.phase === 'refused' ? (
-              <span className="fw-rt-file-problem">{t('tray.refused', { reason: t(file.problem?.key ?? 'refused.type', file.problem?.params) })}</span>
-            ) : (
-              <>
-                <span>
-                  {t(kindKey(file.contentType))} · {sizeWords(file.sizeBytes, INTL_LOCALE[locale])}
-                </span>
-                {file.phase === 'uploading' && (
-                  <span className="fw-rt-file-progress">
-                    <ProgressBar className="fw-rt-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} />
-                    {file.progress !== undefined ? t('tray.uploadingShare', { share: file.progress }) : t('tray.uploading')}
-                  </span>
+    <div className="fw-rt-trays">
+      {looks.length > 0 ? (
+        <ul className="fw-rt-looks" aria-label={t('tray.pictures', { count: looks.length })}>
+          {looks.map((file) => (
+            <PictureInBox key={file.key} file={file} onRemove={() => onRemove(file.key)} onRetry={() => onRetry(file.key)} />
+          ))}
+        </ul>
+      ) : null}
+      {rows.length > 0 ? (
+        <ul className="fw-rt-tray" aria-label={t('tray.label')}>
+          {rows.map((file) => (
+            <li key={file.key} className={`fw-rt-file${file.phase === 'refused' ? ' is-refused' : ''}${mode === 'reply' && file.phase === 'done' && file.audience === 'OFFICE' ? ' is-office' : ''}`}>
+              <span className="fw-rt-file-icon" aria-hidden="true">
+                {file.contentType.startsWith('image/') ? <ImageIcon size={16} /> : <FileText size={16} />}
+              </span>
+              <span className="fw-rt-file-name" title={file.name}>
+                {file.name}
+              </span>
+              <span className="fw-rt-file-meta">
+                {file.phase === 'refused' ? (
+                  <span className="fw-rt-file-problem">{t('tray.refused', { reason: t(file.problem?.key ?? 'refused.type', file.problem?.params) })}</span>
+                ) : (
+                  <>
+                    <span>
+                      {t(kindKey(file.contentType))} · {sizeWords(file.sizeBytes, INTL_LOCALE[locale])}
+                    </span>
+                    {file.phase === 'uploading' && (
+                      <span className="fw-rt-file-progress">
+                        <ProgressBar className="fw-rt-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} />
+                        {file.progress !== undefined ? t('tray.uploadingShare', { share: file.progress }) : t('tray.uploading')}
+                      </span>
+                    )}
+                    {file.phase === 'failed' && <span className="fw-rt-file-problem">{t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') })}</span>}
+                    {file.sheet && (
+                      <span className="fw-rt-file-aud is-sheet">
+                        <Ruler size={11} aria-hidden /> {t('sheet.mark')}
+                      </span>
+                    )}
+                    {mode === 'reply' && (
+                      <span className={`fw-rt-file-aud ${file.audience === 'OFFICE' ? 'is-office' : 'is-shared'}`}>
+                        {file.audience === 'OFFICE' ? (
+                          <>
+                            <Lock size={11} aria-hidden /> {t('audience.office')}
+                          </>
+                        ) : (
+                          t('audience.shared', { party: partyName })
+                        )}
+                      </span>
+                    )}
+                  </>
                 )}
-                {file.phase === 'failed' && <span className="fw-rt-file-problem">{t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') })}</span>}
-                {file.sheet && (
-                  <span className="fw-rt-file-aud is-sheet">
-                    <Ruler size={11} aria-hidden /> {t('sheet.mark')}
-                  </span>
+              </span>
+              <span className="fw-rt-file-act">
+                {file.phase === 'failed' && (
+                  <Button size="sm" onClick={() => onRetry(file.key)}>
+                    <RotateCw size={12} aria-hidden /> {t('tray.retry')}
+                  </Button>
                 )}
-                <span className={`fw-rt-file-aud ${file.audience === 'OFFICE' ? 'is-office' : 'is-shared'}`}>
-                  {file.audience === 'OFFICE' ? (
-                    <>
-                      <Lock size={11} aria-hidden /> {t('audience.office')}
-                    </>
-                  ) : (
-                    t('audience.shared', { party: partyName })
-                  )}
-                </span>
-              </>
-            )}
-          </span>
-          <span className="fw-rt-file-act">
-            {file.phase === 'failed' && (
-              <Button size="sm" onClick={() => onRetry(file.key)}>
-                <RotateCw size={12} aria-hidden /> {t('tray.retry')}
-              </Button>
-            )}
-            <Button size="sm" variant="quiet" aria-label={t('tray.remove', { name: file.name })} onClick={() => onRemove(file.key)}>
-              <X size={13} aria-hidden />
-            </Button>
-          </span>
-        </li>
-      ))}
-    </ul>
+                <Button size="sm" variant="quiet" aria-label={t('tray.remove', { name: file.name })} onClick={() => onRemove(file.key)}>
+                  <X size={13} aria-hidden />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+/** One picture in the box: its look (the device's own file, or the record's small preview), its upload, × to take it off. */
+function PictureInBox({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => void; onRetry: () => void }) {
+  const t = useT('record-thread-attach')
+  const small = useThumbnail(file.preview ? null : (file.fileId ?? null))
+  const [broken, setBroken] = useState(false)
+  const src = broken ? null : (file.preview ?? small ?? null)
+  const failed = file.phase === 'failed'
+  return (
+    <li className={`fw-rt-look${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>
+      {src ? <img src={src} alt={file.name} onError={() => setBroken(true)} /> : <span className="fw-rt-look-none"><ImageIcon size={22} aria-hidden /><span>{file.name}</span></span>}
+      {file.phase === 'uploading' ? <ProgressBar className="fw-rt-look-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} /> : null}
+      {failed ? (
+        <Button size="sm" className="icon fw-rt-look-again" onClick={onRetry} aria-label={`${t('tray.retry')} · ${file.name}`} title={t('tray.retry')}>
+          <RotateCw size={15} aria-hidden />
+        </Button>
+      ) : null}
+      <button type="button" className="fw-rt-look-x" aria-label={t('tray.remove', { name: file.name })} title={t('tray.remove', { name: file.name })} onClick={onRemove}>
+        <X size={13} aria-hidden />
+      </button>
+    </li>
   )
 }
 
 /**
- * The paper clip (T6-F01): Upload from this device · Take a photo (the phone's camera; elsewhere the file picker) · From this
- * record. Held with the reason when the person may not upload or read the record's files.
- */
-/**
- * The "+" of the box (B-TH-206; tw- W2.3, 10-design §10): Document · Photos · (Measurement sheet…) · From this record, then the
- * composer's own rows (`more`: Saved replies · Amount · For the floor). A row without its right says why; no other hint line.
- */
-/**
- * owr-s1-5 step 5.3 (prototype chat.js :141): the camera of the writing row — "Send a photo", round 40: an image picker (the phone's camera
- * with `capture="environment"`); only photos go through it. Absent where the reader may not add files.
+ * The camera of the writing box — "Take a photo", 40 px: an image picker (the phone's camera with `capture="environment"`); only photos go
+ * through it. Absent where the reader may not add files.
  */
 export function CameraButton({ canUpload, onFiles, label }: { canUpload: boolean; onFiles: (files: File[]) => void; label: string }) {
   const input = useRef<HTMLInputElement>(null)
   if (!canUpload) return null
   return (
     <>
-      <Button size="sm" variant="secondary" className="fw-rt-roundbtn fw-rt-camera" aria-label={label} title={label} onClick={() => input.current?.click()}>
+      <Button size="sm" variant="quiet" className="icon fw-rt-camera" aria-label={label} title={label} onClick={() => input.current?.click()}>
         <Camera size={18} aria-hidden />
       </Button>
       <input
@@ -120,17 +153,22 @@ export function CameraButton({ canUpload, onFiles, label }: { canUpload: boolean
 /** owr-s1-5: the camera takes photos only (a picker may still hand another kind: it is left out). */
 export const photosOnly = (files: readonly File[]): File[] => files.filter((file) => file.type.startsWith('image/'))
 
-/** owr-s1-5 (5.3): the paperclip "Send a file (PDF, Excel)" — the "+" it replaced keeps every row under it (nothing lost). */
-export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more = [] }: { canUpload: boolean; canPick: boolean; onFiles: (files: File[]) => void; onPick: () => void; onSheets?: (files: File[]) => void; more?: readonly MenuItemDef[] }) {
+/**
+ * The "+" of the box: a file · photos · (a measurement sheet) · from this record, then the box's own rows (`more`: a saved reply, somebody's
+ * name, an amount, the customer's two ways). A row without its right says why; without any, the "+" itself is held with the reason.
+ */
+export function ClipMenu({ canUpload: uploads, stay = false, canPick, onFiles, onPick, onSheets, more = [] }: { canUpload: boolean; /** Own files cannot go to the reader the box has now. */ stay?: boolean; canPick: boolean; onFiles: (files: File[]) => void; onPick: () => void; onSheets?: (files: File[]) => void; more?: readonly MenuItemDef[] }) {
   const t = useT('record-thread-attach')
   const device = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   // B-TH-283: "Measurement sheet…" — the files chosen go up as measurement sheets (a PDF or a photo).
   const sheets = useRef<HTMLInputElement>(null)
+  const canUpload = uploads && !stay
+  const why = stay && uploads ? t('clip.stay') : t('clip.noUpload')
   if (!canUpload && !canPick && more.length === 0) {
     return (
-      <Button size="sm" variant="secondary" className="fw-rt-roundbtn" heldReason={t('clip.noRight')} aria-label={t('clip.file')}>
-        <Paperclip size={18} aria-hidden />
+      <Button size="sm" variant="quiet" className="icon fw-rt-clip" heldReason={t('clip.noRight')} aria-label={t('clip.label')}>
+        <Plus size={18} aria-hidden />
       </Button>
     )
   }
@@ -143,19 +181,19 @@ export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more =
     <span className="fw-rt-clip">
       <Menu
         className="fw-rt-clip-menu"
-        label={<Paperclip size={18} aria-hidden />}
-        triggerProps={{ 'aria-label': t('clip.file'), title: t('clip.file'), className: 'nds-btn secondary sm fw-rt-roundbtn' }}
+        label={<Plus size={18} aria-hidden />}
+        triggerProps={{ 'aria-label': t('clip.label'), title: t('clip.label'), className: 'nds-btn quiet sm icon' }}
         items={[
-          { id: 'device', label: t('clip.device'), icon: <Upload size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => device.current?.click() },
-          { id: 'photo', label: t('clip.photo'), icon: <Camera size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => camera.current?.click() },
-          ...(onSheets ? [{ id: 'sheet', label: t('clip.sheet'), icon: <Ruler size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => sheets.current?.click() }] : []),
+          { id: 'device', label: t('clip.device'), icon: <Upload size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => device.current?.click() },
+          { id: 'photo', label: t('clip.photo'), icon: <Camera size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => camera.current?.click() },
+          ...(onSheets ? [{ id: 'sheet', label: t('clip.sheet'), icon: <Ruler size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => sheets.current?.click() }] : []),
           { id: 'record', label: t('clip.record'), icon: <Layers size={14} aria-hidden />, disabled: !canPick, ...(canPick ? {} : { description: t('clip.noRead') }), onSelect: onPick },
           ...(more.length > 0 ? [{ id: 'more-sep', separator: true }, ...more] : []),
         ]}
       />
       {onSheets && <input ref={sheets} type="file" multiple accept="application/pdf,image/*" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget, onSheets)} />}
       <input ref={device} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget)} />
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget)} />
+      <input ref={camera} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget)} />
     </span>
   )
 }

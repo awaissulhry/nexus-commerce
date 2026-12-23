@@ -150,7 +150,7 @@
   },
   "plan": {
     "title": "The inspection plan",
-    "lead": "Every garment of the lot is checked, no defect accepted. If the customer's plan accepts defects, change the numbers before you open (sampling with AQL tables comes later).",
+    "lead": "Every garment of the lot is checked, no defect accepted. If the customer’s plan accepts defects, change the numbers before you open.",
     "hundred_one": "Lot: {count} garment, all checked",
     "hundred_other": "Lot: {count} garments, all checked",
     "acceptMajor_one": "Major defects accepted: {count}",

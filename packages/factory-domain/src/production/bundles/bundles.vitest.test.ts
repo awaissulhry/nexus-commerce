@@ -155,7 +155,7 @@ describe('reprint, void and the scan of an old ticket (MES-073)', () => {
 
   it("holds bundles while the site's floor is not ready, in the gate's words", () => {
     const privacy = (dpia: boolean) => floorPrivacyStatus({ dpia: dpia ? { versionNo: 1, reviewDueOn: null } : null, workerNotice: { label: '2026-10' }, today: '2026-11-20' })
-    const rules = (basis: boolean) => floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: basis })
+    const rules = (basis: boolean) => floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: basis })
     expect(bundlesReadyRefusal(floorReadiness(privacy(true), rules(true)))).toBeNull()
     expect(bundlesReadyRefusal(floorReadiness(privacy(false), rules(true)))).toEqual({ code: 'FLOOR_NOT_READY', message: `Bundles are held at this site until its floor is ready: ${NO_DPIA_NOTE}` })
     expect(bundlesReadyRefusal(floorReadiness(privacy(true), rules(false)))).toMatchObject({ message: expect.stringContaining('no legal basis is on record') })

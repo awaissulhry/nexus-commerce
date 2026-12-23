@@ -3,6 +3,7 @@ import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { FLOOR_TONES } from '@nexus/factory-domain/auth/floor/literacy'
 import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
 import { workerNoticeGateView } from '../../privacy/contract'
 
 /**
@@ -26,7 +27,15 @@ const locale = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/, 'Expected a language
  */
 // owr-a-gh7 (glitch hunt 2026-12-07, row A3): + the site's clock (Site.timezone, IANA): the floor shows every time in it (a site in
 // Pakistan is Asia/Karachi), as the server already counts its shifts and days (store.ts siteTiming).
-const floorSite = output({ id: id(), code: z.string(), name: z.string(), floorLocales: z.array(z.string()), timeZone: z.string() })
+const floorSite = output({
+  id: id(),
+  code: z.string(),
+  name: z.string(),
+  floorLocales: z.array(z.string()),
+  timeZone: z.string(),
+  /** The number to call when someone is badly hurt (./emergency.ts): with every answer, so the red page has it with no network too. */
+  emergencyNumber: z.string(),
+})
 /** The work centre kinds of factory-db (WorkCentreKind): what the station does, so the tablet knows its mode. */
 export const WORK_CENTRE_KINDS = ['CUTTING', 'SEWING', 'ASSEMBLY', 'FINISHING', 'INSPECTION', 'PACKING', 'SUBCONTRACT'] as const
 /** The device's station, with the kind of its work centre. */
@@ -85,7 +94,7 @@ export const deviceInfo = output({
   /** B-W2b-52 (MES-188): the voice language of the screen's language while nobody is signed in. */
   speech,
   site: floorSite,
-  /** The tenant's language: the screen's language while nobody is signed in (PLT-062). */
+  /** The language of the screen while nobody is signed in (PLT-062): the site's main one (factory-domain mainFloorLanguage), a person's own on their phone. */
   defaultLocale: z.string(),
   /** The site's sign-in rule (Owner answer F1): a badge alone signs in, or the PIN pad follows the badge. */
   signIn: output({ badgeOnly: z.boolean() }),
@@ -170,16 +179,28 @@ export const floorMeContract = defineContract({
       scanTag: z.string(),
       session: sessionTimes,
       pinMustChange: z.boolean(),
+      /** The person's own phone and its switch "stay signed in until the shift ends"; null on every other device. */
+      phone: output({ staySignedIn: z.boolean() }).nullable(),
       notice: workerNoticeGateView,
       permissions: z.array(z.string()),
     }),
   },
 })
 
+/** The switch on a person's own phone: stay signed in until the shift ends, or sign out after the site's minutes without a touch. */
+export const staySignedInContract = defineContract({
+  body: input({ on: z.boolean() }),
+  response: { 200: output({ staySignedIn: z.boolean() }) },
+})
+
 export const changePinContract = defineContract({
   body: input({ currentPin: pin, newPin: pin }),
   response: { 200: output({ status: z.literal('changed') }) },
 })
+
+/** The first PIN of a badge (./first-pin.ts): does this badge choose its PIN now, and the choice itself. */
+export const badgeCheckContract = defineContract({ body: input({ badgeCode: z.string().max(64) }), response: { 200: output({ choosesPin: z.boolean(), /** Whose PIN it chooses; null for every other badge. */ name: z.string().nullable() }) } })
+export const firstPinContract = defineContract({ body: input({ badgeCode: z.string().max(64), newPin: pin }), response: { 200: output({ status: z.literal('chosen') }) } })
 
 /**
  * B-W2b-52 (PLT-059): crew mode on a station tablet. GET: the open crew (null: one operator) and whether the tablet takes a
@@ -306,6 +327,9 @@ export const revokeDeviceContract = defineContract({
   response: { 200: deviceView },
 })
 
+/** A site's emergency number: what the floor shows, what the site starts with by its country, and whether the office said that it is right. */
+export const emergencyView = output({ siteId: id(), number: z.string(), start: z.string(), confirmed: z.boolean() })
+
 const settingsView = output({
   siteId: id(),
   idleMinutes: z.number().int(),
@@ -315,6 +339,8 @@ const settingsView = output({
   /** owr-s5-ov-c3b (BLOCKS.md C23): workers on one station tablet's crew (1–12; 4 by default); a team leader adds more with a reason. */
   crewMaxMembers: z.number().int(),
   timeZone: z.string(),
+  /** The number to call when someone is badly hurt (./emergency.ts). */
+  emergency: emergencyView,
   /** Null while the site uses the defaults. */
   version: z.number().int().nullable(),
 })
@@ -334,6 +360,14 @@ export const putSettingsContract = defineContract({
   }),
   response: { 200: settingsView },
 })
+
+/** "This number is right": as it stands, or typed anew; null: the start of the site's country. */
+export const putEmergencyContract = defineContract({
+  params: input({ siteId: id() }),
+  body: input({ number: z.string().max(40).nullable() }),
+  response: { 200: emergencyView },
+})
+export type PutEmergencyBody = z.output<typeof putEmergencyContract.body>
 
 // ---- the Office: workers, badges, PINs ----
 
@@ -357,6 +391,14 @@ export const workerView = output({
 })
 export type WorkerView = z.infer<typeof workerView>
 
+/**
+ * What became of the worker's language at their site: its tablets offer it already (THERE), it came on with this change (ON), it waits for a
+ * letter to the workers in that language (WAITS), or the floor screens do not speak it (NO_WORDS). Null: the change was not about a language.
+ */
+const savedWorker = workerView.extend({ language: output({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+/** A new one also says that a staff record of the same name has no floor sign-in: most likely the same person, and nobody joined the two yet. */
+const addedWorker = savedWorker.extend({ sameName: output({ employeeId: id(), name: z.string() }).nullable() })
+
 export const listWorkersContract = defineContract({
   querystring: input({ siteId: id().optional() }),
   response: { 200: output({ workers: z.array(workerView) }) },
@@ -371,7 +413,7 @@ export const createWorkerContract = defineContract({
     userId: id().optional(),
     roleIds: z.array(id()).max(10).optional(),
   }),
-  response: { 200: workerView },
+  response: { 200: addedWorker },
 })
 
 export const editWorkerContract = defineContract({
@@ -383,7 +425,7 @@ export const editWorkerContract = defineContract({
     employeeCode: z.string().trim().min(1).max(32).nullable().optional(),
     userId: id().nullable().optional(),
   }),
-  response: { 200: workerView },
+  response: { 200: savedWorker },
 })
 
 export const workerStatusContract = defineContract({
@@ -395,7 +437,14 @@ export const workerStatusContract = defineContract({
 export const setWorkerRolesContract = defineContract({
   params: input({ workerId: id() }),
   body: input({ roleIds: z.array(id()).max(10) }),
-  response: { 200: workerView },
+  response: {
+    200: workerView.extend({
+      /** The worker signs with the PIN from now on and did not before: the PIN they had stopped, and so did every sign-in. */
+      startsToSign: z.boolean(),
+      /** Then the new PIN, once, to be told; null for who may not keep PINs: the office makes one with …/pin-reset. */
+      pin: z.string().nullable(),
+    }),
+  },
 })
 
 export const issueBadgeContract = defineContract({
@@ -405,6 +454,9 @@ export const issueBadgeContract = defineContract({
       badge: badgeRef,
       /** The badge code, once: printed as a QR code or barcode (never stored, never shown again; null on a repeat). */
       code: z.string().nullable(),
+      /** A role of the worker signs with the PIN: the badge chooses none, the office tells `pin` (once; null on a repeat). */
+      signs: z.boolean(),
+      pin: z.string().nullable(),
       /** The code grouped for printing under the barcode. */
       printed: z.string().nullable(),
     }),
@@ -419,6 +471,8 @@ export const revokeBadgeContract = defineContract({
 
 export const resetPinContract = defineContract({
   params: input({ workerId: id() }),
+  /** `stopBadge`: the badge is lost too. It stops with the old PIN, so the finder neither signs in nor clocks in. */
+  body: input({ stopBadge: z.boolean().optional() }),
   response: {
     200: output({
       /** The new PIN, once, for the worker; they choose their own at their next sign-in (null on a repeat). */
@@ -427,6 +481,9 @@ export const resetPinContract = defineContract({
     }),
   },
 })
+
+/** The worker chooses a new PIN with the badge (./first-pin.ts); the old one stops at once. */
+export const choosePinContract = defineContract({ params: input({ workerId: id() }), response: { 200: output({ choosesPin: z.literal(true) }) } })
 
 export type CreateDeviceBody = z.infer<typeof createDeviceContract.body>
 export type EditDeviceBody = z.infer<typeof editDeviceContract.body>

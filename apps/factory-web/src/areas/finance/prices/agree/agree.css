@@ -1,0 +1,211 @@
+/* Finance › Prices › Do we agree?: the lines in their groups, our price a field. DS tokens only. */
+.fw-pra {
+  container-type: inline-size;
+}
+
+.fw-pra-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-pra-show {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-pra-find {
+  width: 15rem;
+}
+
+.fw-pra-pad {
+  margin: 0;
+  padding: var(--nds-space-12);
+}
+
+.fw-pra-good {
+  margin: 0;
+  padding: var(--nds-space-12);
+  color: var(--nds-success-text);
+  font-weight: var(--nds-font-weight-semibold);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-pra-head,
+.fw-pra-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 8.5rem 8rem;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-pra-head {
+  min-height: 34px;
+  padding-block: 0;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-pra-row {
+  min-height: 54px;
+}
+
+.fw-pra-row.is-on {
+  background: var(--nds-primary-soft);
+}
+
+.fw-pra-part {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-height: 34px;
+  padding: 0 var(--nds-space-12);
+  background: var(--nds-surface-sunken);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-pra-part h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-pra-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+
+.fw-pra-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-pra-piece {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.fw-pra-what {
+  display: grid;
+  min-width: 0;
+}
+
+.fw-pra .is-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The column's name in the row: read out on a wide screen, drawn on a phone. */
+.fw-pra-lab {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fw-pra-field {
+  display: inline-flex;
+}
+
+.fw-pra-field.is-empty .nds-field {
+  background: var(--nds-warning-soft);
+  border-style: dashed;
+  border-color: var(--nds-warning-border);
+}
+
+.fw-pra-act,
+.fw-pra-go {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+/* The foot never leaves the screen while a line is picked. */
+.fw-pra-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border-strong);
+}
+
+@container (max-width: 860px) {
+  .fw-pra-head {
+    display: none;
+  }
+
+  .fw-pra-show {
+    flex-basis: 100%;
+  }
+
+  .fw-pra-find {
+    flex: 1;
+    width: auto;
+  }
+
+  .fw-pra-row {
+    grid-template-columns: 20px repeat(3, minmax(0, auto)) minmax(0, 1fr);
+    gap: var(--nds-space-6) var(--nds-space-12);
+  }
+
+  .fw-pra-piece {
+    grid-column: 2 / -1;
+  }
+
+  .fw-pra-who {
+    grid-column: 2 / span 3;
+  }
+
+  .fw-pra-state {
+    grid-column: 5;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .fw-pra-row > .is-num {
+    text-align: left;
+  }
+
+  .fw-pra-pcs {
+    grid-column: 2;
+  }
+
+  .fw-pra-act {
+    align-self: end;
+  }
+
+  .fw-pra-lab {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--nds-text-muted);
+    margin-bottom: var(--nds-space-2);
+    font-size: var(--nds-font-size-xs);
+  }
+}

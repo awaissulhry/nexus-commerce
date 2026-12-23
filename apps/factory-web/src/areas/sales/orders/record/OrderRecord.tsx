@@ -10,6 +10,7 @@ import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' /
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { readStyle } from '../../inquiries/api'
@@ -67,6 +68,7 @@ import { OrderLineOptions } from './configurator/OrderLineOptions'
 // B-W2b-368 (XF1:02): "Waits for the factory review" with each unit's review.
 import { useReviewBanner } from './review-banner/use-review-banner'
 import { ReviewBanner } from './review-banner/view/ReviewBanner'
+import { LabelsOwed } from '../../../../record-panels/labels-owed/LabelsOwed'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
@@ -427,7 +429,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-PT-103
   // owr-s2-9w G1 (walk 88): the order's open floor asks (Problems & holds), read while Production shows.
   // owr-s2-f3 (N3; P rec.js:507): the floor's asks are rows of the order's waiting list — read on Overview and Changes too, not only Production.
-  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice })
+  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice, onMoved: rereadPage /* N14: the answered row goes */ })
   // ---- F-PT-401 (L6): the order's styles, read once "What we make it to" came into view (product.styles.view) ----
   const [specsSeen, setSpecsSeen] = useState(false)
   const specsOrder = order.status === 'ready' ? order.value.id : null
@@ -1029,6 +1031,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368
+    labelsOwed: order.status === 'ready' && tab === 'overview' ? createElement(LabelsOwed, { on: { orderId }, guard, version: order.value.version, onChanged: () => void load() }) : null,
     prefix,
     can,
     cancelReasons,
@@ -1114,6 +1117,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     >
     <OrderRecordView
       model={model}
+      mailState={value ? <PaperMailState record={{ type: 'SalesOrder', id: value.id }} onChange={() => depth.actions.onRetry?.('confirmation')} /> : null}
       // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box). owr-s2-25 (the Owner 2026-11-30; research
       // owr-b-print-research.md A6): no print address — the design's chat has no "Print or save as PDF" (P/chat.js:150-170), no print view.
       // F-SA-262: the dock's pick — This order · <Customer> (general) · Projects ▾ · Work orders ▾ (office only) · All of <Customer>.

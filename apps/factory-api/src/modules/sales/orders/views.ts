@@ -44,6 +44,7 @@ import { LAST_CHANGE_PARTS, type LastChangePart, type OrderPagePart } from './co
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
+import type { BasketPictureView } from '../../production/baskets/pictures-contract'
 import { orderLinesArtwork } from '../configurator/artwork'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
@@ -439,12 +440,14 @@ async function ridersOf(db: Reader, lines: readonly { readonly kind: string; rea
 
 /**
  * The lines' pictures put into an order read (after its database read: the small previews' addresses are presigned outside it,
- * one per distinct file — moves.ts recordAfter). A line without a picture the reader may open keeps `picture: null`.
+ * one per distinct file — moves.ts recordAfter). `own`: the design of each line, which comes before its product's. A line without a picture the reader may open keeps `picture: null`.
  */
-export function withLinePictures(view: OrderView, files: ReadonlyMap<string, LinePictureFile>, addresses: ReadonlyMap<string, { url: string; expiresAt: string }>): OrderView {
+export function withLinePictures(view: OrderView, files: ReadonlyMap<string, LinePictureFile>, addresses: ReadonlyMap<string, { url: string; expiresAt: string }>, own: ReadonlyMap<string, BasketPictureView>): OrderView {
   return {
     ...view,
     lines: view.lines.map((line) => {
+      const design = own.get(line.id)
+      if (design) return { ...line, picture: { fileId: design.fileId, contentType: design.contentType, small: { url: design.src, expiresAt: design.expiresAt } } }
       const file = files.get(linePictureKey(line))
       return file ? { ...line, picture: { fileId: file.id, contentType: file.contentType, small: addresses.get(file.id) ?? null } } : line
     }),

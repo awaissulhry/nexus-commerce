@@ -582,3 +582,10 @@
   margin-block: calc(-1 * var(--nds-space-8)) calc(var(--nds-space-6) - var(--nds-space-32));
   margin-inline: calc(-1 * var(--nds-space-8));
 }
+
+/* On a phone the page's name needs the room: its line of words goes. */
+@media (max-width: 640px) {
+  .fw-bb-band-line {
+    display: none;
+  }
+}

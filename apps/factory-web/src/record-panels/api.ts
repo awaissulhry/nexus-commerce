@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askAgainWhileBusy } from '../lib/api/ask-again'
 import { newIdempotencyKey, type ApiClient } from '../lib/api/client'
 import {
   AUTHOR_KINDS,
@@ -278,7 +279,8 @@ export function requestUpload(api: ApiClient, input: UploadAnnouncement): Promis
 
 /** POST /files/<id>/complete: the store holds it; AVAILABLE, or QUARANTINED with why. */
 export function completeUpload(api: ApiClient, fileId: string): Promise<{ file: ApiFile }> {
-  return api.post(`/files/${encodeURIComponent(fileId)}/complete`, { body: {}, schema: z.object({ file: fileSchema }), idempotencyKey: newIdempotencyKey() })
+  // The store takes so many files at once: a busy answer changed nothing, so it is asked again before anybody reads "failed".
+  return askAgainWhileBusy(() => api.post(`/files/${encodeURIComponent(fileId)}/complete`, { body: {}, schema: z.object({ file: fileSchema }), idempotencyKey: newIdempotencyKey() }))
 }
 
 // ---- F-CP-144 (B-CP-014): POST /files/<id>/priced {priced, version} — "Mark as priced" (anyone who reaches the record: the mark reaches

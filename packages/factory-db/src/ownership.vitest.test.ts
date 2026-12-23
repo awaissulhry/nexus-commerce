@@ -33,6 +33,7 @@ describe('model ownership', () => {
       'AlertRoute',
       'AlertRule',
       'Appointment',
+      'ApprovalAnswerHold', // a portal person's answer, some seconds before it becomes the request's (links-depth.json)
       'ApprovalEvent',
       'ApprovalRequest',
       'ApprovalRule',
@@ -77,6 +78,8 @@ describe('model ownership', () => {
       'BundleCoupon',
       'BundleReprint',
       'CalendarDay',
+      'CallAlarm',
+      'CallRing',
       'Capa',
       'CapaAction',
       'CapaSource',
@@ -96,6 +99,7 @@ describe('model ownership', () => {
       'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
       'ChatGroupMember', // owr-b-1 DB-A (chat.json)
       'ChatMention', // owr-b-1 DB-A (chat.json)
+      'ChatWait', // chat-wait.json
       'Chemical',
       'ClaimUse',
       'ClickingDie',
@@ -105,6 +109,7 @@ describe('model ownership', () => {
       'Company',
       'CompanyBranding',
       'CompanyEInvoiceSettings',
+      'CompanyPart', // which parts of the app a company shows (company-parts.json)
       'Complaint',
       'ComplianceDocument',
       'ComplianceDocumentBatch',
@@ -168,6 +173,7 @@ describe('model ownership', () => {
       'EmailTemplate',
       'Employee',
       'EmployeeDepartment', // owr-s3-fin3: the departments a person can work in
+      'EmployeePastStay',
       'EmployeeSkill',
       'ErasureRecord',
       'EvidencePack',
@@ -181,6 +187,7 @@ describe('model ownership', () => {
       'FileMarkup',
       'FileUploadSession',
       'FirstLoadStep',
+      'FirstPiece', // one piece of an order made first, and the customer's answer (one-first.json)
       'FitnessJudgement',
       'FittingResult',
       'FloorLateWarning', // owb-b1: "Will be late" from the floor (baskets.json)
@@ -208,6 +215,7 @@ describe('model ownership', () => {
       'HealthVisit',
       'HeldScan',
       'HelpCall',
+      'HelpCallComer',
       'HelpCallType',
       'Hide',
       'HideMark',
@@ -311,7 +319,9 @@ describe('model ownership', () => {
       'MessageErasure', // owr-b-1 DB-A: a message deleted for everyone (chat.json)
       'MessageHide', // owr-b-1 DB-A: a message deleted for me (chat.json)
       'MessageMention',
+      'MessageOk', // chat-wait.json
       'MessageTemplate',
+      'MoneyPress', // a press about money that waits some seconds (money-presses.json)
       'MoqRule',
       'MrpActionMessage',
       'NcrConcession',
@@ -368,9 +378,15 @@ describe('model ownership', () => {
       'OvertimeAgreement',
       'OvertimeEntry',
       'OvertimeRequest',
+      'Package',
+      'PackageLine',
+      'PackageLineOffer',
+      'PackageRule',
+      'PackageStep',
       'PackagingDefault',
       'PackagingType',
       'Parcel',
+      'ParcelBasket', // which basket lies in which carton (packing.json)
       'ParcelLine',
       'PartnerEmailPreference',
       'PartnerNoticeAck',
@@ -405,6 +421,7 @@ describe('model ownership', () => {
       'PeopleLegalGate',
       'PeopleSettings',
       'PeriodLock',
+      'PhoneAlarm',
       'Phrase',
       'PhraseTranslation',
       'Picklist',
@@ -593,6 +610,8 @@ describe('model ownership', () => {
       'ShipmentHold',
       'ShipmentLine',
       'ShipmentWarehouseLeg', // owb-b1: a shipment's leg through our warehouse (shipping.json)
+      'ShipmentWarehousePart', // some pieces of a shipment that left our warehouse on their own (shipping-warehouse-parts.json)
+      'ShipmentWarehousePartLine',
       'ShippingMarkTemplate',
       'ShippingSettings',
       'Site',
@@ -917,6 +936,8 @@ describe('model ownership', () => {
           ...['Employee', 'EmployeeSkill', 'LeaverCase', 'LeaverStep', 'LineLoan', 'MachineAuthorisation', 'TeamMember'],
           // owr-s3-fin3: the departments a person can work in (EMPLOYMENT, PRODUCTION)
           'EmployeeDepartment',
+          // the times of work before a person came back
+          'EmployeePastStay',
           // W2b time and attendance (wave 5/7): purpose ATTENDANCE.
           ...['AbsenceEntry', 'AttendanceAnomaly', 'AttendanceCorrection', 'AttendanceDay', 'ClockEvent', 'OvertimeAgreement', 'OvertimeEntry', 'RosterEntry', 'TimesheetApproval'],
           // W2b piece pay and the payroll export (wave 6/7): purpose PAY.

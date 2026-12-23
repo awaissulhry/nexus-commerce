@@ -50,7 +50,8 @@ export interface PostalFormDocument {
   readonly number: string
   readonly date: BusinessDate
   readonly currency: CurrencyCode
-  readonly sender: PostalPartyLines & { readonly eori: string }
+  /** `eori` null: the goods leave from a country that knows no EORI. */
+  readonly sender: PostalPartyLines & { readonly eori: string | null }
   readonly addressee: PostalPartyLines
   readonly reason: ExportReason
   readonly reasonText: string | null

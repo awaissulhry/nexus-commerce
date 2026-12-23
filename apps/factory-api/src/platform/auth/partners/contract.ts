@@ -110,6 +110,8 @@ export const loginsContract = defineContract({
       mailReady: z.boolean(),
       /** Until when the reader's last code holds; null: the next change asks one. */
       codeUntil: instant().nullable(),
+      /** The companies of the reader's organisations whose portal terms are not published: nobody can be invited there yet, and who may change that. */
+      rulesMissing: z.array(output({ company: output({ id: id(), name: z.string() }), mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() })),
       brands: z.array(
         output({
           party: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }),
@@ -121,6 +123,8 @@ export const loginsContract = defineContract({
           /** What changing the switch sends (0: no settings yet). */
           settingsVersion: z.number().int(),
           may: output({ invite: z.boolean(), manage: z.boolean(), preview: z.boolean() }),
+          /** The company whose missing portal terms keep an invitation back (one of `rulesMissing`); null: none, or no giver of logins. */
+          rulesMissingAt: id().nullable(),
           /** Its first contact with an e-mail and no login: whom to invite. */
           contact: output({ name: z.string(), email: z.string(), phone: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
           people: z.array(

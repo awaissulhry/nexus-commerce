@@ -179,6 +179,13 @@ describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → M
       ['ddt', 'open', 'documents'],
       ['labels', 'open', 'carrier'],
     ])
+    // the tick is the count: some released, none released, or an older answer without the count
+    const released = (value: number | undefined) => readyChecks({ shipment: { ...shipment('PACKED'), releasedGarments: value }, ddt: null, labels: null, documents: null })[0]!
+    const garments = shipment('PACKED').garments
+    expect(released(0)).toMatchObject({ state: 'open', words: { key: 'ready.released.some', params: { released: 0, count: garments } } })
+    expect(released(garments - 1)).toMatchObject({ state: 'open' })
+    expect(released(garments)).toMatchObject({ state: 'ok' })
+    expect(released(undefined)).toMatchObject({ state: 'ok' })
     const own = readyChecks({ shipment: ownVan(), ddt: DDT_ROW, labels: null, documents: documents('fallback') })
     expect(own.find((check) => check.code === 'labels')).toMatchObject({ state: 'notNeeded' })
     expect(own.find((check) => check.code === 'documents')).toMatchObject({ state: 'warn' })

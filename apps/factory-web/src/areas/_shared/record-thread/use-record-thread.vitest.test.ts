@@ -499,7 +499,10 @@ describe('TH-9 — pins, the draft on the server, Done, search, the follow-up', 
     const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain("setReminder(api, { record: key, messageId, kind: 'AT_TIME', remindAt: followUpAt(Date.now()), note: null })")
     expect(container).toContain('if (snapshot.followUp) void setFollowUp(messageId)')
-    expect(container).toContain("if (item.snapshot.followUp && item.snapshot.draft.mode === 'portal') void setFollowUp(messageId)")
+    // On a message that waits, the server sets it when the message goes (the page may be closed by then); Undo brings the tick back.
+    expect(container).toContain('...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {})')
+    expect(container).toContain("if (item.messageId && item.remindInDays !== undefined) setNotice({ ns: 'record-thread-helpers', key: 'followUp.set'")
+    expect(container).toContain('...(taken.remindInDays !== undefined ? { followUp: true } : {})')
     expect(container).toContain('void removeReminder(api, followUp)')
     // Never on an office note: the tick is offered on a message to the customer only.
     expect(container).toContain('followUpOffered(work.draft.mode, { remind: true })')
@@ -793,6 +796,9 @@ describe('F-OP-203 — the order dock, the customer dock and the work order’s 
 // ── B-CP-014 (customer page plan, the money wall D6): a draft's file may carry the PRICED lock ──
 import { serverDraftSchema } from './api'
 import { draftFromServer } from '../../../lib/record-thread/composer/server-draft'
+import type { DraftFile } from '../../../lib/record-thread/attachments/model'
+import type { ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { nothingInBox, readerOfDoor } from './state'
 
 describe('B-CP-014 — a draft keeps a priced file locked for this reader, and the box leaves it out', () => {
   it('parses a draft whose file is locked PRICED; reading it back puts no locked file in the box', () => {
@@ -817,7 +823,7 @@ describe('B-CP-014 — a draft keeps a priced file locked for this reader, and t
 
 // ---- tw- W1.4 (THE THREAD REBUILD; 13-backend §1.3, §1.4; Z8, Z10, Z12, B10; R3, R4) --------------------------------------------------
 import { THREAD_PAGE } from './api'
-import { JUMP_LIMIT, JUMP_PAGE } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
+import { JUMP_LIMIT, JUMP_PAGE, OPEN_BOX } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
 import { withCorrections } from './state'
 import { viewHides, viewKeeps } from '../../../lib/record-thread/model'
 
@@ -857,10 +863,14 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(loop).not.toMatch(/=\s*await pageBack\(/)
     // The door: the jump first (it lights and focuses the row), the box's focus after it — the box ends with the focus.
     const door = docked.slice(docked.indexOf('const composeAsk = frame?.composeAsk ?? null'), docked.indexOf('// ---- end F-OP-212'))
-    const jumped = door.indexOf('const reached = jumpTo(messageId)')
-    const boxFocus = door.indexOf("requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.fw-rcf-dock .fw-rt-composer textarea')?.focus())")
+    const jumped = door.indexOf('const reached = messageId ? jumpTo(messageId) : null')
+    const boxFocus = door.indexOf('cursorInBox(reached)') // lib/record-thread/jump.ts, its own test
     expect(jumped).toBeGreaterThan(-1)
     expect(boxFocus).toBeGreaterThan(jumped)
+    // The rule names the place the chat panel really draws: one that names another place finds no box, and nobody notices.
+    expect(readFileSync(new URL('../chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')).toMatch(/className="fw-cp-record"/)
+    expect(OPEN_BOX).toContain('.fw-cp-record')
+    expect(docked, 'both doors (Answer, Discuss) use the one rule').not.toMatch(/querySelector<HTMLTextAreaElement>/)
   })
 
   it('the found message is lit (the flash, seq again on the next jump), centred at once and focused — no anchor ring', () => {
@@ -896,7 +906,7 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
   it('a message for the floor is answered to the floor: the box is set to the floor, the answer names the message, a finished work says so', async () => {
     const { sendRefusalKey } = await import('./chat-sends')
     expect(container).toContain('draft: { ...switched.draft, forFloor: toFloor, link },')
-    expect(container).toContain('undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
+    expect(container).toContain('void sendFloor(now, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
     expect(container).toContain("message.floor?.open === false ? { floorOver: true } : {}")
     expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/WORK_ORDER_OVER' }]))).toBe('refusal.WORK_ORDER_OVER')
   })
@@ -949,18 +959,18 @@ describe('tw- fx2 — no request the reader has no right to', () => {
 // ---- end tw- fx2
 
 // ---- owr-s1-5 (5.5; S1-contract § 4): the order's floor notes in its thread read, the floor note's work-order pick, the send refusals ------
-describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in words', () => {
+describe('withFloor on an order only; the floor’s work; refusals in words', () => {
   it('withFloor=true only for a SalesOrder', async () => {
     const { threadQueryOf } = await import('./api')
     expect(threadQueryOf({ type: 'SalesOrder', id: 'o1' }, null, 50)).toEqual({ cursor: undefined, limit: 50, withFloor: true })
     expect(threadQueryOf({ type: 'Quote', id: 'q1' }, 'c', 50)).toEqual({ cursor: 'c', limit: 50 })
     expect(threadQueryOf({ type: 'WorkOrder', id: 'w1' }, null, 50)).not.toHaveProperty('withFloor')
   })
-  it('PICK_WORK_ORDER lists the work orders to pick from; the other refusals are words, never the API’s English', async () => {
-    const { floorPickOf, sendRefusalKey } = await import('./chat-sends')
-    const pick = new ApiError('invalid', 400, 'invalid', 'pick', null, [{ path: 'refusal/PICK_WORK_ORDER', message: 'Pick' }, { path: 'workOrders.wo-1', message: 'WO-2026-0311' }, { path: 'workOrders.wo-2', message: 'WO-2026-0312' }])
-    expect(floorPickOf(pick)).toEqual([{ id: 'wo-1', label: 'WO-2026-0311' }, { id: 'wo-2', label: 'WO-2026-0312' }])
-    expect(floorPickOf(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBeNull()
+  it('the floor’s work changed since the page was read (more work, none, over, a basket gone): the box asks again; the other refusals are words, never the API’s English', async () => {
+    const { floorMoved, sendRefusalKey } = await import('./chat-sends')
+    for (const code of ['PICK_WORK_ORDER', 'NO_WORK_ORDER', 'WORK_ORDER_OVER', 'BASKET_GONE']) expect(floorMoved(new ApiError('conflict', 409, 'x', 'x', null, [{ path: `refusal/${code}`, message: 'x' }])), code).toBe(true)
+    expect(floorMoved(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/FLOOR_PRICE' }]))).toBe(false)
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/FLOOR_FILE_STAYS' }]))).toBe('refusal.FLOOR_FILE_STAYS')
     expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBe('refusal.NO_WORK_ORDER')
     expect(sendRefusalKey(new ApiError('invalid', 400, 'x', 'x', null, [{ path: 'refusal/VOICE_TOO_LONG' }]))).toBe('refusal.VOICE_TOO_LONG')
     expect(sendRefusalKey(new Error('x'))).toBe('refusal.other')
@@ -1022,6 +1032,11 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
   it('the column tells the container once per record; the container moves an untouched box; Discard starts there again', () => {
     const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain('setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))')
+    // What was written for the customer comes back for the customer: until the box can offer them it waits, and is saved nowhere as an office note.
+    expect(container).toContain('draftFromServer(found, { reply: canReplyRef.current, portal: offersCustomer() })')
+    expect(container).toContain('if (waitsForCustomer(work.draft)) return')
+    expect(container).toContain('if (!draftReady.current || !can.post || waitsForCustomer(workRef.current.draft)) return')
+    expect(container).toMatch(/if \(!customerOffered \|\| !waitsForCustomer\(work\.draft\)\) return\s+keptForCustomer\.current = null\s+setWork\(\(now\) => \(\{ \.\.\.now, draft: \{ \.\.\.now\.draft, mode: 'portal' \} \}\)\)/)
     expect(container).toContain('setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))')
     const column = readFileSync(new URL('../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
     expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey, toCustomer\]\)/) // session 5 N23: again when the customer is known
@@ -1032,7 +1047,7 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
 describe('owr-s1-14 — after a send the box keeps its chip ("For the floor" stays "For the floor")', () => {
   const source = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
   it('the floor note of an order chat, and a note: the chip as it was; the stale "starts on Office note" line names the panel\'s start', () => {
-    expect(source).toContain("setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))")
+    expect(source).toContain("setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true, ...(now.draft.floorTo ? { floorTo: now.draft.floorTo } : {}) }, notes: [], files: [] }))")
     expect(source).toContain("draft: { mode: latest.draft.mode, body: '', forFloor: latest.draft.forFloor }, notes: [], files: [], outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))")
     expect(source).not.toContain("draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))")
     const dock = readFileSync(new URL('../../sales/orders/record/dock/OrderDock.tsx', import.meta.url), 'utf8')
@@ -1087,5 +1102,36 @@ describe('owr-b-27 — no page passes the thread head a print address', () => {
       if (!text.includes('printHref') && !text.includes('shell/print')) continue
       expect(code(text), path).not.toMatch(/\bprintHref=|shell\/print\//)
     }
+  })
+})
+
+/** Every door into a chat: from a notice, a task or a search one lands on one message, and an empty box starts with that message's reader — never the customer for an answer to the house. */
+describe('the box starts where one came from', () => {
+  const order = { type: 'SalesOrder' }
+  it('a worker’s message is answered to the floor; once that work is over, by an office note; an office note by an office note', () => {
+    expect(readerOfDoor(order, { floor: { open: true } }, 'note')).toBe('floor')
+    expect(readerOfDoor(order, { floor: {} }, 'floor')).toBe('floor')
+    expect(readerOfDoor(order, { floor: { open: false } }, 'note')).toBe('office')
+    expect(readerOfDoor(order, {}, 'note')).toBe('office')
+    expect(readerOfDoor({ type: 'WorkOrder' }, { forFloor: true }, 'note')).toBe('floor')
+    expect(readerOfDoor({ type: 'WorkOrder' }, {}, 'floor')).toBe('floor')
+  })
+  it('a message of the customer’s own talk changes nothing: the chat starts as every chat does', () => {
+    for (const kind of ['theirs', 'ours', 'portal']) expect(readerOfDoor(order, {}, kind), kind).toBeNull()
+  })
+  it('only an empty box is moved; whoever it named before', () => {
+    const work = (draft: Partial<ComposerDraft>, files: readonly DraftFile[] = []) => ({ draft: { mode: 'note' as const, body: '', forFloor: false, ...draft }, files: [...files] })
+    expect(nothingInBox(work({}))).toBe(true)
+    expect(nothingInBox(work({ mode: 'portal' }))).toBe(true)
+    expect(nothingInBox(work({ mode: 'portal', body: 'Hello' }))).toBe(false)
+    expect(nothingInBox(work({ forFloor: true }))).toBe(false)
+  })
+  it('the doors: the message a link names and the message a search found; the chat’s own start leaves an office note alone', () => {
+    const hook = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('setCameTo(anchorOf(window.location.search))')
+    expect(hook).toContain('onCameTo: (messageId) => setCameTo(messageId)')
+    expect(hook).toContain("if (reader === 'floor') answer(cameTo, false)")
+    expect(hook).toContain('if (doorIsOffice.current) return')
+    expect(readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')).toMatch(/useJumpAsk\(key, feedReady, \(messageId\) => \{\s+actions\.onCameTo\?\.\(messageId\)/)
   })
 })

@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { oksView } from '../chat/oks-contract'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
+import { basketPictureView } from '../../../modules/production/baskets/pictures-contract'
 import { presignedView } from '../../files/contract'
 import { floorFileView } from '../../files/floor-view' // owr-f1-wall2: moved there (one floor file view)
 import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS, FLOOR_SEARCH_KINDS } from './rules'
@@ -24,7 +26,6 @@ const mention = z.enum(FLOOR_MENTIONS)
 const kind = z.enum(FLOOR_MESSAGE_KINDS)
 /** Session 5 N24: "Update" · "Question" (Message.floorKind); null: a plain message. */
 const floorKind = z.enum(FLOOR_KINDS)
-const picture = output({ fileId: id(), src: z.string(), expiresAt: instant().nullable() })
 const reminder = output({ code: z.string(), it: z.string(), en: z.string() })
 
 export const floorChatStateContract = defineContract({ response: { 200: output({ on: z.boolean() }) } })
@@ -44,7 +45,7 @@ export const floorChatListContract = defineContract({
           /** The customer's CODE · what the basket is; a chat with the brand: the customer's CODE (· the order's number); null for "Floor · everybody". */
           sub: z.string().nullable(),
           basketId: id().nullable(),
-          picture: picture.nullable(),
+          picture: basketPictureView.nullable(),
           last: lastView.nullable(),
           lastAt: instant().nullable(),
           /** Session 5 N23: the office closed this chat with the brand (read, never written in); absent: open. */
@@ -96,6 +97,8 @@ const messageView = output({
   floorKind: floorKind.nullable(),
   /** Session 5 N23: a paper of the customer on this message waits for the office — never its name, size, type or id; absent: none. */
   fileWaits: z.literal(true).optional(),
+  /** What people said under it with one tap, counted (never who); absent: nobody. */
+  oks: oksView.optional(),
 })
 
 /**
@@ -185,6 +188,9 @@ export const floorChatPostContract = defineContract({ params: keyParams, body: f
  * pricedFileProblem; setPriced takes FLOOR off), write.ts asFloorFile strips the key, and complete takes only a FLOOR file — now the
  * floor's answer cannot carry it either. (owr-f1-wall2: `floorFileView` lives in platform/files/floor-view.ts, for every floor route.)
  */
+
+/** POST /floor/chat/:key/messages/:messageId/delete: the worker's own message, for everyone. The line "deleted" stays. */
+export const floorChatDeleteContract = defineContract({ params: input({ key: z.string().min(1).max(64), messageId: id() }), response: { 200: output({ messageId: id() }) } })
 
 export const floorChatFileContract = defineContract({
   params: keyParams,

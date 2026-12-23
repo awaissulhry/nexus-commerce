@@ -112,6 +112,12 @@ export function teamMarks(facts: TeamMarkFacts): TeamMark[] {
   return marks
 }
 
+/**
+ * The one team an order without a team goes to by itself when its work is printed and started: a site with exactly ONE open team that takes
+ * orders, which takes new ones now. Two teams or more: a person chooses. `teams`: the site's open teams that take orders.
+ */
+export const onlyTeamOf = <Team extends { readonly takesNewOrders: boolean }>(teams: readonly Team[]): Team | null => (teams.length === 1 && teams[0]!.takesNewOrders ? teams[0]! : null)
+
 /** One past order of the customer and the team that worked on it. */
 export interface TeamHistoryRow {
   readonly teamId: string

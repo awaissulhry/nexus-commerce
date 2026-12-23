@@ -72,8 +72,8 @@ describe('the address', () => {
     expect(fieldsQuery({ type: 'LOT', tab: 'picklists', list: 'L2', field: null, archived: true })).toBe('?type=LOT&tab=picklists&list=L2&archived=1')
   })
 
-  it('names the design tabs; Statuses, Tags and Validation come later', () => {
-    expect(TABS).toEqual(['fields', 'picklists', 'statuses', 'tags', 'validation'])
+  it('shows only the tabs that open', () => {
+    expect(TABS).toEqual(['fields', 'picklists'])
   })
 })
 

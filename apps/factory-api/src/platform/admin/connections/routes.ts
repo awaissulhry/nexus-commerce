@@ -1,8 +1,10 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { getAccountContract, listAccountsContract, listCallsContract, listInboundContract, pauseAccountContract, resumeAccountContract } from './contract'
-import { getAccount, listAccounts, listCalls, listInbound, setAccountPaused } from './connections'
+import { getAccount, isOwnMailbox, listAccounts, listCalls, listInbound, setAccountPaused } from './connections'
 import { manifest } from './manifest'
+import { requireStepUp } from '../../auth/office/account'
+import { officeAuthOf } from '../../auth/sessions/office-auth'
 
 /**
  * Connections & API in the Office (B-W0-28, SCR-087):
@@ -25,9 +27,11 @@ export default defineRoutes('admin-connections', manifest, async (app) => {
   app.get('/integrations/accounts/:accountId/inbound', { schema: listInboundContract }, async (request) =>
     listInbound(request, request.params.accountId, { status: request.query.status, before: request.query.before, limit: request.query.limit }),
   )
-  app.post('/integrations/accounts/:accountId/pause', { schema: pauseAccountContract }, async (request) => ({
-    account: await setAccountPaused(request, request.params.accountId, true, request.body, idempotencyKeyFrom(request)),
-  }))
+  app.post('/integrations/accounts/:accountId/pause', { schema: pauseAccountContract }, async (request) => {
+    // Pausing the factory's own mailbox stops every mail of the factory: with a fresh code, as connecting and disconnecting it.
+    if (await isOwnMailbox(request, request.params.accountId)) requireStepUp(officeAuthOf(app), request)
+    return { account: await setAccountPaused(request, request.params.accountId, true, request.body, idempotencyKeyFrom(request)) }
+  })
   app.post('/integrations/accounts/:accountId/resume', { schema: resumeAccountContract }, async (request) => ({
     account: await setAccountPaused(request, request.params.accountId, false, request.body, idempotencyKeyFrom(request)),
   }))

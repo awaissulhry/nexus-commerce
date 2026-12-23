@@ -318,8 +318,11 @@ describe('B-TH-266: the NCR on RecordFrame — five tabs, its own thread docked 
     expect(page).toContain('aria-label="The NCR’s thread"')
     // owr-s1-5 (moved; 5.5): the composer's ONE audience is the office — no audience chips (one alone), the hint line says it; no customer way.
     expect(page).not.toContain('fw-rt-cx-audp')
-    expect(page).toContain('class="fw-rt-cx-hint is-yellow"')
-    expect(dock).toContain('Only the office reads this note.')
+    // The reader stands on the box as a coloured tab, also when the office is the only one: never a tab of a customer or of the floor.
+    expect(page).toContain('data-reader="office"')
+    expect(dock).toContain('Office only')
+    const tabs = [...page.matchAll(/<(?:span|button)[^>]*class="fw-rt-cx-tab is-(\w+)[^"]*"[^>]*>.*?<span class="fw-rt-cx-tab-w">([^<]*)<\/span>/g)].map((match) => [match[1], match[2]])
+    expect(tabs).toEqual([['yellow', 'Office only']])
     expect(dock).not.toMatch(/In the portal/)
     expect(dock).not.toMatch(/Reply to/)
     expect(dock).not.toMatch(/Brand Alpha|Brand Beta/)

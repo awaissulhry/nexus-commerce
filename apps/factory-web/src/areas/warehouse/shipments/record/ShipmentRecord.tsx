@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMailNow } from '../../../../lib/mail-now/context'
+import { useToast } from '@nexus/ui/components'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -94,6 +96,21 @@ import { TrackingLinkCard } from '../tracking-link/TrackingLinkCard'
 import { BoxesCard } from '../boxes/BoxesCard' // box labels with a QR: each box received, on Carrier & tracking
 // B-W2b-410
 import { useRecordDepth } from '../queue/record-depth'
+import { LEAVING_NS } from '../../leaving/model'
+import { readPapers, type Papers } from '../../papers-needed/api'
+import { PAPERS_NS } from '../../papers-needed/model'
+import { useAskForPaper } from '../../papers-needed/use-ask'
+import { PapersList } from '../../papers-needed/view/PapersList'
+import { openPdfWhenMade } from '../../box-labels/open-pdf'
+import { papersOf, takeBackPack } from '../../pack-window/api'
+import { PaperBackWindow } from '../../pack-window/PaperBackWindow'
+import { packProblem, PACK_NS } from '../../pack-window/model'
+import { PAGE_NS } from '../page/model'
+import { OnePageView } from '../page/view/OnePageView'
+import { pictureReader } from '../../../../lib/record-picture/api'
+import { SentPieces } from '../../send-pieces/SentPieces'
+import { useLeaving } from '../../leaving/use-leaving'
+import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
@@ -121,13 +138,20 @@ import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // ow
  */
 export function ShipmentRecord({ shipmentId }: { shipmentId: string }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */]}>
+    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS]}>
       <RecordContainer shipmentId={shipmentId} />
     </WithMessages>
   )
 }
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
+
+/** The number to follow it by, and the courier's page when it says one. */
+const numberOnIt = (shipment: Shipment, tracking: Tracking | null): { readonly number: string; readonly url: string | null } | null => {
+  const parcel = tracking?.parcels.find((entry) => entry.trackingNumber)
+  const number = parcel?.trackingNumber ?? shipment.parcels.find((entry) => entry.trackingNumber)?.trackingNumber ?? shipment.typedTrackingNumbers?.[0] ?? null
+  return number ? { number, url: parcel?.trackingUrl ?? null } : null
+}
 
 function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const api = useOfficeApi()
@@ -162,6 +186,11 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   dialogRef.current = dialog
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<ShipmentRecordModel['notice']>(null)
+  const { toast } = useToast()
+  // A refusal stands on top of a long page and its button may be far below: it is said where the person looks too.
+  useEffect(() => {
+    if (notice?.tone === 'danger') toast([t(notice.words.key, notice.words.params), notice.detail].filter(Boolean).join(' '), 'danger')
+  }, [notice]) // once for each notice
   const [dialogProblem, setDialogProblem] = useState<ShipmentRecordModel['dialogProblem']>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
   const [ddtForm, setDdtForm] = useState<DdtForm | null>(null)
@@ -182,6 +211,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     setOverrideAsk({ warnings, words, run })
     return true
   }
+  const packs = can.pack && can.manage
+  // The one page: no part's address is open. Its papers are read with it, and again after every change.
+  const onPage = params?.get('tab') == null
+  const [papers, setPapers] = useState<Papers | null>(null)
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const [packing, setPacking] = useState(false)
   const keys = useRef<Record<string, string>>({})
   const keyOf = (name: string) => (keys.current[name] ??= newIdempotencyKey())
   const dropKey = (name: string) => delete keys.current[name]
@@ -419,6 +454,17 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     void load()
   }, [load])
 
+  const leaving = useLeaving({ onDone: () => void load() })
+  const [opening, setOpening] = useState(false)
+  const readVersion = shipment.status === 'ready' ? shipment.value.version : null
+  const loadPapers = useCallback(() => {
+    readPapers(api, shipmentId).then(setPapers, () => setPapers((known) => known))
+  }, [api, shipmentId])
+  useEffect(() => {
+    if (onPage && readVersion !== null) loadPapers()
+  }, [onPage, readVersion, loadPapers])
+  const asking = useAskForPaper({ shipmentId }, loadPapers)
+
   // A tab opened later reads its own part (the first read did the tab it opened on).
   const seenTab = useRef<RecordTab | null>(null)
   useEffect(() => {
@@ -515,7 +561,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     personId: session.user.id, // B-TH-264
     changed,
     notice,
-    busy,
+    busy: busy || leaving.busy,
+    packs,
     dialog,
     dialogProblem,
     ddtForm,
@@ -648,12 +695,24 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
    * in words; the same press again ("Ship it anyway") sends the warnings read as `overrides`. owr-ov-d1 (BLOCKS D15): PPE papers
    * not on file open "Do it anyway…" for who may pass them ("The papers travel"), sent again with the reason.
    */
+  // No mail can carry the link to the papers: after the goods left, the window that makes it opens at once (it said so before the press).
+  const mailNow = useMailNow()
+  const byHand = mailNow !== null && !mailNow.ready
+  const [giveLink, setGiveLink] = useState(false)
+  const documentsRead = documents.value !== null
+  useEffect(() => {
+    if (!giveLink || dialog !== null || value?.status !== 'SHIPPED' || !documentsRead) return
+    setGiveLink(false)
+    setDialog({ kind: 'sendLink' })
+  }, [giveLink, dialog, value?.status, documentsRead])
+
   const handOver = (at: Parameters<typeof handOverBody>[0], override?: OverrideInput) => {
     const overrides = handOverWarningsRef.current
     void write(
       async () => {
         const shipped = await shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...(overrides && overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
         setOverrideAsk(null)
+        setGiveLink(byHand)
         return shipped
       },
       'notice.shipped',
@@ -705,6 +764,36 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
           />
         ) : null
       }
+      partsOpen={!onPage}
+      onePage={
+        onPage && value ? (
+          <OnePageView
+            model={{
+              shipment: value,
+              prefix,
+              stops: papers?.stops ?? 0,
+              note: liveDdt ? { number: liveDdt.number, at: liveDdt.issuedAt } : null,
+              tracking: numberOnIt(value, tracking?.value ?? null),
+              expectedAt: tracking?.value?.shipment.expectedDeliveryAt ?? null,
+              papers: papers ? <PapersList papers={papers} prefix={prefix} shipmentId={value.id} busy={asking.busy} onAsk={asking.ask} /> : null,
+              mayPrint: can.pack && value.status !== 'DRAFT' && value.status !== 'CANCELLED' && value.origin !== 'ELSEWHERE',
+              mayChange: can.manage && liveDdt === null && (value.status === 'DRAFT' || value.status === 'PACKED'),
+              busy: busy || leaving.busy,
+              pictures,
+              pieces: leg ? <SentPieces shipmentId={value.id} onChanged={() => void load()} /> : null,
+            }}
+            actions={{
+              onChange: () => openDialog({ kind: 'delivery' }),
+              onPrint: () => {
+                openPdfWhenMade(() => papersOf(api, [value.id]), `${value.number}.pdf`).catch((error: unknown) => {
+                  const said = packProblem(error)
+                  setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: said.detail ?? null })
+                })
+              },
+            }}
+          />
+        ) : undefined
+      }
       // B-W2b-170: the customer's tracking page (links.tracking) on Carrier & tracking.
       trackingLink={value ? <><BoxesCard shipmentId={value.id} version={value.version} onChanged={() => void load()} /><TrackingLinkCard shipmentId={value.id} /></> : null}
       // owb-ss3 step 3.3: to our warehouse first — where it is, and It arrived at the warehouse / Send on to the customer (the
@@ -750,6 +839,9 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         },
         // Lines & cartons
         onPack: () => pack(),
+        onPackWindow: () => setPacking(true),
+        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true, noteDay: value.noteDay ?? null, customer: value.party.legalName }]) : undefined),
+        onTakeBackPack: () => setOpening(true),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
@@ -798,11 +890,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onDownloadDdt: (ddtId) => void write(async () => openPresigned(await ddtPdfLink(api, ddtId)), null),
         onPrintDdtAgain: (ddtId) => void write(async () => void (await printDdtAgain(api, ddtId)), 'notice.ddtPdf'),
         onAttach: () => void write(async () => void (await attachDocuments(api, shipmentId)), 'notice.attached'),
-        onSendLink: (contactIds, expiresInDays) => {
+        onSendLink: (picked, expiresInDays) => {
+          const contactIds = picked.length > 0 ? picked : undefined // nobody has an address: one link, given by hand
           const key = keyOf('sendLink')
           void write(
             async () => {
-              setSent(await sendDocumentLink(api, shipmentId, { contactIds, expiresInDays }, key))
+              setSent(await sendDocumentLink(api, shipmentId, { ...(contactIds ? { contactIds } : {}), expiresInDays }, key))
             },
             null,
             { keepDialog: true, key: 'sendLink' },
@@ -837,9 +930,26 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onCompleteEvidence: (note) => void write(async () => void setEvidence(part(await completeEvidence(api, shipmentId, evidence.value?.version ?? version(), note.trim() || null))), 'notice.evidenceComplete'),
         onReopenEvidence: (reason) => void write(async () => void setEvidence(part(await reopenEvidence(api, shipmentId, evidence.value?.version ?? version(), reason))), 'notice.evidenceReopened'),
         onEvidenceNeeded: (needed, reason) => void write(async () => void setEvidence(part(await setEvidenceNeeded(api, shipmentId, evidence.value?.version ?? version(), needed, reason))), needed ? 'notice.evidenceNeeded' : 'notice.evidenceNotNeeded'),
-        onUndo: (kind) => undoIt(kind), // owr-b-69 (BLOCKS D44, D47)
+        // A leaving is taken back in the one window of every page (../../leaving); a delivery asks its reason here (owr-b-69, BLOCKS D47).
+        onUndo: (kind) => (kind === 'shipped' && value ? leaving.takeBack({ id: value.id, number: value.number, version: version() }) : undoIt(kind)),
       }}
     />
+    {leaving.windows}
+    {opening && value ? (
+      <PaperBackWindow
+        number={value.number}
+        note={liveDdt?.number ?? null}
+        label={value.parcels.some((parcel) => parcel.trackingNumber)}
+        busy={busy}
+        onClose={() => setOpening(false)}
+        onGo={() => {
+          setOpening(false)
+          const key = keyOf('takeBackPack')
+          void write(async () => void (await takeBackPack(api, shipmentId, {}, key)), 'notice.packTakenBack', { key: 'takeBackPack' })
+        }}
+      />
+    ) : null}
+    {packing && value ? <PackWindow target={{ kind: 'shipment', shipmentId, name: value.number }} onClose={() => setPacking(false)} onDone={() => void load()} /> : null}
     <DoItAnywayWindow
       open={overrideAsk !== null}
       onClose={() => setOverrideAsk(null)}

@@ -1,0 +1,93 @@
+import { createElement, type ComponentType } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { countsOf as countsWhile, wayBackOf } from '../../../lib/agreed-grid/model'
+import type { AgreedCell, AgreedSheet } from '../../../lib/agreed-grid/schema'
+import { SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
+import type { ApiClient } from '../../../lib/api/client'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { designScreen, ORDERS } from './agree/demo/fixtures'
+import { allEqual, countsOf, fromOf, mayTake, partsOf, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
+
+/** Finance › Prices: do we agree, our price and its way back, what counts while a new agreed price waits. Everything is made up. */
+const rows = rowsOf({ orders: ORDERS })
+const rowOf = (lineId: string) => rows.find((row) => row.line.lineId === lineId)!
+const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
+  const item = designScreen.cases.find((entry) => entry.id === id)!
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view as unknown as ComponentType<{ model: unknown }>, { model: item.model })))
+}
+
+describe('"Do we agree?"', () => {
+  it('what is not equal stands on top; a line they named no price for is not one without a price', () => {
+    expect(rows.map((row) => [row.line.lineId, row.group])).toEqual([['l1', 'neq'], ['l3', 'neq'], ['l7', 'neq'], ['l4', 'open'], ['l6', 'open'], ['l2', 'eq'], ['l5', 'eq'], ['l8', 'silent']])
+    expect(countsOf(rows)).toEqual({ all: 8, neq: 3, open: 2, eq: 2, silent: 1 })
+    expect(shownRows(rows, 'eq').map((row) => row.line.lineId)).toEqual(['l2', 'l5'])
+    expect(rowsOf({ orders: ORDERS }, ['open']).map((row) => row.group)).toEqual(['open', 'open', 'silent'])
+    expect(partsOf(rows, 4).map((part) => [part.group, part.count, part.rows.length])).toEqual([['neq', 3, 3], ['open', 2, 1]])
+    expect(allEqual(countsOf(rows))).toBe(false)
+    expect(allEqual(countsOf(rows.filter((row) => row.group === 'eq' || row.group === 'silent')))).toBe(true)
+    expect(['neq', 'silent', 'other', null].map(showOf)).toEqual(['neq', 'silent', 'all', 'all'])
+  })
+  it('says where our price comes from, and takes only a price that is another one', () => {
+    expect(['l1', 'l3', 'l4', 'l6', 'l5', 'l8'].map((id) => fromOf(rowOf(id).line))).toEqual([{ key: 'from.hand' }, { key: 'from.agreedIs', price: '520' }, { key: 'from.noMaterial' }, { key: 'from.nothing' }, { key: 'from.agreed' }, { key: 'from.list' }])
+    expect(rows.filter(mayTake).map((row) => row.line.lineId)).toEqual(['l1', 'l3', 'l7', 'l4'])
+  })
+  it('the way back: a typed price is typed again, a filled-in one is asked back, a price is never taken off an order', () => {
+    const back = (id: string, source?: 'AGREED' | 'LIST') => {
+      const { order, line } = rowOf(id)
+      return wasOf(order, source ? { ...line, factory: { ...line.factory, source } } : line).back
+    }
+    expect(back('l1')).toEqual({ kind: 'price', price: '210' })
+    expect(back('l5')).toEqual({ kind: 'agreed' })
+    // The agreed price is another one by now: the number that stood on the line comes back, never the new one.
+    expect(back('l3', 'AGREED')).toEqual({ kind: 'price', price: '500' })
+    expect(back('l7')).toEqual({ kind: 'price', price: '28' })
+    expect(back('l4')).toBeNull()
+    expect(back('l6')).toEqual({ kind: 'agreed' })
+  })
+  it('the price goes at the version read, the way back at the version after', async () => {
+    const calls: unknown[] = []
+    const answer = { line: { ...rowOf('l5').line, factory: { ...rowOf('l5').line.factory, version: 4 } } }
+    const api = { request: async (method: string, path: string, options: { body: unknown }) => (calls.push([method, path, options.body]), answer), post: async (path: string, options: { body: unknown }) => (calls.push(['POST', path, options.body]), answer) } as unknown as ApiClient
+    await putBack(api, await setPrice(api, rowOf('l5'), '550'))
+    expect(calls).toEqual([['PUT', '/pricing/prices/lines/l5', { orderId: 'o2', price: '550', version: 3 }], ['POST', '/pricing/prices/lines/l5/back', { orderId: 'o2', version: 4 }]])
+  })
+  it('the page: a field and "Take" where it may change, neither past ready nor for a reader; honest when nothing waits', () => {
+    const page = drawn('lines')
+    expect(page).toContain('Take € 190')
+    expect(page).not.toContain('Take € 27')
+    expect(page).toContain('agreed price: € 520')
+    expect(drawn('picked')).toContain('Take their price on 2 lines')
+    expect(drawn('equal')).toContain('All prices are equal.')
+    const reader = drawn('reader')
+    expect(reader).not.toContain('Take € ')
+    expect(reader).toContain('Who changes orders changes our price here.')
+    expect(drawn('reading')).not.toMatch(/All · \d/)
+    for (const locale of LOCALES) for (const item of designScreen.cases) expect(drawn(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(finance-prices|agreed-prices)?:?(show|col|state|from|take|empty|info|tab|row)\.[a-zA-Z.]+</)
+  })
+})
+
+describe('a new agreed price', () => {
+  const cell = (over: Partial<AgreedCell>): AgreedCell => ({ stepId: 's', priceId: 'p', price: '550', state: 'OFFER', standing: '540', ask: null, version: 5, ...over })
+  it('says which price counts until the yes, and until our answer to an ask', () => {
+    expect(countsWhile(cell({}))).toEqual({ price: '540', until: 'yes' })
+    expect(countsWhile(cell({ state: 'AGREED', price: '40', standing: null, ask: { id: 'a', wish: '38', at: '' } }))).toEqual({ price: '40', until: 'answer' })
+    expect(countsWhile(cell({ standing: null }))).toBeNull()
+    expect(countsWhile(cell({ state: null, price: null, standing: null, ask: { id: 'a', wish: null, at: '' } }))).toBeNull()
+  })
+  it('the way back of a typed price and of a yes to an ask; none where there was no price before', () => {
+    const row = SEED_SHEET.rows[0]!
+    const ref = { styleId: row.styleId, materialValueId: row.materialValueId }
+    const sheet = (one: AgreedCell): AgreedSheet => ({ ...SEED_SHEET, rows: [{ ...row, cells: [one] }] })
+    const typed = { kind: 'price', ref, stepId: 's', price: '550', version: 4 } as const
+    expect(wayBackOf(typed, sheet(cell({ state: 'AGREED', price: '540', standing: null, version: 4 })), sheet(cell({})))).toEqual({ kind: 'takeBack', ref, stepId: 's', version: 5 })
+    expect(wayBackOf(typed, sheet(cell({ price: '545', version: 4 })), sheet(cell({})))).toEqual({ kind: 'price', ref, stepId: 's', price: '545', version: 5 })
+    expect(wayBackOf(typed, sheet(cell({ price: null, state: null, standing: null, version: null })), sheet(cell({})))).toBeNull()
+    const asked = { id: 'a', wish: '38', at: '' }
+    const yes = { kind: 'accept', askIds: ['a'], bulk: false } as const
+    expect(wayBackOf(yes, sheet(cell({ ask: asked })), sheet(cell({ state: 'AGREED' })))).toEqual({ kind: 'undoAccept', askIds: ['a'] })
+    expect(wayBackOf(yes, sheet(cell({ price: null, state: null, ask: asked })), sheet(cell({ state: 'AGREED' })))).toBeNull()
+  })
+})

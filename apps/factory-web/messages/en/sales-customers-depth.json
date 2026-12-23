@@ -157,7 +157,7 @@
       "rule": "Rule",
       "ruleHint": "As people should read it: “Two hangtags per jacket, size label inside the collar.”",
       "shownOn": "Shown on",
-      "shownOnHint": "Today only a shipping rule reaches a paper: the delivery note’s remarks. The other screens read the rules in a later job.",
+      "shownOnHint": "Only a shipping rule stands on a paper: in the delivery note’s remarks. The other screens do not show the rules.",
       "appliesTo": "Applies to",
       "styles": "Styles",
       "stylesPick": "Pick styles",

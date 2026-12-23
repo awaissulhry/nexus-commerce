@@ -10,7 +10,7 @@ import { startPageFor } from '../scope/start/start-page'
  * An office entry address (`/w/<company>`, an area's own address such as `/w/<company>/home`; the brand link and a new
  * session go there): a server redirect to the first page this person may open, in the navigation's order, inside the
  * area first when it names one (`firstOfficePage`). While no area page is built (W0), that is My profile. B-W2b-05: the
- * company's own entry opens the person's start page first, when they chose one (a saved view). No session:
+ * company's own entry opens the person's start page first, when they chose one (a page or a saved view). No session:
  * sign-in; a company the person may not open: nothing here, the company layout says why.
  */
 export async function openOfficeEntry(params: Promise<{ company: string }>, areaId?: string): Promise<null> {
@@ -21,11 +21,11 @@ export async function openOfficeEntry(params: Promise<{ company: string }>, area
   if (load.kind !== 'signed_in') return null
   const nav = officeNavFor(permissionCheck(load.session.permissions))
   const prefix = companyPrefix(load.session.company?.code ?? code)
-  // B-W2b-05 (design shell.scope sec:defaults): the company's own entry (after sign-in) opens the person's start page —
-  // a saved view they picked on My profile — while they may still open its page; else Today, as before.
+  // The company's own entry (after sign-in) opens the page the person begins with ("Start with this page", or a saved view picked on My
+  // profile) while they may still open it; else Today.
   if (!areaId) {
     const person = { tenantId: load.session.tenant.id, userId: load.session.user.id }
-    const start = startPageFor(recallStart((await cookies()).get(SCOPE_COOKIE)?.value, person), nav)
+    const start = startPageFor(load.session.startPage ?? recallStart((await cookies()).get(SCOPE_COOKIE)?.value, person), nav)
     if (start) redirect(`${prefix}${start}`)
   }
   // gh-b-23 (VS10): an area's own address that opens none of its pages lands with `?refused=<area>`: the page says why, not in silence.

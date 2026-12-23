@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Factory, Hand, History, Kanban } from 'lucide-react'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -15,6 +15,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readBoard, type Board } from '../../../production/baskets/api'
+import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { Button } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
@@ -22,14 +23,19 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
-import { PriceCards, usePriceCards } from '../price-cards/PriceCards'
-import { PrintNeedCards, usePrintNeeds } from '../print-needs/PrintNeedCards'
+import type { PriceWaiting } from '../../../sales/orders/price/api'
+import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
+import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
+import { NAMED } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
+import { numbersOf, onePerOrder, pointsOf, type Point } from './one-order'
+import { OneOrder } from './OneOrder'
 import './orders-now.css'
+import { useMailNow } from '../../../../lib/mail-now/context'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
 
@@ -49,7 +55,8 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  *
  * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
  * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
- * (./my-queue). The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
+ * (./my-queue). ONE row for one order (./one-order): its next act, and "+ 3 more on this order" with the other points in place; the number of the
+ * card is the number of its rows. The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
  * a factory without an order says what is still to do before the first one. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
@@ -79,6 +86,7 @@ function Now() {
   // owr-s2-5 (O5 b): the 7 newest log lines across the orders the reader sees.
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
+  const mail = useMailNow()
   const orders = session.permissions.includes('orders.view')
   const boardRight = readsBoard(session.permissions) // L1 (look row 0): the Baskets board's own right
   // owr-s2-18 (S2-21): the queue only for who does none of the orders' acts; everyone else gets the orders' next acts, each with its right.
@@ -156,20 +164,32 @@ function Now() {
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
   const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
-  const rowsNeeding = (queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []).map((item) => queueItem(item, prefix))
+  // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
+  const mailStopped = mailCardOf(mail, acts)
+  // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
+  const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []
+  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers: numbersOf(rows ?? []) }))
+  const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
-  const waiting = needs.length + rowsNeeding.length + prices.rows.length + (lacks?.length ?? 0) + (toReady ? 1 : 0)
+  // The number of the card is the number of its rows: what is seen is what is counted.
+  const waiting = orderRows.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
-  // A need's picture: its order's row; a basket whose order is not among the first rows, its order's picture by id.
-  const needPicture = (need: Need) =>
-    need.row ? picture(need.row, 'phone') : need.basket?.salesOrderId ? <RecordPicture source="order" recordId={need.basket.salesOrderId} number="" size="phone" read={pictures} /> : undefined
+  // A basket's own picture, as the board read gives it: the design of its line, never another line's.
+  const onBoard = board.status === 'ready' ? new Map([...board.value.columns.flatMap((column) => column.baskets), ...board.value.readyToShip].map((basket) => [basket.bundleId, basket])) : null
+  const basketPicture = (bundleId: string, size: 'phone' | 'log') => {
+    const basket = onBoard?.get(bundleId)
+    const drawn = basket ? cardPictureOf(basket.code, bundleId, basket.picture) : null
+    return <RecordPicture key={bundleId} source="basket" recordId={bundleId} number={basket?.code ?? ''} size={size} picture={drawn?.picture ?? null} held={drawn?.held ?? null} />
+  }
+  // A need's picture: the basket it is on, else its order's row.
+  const needPicture = (need: Need) => (need.basket ? basketPicture(need.basket.bundleId, 'phone') : need.row ? picture(need.row, 'phone') : undefined)
   // "Problem on B-0405: Material missing" (the prototype's words); a code Today does not word: "Problem on B-0405".
   const needTitle = (need: Need): string => {
     if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
@@ -192,9 +212,7 @@ function Now() {
           // owr-s2-18 (S2-21; office.js:49 `|| '<span class="small muted">—</span>'`): an empty tile says "—".
           pictures: here.length ? (
             <>
-              {here.slice(0, 4).map((basket) => (
-                <RecordPicture key={basket.bundleId} source="order" recordId={basket.salesOrderId ?? basket.bundleId} number="" size="log" read={basket.salesOrderId ? pictures : null} />
-              ))}
+              {here.slice(0, 4).map((basket) => basketPicture(basket.bundleId, 'log'))}
             </>
           ) : (
             <span className="fw-onow-dash" aria-hidden>
@@ -215,6 +233,47 @@ function Now() {
       </>
     )
   })()
+
+  // "then: Print and start the work": what comes when the row's point is solved, as a link; for several orders the first three by their number.
+  // Who cannot solve it does not read of the print: one order is the card's own door, of several the numbers are.
+  const afterOf = (held: readonly Need[], first: Point): ReactNode => {
+    const solves = first.of !== 'lack' || first.lack.maySolve
+    if (!solves && held.length === 1) return null
+    return (
+      <span className="fw-onow-then">
+        {solves ? t('orders.then', { act: held.length === 1 ? '' : needTitle(held[0]!) }).trim() : null}{' '}
+        {held.slice(0, NAMED).map((need) => (
+          <Link key={needKeyOf(need)} href={needHrefOf(prefix, need)}>
+            {held.length === 1 ? needTitle(need) : (need.row?.number ?? sheet('part.noNumber'))}
+          </Link>
+        ))}
+        {held.length > NAMED ? ` + ${held.length - NAMED}` : null}
+      </span>
+    )
+  }
+  // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
+  const cardOf = (point: Point, more?: ReactNode): ReactNode => {
+    if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />
+    if (point.of === 'lack') {
+      // One order waits for it: the row is that order's, so it has its picture.
+      const [order] = point.order ? point.lack.orders : []
+      return <PrintNeedCard key={point.key} row={point.lack} prefix={prefix} more={more} picture={order ? <RecordPicture source="order" recordId={order.id} number={order.number} size="phone" read={pictures} /> : undefined} />
+    }
+    if (point.of === 'need') {
+      const { need } = point
+      return (
+        <RowCard key={point.key} tone={point.urgent ? 'red' : NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={[needSubOf(need, sheet('part.noNumber')), point.urgent ? home('today.severity.HIGH') : null].filter(Boolean).join(' · ') || undefined}>
+          {more}
+        </RowCard>
+      )
+    }
+    const item = queueItem(point.item, prefix)
+    return (
+      <RowCard key={point.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`}>
+        {more}
+      </RowCard>
+    )
+  }
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
@@ -268,13 +327,9 @@ function Now() {
           ) : (
             <RowCards>
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
-              <PriceCards cards={prices} />
-              <PrintNeedCards rows={lacks ?? []} prefix={prefix} />
-              {needs.map((need) => (
-                <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
-              ))}
-              {rowsNeeding.map((item) => (
-                <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
+              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
+              {orderRows.map((row) => (
+                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
               ))}
             </RowCards>
           )}
@@ -300,6 +355,7 @@ function Now() {
           </OfficeCard>
         )}
       </div>
+      <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )
 }

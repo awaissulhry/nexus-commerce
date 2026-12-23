@@ -56,7 +56,7 @@
   min-width: 0;
 }
 .fw-os-linkrow:hover { background: var(--nds-surface-hover); }
-.fw-os-linkrow:focus-visible { outline: var(--nds-focus-ring); outline-offset: 2px; }
+.fw-os-linkrow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-os-linkrow-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .fw-os-mu { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .fw-os-num { font-variant-numeric: tabular-nums; }
@@ -133,7 +133,7 @@
 .fw-os-claims { display: grid; gap: var(--nds-space-6); min-width: 0; }
 .fw-os-claim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); text-decoration: none; min-width: 0; }
 .fw-os-claim:hover { border-color: var(--nds-border); }
-.fw-os-claim:focus-visible { outline: 2px solid var(--nds-focus-ring); outline-offset: 2px; }
+.fw-os-claim:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-os-claim-i { flex: none; color: var(--nds-text-2); }
 .fw-os-claim-w { flex: 1 1 190px; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm); }
 .fw-os-claim-w > span > b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }

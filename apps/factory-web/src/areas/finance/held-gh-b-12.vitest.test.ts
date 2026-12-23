@@ -27,12 +27,11 @@ describe('gh-b-12 — Payments asks nothing of a person who may not see payments
     expect(src('./_shared/model.ts')).toContain("viewPayments: held.has('payments.view'),")
   })
 
-  it('the tiles and the list hold before they read, with the words a 403 gave', () => {
+  it('the list holds before it reads, with the words a 403 gave', () => {
     const page = src('./payments/list/PaymentsPage.tsx')
     expect(page).toContain('const reads = paymentsReads(can)')
-    const tiles = "if (reads === 'held') return setTiles(null)"
-    expect(page.indexOf(tiles)).toBeGreaterThan(-1)
-    expect(page.indexOf(tiles)).toBeLessThan(page.indexOf("listPayments(api, { status: 'RECEIVED', limit: TILE_LIMIT })"))
+    // The numbers on top are the money numbers (each behind its own right, on the server): this page reads no payment for them.
+    expect(page.match(/listPayments\(api/g)).toHaveLength(2)
     const list = "if (reads === 'held') return setList({ items: null, more: false, problem: 'problem.read.forbidden' })"
     expect(page.indexOf(list)).toBeGreaterThan(-1)
     expect(page.indexOf(list)).toBeLessThan(page.indexOf('const page = await listPayments(api, { f })'))

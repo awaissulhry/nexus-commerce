@@ -204,7 +204,9 @@
     "STOP_PROMISE_TO_PAY": "Fermato: il cliente ha promesso di pagare entro un giorno non ancora passato.",
     "STOP_CREDIT_PENDING": "Fermato: è in arrivo una nota di credito per una sua fattura.",
     "RIBA_IN_COLLECTION": "Ri.Ba. all'incasso: la banca presenta una sua rata alla scadenza.",
-    "PAYMENT_PROCESSING": "Pagamento in corso: un pagamento con carta o SEPA, o una riga di banca che la paga, è in lavorazione."
+    "PAYMENT_PROCESSING": "Pagamento in corso: un pagamento con carta o SEPA, o una riga di banca che la paga, è in lavorazione.",
+    "SAID_PAID": "Dicono di aver pagato: il cliente ha premuto “Ho pagato” e nessuno ha ancora risposto.",
+    "SENT_TODAY": "Oggi ne è già partito uno: un cliente riceve un sollecito al giorno."
   },
   "reminder": {
     "byHand": "Preparato a mano",
@@ -409,7 +411,9 @@
     "OPEN_AT_LEVEL": "Un sollecito di questo livello è già in attesa per questo cliente: approvalo, saltalo o annullalo prima.",
     "NOTHING_OPEN": "Niente di aperto su queste fatture.",
     "NO_LADDER": "L'azienda non ha una scala dei solleciti: imposta prima i passi nelle impostazioni dei crediti.",
-    "NOT_A_CALL": "Solo una telefonata si registra con ciò che è stato detto."
+    "NOT_A_CALL": "Solo una telefonata si registra con ciò che è stato detto.",
+    "NOTHING_LATE": "Su queste fatture non c’è ancora niente di scaduto. Un sollecito chiede solo quello che è scaduto.",
+    "SENT_TODAY": "Oggi è già partito un sollecito per questa. Uno al giorno basta."
   },
   "csv": {
     "file": "crediti-{day}",

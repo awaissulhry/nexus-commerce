@@ -1,16 +1,18 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
-import { MAX_WRITE_OFF_NOTE, noteOf, WRITE_OFF_KIND_WORDS, WRITE_OFF_REASON_WORDS, WRITE_OFF_REFUSAL_WORDS, writeOffProblem, type WriteOffKind, type WriteOffReason, type WriteOffRefusal } from '@nexus/factory-domain/payments/write-offs/write-offs'
-import { RECEIVABLES_SETTINGS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
+import { MAX_WRITE_OFF_NOTE, noteOf, WRITE_OFF_KIND_WORDS, WRITE_OFF_MOST, WRITE_OFF_REASON_WORDS, WRITE_OFF_REFUSAL_WORDS, writeOffProblem, type WriteOffKind, type WriteOffReason, type WriteOffRefusal } from '@nexus/factory-domain/payments/write-offs/write-offs'
+import { RECEIVABLES_DIFFERENCES_LIMIT, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
-import { mayEveryCompany } from '../../receivables/store'
+import { serverClock } from '../../../core/time'
+import { rowToChange } from '../../receivables/settings'
+import { mayEveryCompany, peopleOf } from '../../receivables/store'
 import { lockMoney } from '../locks'
 import { refundedOf } from '../refunds'
 import { allocatedOf, officeContextOf, officePayment, readPayment, type Reader } from '../store'
@@ -31,7 +33,9 @@ import { ordersOfInvoices, settleOrders } from '../../invoicing/from-shipment/se
  *                                                         for (UNDERPAYMENT) — within the tolerance
  *   POST /payments/:paymentId/write-offs/:writeOffId/reverse  payments.writeOff: {note}: a reversal row
  *   GET  /payments/write-offs/tolerance?companyId         receivables.view: the tolerance in force and where it comes from
- *   PUT  /payments/write-offs/tolerance                   receivables.settings.manage: {companyId (null: every company),
+ *   GET  /payments/write-offs/month?companyId&month       receivables.view: what still stands of a month, by who closed it
+ *   PUT  /payments/write-offs/tolerance                   receivables.differences.limit (the Owner's, a fresh code; at most
+ *                                                         WRITE_OFF_MOST: the database holds it too): {companyId (null: every company),
  *                                                         amount (null: none), version?}: on the company's receivables
  *                                                         settings row (which must exist: the receivables settings make it)
  *                                                         or the tenant-wide one (made with its defaults when missing)
@@ -206,26 +210,65 @@ export async function getTolerance(caller: CommandCaller, query: { readonly comp
       inForce: { amount: asMoney('price', inForce.amount), source: inForce.source },
       company: view(company),
       tenant: view(tenant),
-      mayChange: can(actorOf(context), RECEIVABLES_SETTINGS_MANAGE, { companyId: query.companyId }),
+      most: asMoney('price', WRITE_OFF_MOST),
+      mayChange: can(actorOf(context), RECEIVABLES_DIFFERENCES_LIMIT, { companyId: query.companyId }),
+    }
+  })
+}
+
+/** GET /payments/write-offs/month: a month's small differences that still stand (none taken back), each person's together. */
+export async function monthWriteOffs(caller: CommandCaller, query: { readonly companyId: string; readonly month?: string | undefined }) {
+  const context = officeContextOf(caller)
+  if (!can(actorOf(context), RECEIVABLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
+  const month = query.month ?? businessDate(serverClock.now()).slice(0, 7)
+  const [year, number] = month.split('-').map(Number) as [number, number]
+  const next = number === 12 ? `${year + 1}-01-01` : `${year}-${String(number + 1).padStart(2, '0')}-01`
+  return caller.withClient(async (db) => {
+    const rows = await db.paymentWriteOff.findMany({
+      where: { companyId: query.companyId, reversalOfId: null, reversals: { none: {} }, createdAt: { gte: businessDayStart(`${month}-01` as BusinessDate), lt: businessDayStart(next as BusinessDate) } },
+      select: { kind: true, amount: true, writtenOffById: true, payment: { select: { currency: true } } },
+    })
+    const names = await peopleOf(db, rows.map((row) => row.writtenOffById))
+    const people = new Map<string, { count: number; sums: Map<string, { short: number; over: number }> }>()
+    for (const row of rows) {
+      const own = people.get(row.writtenOffById) ?? { count: 0, sums: new Map() }
+      const sum = own.sums.get(row.payment.currency) ?? { short: 0, over: 0 }
+      sum[row.kind === 'UNDERPAYMENT' ? 'short' : 'over'] += row.amount
+      own.sums.set(row.payment.currency, sum)
+      own.count += 1
+      people.set(row.writtenOffById, own)
+    }
+    return {
+      companyId: query.companyId,
+      month,
+      people: [...people]
+        .map(([id, own]) => ({ person: { id, name: names.get(id) ?? null }, count: own.count, sums: asMoney('price', [...own.sums].map(([currency, sum]) => ({ currency, ...sum }))) }))
+        .sort((a, b) => b.count - a.count || (a.person.name ?? '').localeCompare(b.person.name ?? '')),
     }
   })
 }
 
 /** PUT /payments/write-offs/tolerance. */
-export async function putTolerance(caller: CommandCaller, body: { readonly companyId: string | null; readonly amount?: number | null | undefined; readonly version?: number | undefined }, idempotencyKey?: string) {
+export async function putTolerance(caller: CommandCaller, body: { readonly companyId: string | null; readonly amount?: number | null | undefined; readonly version?: number | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const amount = body.amount ?? null
   const context = officeContextOf(caller)
-  const may = body.companyId === null ? mayEveryCompany(context, RECEIVABLES_SETTINGS_MANAGE) : can(actorOf(context), RECEIVABLES_SETTINGS_MANAGE, { companyId: body.companyId })
+  const may = body.companyId === null ? mayEveryCompany(context, RECEIVABLES_DIFFERENCES_LIMIT) : can(actorOf(context), RECEIVABLES_DIFFERENCES_LIMIT, { companyId: body.companyId })
   if (!may) throw new ForbiddenError(body.companyId === null ? 'The tolerance of every company is changed only by a role over every company.' : undefined)
+  if (amount !== null && amount > WRITE_OFF_MOST) throw new ValidationError('A small difference is at most 50.00 on one invoice.', [{ path: 'body/amount', message: 'At most 50.00.' }])
+  stepUp()
   const { result } = await command(caller, { name: 'payments.writeOffTolerance', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     if (tools.context.audience === 'platform') throw new ForbiddenError()
     const id = body.companyId ?? tools.context.tenantId
+    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', message: 'At least 0.' }])
+    // A company without settings of its own gets its row here, made from the tenant's as its reminders make it.
+    if (body.companyId !== null && body.version === undefined && !(await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true } }))) {
+      const { row: made } = await rowToChange(tools, body.companyId, undefined)
+      body = { ...body, version: made.version }
+    }
     await tx.$queryRaw`SELECT id FROM "ReceivablesSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const row = await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true, companyId: true, version: true, writeOffToleranceAmount: true } })
-    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', message: 'At least 0.' }])
     if (row && (body.version === undefined || body.version !== row.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${row.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
-    if (!row && body.companyId !== null) throw new InvalidStateError("This company has no receivables settings of its own: save them first (Finance › Settings › Receivables), or set the tolerance for every company.")
     if (!row && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
     const saved = row
       ? await tx.receivablesSettings.update({ where: { id }, data: { writeOffToleranceAmount: amount, version: row.version + 1, updatedAt: tools.now }, select: { id: true, version: true } })

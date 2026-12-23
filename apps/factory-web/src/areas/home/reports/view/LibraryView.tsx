@@ -8,7 +8,7 @@ import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useLocale, useScopedT, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Library, LibraryReport } from '../api'
 import { libraryRows, outsideCount, reportHref, reportWordKey, stateWords, type LibraryAddress, type ReportsAbilities } from '../model'
@@ -27,6 +27,8 @@ export interface LibraryModel {
   readonly prefix: string
   readonly address: LibraryAddress
   readonly library: { readonly value: Library | null; readonly problem: string | null }
+  /** The report page of each area this person may open, and where the numbers are explained (labels are keys of `shell`). */
+  readonly pages?: readonly { readonly id: string; readonly label: string; readonly href: string }[]
 }
 
 export interface LibraryActions {
@@ -45,6 +47,7 @@ export function LibraryView({ model, actions }: { model: LibraryModel; actions?:
 
 function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: LibraryActions }) {
   const t = useT('home-reports')
+  const shell = useScopedT('shell')
   const locale = useLocale()
   const library = model.library.value
   const words = useMemo(() => (report: LibraryReport) => ({ title: t(reportWordKey(report.key, 'title')), question: t(reportWordKey(report.key, 'question')) }), [t])
@@ -189,6 +192,16 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
           </Banner>
         )}
         <p className="fw-rep-muted fw-rep-foot">{t('library.foot')}</p>
+        {(model.pages ?? []).length > 0 && (
+          <nav className="fw-rep-pages" aria-label={t('library.pages')}>
+            <span className="fw-rep-muted">{t('library.pages')}</span>
+            {model.pages!.map((page) => (
+              <Link key={page.id} className="fw-rep-link" href={`${model.prefix}${page.href}`}>
+                {shell(page.label)}
+              </Link>
+            ))}
+          </nav>
+        )}
       </section>
     </div>
   )

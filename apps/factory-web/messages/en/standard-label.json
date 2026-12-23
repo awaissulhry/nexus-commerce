@@ -1,0 +1,50 @@
+{
+  "act": "Make the standard label",
+  "busy": "Wait: the label is being made.",
+  "who": "Who keeps the labels makes it, in Compliance › Labels & marking.",
+  "open": "Open Labels & marking",
+  "problem": {
+    "intro": "The label cannot be made yet.",
+    "makerName": "The maker's name and address are missing: write them in the company, or in the customer whose brand it is.",
+    "makerAddress": "The maker's address is missing: write it in the company, or in the customer whose brand it is.",
+    "ppeStandard": "The product names no safety standard.",
+    "ppeClass": "The product names no safety class.",
+    "notifiedBodyNumber": "A product of category III needs the number of its notified body on the label.",
+    "colours": "The colours are not made of the same fibres, so one label cannot name them for all. Write it yourself: each part with its colour.",
+    "other": "Something on the label is not complete.",
+    "started": "A label of this product is started already: finish it.",
+    "forbidden": "Your role does not make a label for this product.",
+    "failed": "No answer came. Try again."
+  },
+  "actMany": "Make the standard label for {count} products",
+  "prints": "It prints in {languages}.",
+  "added": "{language} is on it because the goods go to {country}.",
+  "addedReader": "{language} is on it because the customer reads it.",
+  "law": "The goods go to {country}. The law there may ask {language} too.",
+  "lawTick": "Print it in {language} too",
+  "asksTitle": "To print and release, it also needs:",
+  "ask": {
+    "measures": "Body measures for the sizes {sizes}.",
+    "measuresToCheck": "The sizes {sizes} have the usual body measures for men, and nobody has looked at them yet: no label prints before.",
+    "declaration": "The EU declaration in {languages}.",
+    "leaflet": "The paper for the user in {languages}.",
+    "certificate": "A certificate for every colour and size.",
+    "noPrinter": "A label printer at {site}.",
+    "printerSmall": "Bigger labels at {site}. The printer {printer} holds {holds} mm, this label is {label} mm."
+  },
+  "do": {
+    "fill": "Fill in the usual ones for men",
+    "sizes": "Open the size list",
+    "check": "Look at them",
+    "paper": "Add it",
+    "certificate": "Add it",
+    "printerAdd": "Add a printer",
+    "printerChange": "Change the printer"
+  },
+  "fillFailed": "The measures were not written. Open the size list.",
+  "said": {
+    "made_one": "{count} product has its label now.",
+    "made_other": "{count} products have their label now.",
+    "open": "Not yet: {name}. {why}"
+  }
+}

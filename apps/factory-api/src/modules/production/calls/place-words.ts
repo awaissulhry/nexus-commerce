@@ -20,6 +20,16 @@ async function ownLocaleOf(db: Reader, context: CallContext): Promise<string | n
   return (await db.site.findUnique({ where: { id: context.siteId }, select: { floorLocales: true } }))?.floorLocales.includes('ur') ? locale : null
 }
 
+/** The place of one call for each person it is told to: their language by their id, and the place in it (the bell, the mail and the push). */
+export async function placeForUsers(db: Pick<Reader, 'department' | 'user'>, place: string | null, companyId: string, company: PlaceLocale, userIds: readonly string[]): Promise<(userId: string) => { readonly place: string | null; readonly locale: ReaderLocale }> {
+  const locales = new Map((userIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: [...new Set(userIds)] } }, select: { id: true, locale: true } })).map((user) => [user.id, user.locale]))
+  const departments = place === null ? [] : await namedPlaces(db, [companyId])
+  return (userId) => {
+    const locale = readerLocaleOf(locales.get(userId), company)
+    return { place: place === null ? null : placeFor(place, departments, locale), locale }
+  }
+}
+
 export type PlaceReader = (call: { readonly place: string | null; readonly companyId: string }) => { readonly place: string | null; readonly locale: ReaderLocale }
 
 /** How this reader reads the places of these calls (those sent from no station). */

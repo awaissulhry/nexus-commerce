@@ -317,6 +317,7 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
     'DELETE /threads/:recordType/:recordId/draft': () => ({}),
     'POST /threads/:recordType/:recordId/notes': () => ({ body: { body: 'Made-up: a note' } }),
     'POST /threads/:recordType/:recordId/replies': () => ({ body: { body: 'Made-up: a word' }, opens: false }),
+    'POST /threads/:recordType/:recordId/replies/waiting': () => ({ body: { body: 'Made-up: a word that waits' }, opens: false }),
     'POST /threads/:recordType/:recordId/designer-passes': () => ({ body: { kind: 'ASK' }, opens: false }),
     'POST /threads/:recordType/:recordId/read': () => ({ body: {} }),
     'POST /threads/:recordType/:recordId/unread': (id) => ({ body: { messageId: firstOf(id) } }),
@@ -347,7 +348,7 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
   const standsOn = async (id: string): Promise<Json> => {
     const count = async (table: string, where = '"recordId" = $1') => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE ${where}`, [id]))[0]!.n
     const [thread] = await admin(`SELECT "ownerId", "doneAt", status::text AS status FROM "Thread" WHERE "recordId" = $1`, [id])
-    return { thread, follows: await count('RecordFollower'), drafts: await count('ComposerDraft'), tasks: await count('Task'), reminders: await count('Reminder'), files: await count('StoredFile'), messages: await messagesOn(id), asks: await count('ApprovalRequest'), passes: await count('DesignerPass') }
+    return { thread, follows: await count('RecordFollower'), drafts: await count('ComposerDraft'), tasks: await count('Task'), reminders: await count('Reminder'), files: await count('StoredFile'), messages: await messagesOn(id), waits: await count('ChatWait'), asks: await count('ApprovalRequest'), passes: await count('DesignerPass') }
   }
   const followsOf = (id: string, userId: string) => admin(`SELECT reason::text AS reason, muted, "createdById" FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [id, userId])
 
@@ -400,6 +401,26 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
     const file = await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'DOCUMENT', name: 'Made-up far.pdf' })
     expect((await designer.get(`/files/${file}`)).status).toBe(404)
     expect(text((await designer.get(`/files?recordType=SalesOrder&recordId=${R.other}`)).body)).not.toContain(file)
+  })
+
+  it('the numbers on the task tiles say nothing of an order they are not on: they count what the list shows, and no more', async () => {
+    const sales = await salesPerson()
+    const customerOf = async (orderId: string) => (await admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.partyId
+    const read = async (who: Browser, orderId: string) => {
+      const answer = await who.get(`/tasks?scope=PARTY&partyId=${await customerOf(orderId)}&limit=100`)
+      expect(answer.status, text(answer.body)).toBe(200)
+      return { noDate: (answer.body.tiles as Json[]).find((tile) => tile.tile === 'NO_DATE')!.count as number, titles: (answer.body.items as Json[]).map((item) => item.title as string) }
+    }
+    for (const [orderId, title, reached] of [[R.other, 'Made-up: far task', 0], [R.order, 'Made-up: near task', 1]] as const) {
+      const [theirs, office] = [await read(designer, orderId), await read(sales, orderId)]
+      const made = await sales.post('/tasks', { title, record: { type: 'SalesOrder', id: orderId }, assigneeId: null }, key())
+      expect(made.status, text(made.body)).toBe(201)
+      const after = await read(designer, orderId)
+      expect([after.noDate - theirs.noDate, after.titles.includes(title)], title).toEqual([reached, reached === 1])
+      // The office reads and counts both.
+      const officeAfter = await read(sales, orderId)
+      expect([officeAfter.noDate - office.noDate, officeAfter.titles.includes(title)], title).toEqual([1, true])
+    }
   })
 
   it('a follow row they made themselves gives nothing, can be left, and makes room for the office’s', async () => {

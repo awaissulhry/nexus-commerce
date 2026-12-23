@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { dayAt } from '../../../../_shared/buying/model'
 import { KindTile } from '../../view/KindTile'
 import type { StockItem } from '../api'
-import { actSaid, holdsOf, sameRef, sourcesOf, thingName, usableOf } from '../model'
+import { actSaid, awayOf, holdsOf, sameRef, sourcesOf, thingName, usableOf } from '../model'
 import type { Say } from '../say'
 import { ActBackButton, actUnder } from './Acts'
 import type { NowAct, NowModel } from './NowView'
@@ -80,6 +80,7 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
           </span>
         </Banner>
       ))}
+      {Number(item.numbers.away) > 0 ? <p className="fw-bn-hint">{t('pane.away', { quantity: say.amount(item.numbers.away, uom), where: awayOf(item.lying).join(', ') })}</p> : null}
       {Number(item.numbers.ofCustomers) > 0 ? <p className="fw-bn-hint">{t('pane.ofCustomers', { quantity: say.amount(item.numbers.ofCustomers, uom) })}</p> : null}
       <div className="fw-sn-acts">
         {buy}

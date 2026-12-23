@@ -16,32 +16,45 @@
     "blocked": "serve prima un altro punto",
     "unknown": "non controllato",
     "failed": "controllo non riuscito",
-    "checking": "controllo in corso"
+    "checking": "controllo in corso",
+    "off": "spento"
   },
   "act": {
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
-    "open": "Apri…"
+    "open": "Apri…",
+    "switchOn": "Attiva"
   },
   "point": {
-    "company": "Società e indirizzo",
+    "company": "Azienda, e che cosa serve ai documenti",
     "site": "Stabilimento",
     "tax": "Dati fiscali per le fatture",
     "einvoice": "Fattura elettronica (SDI)",
     "numbers": "Numeri per i documenti",
     "sizes": "Taglie",
     "departments": "Reparti",
+    "product": "Un primo prodotto",
+    "price": "Un prezzo",
+    "portalRules": "Regole del portale",
+    "customer": "Un primo cliente",
     "mail": "Il tuo indirizzo di posta",
     "baskets": "Cesti alla stampa",
     "places": "Posti in magazzino",
     "morningRun": "Che cosa comprare, ogni mattina",
     "helpCalls": "Pulsanti di aiuto in reparto",
+    "cartons": "Scatole per imballare",
     "letter": "Lettera ai lavoratori",
     "workData": "Documento sui dati del lavoro",
+    "floorNames": "Base giuridica per i nomi in reparto",
     "device": "Un tablet o telefono",
     "printer": "Una stampante per etichette",
-    "people": "Le tue persone"
+    "people": "Le tue persone",
+    "languages": "Lingue del reparto",
+    "team": "Una squadra",
+    "phones": "Telefoni che suonano quando qualcuno ha bisogno di aiuto",
+    "packages": "I clienti possono chiederti di spedire un pacco",
+    "emergency": "Numero di emergenza"
   },
   "detail": {
     "checking": "Controllo in corso…",
@@ -49,11 +62,12 @@
     "noRight": "Non controllato. Ti serve il permesso “{right}”.",
     "blocked": {
       "company": "Prima aggiungi la società",
-      "site": "Prima aggiungi lo stabilimento"
+      "site": "Prima aggiungi lo stabilimento",
+      "product": "Aggiungi prima il prodotto"
     },
     "company": {
       "none": "Ancora nessuna",
-      "noAddress": "{name} non ha ancora un indirizzo",
+      "missing": "{name}: ai suoi documenti serve ancora",
       "done": "{names}"
     },
     "site": {
@@ -94,13 +108,39 @@
       "noPacking": "Un percorso finisce nell’imballaggio: spunta Imballaggio nel riquadro",
       "noCentre_one": "Manca 1 centro di lavoro a {sites}. “Compila” lo crea",
       "noCentre_other": "Mancano {count} centri di lavoro a {sites}. “Compila” li crea",
+      "noStation_one": "Manca 1 postazione a {sites}: lì le persone non stanno da nessuna parte sul telefono. “Compila” la crea",
+      "noStation_other": "Mancano {count} postazioni a {sites}: lì le persone non stanno da nessuna parte sul telefono. “Compila” le crea",
       "notMine": "Non ancora pronti. Li aggiunge il responsabile di produzione",
       "done_one": "1 reparto",
       "done_other": "{count} reparti"
     },
+    "product": {
+      "none": "Ancora nessuno. Un ordine ne ha bisogno",
+      "notMine": "Ancora nessuno. Lo crea chi gestisce i prodotti",
+      "done_one": "1 prodotto",
+      "done_other": "{count} prodotti"
+    },
+    "price": {
+      "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
+      "draft": "Scritto, ma non ancora in vigore",
+      "notMine": "Ancora nessuno. Lo crea chi gestisce i prezzi",
+      "done": "In vigore"
+    },
+    "portalRules": {
+      "open": "Ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
+      "openAt": "{name}: ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
+      "done": "In vigore: {names}"
+    },
+    "customer": {
+      "none": "Ancora nessuno. Nessuno può ordinare",
+      "notMine": "Ancora nessuno. Lo aggiunge chi gestisce i clienti",
+      "done_one": "1 cliente o marchio",
+      "done_other": "{count} clienti e marchi"
+    },
     "mail": {
       "none": "Così le e-mail arrivano da te",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
+      "mailbox": "{address}: ora non parte nessuna e-mail da qui",
       "done": "{domain}"
     },
     "baskets": {
@@ -118,6 +158,13 @@
       "openAt": "{name}: ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
       "done": "Archiviato: {names}"
     },
+    "floorNames": {
+      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta",
+      "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
+      "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
+      "station": "Il reparto scrive la postazione, nessun nome: {names}",
+      "done": "Registrata: {names}"
+    },
     "device": {
       "none": "Basta leggere un codice",
       "waiting_one": "1 aspetta la lettura del suo codice",
@@ -126,7 +173,7 @@
       "done_other": "{count} collegati"
     },
     "printer": {
-      "none": "Fino ad allora le etichette si stampano in PDF",
+      "none": "Senza una stampante ogni capo chiede un motivo",
       "done_one": "1 stampante",
       "done_other": "{count} stampanti"
     },
@@ -134,6 +181,19 @@
       "none": "Aggiungi chi lavora in reparto",
       "done_one": "1 persona in reparto",
       "done_other": "{count} persone in reparto"
+    },
+    "languages": {
+      "letter_one": "1 persona a {name} legge: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
+      "letter_other": "{count} persone a {name} leggono: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
+      "off_one": "1 persona a {name} legge: {languages}, ma lì è spento",
+      "off_other": "{count} persone a {name} leggono: {languages}, ma lì è spento",
+      "done": "Gli schermi parlano: {languages}"
+    },
+    "team": {
+      "none": "{name} non ne ha ancora. Un ordine va a una squadra",
+      "notMine": "{name} non ne ha ancora. La crea chi gestisce la struttura",
+      "done_one": "1 squadra",
+      "done_other": "{count} squadre"
     },
     "places": {
       "open": "A {name} mancano: {places}. “Compila” li crea",
@@ -165,7 +225,42 @@
         "notMine_other": "Mancano {count} pulsanti di aiuto a {names}. Li crea il responsabile di produzione"
       },
       "done": "Pronti a {names}"
+    },
+    "cartons": {
+      "open_one": "{name} non ne ha: nessuna scatola si può chiudere. “Compila” ne crea 1",
+      "open_other": "{name} non ne ha: nessuna scatola si può chiudere. “Compila” ne crea {count}",
+      "off": "{name} non ne ha di attive: nessuna scatola si può chiudere",
+      "notMine": "{name} non ne ha: nessuna scatola si può chiudere. Le crea chi gestisce il magazzino",
+      "done_one": "1 scatola",
+      "done_other": "{count} scatole"
+    },
+    "phones": {
+      "off": "Gli allarmi sui telefoni che dormono non sono ancora attivi: il server non ha le chiavi. Fino ad allora una chiamata si vede solo su una pagina aperta.",
+      "none": "Nessuno di chi viene chiamato ha ancora un telefono suo qui.",
+      "some": "{broken} telefoni su {count} non possono suonare: {names}",
+      "done": "{count} telefoni possono suonare, anche quando dormono."
+    },
+    "packages": {
+      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
+      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
+      "done": "Attivo: {names}"
+    },
+    "emergency": {
+      "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",
+      "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
+      "done": "Il reparto chiama il {number}",
+      "doneMany": "Il reparto chiama: {numbers}"
     }
+  },
+  "field": {
+    "legalName": "la ragione sociale",
+    "address": "l’indirizzo",
+    "vatNumber": "la partita IVA",
+    "taxNumber": "il numero fiscale",
+    "fiscalCode": "il codice fiscale",
+    "register": "il Registro Imprese (REA)",
+    "shareCapital": "il capitale sociale",
+    "currency": "la valuta"
   },
   "size": {
     "EU-44-60": "da 44 a 60",
@@ -182,11 +277,13 @@
       "departments_one": "1 reparto",
       "departments_other": "{count} reparti",
       "centres": "centri di lavoro",
+      "stations": "postazioni",
       "baskets": "cesti alla stampa",
       "places": "posti in magazzino",
       "morningRun": "che cosa comprare ogni mattina",
       "helpCalls": "pulsanti di aiuto",
-      "machines": "tipi di macchina"
+      "machines": "tipi di macchina",
+      "cartons": "scatole per imballare"
     },
     "intro": "Questo è ciò che manca. Togli una spunta per lasciare fuori una cosa. Quello che c’è già non cambia.",
     "part": {
@@ -194,19 +291,22 @@
       "sizes": "Taglie",
       "departments": "Reparti",
       "centres": "Centri di lavoro",
+      "stations": "Postazioni",
       "baskets": "Cesti alla stampa",
       "places": "Posti in magazzino",
       "morningRun": "Che cosa comprare, ogni mattina",
       "helpCalls": "Pulsanti di aiuto in reparto",
-      "machines": "Tipi di macchina"
+      "machines": "Tipi di macchina",
+      "cartons": "Scatole per imballare"
     },
     "start": "Primo numero: {paper}",
     "startHint": "Guardali prima di premere: dopo il primo documento dell’anno il primo numero è fisso. Ne hai già inviati quest’anno? Scrivi il numero successivo. Lascia vuoto per decidere più tardi.",
     "startBad": "Scrivi un numero intero da 1, o lascia vuoto",
     "nothing": "Non è scelto nulla",
     "sizes": "Due liste di sempre: {names}. Puoi cambiarle.",
-    "departments": "La produzione li usa subito. Da quel momento i nomi restano e non si possono più chiudere. Ognuno riceve un centro di lavoro in ogni fabbrica che non ne ha.",
+    "departments": "La produzione li usa subito. Da quel momento i nomi restano e non si possono più chiudere. Ognuno riceve un centro di lavoro e una postazione in ogni fabbrica che non ne ha.",
     "centres": "Servono alla stampa: {names}.",
+    "stations": "Il telefono sta lì, e una chiamata di aiuto e un problema lo dicono: {names}.",
     "centreAt": "{name} a {site}",
     "baskets": "“Stampa e avvia il lavoro” crea allora i cesti. Puoi spegnerlo nelle Regole di reparto.",
     "placesAt": "{name}: {places}",
@@ -215,7 +315,9 @@
     "helpCalls": "Un tocco su un tablet o telefono chiama il capo squadra. Se nessuno risponde, viene avvisato l’ufficio. Nelle Regole di reparto puoi dire chi risponde a ogni chiamata. Un pulsante che hai spento resta spento, tranne “Sicurezza”.",
     "helpCallsAt": "{name}: {calls}",
     "safetyOff": "Un solo cambio a {name}: il pulsante “Sicurezza” è spento. Viene riacceso, così chi si è fatto male può chiamare.",
-    "machines": "I soliti tipi di macchina e segni di guasto: {count} righe. Puoi cambiarli."
+    "machines": "I soliti tipi di macchina e segni di guasto: {count} righe. Puoi cambiarli.",
+    "cartonOf": "{name} ({size} cm all’interno, fino a {weight} kg)",
+    "cartons": "Senza una scatola non si chiude nessun collo. Puoi cambiarle, spegnerle e aggiungerne altre nel magazzino, sotto “Corrieri e spedizioni”."
   },
   "made": {
     "title": "Creato: {list}",
@@ -229,6 +331,8 @@
     "departments_other": "{count} reparti",
     "workCentres_one": "1 centro di lavoro",
     "workCentres_other": "{count} centri di lavoro",
+    "stations_one": "1 postazione",
+    "stations_other": "{count} postazioni",
     "baskets_one": "cesti alla stampa in 1 stabilimento",
     "baskets_other": "cesti alla stampa in {count} stabilimenti",
     "places_one": "1 posto in magazzino",
@@ -242,7 +346,9 @@
     "helpCallsMore_other": "{calls} e altri {count}",
     "safetyOn": "Il pulsante “Sicurezza” è di nuovo acceso a {name}",
     "machines_one": "1 riga per le macchine",
-    "machines_other": "{count} righe per le macchine"
+    "machines_other": "{count} righe per le macchine",
+    "cartons_one": "1 scatola per imballare",
+    "cartons_other": "{count} scatole per imballare"
   },
   "departments": {
     "title": "Quali reparti hai?",
@@ -254,5 +360,21 @@
     "fixed": "Il percorso di un prodotto è fatto di questi. Una spunta grigia resta: la produzione lo usa.",
     "notMine": "Li cambia il responsabile di produzione.",
     "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
+  },
+  "packages": {
+    "on": "Ora i clienti di {name} possono chiedere un pacco.",
+    "off": "I clienti di {name} non possono chiedere un pacco.",
+    "undo": "Annulla"
+  },
+  "emergency": {
+    "right": "Sì, è giusto",
+    "change": "Cambia…",
+    "title": "Numero di emergenza: {name}",
+    "label": "Chi chiama il reparto?",
+    "hint": "È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete. Il numero del paese è {start}.",
+    "bad": "Scrivi un numero che un telefono può chiamare: solo cifre, almeno 2",
+    "save": "Salva",
+    "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
+    "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
   }
 }

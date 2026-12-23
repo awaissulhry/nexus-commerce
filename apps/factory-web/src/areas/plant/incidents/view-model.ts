@@ -165,4 +165,6 @@ export interface IncidentRecordActions {
   onOpenReceipt?: (filing: InailFiling) => void
   onPhoto?: (photo: CapturedPhoto) => void
   onPhotoOpen?: (fileId: string) => void
+  /** Who called for the hurt person and what was said (recorded). */
+  onCallOpen?: () => void
 }

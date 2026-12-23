@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
 import { dayOf } from '../record-thread/parts/time'
 import { OFFICE_ROWS, PORTAL_ROWS } from './fixtures'
-import { chatCountOf, chatKeyOf, generalFirst, keyOf, listRowsOf, mergeRows, previewOf, rowsForTab, rowTimeOf, subOf, titleOf, unreadMessagesOf, type ChatWords, type ConversationRow, type LastLine } from './model'
+import { chatCountOf, chatKeyOf, generalFirst, keyOf, listRowsOf, mergeRows, previewOf, refOf, rowsForTab, rowTimeOf, subOf, tabsFor, titleOf, unreadMessagesOf, withRooms, type ChatWords, type ConversationRow, type LastLine, type ListRow } from './model'
 import { heroOf } from './profile/model'
 import { hitTitle } from './search/view/HitRow'
 
@@ -46,19 +46,23 @@ describe('the portal lists General first, always; the office keeps the server\'s
 })
 
 describe('a row in words (en + it)', () => {
-  it('titles: office SO number · subject; portal "Your order 14 · …"; "Your order" before Confirm (D7); General; a group', () => {
-    expect(titleOf(OFFICE_ROWS[1]!, 'office', EN.t)).toBe('SEED-SO-0107 · Race suits 2027')
-    // FR-12 (R2 #8): no subject → the number alone (the ONE order title rule, PR-22), never "<number> · New order"
+  it('the name first: an order by what it is about, its number and brand beside it; no name: the number; General; a group', () => {
+    expect(titleOf(OFFICE_ROWS[1]!, 'office', EN.t)).toBe('Race suits 2027')
+    expect(refOf(OFFICE_ROWS[1]!, 'office', EN.t)).toBe('SEED-SO-0107 · Seed Racing')
+    expect(refOf(PORTAL_ROWS[0]!, 'portal', EN.t)).toBe('Your order 14') // the customer reads no brand: it is theirs
+    expect(refOf(OFFICE_ROWS[4]!, 'office', EN.t)).not.toContain('SEED-SO-0101') // the number is the name there: never said twice
+    expect(refOf(OFFICE_ROWS[3]!, 'office', EN.t)).toBe('')
+    expect(refOf(OFFICE_ROWS[2]!, 'office', EN.t)).toBe('Seed Racing')
     expect(titleOf(OFFICE_ROWS[4]!, 'office', EN.t)).toBe('SEED-SO-0101')
-    expect(titleOf(PORTAL_ROWS[0]!, 'portal', EN.t)).toBe('Your order 14 · Race suits 2027')
-    expect(titleOf(PORTAL_ROWS[0]!, 'portal', IT.t)).toBe('Il vostro ordine 14 · Race suits 2027')
+    expect(titleOf(PORTAL_ROWS[0]!, 'portal', EN.t)).toBe('Race suits 2027')
+    expect(refOf(PORTAL_ROWS[0]!, 'portal', IT.t)).toBe('Il vostro ordine 14')
     expect(titleOf(PORTAL_ROWS[3]!, 'portal', EN.t)).toBe('Your order')
     expect(titleOf(OFFICE_ROWS[3]!, 'office', EN.t)).toBe('Seed Racing · General')
     expect(titleOf(OFFICE_ROWS[2]!, 'office', EN.t)).toBe('Leather samples for 2027')
   })
-  it('the head\'s sub line: office customer · life; portal life; General; a group with its people', () => {
-    expect(subOf(OFFICE_ROWS[0]!, 'office', EN)).toBe('Seed Racing · In production')
-    expect(subOf(PORTAL_ROWS[0]!, 'portal', EN)).toBe('Confirmed')
+  it('the head\'s second line: number · brand · life; the portal its number · life; General; a group with its people', () => {
+    expect(subOf(OFFICE_ROWS[0]!, 'office', EN)).toBe('SEED-SO-0104 · Seed Racing · In production')
+    expect(subOf(PORTAL_ROWS[0]!, 'portal', EN)).toBe('Your order 14 · Confirmed')
     expect(subOf(OFFICE_ROWS[3]!, 'office', EN)).toBe('Anything that is not one order')
     expect(subOf(OFFICE_ROWS[2]!, 'office', EN)).toBe('Group · 4 people · Seed Racing')
     expect(subOf(PORTAL_ROWS[2]!, 'portal', IT)).toBe('Gruppo · 4 persone')
@@ -69,6 +73,10 @@ describe('a row in words (en + it)', () => {
     expect(previewOf(last({ author: { name: 'Sam Sales', you: true, hidden: false } }), IT.t).who).toBe('Tu')
     expect(previewOf(last({ kind: 'VOICE' }), EN.t)).toEqual({ who: 'Bianca', icon: 'mic', text: 'Voice message' })
     expect(previewOf(last({ kind: 'PHOTO' }), EN.t)).toEqual({ who: 'Bianca', icon: 'camera', text: 'Photo' })
+    expect(previewOf(last({ kind: 'PHOTO', files: 3 }), EN.t).text).toBe('3 photos')
+    expect(previewOf(last({ kind: 'PHOTO', files: 3 }), IT.t).text).toBe('3 foto')
+    expect(previewOf(last({ kind: 'VOICE', seconds: 21 }), EN.t)).toEqual({ who: 'Bianca', icon: 'mic', text: '0:21' })
+    expect(previewOf(last({ kind: 'VOICE', seconds: 75 }), EN.t).text).toBe('1:15')
     expect(previewOf(last({ kind: 'FILE', fileName: 'size-chart.xlsx' }), EN.t)).toEqual({ who: 'Bianca', icon: 'paperclip', text: 'size-chart.xlsx' })
     expect(previewOf(last({ kind: 'SYSTEM', excerpt: 'Bianca added Sam' }), EN.t)).toEqual({ who: null, icon: 'history', text: 'Bianca added Sam' })
     expect(previewOf(last({ kind: 'DELETED' }), EN.t).text).toBe('This message was deleted')
@@ -106,18 +114,33 @@ describe('the counts', () => {
   })
 })
 
+describe('the floor’s rooms stand among the chats', () => {
+  const row = (id: string, at: string | null) => ({ key: id, row: { last: at ? { at } : null } }) as unknown as ListRow
+  const room = (id: string, at: string | null) => ({ id, at })
+  it('by their last message, the newest first; a room nobody wrote in after the talk', () => {
+    const rows = [row('a', '2026-12-10T10:00:00Z'), row('b', '2026-12-09T10:00:00Z'), row('c', null)]
+    const said = withRooms(rows, [room('newest', '2026-12-10T11:00:00Z'), room('middle', '2026-12-09T12:00:00Z'), room('quiet', null)]).map((one) => ('row' in one ? one.key : (one as { id: string }).id))
+    expect(said).toEqual(['newest', 'a', 'middle', 'b', 'quiet', 'c'])
+    expect(withRooms([], [room('only', null)])).toHaveLength(1)
+  })
+  it('one row of filters; Floor only where the office reaches the floor', () => {
+    expect(tabsFor(true)).toEqual(['ALL', 'UNREAD', 'ORDERS', 'GROUPS', 'FLOOR'])
+    expect(tabsFor(false)).not.toContain('FLOOR')
+  })
+})
+
 // ---- FR-12 (R2 #8): an order chat with no subject is named by the ONE order title rule (lib/order-cells/order-title.ts, PR-22) ----------
 describe('FR-12 — an order chat with no subject: its number alone; "New order" only with no number and no subject (en + it)', () => {
   const blank = (over: Partial<ConversationRow['title']>): ConversationRow['title'] => ({ ref: null, customerSeq: null, subject: null, groupName: null, customerName: null, companyName: null, ...over })
   const order = (over: Partial<ConversationRow['title']>): Pick<ConversationRow, 'kind' | 'title' | 'party'> => ({ kind: 'ORDER', title: blank(over), party: null })
 
-  it('office "SEED-SO-0002", portal "Your order 3" / "Il vostro ordine 3"; a subject of spaces is no subject; a subject still joins', () => {
+  it('office "SEED-SO-0002", portal "Your order 3" / "Il vostro ordine 3"; a subject of spaces is no subject; a subject is the name', () => {
     for (const words of [EN, IT]) expect(titleOf(order({ ref: 'SEED-SO-0002' }), 'office', words.t), words.locale).toBe('SEED-SO-0002')
     expect(titleOf(order({ ref: 'SEED-SO-0002', subject: '   ' }), 'office', EN.t)).toBe('SEED-SO-0002')
     expect(titleOf(order({ customerSeq: 3 }), 'portal', EN.t)).toBe('Your order 3')
     expect(titleOf(order({ customerSeq: 3, subject: ' ' }), 'portal', IT.t)).toBe('Il vostro ordine 3')
-    expect(titleOf(order({ ref: 'SEED-SO-0002', subject: ' Spring kit ' }), 'office', EN.t)).toBe('SEED-SO-0002 · Spring kit')
-    expect(titleOf(order({ customerSeq: 3, subject: 'Spring kit' }), 'portal', IT.t)).toBe('Il vostro ordine 3 · Spring kit')
+    expect(titleOf(order({ ref: 'SEED-SO-0002', subject: ' Spring kit ' }), 'office', EN.t)).toBe('Spring kit')
+    expect(titleOf(order({ customerSeq: 3, subject: 'Spring kit' }), 'portal', IT.t)).toBe('Spring kit')
     // before Confirm the portal has no number of its own (D7): "Your order" alone, as the portal's order page names it
     expect(titleOf(order({}), 'portal', EN.t)).toBe('Your order')
   })
@@ -143,9 +166,9 @@ describe('FR-12 — an order chat with no subject: its number alone; "New order"
     }
   })
 
-  it('the panel\'s heads read titleOf (office and the shared panel); titleOf goes through orderTitleWith', () => {
+  it('the panel\'s heads read titleOf (office and the shared panel); never a number and a name in one string', () => {
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-    expect(read('./model.ts')).toContain('return number ? orderTitleWith(number, row.title.subject) : row.title.subject?.trim() || t(\'order.untitled\')')
+    expect(read('./model.ts')).toContain("return row.title.subject?.trim() || numberOf(row, door, t) || t('order.untitled')")
     expect(read('./model.ts')).not.toContain('`${number} · ${subject}`')
     expect(read('../../areas/_shared/chat-panel/OfficeChatPanel.tsx')).toContain("const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')")
     expect(read('./view/ChatPanel.tsx')).toContain('const title = raw ? titleOf(raw, door, t) : target.label')

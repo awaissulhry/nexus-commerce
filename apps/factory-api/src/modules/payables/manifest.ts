@@ -28,6 +28,10 @@ export const manifest = defineManifest({
   'POST /payables/invoices/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/withdraw-approval': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  // To pay (./to-pay): what waits, for whom and why; several paid with one press, and a wrong "paid" taken back.
+  'GET /payables/to-pay': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'POST /payables/invoices/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  'POST /payables/invoices/take-back': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   'GET /payables/sdi': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/pickup': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   // B-W2b-21 (Z8:03, Z8:06): the payables settings (settings.ts) and the SDI inbox of deliveries the pickup could not record (inbox.ts).

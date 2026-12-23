@@ -6,6 +6,7 @@ import { reasonProblem } from '@nexus/factory-domain/quality/final/rules'
 import { REVERSAL_REASON_WORDS, reversalImpact, reversalProblems, type ReversalReason, type SerialsTo } from '@nexus/factory-domain/quality/release/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { openRegisterEntryFor } from '../../compliance/register/hook'
+import { takeBackWithGarments } from '../../production/serials/owed'
 import { readCells, readStyle, type LabelHeader } from '../../production/serials/store'
 import { takeOutOnReleaseReversal } from '../../production/completion/release-reversal'
 import { lockCells } from '../../shipping/cells'
@@ -124,6 +125,8 @@ export async function reverseRelease(caller: CommandCaller, releaseId: string, b
       },
       select: { id: true },
     })
+    // Their labels "from elsewhere" go with them: the next garments of this size are asked for theirs.
+    if (tracking === 'BATCH') await takeBackWithGarments(tools, header, { id, releaseId: release.id, cellId: release.workOrderSizeId, quantity: body.quantity })
     for (const serialId of serialIds) {
       const to = body.serialsTo!
       await tx.garmentSerial.update({

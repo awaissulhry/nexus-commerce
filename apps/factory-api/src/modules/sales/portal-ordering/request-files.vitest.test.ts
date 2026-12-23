@@ -32,7 +32,7 @@ vi.mock('../../../platform/files/service', async (original) => ({
   }),
 }))
 
-const row = { id: '0193a1b2-0000-7000-8000-00000000000a', companyId: 'company-1', partyId: 'party-a' }
+const row = { id: '0193a1b2-0000-7000-8000-00000000000a', companyId: 'company-1', partyId: 'party-a', discardAt: null }
 const at = new Date('2026-12-17T09:00:00Z')
 type Row = DraftFileRow & { readonly storeAccountId: string; readonly thumbnailKey: string | null }
 const file = (id: string, over: Partial<Row> = {}): Row =>

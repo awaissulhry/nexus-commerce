@@ -203,6 +203,7 @@ const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, '
   FILE_ADDED: 'design',
   ARTWORK_SHARED: 'design',
   PICTURE_SET: 'design',
+  DESIGN_ON_FLOOR: 'design',
 }
 
 /** The kind of a row's action (the design's `kindOf`): its lines, its dates, its design and files, an ask answered, else its status. */

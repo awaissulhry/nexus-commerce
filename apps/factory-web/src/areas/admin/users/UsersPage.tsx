@@ -6,7 +6,9 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type Worker } from '../shared/api'
+import { whenRead } from '../../../lib/when-read'
+import { CallPhones } from '../../production/calls/phones/CallPhones'
+import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
@@ -42,6 +44,7 @@ export function UsersPage() {
     suspend: held.has('users.suspend'),
     reactivate: held.has('users.reactivate'),
     deactivate: held.has('users.deactivate'),
+    writeLetter: held.has('privacy.manage'),
   }
   // N33: the list, its tile and its filter bar are the address (`bar.ts`), so a filtered list can be shared and Back works.
   const audience: Audience = params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office'
@@ -57,7 +60,7 @@ export function UsersPage() {
   const [workers, setWorkers] = useState<Loaded<Worker>>(loading())
   const [roles, setRoles] = useState<Role[] | null>(null)
   const [companies, setCompanies] = useState<ScopeOption[]>([])
-  const [sites, setSites] = useState<SiteOption[]>([])
+  const [sites, setSites] = useState<SiteOption[] | null>(null)
   const [query, setQuery] = useState('')
   const [pages, setPages] = useState(1)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -65,14 +68,15 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [inviteResults, setInviteResults] = useState<InviteResult[] | null>(null)
-  const [workerMade, setWorkerMade] = useState<Worker | null>(null)
+  const [workerMade, setWorkerMade] = useState<SavedWorker | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   // One Idempotency-Key per invitee for as long as the dialog is open: a retry after a refusal never mails twice.
   const inviteKeys = useRef(new Map<string, string>())
   // owr-b-95: the links to give by hand, while the invite window is open (a press again answers link_given): never kept.
   const inviteLinks = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
-  const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? 'add-worker' : null
+  // "Add a worker" starts with the first site, so it opens when they are read.
+  const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? whenRead<UsersDialog>('add-worker', sites) : null
 
   const load = useCallback(async () => {
     const reads: Array<Promise<void>> = []
@@ -111,9 +115,10 @@ export function UsersPage() {
             setCompanies(items.map((company) => ({ id: company.id, name: company.legalName, sites: company.sites.map((site) => ({ id: site.id, name: site.name })) })))
             setSites(items.flatMap((company) => company.sites.filter((site) => site.status === 'ACTIVE').map((site) => ({ id: site.id, name: site.name, companyId: company.id }))))
           },
-          () => undefined,
+          () => setSites((now) => now ?? []),
         ),
       )
+    else setSites([])
     await Promise.all(reads)
     setAsOf(new Date().toISOString())
   }, [api, held])
@@ -148,7 +153,7 @@ export function UsersPage() {
           const answer = await guard('stepUp.sentence.invite', () => invite(api, { email, displayName: person.name.trim(), locale: draft.locale, roles: roleInputs }, key))
           if (answer.link) inviteLinks.current.set(email.toLowerCase(), answer.link)
           const link = answer.link ?? (answer.delivery === 'link_given' ? inviteLinks.current.get(email.toLowerCase()) : undefined)
-          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}) })
+          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })
@@ -223,8 +228,11 @@ export function UsersPage() {
     )
 
   return (
+    <>
+    {/* Which of these people's phones ring when somebody needs help. */}
+    {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites, tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
           go({ audience: next, tile: 'all', f: '' })
@@ -263,5 +271,6 @@ export function UsersPage() {
         partners: partners.actions,
       }}
     />
+    </>
   )
 }

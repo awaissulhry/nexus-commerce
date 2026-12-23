@@ -129,15 +129,15 @@ describe('owb-po-lm5 — the legal foot on one line (kept on purpose: law)', () 
 })
 
 describe('owb-po-lm5 — the band: Chat · People · the ONE primary with its icon', () => {
-  it('on an order: the band’s Chat before "Ask for a change…", whose swap icon comes before its words', () => {
+  it('on an order: the band’s Chat before "Ask…", whose swap icon comes before its words', () => {
     const html = render(createElement(orderScreen.view, { model: orderScreen.cases.find((item) => item.id === 'overview')!.model }), 'en')
     const actions = html.slice(html.indexOf('fw-pband-actions'))
     expect(actions.indexOf('fw-pband-thread')).toBeGreaterThanOrEqual(0)
-    expect(actions.indexOf('fw-pband-thread')).toBeLessThan(actions.indexOf('Ask for a change…'))
-    expect(actions.slice(0, actions.indexOf('Ask for a change…'))).toMatch(/<svg[^>]*lucide-arrow-left-right[^>]*>(?:(?!<\/button>).)*$/s)
+    expect(actions.indexOf('fw-pband-thread')).toBeLessThan(actions.indexOf('Ask…'))
+    expect(actions.slice(0, actions.indexOf('Ask…'))).toMatch(/<svg[^>]*lucide-arrow-left-right[^>]*>(?:(?!<\/button>).)*$/s)
     const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
     expect(view.indexOf('{bandChatWords ? (')).toBeLessThan(view.indexOf('{band.people ? ('))
     // owb-po-lm6b: the buttons' span says whether its primary moved to the phone's action bar (`is-barred`).
-    expect(view.indexOf('{band.people ? (')).toBeLessThan(view.indexOf("<span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>"))
+    expect(view.indexOf('{band.people ? (')).toBeLessThan(view.indexOf("<span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>"))
   })
 })

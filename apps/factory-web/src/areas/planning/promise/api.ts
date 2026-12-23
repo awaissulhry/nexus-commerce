@@ -355,7 +355,12 @@ export const quoteSuggestion = (api: ApiClient, quoteId: string, siteId: string 
 
 /** "Use on quote" = W1's PATCH /sales/quotes/:quoteId { version, promiseDate } with the suggestion's date. */
 export async function promiseOnQuote(api: ApiClient, quote: { id: string; version: number }, promiseDate: string, idempotencyKey: string): Promise<{ id: string; version: number; promiseDate: string | null }> {
-  return (await api.request('PATCH', `/sales/quotes/${enc(quote.id)}`, { body: { version: quote.version, promiseDate }, schema: z.object({ quote: z.object({ id: z.string(), version: z.number(), promiseDate: day.nullable() }) }), idempotencyKey })).quote
+  const saved = await api.request('PATCH', `/sales/quotes/${enc(quote.id)}`, {
+    body: { version: quote.version, promiseDate },
+    schema: z.object({ quote: z.object({ id: z.string(), version: z.number(), current: z.object({ promiseDate: day.nullable() }) }) }),
+    idempotencyKey,
+  })
+  return { id: saved.quote.id, version: saved.quote.version, promiseDate: saved.quote.current.promiseDate }
 }
 
 // ---- the styles the calculator asks for (W1's style library) ---------------------------------------------------------------

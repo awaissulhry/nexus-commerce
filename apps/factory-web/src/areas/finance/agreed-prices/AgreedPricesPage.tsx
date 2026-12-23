@@ -10,18 +10,17 @@ import { listFilter, termOfAddress } from '../../../list-frame/filters/model' //
 import { ListFilterBar, NoRowsWithFilters } from '../../../list-frame/filters/ListFilterBar'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { AgreedGrid } from '../../../lib/agreed-grid/view/AgreedGrid'
-import { AgreedNote } from '../../../lib/agreed-grid/view/AgreedNote'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
-import { NS, refusalWhyOf, type AgreedAct, type AgreedAnswer, type AgreedMay } from '../../../lib/agreed-grid/model'
+import { NS, refusalWhyOf, wayBackOf, type AgreedAct, type AgreedAnswer, type AgreedMay } from '../../../lib/agreed-grid/model'
 import type { AgreedSheet } from '../../../lib/agreed-grid/schema'
 import { readAgreed, runOfficeAct, type OfficeAgreedRead } from './api'
 import { BarCustomers } from './BarCustomers'
 import { FinancePageHead } from './FinancePageHead'
-import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, headYear, keepAdded, officeDoorOf, shownSheets, wholeSheet, withSheet, type KeptRows } from './model'
+import { PricesTop } from '../prices/top/PricesTop'
+import { AGREED_EVENT, keepAdded, officeDoorOf, shownSheets, wholeSheet, withSheet, type KeptRows } from './model'
 
 /**
  * owr-s4-3 step 3.2 — Finance › Agreed prices (design § 5e; prototype sheet.js `priceListPage('office')`, office.js:113): the page head
@@ -34,7 +33,7 @@ import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, headYear, keepAdded, officeDoorO
  */
 export function AgreedPricesPage() {
   return (
-    <WithMessages namespaces={[NS, 'lists']}>
+    <WithMessages namespaces={[NS, 'lists', 'finance-prices']}>
       <Door />
     </WithMessages>
   )
@@ -42,13 +41,13 @@ export function AgreedPricesPage() {
 
 function Door() {
   const session = useOfficeSession()
-  const t = useT(NS)
+  const t = useT('finance-prices')
   // One object while the person's permissions stay the same (the grid draws its cells again when `may` changes).
   const door = useMemo(() => officeDoorOf(session.permissions), [session.permissions])
   if (!door.open) {
     return (
       <>
-        <FinancePageHead title={t('page.title', { year: new Date().getFullYear() })} />
+        <FinancePageHead title={t('page.title')} />
         <div className="fw-agr-page">
           <PricesShut door="office" />
         </div>
@@ -65,8 +64,8 @@ const REREAD_MS = 400
 
 function Open({ may }: { may: AgreedMay }) {
   const api = useOfficeApi()
-  const session = useOfficeSession()
   const t = useT(NS)
+  const words = useT('finance-prices')
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [reloading, setReloading] = useState(false)
   const router = useRouter()
@@ -119,7 +118,7 @@ function Open({ may }: { may: AgreedMay }) {
         const answer = await runOfficeAct(api, sheet, act)
         if (act.kind === 'rowAdd') setKept((current) => keepAdded(current, wholeSheet(valueRef.current, sheet), answer.sheet)) // gh-s4 (AP-3); N33: the card may show some products only
         setRead((current) => (current.status === 'ready' ? { status: 'ready', value: withSheet(current.value, answer.sheet) } : current))
-        return { ok: true, count: answer.count }
+        return { ok: true, count: answer.count, back: wayBackOf(act, sheet, answer.sheet) }
       } catch (error) {
         const why = refusalWhyOf(error, act.kind)
         if (why === 'stale' || why === 'gone') load()
@@ -131,14 +130,13 @@ function Open({ may }: { may: AgreedMay }) {
 
   const sheets = value ? shownSheets(value, f, kept) : []
   const bar = listFilter(AGREED_PRICE_FILTERS, { term: f, onTerm: (next) => router.replace(next ? `${pathname}?f=${encodeURIComponent(next)}` : pathname, { scroll: false }), words: {} })
-  const prefix = companyPrefix(session.company?.code ?? '')
   return (
     <>
-      <FinancePageHead title={t('page.title', { year: value ? headYear(value, sheets) : new Date().getFullYear() })} />
+      <FinancePageHead title={words('page.title')} />
       <div className="fw-agr-page">
+        <PricesTop tab="agreed" />
         <ListFilterBar filter={bar} />
         <BarCustomers filter={bar} />
-        <AgreedNote door="office" pricesHref={`${prefix}${PRICES_BY_CUSTOMER_PATH}`} />
         {read.status === 'loading' && (
           <p className="fw-agr-loading" role="status">
             <Spinner size={14} />

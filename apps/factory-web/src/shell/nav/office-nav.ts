@@ -310,6 +310,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/products/materials/[id]',
   '/products/operations',
   '/products/operations/[id]',
+  // Products › Product set-up: the four short lists behind a product on one page.
+  '/products/set-up',
   '/products/sizes',
   '/products/sizes/[id]',
   // B-W2b-362: Products › Sizes & measurements › a measurement template (SCR-049-template; the list is the page's `?view=templates`).
@@ -362,6 +364,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/quality/plans/print',
   // B-W2a-68: Quality › Problems › Nonconformances (SCR-144 list and board, SCR-145 the NCR record).
   '/quality/ncr',
+  // Problems: To decide · On hold · Done · From the floor, one answer for one problem.
+  '/quality/ncr/decide',
   '/quality/ncr/[id]',
   // B-W2b-119: Quality › Problems › Corrective actions (SCR-146 list and board, the record, the 8D report window).
   '/quality/capa',
@@ -391,6 +395,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/compliance/evidence/[kind]/[subject]',
   // B-W2b-266: Compliance › Status board (SCR-119) and its print window (SCR-314, a new tab).
   '/compliance/status',
+  // Certificates & papers: the first tab, Missing (no menu row of its own; the tabs open it).
+  '/compliance/status/missing',
   '/compliance/status/print',
   // B-W2b-264: Compliance › Sustainability › Sourcing & claims (SCR-215).
   '/compliance/sourcing',
@@ -450,7 +456,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/admin/users',
   '/admin/users/[userId]',
   '/admin/users/floor/[workerId]',
-  '/admin/roles',
+  '/admin/rules', '/admin/roles',
   '/admin/roles/[roleId]',
   // B-W2a-36: Security & health (SCR-166).
   '/admin/security',
@@ -525,6 +531,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2b-56: Production › Dispatch (SCR-138) and its print window (a new tab, no navigation row).
   '/production/dispatch',
   // owb- S5 (fl9): Production › Baskets board and Chains (flipped from DECLARED_PAGES at the land).
+  '/production/now',
   '/production/baskets',
   '/production/chains',
   '/production/history', // S5 N26
@@ -535,6 +542,9 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2a-53: Plant › Maintenance — Machine requests (SCR-148) and their print for the shift, Maintenance jobs (SCR-149),
   // a job and its job sheet, Machines & tools (SCR-150), a machine and the tag sheet.
   '/plant/requests',
+  // Machines & safety: the tabs Checks due and Safety papers (no menu row of their own; the tabs open them).
+  '/plant/preventive/due',
+  '/plant/calendar/papers',
   '/plant/requests/print',
   '/plant/jobs',
   '/plant/jobs/[id]',
@@ -837,18 +847,18 @@ export function navPages(nav: AreaNav): Array<{ id: string; label: string; area:
   return pages
 }
 
+/** Every address a person's navigation holds: its pages, and the pages that open from inside one of them (a row's `match`). */
+export function navAddresses(nav: AreaNav): ReadonlySet<string> {
+  const items = nav.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.flatMap((item) => [item, ...(item.children ?? [])])))
+  return new Set([...navPages(nav).map((page) => page.href), ...items.flatMap((item) => ('match' in item ? (item.match ?? []) : []))])
+}
+
 type PaletteEntry = { id: string; label: string; area: string; href: string; /** Other words a person types for it (a message key); never shown. */ words?: string }
 
-/**
- * What the palette starts besides the pages: an act that has a window of its own behind an address, each with the right its command
- * needs. Few: the ones somebody looks for by name and would not know the page of.
- */
-export const PALETTE_ACTS: ReadonlyArray<PaletteEntry & { permission: string }> = Object.freeze([
-  { id: 'act-new-brand', label: 'shell:nav.act.newBrand', area: 'shell:nav.sales.customers', href: '/sales/customers?new=1', words: 'shell:nav.act.newBrandWords', permission: 'parties.manage' },
-])
-export const paletteActsFor = (can: (permission: string) => boolean): PaletteEntry[] => PALETTE_ACTS.filter((act) => can(act.permission)).map(({ permission: _permission, ...act }) => act)
+/** Other words people type for a page, where its name does not say them (by its address; a page that is not there yet has none). */
+const OTHER_WORDS: Readonly<Record<string, string>> = Object.freeze({ '/products/set-up': 'shell:words.productSetUp' })
 
-/** The palette's pages (SCR-004): the acts the person may start, every page of the person's navigation, then the frame's own pages. */
-export function palettePages(nav: AreaNav, acts: readonly PaletteEntry[] = []): PaletteEntry[] {
-  return [...acts, ...navPages(nav), ...FRAME_PAGES]
+/** The palette's pages (SCR-004): every page of the person's navigation, then the frame's own pages. What can be started: palette/find-list ACTS. */
+export function palettePages(nav: AreaNav): PaletteEntry[] {
+  return [...navPages(nav).map((page) => (OTHER_WORDS[page.href] ? { ...page, words: OTHER_WORDS[page.href]! } : page)), ...FRAME_PAGES]
 }

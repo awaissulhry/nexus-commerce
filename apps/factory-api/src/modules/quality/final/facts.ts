@@ -213,7 +213,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },
     labels: { printed: tracking === 'BATCH' ? labels.printed : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
-    documents: input.documents.map((check) => ({ code: check.code, message: check.message })),
+    documents: input.documents.map((check) => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),
     maker: input.releaser ? makerCheck(input.releaser, makers, header.number) : null,
     secondPerson: { reasons, releaserIsInspector: input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null },

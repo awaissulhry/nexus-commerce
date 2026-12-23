@@ -6,6 +6,8 @@ import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { readThread } from '../threads'
+import { storeGeneratedFile } from '../../files/files'
+import { processFiles } from '../../files/service'
 import { postFloorNote } from './floor'
 import { adminOf, everywhere, idOf, keysOf, officeAs, onlyParty, OWNER, planted, portalAs, SALES, s3World, written, type S3World } from './testing/s3-world'
 
@@ -194,6 +196,74 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
 
   it('a price in the words → 409 FLOOR_PRICE', async () => {
     await expect(postFloorNote(owner(), order, { body: 'Floor: this jacket costs 480 euro', workOrderId: wo1 })).rejects.toMatchObject({ code: 'conflict', issues: [expect.objectContaining({ path: 'refusal/FLOOR_PRICE' })] })
+  })
+
+  it('what there is to pick on the floor is said before the press: each work that is being made by what it makes, with its baskets; finished work is gone', async () => {
+    const read = await page(owner())
+    expect(read.floorWork?.state).toBe('RUNS')
+    const [one, two] = [read.floorWork!.work.find((work) => work.id === wo1)!, read.floorWork!.work.find((work) => work.id === wo2)!]
+    expect(one.number).toBe('SEED-WO-0001')
+    expect(one.name.trim()).not.toBe('')
+    expect(one.baskets.map((basket) => basket.id)).toContain(bundle.id)
+    expect(two).toBeDefined()
+    // Nothing of it for the customer.
+    expect(JSON.stringify((await buyer.get(`/portal/threads/SalesOrder/${order}`)).body)).not.toContain('floorWork')
+    const [before] = await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [wo2])
+    await planted(h, [{ sql: `UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id = ANY($1::uuid[])`, values: [[wo1, wo2]] }])
+    try {
+      expect((await page(owner())).floorWork).toEqual({ state: 'OVER', work: [] })
+    } finally {
+      await planted(h, [
+        { sql: `UPDATE "WorkOrder" SET status = 'IN_PROGRESS' WHERE id = $1`, values: [wo1] },
+        { sql: `UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1`, values: [wo2, before!.status] },
+      ])
+    }
+  })
+
+  it('one basket: its people read it; a basket of another work order, or gone: 409 in words, nothing written; everybody: one note in each work that is being made, once', async () => {
+    const to = await postFloorNote(owner(), order, { body: 'Floor: only this basket', workOrderId: wo1, basketId: bundle.id }, `s3f-${newId()}`)
+    expect((await adminOf(h)(`SELECT "aboutKind", "aboutId"::text AS "aboutId" FROM "Message" WHERE id = $1`, [to.message.id]))[0]).toEqual({ aboutKind: 'Bundle', aboutId: bundle.id })
+    const count = async () => (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "tenantId" = $1 AND "forFloor"`, [world.tenantId]))[0]!.n
+    const was = await count()
+    for (const [workOrderId, basketId] of [[wo2, bundle.id], [wo1, newId()]]) await expect(postFloorNote(owner(), order, { body: 'x', workOrderId, basketId })).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/BASKET_GONE' }] })
+    expect(await count()).toBe(was)
+    const key = `s3f-${newId()}`
+    await postFloorNote(owner(), order, { body: 'Floor: everybody stops at four today', all: true }, key)
+    await postFloorNote(owner(), order, { body: 'Floor: everybody stops at four today', all: true }, key) // a press repeated after a lost answer
+    const rows = await adminOf(h)<{ recordId: string }>(`SELECT t."recordId"::text AS "recordId" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE m."tenantId" = $1 AND m."bodyText" = 'Floor: everybody stops at four today' ORDER BY 1`, [world.tenantId])
+    expect(rows.map((row) => row.recordId)).toEqual([wo1, wo2].sort())
+  })
+
+  it('a photo and a voice message of the order go with it: the work order’s own copy for that floor, the order’s file as it was; never one with prices', async () => {
+    const stored = (kind: 'PHOTO' | 'AUDIO', extra: { priced?: boolean } = {}) =>
+      storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind, originalName: kind === 'PHOTO' ? 'Made-up.jpg' : 'voice.webm', contentType: kind === 'PHOTO' ? 'image/jpeg' : 'audio/webm', body: Buffer.from(`made-up ${newId()}`), ...extra })
+    const [photo, voice] = [await stored('PHOTO'), await stored('AUDIO')]
+    await adminOf(h)(`UPDATE "StoredFile" SET "durationSeconds" = 12 WHERE id = $1`, [voice.id])
+    const answer = await postFloorNote(owner(), order, { body: 'Floor: like this', workOrderId: wo1, attachments: [photo.id, voice.id] }, `s3f-${newId()}`)
+    const copies = await adminOf(h)<{ sourceFileId: string; recordType: string; recordId: string; visibility: string[]; atSite: boolean; durationSeconds: number | null }>(
+      `SELECT f."sourceFileId"::text AS "sourceFileId", f."recordType", f."recordId"::text AS "recordId", f.visibility::text[] AS visibility, (f."floorSiteId" = w."siteId") AS "atSite", f."durationSeconds"
+         FROM "Message" m JOIN "StoredFile" f ON f.id = ANY(m."attachmentFileIds") JOIN "WorkOrder" w ON w.id = f."recordId" WHERE m.id = $1 ORDER BY f.kind`,
+      [answer.message.id],
+    )
+    expect(copies).toHaveLength(2)
+    for (const copy of copies) expect(copy).toMatchObject({ recordType: 'WorkOrder', recordId: wo1, visibility: ['OFFICE', 'FLOOR'], atSite: true })
+    expect(copies.find((copy) => copy.sourceFileId === voice.id)?.durationSeconds).toBe(12)
+    const [own] = await adminOf(h)<{ visibility: string[]; recordType: string }>(`SELECT visibility::text[] AS visibility, "recordType" FROM "StoredFile" WHERE id = $1`, [photo.id])
+    expect(own).toEqual({ visibility: ['OFFICE'], recordType: 'SalesOrder' })
+    // The same photo again: the copy that is there already.
+    await postFloorNote(owner(), order, { body: 'Floor: again', workOrderId: wo1, attachments: [photo.id] }, `s3f-${newId()}`)
+    expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "sourceFileId" = $1`, [photo.id]))[0]!.n).toBe(1)
+    // With prices: refused in words, nothing copied, nothing written.
+    const priced = await stored('PHOTO', { priced: true })
+    await expect(postFloorNote(owner(), order, { body: 'Floor: and this', workOrderId: wo1, attachments: [photo.id, priced.id] })).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/FLOOR_FILE_STAYS' }] })
+    expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "sourceFileId" = $1`, [priced.id]))[0]!.n).toBe(0)
+    // A person's body: their measurements, and each of the three kinds of photo.
+    for (const category of ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']) {
+      const body = await stored('PHOTO')
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET category = $2 WHERE id = $1`, values: [body.id, category] }])
+      await expect(postFloorNote(owner(), order, { body: 'Floor: and this', workOrderId: wo1, attachments: [body.id] }), category).rejects.toMatchObject({ issues: [{ path: 'refusal/FLOOR_FILE_STAYS' }] })
+      expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "sourceFileId" = $1`, [body.id]))[0]!.n, category).toBe(0)
+    }
   })
 
   it('no `amount` on a floor note ever', async () => {

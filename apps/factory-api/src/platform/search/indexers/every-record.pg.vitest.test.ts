@@ -128,7 +128,7 @@ beforeAll(async () => {
   await admin('DELETE FROM "SearchEntry"')
   indexers = await loadIndexers(SRC)
   system = callerFor(database, systemContext(tenantId, 'search-every-record-test'))
-  // B-W2b-F26: the walk over every record type makes more than the default 300 requests a minute (429 rate_limited);
+  // B-W2b-F26: the walk over every record type makes more than the default number of requests a minute (429 rate_limited);
   // a high limit like the links, leather and images suites.
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, rateLimit: { max: 10_000, timeWindowMs: 60_000 } },

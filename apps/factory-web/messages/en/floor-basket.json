@@ -8,6 +8,8 @@
     "nothingHere": "No basket here now",
     "otherTeam_one": "{count} basket of another team waits here",
     "otherTeam_other": "{count} baskets of another team wait here",
+    "onlyNamed_one": "{count} basket here is only for named people",
+    "onlyNamed_other": "{count} baskets here are only for named people",
     "noDepartment": "Pick your department first: tap the department at the top.",
     "loading": "Reading the baskets…",
     "offline": "No network: the baskets show when it is back. Scan still works.",
@@ -19,7 +21,10 @@
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved here. It goes when the network is back."
     },
-    "openBasket": "Open the basket {code}"
+    "openBasket": "Open the basket {code}",
+    "mine": "Your basket",
+    "goOn": "Go on",
+    "nothingElse": "No other basket here now"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -45,7 +50,14 @@
     "restricted": "Restricted",
     "onHold": "On hold",
     "given": "Given",
-    "givenToYou": "Given to you"
+    "givenToYou": "Given to you",
+    "sentBack": "Sent back"
+  },
+  "measure": {
+    "chip": "Made to measure",
+    "paper": "Made to measure: the measurements are on the paper in the basket.",
+    "noPaper": "Made to measure: look for the paper with the measurements. Not there? Ask your team leader.",
+    "base": "The pattern starts from size {size}."
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
@@ -147,7 +159,8 @@
     "runOn": "Run on, first piece pending…",
     "notGood": "Not good",
     "release": "Passed and release",
-    "nextBasket": "Next basket"
+    "nextBasket": "Next basket",
+    "notAllGood": "Not all good"
   },
   "elsewhere": {
     "title": "This basket is in another department.",
@@ -337,7 +350,11 @@
     "teamOrders_other": "{count} orders",
     "teamPeople_one": "{count} person",
     "teamPeople_other": "{count} people",
-    "keptRead": "No network: your team as read at {time}. Start for and Done for still work."
+    "keptRead": "No network: your team as read at {time}. Start for and Done for still work.",
+    "noTeamYet": "No team yet",
+    "freeTitle": "Baskets of people who left",
+    "free_one": "{count} basket of {name} is free now",
+    "free_other": "{count} baskets of {name} are free now"
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",
@@ -345,6 +362,20 @@
     "open": "Open"
   },
   "design": {
+    "newSince": "New design since {time}",
+    "page": "Page {page} of {count}",
+    "pages": "{count} pages",
+    "openAll": "Open it all",
+    "firstOnly": "Only the first page",
+    "bigger": "tap for bigger",
+    "toMeasure": "Made to measure",
+    "toMeasureFrom": "Made to measure (the order says {size})",
+    "measuresOnPaper": "The measures are on the paper page.",
+    "measuresMissing": "The office has not given the measures yet. Ask your team leader.",
+    "ofOrder": "This is the picture of the order. This piece has no design of its own.",
+    "ofProduct": "This is the picture of the product, not the design of this order. Ask your team leader for the design.",
+    "none": "There is no design here. Ask your team leader.",
+    "notHere": "This design does not open here. Look at the paper page.",
     "front": "Front",
     "back": "Back",
     "measures": "Measurements (cm)",
@@ -469,6 +500,10 @@
     "signTitle": "Sign with your PIN",
     "signPass": "{what}: passed and released by {name}",
     "signPassSecond": "{what}: passed by {name}. A second person releases it.",
+    "signPassOnly": "{what}: passed by {name}.",
+    "notReleased_one": "Not released yet: {missing} is missing.",
+    "notReleased_other": "Not released yet: {missing} are missing.",
+    "thenSecond": "Then a second person releases it.",
     "signRelease": "{what}: released by {name}",
     "statementTitle": "Did you make it?",
     "statementWhy": "The records here name no worker. Only a person who did not make this garment may release it.",
@@ -478,7 +513,8 @@
     "showFirst": "Show it first, if you want",
     "photo": "Photo",
     "sentBack": "Quality sent it back",
-    "passed": "Quality check passed",
+    "cameBack": "It came back: work on it again",
+    "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",
     "adds": "{name} adds it.",
@@ -503,6 +539,7 @@
     "releasedTitle": "Released today",
     "undoFor": "Undo the release of {code}",
     "undoOffice": "It went on. The office takes it back.",
+    "ahead": "You can check it now. It is released when this is solved.",
     "wait": {
       "DOCUMENTS": "The EU declaration or the user leaflet is missing",
       "CERTIFICATE": "The certificate is missing",
@@ -511,9 +548,38 @@
       "LABELS": "The garment label is missing",
       "other": "Something is still open"
     },
+    "missing": {
+      "DOCUMENTS": "the EU declaration or the user leaflet",
+      "CERTIFICATE": "the certificate",
+      "COMPLIANCE": "a safety paper",
+      "LOTS": "the release of a material",
+      "LABELS": "the garment label",
+      "other": "an OK of the office"
+    },
     "where": {
       "OFFICE": "In the office",
       "SIGNED_IN": "Signed in"
-    }
+    },
+    "label": {
+      "NO_TEMPLATE": "This order was started without one.",
+      "NO_PRINTER": "There is no label printer here.",
+      "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
+      "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
+      "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
+      "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
+      "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
+      "RETIRED": "It was put away. The office makes a new one.",
+      "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
+      "RULE": "A rule stops it. The office sees which.",
+      "NOT_PRINTABLE": "It cannot be printed. The office sees why."
+    },
+    "withoutMay": "You can release it without the label, with a reason.",
+    "withoutLabel": "Release without the label…",
+    "withoutChange": "Change the reason",
+    "withoutTitle": "Without the label: why?",
+    "withoutOwn": "In your words",
+    "withoutTake": "Take this reason",
+    "withoutHeld": "Pick a reason, or write a few words.",
+    "goesWithout": "It goes without the garment label"
   }
 }

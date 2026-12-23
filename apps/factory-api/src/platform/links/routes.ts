@@ -27,6 +27,7 @@ import { createLink, listLinks, revokeLink } from './links'
 import { manifest } from './manifest'
 import { renewLink, renewTokenOf } from './renew'
 import { linkCommand, openedView, useLink } from './use'
+import { admitted } from '../auth/token-gate'
 
 /**
  * One-off links (plan A1 §3.10 "Links"; features SAL-099, PLT-007):
@@ -102,7 +103,7 @@ export default defineRoutes('links', manifest, async (app) => {
   app.post('/link/renew', { schema: renewLinkContract, config: limited }, async (request, reply) => {
     const auth = officeAuthOf(app)
     const header = renewTokenOf(request)
-    const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
     const guard = abuseGuardOf(app)
     // Per token and per network (PLT-066); a challenge after suspicious traffic. A token that names nothing counts.
     await guard.check(request, reply, 'links.renew', { ...(token ? { subject: token.linkId } : {}), proof: request.body?.proof })

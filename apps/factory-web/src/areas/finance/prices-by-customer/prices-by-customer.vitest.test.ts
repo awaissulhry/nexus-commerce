@@ -7,7 +7,7 @@ import { NS } from '../../../lib/prices-sheet/model'
 import { DRAFT_21, OFFICE_PRICES, ORDER_14, ORDER_15 } from '../../../lib/prices-sheet/fixtures'
 import { officeDoorOf, pressedCustomer, withCustomer } from '../agreed-prices/model'
 import { readOfficeNotEqual, readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
+import { AGREED_PATH, byOrderQuery, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer: who opens it (Agreed prices' door: pricelists.view AND the price grain; Sam and Dina
@@ -137,24 +137,25 @@ describe('owr-s4-4 4.3 — chips, doors, words', () => {
     expect(all).toEqual(address)
   })
 
-  it('the page order: the filter bar, the customer buttons, then the sheet with the note; live on every price change', () => {
+  it('the page order: order by order, the tabs of Prices, the filter bar, the customer buttons, then the sheet; live on every price change', () => {
     const source = readFileSync(new URL('./PricesByCustomerPage.tsx', import.meta.url), 'utf8')
     const open = source.slice(source.indexOf('function Open('))
     expect(open.indexOf('<ListFilterBar')).toBeLessThan(open.indexOf('<BarCustomers filter={bar} />'))
     expect(open.indexOf('<BarCustomers')).toBeLessThan(open.indexOf('<PricesSheet'))
-    expect(open).toContain('note={<PricesNote door="office"')
+    expect(open.indexOf('<PricesTop tab="agree" />')).toBeLessThan(open.indexOf('<ListFilterBar'))
+    expect(byOrderQuery('')).toBe('?view=orders')
+    expect(byOrderQuery('?tab=neq&f=x')).toBe('?view=orders&tab=neq&f=x')
     expect(open).toContain('useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })')
     expect(open).toContain('mayTake={false}')
   })
 })
 
 describe('owr-s4-10 — the page head (P13)', () => {
-  it('open or shut, the page draws its own head "Prices by customer" — Sam\'s shut page never reads the bare area "Finance"', () => {
+  it('open or shut, the page draws its own head "Prices" — Sam\'s shut page never reads the bare area "Finance"', () => {
     const source = readFileSync(new URL('./PricesByCustomerPage.tsx', import.meta.url), 'utf8')
     const door = source.slice(source.indexOf('function Door()'), source.indexOf('function Open('))
-    expect(door.split("<FinancePageHead title={t('page.title.office')} />").length - 1).toBe(2)
+    expect(door.split("<FinancePageHead title={t('page.title')} />").length - 1).toBe(2)
     expect(door.indexOf('<FinancePageHead')).toBeLessThan(door.indexOf('<PricesShut'))
-    expect(en('page.title.office')).toBe('Prices by customer')
   })
 })
 

@@ -1,7 +1,9 @@
+import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
 import { notOnIt } from '@nexus/factory-domain/quality/final/tiles'
-import type { CheckBasket, Checks, PassBody, PassResult, WaitingRow } from './api'
+import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
+import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
 
 /**
  * The Quality check page's rules, without React or the network.
@@ -46,7 +48,8 @@ export function customersOf(rows: readonly { readonly customer: Customer }[]): {
 }
 
 /** "Jacket · L" */
-export const pieceName = (row: Pick<WaitingRow, 'label' | 'size'>): string => [row.label, row.size].filter(Boolean).join(' · ')
+/** `toMeasure`: the words for a piece made to one person's measures (its size is only where the pattern starts). */
+export const pieceName = (row: Pick<WaitingRow, 'label' | 'size' | 'toMeasure'>, toMeasure: string): string => [row.label, row.toMeasure ? toMeasure : row.size].filter(Boolean).join(' · ')
 
 export interface Group<Row> {
   readonly key: string
@@ -56,6 +59,9 @@ export interface Group<Row> {
 }
 
 /** The rows under their order, in the list's own order (the longest there first); "Late first" puts the orders with a late basket on top. */
+/** The one order all these pieces are of; null: of several, or of none. */
+export const orderOf = (rows: readonly Pick<WaitingRow, 'salesOrderId'>[]): string | null => (rows.length > 0 && rows.every((row) => row.salesOrderId === rows[0]!.salesOrderId) ? rows[0]!.salesOrderId : null)
+
 export function groupsOf<Row extends Pick<WaitingRow, 'customer' | 'orderNumber' | 'workOrderNumber' | 'salesOrderId' | 'workOrderId' | 'late'>>(rows: readonly Row[], show: Show): Group<Row>[] {
   const groups = new Map<string, Row[]>()
   for (const row of rows) {
@@ -183,15 +189,70 @@ export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonl
   return null
 }
 
-/** Of the baskets chosen: the ones this press releases, and the ones a second person must release. */
-export function splitOf(rows: readonly WaitingRow[], draft: Draft): { readonly now: readonly WaitingRow[]; readonly second: readonly WaitingRow[] } {
+/** What the release of each basket chosen would wait for if its check were signed now: read of one basket of its size and colour. */
+export function aheadOf(rows: readonly WaitingRow[], baskets: readonly CheckBasket[]): ReadonlyMap<string, readonly Wait[]> {
+  const readOf = readMap(rows)
+  return new Map(rows.map((row) => [row.bundleId, baskets.find((basket) => basket.basket.id === readOf.get(readKey(row)))?.check?.rights?.waits ?? []]))
+}
+
+/** The same waits said once for the baskets that share them, with the sizes they are for (null: for every basket chosen). */
+export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<string, readonly Wait[]>): readonly { readonly wait: Wait; readonly sizes: string | null }[] {
+  const found = new Map<string, { wait: Wait; rows: WaitingRow[] }>()
+  for (const row of rows) {
+    for (const wait of ahead.get(row.bundleId) ?? []) {
+      const key = [wait.code, wait.styleId, ...(wait.papers ?? []), ...(wait.languages ?? []), wait.label ?? '', JSON.stringify(wait.labelWhy ?? null), knownWait(wait.code) ? '' : wait.message].join('|')
+      const one = found.get(key)
+      if (one) one.rows.push(row)
+      else found.set(key, { wait, rows: [row] })
+    }
+  }
+  return [...found.values()].map((one) => ({ wait: one.wait, sizes: one.rows.length === rows.length ? null : [...new Set(one.rows.map((row) => row.size))].join(', ') }))
+}
+
+/** Of the baskets chosen: the ones this press releases, the ones a second person must release, and the ones that wait for something missing. */
+export function splitOf(rows: readonly WaitingRow[], draft: Draft, ahead: ReadonlyMap<string, readonly Wait[]> = new Map()): { readonly now: readonly WaitingRow[]; readonly second: readonly WaitingRow[]; readonly waits: readonly WaitingRow[] } {
+  const waits = (row: WaitingRow) => (ahead.get(row.bundleId) ?? []).length > 0
   const asks = (row: WaitingRow) => row.secondName || Object.keys(draft.faults[row.bundleId] ?? {}).length > 0
-  return { now: rows.filter((row) => !asks(row)), second: rows.filter(asks) }
+  return { now: rows.filter((row) => !waits(row) && !asks(row)), second: rows.filter((row) => !waits(row) && asks(row)), waits: rows.filter(waits) }
+}
+
+/** A label nobody can print here: this reader may release the basket without it, and says why. */
+export const mayGoWithout = (wait: Pick<Wait, 'pass' | 'mine'>): boolean => Boolean(wait.pass) && wait.mine === true
+export const labelReasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min
+
+/** The waits that still stand when the reason for a missing label is written. */
+export const stillWaits = (waits: readonly Wait[], labelReason: string): readonly Wait[] => (labelReasonReady(labelReason) ? waits.filter((wait) => !mayGoWithout(wait)) : waits)
+
+/** Of the checked baskets chosen: whether each may be released by this reader, and whether one of them asks why it goes without a label. */
+export function releaseHeldBy(rows: readonly WaitingRow[], baskets: readonly CheckBasket[], labelReason: string): { readonly key: string } | null {
+  const standings = rows.map((row) => baskets.find((basket) => basket.basket.id === row.bundleId)?.check?.standing ?? null)
+  if (standings.some((standing) => standing?.mayRelease !== true)) return { key: rows.length === 1 ? 'held.waits' : 'held.waitsSome' }
+  return standings.some((standing) => stillWaits(standing!.waits, labelReason).length > 0) ? { key: 'held.labelReason' } : null
+}
+
+/** The reason said before for the orders of these baskets, when it is the same one for each of them; '' : none. */
+export function labelReasonOf(rows: readonly Pick<WaitingRow, 'workOrderId'>[], said: ReadonlyMap<string, string>): string {
+  const reasons = new Set(rows.map((row) => said.get(row.workOrderId) ?? ''))
+  return reasons.size === 1 ? [...reasons][0]! : ''
+}
+
+/** What the button of the check says: what the press will really do with the baskets chosen. */
+export function pressWords(rows: readonly WaitingRow[], split: ReturnType<typeof splitOf>): { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } {
+  const { now, second, waits } = split
+  const nameOf = (list: readonly WaitingRow[]) => (list.length === 1 ? list[0]!.size : String(list.length))
+  if (waits.length > 0) {
+    if (now.length > 0) return { key: 'press.partly', params: { count: rows.length, now: now.length } }
+    return rows.length === 1 ? { key: 'press.passed' } : { key: 'press.passedMany', params: { count: rows.length } }
+  }
+  if (second.length === 0) return rows.length === 1 ? { key: 'press.release' } : { key: 'press.releaseMany', params: { count: rows.length } }
+  return now.length === 0 ? { key: 'press.second' } : { key: 'press.both', params: { now: nameOf(now), second: nameOf(second) } }
 }
 
 /** What the press sends for one basket: exactly the points and the steps of ITS OWN list that were ticked, and its faults. */
-export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft: Draft, clientEventId: string): PassBody {
-  if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId }
+export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft: Draft, clientEventId: string, without: { readonly reason: string; readonly waits: readonly Wait[] } = { reason: '', waits: [] }): PassBody {
+  const codes = labelReasonReady(without.reason) ? [...new Set(without.waits.flatMap((wait) => (mayGoWithout(wait) ? [wait.pass!] : [])))] : []
+  const override = codes.length > 0 ? { override: { reason: without.reason.trim(), codes } } : {}
+  if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId, ...override }
   const faults = draft.faults[row.bundleId] ?? {}
   const own = basket ? ownSteps(basket).map((step) => step.code) : []
   return {
@@ -201,7 +262,73 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
     steps: own.filter((code) => draft.marks[`${STEP}${code}`] === 'GOOD'),
     ...(Object.keys(faults).length > 0 ? { faults: Object.entries(faults).map(([code, note]) => ({ code, note: note.trim() })) } : {}),
     ...(basket?.check?.rights?.statementNeeded && draft.statement ? { notMakerStatement: true } : {}),
+    ...override,
   }
+}
+
+/** What this reader may put right for a garment label: the printers, the size lists, the labels. */
+export interface LabelRights {
+  readonly printers: boolean
+  readonly sizes: boolean
+  readonly labels: boolean
+  readonly certificates: boolean
+}
+
+/** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
+export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'styleId'>, prefix: string, may: LabelRights): { readonly key: string; readonly href: string } | null {
+  if (wait.code !== 'LABELS') return null
+  const enc = encodeURIComponent
+  switch (wait.label) {
+    case 'NO_PRINTER':
+      return may.printers ? { key: 'PRINTER_ADD', href: `${prefix}/admin/devices?mode=printers&new=printer` } : null
+    case 'PRINTER_TOO_SMALL':
+      return may.printers ? { key: 'PRINTER_CHANGE', href: `${prefix}/admin/devices?mode=printers${wait.labelWhy?.printer ? `&change=${enc(wait.labelWhy.printer.id)}` : ''}` } : null
+    case 'NO_MEASURES':
+    case 'MEASURES_TO_CHECK':
+      return may.sizes ? { key: wait.label === 'NO_MEASURES' ? 'MEASURES' : 'MEASURES_TO_CHECK', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'CERTIFICATE':
+      return may.certificates ? { key: 'CHANGE', href: `${prefix}/compliance/certificates?view=changes` } : null
+    case 'NO_LANGUAGE':
+    case 'NO_ROOM':
+    case 'RETIRED':
+    case 'RULE':
+    case 'NOT_PRINTABLE':
+      return may.labels ? { key: 'LABEL', href: `${prefix}/compliance/labels?${wait.styleId ? `new=1&style=${enc(wait.styleId)}` : ''}` } : null
+    default:
+      return null
+  }
+}
+
+/** Where whoever may do it adds what is missing, and the button's words (`do.<key>`); null: another person, or nothing to open. */
+export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, prefix: string): { readonly key: string; readonly href: string } | null {
+  if (wait.mine !== true) return null
+  const style = wait.styleId ? encodeURIComponent(wait.styleId) : null
+  switch (wait.code) {
+    case 'CERTIFICATE':
+      return { key: 'CERTIFICATE', href: `${prefix}/compliance/certificates?new=1` }
+    case 'DOCUMENTS': {
+      const paper = wait.papers?.[0] ?? 'DECLARATION_OF_CONFORMITY'
+      return style ? { key: paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION', href: `${prefix}/compliance/declarations?new=1&style=${style}&newKind=${paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY'}` } : null
+    }
+    case 'COMPLIANCE':
+      return style ? { key: 'COMPLIANCE', href: `${prefix}/products/styles/${style}?tab=compliance` } : null
+    case 'LOTS':
+      return { key: 'LOTS', href: `${prefix}/compliance/tests` }
+    default:
+      return null
+  }
+}
+
+/**
+ * The work order whose pieces wait for this product's paper: of the baskets chosen, else of what the last press left waiting. The window asks
+ * exactly what THAT release waits for (its revision, its label's languages); null: the product's own answer.
+ */
+export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[], baskets: readonly CheckBasket[], outcome: Outcome | null, waiting: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[]): string | null {
+  const names = (waits: readonly Pick<Wait, 'styleId'>[] | undefined) => (waits ?? []).some((wait) => wait.styleId === styleId)
+  const chosen = baskets.find((basket) => names(basket.check?.standing?.waits) || names(basket.check?.rights?.waits))
+  if (chosen && rows.some((row) => row.workOrderId === chosen.basket.workOrderId)) return chosen.basket.workOrderId
+  const left = outcome?.waits.find((row) => names(row.waits))
+  return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
 }
 
 /** What the press did, basket by basket. */
@@ -223,6 +350,27 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
+/** The key of a wait's words: a missing label says why there is none. */
+export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
+  if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
+  if (wait.code === 'DOCUMENTS' && wait.papers?.length === 1) return `wait.${wait.papers[0]}`
+  if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
+  if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
+  return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
+}
+/** The facts in those words; `named`: a language, a paper by its name. */
+export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages' | 'papers'>, named: { readonly language: (code: string) => string; readonly paper: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
+  const { labelWhy: why } = wait
+  return {
+    size: why?.size ?? '',
+    points: named.list((why?.open ?? []).map((one) => one.point)),
+    languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
+    papers: named.list((wait.papers ?? []).map(named.paper)),
+    printer: why?.printer?.code ?? '',
+    holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',
+    label: why?.label ? `${why.label.widthMm} × ${why.label.heightMm}` : '',
+  }
+}
 export const knownWait = (code: string): boolean => (WAIT_CODES as readonly string[]).includes(code)
 
 // ---- not good: send back ----------------------------------------------------------------------------------------------------------
@@ -233,9 +381,12 @@ export function backStepsOf(basket: CheckBasket): CheckBasket['route']['steps'] 
   return at <= 0 ? [] : basket.route.steps.slice(0, at).filter((step) => step.state !== 'SKIPPED').reverse()
 }
 
+/** One of the baskets read for each work order: they share the step's list and the route. */
+export const onePerOrder = (baskets: readonly CheckBasket[]): readonly CheckBasket[] => [...new Map(baskets.map((basket) => [basket.basket.workOrderId, basket])).values()]
+
 /** The baskets that go back with one act each work order (a step belongs to one), and the step each goes to. */
 export function backMoves(rows: readonly WaitingRow[], baskets: readonly CheckBasket[], chosenStep: string | null): { readonly toOperationId: string; readonly bundleIds: readonly string[] }[] {
-  return baskets.flatMap((basket) => {
+  return onePerOrder(baskets).flatMap((basket) => {
     const steps = backStepsOf(basket)
     const to = steps.find((step) => step.operationId === chosenStep) ?? steps[0]
     const bundleIds = rows.filter((row) => row.workOrderId === basket.basket.workOrderId).map((row) => row.bundleId)
@@ -243,8 +394,10 @@ export function backMoves(rows: readonly WaitingRow[], baskets: readonly CheckBa
   })
 }
 
-/** One basket of each work order: its baskets share the step's list, the rights and the route. */
-export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...new Map(rows.map((row) => [row.workOrderId, row.bundleId])).values()]
+/** One basket of each size and colour of a work order: they share the step's list, the rights, the route, and the papers that are missing. */
+const readKey = (row: Pick<WaitingRow, 'workOrderId' | 'workOrderSizeId' | 'size'>): string => `${row.workOrderId}:${row.workOrderSizeId ?? row.size}`
+const readMap = (rows: readonly WaitingRow[]): ReadonlyMap<string, string> => new Map(rows.map((row) => [readKey(row), row.bundleId]))
+export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...readMap(rows).values()]
 
 /** The page's live events: a check, a release, a scan or a move may change a list. */
 export const CHECK_EVENTS = ['quality.', 'production.'] as const

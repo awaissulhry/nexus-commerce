@@ -135,7 +135,7 @@ describe('the acts on the API: sent without a reason, then again with the overri
     expect(record).toContain('{ onRefused: askOverride(t(undoGoKey(kind, current.current?.status ?? null)), (next) => undoIt(kind, next)) }')
     expect(record).toContain("setNotice({ tone: 'success', words: { key: undoDoneKey(kind), params: { number: answer.shipment.number } } })")
     expect(record).toContain('loadUndo(value) // owr-b-69')
-    expect(record).toContain('onUndo: (kind) => undoIt(kind)')
+    expect(record).toContain("onUndo: (kind) => (kind === 'shipped' && value ? leaving.takeBack({ id: value.id, number: value.number, version: version() }) : undoIt(kind))")
     const window = read('./window/ShipmentWindow.tsx')
     expect(window).toContain('void run((row) => undoDelivered(api, row.id, row.version, override, newIdempotencyKey()), s(\'notice.deliveryUndone\', { number: reads?.shipment.number ?? \'\' }), { words: s(undoGoKey(\'delivered\', reads?.shipment.status ?? null)), run: (next) => undoIt(next) })')
     expect(window).toContain('undo: shipment ? undoMayOf(shipment.status, session.permissions) : null')

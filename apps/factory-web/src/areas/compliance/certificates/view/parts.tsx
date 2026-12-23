@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { CertificateStatus, GateResult } from '../api'
-import { GATE_STOPS, leftOf, STATUS_TONE, type FieldProblem, type Left } from '../model'
+import { fiveYearsAfter, GATE_STOPS, leftOf, STATUS_TONE, type FieldProblem, type Left } from '../model'
 import '../certificates.css'
 
 /**
@@ -222,3 +222,19 @@ export function useListWords() {
 
 /** The date field's calendar language. */
 export const dateLocale = (locale: string): string => (locale === 'it' ? 'it-IT' : 'en-GB')
+
+/**
+ * The usual end of a certificate in one press: five years after its first day, the longest the law allows (the date window goes month by
+ * month). The button says the day, so it is compared with the paper before it is pressed. Nothing where it stands already.
+ */
+export function FiveYears({ from, to, onPick }: { readonly from: string; readonly to: string; readonly onPick: (day: string) => void }) {
+  const t = useT('certificates')
+  const day = useDay()
+  const last = fiveYearsAfter(from)
+  if (last === null || last === to) return null
+  return (
+    <Button size="sm" variant="quiet" onClick={() => onPick(last)}>
+      {t('add.fiveYearsPress', { day: day(last) })}
+    </Button>
+  )
+}

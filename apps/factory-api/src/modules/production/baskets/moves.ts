@@ -9,7 +9,7 @@ import { goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, 
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
-import { basketRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
+import { basketRoute, scannedSteps, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
 import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
@@ -27,7 +27,7 @@ import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/acces
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
-import { asUnknownBasket, NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
+import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, operationsOf as operationsOfOrders, readEdits, readMoves, stepDepartmentsOf } from './store'
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
 import { onlineTryOf } from './online-try'
@@ -57,6 +57,9 @@ import { prefetchTrack, trackActs, type TrackAct } from '../history/track'
  *        production.baskets.route — the WHOLE act answers 409 `override/PACK_FIRST` (nothing moves) until a reason names it; then those
  *        baskets go to Ready to ship too and every audit row carries `overridden`. Anyone else: the stay, as before.
  *
+ * A move may name a DEPARTMENT in the place of a step (`toDepartmentId`; the office's Production page): each basket goes to that department's
+ * step on its own route, forward or back as it stands, all in the act's one group (its one Undo).
+ *
  * ONE command each, in the scans' lock order (the work order, then each basket), keyed `<device>.<clientEventId>` on the floor
  * (the queue's kinds production.baskets.move / moveUndo replay it unchanged). A move writes a BasketMove row and NEVER a scan,
  * a pay line (EarningsEntry) or a cost entry; the database's G5 trigger keeps the steps of the basket's own work order. The
@@ -68,6 +71,11 @@ import { prefetchTrack, trackActs, type TrackAct } from '../history/track'
 export interface MoveInput {
   readonly bundleIds: readonly string[]
   readonly toOperationId: string | null
+  /**
+   * The office's Production page: each basket goes to this department's step on ITS OWN route, so one press moves baskets of several work
+   * orders (`toOperationId` is null then). With `kind` BACK, a basket that has not reached the department yet goes forward to it instead.
+   */
+  readonly toDepartmentId?: string | undefined
   readonly kind: MoveKind
   readonly reason?: MoveReason | undefined
   readonly note?: string | undefined
@@ -143,6 +151,17 @@ async function behindItsRelease(tools: CommandTools, bundleId: string, operation
   return goesBehindItsRelease(route, to, checkedStep?.id ?? null) && (await releasedBaskets(tools.tx, [bundleId])).has(bundleId)
 }
 
+/** Where a move to a department takes this basket: its first step there after the basket's place, else its last step there before it; null: it stands there, or its route has none. */
+function departmentAim(now: Awaited<ReturnType<typeof basketNow>>, departmentOf: ReadonlyMap<string, string | null>, departmentId: string): { readonly to: string; readonly forward: boolean } | null {
+  const scanned = scannedSteps(now.route)
+  const at = now.place.operationId === null ? scanned.length : scanned.findIndex((step) => step.id === now.place.operationId)
+  if (now.place.operationId !== null && departmentOf.get(now.place.operationId) === departmentId) return null
+  const there = scanned.map((step, index) => ({ id: step.id, index })).filter((step) => departmentOf.get(step.id) === departmentId)
+  const ahead = there.find((step) => step.index > at)
+  const target = ahead ?? there.at(-1)
+  return target ? { to: target.id, forward: ahead !== undefined } : null
+}
+
 /** POST /production/baskets/move (see the file's head). */
 export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?: string): Promise<MoveAnswer & { readonly replayed: boolean }> {
   const context = floorOrOffice(caller)
@@ -159,6 +178,12 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
   if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', message: 'OTHER needs a few words.' }])
   const { rows, workOrders } = await basketsOf(caller, input.bundleIds, right)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
+  if (input.toDepartmentId !== undefined && input.toOperationId !== null) throw new ValidationError('Name the step or the department, one of the two.', [{ path: 'body/toDepartmentId', message: 'Leave toOperationId null when a department is named.' }])
+  const departmentOf = input.toDepartmentId === undefined ? null : await caller.withClient(async (db: Reader) => {
+    const operations = await operationsOfOrders(db, [...workOrders.keys()])
+    const looks = await stepDepartmentsOf(db, [...workOrders.keys()], [...operations.values()].flat(), await departmentLooks(db))
+    return new Map([...looks].map(([operationId, look]) => [operationId, look?.id ?? null]))
+  })
   // S5 N26: the floor's history needs only the orders (read above); its steps, teams and people it reads in the command.
   const floorPrefetch = context.audience === 'floor' ? { orders: new Map(rows.map((row) => [row.id, orders.get(row.workOrderSizeId) ?? null])), open: [] } : undefined
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
@@ -195,7 +220,17 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       const now = await basketNow(tools, row.id, operations)
       // owr-s5-ov-c4 (C41): the inspector sends back only from a quality step; anywhere else the move back stays the team leader's.
       if (byQuality && !isQualitySendBack(input, now.route.find((step) => step.id === now.place.operationId) ?? null)) throw new ForbiddenError(backWords)
-      let decision: MoveDecision = moveDecision(input.kind, { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }, input.toOperationId)
+      const facts = { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }
+      const aim = departmentOf ? departmentAim(now, departmentOf, input.toDepartmentId!) : { to: input.toOperationId, forward: null }
+      if (aim === null) {
+        stays.push(stayWords(now.place.operationId !== null && departmentOf?.get(now.place.operationId) === input.toDepartmentId ? 'ALREADY_THERE' : 'NOT_ON_ROUTE', row.code))
+        continue
+      }
+      // To a department: forward or back as each basket stands (back only when the act is one back, with its reason and right).
+      const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
+      if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
+      const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
+      let decision: MoveDecision = moveDecision(kind, facts, aim.to)
       // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
       if (!decision.ok && decision.stay === 'PACK_FIRST' && leads) {
         packFirst.push(row.code)
@@ -223,8 +258,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
           bundleId: row.id,
           fromOperationId: decision.from,
           toOperationId: decision.to,
-          kind: input.kind,
-          reason: input.reason ?? null,
+          kind,
+          reason,
           note,
           groupId,
           ...mover,
@@ -234,14 +269,14 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         },
         select: { id: true },
       })
-      const after = { bundleId: row.id, code: row.code, kind: input.kind, from: decision.from, to: decision.to, reason: input.reason ?? null, groupId, workerId: mover.workerId, ...(byQuality ? { by: 'QUALITY' } : {}) }
+      const after = { bundleId: row.id, code: row.code, kind, from: decision.from, to: decision.to, reason, groupId, workerId: mover.workerId, ...(byQuality ? { by: 'QUALITY' } : {}) }
       tools.audit({ action: 'production.baskets.move', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       // The office's "Changed on the floor" on the order (never the customer's: not in the log's customer ALLOW-list).
       const salesOrderId = orders.get(row.workOrderSizeId)
       if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       moved.push({ bundleId: row.id, to: decision.to })
       if (byQuality) sentBack.set(row.workOrderId, [...(sentBack.get(row.workOrderId) ?? []), row.id])
-      tracked.push({ act: input.kind === 'BACK' ? 'SENT_BACK' : 'MOVED', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, source: { type: 'BasketMove', id }, reason: note, deviceTime })
+      tracked.push({ act: kind === 'BACK' ? 'SENT_BACK' : 'MOVED', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, source: { type: 'BasketMove', id }, reason: note, deviceTime })
     }
     await trackActs(tools, tracked, { groupId, prefetch: floorPrefetch })
     // owr-s5-ov-c4 (C42): without a reason naming it, the whole act is refused (409 override/PACK_FIRST): nothing of it is written.
@@ -251,7 +286,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       const workOrder = workOrders.get(workOrderId)!
       tools.emit({ type: 'production.basket_sent_back', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, partyId: workOrder.partyId, groupId, bundleIds } })
     }
-    if (moved.length === 0) auditUnchanged(tools, 'production.baskets.move', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { kind: input.kind, to: input.toOperationId, groupId, stayWords: stays })
+    if (moved.length === 0) auditUnchanged(tools, 'production.baskets.move', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { kind: input.kind, to: input.toOperationId, ...(input.toDepartmentId ? { toDepartmentId: input.toDepartmentId } : {}), groupId, stayWords: stays })
     return { groupId, moved: moved.length, stay: stays.length, stayWords: stays, baskets: moved }
   })
   return { ...result, replayed }
@@ -303,7 +338,8 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
         stays.push(`${row.code}: this move was undone already, or is not one to undo.`)
         continue
       }
-      if (!doneFor && !holds(actor, decision.needs)) {
+      // The right to undo another person's move is the right to undo one's own too.
+      if (!doneFor && !holds(actor, decision.needs) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
         continue
       }

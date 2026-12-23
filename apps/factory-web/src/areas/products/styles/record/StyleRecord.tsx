@@ -7,11 +7,14 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s5-f5a (rows 7 + 9)
+import { AddPaperWindow } from '../../../../record-panels/add-paper/AddPaperWindow'
+import { wentOutWords } from '../../../../record-panels/add-paper/model'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-261: the style's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
@@ -30,6 +33,7 @@ import {
   confirmDocument,
   copyRevision,
   documentDownload,
+  takeBackDocument,
   exportBom,
   findMaterials,
   getLeathers,
@@ -81,9 +85,13 @@ import {
   type StyleView,
 } from '../api'
 import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
+import { makeThing, readLeatherFacts } from '../../materials/quick/make'
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
-import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
+import { AgainButton } from '../made/AgainButton'
+import { MadeTab } from '../made/MadeTab'
+import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, placeOfTab, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (a PDF, owr-s4-6), How it is made, Where it is used, the agreed prices ----
 import { routeSummaryOf, sheetFileName } from './product-model'
 // ---- end owb-pd4
@@ -112,6 +120,8 @@ import { useStyleDepth } from './overview/use-style-depth'
 // B-W2b-430: the Cost tab's cost sheets (a container of its own, mounted while the tab is open).
 import { CostSheets } from '../cost/versions/CostSheets'
 import { depthSlots } from './overview/slots'
+import { NEW_NS } from '../new/model'
+import { useStillOpen } from '../new/use-still-open'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
 import { MarketsCard } from './overview/markets/view/MarketsCard'
@@ -138,7 +148,7 @@ import { readGate, type GateView } from '../release/api' // owr-s4-14b (look C4)
  */
 export function StyleRecord({ styleId }: { styleId: string }) {
   return (
-    <WithMessages namespaces={['products', 'records']}>
+    <WithMessages namespaces={['products', 'records', NEW_NS]}>
       <StyleRecordContainer styleId={styleId} />
     </WithMessages>
   )
@@ -152,10 +162,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const tab = tabOf(params?.get('tab'))
   const askedRevision = params?.get('rev') ?? null
   const prefix = pathname.replace(/\/products\/styles\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
+  const tab = placeOfTab(tabOf(params?.get('tab')), can)
   const grains = useMemo(() => grainsOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
   const locale = useLocale()
@@ -175,6 +185,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const [routing, setRouting] = useState<Part<RoutingView>>({ status: 'idle' })
   const routingRef = useRef<RoutingView | null>(null)
   const [compliance, setCompliance] = useState<Part<StyleComplianceView>>({ status: 'idle' })
+  /** The shipments that left with a paper taken back here, in words. */
+  const [wentOut, setWentOut] = useState<string | null>(null)
+  const [addingPapers, setAddingPapers] = useState(false)
+  const leftWith = (went: Parameters<typeof wentOutWords>[0]) => wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
   const [typeChanges, setTypeChanges] = useState<Part<StyleTypeChanges>>({ status: 'idle' })
   const [taskPeople, setTaskPeople] = useState<PanelRead<readonly Assignable[]> | null>(null)
   const [cost, setCost] = useState<Part<CostSheetView>>({ status: 'idle' })
@@ -182,6 +196,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const [costCell, setCostCell] = useState<{ colourwayId: string; size: string } | null>(null)
   const [materials, setMaterials] = useState<Record<string, MaterialView | null>>({})
   const [materialSearch, setMaterialSearch] = useState<StyleRecordViewModel['materialSearch']>({ query: '', results: null, problem: null })
+  const [leatherFacts, setLeatherFacts] = useState<LeatherFacts | null>(null)
   /** The latest version of the revision in view (a revision's BOM and routing are one versioned record). */
   const revisionVersionRef = useRef<{ id: string; version: number } | null>(null)
   const [libraries, setLibraries] = useState<StyleRecordViewModel['libraries']>({ scales: null, colours: null, brands: null, labels: null, workshops: null })
@@ -458,6 +473,11 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   }
 
   const goToRevision = (id: string) => router.replace(hrefFor(tab, id))
+  /** A version took over (saved, or an old one again): the page shows the one in use, never the address's old one. */
+  const showInUse = () => {
+    if (askedRevision) router.replace(hrefFor(tab, null))
+    reloadAll()
+  }
 
   // B-W2b-95: the Files & patterns tab's pattern pieces (read with the BOM's right; writes through the one queue above).
   const onPiecesVersion = useCallback((next: { id: string; version: number }) => {
@@ -481,7 +501,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // draft too (S4 settle 6: the server checks the draft).
   const mayPictures = value ? mayEditFacts(value, can) : can.manage
   const gallery = useGallery({ api, style: pictureStyle, loadKey: value ? `${value.id}:${value.version}` : null, enabled: can.view, canManage: mayPictures && session.permissions.includes('files.upload'), canArrange: mayPictures, write: run })
-  const patternFiles = usePatternFiles({ api, style: pictureStyle, revisionId, loadKey: versionKey, enabled: tab === 'patterns' && can.bomView, canManage: can.bomManage && session.permissions.includes('files.upload'), canEdit: can.bomManage, write: run })
+  const patternFiles = usePatternFiles({ api, style: pictureStyle, revisionId, loadKey: versionKey, enabled: (tab === 'patterns' || tab === 'made') && can.bomView, canManage: can.bomManage && session.permissions.includes('files.upload'), canEdit: can.bomManage, write: run })
 
   // B-W2b-235: the Operations tab's routing in depth (read while the tab is open; writes through the one queue above, each
   // moving the revision's version; after one the routing and the cost are read again).
@@ -679,6 +699,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — downloaded at once ("Downloaded: <name>"; "The sheet could not be made.").
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const downloadSheet = () => {
     const style = styleRef.current
     if (!style) return
@@ -805,11 +826,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     cost,
     costCompare,
     compliance,
+    wentOut,
     typeChanges,
     taskPeople,
     libraries,
     materials,
     materialSearch,
+    leatherFacts,
     leathers,
     bomView,
     costCell,
@@ -879,10 +902,44 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const fields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'Style', id: value.id }} title={value.code} /> : null
   // ---- end B-TH-280
 
+  // "What is still open": read again when the product, its draft or its papers move.
+  const openCard = useStillOpen({
+    styleId,
+    name: value?.name ?? '',
+    version: value && tab === 'overview' ? `${value.version}:${value.revisions.map((row) => `${row.id}.${row.status}`).join(',')}` : null,
+    prefix,
+    companyId: value?.companyId ?? session.company?.id ?? null,
+    mayFill: can.manage || can.draftsEdit,
+    brands: can.brands,
+    onRelease: () => {
+      const draft = value?.revisions.find((row) => row.status === 'DRAFT')
+      if (draft && draft.id !== revisionId) router.replace(hrefFor('overview', draft.id))
+      setDialog({ kind: 'release' })
+    },
+    onChanged: reloadAll,
+  })
+
   return (
     <>
       <StyleRecordView
         model={model}
+        stillOpen={value && value.status !== 'ARCHIVED' ? openCard : null}
+        made={
+          value && tab === 'made' ? (
+            <MadeTab
+              style={value}
+              revisionId={revisionId}
+              bom={bom}
+              routing={can.routingView ? routing : { status: 'idle' }}
+              patterns={patternFiles.model.part.status === 'ready' ? patternFiles.model.part.value.files : null}
+              prefix={prefix}
+              companyId={companyId}
+              onChanged={reloadAll}
+              onVersion={showInUse}
+            />
+          ) : null
+        }
+        again={value && value.status !== 'ARCHIVED' && can.release && (can.bomManage || can.draftsEdit) ? (version) => <AgainButton styleId={styleId} version={version} onChanged={showInUse} /> : undefined}
         thread={thread}
         fields={fields /* B-TH-280 */}
         depth={
@@ -1044,6 +1101,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onBomView: setBomView,
           onMaterialQuery,
           onLoadMaterial: loadMaterial,
+          // Without an answer the picks are the usual words: the material is made all the same.
+          onLeatherFacts: () => (leatherFacts ? undefined : void readLeatherFacts(api, companyId).then(setLeatherFacts, () => undefined)),
+          onNewMaterial: (thing) => makeThing(api, thing, companyId).then((made) => ({ id: made.id }), (error: unknown) => ({ problem: `bom.new.problem.${isApiError(error) && ['forbidden', 'unavailable'].includes(error.kind) ? error.kind : 'other'}` })),
           onAddLine: (input) => bomWrite((target) => addBomLine(api, styleId, target, input), { key: 'notice.lineAdded', tone: 'success' }),
           onEditLine: (lineId, input) => bomWrite((target) => updateBomLine(api, styleId, target, lineId, input), { key: 'notice.saved', tone: 'success' }),
           onRemoveLine: (lineId) => bomWrite((target) => removeBomLine(api, styleId, target, lineId), { key: 'notice.lineRemoved', tone: 'success' }),
@@ -1094,13 +1154,16 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             }, { key: 'notice.leathersSaved', tone: 'success' }),
           onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
           onCostCell: setCostCell,
-          onUpload: ({ kind, language, number, file }) =>
+          onUpload: ({ kind, language, number, file, both }) =>
             run(async () => {
               if (!revisionId) return
               const sha256 = await sha256Of(file)
-              const announced = await announceDocument(api, styleId, { revisionId, kind, language, number, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256 })
-              await putToStore(announced.upload, file)
-              await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+              // One PDF for both papers: the same file, once for each of them.
+              for (const paper of both ? ([kind, kind === 'USER_INFORMATION' ? 'DECLARATION_OF_CONFORMITY' : 'USER_INFORMATION'] as const) : [kind]) {
+                const announced = await announceDocument(api, styleId, { revisionId, kind: paper, language, number: paper === kind ? number : null, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256, ...(both ? { holdsBoth: true } : {}) })
+                await putToStore(announced.upload, file)
+                await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+              }
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
           onTellCompliance: (draft) =>
@@ -1109,6 +1172,29 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
               setDialog(null)
             }, { key: 'notice.toldCompliance', tone: 'success' }),
+          onTakeBackPaper: (documentId, fileId) => {
+            const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            void run(async () => {
+              setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId)))
+              await again()
+            }).then((went) => {
+              if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => {
+                await takeBackDocument(api, styleId, documentId, fileId, true, key)
+                setWentOut(null)
+              }, onAnswer: () => void again() })
+            })
+          },
+          onAddPapers: () => setAddingPapers(true),
+          onPutBackPaper: (documentId, fileId) => {
+            const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            void run(async () => {
+              await takeBackDocument(api, styleId, documentId, fileId, true)
+              setWentOut(null)
+              await again()
+            }).then((put) => {
+              if (put) doneWithUndo({ message: t('compliance.docs.putBackDone'), undo: async (key) => setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId, false, key))), onAnswer: () => void again() })
+            })
+          },
           onDownload: (documentId, fileId) => {
             documentDownload(api, styleId, documentId, fileId)
               .then((download) => {
@@ -1136,6 +1222,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             }, { key: 'notice.labelNamed', tone: 'success' }),
         }}
       />
+      {addingPapers ? (
+        <AddPaperWindow styleId={styleId} onAdded={() => void getCompliance(api, styleId, revisionId).then((value) => setCompliance({ status: 'ready', value }), () => undefined)} onClose={() => setAddingPapers(false)} />
+      ) : null}
       {anyway && (
         <DoItAnywayWindow
           open

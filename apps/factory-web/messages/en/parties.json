@@ -623,7 +623,7 @@
     "FISCAL_DRAWER": "No SDI code or PEC: invoices go to its fiscal drawer (0000000) and a copy by mail.",
     "VIES_NOT_PROVEN": "No valid VIES check: its sales are not zero-rated until a check answers valid.",
     "TAX_COUNTRY_DIFFERS": "The tax identity is of another country than the record: check which is right.",
-    "NO_DEFAULT_BILL_TO": "No default invoice address.",
+    "NO_DEFAULT_BILL_TO": "No usual invoice address yet. You need one before you confirm an order.",
     "NO_DEFAULT_SHIP_TO": "No default delivery address.",
     "NO_ORDERS_CONTACT": "Nobody receives orders: give a contact the Orders role and an email.",
     "NAME_TOO_LONG": "The legal name is longer than the 80 characters an e-invoice carries.",

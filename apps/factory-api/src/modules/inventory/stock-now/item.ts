@@ -6,6 +6,7 @@ import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import { alwaysOf } from '@nexus/factory-domain/planning/settings/always'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { Prisma } from '@nexus/factory-db'
@@ -21,8 +22,8 @@ import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledg
 import { readAtWorkOrder } from '../issue/store'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { materialActs } from './acts'
-import { lyingAt, oldestFirst } from './lying'
-import { reservedOf } from './now'
+import { inRollsOf, lyingAt, oldestFirst } from './lying'
+import { freeHere, reservedOf } from './now'
 
 /**
  * ONE MATERIAL (and colour) OF THE STOCK, for the side panel and its windows: where it lies, lot by lot; how much the open orders need, what is
@@ -50,12 +51,14 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     const lying = (await lyingAt(client, site.id, { itemId: item.id, itemColourId: colourId })).sort(oldestFirst)
     const parties = new Map((await client.party.findMany({ where: { id: { in: unique(lying.flatMap((part) => [part.lot?.ownerPartyId, part.lot?.supplierId])) } }, select: PARTY_SELECT })).map((row) => [row.id, partyName(row)?.name ?? '']))
     const sum = (parts: typeof lying): Decimal => parts.reduce<Decimal>((total, part) => total.plus(part.balance.onHand), ZERO)
-    const own = lying.filter((part) => part.hold === null && part.lot?.ownerPartyId == null)
+    const here = lying.filter((part) => !part.place.away)
+    const own = here.filter((part) => part.hold === null && part.lot?.ownerPartyId == null)
+    const away = lying.filter((part) => part.place.away)
 
     const finished = item.kind === 'FINISHED'
     const live = finished ? null : await livePlanOf(client, site)
     const need = live ? stockNeedsOf(live).get(`${item.id}|${colourId ?? ''}`) : undefined
-    const free = need?.free ?? quantityText(Dec.max(ZERO, sum(own).minus((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO)))
+    const free = freeHere(need?.free ?? null, sum(own), need ? ZERO : ((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO))
     // The first order that is short, with everything it misses of this: when it comes, and the step it is needed at.
     const [short] = live && need?.firstShort ? await missingFor(client, site, { orderIds: [need.firstShort.orderId] }, live) : []
     const missing = short?.materials.find((row) => row.itemId === item.id && row.itemColourId === colourId) ?? null
@@ -75,11 +78,13 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
       always: rule ? (alwaysOf(itemPlanningValuesOf(rule))?.always ?? null) : null,
       numbers: {
         there: quantityText(sum(own)),
-        onHold: quantityText(sum(lying.filter((part) => part.hold !== null))),
-        ofCustomers: quantityText(sum(lying.filter((part) => part.hold === null && part.lot?.ownerPartyId != null))),
+        onHold: quantityText(sum(here.filter((part) => part.hold !== null))),
+        ofCustomers: quantityText(sum(here.filter((part) => part.hold === null && part.lot?.ownerPartyId != null))),
+        away: quantityText(sum(away)),
         forOrders: finished ? null : (need?.forOrders ?? quantityText(ZERO)),
         missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
         free: finished ? null : free,
+        inRolls: quantityText([...(await inRollsOf(client, here.filter((part) => part.hold === null && !part.place.blocked), item.baseUom)).values()].reduce<Decimal>((all, value) => all.plus(value), ZERO)),
       },
       short: need?.firstShort
         ? {
@@ -93,7 +98,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
           }
         : null,
       lying: lying.map((part) => ({
-        place: { id: part.place.id, code: part.place.code, name: part.place.name, blocked: part.place.blocked, forHold: part.place.kind === 'QUARANTINE' },
+        place: { id: part.place.id, code: part.place.code, name: part.place.name, blocked: part.place.blocked, away: part.place.away, forHold: part.place.kind === 'QUARANTINE' },
         lot: part.lot ? { id: part.lot.id, code: part.lot.code, receivedAt: part.lot.receivedAt, supplier: part.lot.supplierId ? (parties.get(part.lot.supplierId) ?? null) : null } : null,
         hide: part.hide,
         owner: part.lot?.ownerPartyId ? (parties.get(part.lot.ownerPartyId) ?? '') : null,
@@ -152,7 +157,7 @@ export async function stockPlaces(caller: CommandCaller, query: { readonly siteI
   const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
   assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site))
   const rows = await caller.withClient((client) =>
-    client.location.findMany({ where: { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LocationWhereInput, { siteId: site.id, status: 'ACTIVE', kind: { notIn: ['SUBCONTRACTOR', 'TRANSIT', 'CUSTOMER'] } }] }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, kind: true, labelCode: true, blockedAt: true, blockedUntil: true } }),
+    client.location.findMany({ where: { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LocationWhereInput, { siteId: site.id, status: 'ACTIVE', kind: { notIn: [...AWAY_PLACES] as Prisma.EnumLocationKindFilter['notIn'] } }] }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, kind: true, labelCode: true, blockedAt: true, blockedUntil: true } }),
   )
   const now = serverClock.now().getTime()
   return {

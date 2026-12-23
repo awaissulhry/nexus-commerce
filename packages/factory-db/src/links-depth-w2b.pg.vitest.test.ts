@@ -98,10 +98,10 @@ afterAll(async () => {
 }, 60_000)
 
 describe('grants and the seed', () => {
-  it('classifies the four models: office and partner only, no floor, none personal data', () => {
+  it('classifies the five models: office and partner only, no floor, none personal data', () => {
     const ownership = loadOwnership()
     const models = classifiedModels(loadSchema(), ownership).filter(({ model }) => model.file === 'links-depth.prisma')
-    expect(models.map(({ model }) => model.name).sort()).toEqual(['ApprovalRequest', 'LinkDraft', 'LinkFile', 'RecordShare'])
+    expect(models.map(({ model }) => model.name).sort()).toEqual(['ApprovalAnswerHold', 'ApprovalRequest', 'LinkDraft', 'LinkFile', 'RecordShare'])
     for (const { model, ownership: entry } of models) expect(Object.keys(entry.access).sort(), model.name).toEqual(['factory_partner_runtime', 'factory_runtime'])
     const names = new Set(models.map(({ model }) => model.name))
     expect(personalDataOf(loadSchema(), ownership).filter((entry) => names.has(entry.model))).toEqual([])

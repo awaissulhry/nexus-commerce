@@ -4,7 +4,7 @@ import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/bloc
 import { holdRefusal } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import { databaseWarehouseRefusal, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { HOLD_PLACE, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
+import { HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockToday, dayOf } from './places'
 
 /**
@@ -22,8 +22,8 @@ import { blockToday, dayOf } from './places'
  *            blocks never is.
  *   on hold  a material without a lot at a hold place (a QUARANTINE place) is held by that place: it is not issued from there, and not
  *            moved to an ordinary place, a 409 (issue warehouse/HOLD_PLACE); a person `good` names (Quality) moves it there with a
- *            reason (the warning HOLD_PLACE). From one hold place to another, scrapped, corrected, counted, sent back to its supplier
- *            and a reversal pass as ever. A lot is held by its own state, a finished garment by its own rules.
+ *            reason (the warning HOLD_PLACE). A correction, a count and the way back of what put it there ask Quality or a second person
+ *            (`said`). From one hold place to another, scrapped, sent back to its supplier and a delivery taken back pass as ever. A lot is held by its own state, a finished garment by its own rules.
  */
 
 interface MovePlaces {
@@ -40,7 +40,18 @@ interface PlaceFacts {
   readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
 }
 
-export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false): CheckResult[] {
+/** Moves that take goods without a lot off their hold place without giving them to anybody: a correction, a count; and the way back of what put them there. */
+const TAKES_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT'])
+const BACK_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT', 'TRANSFER', 'RETURN'])
+/** Taking this move back takes goods without a lot off a hold place (the same rule as the ledger's, for a page that says it before the press). */
+export const backTakesOffHold = (move: { readonly reason: StockMoveReason; readonly lotId: string | null; readonly itemKind: string; readonly fromKind: string | null; readonly toKind: string | null }): boolean =>
+  BACK_OFF.has(move.reason) && move.lotId === null && move.itemKind !== 'FINISHED' && move.toKind === 'QUARANTINE' && move.fromKind !== 'QUARANTINE'
+
+/**
+ * `passable` / `good`: a blocked place, a transfer off a hold place, passed with a reason by who may. `said`: the word that takes goods
+ * without a lot off their hold place by a correction, a count or a way back was said: Quality's, a second person's, or the one who put them there takes it back at once.
+ */
+export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false, said: (index: number) => boolean = () => false): CheckResult[] {
   const holds: Issue[] = []
   moves.forEach((move, index) => {
     const item = facts.items.get(move.itemId)
@@ -54,12 +65,15 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
   const today = blockToday()
   const warnings: CheckResult[] = []
   for (const [index, move] of moves.entries()) {
-    if ((move.reason !== 'ISSUE' && move.reason !== 'TRANSFER') || move.reversalOfId || (move.lotId ?? null) !== null) continue
+    if ((move.lotId ?? null) !== null) continue
+    const off = move.reversalOfId ? BACK_OFF.has(move.reason) : TAKES_OFF.has(move.reason)
+    if (!off && (move.reversalOfId || (move.reason !== 'ISSUE' && move.reason !== 'TRANSFER'))) continue
     const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
     const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
     if (from?.kind !== 'QUARANTINE' || into?.kind === 'QUARANTINE' || facts.items.get(move.itemId)?.kind === 'FINISHED') continue
-    const words = holdPlaceWords(from.code)
-    if (move.reason === 'TRANSFER' && good(index)) {
+    if (off && said(index)) continue
+    const words = off ? holdPlaceAloneWords(from.code) : holdPlaceWords(from.code)
+    if (!off && move.reason === 'TRANSFER' && good(index)) {
       warnings.push({ code: HOLD_PLACE, words, overridable: true })
       continue
     }

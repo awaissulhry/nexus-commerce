@@ -32,6 +32,10 @@ import { withGateRecords } from '../../compliance/gates/gate'
 // B-W2b-304 (SAL-241): the customers' credit checked again at the release (a hold stops it until a yes).
 import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
 import { dropMaterialMemo } from '../dispatch/material-memo'
+import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
+import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { certificateProblems } from '../../compliance/type-changes/waiting'
+import { keepWithoutYes, yesProblems } from '../one-first/yes'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -179,6 +183,27 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
   }
 }
 
+/** What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, and the certificate. */
+async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly orderIds: readonly string[]; readonly checks: readonly CheckResult[] }> {
+  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
+  const problems: ExtraProblem[] = []
+  const orderIds: string[] = []
+  for (const { orderId } of orders) {
+    const mine = await yesProblems(tx, orderId)
+    if (mine.length > 0) orderIds.push(orderId)
+    problems.push(...mine)
+  }
+  problems.push(...(await certificateProblems(tx, [revisionId])))
+  const codes = [...new Set(problems.map((problem) => problem.code))]
+  return {
+    orderIds,
+    checks: codes.map((code) => {
+      const mine = problems.filter((problem) => problem.code === code)
+      return { code, words: mine.map((problem) => problem.words).join(' '), said: { en: mine.map((problem) => problem.said?.en ?? problem.words).join(' '), it: mine.map((problem) => problem.said?.it ?? problem.words).join(' ') }, overridable: true }
+    }),
+  }
+}
+
 /** Two releases at one site take their turns (waited for, never refused): each sees what the other promised. */
 async function lockSiteReleases(tx: CommandTx, tenantId: string, siteId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.work-order-release', ${tenantId}::uuid, ${siteId}::uuid), 0))`
@@ -210,7 +235,7 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
   const { tenantId } = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_RELEASE)
   if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`)
-  const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body))))
+  const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body, { byHand: true }))))
   dropMaterialMemo({ tenantId, companyId: workOrder.companyId, siteId: workOrder.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return answer
 }
@@ -223,7 +248,7 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
  * as before; the caller checks its own right (workorders.release, or production.print.start) and wraps the command in
  * withCreditHolds + withGateRecords (their records are written after a rollback).
  */
-export async function releaseInCommand(tools: CommandTools, context: { readonly tenantId: string }, workOrderId: string, body: ReleaseInput, options: { readonly bumpVersion?: boolean } = {}): Promise<{ workOrder: WorkOrderView }> {
+export async function releaseInCommand(tools: CommandTools, context: { readonly tenantId: string }, workOrderId: string, body: ReleaseInput, options: { readonly bumpVersion?: boolean; /** Released by hand: the order's own questions are asked here (the print asked them for the whole order). */ readonly byHand?: boolean } = {}): Promise<{ workOrder: WorkOrderView }> {
   const { tenantId } = context
   const workOrder = (await readWorkOrder(tools.tx, workOrderId))!
   if (options.bumpVersion) {
@@ -255,16 +280,20 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const sorted = releaseOverrides(checklist, rights)
     const blocked = sorted.hard.length === 0 ? null : new ReleaseBlockedError(releaseRefusal(current.number, checklist), checklist.blockers, blockingCodes(checklist.checks))
     // B-W2b-254: after W1's checklist (a repair checks no requirement, as it checks no certificate). W1's refusal stays the answer.
-    if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? null }, blocked)
+    if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null }, blocked)
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const passed = new Set((await passChecks(tools, [...sorted.warnings, ...(options.bumpVersion ? [] : await priceYesChecks(tx, facts.cells))], body.override)).map((check) => check.code))
+    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null) : { orderIds: [], checks: [] }
+    const price = options.byHand && current.kind !== 'REPAIR' ? await priceYesChecks(tx, facts.cells) : []
+    const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks, ...price], body.override)).map((check) => check.code))
+    if (passed.has(REST_WITHOUT_YES)) await keepWithoutYes(tools, asked.orderIds)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })
     const revision = facts.revision!
-    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none.
+    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none. Its
+    // garments use the product's own label when there is one (compliance/labels/own-label).
     const label = facts.label
     const overridden = checklist.checks.find((check) => check.code === 'MATERIAL' && check.state === 'OVERRIDDEN') ?? null
 

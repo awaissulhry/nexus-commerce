@@ -10,10 +10,10 @@ import type { ChatPanelApi } from '../index'
 import { ChatNavContext, type ChatNav } from '../nav'
 import { ChatPeopleHostProvider, NO_PEOPLE_HOST } from '../profile/host'
 import { DEMO_PEOPLE, HIDDEN } from '../profile/fixtures'
-import { NewGroupButton, NewGroupForm } from './containers'
+import { NewMenu } from '../view/NewMenu'
+import { NewGroupForm } from './containers'
 import { designScreen, type GroupsCase } from './fixtures'
 import { chipsOf, groupNameOf, mayMakeGroups, mayPickPeople, nameOk, picksToSend, startBody, startHeld, startRefusalKey, togglePick } from './model'
-import { NewGroupButtonView } from './view/NewGroupButton'
 import { NewGroupFormView, type NewGroupFormModel } from './view/NewGroupForm'
 
 /**
@@ -106,14 +106,7 @@ describe('the form, pure', () => {
   })
 })
 
-describe('the button and the form, drawn', () => {
-  it('the button: "New group" with the plus, aria-pressed while the form is open', () => {
-    const open = render(createElement(NewGroupButtonView, { pressed: true }))
-    expect(textOf(open)).toBe('New group')
-    expect(open).toContain('aria-pressed="true"')
-    expect(render(createElement(NewGroupButtonView, { pressed: false }))).toContain('aria-pressed="false"')
-    expect(textOf(render(createElement(NewGroupButtonView, { pressed: false }), 'it'))).toBe('Nuovo gruppo')
-  })
+describe('the form, drawn', () => {
   it('the office has the Customer select first; the portal has none', () => {
     const office = formHtml({ door: 'office', customers: [{ id: 'c1', name: 'Brand Beta' }], partyId: 'c1' })
     expect(office).toContain('aria-label="Customer"')
@@ -165,12 +158,18 @@ describe('the containers (server render: the first state)', () => {
   const inPanel = (node: ReturnType<typeof createElement>, may = true, pressed = false) =>
     render(createElement(ChatNavContext.Provider, { value: nav(pressed) }, createElement(ChatPeopleHostProvider, { value: may ? host : NO_PEOPLE_HOST }, node)))
 
-  it('the button shows only with the right (the host’s mayMakeGroups), never on the floor, never outside a panel', () => {
-    expect(textOf(inPanel(createElement(NewGroupButton, { door: 'portal', api })))).toBe('New group')
-    expect(inPanel(createElement(NewGroupButton, { door: 'portal', api }), false)).toBe('')
-    expect(inPanel(createElement(NewGroupButton, { door: 'floor', api }))).toBe('')
-    expect(render(createElement(NewGroupButton, { door: 'office', api }))).toBe('')
-    expect(inPanel(createElement(NewGroupButton, { door: 'office', api }), true, true)).toContain('aria-pressed="true"')
+  it('ONE "New" with the right only (the host’s mayMakeGroups), never on the floor, never outside a panel; the office with the floor: a menu', () => {
+    expect(textOf(inPanel(createElement(NewMenu, { door: 'portal', api })))).toBe('New group')
+    expect(inPanel(createElement(NewMenu, { door: 'portal', api }), false)).toBe('')
+    expect(inPanel(createElement(NewMenu, { door: 'floor', api }))).toBe('')
+    expect(render(createElement(NewMenu, { door: 'office', api }))).toBe('')
+    const office = inPanel(createElement(NewMenu, { door: 'office', api: { floor: {} } as ChatPanelApi }))
+    expect(textOf(office)).toBe('New')
+    expect(office).toContain('aria-haspopup="menu"')
+    // A narrow panel keeps the plus with its name for a screen reader.
+    const narrow = inPanel(createElement(NewMenu, { door: 'portal', api, narrow: true }))
+    expect(textOf(narrow)).toBe('')
+    expect(narrow).toContain('aria-label="New group"')
   })
   it('the form starts by reading: the office its customers, the portal its pick list', () => {
     expect(textOf(inPanel(createElement(NewGroupForm, { door: 'office', api, onDone: () => {} })))).toContain('Reading the customers…')
@@ -213,7 +212,7 @@ describe('SCR-006-groups gallery · the design’s facts', () => {
   it('r14: the buyer’s form — Dario and Sam picked, no Customer select', () => {
     const html = draw(caseOf('portal-picked'))
     expect(html).not.toContain('<select')
-    expect(html.match(/aria-pressed="true"/g)?.length).toBe(3) // the button + two chips
+    expect(html.match(/aria-pressed="true"/g)?.length).toBe(2) // the two chips
     expect(textOf(html)).toContain('Who is in it?')
   })
   it('r15: the owner’s form — the Customer select first, the reader never a chip', () => {

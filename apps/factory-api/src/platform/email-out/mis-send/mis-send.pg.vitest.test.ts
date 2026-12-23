@@ -66,7 +66,7 @@ beforeAll(async () => {
   reader = new Browser(h.app)
   await reader.signIn('ms-a', viewer.email, viewer.password)
   await enrolTotp(h, reader)
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

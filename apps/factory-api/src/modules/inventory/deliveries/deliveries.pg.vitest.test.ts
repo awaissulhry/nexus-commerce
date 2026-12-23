@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -63,12 +64,15 @@ const PEOPLE: Record<string, readonly Permission[]> = {
   viewer: ['inventory.stock.view'],
   buyer: ['inventory.stock.view', 'inventory.unplanned.decide', 'purchasing.view', 'threads.read', 'home.view', 'tasks.manage'],
 }
+const OTHER_PLANT = newId()
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const grantOf = (permissions: readonly Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: [...permissions], companies: 'all', sites: 'all', parties })
 const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries(Object.entries(PEOPLE).map(([key, permissions]) => [key, { audience: 'office', tenantId: A.tenant, actorId: IDS[key]!, grants: [grantOf(permissions)] } satisfies SessionContext])),
   /** Kept to another party: this supplier does not exist for them. */
   otherParty: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf([...RECEIVE, 'inventory.reverse'], [A.brand])] },
+  /** Works in another plant of the same company. */
+  otherPlant: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...grantOf(RECEIVE), sites: [OTHER_PLANT] }] },
   /** Kept to this supplier: no order of a customer is named. */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf(RECEIVE, [A.supplier])] },
 }
@@ -180,7 +184,7 @@ describe('the window', () => {
   it('fills in what is still to come, where it goes and who reads our message; no price anywhere', async () => {
     const order = await makeOrder([zips('60'), lining('30'), leather('100', 2)])
     const seen = await windowOf(order)
-    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: 'A1-QUA', may: { tell: true, takeBack: true, photos: true } })
+    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: 'A1-QUA', may: { tell: true, takeBack: true, photos: true, letter: true } })
     expect(seen.lines.map((line: Json) => [line.item.tracking, line.open, line.uom, line.hides, line.waitsTest])).toEqual([['NONE', '60.0000', 'PCS', null, false], ['LOT', '30.0000', 'M', null, false], ['HIDE', '100.0000', 'FT2', 2, true]])
     // The seed's lining and leather lie on the leather rack; the zip was never here: the store.
     expect(seen.lines.map((line: Json) => line.place.why)).toEqual(['STORE', 'LAST', 'LAST'])
@@ -244,7 +248,7 @@ describe('put in stock', () => {
     expect(done).toMatchObject({ things: 1, missing: [{ name: 'Seed mesh lining, Grey', quantity: '10.0000', uom: 'M' }] })
     expect(await tells(done.receipt.id)).toBe('TOLD')
     const mail = textOf(h.ses.mails.at(-1)!.raw)
-    for (const text of [order.number, 'Manca:', '10 M Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
+    for (const text of [order.number, 'Manca:', '10 m Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
   })
 
@@ -264,9 +268,13 @@ describe('put in stock', () => {
 
 /** A picture's bytes (made up) announced on the bad delivery, sent to the local store and confirmed. */
 async function photo(claimId: string): Promise<void> {
-  const body = Buffer.from(`made-up jpeg bytes ${newId()}`)
+  // As a phone writes it: with the place and the camera in it.
+  const body = await sharp({ create: { width: 320, height: 200, channels: 3, background: { r: 120, g: 30, b: counter % 200 } } })
+    .withExif({ IFD0: { Make: 'Made-up phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '45/1 27/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '9/1 11/1 0/1' } })
+    .jpeg()
+    .toBuffer()
   const url = `/purchasing/claims/${claimId}/photos`
-  const announced = await ok('warehouse', 'POST', url, { originalName: 'zip.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
+  const announced = await ok('warehouse', 'POST', url, { originalName: 'Brand_0104_zip.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
   expect(sent.statusCode, sent.body).toBe(200)
   await ok('warehouse', 'POST', `${url}/${announced.file.id}/complete`)
@@ -295,13 +303,32 @@ describe('not good', () => {
     ])
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'DRAFT', sent: false, remedy: 'REPLACEMENT' })
     await photo(done.badDelivery.id)
+    // A second picture that came from another customer's order (used on this bad delivery): it stays here.
+    await photo(done.badDelivery.id)
+    const [theirs] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'PHOTO' ORDER BY "createdAt" DESC, id DESC LIMIT 1`, [done.badDelivery.id])
+    const original = newId()
+    await admin('BEGIN')
+    try {
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(`INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || jsonb_build_object('id', $1::text, 'recordType', 'SalesOrder', 'recordId', (SELECT id::text FROM "SalesOrder" WHERE number = 'SEED-SO-0002' LIMIT 1), 'category', NULL, 'storageKey', f."storageKey" || '-original'))).* FROM "StoredFile" f WHERE f.id = $2`, [original, theirs!.id])
+      await admin(`UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, [theirs!.id, original])
+    } finally {
+      await admin('COMMIT')
+    }
     expect(await tells(done.receipt.id)).toBe('TOLD')
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'SENT', sent: true, remedy: 'REPLACEMENT' })
     const sent = h.ses.mails.at(-1)!
     const mail = textOf(sent.raw)
-    for (const text of [order.number, 'DN 4472', '12 PCS Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
+    for (const text of [order.number, 'DN 4472', '12 pz Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
-    expect(sent.raw.toString()).toContain('zip.jpg')
+    // The picture alone, by a name in the supplier's language: not how our file was called, nor where it was taken.
+    const raw = sent.raw.toString()
+    expect(raw).not.toContain('Brand_0104')
+    const part = /Foto 1\.jpg[\s\S]*?\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/.exec(raw.slice(raw.lastIndexOf('Foto 1.jpg')))!
+    const picture = await sharp(Buffer.from(part[1]!, 'base64')).metadata()
+    expect(picture).toMatchObject({ format: 'jpeg', width: 320, height: 200 })
+    expect(picture.exif).toBeUndefined()
+    expect(await admin(`SELECT "originalName" AS name FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'ATTACHMENT' AND 'PARTNER' = ANY(visibility::text[])`, [done.badDelivery.id])).toEqual([{ name: 'photo-1.jpg' }])
     expect(await admin(`SELECT DISTINCT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'SENT' }])
     // The same job once more tells nobody twice.
     const mails = h.ses.mails.length
@@ -324,10 +351,23 @@ describe('not good', () => {
     expect(await admin(`SELECT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'CLOSED' }])
   })
 
+  it('taken back on the old record’s page its unsent bad delivery goes too, and nothing is told later', async () => {
+    const order = await makeOrder([zips('20')])
+    const mails = h.ses.mails.length
+    const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], came: '20', notGood: { fault: 'BROKEN', quantity: '3' } }], tell: 'MAIL' })
+    expect((await claimOf(done.badDelivery.id)).status).toBe('DRAFT')
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "GoodsReceipt" WHERE id = $1`, [done.receipt.id])
+    await ok('warehouse', 'POST', `/inventory/receipts/${done.receipt.id}/reverse`, { version: row!.version, reason: 'The wrong delivery (made-up).' }, 201)
+    expect((await claimOf(done.badDelivery.id)).status).toBe('CANCELLED')
+    expect(await admin(`SELECT DISTINCT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'CLOSED' }])
+    expect(await tells(done.receipt.id)).toBe('SETTLED')
+    expect(h.ses.mails.length).toBe(mails)
+  })
+
   it('a person who may not write to a supplier: the part is on hold, nobody is told, telling is refused', async () => {
     const order = await makeOrder([lining('20')])
     const line = { purchaseOrderLineId: order.lines[0], came: '20', notGood: { fault: 'BROKEN', quantity: '4' } }
-    expect((await windowOf(order, 'operator')).may).toEqual({ tell: false, takeBack: false, photos: false })
+    expect((await windowOf(order, 'operator')).may).toEqual({ tell: false, takeBack: false, photos: false, letter: false })
     await press(order, { lines: [line], tell: 'MAIL' }, 'operator', 403)
     const done = await press(order, { lines: [line] }, 'operator')
     expect(done).toMatchObject({ onHold: [{ quantity: '4.0000' }], badDelivery: null, telling: null })
@@ -423,5 +463,76 @@ describe('the tab', () => {
     expect((await ok('viewer', 'GET', '/inventory/deliveries')).coming.every((entry: Json) => entry.mayReceive === false)).toBe(true)
     expect((await ok('warehouse', 'GET', '/inventory/deliveries/counts')).deliveries).toBeGreaterThanOrEqual(2)
     expect((await ok('warehouse', 'GET', `/inventory/deliveries?q=${late.number}`)).coming.map((entry: Json) => entry.purchaseOrderId)).toEqual([late.id])
+  })
+})
+
+describe('what customers send themselves', () => {
+  const asSeed = async (sql: string, values: unknown[]) => {
+    await admin('BEGIN')
+    try {
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(sql, values)
+    } finally {
+      await admin('COMMIT')
+    }
+  }
+  it('is named only to who works where it is made; what no plant makes yet, to every plant of the company', async () => {
+    await admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(NULL::"Site", to_jsonb(s) || jsonb_build_object('id', $1::text, 'code', 'A9', 'name', 'Made-up second plant'))).* FROM "Site" s WHERE s.id = $2`, [OTHER_PLANT, A.siteA1])
+    const [line] = await admin<{ id: string; order: string; party: string; number: string; bom: string; revision: string }>(
+      `SELECT l.id, o.id AS "order", o."partyId" AS party, o.number, b.id AS bom, b."revisionId" AS revision FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" CROSS JOIN LATERAL (SELECT * FROM "BomLine" WHERE "itemId" = $1 LIMIT 1) b WHERE o.number = 'SEED-SO-0002' ORDER BY l.seq LIMIT 1`,
+      [A.lining],
+    )
+    await asSeed(`INSERT INTO "CustomerMaterial" (id, "tenantId", "companyId", "partyId", "orderId", "orderLineId", "bomRevisionId", "bomLineId", "itemId", "itemColourId", uom, "expectedQuantity", "receivedQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'M', 7, 3, now())`, [newId(), A.tenant, A.companyA, line!.party, line!.order, line!.id, line!.revision, line!.bom, A.lining, A.liningGRY])
+    const seen = async (session: string) => ((await ok(session, 'GET', '/inventory/deliveries')).fromCustomers as Json[]).map((row) => [row.number, row.mayReceive])
+    await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [line!.id, A.siteA1])
+    expect(await seen('operator')).toEqual([[line!.number, true]])
+    expect(await seen('viewer')).toEqual([[line!.number, false]])
+    expect(await seen('otherPlant')).toEqual([])
+    await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = NULL WHERE id = $1`, [line!.id])
+    expect(await seen('otherPlant')).toEqual([[line!.number, true]])
+  })
+
+  it('"that is all, go on": it is not waited for any more, with who and when; it is taken back, and only who may take goods in says it', async () => {
+    const row = async () => ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const { orderId, number } = await row()
+    expect(await row()).toMatchObject({ saidAll: null, things: 1 })
+    const all = '/inventory/receipts/customer/all'
+    await refused('viewer', 'POST', all, { orderId, all: true }, 403)
+    // Kept to a supplier, or to another customer: this order is not there for them.
+    await refused('kept', 'POST', all, { orderId, all: true }, 404)
+    await refused('operator', 'POST', all, { orderId, all: false }, 409)
+    await ok('operator', 'POST', all, { orderId, all: true })
+    const [kept] = await admin<{ expected: string; received: string; by: string; at: Date | null }>(`SELECT "expectedQuantity"::text AS expected, "receivedQuantity"::text AS received, "saidAllById" AS by, "saidAllAt" AS at FROM "CustomerMaterial" WHERE "orderId" = $1`, [orderId])
+    expect(kept).toMatchObject({ expected: '7.0000', received: '3.0000', by: IDS.operator, at: expect.any(Date) })
+    expect(await row()).toMatchObject({ number, things: 1, saidAll: { at: expect.any(String) }, mayReceive: true })
+    // There is nothing to take in for it, and it is not said twice.
+    await refused('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`, undefined, 409)
+    await refused('operator', 'POST', all, { orderId, all: true }, 409)
+    await ok('second', 'POST', all, { orderId, all: false })
+    expect(await row()).toMatchObject({ saidAll: null })
+    expect((await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)).lines).toHaveLength(1)
+    expect((await admin<{ action: string; actor: string }>(`SELECT action, "actorId" AS actor FROM "AuditLog" WHERE "recordId" = $1 AND action LIKE 'inventory.customerSen%' ORDER BY at`, [orderId])).map((entry) => [entry.action, entry.actor])).toEqual([
+      ['inventory.customerSentAll', IDS.operator],
+      ['inventory.customerSendsMore', IDS.second],
+    ])
+    expect((await admin<{ change: string }>(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE type = 'customer_material.changed' AND subject = $1 ORDER BY "occurredAt", id`, [orderId])).map((event) => event.change)).toEqual(['SAID_ALL', 'MORE_COMES'])
+  })
+
+  it('goods and "that is all" in one press; the delivery taken back, it is waited for again; a closed order waits for nothing', async () => {
+    const row = async () => ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const { orderId, customer } = await row()
+    const window = await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)
+    const goods = { siteId: A.siteA1, partyId: customer.id, orderId, locationId: window.places[0].id, thatIsAll: true, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '2', uom: 'M' }] }
+    const came = (await ok('warehouse', 'POST', '/inventory/receipts/customer', goods, 201)).receipt
+    const kept = async () => (await admin<{ received: string; said: boolean }>(`SELECT "receivedQuantity"::text AS received, "saidAllAt" IS NOT NULL AS said FROM "CustomerMaterial" WHERE "orderId" = $1`, [orderId]))[0]
+    expect(await kept()).toEqual({ received: '2.0000', said: true })
+    expect(await row()).toMatchObject({ saidAll: { at: expect.any(String) } })
+    await ok('warehouse', 'POST', `/inventory/deliveries/${came.id}/back`, { reason: 'Made-up.' })
+    expect(await kept()).toEqual({ received: '0.0000', said: false })
+    expect(await row()).toMatchObject({ saidAll: null, mayReceive: true })
+    const [was] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId])
+    await asSeed(`UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = $1`, [orderId])
+    await refused('operator', 'POST', '/inventory/receipts/customer/all', { orderId, all: true }, 409)
+    await asSeed(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [orderId, was!.status])
   })
 })

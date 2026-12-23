@@ -1,3 +1,4 @@
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { KIND_RULES, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { isQuiet, quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
@@ -58,7 +59,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
       locale,
       sender: asker ? { userId: asker.id, name: asker.displayName, email: asker.email } : null,
       // The same words as the ask's own mail (orders/ask-revised.ts): the customer's number of its order, never an amount.
-      mail: { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerRecordWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: refs.own(request.question), dueAt: request.dueAt },
+      mail: { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerRecordWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: inLanguage(refs.own(request.question), locale), dueAt: request.dueAt },
     }
   })
   if (!facts) return false
@@ -80,6 +81,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
 export function quietAskMailHandler(): EventHandler {
   return defineHandler({
     name: QUIET_ASK_MAIL_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['approval_request.asked'],
     delayMs: quietAskWaitMs,
     async handle(event, tools) {

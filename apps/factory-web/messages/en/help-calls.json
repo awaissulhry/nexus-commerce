@@ -67,7 +67,9 @@
     "SEEN": "Acknowledged",
     "ON_THE_WAY": "On the way",
     "SOLVED": "Resolved",
-    "CANCELLED": "Cancelled"
+    "CANCELLED": "Cancelled",
+    "LAPSED": "Not closed by anybody",
+    "MOVED": "Called again from another place"
   },
   "chart": {
     "title": "Calls by hour · {site}",
@@ -157,8 +159,8 @@
   },
   "keys": {
     "title": "Keys",
-    "ack": "Acknowledge the call shown",
-    "done": "Done: solved, with how",
+    "ack": "Acknowledge the call shown (never for a person hurt)",
+    "done": "Done: solved, with how (never for a person hurt)",
     "next": "Next / previous call"
   },
   "person": {
@@ -197,6 +199,10 @@
     "job": "Open a maintenance job",
     "cancel": "Cancel call",
     "coming": "On my way",
+    "here": "I am here",
+    "cannotCome": "I cannot come",
+    "thereSince": "There since {time}",
+    "comesSince": "On the way since {time}, not there yet",
     "ack": "Acknowledge",
     "done": "Done",
     "timeline": "What happened",
@@ -219,7 +225,13 @@
     "resolution": "How it was solved",
     "outcome": "What it led to",
     "noOutcome": "Nothing named yet",
-    "legal": "These are this call's times. Response times are never shown, grouped or totalled by person."
+    "legal": "These are this call's times. Response times are never shown, grouped or totalled by person.",
+    "came": "Who came",
+    "cameThere": "Said it at {time}, was there at {there}",
+    "cameOnly": "Said it at {time}",
+    "cameNot": "Said it at {time}, then could not come",
+    "healthHidden": "Kept for the safety people: it is about somebody’s health.",
+    "report": "Accident report {number}"
   },
   "step": {
     "SENT": "Sent",
@@ -248,7 +260,8 @@
     "MaintenanceJob": "A maintenance job",
     "MaintenanceRequest": "A machine request",
     "Nonconformance": "A nonconformance (NCR)",
-    "Task": "A task"
+    "Task": "A task",
+    "HelpCall": "The new call"
   },
   "solve": {
     "title": "Mark the call solved",
@@ -265,6 +278,12 @@
     "do": "Mark solved",
     "doN_one": "Mark {count} solved",
     "doN_other": "Mark {count} solved"
+  },
+  "here": {
+    "title": "Are you with the hurt person now?",
+    "body": "After “Yes” the call is quiet, until the person calls again.",
+    "no": "No, not yet",
+    "do": "Yes, I am with them"
   },
   "cancel": {
     "title": "Cancel this call?",
@@ -300,6 +319,7 @@
     "RETIRED": "retired"
   },
   "announce": {
+    "hurt": "A person is hurt: a new help call",
     "raised": "New help call: {kind}"
   },
   "notice": {
@@ -307,6 +327,10 @@
     "acked_other": "{count} calls acknowledged.",
     "coming_one": "The station sees that you are on the way.",
     "coming_other": "The stations see that you are on the way.",
+    "here_one": "The caller reads that you are there.",
+    "here_other": "The caller reads that you are there.",
+    "cannotCome_one": "Taken back. If nobody else comes, the call rings again.",
+    "cannotCome_other": "Taken back. If nobody else comes, the call rings again.",
     "solved_one": "{count} call solved.",
     "solved_other": "{count} calls solved.",
     "cancelled_one": "The call is cancelled.",

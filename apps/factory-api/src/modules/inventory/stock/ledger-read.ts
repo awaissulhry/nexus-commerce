@@ -99,6 +99,8 @@ interface Extras {
   readonly writeOffs: ReadonlyMap<string, string>
   readonly users: ReadonlyMap<string, string>
   readonly orders: ReadonlyMap<string, string>
+  /** Moves of counts that needed a second person. */
+  readonly needsTwo: ReadonlySet<string>
   readonly valuations: ReadonlyMap<string, { method: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal; valueAmount: number; currency: string }>
   readonly withCost: boolean
   readonly locationId: string | null
@@ -117,6 +119,8 @@ async function extrasFor(client: FactoryClient, rows: readonly MoveData[], conte
       ? client.stockValuation.findMany({ where: { moveId: { in: rows.map((row) => row.id) } }, select: { moveId: true, method: true, quantity: true, unitCost: true, valueAmount: true, currency: true } })
       : Promise.resolve([]),
   ])
+  const counted = rows.flatMap((row) => (row.reason === 'COUNT' ? [row.id] : []))
+  const big = counted.length > 0 ? await client.stockCountLine.findMany({ where: { moveId: { in: counted }, count: { is: { approvalRequired: true } } }, select: { moveId: true } }) : []
   // A write-off's id is its first move's (`…:1`): found by its group key for the rows of a write-off.
   const groups = [...new Set(rows.flatMap((row) => (writeOffOf(row) ? [writeOffGroupOf(row.idempotencyKey)!] : [])))]
   const firsts = groups.length > 0 ? await client.stockMove.findMany({ where: { idempotencyKey: { in: groups.map((group) => `${group}:1`) } }, select: { id: true, idempotencyKey: true } }) : []
@@ -124,6 +128,7 @@ async function extrasFor(client: FactoryClient, rows: readonly MoveData[], conte
     writeOffs: new Map(firsts.map((row) => [writeOffGroupOf(row.idempotencyKey)!, row.id])),
     users: new Map(users.map((user) => [user.id, user.displayName])),
     orders: new Map(orders.map((order) => [order.id, order.number])),
+    needsTwo: new Set(big.map((row) => row.moveId!)),
     valuations: new Map(valuations.map((row) => [row.moveId, row])),
     withCost,
     locationId,
@@ -170,6 +175,7 @@ function rowOf(move: MoveData, extras: Extras): LedgerRow {
     note: move.note,
     reversalOfId: move.reversalOfId,
     reversedById: move.reversals[0]?.id ?? null,
+    needsTwo: extras.needsTwo.has(move.id),
     postedBy: {
       audience,
       name: audience === 'OFFICE' && move.createdById ? (extras.users.get(move.createdById) ?? null) : null,

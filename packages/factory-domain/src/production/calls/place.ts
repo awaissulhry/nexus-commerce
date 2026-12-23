@@ -25,7 +25,7 @@ export function readerLocaleOf(locale: string | null | undefined, company: Place
 export interface CallPlaceFacts {
   /** The sender does not stand at the station the call hangs on. */
   readonly standsElsewhere: boolean
-  /** The place they said; null: not said yet (or they stand at the station). */
+  /** The place they said; null: not said yet (or they stand at the station). A person hurt at a station: where they may be since (stationShown). */
   readonly place: string | null
 }
 
@@ -35,15 +35,19 @@ export function placeText(words: string | null | undefined): string | null {
   const line = (words ?? '').replace(/\s+/g, ' ').trim().slice(0, PLACE_MAX).trim()
   return line === '' ? null : line
 }
+const BEHIND = ' · '
 /** A station as the place of a sender whose call is out already and hangs somewhere else. */
-export const placeOfStation = (station: { readonly code: string; readonly name: string }): string => placeText(`${station.code} · ${station.name}`)!
+export const placeOfStation = (station: { readonly code: string; readonly name: string }): string => placeText(`${station.code}${BEHIND}${station.name}`)!
+
+/** A department as the place of a sender, with the station they picked there by hand behind it: "Stitching", "Stitching · SEW-01 · Sewing 1". */
+export const placeOfDepartment = (department: string, picked: { readonly code: string; readonly name: string } | null = null): string => placeText(picked ? `${department}${BEHIND}${placeOfStation(picked)}` : department)!
 
 /** What a call shows in the place of a station: its short name and its line under it. */
-const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string }>> = Object.freeze({
-  en: { unknown: 'Place not known', ask: 'Ask the person', said: 'Said by the person', basket: 'With the basket' },
-  it: { unknown: 'Luogo non noto', ask: 'Chiedi alla persona', said: 'Detto dalla persona', basket: 'Con il cesto' },
+const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string; readonly maybe: string }>> = Object.freeze({
+  en: { unknown: 'Place not known', ask: 'Ask the person', said: 'Said by the person', basket: 'With the basket', maybe: 'called again from a phone: maybe near {place}' },
+  it: { unknown: 'Luogo non noto', ask: 'Chiedi alla persona', said: 'Detto dalla persona', basket: 'Con il cesto', maybe: 'ha richiamato da un telefono: forse vicino a {place}' },
   // Draft words: a native reader checks them.
-  ur: { unknown: 'جگہ معلوم نہیں', ask: 'اس شخص سے پوچھیں', said: 'اس شخص نے بتایا', basket: 'ٹوکری کے ساتھ' },
+  ur: { unknown: 'جگہ معلوم نہیں', ask: 'اس شخص سے پوچھیں', said: 'اس شخص نے بتایا', basket: 'ٹوکری کے ساتھ', maybe: 'فون سے دوبارہ بلایا: شاید {place} کے پاس' },
 })
 
 /** A department with its names: the place a sender tapped is one of them, in the language the company keeps. */
@@ -54,18 +58,26 @@ export interface NamedPlace {
 }
 const namesOf = (place: NamedPlace): Readonly<Record<string, string>> =>
   Object.fromEntries(Object.entries(place.nameI18n && typeof place.nameI18n === 'object' ? place.nameI18n : {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
+/** The warehouse is no department of the factory, and a person can stand there: its own word, read in each language as a department's name is. */
+export const WAREHOUSE_PLACE = Object.freeze({ name: 'Warehouse', shortName: 'Warehouse', nameI18n: Object.freeze({ en: 'Warehouse', it: 'Magazzino', ur: 'گودام' }) }) satisfies NamedPlace
+
 /** Every word a department goes by. */
 export const placeNamesOf = (place: NamedPlace): string[] => [...new Set([place.name, place.shortName, ...Object.values(namesOf(place))])]
 
 /**
- * A kept place in the language of who reads it: "Cucitura" is "Stitching" for an English reader. Only a department's name is turned; a line,
+ * A kept place in the language of who reads it: "Cucitura" is "Stitching" for an English reader. Only a department's name and the warehouse's is turned; a line,
  * a station and a person's own words stay as they are, and so does a name that two departments share with different words for this reader.
  */
 export function placeFor(place: string, departments: readonly NamedPlace[], locale: ReaderLocale): string {
   const plain = (words: string) => words.trim().toLocaleLowerCase('en')
-  const words = new Set(departments.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place))).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
+  const named = (among: readonly NamedPlace[]) => among.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place)))
+  const own = named(departments)
+  const words = new Set((own.length > 0 ? own : named([WAREHOUSE_PLACE])).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
   const [one] = words
-  return words.size === 1 && one ? one : place
+  if (words.size === 1 && one) return one
+  // A department with the station behind it: the department is turned, the station keeps its name.
+  const at = words.size === 0 ? place.indexOf(BEHIND) : -1
+  return at < 0 ? place : `${placeFor(place.slice(0, at), departments, locale)}${place.slice(at)}`
 }
 
 /**
@@ -78,6 +90,18 @@ export function placeShown(place: string | null, locale: ReaderLocale, basket: s
   return basket === null ? { code: words.unknown, name: words.ask } : { code: basket, name: words.basket }
 }
 
+/**
+ * The station of a call sent from it. A person hurt who called again from a phone whose department was picked before may still be there, or may
+ * not: nobody can know, so both are said (`maybe`: that department, in the reader's language).
+ */
+export const stationShown = (station: string, maybe: string | null, locale: ReaderLocale): string => (maybe === null ? station : `${station}${BEHIND}${SHOWN[locale].maybe.replace('{place}', maybe)}`)
+/** The same as a line of its own, under the station: a sentence with the station in it is not the same in every language. */
+export const maybeShown = (maybe: string | null, locale: ReaderLocale): string | null => {
+  if (maybe === null) return null
+  const words = SHOWN[locale].maybe.replace('{place}', maybe)
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 // ---- how it is told where no page shows it: the bell, the mail, the push ----------------------------------------------------------
 
 /** STATION: "from station SEW-01"; NEAR: "near Stitching"; BASKET: "about basket B-0431"; TEAM: "of team A"; UNKNOWN: "place not known". */
@@ -88,9 +112,9 @@ export type ToldPlace = (typeof TOLD_PLACES)[number]
  * The place a notice names, and its word. A team leader's ask is the team's; a call that says its place names that; one about a basket
  * the basket; else nobody knows it yet and the notice says so. Only a call from the station it hangs on names that station.
  */
-export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: PlaceLocale): { readonly told: ToldPlace; readonly label: string } {
+export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: ReaderLocale): { readonly told: ToldPlace; readonly label: string } {
   if (call.team !== null) return { told: 'TEAM', label: call.team }
-  if (!call.standsElsewhere) return { told: 'STATION', label: call.stationCode }
+  if (!call.standsElsewhere) return { told: 'STATION', label: stationShown(call.stationCode, call.place, locale) }
   if (call.place !== null) return { told: 'NEAR', label: call.place }
   return call.basket === null ? { told: 'UNKNOWN', label: placeShown(null, locale).code } : { told: 'BASKET', label: call.basket }
 }

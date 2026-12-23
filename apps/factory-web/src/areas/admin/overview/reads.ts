@@ -1,4 +1,5 @@
 import type { ApiClient } from '../../../lib/api/client'
+import { phonesLineOf, readPhones } from '../../production/calls/phones/model'
 import { listAccounts } from '../connections/api'
 import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
@@ -13,8 +14,9 @@ export const overviewReads = (api: ApiClient): Record<ReadName, () => Promise<un
   devices: () => listDevices(api),
   printers: () => listPrinters(api),
   privacy: () => privacyOverview(api),
-  accounts: () => listAccounts(api, { provider: 'SDI' }),
+  accounts: () => listAccounts(api),
   workers: () => listWorkers(api),
+  phones: () => readPhones(api, null).then((answer) => ({ switchedOn: answer.ready, line: phonesLineOf(answer) })),
 })
 
 /** All of them at once, each only when the person may read it. */

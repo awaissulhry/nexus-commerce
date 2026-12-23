@@ -54,6 +54,8 @@ const line = z.object({
   substituted: z.string(),
   toPick: z.string(),
   covered: z.boolean(),
+  /** The substitutes of the line: how much each one was approved for (the substitute's base unit). */
+  substitutes: z.array(z.object({ id: z.string(), status: z.string(), baseQuantity: z.string() })).optional(),
 })
 
 const walkSchema = z.object({
@@ -89,7 +91,8 @@ export const keptWalk = (workOrderId: string): Remembered<Walk> | null => WALKS.
 
 export interface StopIssueBody {
   readonly code: string
-  readonly fromLocationId: string
+  /** Left out: a lot that is not on the walk is taken where it lies. */
+  readonly fromLocationId?: string
   readonly quantity?: string
 }
 
@@ -106,13 +109,13 @@ export const pickOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean,
     payload: { workOrderId, ...body, occurredAt },
     attempt: (clientEventId) =>
       floorWrite(api, 'POST', `/inventory/picking/work-orders/${seg(workOrderId)}/issue`, { body: { ...body, occurredAt }, schema: issueAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
-        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issue.baseQuantity } } : outcome,
+        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issue.baseQuantity, moveId: outcome.value.issue.id as string | null } } : outcome,
       ),
   })
 }
 
 /** An approved substitute's stop, online first: a network failure keeps it on the tablet with the same body. */
-export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: StopIssueBody) => {
+export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: Partial<StopIssueBody> & { readonly hideIds?: readonly string[] }) => {
   // owr-a-gh6 (A8): one time for the try and the kept issue.
   const occurredAt = new Date().toISOString()
   return onlineFirst(queue, {
@@ -121,7 +124,7 @@ export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: bo
     payload: { substitutionId, ...body, occurredAt },
     attempt: (clientEventId) =>
       floorWrite(api, 'POST', `/inventory/substitutions/${seg(substitutionId)}/issue`, { body: { ...body, occurredAt }, schema: substituteAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
-        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issued } } : outcome,
+        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issued, moveId: outcome.value.moveIds[0] ?? null } } : outcome,
       ),
   })
 }

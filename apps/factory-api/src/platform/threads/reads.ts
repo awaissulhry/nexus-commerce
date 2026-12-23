@@ -238,7 +238,14 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
     const target = found.target
     const mark = await caller.withClient((client) => markOf(client, found.thread.id, who.userId))
     const ahead = !mark?.lastReadMessage || mark.lastReadMessage.at < target.at || (mark.lastReadMessage.at.getTime() === target.at.getTime() && mark.lastReadMessageId < target.id)
-    if (ahead) await command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id } }, async (tools) => ({ moved: await moveMark(tools, found.thread, who, target, true) }))
+    const move = () => command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id } }, async (tools) => {
+      const moved = await moveMark(tools, found.thread, who, target, true)
+      // The person's other page was a moment earlier: the mark stands there already, which is no error of this one.
+      if (!moved) tools.audit({ action: 'threads.markRead', recordType: 'Thread', recordId: found.thread.id, companyId: found.thread.companyId, siteId: found.thread.siteId, after: { moved: 'ALREADY' } })
+      return { moved }
+    })
+    // Two pages that make the person's first mark in one moment: the second finds the first's and moves it, or lets it stand.
+    if (ahead) await move().catch((error: unknown) => ((error as { code?: unknown } | null)?.code === 'P2002' ? move() : Promise.reject(error)))
   }
   return { reading: await caller.withClient((client) => readingOf(client, found.thread.id, who, found.thread.words)) }
 }

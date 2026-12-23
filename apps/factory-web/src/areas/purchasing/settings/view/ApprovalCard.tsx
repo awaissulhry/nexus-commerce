@@ -149,7 +149,6 @@ export function ApprovalCard({ model, actions }: { model: PurchasingSettingsMode
         <ul className="fw-pus-notes">
           {facts && facts.length > 0 && <li>{t('approval.facts', { facts: facts.join(', ') })}</li>}
           <li>{t('approval.firstDecides')}</li>
-          <li>{t('approval.comesLater')}</li>
           <li>
             {t('approval.inbox')}{' '}
             <Link className="fw-pus-link" href={inboxHref(model.prefix)}>

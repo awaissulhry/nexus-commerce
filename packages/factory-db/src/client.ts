@@ -1,31 +1,32 @@
 import {
   AuditedPool,
   makeScope,
-  TenantPg,
   TenantScopeError,
   type RuntimeRoleAudit,
   type ScopeDefinition,
   type ScopeValues,
 } from '@nexus/db-kit'
 import type { Pool, PoolClient, PoolConfig } from 'pg'
-import { PrismaClient } from './generated/prisma/client'
+import type { PrismaClient } from './generated/prisma/client'
 import { RUNTIME_ROLES, SCOPE_DEFINITIONS, type Audience } from './roles'
+import { sharedEngine, type SharedEngineOptions } from './shared-engine'
 
 /**
- * The factory's database client: one shared pg pool for the runtime login, audited per connection, and one Prisma
- * client per scope on top of it, each behind db-kit's fail-closed TenantPg adapter.
+ * The factory's database client: one shared pg pool for the runtime login, audited per connection, one shared Prisma
+ * engine on top of it, and one small client per scope in front of that (shared-engine.ts), behind db-kit's fail-closed
+ * tenant adapter.
  *
  * Why one client per scope: Prisma batches some reads of one client into one statement, so a client that switched
  * scope per query could answer one tenant's read with another's rows. A client is made for a scope the first time it
- * is used and kept; at most `clientCapacity` clients live at once, and the least recently used idle one is closed to
- * make room (a busy one never is: a lease waits instead).
+ * is used and kept; about `clientCapacity` are kept, the least recently used idle ones are dropped. A lease never waits
+ * for another CLIENT. It may still wait for a CONNECTION: the pool's are few and shared by every scope. So work inside an open
+ * transaction, which holds one, does not take a second one from there: it reads before the transaction, on its own `tx`, or, where
+ * it must, on the small inner lane (`besideTransaction`, shared-engine.ts).
  *
- * What a client costs (B-W2b-F9, measured with Prisma 7.10): about 86 MB of heap and 95 ms the moment it is made,
- * before any query — Prisma's engine decodes the generated parameterization graph into objects of its own for every
- * client, with no supported way to share them — plus 10-25 MB of query-compiler memory at its first query. So the
- * cache is keyed by exactly what the database walls read, the role and its settings (tenant; site; party), and never
- * by the actor: every actor of one tenant (site, party) shares one client, which is safe because their statements run
- * with the same role and settings. Two tenants, sites or parties never share one.
+ * What it costs (2026-12-22, Prisma 7.10): the engine about 165 MB of heap (ENGINE_HEAP_BOUND_MB), once; each client a fraction
+ * of a megabyte and about a millisecond. The cache is keyed by exactly what the database walls read, the role and its
+ * settings (tenant; site; party), and never by the actor: every actor of one tenant (site, party) shares one client, which
+ * is safe because their statements run with the same role and settings. Two tenants, sites or parties never share one.
  *
  * Use a client only inside the `withScope` callback that lent it.
  */
@@ -45,27 +46,36 @@ export type FactoryScope =
 /** What the runtime login must look like (db-kit's auditRuntimeRole): checked once per physical connection. */
 export const RUNTIME_LOGIN_AUDIT: RuntimeRoleAudit = { roles: RUNTIME_ROLES, inherit: false, setConfigLocked: true }
 
-export interface FactoryDatabaseOptions {
+export interface FactoryDatabaseOptions extends Omit<SharedEngineOptions, 'innerLane'> {
   /** The runtime login's URL (`factory_app`), never the owner's. The caller's env loader checks the host. */
   readonly connectionString: string
   /** Other pg pool settings (size, timeouts). */
   readonly pool?: Omit<PoolConfig, 'connectionString'>
-  /** Most Prisma clients kept at once, one per role and settings. Default DEFAULT_CLIENT_CAPACITY. */
+  /** About how many clients are kept, one per role and settings (busy ones always). Default DEFAULT_CLIENT_CAPACITY. */
   readonly clientCapacity?: number
 }
 
 /**
- * The default number of clients kept: 13 × at most 160 MB of heap (plus 10-25 MB each outside it) stays well under the
- * default ~4 GB heap. One tenant with a few sites and the parties signed in to the portal needs fewer.
- * 2026-11-17 (TH schema waves 5-7, #1556): one client measured 131.45 MB (client.vitest), past the 130 MB bound; as that
- * test says, the capacity went down first (16 → 15) and the bound up (130 → 138): 15 × 138 = 2070 MB ≤ 16 × 130 = 2080 MB,
- * the same total as before.
- * 2026-11-28 (order workflow waves, owb F1): 143.2 MB, past 138; the same way again (15 → 14, 138 → 148):
- * 14 × 148 = 2072 MB ≤ 2080 MB.
- * 2026-11-30 (owr- schema wave 1, owr-b-f1): 149.05 MB on GitHub, past 148; the same way again (14 → 13, 148 → 160):
- * 13 × 160 = 2080 MB ≤ 2080 MB.
+ * The most heap the shared engine may take, and each scope's client in front of it, in MB. Measured 2026-12-22: 165 MB for the
+ * engine (it grows with the schema: 86 MB in early November), 0.1 MB for a new client, 2.7 MB for one that has used every model
+ * there is. client.vitest.test.ts measures both.
  */
-export const DEFAULT_CLIENT_CAPACITY = 13
+export const ENGINE_HEAP_BOUND_MB = 200
+export const CLIENT_HEAP_BOUND_MB = 4
+/**
+ * What the engine's kept query plans may take, in MB (shared-engine.ts, PLAN_CACHE_SIZE). Measured 2026-12-22 with 4,137 different
+ * questions to every model: 50 MB together, 3 KB (a count) to 45 KB (a list with six relations) each. A read by id joined with n others is one
+ * more plan for each n, and grows with n: ask for a long list with `in`, not one by one.
+ */
+export const PLAN_CACHE_HEAP_BOUND_MB = 100
+
+/**
+ * The default number of clients kept, per process: enough that the people of a busy hour find theirs, and few enough to cost
+ * little (64 of at most 4 MB; it could only be 8 while each client had an engine of its own, 165 MB). A scope beyond it is served as well, by a client made again in about a millisecond. What must fit under a process's
+ * heap limit is the whole sum, the start of the program + the engine + the clients: apps/factory-api's
+ * core/memory-budget.vitest.test.ts measures and holds it.
+ */
+export const DEFAULT_CLIENT_CAPACITY = 64
 
 export interface FactoryDatabase {
   /** Runs `work` with the client of this scope. The scope is checked first; a missing tenant, site or party throws. */
@@ -73,6 +83,13 @@ export interface FactoryDatabase {
   /** Closes every client and the pool. */
   close(): Promise<void>
 }
+
+/**
+ * The inner lane (`besideTransaction`, shared-engine.ts): its connections, beside the pool's own, and how long a statement there may
+ * take, and a caller wait for a place. They count in what the database allows: factory-api's core/memory-budget.vitest.test.ts.
+ */
+export const INNER_LANE_CONNECTIONS = 3
+export const INNER_LANE_LIMIT_MS = 5_000
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UUID_KEYS = new Set(['tenantId', 'siteId', 'partyId'])
@@ -116,67 +133,56 @@ export const clientKey = (scope: FactoryScope): string => resolveScope(scope).ke
 
 interface Entry {
   readonly client: FactoryClient
+  /** How many callers hold it now; it is dropped only at 0. */
   active: number
-  used: number
 }
 
 /** The per-scope cache over an existing pool (the pool's owner closes it). Exported for tests; use openFactoryDatabase. */
-export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACITY): FactoryDatabase {
+export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACITY, options: SharedEngineOptions = {}): FactoryDatabase {
   if (!Number.isInteger(clientCapacity) || clientCapacity < 1) throw new Error('clientCapacity must be a positive integer.')
+  const engine = sharedEngine(pool, options)
   const entries = new Map<string, Entry>()
-  const waiting = new Set<() => void>()
   let closed = false
-  // Each Prisma client adds one error listener to the shared pool (removed when it disconnects).
-  if (pool.getMaxListeners() !== 0) pool.setMaxListeners(Math.max(pool.getMaxListeners(), clientCapacity + 10))
 
-  const wake = (): void => {
-    const pending = [...waiting]
-    waiting.clear()
-    for (const resume of pending) resume()
+  function acquire(scope: FactoryScope): Entry {
+    const { definition, values, key } = resolveScope(scope)
+    if (closed) throw new TenantScopeError('scope_closed', 'The factory database is closed.')
+    let entry = entries.get(key)
+    // Taken out and put back: the map's order is the order of last use.
+    if (entry) entries.delete(key)
+    else entry = { client: engine.clientFor(definition, values), active: 0 }
+    entry.active++
+    entries.set(key, entry)
+    trim()
+    return entry
   }
 
-  async function acquire(scope: FactoryScope): Promise<Entry> {
-    const { definition, values, key } = resolveScope(scope)
-    for (;;) {
-      if (closed) throw new TenantScopeError('scope_closed', 'The factory database is closed.')
-      const found = entries.get(key)
-      if (found) {
-        found.active++
-        found.used = Date.now()
-        return found
-      }
-      if (entries.size < clientCapacity) {
-        const entry: Entry = { client: new PrismaClient({ adapter: new TenantPg(pool, definition, values) }), active: 1, used: Date.now() }
-        entries.set(key, entry)
-        return entry
-      }
-      const idle = [...entries].filter(([, entry]) => entry.active === 0).sort((a, b) => a[1].used - b[1].used)[0]
-      if (idle) {
-        entries.delete(idle[0])
-        await idle[1].client.$disconnect()
-      } else {
-        await new Promise<void>((resolve) => waiting.add(resolve))
-      }
+  /** Drops idle clients, the longest unused first, down to the capacity. A dropped client holds nothing: no connection, no engine. */
+  function trim(): void {
+    if (entries.size <= clientCapacity) return
+    for (const [key, entry] of entries) {
+      if (entry.active === 0) entries.delete(key)
+      if (entries.size <= clientCapacity) return
     }
   }
 
   return {
     async withScope(scope, work) {
-      const entry = await acquire(scope)
+      engine.takesConnection()
+      const entry = acquire(scope)
       try {
         return await work(entry.client)
       } finally {
         entry.active--
-        entry.used = Date.now()
-        wake()
+        trim()
       }
     },
     async close() {
       closed = true
-      wake()
       const clients = [...entries.values()].map((entry) => entry.client)
       entries.clear()
       await Promise.allSettled(clients.map((client) => client.$disconnect()))
+      await engine.close()
     },
   }
 }
@@ -187,22 +193,28 @@ export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACI
  * unlocked set_config …) stops the process at boot with every failed check listed.
  */
 export async function openFactoryDatabase(options: FactoryDatabaseOptions): Promise<FactoryDatabase> {
+  // pg's own time limit gives up on a statement and drops those that wait behind it, a ROLLBACK too: the connection would go back
+  // to the pool with its transaction open. PostgreSQL's statement_timeout ends a statement properly.
+  if (options.pool?.query_timeout || new URL(options.connectionString).searchParams.has('query_timeout')) {
+    throw new Error('factory-db: query_timeout is not allowed for this pool (it can leave a transaction open on a pooled connection). Use statement_timeout.')
+  }
   const pool = new AuditedPool({ ...options.pool, connectionString: options.connectionString }, RUNTIME_LOGIN_AUDIT)
-  const connections = openConnections(pool) // fx-9
+  const innerLane = new AuditedPool({ ...options.pool, max: INNER_LANE_CONNECTIONS, statement_timeout: INNER_LANE_LIMIT_MS, idle_in_transaction_session_timeout: INNER_LANE_LIMIT_MS, connectionTimeoutMillis: INNER_LANE_LIMIT_MS, connectionString: options.connectionString }, RUNTIME_LOGIN_AUDIT)
+  const connections = [openConnections(pool), openConnections(innerLane)] // fx-9
   try {
     const connection = await pool.connect()
     connection.release()
   } catch (error) {
-    await pool.end().catch(() => {})
+    await Promise.allSettled([pool.end(), innerLane.end()])
     throw error
   }
-  const clients = scopedClients(pool, options.clientCapacity)
+  const clients = scopedClients(pool, options.clientCapacity, { ...options, innerLane })
   return {
     withScope: (scope, work) => clients.withScope(scope, work),
     async close() {
       await clients.close()
-      await pool.end()
-      await connections.closed() // fx-9
+      await Promise.all([pool.end(), innerLane.end()])
+      await Promise.all(connections.map((one) => one.closed())) // fx-9
     },
   }
 }

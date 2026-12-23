@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
-import { EditModeBar, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { EditModeBar, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
@@ -23,12 +23,13 @@ import {
   companyProblems,
   DEFAULT_FIELDS,
   issueKey,
+  italianCompany,
   LEGAL_FIELDS,
   REGIMES,
-  TIME_ZONES,
   type CompanyDraft,
   type CompanyRecordModel,
 } from '../model'
+import { TimeZoneSelect } from './TimeZoneSelect'
 import { companySiteColumns } from './columns'
 
 export type { CompanyRecordModel } from '../model'
@@ -36,8 +37,9 @@ export type { CompanyRecordModel } from '../model'
 export interface CompanyRecordActions {
   /** Resolve true when saved. */
   onSave?: (before: CompanyDraft, after: CompanyDraft, fields: ReadonlyArray<keyof CompanyDraft>) => Promise<boolean>
-  onArchive?: (archive: boolean) => void
-  onArchiveConfirm?: () => Promise<boolean>
+  /** "Put it away…" and "Open it again" (companies.manage and sites.manage). */
+  onPutAway?: () => void
+  onOpenAgain?: () => void
   onNewSite?: () => void
   /** Enter on a site's row: open the Site record. */
   onOpen?: (href: string) => void
@@ -59,7 +61,7 @@ export interface CompanyRecordActions {
 export function CompanyRecordView({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   return (
     // AdminMessages' catalogues and, for the Calendars tab's label (B-W2a-59), the tab's own.
-    <WithMessages namespaces={['admin', 'records', 'admin-calendars']}>
+    <WithMessages namespaces={['admin', 'records', 'admin-calendars', 'new-company']}>
       <CompanyRecord model={model} actions={actions} thread={thread} calendars={calendars} />
     </WithMessages>
   )
@@ -68,6 +70,7 @@ export function CompanyRecordView({ model, actions, thread, calendars }: { model
 function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   const t = useT('admin')
   const tc = useT('admin-calendars')
+  const tn = useT('new-company')
   const href = (path: string) => adminHref(model.prefix, path)
   const back = { href: href('/companies'), label: t('nav.companies') }
   const company = model.company
@@ -115,7 +118,7 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
         band={{
           back: backLink,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Companies · the legal name · its code in plain words · ONE pill · the
-          // chip (invoicing missing), outlined in its tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
+          // chip (invoicing missing), outlined in its tone · New site · ⋯ (Put it away, the shell's Print INSIDE it, Keyboard).
           title: company.legalName,
           ref: company.code,
           status: <Pill tone={STATUS_TONE[company.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[company.status] ?? 'neutral')}>{t(`status.${company.status}`)}</Pill>,
@@ -130,6 +133,8 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
               {t('org.newSite')}
             </Button>
           ) : undefined,
+          // The way out of a company: its own window says what still stands in it (../../new-company/PutAway).
+          ...(model.can.manageCompanies && model.can.manageSites && !archived ? { more: [{ id: 'putAway', label: tn('away.cardGo'), tone: 'danger' as const, onSelect: () => actions?.onPutAway?.() }] } : {}),
           moreLabel: t('common.moreFor', { name: company.legalName }),
           design: true, // owr-b-6a
         }}
@@ -139,7 +144,19 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {/* B-TH-269: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             {model.notice && <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />}
-            {archived && <Banner tone="info" title={t('company.archivedBanner')} />}
+            {archived && (
+              <Banner
+                tone="info"
+                title={t('company.archivedBanner')}
+                action={
+                  model.can.manageCompanies && model.can.manageSites ? (
+                    <Button size="sm" onClick={() => actions?.onOpenAgain?.()}>
+                      {tn('away.openAgain')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
             {!model.can.manageCompanies && !archived && <Banner tone="info" title={t('record.readOnly')} />}
           </RecordNotices>
           {model.tab === 'legal' && <LegalTab model={model} company={company} actions={actions} />}
@@ -148,7 +165,6 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {model.tab === 'calendars' && model.can.viewCalendars && calendars}
         </div>
       </RecordFrame>
-      <ArchiveConfirm model={model} company={company} actions={actions} />
     </>
   )
 }
@@ -176,6 +192,10 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
     </Field>
   )
 
+  // Italy's own facts (codice fiscale, REA, regime, PEC, SDI) are asked of a company in Italy; of another one only what it already gave.
+  const italian = italianCompany(company, draft.addressCountry)
+  const asked = (value: unknown) => italian || Boolean(value)
+
   if (!editable) {
     return (
       <div className="fw-adm-stack">
@@ -186,13 +206,13 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             items={[
               { label: t('org.field.legalName'), value: company.legalName },
               { label: t('company.field.tradeName'), value: dash(company.tradeName) },
-              { label: t('org.field.vatNumber'), value: dash(company.vatNumber) },
-              { label: t('company.field.fiscalCode'), value: dash(company.fiscalCode) },
-              { label: t('company.field.regimeFiscale'), value: company.regimeFiscale ? t(`company.regime.${company.regimeFiscale}`) : '—' },
-              { label: t('company.field.rea'), value: company.reaOffice && company.reaNumber ? `${company.reaOffice} ${company.reaNumber}` : '—' },
-              { label: t('company.field.shareCapital'), value: dash(company.shareCapital) },
-              { label: t('company.field.soleShareholder'), value: t(company.soleShareholder ? 'common.yes' : 'common.no') },
-              { label: t('company.field.inLiquidation'), value: t(company.inLiquidation ? 'common.yes' : 'common.no') },
+              { label: t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), value: dash(company.vatNumber) },
+              ...(asked(company.fiscalCode) ? [{ label: t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'), value: dash(company.fiscalCode) }] : []),
+              ...(asked(company.regimeFiscale) ? [{ label: t('company.field.regimeFiscale'), value: company.regimeFiscale ? t(`company.regime.${company.regimeFiscale}`) : '—' }] : []),
+              ...(asked(company.reaNumber) ? [{ label: t('company.field.rea'), value: company.reaOffice && company.reaNumber ? `${company.reaOffice} ${company.reaNumber}` : '—' }] : []),
+              ...(asked(company.shareCapital) ? [{ label: t('company.field.shareCapital'), value: dash(company.shareCapital) }] : []),
+              ...(asked(company.soleShareholder) ? [{ label: t('company.field.soleShareholder'), value: t(company.soleShareholder ? 'common.yes' : 'common.no') }] : []),
+              ...(asked(company.inLiquidation) ? [{ label: t('company.field.inLiquidation'), value: t(company.inLiquidation ? 'common.yes' : 'common.no') }] : []),
               { label: t('company.field.address'), value: dash(addressLine(company.address)) },
             ]}
           />
@@ -202,8 +222,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             columns={2}
             labelCase="sentence"
             items={[
-              { label: t('company.field.pec'), value: dash(company.pec) },
-              { label: t('company.field.sdi'), value: dash(company.sdiReceiverCode) },
+              ...(asked(company.pec) ? [{ label: t('company.field.pec'), value: dash(company.pec) }] : []),
+              ...(asked(company.sdiReceiverCode) ? [{ label: t('company.field.sdi'), value: dash(company.sdiReceiverCode) }] : []),
               { label: t('org.field.country'), value: company.country },
               { label: t('company.field.currency'), value: company.currency },
             ]}
@@ -224,13 +244,13 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         event.preventDefault()
       }}
     >
-      <Card header={t('company.legal.identity')} description={t('company.legal.identityHint')} headingLevel={2} padded>
+      <Card header={t('company.legal.identity')} description={t(italian ? 'company.legal.identityHint' : 'company.legal.identityHintAbroad')} headingLevel={2} padded>
         <div className="fw-adm-form">
           {text('legalName', t('org.field.legalName'), { wide: true })}
           {text('tradeName', t('company.field.tradeName'))}
-          {text('vatNumber', t('org.field.vatNumber'), { placeholder: 'IT00000000000' })}
-          {text('fiscalCode', t('company.field.fiscalCode'))}
-          <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
+          {text('vatNumber', t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), italian ? { placeholder: 'IT00000000000' } : {})}
+          {asked(company.fiscalCode) && text('fiscalCode', t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'))}
+          {asked(company.regimeFiscale) && <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
             <Select id="company-regimeFiscale" value={draft.regimeFiscale} onChange={(event) => set('regimeFiscale', event.target.value)}>
               <option value="">{t('company.regime.none')}</option>
               {REGIMES.map((regime) => (
@@ -239,11 +259,11 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
                 </option>
               ))}
             </Select>
-          </Field>
-          {text('reaOffice', t('company.field.reaOffice'), { placeholder: 'MI' })}
-          {text('reaNumber', t('company.field.reaNumber'))}
-          {text('shareCapital', t('company.field.shareCapital'), { hint: t('company.field.shareCapitalHint'), placeholder: '10000.00' })}
-          <div className="fw-adm-toggles fw-adm-form-wide">
+          </Field>}
+          {asked(company.reaOffice) && text('reaOffice', t('company.field.reaOffice'), { placeholder: 'MI' })}
+          {asked(company.reaNumber) && text('reaNumber', t('company.field.reaNumber'))}
+          {asked(company.shareCapital) && text('shareCapital', t('company.field.shareCapital'), { hint: t('company.field.shareCapitalHint'), placeholder: '10000.00' })}
+          {asked(company.soleShareholder || company.inLiquidation) && <div className="fw-adm-toggles fw-adm-form-wide">
             <label className="fw-adm-toggle-row">
               <span>{t('company.field.soleShareholder')}</span>
               <Toggle checked={draft.soleShareholder} onChange={(next) => set('soleShareholder', next)} aria-label={t('company.field.soleShareholder')} />
@@ -252,7 +272,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
               <span>{t('company.field.inLiquidation')}</span>
               <Toggle checked={draft.inLiquidation} onChange={(next) => set('inLiquidation', next)} aria-label={t('company.field.inLiquidation')} />
             </label>
-          </div>
+          </div>}
           {text('line1', t('org.field.line1'), { wide: true, id: 'company-address' })}
           {text('line2', t('company.field.line2'), { wide: true })}
           {text('postalCode', t('org.field.postalCode'))}
@@ -261,12 +281,12 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           {text('addressCountry', t('org.field.country'))}
         </div>
       </Card>
-      <Card header={t('company.legal.invoicing')} description={t('company.legal.invoicingHint')} headingLevel={2} padded>
+      <Card header={t('company.legal.invoicing')} description={t(italian ? 'company.legal.invoicingHint' : 'company.legal.invoicingHintAbroad')} headingLevel={2} padded>
         <div className="fw-adm-form">
-          {text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
-          {text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
+          {asked(company.pec) && text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
+          {asked(company.sdiReceiverCode) && text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
           <Field label={t('company.field.currency')} hint={t('company.field.currencyHint')}>
-            <Input value={company.currency} readOnly />
+            <Input id="company-currency" value={company.currency} readOnly />
           </Field>
         </div>
         <Readiness company={company} />
@@ -277,7 +297,6 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         </Field>
         <p className="fw-adm-hint">{t('company.legal.logoWhere')}</p>
       </Card>
-      <ArchiveCard actions={actions} />
       {changed.length > 0 && (
         <EditModeBar
           count={changed.length}
@@ -306,56 +325,12 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path, italianCompany(company)))}</a>
             </li>
           )
         })}
       </ul>
     </Banner>
-  )
-}
-
-function ArchiveCard({ actions }: { actions?: CompanyRecordActions }) {
-  const t = useT('admin')
-  return (
-    <Card header={t('record.dangerZone')} headingLevel={2} padded>
-      <div className="fw-adm-danger-row">
-        <div>
-          <strong>{t('company.archive.title')}</strong>
-          <span className="fw-adm-hint">{t('company.archive.body')}</span>
-        </div>
-        <Button variant="danger-outline" size="sm" onClick={() => actions?.onArchive?.(true)}>
-          {t('company.archive.action')}
-        </Button>
-      </div>
-    </Card>
-  )
-}
-
-function ArchiveConfirm({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
-  const t = useT('admin')
-  const sites = (model.sites.items ?? []).filter((site) => site.status === 'ACTIVE').length
-  return (
-    <Modal
-      open={!!model.archiving}
-      onClose={() => actions?.onArchive?.(false)}
-      title={t('company.archive.confirmTitle', { name: company.legalName })}
-      size="sm"
-      busy={model.busy}
-      footer={
-        <>
-          <Button onClick={() => actions?.onArchive?.(false)}>{t('common.cancel')}</Button>
-          <Button variant="danger" heldReason={sites > 0 ? t('company.archive.held', { count: sites }) : null} onClick={() => void actions?.onArchiveConfirm?.()}>
-            {t('company.archive.action')}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-adm-modal-body">
-        <p className="fw-adm-intro">{t('company.archive.confirmBody')}</p>
-        {sites > 0 && <Banner tone="warning" title={t('company.archive.inUse', { count: sites })} />}
-      </div>
-    </Modal>
   )
 }
 
@@ -424,7 +399,7 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
       <Card header={t('company.defaults.title')} description={t('company.defaults.hint')} headingLevel={2} padded>
         <div className="fw-adm-form">
           <Field label={t('company.field.currency')} hint={t('company.field.currencyHint')}>
-            <Input value={company.currency} readOnly />
+            <Input id="company-currency" value={company.currency} readOnly />
           </Field>
           <Field label={t('company.field.locale')} hint={t('company.field.localeHint')}>
             <Select value={draft.locale} onChange={(event) => setDraft({ ...draft, locale: event.target.value })}>
@@ -445,13 +420,7 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
             </Select>
           </Field>
           <Field label={t('org.field.timezone')} hint={t('company.field.timezoneHint')}>
-            <Select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}>
-              {[...new Set([draft.timezone, ...TIME_ZONES])].map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </Select>
+            <TimeZoneSelect value={draft.timezone} country={company.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
         <p className="fw-adm-hint">{t('company.defaults.where')}</p>

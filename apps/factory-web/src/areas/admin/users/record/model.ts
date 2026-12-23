@@ -1,4 +1,4 @@
-import type { Assignment, Role, User, Worker } from '../../shared/api'
+import type { Assignment, Role, User, Worker, WorkerLanguage } from '../../shared/api'
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Loaded, Notice, ScopeChoice, ScopeOption, StepUpModel } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
@@ -82,7 +82,8 @@ export interface UserRecordModel {
    * owr-b-95 (the Owner's 12-05 A): the one-time sign-in link the API answered because no mail can go — shown in the
    * open "New sign-in link" window only, forgotten when it closes.
    */
-  signInLink?: { readonly link: string; readonly expiresAt: string } | null
+  /** The link by hand, or the code beside a mailed one (a person who waits for a new phone). */
+  signInLink?: { readonly link?: string; readonly code?: string; readonly expiresAt: string } | null
 }
 
 /** The active people who give roles over every company (the tenant must keep one: users/status.ts, roles). */
@@ -196,6 +197,8 @@ export interface WorkerRecordModel {
   busy?: boolean
   dialogProblem?: string | null
   notice?: Notice | null
+  /** What became of the language just saved, and the window of the letter to the workers it waits for (null: another person writes it). */
+  language?: { readonly saved: WorkerLanguage; readonly letterHref: string | null } | null
   /** A secret shown once (a badge code, a PIN). */
   reveal?: RevealModel | null
   stepUp?: StepUpModel

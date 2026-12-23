@@ -6,12 +6,15 @@ import { MODE_RULES, shownLineOf, type DeviceMode } from '@nexus/factory-domain/
 import { deviceStatus } from '@nexus/factory-domain/auth/floor/status'
 import { ConflictError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mainFloorLanguage } from '@nexus/factory-domain/privacy/floor-languages'
 import { assertCsrf } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { deviceCookieOf, setDeviceCookie } from './cookies'
+import { siteEmergencyNumber } from './emergency'
 import { badgeOnlySignIn, floorCommand, floorContext, isLiveSession, liveDevice, SESSION_SELECT, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSiteToken, parseSiteToken, type SiteToken } from './tokens'
 import type { DEVICE_NETWORKS } from './contract'
+import { admitted, wasRight } from '../token-gate'
 
 /**
  * The enrolled device itself (plan A1 §3.10 "Floor"; features PLT-056, PLT-058, PLT-062), before any operator signs in:
@@ -20,7 +23,7 @@ import type { DEVICE_NETWORKS } from './contract'
  *                              (an HttpOnly cookie): one command claims the code (unused, unexpired, not retired),
  *                              moves the device PENDING → ACTIVE and stores the token's hash, with its audit row.
  *   GET  /floor/device         what the floor app shows before a sign-in: the device, its site and station (with its
- *                              work centre's kind: the tablet's mode), the tenant's language, the site's sign-in rule
+ *                              work centre's kind: the tablet's mode), the site's main language, the site's sign-in rule
  *                              (a badge alone, or badge and PIN), whether someone is signed in, and the roster of the
  *                              site's active workers who have a PIN (names only, for a sign-in by name and PIN).
  *   POST /floor/device/state   the tablet's own state (B-W2a-42; PLT-241; design admin.devices): the floor app's version,
@@ -50,10 +53,12 @@ const notEnrolled = () => new UnauthenticatedError('This device is not enrolled,
 
 /** The live device of the request's device cookie, or a 401. */
 export async function requireDevice(auth: OfficeAuth, request: FastifyRequest): Promise<DeviceRequest> {
-  const token = parseSiteToken(deviceCookieOf(request))
+  const token = admitted(request, parseSiteToken(deviceCookieOf(request)), 'device')
   if (!token) throw notEnrolled()
   const device = await auth.database.withScope(siteScope(token), (client) => liveDevice(client, token))
   if (!device) throw notEnrolled()
+  // Also a line TV and a clock tablet, where nobody ever signs in.
+  wasRight(request, token, 'device', (reply) => setDeviceCookie(reply, token.value))
   return { device, token }
 }
 
@@ -78,7 +83,9 @@ export async function shownLine(client: FactoryClient, device: Pick<FloorDevice,
 
 /** The device's answer (read in its site's floor scope). */
 export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, now: Date) {
-  const [site, station, tenant, current, roster, badgeOnly, line] = await Promise.all([
+  // The people this screen is for: a phone's one person, else every active worker of the site.
+  const readers = device.mode === 'PHONE' && device.personalWorkerId !== null ? { id: device.personalWorkerId } : { siteId: device.siteId }
+  const [site, station, tenant, current, roster, badgeOnly, line, read] = await Promise.all([
     // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
     client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true, timezone: true } }),
     device.stationId ? client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
@@ -93,15 +100,17 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
     }),
     badgeOnlySignIn(client, device.siteId),
     shownLine(client, device),
+    client.worker.groupBy({ by: ['locale'], where: { ...readers, status: 'ACTIVE' }, _count: { _all: true } }),
   ])
+  const language = mainFloorLanguage({ current: site.floorLocales, workersByLanguage: Object.fromEntries(read.map((row) => [row.locale, row._count._all])) }, tenant.defaultLocale)
   return {
     device: { id: device.id, name: device.name, kind: device.kind as 'TABLET' | 'HANDHELD' | 'PC', station: stationRef(station), mode: device.mode },
     rules: modeRulesOf(device.mode),
     line,
-    speech: { lang: speechLang(tenant.defaultLocale) },
+    speech: { lang: speechLang(language) },
     // owr-a-gh7 (A3): the site's clock as the contract names it.
-    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone },
-    defaultLocale: tenant.defaultLocale,
+    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone, emergencyNumber: await siteEmergencyNumber(client, device.siteId) },
+    defaultLocale: language,
     signIn: { badgeOnly },
     operatorSignedIn: current !== null && isLiveSession(current, now),
     roster,
@@ -121,7 +130,7 @@ export async function deviceInfo(auth: OfficeAuth, request: FastifyRequest) {
 export async function enrolDevice(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: { code: string; appVersion?: string | undefined }) {
   assertCsrf(request)
   const refused = () => new UnauthenticatedError('This enrolment code is not valid, was used or has expired. Ask for a new QR code.')
-  const code = parseSiteToken(body.code)
+  const code = admitted(request, parseSiteToken(body.code), 'enrolment')
   if (!code) throw refused()
   const now = auth.clock.now()
   const enrolment = await auth.database.withScope(siteScope(code), (client) =>

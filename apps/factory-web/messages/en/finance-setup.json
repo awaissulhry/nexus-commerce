@@ -1,0 +1,166 @@
+{
+  "topics": {
+    "label": "What is set once about money",
+    "name": {
+      "bank": "Bank account",
+      "terms": "When must they pay?",
+      "reminders": "Reminders",
+      "deposits": "Deposits",
+      "differences": "Small differences",
+      "tax": "Tax and no tax",
+      "taxOffice": "Tax office",
+      "currencies": "Other money",
+      "suppliers": "Paying suppliers",
+      "costing": "What work costs"
+    },
+    "word": {
+      "ready": "Ready",
+      "on": "On",
+      "off": "Off",
+      "missing": "Missing",
+      "look": "Look",
+      "practice": "Practice",
+      "notLinked": "Not linked"
+    },
+    "line": {
+      "bank": {
+        "set": "stands on your invoices",
+        "missing": "no invoice says where to pay"
+      },
+      "terms": {
+        "some_one": "{count} way to choose",
+        "some_other": "{count} ways to choose",
+        "none": "every invoice is due on its own day"
+      },
+      "reminders": {
+        "on_one": "{count} step",
+        "on_other": "{count} steps",
+        "off": "late customers hear nothing by themselves"
+      },
+      "deposits": {
+        "share": "a new quote asks {share} % before the work",
+        "none": "asked only when you type it on the quote"
+      },
+      "differences": {
+        "upTo": "up to {amount}: closed with one press",
+        "none": "no difference is closed with one press",
+        "hidden": "your role does not show amounts"
+      },
+      "tax": {
+        "own_one": "{count} tax code of your own",
+        "own_other": "{count} tax codes of your own",
+        "usual": "the usual rates and reasons",
+        "toConfirm_one": "{count} tax code waits for your bookkeeper",
+        "toConfirm_other": "{count} tax codes wait for your bookkeeper"
+      },
+      "taxOffice": {
+        "linked": "the e-invoices go by themselves",
+        "practice": "practice: nothing leaves the app",
+        "none": "your bookkeeper sends the e-invoices"
+      },
+      "currencies": {
+        "some": "{list}",
+        "none": "only {base}"
+      },
+      "suppliers": {
+        "two": "above {amount} two people say yes",
+        "plain": "big invoices need two people"
+      },
+      "costing": "the cost of a minute and the costing method"
+    },
+    "failed": "What is set could not be read."
+  },
+  "reminders": {
+    "title": "Reminders",
+    "explain": "The app writes the mail when the day comes. You look, and press Send.",
+    "steps": "The steps",
+    "proposal": "These steps are ready to use. Nothing is stored before you save them or switch on.",
+    "ownerOnly": "Only the owner switches reminders on: ask the owner. You can still send one by hand.",
+    "switchOn": "Switch on",
+    "switchOff": "Switch off",
+    "save": "Save",
+    "saveOnly": "Save, leave them off",
+    "daysLate_one": "day late",
+    "daysLate_other": "days late",
+    "daysBefore_one": "day before",
+    "daysBefore_other": "days before",
+    "whenOf": "Step {step}: when",
+    "howOf": "Step {step}: how",
+    "earlier": "One day earlier",
+    "later": "One day later",
+    "how": {
+      "EMAIL": "Mail",
+      "LETTER": "Letter",
+      "CALL": "Call"
+    },
+    "callWords": "You get a task: call them, and write down what they said.",
+    "changeWords": "Change the words…",
+    "remove": "Take step {step} out",
+    "addStep": "Add a step",
+    "interest": {
+      "question": "Do they pay more when they are late?",
+      "NONE": "No",
+      "STATUTORY": "What the law says",
+      "AGREED": "Our own %…",
+      "pct": "Percent a year",
+      "noRate": "The rate of this half year is not typed in yet: the mail names the law, without an amount."
+    },
+    "who": {
+      "question": "Who sends it?",
+      "person": "A person looks first",
+      "itself": "By itself, for customers I pick…"
+    },
+    "minimum": "Below {amount} no reminder is made.",
+    "recovery": "A mail about a late invoice also asks {amount} for the work of asking.",
+    "note": "“What the law says” can cost the customer money. Ask your bookkeeper before you pick it. You can switch reminders off again at any time; a mail that was sent stays sent.",
+    "problem": {
+      "none": "At least one step is needed.",
+      "order": "Step {step} must come later than the step before it.",
+      "pct": "Type a percent a year, above 0 and at most 100."
+    },
+    "words": {
+      "title": "The words of step {step}",
+      "explain": "Your sentence stands after the greeting. The invoices, the sum, the bank account and the greetings come by themselves.",
+      "it": "In Italian",
+      "en": "In English (every other language)",
+      "empty": "Leave a field empty: the app uses its own sentence.",
+      "use": "Use these words"
+    },
+    "done": {
+      "on": "Reminders are on.",
+      "onWaiting_one": "Reminders are on. {count} is ready to look at.",
+      "onWaiting_other": "Reminders are on. {count} are ready to look at.",
+      "off": "Reminders are off. What was sent stays sent."
+    }
+  },
+  "differences": {
+    "title": "Small differences",
+    "explain": "A customer pays some cents too little or too much. Up to this amount one press on the payment closes it. Each one stays written down with who did it, and can be taken back.",
+    "upTo": "Up to ({currency})",
+    "empty": "Empty or 0: no difference is closed this way.",
+    "save": "Save",
+    "problem": "Type an amount like 1.00.",
+    "same": "This is what counts now.",
+    "fromAll": "This comes from the rule for all your companies. Saving here makes a rule for this company only.",
+    "done": {
+      "set": "Differences up to {amount} can be closed with one press.",
+      "none": "No difference is closed with one press any more."
+    },
+    "most": "At most {amount} for one invoice.",
+    "owner": "Only the Owner changes this.",
+    "month": {
+      "title": "Closed this month",
+      "none": "Nothing was closed this way this month.",
+      "app": "The app",
+      "times_one": "1 time",
+      "times_other": "{count} times",
+      "short": "{amount} too little",
+      "over": "{amount} too much"
+    }
+  },
+  "deposits": {
+    "title": "How much before the work?",
+    "explain": "A customer or its payment terms can say another share. You can change it on every quote.",
+    "change": "Change it with the rules for quotes…"
+  }
+}

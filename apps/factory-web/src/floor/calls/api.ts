@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
 
 /**
- * The open calls the person signed in here hears (`GET /production/calls/for-me`, production.calls.answer): a person hurt first, then the
+ * The open calls the person signed in here hears (`GET /production/calls/for-me`, floor.work: a first aider hears a person hurt whatever their role): a person hurt first, then the
  * longest waiting. The office decides who hears a call (factory-domain calls/hearers); this screen only shows it.
  */
 const callForMe = z.object({
@@ -14,13 +15,25 @@ const callForMe = z.object({
   type: z.object({ code: z.string(), kind: z.enum(CALL_KINDS), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()) }),
   group: z.enum(['PROBLEM', 'ASK']).nullable(),
   hurt: z.boolean(),
-  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+  /** `maybe`: where they may be too, a line of its own under the station. */
+  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable().default(null) }),
   basket: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   note: z.string().nullable(),
   by: z.string().nullable(),
+  /** A person hurt whose call names nobody: the device it came from. */
+  device: z.string().nullable().default(null),
   sentAt: z.string(),
   escalated: z.boolean(),
   mine: z.boolean(),
+  /** A person hurt: I am there; who else comes; how often it was rung again; who closed it while I was on the way. */
+  here: z.boolean().default(false),
+  comers: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), minutes: z.number(), here: z.boolean() })).default([]),
+  rung: z.number().default(0),
+  /** I said that I am there, and they called again since: I say it anew. */
+  again: z.boolean().default(false),
+  /** They went to another place: where they were when I was coming. */
+  before: z.string().nullable().default(null),
+  closed: z.enum(CALL_CLOSERS).nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>
 export const callsForMeSchema = z.object({ calls: z.array(callForMe) })

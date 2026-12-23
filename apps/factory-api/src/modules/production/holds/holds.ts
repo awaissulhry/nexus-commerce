@@ -157,6 +157,12 @@ export async function listWorkOrderHolds(caller: CommandCaller, workOrderId: str
   })
 }
 
+/** The views of holds found by another list (its walls first), in its order: `quality/problems` reads what stands still across work orders. */
+export async function listWorkOrderHoldsIn(db: Reader, holdIds: readonly string[]) {
+  const rows = (await db.workOrderHold.findMany({ where: { id: { in: [...holdIds] } }, select: HOLD_COLUMNS })) as HoldRow[]
+  return holdViews(db, rows)
+}
+
 // ---- place -------------------------------------------------------------------------------------------------------------
 
 export interface PlaceWorkOrderHolds {

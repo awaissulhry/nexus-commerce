@@ -182,7 +182,6 @@ export function ApprovalRuleDialog({ model, actions, onClose }: { model: Approva
               </Field>
             </div>
             <Checkbox label={t('rules.dialog.stepUp')} checked={draft.meaning !== null && draft.stepUp} disabled={readOnly || draft.meaning === null} title={draft.meaning === null ? t('rules.dialog.stepUpHeld') : undefined} onChange={(event) => set({ stepUp: event.target.checked })} />
-            <p className="fw-apr-muted">{t('rules.dialog.delegationLater')}</p>
             <section className="fw-apr-test" aria-labelledby="fw-apr-test">
               <div className="fw-apr-band">
                 <h3 id="fw-apr-test" className="fw-apr-h">

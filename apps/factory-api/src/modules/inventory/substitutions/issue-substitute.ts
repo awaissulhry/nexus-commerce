@@ -12,6 +12,7 @@ import { issueInCommand, type IssueInput, type IssueResult } from '../issue/issu
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader } from '../issue/store'
 import { changed, lockSubstitution, readItemsOf, readSubstitution, refuse, substitutionViews, SUBSTITUTION_COLUMNS } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
+import { otherCustomersLotIds } from '../trace/wall'
 
 /**
  * An approved substitute issued with its own moves (B-W2b-298; MES-139: "then issued with its own move"). POST
@@ -56,8 +57,9 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
   if (body.version !== undefined && body.version !== row.version) throw new DomainError('conflict', 'This substitute changed since you looked: read it again.', [{ path: 'body/version', message: `Now version ${row.version}.` }])
   refuse(issueRefusal(row.status as SubstitutionStatus))
   const item = (await readItemsOf(tx, [row.toItemId])).get(row.toItemId)!
+  const notHere = (what: 'hide' | 'lot') => wrongStock(`That is not a ${what} of ${item.code} at this site.`)
 
-  // The stock it names.
+  // The stock it names. Another customer's own lot, and a hide of it, is not said: it answers as one nobody knows.
   const refs: IssueInput[] = []
   let lotUsed: string | null = row.toLotId
   if (item.tracking === 'HIDE') {
@@ -65,15 +67,16 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     const hideIds = [...(body.hideIds ?? [])]
     if (body.code) {
       const hide = await tx.hide.findFirst({ where: { code: body.code.trim() }, select: { id: true } })
-      if (!hide) throw wrongStock(`${body.code.trim()} is not a hide of ${item.code}.`)
+      if (!hide) throw notHere('hide')
       hideIds.push(hide.id)
     }
     if (hideIds.length === 0) throw new ValidationError(`${item.code} is issued hide by hide: scan or name its hides.`, [{ path: 'body/hideIds', message: 'One hide or more.' }])
     const hides = await tx.hide.findMany({ where: { id: { in: hideIds.filter(isUuid) } }, select: { id: true, code: true, itemId: true, lotId: true, siteId: true } })
+    const walled = await otherCustomersLotIds(tx, { id: workOrderId }, hides.map((hide) => hide.lotId))
     const lots = new Set<string>()
     for (const hideId of [...new Set(hideIds)]) {
       const hide = hides.find((entry) => entry.id === hideId)
-      if (!hide || hide.itemId !== item.id || hide.siteId !== row.siteId) throw wrongStock(`That is not a hide of ${item.code} at this site.`)
+      if (!hide || hide.itemId !== item.id || hide.siteId !== row.siteId || walled.has(hide.lotId)) throw notHere('hide')
       if (row.toLotId && hide.lotId !== row.toLotId) throw wrongStock(`Hide ${hide.code} is of another lot than the approved one.`)
       lots.add(hide.lotId)
       refs.push({ hideId: hide.id })
@@ -82,11 +85,15 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
   } else if (item.tracking === 'LOT') {
     let lotId = body.lotId ?? null
     if (!lotId && body.code) lotId = (await tx.lot.findFirst({ where: { code: body.code.trim() }, select: { id: true } }))?.id ?? null
+    if (lotId && lotId !== row.toLotId && (await otherCustomersLotIds(tx, { id: workOrderId }, [lotId])).has(lotId)) {
+      if (body.lotId) throw row.toLotId ? wrongStock('That is another lot than the approved one.') : notHere('lot')
+      lotId = null
+    }
     lotId = lotId ?? row.toLotId
     if (!lotId) throw new ValidationError(`${item.code} is issued by its lot: scan or name it.`, [{ path: 'body/lotId', message: 'The lot.' }])
     if (row.toLotId && lotId !== row.toLotId) throw wrongStock('That is another lot than the approved one.')
     const lot = await tx.lot.findUnique({ where: { id: lotId }, select: { id: true, itemId: true, itemColourId: true, siteId: true, code: true } })
-    if (!lot || lot.itemId !== item.id || lot.siteId !== row.siteId) throw wrongStock(`That is not a lot of ${item.code} at this site.`)
+    if (!lot || lot.itemId !== item.id || lot.siteId !== row.siteId) throw notHere('lot')
     if (lot.itemColourId !== row.toItemColourId) throw wrongStock(`Lot ${lot.code} is of another colour than the approved one.`)
     lotUsed = lot.id
     refs.push({ lotId: lot.id, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })

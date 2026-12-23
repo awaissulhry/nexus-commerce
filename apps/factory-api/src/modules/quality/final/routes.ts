@@ -62,7 +62,7 @@ export default defineRoutes('quality.final', manifest, async (app) => {
 
   app.get('/quality/final/work-orders', { schema: benchWorkOrdersContract }, async (request) => benchWorkOrders(request, request.query))
 
-  app.get('/quality/final/work-orders/:workOrderId', { schema: workOrderFinalContract }, async (request) => workOrderFinal(request, request.params.workOrderId))
+  app.get('/quality/final/work-orders/:workOrderId', { schema: workOrderFinalContract }, async (request) => workOrderFinal(request, request.params.workOrderId, request.query))
 
   app.post('/quality/final/work-orders/:workOrderId/hold', { schema: benchHoldContract }, async (request, reply) =>
     reply.code(201).send(await holdAtBench(request, request.params.workOrderId, request.body, idempotencyKeyFrom(request))),

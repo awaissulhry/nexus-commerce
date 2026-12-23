@@ -1,3 +1,4 @@
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { departmentOfAnswer, type Department } from '../../../lib/department/model'
 import type { RowPicture } from '../../../lib/record-picture/model'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -151,6 +152,16 @@ export const basketWordsOf = (words: { readonly label?: string | null; readonly 
  * pieces" (`piecesWord` says the pieces in the page's language); '' when the read names nothing. */
 export const cardWhatOf = (card: Pick<BoardCard, 'label' | 'pieces'>, piecesWord: (count: number) => string): string =>
   [card.label?.trim() ?? '', typeof card.pieces === 'number' ? piecesWord(card.pieces) : ''].filter((part) => part !== '').join(' · ')
+
+/** What the card says under its number, with the size: "Race jacket · size 52". */
+export const cardWhatWithSize = (what: string, size: string | undefined, sizeWord: (size: string) => string): string => [what, size?.trim() ? sizeWord(size.trim()) : ''].filter((part) => part !== '').join(' · ')
+
+/** The promised day when it is near: today or tomorrow. A day that is over is "late" (lateBy), never this; a farther day is not on the card. */
+export function nearDayOf(card: Pick<BoardCard, 'due' | 'lateBy'>, today: string): 'today' | 'tomorrow' | null {
+  if (!card.due || card.lateBy?.why === 'DAY_OVER') return null
+  if (card.due === today) return 'today'
+  return card.due === plusDays(today, 1) ? 'tomorrow' : null
+}
 
 /** owb-fl-lm8 (look row 29): the number the window's facts line starts with — the order's office number, else the work order's. */
 export const windowNumberOf = (read: { readonly basket: { readonly salesOrderNumber?: string | null; readonly workOrderNumber?: string } } | null): string | null =>

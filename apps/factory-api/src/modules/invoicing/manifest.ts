@@ -1,4 +1,4 @@
-import { defineManifest } from '../../core/manifest'
+import { defineManifest, SIGNED_IN } from '../../core/manifest'
 
 /**
  * Invoices (B-W1-28; A2 SCR-080, SCR-081; FIN-054, FIN-057, FIN-061, FIN-066, FIN-085): office only (a floor, portal or
@@ -40,6 +40,22 @@ export const manifest = defineManifest({
   'POST /invoicing/invoices/from-milestone': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   // Finance settings as invoicing reads them (SCR-083; settings.ts): per company the caller may see invoices of.
   'GET /invoicing/settings': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  // What waits, the papers by any number (invoices.view); the four numbers, each with the right of its own page (a buyer reads one of them).
+  'GET /invoicing/work': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/invoices/sent-elsewhere': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'GET /invoicing/order-papers': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'GET /invoicing/numbers': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
+  // The presses that wait on the server (./presses): asked with the right of their act, taken back with the same one.
+  'GET /invoicing/presses': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/presses/check': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'POST /invoicing/presses/invoices': { audiences: ['office'], permission: 'invoices.issue', scope: 'record' },
+  'POST /invoicing/presses/reminders': { audiences: ['office'], permission: 'receivables.reminders.approve', scope: 'record' },
+  'POST /invoicing/presses/undo': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/presses/:pressId/undo': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'GET /invoicing/invoices/:invoiceId/mail': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/invoices/:invoiceId/mail': { audiences: ['office'], permission: 'email.send', scope: 'record' },
+  'POST /invoicing/invoices/:invoiceId/paper-link': { audiences: ['office'], permission: 'email.send', scope: 'record' },
+  'GET /invoicing/settings/topics': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   // B-W2a-61 (FIN-070; handlers in ./credit-note/from-return.ts): a customer return's credit notes, and their drafts from
   // its decided lines (issued by the routes above, invoices.issue + step-up). No permission of their own.
   'GET /invoicing/returns/:returnId/credit-notes': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
@@ -71,6 +87,7 @@ export const manifest = defineManifest({
   // credit and a cancelled order's credit notes invoices.manage; a run's issue invoices.issue (step-up); the company's
   // deposit rules invoices.depositRules.manage. can() on the company (and the customer of each invoice or order).
   // An invoice's paper and its look (./look.ts): seeing it is invoices.view, writing on a draft's paper invoices.manage.
+  'GET /invoicing/paper-frame': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/papers': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/invoices/:invoiceId/paper': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/invoices/:invoiceId/paper-preview': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },

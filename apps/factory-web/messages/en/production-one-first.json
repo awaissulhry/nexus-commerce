@@ -1,0 +1,21 @@
+{
+  "title": "Make one first",
+  "line": "{order}: one piece is made. The rest waits for the customer’s yes.",
+  "which": "Of which line?",
+  "size": "In which size?",
+  "pieces_one": "{count} piece to make",
+  "pieces_other": "{count} pieces to make",
+  "then_one": "After the customer’s yes, one press makes the other piece.",
+  "then_other": "After the customer’s yes, one press makes the other {count} pieces.",
+  "make": "Make one and print",
+  "rest": "Make the rest",
+  "reading": "The order is being read.",
+  "pickOne": "Pick the piece first.",
+  "busy": "It is being started. Wait a moment.",
+  "stopped": "It was not started",
+  "failed": "It did not work. Try again.",
+  "lost": "No answer. Press again: it is never made twice.",
+  "said": {
+    "made": "{order}: one piece in size {size} is made first."
+  }
+}

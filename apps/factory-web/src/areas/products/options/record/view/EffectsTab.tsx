@@ -16,8 +16,7 @@ import { cellRules, cellTip } from './cells'
 /**
  * Option group › Price & BOM effects (design rec tab option.effects, PRD-208, PRD-081; autosave per cell): what each option
  * does to the garment — BOM lines added (material, quantity, unit, per size), replaced or left out, an operation and its
- * minutes, minutes on the garment, "outside the certificate", and its price surcharge (only with the price grain). The cost
- * of an option comes with costing (W2b-6, FIN-018): its column is listed for the cost grain, "—" until then. Each cell
+ * minutes, minutes on the garment, "outside the certificate", and its price surcharge (only with the price grain). Each cell
  * saves alone at the option's version; the kind never changes (another kind is another effect). Quantities per size are
  * the DS SizeColumns over a size scale the person picks.
  */
@@ -157,17 +156,6 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
       cellClassRules: cellRules(model.cells, 'price'),
       tooltipValueGetter: (params) => cellTip(model.cells, params.data?.id, 'price', tl, t) ?? (params.data?.kind === 'PRICE' ? (priceHeld ?? t('options.priceHint')) : undefined),
     }
-    const cost: ColDef<OptionEffect> = {
-      colId: 'cost',
-      headerName: t('effects.col.cost'),
-      headerTooltip: t('effects.costLater'),
-      minWidth: 130,
-      flex: 0.6,
-      sortable: false,
-      type: 'rightAligned',
-      valueGetter: () => '—',
-      tooltipValueGetter: () => t('effects.costLater'),
-    }
     const sizes: ColGroupDef<OptionEffect>[] =
       scale && anyBySize
         ? [
@@ -191,7 +179,6 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
       amount,
       note,
       ...(model.can.seesPrice ? [price] : []),
-      ...(model.can.seesCost ? [cost] : []),
       ...sizes,
       actionsColumn<OptionEffect>({
         items: (data) => {

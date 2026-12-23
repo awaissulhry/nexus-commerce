@@ -41,6 +41,8 @@ const evidenceView = output({
   /** Why the sale does (or does not) need the evidence, in words. */
   need: z.string(),
   neededBySale: z.boolean(),
+  /** The country it is about: where the shipment goes, or a piece of it that left our warehouse on its own. */
+  toCountry: z.string().nullable(),
   onFile: z.string().nullable(),
   missing: z.string().nullable(),
   papers: z.array(

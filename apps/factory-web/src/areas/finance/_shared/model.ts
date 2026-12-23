@@ -61,6 +61,7 @@ export interface FinanceAbilities {
   manageCompanies: boolean
   viewIntegrations: boolean
   viewNumbering: boolean
+  manageSalesSettings: boolean
   /** The thread's mail (a copy of the invoice to the customer). */
   email: boolean
   price: boolean
@@ -83,6 +84,7 @@ export function abilitiesOf(permissions: readonly string[]): FinanceAbilities {
     manageCompanies: held.has('companies.manage'),
     viewIntegrations: held.has('integrations.view'),
     viewNumbering: held.has('numbering.view'),
+    manageSalesSettings: held.has('sales.settings.manage') && held.has('quotes.view'),
     email: held.has('email.send'),
     price: held.has('money.price'),
   }
@@ -148,6 +150,9 @@ export function parseQuantity(text: string): string | null {
 }
 
 /** Minor units as a plain number to type over ("1872.00" / "1872,00"). */
+/** A payment without the bank's words has a reference the app made: no word of the bank. */
+export { isOwnReference } from '@nexus/factory-domain/payments/payments'
+
 export const amountText = (minor: number, locale: Locale): string => (minor / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.')
 
 /** A decimal the API writes ("450.000000") as a plain number to type over, in the person's language. */
@@ -349,7 +354,7 @@ export function journeyOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmo
 export type NextKind = 'issue' | 'send' | 'fix' | 'sendAgain' | 'recordPayment'
 
 /** The band's primary by state, and why it waits for this person (or null). */
-export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null): { kind: NextKind | null; held: Phrase | null } {
+export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null, /** The company has no connection to the tax office. */ noTaxOffice = false): { kind: NextKind | null; held: Phrase | null } {
   const status = invoice.status
   if (status === 'DRAFT') {
     if (!can.issueInvoices) return { kind: 'issue', held: phrase('held.noIssue') }
@@ -359,9 +364,9 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
   }
   const action = sdi?.state.next.action ?? null
   if (status === 'REJECTED' || action === 'FIX_AND_RESEND') return { kind: 'fix', held: can.issueInvoices ? null : phrase('held.noIssue') }
-  if (status === 'ISSUED' || action === 'SEND') return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if (status === 'ERROR' || action === 'SEND_AGAIN') return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if ((status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
+  if (!noTaxOffice && (status === 'ISSUED' || action === 'SEND')) return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if (!noTaxOffice && (status === 'ERROR' || action === 'SEND_AGAIN')) return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if ((noTaxOffice || status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
     return { kind: 'recordPayment', held: can.recordPayments ? null : phrase('held.noRecord') }
   }
   return { kind: null, held: null }
@@ -384,6 +389,7 @@ export const CHECK_CODES = [
   'SELLER',
   'BUYER',
   'FATTURAPA',
+  'DEPOSIT_NOT_OFF',
   'DEPOSIT_MISSING',
   'DEPOSIT_STATE',
   'DEPOSIT_CURRENCY',
@@ -427,7 +433,8 @@ export function checkOf(problem: { code: string; path: string }): { key: string;
   if (code === 'SERIES') fix = 'series'
   // B-W2b-417: a code not in force and the accountant's switches are fixed in Finance settings; the stamp duty line by "Decide again".
   else if (code === 'TAX_CODE' || code === 'DEBIT_NOTE_OFF' || code === 'SELF_INVOICE_OFF') fix = 'company'
-  else if (code === 'STAMP_DUTY' || code.startsWith('INTENT_') || code.startsWith('SELF_INVOICE_') || code === 'DEBIT_NOTE_TARGET') fix = 'none'
+  // The draft is made again: nothing on it is repaired.
+  else if (code === 'DEPOSIT_NOT_OFF' || code === 'STAMP_DUTY' || code.startsWith('INTENT_') || code.startsWith('SELF_INVOICE_') || code === 'DEBIT_NOTE_TARGET') fix = 'none'
   else if (code.startsWith('DEDUCTION_') || code.startsWith('DEPOSIT_')) fix = 'deduction'
   else if (code.startsWith('PARTY_') || code === 'NO_VIES_PROOF' || code === 'BUYER' || /^(party|buyer|billTo)/.test(path)) fix = 'party'
   else if (code === 'SELLER' || /^(company|seller)/.test(path)) fix = 'company'
@@ -715,12 +722,18 @@ export interface WriteProblem extends Phrase {
 }
 
 /** A refused write as words (never the API's English): a moved record, a state that does not allow it, a reference recorded… */
+/** Why an invoice of goods waits for the invoice of their deposit. */
+export const DEPOSIT_FIRST = ['DEPOSIT_INVOICE_WAITS', 'DEPOSIT_INVOICE_DRAFT', 'DEPOSIT_INVOICE_FIRST'] as const
+
 export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
+    const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
+    if (first) return { key: `problem.write.${first}`, reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', reload: true }
     if (paths.some((path) => path.includes('externalRef'))) return { key: 'problem.write.reference', reload: false }

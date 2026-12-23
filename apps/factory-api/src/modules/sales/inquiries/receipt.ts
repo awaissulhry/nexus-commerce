@@ -213,6 +213,7 @@ async function mailSender(db: Pick<FactoryClient, 'inquiry' | 'partyContact' | '
 export function requestReceiptHandler(options: { readonly runtime?: () => EmailRuntime; readonly clock?: Clock } = {}): EventHandler {
   return defineHandler({
     name: REQUEST_RECEIPT_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['inquiry.received'],
     async handle(event, tools) {
       const payload = receivedPayload.parse(event.payload) as { inquiryId: string; source: string; partyId: string | null }

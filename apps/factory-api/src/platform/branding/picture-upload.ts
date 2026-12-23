@@ -6,6 +6,7 @@ import { command, type CommandCaller } from '../../core/command'
 import { ApiError } from '../../core/errors'
 import type { FileView } from '../files/contract'
 import { completeUpload, putGeneratedFile, recordGeneratedFile, requestUpload } from '../files/files'
+import { removeContent } from '../files/gone'
 import { normaliseContentType } from '../files/rules'
 import { processFiles } from '../files/service'
 import { cleanPicture, PICTURE_SIDE_MAX } from './pictures'
@@ -43,7 +44,7 @@ export async function keepPicture(caller: CommandCaller, home: PictureHome, file
   const runtime = processFiles()
   const sent = await completeUpload(runtime, caller, fileId, idempotencyKey, { viaModule: true })
   if (sent.status !== 'AVAILABLE') throw new InvalidStateError(`The picture is not available (${sent.quarantineReason ?? sent.status.toLowerCase()}): upload it again.`)
-  const stored = (await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { storeAccountId: true, storageKey: true, retainUntil: true, legalHold: true } })))!
+  const stored = (await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { storeAccountId: true, storageKey: true } })))!
   const bytes = await runtime.storage.read(caller, stored.storeAccountId, stored.storageKey, LOGO_MAX_BYTES).catch(() => null)
   if (!bytes) throw new ApiError('not_ready', 'The file store did not answer: upload the picture again shortly.')
   const picture = await cleanPicture(bytes)
@@ -55,8 +56,7 @@ export async function keepPicture(caller: CommandCaller, home: PictureHome, file
     tools.audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: home.companyId, before: { status: 'AVAILABLE' }, after: { status: 'DELETED', ...(kept ? { writtenAgain: kept.id } : { refused: picture as string }) } })
     return kept
   })
-  // The row says it is gone; an object left behind is named by nothing, as after every other removal (files.ts deleteFile).
-  await runtime.storage.remove(caller, stored.storeAccountId, { key: stored.storageKey, legalHold: stored.legalHold, retainUntil: stored.retainUntil }, runtime.clock.now()).catch(() => undefined)
+  await removeContent(runtime, caller, [fileId])
   if (!result) throw new ValidationError('The picture cannot be used.', [{ path: 'params/fileId', message: REFUSED[picture as keyof typeof REFUSED] }])
   return result
 }

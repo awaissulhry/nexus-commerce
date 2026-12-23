@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { Download, Eye, FileCheck2, FileStack, FileText, Link2, Lock, Paperclip, Printer, Send } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
+import { useMailNow } from '../../../../../lib/mail-now/context'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileRow } from '../../../../../lib/i18n/ds-parts'
@@ -10,7 +11,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import type { Ddt, DdtDraft, Shipment, TravelDocument } from '../../api'
-import { DOCUMENT_STATE_TONE, ddtProblemGroups, kilos, languageName, LINK_STATE_TONE } from '../../model'
+import { DOCUMENT_STATE_TONE, ddtProblemGroups, kilos, languageName, LINK_STATE_TONE, stylesHeld } from '../../model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 import { PartState } from './ShipmentRecordView'
 import { DEPTH_NS } from '../../queue/shared/depth' // F-OP-123
@@ -291,7 +292,7 @@ function TravelCard({ shipment, model, actions }: { shipment: Shipment; model: S
       </div>
       <p className="fw-sh-hint">{t('docs.travel.law')}</p>
       {documents.blockers.length > 0 && (
-        <Banner tone="danger" title={t('docs.travel.blocked', { count: documents.blockers.length })}>
+        <Banner tone="danger" title={t('docs.travel.blocked', { count: stylesHeld(documents) })}>
           <ul className="fw-sh-list">
             {documents.blockers.flatMap((check) => (check.problems.length > 0 ? check.problems.map((problem) => <li key={`${check.code}-${problem.path}`}>{problem.message}</li>) : [<li key={check.code}>{check.message}</li>]))}
           </ul>
@@ -346,9 +347,12 @@ function TravelCard({ shipment, model, actions }: { shipment: Shipment; model: S
 function LinkCard({ shipment, model, actions }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions }) {
   const t = useT('shipments')
   const locale = useLocale()
+  const mail = useMailNow()
   const documents = model.documents.value
   if (!documents) return null
-  const sendHeld = !model.can.manage ? t('held.noManage') : documents.recipients.length === 0 ? t('held.noRecipients') : shipment.status === 'CANCELLED' ? t('held.cancelledShipment') : null
+  // Nobody with an address, or no mail: the window makes the link, to be given by hand.
+  const byHand = (mail !== null && !mail.ready) || documents.recipients.length === 0
+  const sendHeld = !model.can.manage ? t('held.noManage') : shipment.status === 'CANCELLED' ? t('held.cancelledShipment') : null
   return (
     <Card padded>
       <div className="fw-sh-card-head">
@@ -356,7 +360,7 @@ function LinkCard({ shipment, model, actions }: { shipment: Shipment; model: Shi
           <Link2 size={16} aria-hidden /> {t('docs.link.title')}
         </h2>
         <Button size="sm" variant={documents.links.length === 0 ? 'primary' : 'secondary'} heldReason={sendHeld} onClick={() => actions?.onDialog?.({ kind: 'sendLink' })}>
-          <Send size={14} aria-hidden /> {documents.links.length === 0 ? t('docs.link.send') : t('docs.link.resend')}
+          <Send size={14} aria-hidden /> {byHand ? t('link.make', { count: 1 }) : documents.links.length === 0 ? t('docs.link.send') : t('docs.link.resend')}
         </Button>
       </div>
       <p className="fw-sh-hint">{t('docs.link.what')}</p>

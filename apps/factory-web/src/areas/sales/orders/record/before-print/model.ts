@@ -30,7 +30,7 @@ const SOLVER: Readonly<Record<string, Solver>> = {
   HOLDS: 'QUALITY',
   PRICE_YES_WAITS: 'DECIDER', PRICE_YES_NO: 'FINANCE',
   WORK_CENTRES: 'PRODUCTION', NO_WORK_CENTRE: 'PRODUCTION', MAKING_SITE: 'PRODUCTION', MAKING_SITE_INACTIVE: 'PRODUCTION', BASKETS: 'PRODUCTION',
-  SIZES_TO_FOLLOW: 'OFFICE', MEASUREMENTS: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
+  CUSTOMER_ASKS: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', MEASUREMENTS: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
 }
 export const solverOf = (code: string): Solver => SOLVER[code] ?? 'PRODUCTS'
 /** A made-to-measure piece is no size of the product: its measures are looked for on the order. */
@@ -62,7 +62,10 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   if (saysNoList(problems, { planned: names.planned })) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
-  return [...[...byCode.values()].sort((a, b) => Number(b.stops) - Number(a.stops)), ...price]
+  // The customer's wish passes with words only: the print waits for its answer, and it is read first.
+  const rows = [...byCode.values()].map((row) => (row.code === 'CUSTOMER_ASKS' ? { ...row, stops: true } : row))
+  const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
+  return [...rows.sort((a, b) => place(a) - place(b)), ...price]
 }
 
 /** The page's one answer to "can it print": the list, whether it is whole, and how many of its points stop the print. */
@@ -84,6 +87,7 @@ export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE:
 
 /** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
 export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {
+  if (problem.code === 'CUSTOMER_ASKS') return problem.params?.orderId === undefined ? null : `/sales/orders/${encodeURIComponent(String(problem.params.orderId))}?tab=changes&open=${encodeURIComponent(String(problem.params.requestId ?? ''))}`
   const solver = solverOfProblem(problem)
   if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${solver === 'COMPLIANCE' ? 'compliance' : (PRODUCT_TAB[problem.code] ?? 'overview')}`
   return SOLVER_HREF[solver]

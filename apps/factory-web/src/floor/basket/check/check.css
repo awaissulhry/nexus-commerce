@@ -262,6 +262,23 @@ section > .fw-ck-head {
   font-size: 1.25rem;
   text-overflow: ellipsis;
 }
+/* Made to measure: the words in the place of the number, with the ruler (never colour alone) */
+.fw-ck-size[data-measure='true'] {
+  align-items: center;
+  font-size: var(--nds-density-font-label);
+  line-height: 1.2;
+}
+.fw-ck-size[data-measure='true'] > svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.fw-ck-size[data-measure='true'][data-stacked='true'] {
+  gap: var(--nds-space-4);
+  max-width: 5.5rem;
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+}
 .fw-ck-sizeline {
   display: flex;
   flex-wrap: wrap;
@@ -279,4 +296,50 @@ section > .fw-ck-head {
 }
 .fw-bk-dock-row.is-four {
   grid-template-columns: auto auto auto minmax(0, 1fr);
+}
+
+/* before the check: what will be missing for the release */
+.fw-ck-aheadnote {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-block-start: 1px solid var(--nds-border);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+
+/* ── the signature: what is signed is not released yet, and why ── */
+.fw-ck-notyet {
+  display: flex;
+  gap: var(--nds-space-8);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-ck-notyet > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: 0.125rem;
+}
+/* the keys keep their size, closer in height: with this line above them, 0 and Cancel still stand on a phone's screen */
+.fw-ck-notyet ~ .nds-floor-pin .nds-floor-pin-keys {
+  row-gap: var(--nds-space-16);
+}
+.fw-ck-card:focus {
+  outline: none;
+}
+
+/* "Release without the label…" under what is missing */
+.fw-ck-aheadact {
+  padding: 0 var(--nds-space-12) var(--nds-space-12);
+}
+
+/* "Made to measure": words, not a number — they wrap in the chip's own width */
+.fw-ck-size[data-measure] {
+  max-inline-size: 7.5rem;
+  font-size: 1.125rem;
+  text-align: center;
 }

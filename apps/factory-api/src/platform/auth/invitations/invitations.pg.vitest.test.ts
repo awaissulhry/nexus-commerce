@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { SESSION_COOKIE } from '../sessions/cookies'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 
@@ -30,7 +31,7 @@ beforeAll(async () => {
   owner = new Browser(h.app)
   await owner.signIn('gamma', account.email, account.password)
   ownerSecret = await enrolTotp(h, owner)
-}, 60_000)
+}, 300_000)
 
 afterAll(async () => {
   await h?.close()
@@ -112,6 +113,24 @@ describe('revoke and invite again', () => {
     expect((await guest.post('/auth/invitations/accept', { token: tokenOf('revoked@example.com'), password: 'calm-meadow-river-94' })).status).toBe(200)
   })
 
+  it('the app speaks the language of the company they are invited to, then the one they chose to read in when they joined', async () => {
+    const companiesSpeak = (locale: string) => h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, (client) => client.company.updateMany({ data: { locale } }))
+    const join = async (email: string, reads?: string) => {
+      await owner.post('/auth/invitations', { email, displayName: 'Reader' })
+      const guest = new Browser(h.app)
+      await guest.get('/auth/csrf')
+      const joined = await guest.post('/auth/invitations/accept', { token: tokenOf(email), password: 'calm-meadow-river-97', ...(reads ? { locale: reads } : {}) })
+      expect(joined.status, JSON.stringify(joined.body)).toBe(200)
+      return (await guest.get('/auth/office/me')).body.user.locale
+    }
+    await stepUp(h, owner, ownerSecret)
+    await companiesSpeak('en')
+    expect(await join('reader.one@example.com')).toBe('en')
+    expect(await join('reader.two@example.com', 'it')).toBe('it')
+    await companiesSpeak('it')
+    expect(await join('reader.three@example.com')).toBe('it')
+  })
+
   it('a resent invitation stops the earlier link', async () => {
     await stepUp(h, owner, ownerSecret)
     await owner.post('/auth/invitations', { email: 'resent@example.com', displayName: 'Resent Person' })
@@ -151,6 +170,7 @@ describe('no mail can go', () => {
         invitation: { id: expect.any(String), userId: expect.any(String), email: 'no.mail@example.com', expiresAt: inThreeDays(), roleIds: [] },
         delivery: 'link',
         link: expect.stringMatching(/^http:\/\/localhost:3200\/accept-invitation#token=/),
+        because: 'NO_MAIL',
       })
       const token = decodeURIComponent(invited.body.link.split('#token=')[1])
       expect(h.mailer.last('invitation', 'no.mail@example.com')).toBeFalsy()

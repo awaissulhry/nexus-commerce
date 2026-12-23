@@ -41,8 +41,8 @@ describe('owr-s2-15 C-P2 — the List keeps the Sheet\'s card: tabs with Sheet �
     expect(view).toContain("rowSelection = useMemo(() => ({ mode: 'multiRow'") // the design's tick boxes
   })
 
-  it('the design\'s columns in its order: the picture (no head) · Order · Pieces · Where it is · Promised · Last news; no column menus', () => {
-    expect(PORTAL_LIST_COLUMNS).toEqual(['picture', 'order', 'pieces', 'where', 'promised', 'lastNews'])
+  it('the design\'s columns in its order: the picture (no head) · Order · Pieces · Where it is · Promised · Last news, then what can be done; no column menus', () => {
+    expect(PORTAL_LIST_COLUMNS).toEqual(['picture', 'order', 'pieces', 'where', 'promised', 'lastNews', 'acts'])
     expect(view).toContain("{ colId: 'picture', headerName: ''")
     expect(view).toContain('suppressHeaderMenuButton: true, suppressHeaderContextMenu: true')
     expect(view).not.toMatch(/seesPrices|priceNow|unitPrice|amount|currency|margin/) // the money grain: no price in the List, for anybody
@@ -61,7 +61,7 @@ describe('owr-s2-15 C-P2 — the List keeps the Sheet\'s card: tabs with Sheet �
     expect(page).toContain("lateWord={ts('ordersSheet.waits.LATE')}")
     expect(page).not.toMatch(/<OrdersListView|GroupsBand|readUnreadWith|listedRows/)
     // the Last news and the Late flag come from the row read (the customer's own log, the LATE wait)
-    expect(page).toContain("return { lastNews: row?.lastNews ?? null, late: row ? waitChipsOf(row.waits).some((chip) => chip.kind === 'LATE') : false }")
+    expect(page).toContain("return { lastNews: row?.lastNews ?? null, late: row ? waitChipsOf(row.waits).some((chip) => chip.kind === 'LATE') : false, refused: row?.lifeNote?.kind === 'REFUSED' }")
   })
 
   it('the foot\'s "last change" (the Sheet): the newest line the customer reads of the rows read, not the time of the read', () => {

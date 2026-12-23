@@ -61,6 +61,8 @@ describe('an API refusal becomes the page\'s own sentence, never which part was 
     expect(signInProblem(error('signed_out', 401), 'code')).toBe('wrongCode')
     expect(signInProblem(error('forbidden', 403), 'password')).toBe('suspended')
     expect(signInProblem(error('rate_limited', 429), 'code')).toBe('rateLimited')
+    // The number of the whole house, said by the API as that: not this person's tries.
+    for (const problem of [signInProblem(error('rate_limited', 429, [{ path: 'limit/HOUSE' }]), 'password'), newPasswordProblem(error('rate_limited', 429, [{ path: 'limit/HOUSE' }])), invitationReadProblem(error('rate_limited', 429, [{ path: 'limit/HOUSE' }]))]) expect(problem).toBe('houseFull')
     expect(signInProblem(error('unavailable', 0), 'password')).toBe('unavailable')
     expect(signInProblem(error('internal', 500), 'password')).toBe('unavailable')
   })
@@ -88,7 +90,7 @@ describe('a mailed link\'s token comes from the fragment only', () => {
 })
 
 describe('every sentence the sign-in pages can show exists in Italian and English (PLT-127)', () => {
-  const problems: AuthProblem[] = ['wrongCredentials', 'wrongCode', 'suspended', 'rateLimited', 'unavailable', 'passwordRefused', 'passwordName', 'changeExpired', 'noCompany', 'invalid']
+  const problems: AuthProblem[] = ['wrongCredentials', 'wrongCode', 'suspended', 'rateLimited', 'houseFull', 'unavailable', 'passwordRefused', 'passwordName', 'changeExpired', 'noCompany', 'invalid']
   const fields = ['companyRequired', 'emailRequired', 'emailFormat', 'passwordRequired', 'codeFormat', 'recoveryFormat', 'nameRequired', 'passwordShort', 'passwordLong', 'passwordSimple', 'passwordName', 'repeatMismatch']
 
   it('the same keys in both languages, and every problem and field check named', () => {

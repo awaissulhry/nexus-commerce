@@ -385,7 +385,8 @@
     "noEori": "Manca: indicalo in Corrieri e spedizioni",
     "notNeeded": {
       "DOMESTIC": "Non servono: consegna in Italia.",
-      "EU": "Non servono: consegna nell'UE (la prova del trasporto intra-UE è sopra)."
+      "EU": "Non servono: consegna nell'UE (la prova del trasporto intra-UE è sopra).",
+      "HOME": "Non servono: resta nel paese da cui parte."
     },
     "unknownBody": "La spedizione non ha un paese di destinazione: completa l'indirizzo di consegna.",
     "papers": "Documenti",
@@ -529,7 +530,9 @@
       "ORIGIN_FILE": "Un documento di origine non è un PDF di questa spedizione.",
       "PRICE_GRAIN": "Mostra valori: serve il livello prezzi.",
       "FILES_GONE": "Un documento non è più disponibile.",
-      "CUSTOMS": "Qualcuno ha cambiato la dichiarazione nel frattempo: è stata riletta."
+      "CUSTOMS": "Qualcuno ha cambiato la dichiarazione nel frattempo: è stata riletta.",
+      "OTHER_COUNTRY": "La dichiarazione di esportazione di questo paese si fa nel suo sistema, dal nostro spedizioniere lì.",
+      "IN_PIECES": "I suoi capi partono dal nostro magazzino uno alla volta: ognuno ha i suoi documenti doganali."
     },
     "held": {
       "noRight": "Il tuo ruolo non può creare documenti doganali.",
@@ -618,7 +621,12 @@
       "DOCUMENTS": "Documenti",
       "OTHER": "Altro"
     },
-    "territory": "Territorio fiscale speciale"
+    "territory": "Territorio fiscale speciale",
+    "by": {
+      "AGENT": "Qui i documenti doganali li fa il nostro spedizioniere.",
+      "US": "Qui i documenti doganali li facciamo noi."
+    },
+    "customsBy": "Chi li fa"
   },
   "test": {
     "title": "Modalità test",
@@ -666,7 +674,7 @@
       "NO_SETTINGS": "Il sito non ha ancora le impostazioni di spedizione: impostale prima sopra.",
       "ALREADY_LIVE": "Il sito acquista già etichette reali.",
       "ALREADY_TEST": "Il sito è già in modalità test.",
-      "NO_CARRIER_ACCOUNT": "L'azienda non ha ancora una connessione vettore utilizzabile (la collega l'assistenza Nexus): non si potrebbe acquistare nulla. Fino ad allora prenota tu un corriere e inserisci il suo numero di tracciamento (Come viaggia)."
+      "NO_CARRIER_ACCOUNT": "L’azienda non ha un account corriere utilizzabile: non si può acquistare nulla. Prenota tu un corriere e inserisci il suo numero di tracciamento (Come viaggia)."
     },
     "held": {
       "noRight": "Il tuo ruolo non può cambiare le impostazioni di spedizione.",
@@ -711,7 +719,19 @@
       "noSettings": "Il sito non ha ancora le impostazioni di spedizione."
     },
     "stepUp": "Un codice nuovo permette a questo sito di inviare documenti di esportazione con un link.",
-    "stepUpCancelled": "Nulla è cambiato: il codice non è stato dato."
+    "stepUpCancelled": "Nulla è cambiato: il codice non è stato dato.",
+    "by": {
+      "title": "Chi fa i documenti doganali a {site}?",
+      "from": "Le scatole partono da questo sito: {country}. Servono solo per una scatola che attraversa un confine doganale.",
+      "AGENT": "Li fa il nostro spedizioniere",
+      "AGENT_text": "Gli diamo il documento di trasporto, la lista dei colli e la fattura commerciale.",
+      "US": "Li facciamo noi qui",
+      "US_text": "La fattura commerciale, il modulo postale e, dall’UE, la dichiarazione di esportazione sono chiesti su ogni spedizione.",
+      "done": {
+        "AGENT": "A {site} i documenti doganali li fa il nostro spedizioniere.",
+        "US": "A {site} i documenti doganali li facciamo noi."
+      }
+    }
   },
   "contracts": {
     "title": "I nostri contratti con i vettori",
@@ -801,6 +821,7 @@
     "title": "Imballi",
     "intro": "Tipi di cartone, scatola e bancale, e quale si propone per primo all'imballatore per modello o serie di taglie.",
     "types": "Tipi di imballo",
+    "usual": "{kind} · di sempre",
     "count_one": "{count} tipo",
     "count_other": "{count} tipi",
     "add": "Aggiungi un tipo",
@@ -948,6 +969,15 @@
       "noType": "Aggiungi prima un tipo di imballo.",
       "defaultOff": "Accendi prima il predefinito.",
       "sameType": "Scegli un altro imballo."
+    },
+    "typed": {
+      "title": "Misure scritte al tavolo di imballaggio",
+      "intro": "Questi colli non sono ancora un tipo di scatola. Tienine uno come tipo: chi imballa lo tocca e basta.",
+      "row_one": "{size} cm · {count} collo",
+      "row_other": "{size} cm · {count} colli",
+      "keep": "Tieni come tipo di scatola",
+      "keepLabel": "Tieni {size} cm come tipo di scatola",
+      "name": "Scatola {size}"
     }
   }
 }

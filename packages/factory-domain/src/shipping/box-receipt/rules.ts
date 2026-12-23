@@ -123,14 +123,38 @@ export function receiveRefusal(facts: BoxFacts): BoxRefusalCode | null {
   return null
 }
 
-/** Why a received box cannot be taken back now: as above, and once the boxes made the delivery (`byBoxes`) that is undone first. */
-export function undoRefusal(facts: BoxFacts & { readonly byBoxes: boolean }): BoxRefusalCode | null {
-  return receiveRefusal(facts) ?? (facts.status === 'DELIVERED' && facts.byBoxes ? 'DELIVERED' : null)
+/**
+ * Why a received box cannot be taken back now: as above, and once the boxes made the delivery (`byBoxes`) that is undone first — except by
+ * the person who made it, right after their own press (`ownPress`, ownLastPress): then the box and the delivery are taken back together.
+ */
+export function undoRefusal(facts: BoxFacts & { readonly byBoxes: boolean; readonly ownPress: boolean }): BoxRefusalCode | null {
+  return receiveRefusal(facts) ?? (facts.status === 'DELIVERED' && facts.byBoxes && !facts.ownPress ? 'DELIVERED' : null)
 }
 
 /** The boxes made the delivery: its whole-shipment event was written with the last box. */
-export const deliveredByBoxes = (events: readonly ReceiptEvent[], deliveredAt: Date | null): boolean =>
-  deliveredAt !== null && events.some((event) => event.parcelId === null && event.carrierStatusCode === ALL_BOXES_RECEIVED_CODE && event.recordedAt.getTime() === deliveredAt.getTime())
+export const deliveredByBoxes = (events: readonly ReceiptEvent[], deliveredAt: Date | null): boolean => boxesDelivery(events, deliveredAt) !== null
+
+const boxesDelivery = (events: readonly ReceiptEvent[], deliveredAt: Date | null): ReceiptEvent | null =>
+  deliveredAt === null ? null : (events.find((event) => event.parcelId === null && event.carrierStatusCode === ALL_BOXES_RECEIVED_CODE && event.recordedAt.getTime() === deliveredAt.getTime()) ?? null)
+
+/**
+ * The Undo of the last box: a package with one box has only a last box, and a scan can mark it by itself, so the person who made the
+ * delivery takes it back with one press for this long. What follows a delivery (the order is delivered, the payment days that run from
+ * it) waits a little longer, so nothing has to be called back.
+ */
+export const LAST_BOX_UNDO_MS = 60_000
+const FOLLOWS_AFTER_MS = LAST_BOX_UNDO_MS + 15_000
+
+/** The boxes made the delivery with this person's own press, not longer ago than the Undo stands. */
+export const ownLastPress = (events: readonly ReceiptEvent[], deliveredAt: Date | null, personId: string, now: Date): boolean =>
+  boxesDelivery(events, deliveredAt)?.createdById === personId && now.getTime() - deliveredAt!.getTime() <= LAST_BOX_UNDO_MS
+
+/** How long what follows a delivery waits, from the event alone; 0 for any other move of a shipment. */
+export function deliveryFollowWaitMs(event: { readonly occurredAt: string; readonly payload: unknown }, now: Date): number {
+  if ((event.payload as { readonly to?: unknown } | null)?.to !== 'DELIVERED') return 0
+  const at = Date.parse(event.occurredAt)
+  return Number.isFinite(at) ? Math.min(FOLLOWS_AFTER_MS, Math.max(0, at + FOLLOWS_AFTER_MS - now.getTime())) : FOLLOWS_AFTER_MS
+}
 
 /**
  * What the last box does: ARRIVE at our warehouse (it goes there first and has not arrived), DELIVER, or nothing (a box is still to

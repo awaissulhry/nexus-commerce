@@ -189,7 +189,7 @@ describe('the design screens draw in both languages with no key left on screen',
 
   it('a viewer of the W2b cards reads the rules as text: no field to change', () => {
     const html = draw(scr074 as unknown as DesignScreen<unknown>, scr074.cases.find((item) => item.id === 'supervisor')!.model, 'en')
-    expect(html).toContain('Sequence of operations: Warn')
+    expect(html).toContain('What if a step was jumped over? Say it')
     expect(html).toContain('One bundle code')
     expect(html).not.toContain('<select')
   })

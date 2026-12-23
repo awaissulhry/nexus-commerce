@@ -1,0 +1,189 @@
+{
+  "failed": "Non è andato. Niente è cambiato. Riprova.",
+  "lost": "Ancora nessuna risposta. Premi di nuovo: non si fa mai due volte.",
+  "newer": "Nel frattempo qualcuno ha cambiato questo prodotto. Guardalo, poi premi di nuovo.",
+  "rowRefused": "{name}: così il server non lo prende. Guarda la quantità e l’unità.",
+  "routeRefused": "Il percorso così non è accettato. Guarda il nuovo reparto: gli serve il suo lavoro nella libreria.",
+  "failedRead": "Non è stato possibile leggerlo.",
+  "retry": "Riprova",
+  "reading": "Lettura…",
+  "busy": "Un momento, si sta salvando.",
+  "none": "Questo prodotto non ha ancora una versione.",
+  "save": "Salva e usa",
+  "keep": "Salva, non usare ancora",
+  "sendOn": "Salva e chiedi di usarla",
+  "use": "Usa",
+  "again": "Torna a questa",
+  "againOf": "Torna alla versione {version}",
+  "ask": "Guarda la nuova versione di {name} e usala",
+  "note": {
+    "again": "Di nuovo la versione {version}"
+  },
+  "said": {
+    "saved": "Salvato. La versione {version} è in uso.",
+    "orders_one": "{count} ordine non ancora stampato la prende.",
+    "orders_other": "{count} ordini non ancora stampati la prendono.",
+    "again": "La versione {version} è di nuovo in uso. Il suo nuovo numero è {now}.",
+    "asked": "La versione {version} è salvata. {name} ha una scheda per usarla.",
+    "kept": "La versione {version} è salvata. Nessuno la usa ancora.",
+    "stayed_one": "{count} ordine tiene la sua versione: {orders}.",
+    "stayed_other": "{count} ordini tengono la loro versione: {orders}.",
+    "check": "{name} ha una scheda per controllare il certificato.",
+    "checkNobody": "Il controllo del certificato aspetta qualcuno che può farlo.",
+    "checkFailed": "La scheda per il controllo del certificato non è stata creata: dillo alla Qualità."
+  },
+  "old": {
+    "title": "La versione {version} non è più in uso",
+    "body": "Vedi come si faceva allora. Qui niente si cambia."
+  },
+  "place": {
+    "label": {
+      "made": "Parti di come si fa",
+      "papers": "Documenti"
+    },
+    "made": "In una pagina",
+    "routing": "Il percorso completo",
+    "bom": "I materiali completi",
+    "patterns": "Cartamodelli",
+    "compliance": "Certificati ed etichette",
+    "techpack": "Scheda tecnica"
+  },
+  "route": {
+    "title": "Percorso",
+    "ready": "Prendi un percorso pronto…",
+    "noReady": "Ancora nessun percorso pronto",
+    "add": "Aggiungi",
+    "addLabel": "Aggiungi un reparto al percorso",
+    "tile": "{name}, posto {place} di {count}",
+    "takeOut": "Togli",
+    "takeOutOne": "Togli {name} dal percorso",
+    "earlier": "Prima",
+    "later": "Dopo",
+    "isFirst": "È già il primo.",
+    "isLast": "È già l’ultimo.",
+    "hint": "Trascina un reparto in un altro posto. I cesti di una nuova stampa prendono questo percorso.",
+    "keys": "Premi un reparto, poi le frecce: si sposta. Il tasto Canc lo toglie.",
+    "empty": "Ancora nessun percorso: prende quello normale.",
+    "emptyEdit": "Ancora nessun percorso: prende quello normale. Aggiungi i reparti, o prendi un percorso pronto.",
+    "outside": "Una parte del lavoro di questo prodotto si fa fuori. Cambia il suo percorso qui:"
+  },
+  "materials": {
+    "title": "Materiali",
+    "add": "Aggiungi un materiale",
+    "addIt": "Aggiungi",
+    "new": "nuovo",
+    "main": "principale",
+    "goesOut": "esce",
+    "byColour": "per colore",
+    "col": {
+      "material": "Materiale",
+      "colour": "Colore",
+      "for": "Per",
+      "amount": "Per un pezzo",
+      "supplier": "Fornitore",
+      "more": "Altro"
+    },
+    "empty": "Ancora nessun materiale.",
+    "emptyEdit": "Ancora nessun materiale. Aggiungi il primo.",
+    "more_one": "{count} altro materiale",
+    "more_other": "{count} altri materiali",
+    "details": "Vedi tutto",
+    "takeOut": "Togli",
+    "keep": "Tieni",
+    "moreOf": "Altro su {name}",
+    "amountOf": "{name}, per un pezzo",
+    "sizesOf": "{name}, per ogni taglia",
+    "dropNew": "Non aggiungere {name}",
+    "findIt": "Scrivi un nome o un codice",
+    "where": "davanti, manica…",
+    "unit": "Unità",
+    "notFound": "Nessun materiale ha questo nome.",
+    "makeNew": "Crea un nuovo materiale",
+    "held": {
+      "name": "Scrivi prima un materiale.",
+      "pick": "Scegli un materiale dalla lista.",
+      "amount": "Scrivi quanto ne serve per un pezzo."
+    }
+  },
+  "patterns": {
+    "title": "Cartamodelli",
+    "add": "Aggiungi…",
+    "none": "Ancora nessun file di cartamodello.",
+    "sizes": "Cartamodello, taglia {sizes}",
+    "all": "Cartamodello, tutte le taglie",
+    "look": "Guarda"
+  },
+  "who": {
+    "title": "Chi riceve la modifica",
+    "next": "Ogni nuova stampa",
+    "fromNow": "da adesso",
+    "nextOrders_one": "anche {count} ordine non ancora stampato la prende",
+    "nextOrders_other": "anche {count} ordini non ancora stampati la prendono",
+    "nobody": "Nessun ordine è in lavorazione adesso.",
+    "inWork_one": "{count} ordine in lavorazione resta come prima",
+    "inWork_other": "{count} ordini in lavorazione restano come prima",
+    "more": "e altri {count}",
+    "oneBasket": "Cambia un cesto in Produzione ora",
+    "waiting_one": "{count} ordine non ancora stampato",
+    "waiting_other": "{count} ordini non ancora stampati",
+    "certificate": "Questo cambia quello che copre il certificato {numbers}",
+    "checker": "{name} riceve una scheda per controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima.",
+    "noChecker": "La Qualità deve controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima."
+  },
+  "bar": {
+    "label": "Le tue modifiche",
+    "changes_one": "{count} modifica",
+    "changes_other": "{count} modifiche",
+    "none": "Niente è cambiato.",
+    "started": "La versione {version} è iniziata. Nessuno la usa ancora.",
+    "startedToo": "Vanno nella versione {version}, che è già iniziata.",
+    "undoAll": "Annulla tutto",
+    "take_one": "{count} ordine non ancora stampato la prende.",
+    "take_other": "{count} ordini non ancora stampati la prendono.",
+    "stay_one": "{count} ordine tiene la sua versione.",
+    "stay_other": "{count} ordini tengono la loro versione.",
+    "certificate": "Cambia quello che copre il certificato {numbers}: qualcuno deve controllarlo.",
+    "lookFirst": "Guarda chi riceve la modifica, poi premi di nuovo.",
+    "certificateOrders_one": "Cambia quello che copre il certificato {numbers}: {count} ordine aspetta il controllo.",
+    "certificateOrders_other": "Cambia quello che copre il certificato {numbers}: {count} ordini aspettano il controllo.",
+    "who": "Quali?"
+  },
+  "held": {
+    "wrong": "Una quantità non è un numero sopra 0."
+  },
+  "change": {
+    "departmentIn": "{name} è nuovo",
+    "departmentOut": "{name} esce",
+    "order": "un altro ordine dei reparti",
+    "amount": "{name} {from} → {to}",
+    "sizes": "{name}: taglie {sizes}",
+    "materialIn": "{name} è nuovo",
+    "materialOut": "{name} esce"
+  },
+  "more": {
+    "label": "Tutto su come si fa",
+    "routing": {
+      "title": "Il percorso completo",
+      "body": "Minuti, lavoro esterno, percorsi per un cliente"
+    },
+    "bom": {
+      "title": "I materiali completi",
+      "body": "Taglie, colori, cosa comprare, la distinta come file"
+    },
+    "patterns": {
+      "title": "I cartamodelli completi",
+      "body": "File e pezzi del cartamodello"
+    }
+  },
+  "checkAsk": "Controlla il certificato: la nuova versione di {name} cambia quello che copre",
+  "checkAskAgain": "Controlla il certificato: è di nuovo in uso la versione {version}",
+  "stay": {
+    "YES": "Il cliente ha detto di sì alla versione {version}.",
+    "SHIPPED": "Una parte è già partita. Il resto si fa uguale: versione {version}.",
+    "PRINTED_ROUTE": "È già stampato, con un suo percorso. Resta alla versione {version}.",
+    "ROUTE_GONE": "Il suo percorso non c’è nella nuova versione. Resta alla versione {version}.",
+    "PLANNED": "Il suo lavoro è già pianificato. Resta alla versione {version}.",
+    "TOGETHER": "Il suo lavoro è preparato insieme a un ordine che resta. Resta alla versione {version}.",
+    "LEFT": "Resta alla versione {version}."
+  }
+}

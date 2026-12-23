@@ -10,9 +10,12 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListSearch } from '../../../../admin/shared/view/parts'
+import type { RulesMissing } from '../../new-brand/model'
+import { RulesBanner } from '../../new-brand/view/RulesBanner'
 import type { Login, LoginBrand, Logins } from '../api'
 import { daysUntil, NS, rowActs, type Act, type Filter, type LoginWindow } from '../model'
 import '../logins.css'
+import { MailNowConnect } from '../../../../../lib/mail-now/view/MailNowLine'
 
 /**
  * Who can sign in, as rows: the list of every brand (Customers › Logins) and the card of one organisation (a customer's People, a
@@ -23,6 +26,8 @@ import '../logins.css'
 export interface LoginsActions {
   readonly onOpen?: (window: LoginWindow) => void
   readonly onPreview?: (brand: LoginBrand) => void
+  /** "Ask <name>" of a company's missing portal rules. */
+  readonly onAskRules?: (companyId: string) => void
   readonly onRetry?: () => void
 }
 
@@ -170,6 +175,8 @@ export interface LoginsListModel {
   readonly hrefOf: (brand: LoginBrand) => string
   /** The button "New brand…" (absent: not for this reader). */
   readonly newBrand: boolean
+  /** The companies whose portal rules are missing: nobody can be invited there yet. */
+  readonly rules: readonly RulesMissing[]
 }
 
 export interface LoginsListActions extends LoginsActions {
@@ -255,7 +262,10 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           {newBrand}
         </span>
       </div>
-      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')}</Banner>}
+      {model.rules.map((rules) => (
+        <RulesBanner key={rules.companyId} rules={rules} onAsk={() => actions?.onAskRules?.(rules.companyId)} />
+      ))}
+      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')} <MailNowConnect /></Banner>}
       {model.problem && <Failed problem={model.problem} onRetry={actions?.onRetry} />}
       {!model.answer ? (
         model.problem ? null : <Reading />
@@ -280,6 +290,8 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
 export interface LoginsCardModel {
   /** Null: still read. */
   readonly brand: LoginBrand | null
+  /** The missing portal rules of its company; null: they are there. */
+  readonly rules: RulesMissing | null
   readonly problem: string | null
   readonly now: string
 }
@@ -313,6 +325,7 @@ export function LoginsCardView({ model, actions }: { readonly model: LoginsCardM
         model.problem ? null : <Reading />
       ) : (
         <>
+          {model.rules && <RulesBanner rules={model.rules} onAsk={() => actions?.onAskRules?.(model.rules!.companyId)} />}
           {brand.closed && <Banner tone="warning" title={t('card.blocked', { brand: brand.party.name })} />}
           {!brand.closed && !on && brand.people.length > 0 && <Banner tone="warning" title={t('card.shut', { brand: brand.party.name })} />}
           {brand.people.length === 0 ? (

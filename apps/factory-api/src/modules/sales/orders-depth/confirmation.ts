@@ -243,6 +243,14 @@ export function withLastSend(sends: readonly ConfirmationSend[], last: { readonl
 // ── end oc-fx5 ──
 // ── end B-OC-014 ──
 
+/** Does this paper still print the order as it is? (An order that is over says so itself: true.) */
+export async function confirmationStands(db: Parameters<typeof readOrder>[0], orderId: string, fileId: string): Promise<boolean> {
+  const paper = await db.generatedDocument.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, kind: CONFIRMATION_KIND, fileId }, select: VERSION_COLUMNS })
+  const order = paper ? await readOrder(db, orderId) : null
+  if (!paper || !order || NOT_NOW.has(order.status)) return true
+  return confirmationFingerprint(await customerOrderOf(db, order, paper.version, businessDate(serverClock.now()), paper.language === 'en' ? 'en' : 'it')) === paper.fingerprint
+}
+
 async function readState(caller: CommandCaller, order: OrderRow) {
   return caller.withClient(async (db) => {
     const rows = await db.generatedDocument.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: CONFIRMATION_KIND }, select: VERSION_COLUMNS, orderBy: { version: 'desc' } })

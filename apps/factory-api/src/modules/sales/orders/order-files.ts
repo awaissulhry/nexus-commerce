@@ -382,10 +382,13 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
     const [type, recordId] = key.split(':') as [string, string]
     byType.set(type, [...(byType.get(type) ?? []), recordId])
   }
+  // A customer's message in its ten seconds, or one that could not go: its files are not the office's yet (as platform/files listFiles).
+  const unsent = [...byType].length === 0 ? [] : await db.chatWait.findMany({ where: { fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] }, OR: [...byType].map(([recordType, ids]) => ({ recordType, recordId: { in: ids } })) }, select: { attachmentFileIds: true } })
   const fetched = (await db.storedFile.findMany({
     where: {
       status: removed ? 'REMOVED' : 'AVAILABLE', // s3-files (N11): ?removed=true reads the removed ones
       supersededAt: null,
+      ...(unsent.length > 0 ? { id: { notIn: unsent.flatMap((row) => row.attachmentFileIds) } } : {}),
       OR: [
         ...[...byType].map(([recordType, ids]) => ({ recordType, recordId: { in: ids } })),
         ...(upstream.size > 0 ? [{ id: { in: [...upstream.keys()] } }] : []),

@@ -41,6 +41,7 @@
     }
   },
   "said": {
+    "designBack": "La grafica è di nuovo da noi.",
     "change": "Ora {name} può leggere cosa chiede di cambiare il cliente.",
     "NONE": {
       "order": "{name} non ha contatti con {customer} su questo ordine.",
@@ -74,11 +75,15 @@
     "asked": "L’ufficio legge la tua richiesta.",
     "design": "{customer} deve approvare la grafica.",
     "stopped_one": "{count} contatto fermato.",
-    "stopped_other": "{count} contatti fermati."
+    "stopped_other": "{count} contatti fermati.",
+    "putAway": "Messa via."
   },
   "cards": {
     "label": "Cosa aspetta tra il designer e il cliente",
-    "words": "Le parole per il cliente"
+    "words": "Le parole per il cliente",
+    "more_one": "+ {count} altra",
+    "more_other": "+ {count} altre",
+    "less": "Mostrane una"
   },
   "card": {
     "CHANGE": "{customer} chiede di cambiare la grafica",
@@ -88,6 +93,7 @@
     "SHOWN": "{customer} chiede una modifica"
   },
   "act": {
+    "undoSent": "Annulla",
     "send": "Invia",
     "sendAnyway": "Invia lo stesso",
     "change": "Modifica…",
@@ -97,7 +103,8 @@
     "ask": "Chiedi di scrivere",
     "takeBack": "Riprendilo",
     "passTo": "Passa a {name}",
-    "undoShown": "Riprendi"
+    "undoShown": "Riprendi",
+    "putAway": "Metti via"
   },
   "held": {
     "busy": "Un momento…",
@@ -126,6 +133,20 @@
     "PASS": "Quello che scrivi per {customer} va prima all’ufficio. Lo manda l’ufficio."
   },
   "mark": {
+    "note": {
+      "waits": "La grafica è pronta. Guardala e mandala al cliente.",
+      "went": "La grafica è pronta."
+    },
+    "design": {
+      "sent": "Mandata a {customer}, {at}",
+      "approved": "Approvata, {at}",
+      "approvedBy": "Approvata da {by}, {at}",
+      "approvedWithChanges": "Approvata con modifiche, {at}",
+      "approvedWithChangesBy": "Approvata con modifiche da {by}, {at}",
+      "change": "{customer} chiede una modifica, {at}",
+      "changeBy": "{by} chiede una modifica, {at}",
+      "no": "Non mandata, {at}"
+    },
     "shown": {
       "designer": "passato da {by}",
       "office": "passato a {name} da {by}"

@@ -15,6 +15,7 @@ import { useTemplates } from './ppe-texts/use-ppe-texts'
 import type { TabContext } from './use-settings'
 import type { Notice } from './view-model'
 import { RulesMarketsView } from './view/RulesMarketsView'
+import { companyPrefix } from '../../../lib/session/session'
 
 /** Today in the factory's zone (Europe/Rome), the API's "today". */
 const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -34,7 +35,7 @@ export function RulesMarketsPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const locale = useLocale() === 'it' ? 'it' : 'en'
-  const prefix = pathname.replace(/\/compliance\/settings\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => rulesCan(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const tab = tabOf(address, can)

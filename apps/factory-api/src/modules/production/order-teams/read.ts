@@ -18,6 +18,7 @@ import { missingTodayOf } from '../baskets/team-day-read'
 import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
 import { teamsBoardFilter } from './board-filter' // N33
 import { orderLatesOf } from './late'
+import { noTeamYetAt } from './no-team'
 import { departmentBarsOf } from './progress'
 
 /**
@@ -27,7 +28,8 @@ import { departmentBarsOf } from './progress'
  *                                             the order makes (planned), whether it was printed, and what the caller may do
  *   GET /production/teams/board?siteId=       one column per open team of the site that takes orders, its load and marks and
  *                                             its open orders; first "No team yet": the confirmed and in-production orders
- *                                             made at the site that no team has; and per team the customers it was ever
+ *                                             made at the site that no team has (./no-team.ts: a line that names no site too);
+ *                                             and per team the customers it was ever
  *                                             given an order of (`workedFor`, codes, the most recent first: "Give to a team…"
  *                                             marks "worked for this customer" and suggests from it — fix list item 3)
  *
@@ -46,8 +48,6 @@ export const ORDER_DONE_STATUSES = ['SHIPPED', 'CLOSED', 'CANCELLED', 'DELIVERED
 /** The most customers a team's `workedFor` names on the board (the most recent first). */
 export const WORKED_FOR_MAX = 50
 
-/** The orders "No team yet" lists. */
-export const WAITING_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'] as const
 const isDone = (status: string): boolean => (ORDER_DONE_STATUSES as readonly string[]).includes(status)
 
 export interface OrderRow {
@@ -210,13 +210,13 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
   const today = todayOf(now)
   const bar = teamsBoardFilter(actor, f, today) // N33
   return caller.withClient(async (client) => {
-    const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })
+    const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, kind: true, status: true } })
     if (!site || !can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const teams = await client.team.findMany({ where: { siteId, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, takesNewOrders: true } })
     const faces = await teamFaces(client, teams.map((team) => team.id))
     const facts = await teamFactsOf(client, faces, today)
     const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true, bundleIds: true } })
-    const noTeamYet: Prisma.SalesOrderWhereInput = { companyId: site.companyId, status: { in: [...WAITING_STATUSES] }, lines: { some: { siteId, takenOut: false } }, orderTeams: { none: { endedAt: null } } }
+    const noTeamYet = noTeamYetAt(site)
     const readWaiting = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.findMany({ where, orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }], take: 500, select: ORDER_SELECT })
     const waitingAll = await readWaiting(noTeamYet)
     // N33: the bar narrows the read itself, so the list's limit counts the orders that match.

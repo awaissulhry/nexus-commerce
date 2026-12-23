@@ -17,6 +17,7 @@ import { namesFor, officeOf, rulesClock, rulesGuarded, type Reader } from '../re
 import { overridesFor, readGateStyle } from './facts'
 import { decideGate, shipmentTargets } from './gate'
 import { workOrderGate } from './at-steps'
+import { ownLabelOf } from '../labels/own-label'
 import { reachesBrand, reachedSubjects, subjectReached } from '../wall' // B-PR-10
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 
@@ -75,7 +76,7 @@ async function passedSince(db: Reader, row: Pick<EventRow, 'gate' | 'subjectType
       return !!workOrder?.releasedAt && workOrder.releasedAt.getTime() >= row.createdAt.getTime()
     }
     case 'LABEL_PRINT':
-      return (await db.garmentLabelPrint.count({ where: { workOrderId: row.subjectId, createdAt: { gte: row.createdAt } } })) > 0
+      return (await db.garmentLabelPrint.count({ where: { workOrderId: row.subjectId, kind: { in: ['PRINT', 'REPRINT'] }, createdAt: { gte: row.createdAt } } })) > 0
     case 'FINAL_RELEASE':
       return (await db.qualityRelease.count({ where: { workOrderId: row.subjectId, releasedAt: { gte: row.createdAt } } })) > 0
     case 'SHIPMENT': {
@@ -335,7 +336,7 @@ export async function checkGateNow(request: FastifyRequest, query: { readonly ga
       const workOrder = await db.workOrder.findUnique({ where: { id: query.subjectId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true, labelTemplateId: true, styleRevisionId: true } })
       // B-PR-10: another customer's work order is not found (its company, site AND customer).
       if (!workOrder || !can(actor, CERTIFICATES_VIEW, { companyId: workOrder.companyId }) || !reachesWorkOrder(actor, CERTIFICATES_VIEW, workOrder)) throw new NotFoundError('Work order not found.')
-      const labelTemplateId = workOrder.labelTemplateId ?? (workOrder.styleRevisionId ? ((await db.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: { labelTemplateId: true } }))?.labelTemplateId ?? null) : null)
+      const labelTemplateId = workOrder.labelTemplateId ?? (workOrder.styleRevisionId ? ((await db.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: { labelTemplateId: true } }))?.labelTemplateId ?? null) : null) ?? (await ownLabelOf(db, workOrder.styleId, workOrder.styleRevisionId))?.id ?? null
       answers.push(await workOrderGate(db, query.gate, { ...workOrder, labelTemplateId }, now))
     } else {
       const facts = await shipmentTargets(db, query.subjectId)

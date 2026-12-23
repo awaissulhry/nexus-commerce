@@ -1,14 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ArrowLeftRight, Eye, FileText, Hourglass, Image as ImageIcon, Lock, MessageSquare, Pencil, Send, Undo2, X } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Eye, FileText, Hourglass, Image as ImageIcon, Lock, MessageSquare, Pencil, Send, Undo2, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
-import { useT } from '../../i18n/provider'
+import { formatDate, formatDateTime, formatTime } from '../../i18n/format'
+import { useLocale, useT } from '../../i18n/provider'
 import { useThumbnail } from '../../record-thread/card/use-thumbnails'
 import { Avatar } from '../../record-thread/parts/Avatar'
 import { StoreImage } from '../../store-address/StoreImage'
-import { DESIGNER_CONTACT_NS, firstNameOf, passStateKey, type MessageMark } from '../model'
+import { DESIGNER_CONTACT_NS, designLineOf, firstNameOf, maySetAside, passStateKey, type MessageMark } from '../model'
 import type { OpenChange, Pass } from '../schemas'
 import '../designer-contact.css'
 
@@ -45,25 +46,37 @@ export interface PassCardsActions {
   readonly onAllow?: (pass: Pass, step: 'PASS' | 'WRITE') => void
   readonly onLook?: (pass: Pass) => void
   readonly onTakeBack?: (pass: Pass) => void
+  /** The designer read that it was not sent: the card goes. */
+  readonly onPutAway?: (pass: Pass) => void
   readonly onPassChange?: (change: OpenChange, designerId: string) => void
   readonly onOpenFile?: (fileId: string) => void
 }
 
+/** ONE card stands over the box: the others open on a press, and one that is being changed, or could not go, is never hidden. */
 export function PassCards({ model, actions }: { readonly model: PassCardsModel; readonly actions: PassCardsActions }) {
   const t = useT(DESIGNER_CONTACT_NS)
-  const changes = model.changes ?? []
-  if (model.passes.length === 0 && changes.length === 0) return null
+  const list = useId()
+  const [opened, setOpened] = useState(false)
+  const cards = [
+    ...(model.changes ?? []).map((change) => ({ id: change.requestId, card: <ChangeCard change={change} model={model} actions={actions} /> })),
+    ...model.passes.map((pass) => ({ id: pass.id, card: model.reader === 'office' ? <OfficeCard pass={pass} model={model} actions={actions} /> : <OwnCard pass={pass} model={model} actions={actions} /> })),
+  ]
+  if (cards.length === 0) return null
+  const behind = cards.slice(1)
+  const open = opened || behind.some(({ id }) => id === model.problem?.id || id === model.editing?.id)
   return (
-    <ul className="fw-dc-cards" aria-label={t('cards.label')}>
-      {changes.map((change) => (
-        <li key={change.requestId}>
-          <ChangeCard change={change} model={model} actions={actions} />
-        </li>
-      ))}
-      {model.passes.map((pass) => (
-        <li key={pass.id}>{model.reader === 'office' ? <OfficeCard pass={pass} model={model} actions={actions} /> : <OwnCard pass={pass} model={model} actions={actions} />}</li>
-      ))}
-    </ul>
+    <div className="fw-dc-cards">
+      <ul id={list} className="fw-dc-list" aria-label={t('cards.label')}>
+        {(open ? cards : cards.slice(0, 1)).map(({ id, card }) => (
+          <li key={id}>{card}</li>
+        ))}
+      </ul>
+      {behind.length > 0 ? (
+        <Button size="sm" variant="quiet" className="fw-dc-rest" aria-expanded={open} aria-controls={list} onClick={() => setOpened(!open)}>
+          {open ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />} {open ? t('cards.less') : t('cards.more', { count: behind.length })}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
@@ -186,6 +199,13 @@ function OwnCard({ pass, model, actions }: { readonly pass: Pass; readonly model
           </Button>
         </div>
       ) : null}
+      {maySetAside(pass) && actions.onPutAway ? (
+        <div className="fw-dc-acts">
+          <Button size="sm" variant="quiet" onClick={() => actions.onPutAway?.(pass)}>
+            <Check size={14} aria-hidden /> {t('act.putAway')}
+          </Button>
+        </div>
+      ) : null}
       {model.problem?.id === pass.id ? (
         <p className="fw-dc-note is-bad" role="alert">
           {model.problem.words}
@@ -246,12 +266,16 @@ export function WallBand({ customer, step, asked, busy, onAsk }: { readonly cust
   )
 }
 
-/** On a message of the conversation: a customer's word passed on ("passed on by Sam"; the office: to whom, and taken back) · the office's message for a designer. */
-export function WallMarks({ marks, reader, busy, onTakeBack }: { readonly marks: readonly MessageMark[]; readonly reader: 'office' | 'designer'; readonly busy: boolean; readonly onTakeBack: (pass: Pass) => void }): ReactNode {
+/**
+ * On a message of the conversation: a customer's word passed on ("passed on by Sam"; the office: to whom, and taken back) · the office's message for a
+ * designer · a design's note: where the design is now ("Sent to Seed Racing, 13:18", with Undo while the customer has not answered; "Approved by …").
+ */
+export function WallMarks({ marks, reader, customer, busy, onTakeBack, onUndoDesign }: { readonly marks: readonly MessageMark[]; readonly reader: 'office' | 'designer'; readonly customer: string; readonly busy: boolean; readonly onTakeBack: (pass: Pass) => void; readonly onUndoDesign: (pass: Pass) => void }): ReactNode {
   const t = useT(DESIGNER_CONTACT_NS)
   return (
     <>
       {marks.map(({ kind, pass }) => {
+        if (kind === 'design') return <DesignMark key={`${kind}:${pass.id}`} pass={pass} customer={customer} busy={busy} onUndo={() => onUndoDesign(pass)} />
         const by = pass.moved?.by ? firstNameOf(pass.moved.by) : t('theOffice')
         const name = firstNameOf(pass.designer.name)
         return (
@@ -267,6 +291,25 @@ export function WallMarks({ marks, reader, busy, onTakeBack }: { readonly marks:
         )
       })}
     </>
+  )
+}
+
+function DesignMark({ pass, customer, busy, onUndo }: { readonly pass: Pass; readonly customer: string; readonly busy: boolean; readonly onUndo: () => void }) {
+  const t = useT(DESIGNER_CONTACT_NS)
+  const locale = useLocale()
+  const line = designLineOf(pass)
+  const at = formatDate(line.at, { locale }) === formatDate(new Date(), { locale }) ? formatTime(line.at, { locale }) : formatDateTime(line.at, { locale })
+  const done = line.key === 'approved' || line.key === 'approvedWithChanges'
+  return (
+    <span className="fw-dc-mark fw-dc-design" data-done={done || undefined}>
+      {done ? <Check size={14} aria-hidden /> : line.key === 'change' ? <Pencil size={14} aria-hidden /> : line.key === 'no' ? <X size={14} aria-hidden /> : <Send size={14} aria-hidden />}
+      <span>{line.by && line.key !== 'no' ? t(`mark.design.${line.key}By`, { by: line.by, at }) : t(`mark.design.${line.key}`, { customer, at })}</span>
+      {pass.approval?.takeBack ? (
+        <button type="button" className="fw-dc-link" disabled={busy} onClick={onUndo}>
+          {t('act.undoSent')}
+        </button>
+      ) : null}
+    </span>
   )
 }
 

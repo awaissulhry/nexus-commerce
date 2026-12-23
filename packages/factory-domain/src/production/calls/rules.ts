@@ -40,6 +40,11 @@ export const isOpenCall = (status: string): boolean => (OPEN_CALL_STATUSES as re
 export const CALL_STEPS = ['SEEN', 'ON_THE_WAY', 'SOLVED', 'CANCELLED'] as const
 export type CallStep = (typeof CALL_STEPS)[number]
 
+/** What a person says to a call for a person hurt beside these (./ring.ts): I am here, and I cannot come. */
+export const COMER_STEPS = ['HERE', 'NOT_COMING'] as const
+export const CALL_MOVES = [...CALL_STEPS, ...COMER_STEPS] as const
+export type CallMove = (typeof CALL_MOVES)[number]
+
 /** Who takes a step: a responder (production.calls.answer) or the station that sent the call (floor.work). */
 export const CALL_ACTORS = ['RESPONDER', 'STATION'] as const
 export type CallActor = (typeof CALL_ACTORS)[number]
@@ -78,6 +83,8 @@ export const CALL_LIMITS = Object.freeze({
    * may be two people, and each is a call. Short on purpose: one alarm too many costs a question, one too few hides a hurt person.
    */
   samePressMs: 60_000,
+  /** A press that says it is for another person: only its own second tap is the same call. */
+  anotherPressMs: 10_000,
   types: 50,
 })
 
@@ -171,6 +178,8 @@ export const CALL_REFUSALS = Object.freeze({
   CANCELLED: refusal('CANCELLED', 'This call was cancelled.', 'Send a new call if help is still needed.'),
   ALREADY_SEEN: refusal('ALREADY_SEEN', 'Someone has seen this call already.', 'Say you are on the way, or mark it solved.'),
   ALREADY_ON_THE_WAY: refusal('ALREADY_ON_THE_WAY', 'Someone is on the way to this call already.', 'Read the call again: it says who is coming.'),
+  NOT_HURT: refusal('NOT_HURT', 'Only a call for a person hurt knows "I am here" and "I cannot come".', 'Say you are on the way, or mark it solved.'),
+  SAFETY_MINUTES: refusal('SAFETY_MINUTES', 'A call for a person hurt rings again every 2 minutes until somebody is there. This never changes.', 'Change the minutes of another kind of call.'),
   OUTCOME_NAMED: refusal('OUTCOME_NAMED', 'What this call led to is named already.', 'Open that record from the call.'),
   KIND_FIXED: refusal('KIND_FIXED', 'A call type keeps its kind: the calls already sent were routed by it.', 'Switch this type off and add a new one with the other kind.'),
   CODE_TAKEN: refusal('CODE_TAKEN', 'The site has a help-call type with this code already.', 'Change that type, or pick another code.'),

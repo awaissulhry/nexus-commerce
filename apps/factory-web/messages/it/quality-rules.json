@@ -29,7 +29,7 @@
   },
   "stepUp": {
     "title": "Conferma con il tuo codice",
-    "confirm": "Applica la regola più larga",
+    "confirm": "Salva la regola più larga",
     "loosen": "Una regola più larga su chi può firmare cosa vale dopo che la confermi con un codice nuovo della tua app di autenticazione."
   },
   "card": {
@@ -111,10 +111,10 @@
   },
   "loosen": {
     "title": "Conferma una regola più larga",
-    "apply": "Applica",
+    "apply": "Salva",
     "reason": "Perché",
     "reasonHint": "Resta con la modifica nel registro delle attività.",
-    "codeHint": "Applica chiede un codice nuovo della tua app di autenticazione.",
+    "codeHint": "Il salvataggio chiede un codice nuovo della tua app di autenticazione.",
     "reasonHeld": "Prima scrivi il perché, in almeno 3 caratteri.",
     "reasonLong": "Al massimo 1000 caratteri.",
     "code": {

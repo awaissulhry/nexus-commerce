@@ -174,15 +174,12 @@
     "show": "Mostra"
   },
   "documents": {
-    "later": "Lettere di nomina, attestati di formazione, ricevute DPI e tabelle dei cottimi arrivano con le loro pagine.",
     "leaving": "Passi di uscita",
     "noPayslips": "Nessuna busta paga: le tiene il consulente del lavoro.",
     "none": "Nessun documento.",
     "notice": "Presa visione dell'informativa ({label})",
     "privacy": "Sistema › Privacy e informative",
     "title": "Documenti",
-    "upload": "Carica",
-    "uploadHeld": "Il caricamento arriva con uno spazio file riservato alle Risorse umane: oggi i file generici sono leggibili da molti ruoli.",
     "what": "Documento",
     "when": "Quando · sede",
     "where": "Dove",
@@ -288,8 +285,8 @@
     "defaultShift": "Turno abituale",
     "noLines": "Nessuna linea letta per questa sede.",
     "noShift": "Nessuno (Pianificazione › Impostazioni pianificazione)",
-    "roleHint": "Cambiare la mansione: cosa cambia (corsi, DPI, visita) arriva con le schede dei rischi.",
-    "roleSheetLater": "La scheda dei rischi del ruolo arriva con la valutazione dei rischi dello stabilimento.",
+    "roleHint": "Una nuova mansione può richiedere altri corsi, DPI e una visita: guarda la sua scheda dei rischi.",
+    "roleSheetLater": "La sua scheda dei rischi sta nella valutazione dei rischi dello stabilimento.",
     "teamSince": "dal {day}",
     "title": "Lavoro",
     "why": "Mansione, squadra e contratto che guidano turni, formazione, DPI e visite."

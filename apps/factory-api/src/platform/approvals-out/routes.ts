@@ -5,6 +5,9 @@ import { answerByLink, answerInPortal, linkApproval, portalApproval, portalAppro
 import {
   askContract,
   decideForPartyContract, // B-PR-30a
+  holdContract,
+  holdListContract,
+  holdUndoContract,
   linkApproveContract,
   linkPageContract,
   linkRefuseContract,
@@ -19,6 +22,7 @@ import {
   setMailContract,
   withdrawContract,
 } from './contract'
+import { holdAnswers, undoHolds, waitingHolds } from './hold'
 import { manifest } from './manifest'
 import { designToOffice } from './design-to-office'
 import { askApproval, officeRequest, recordRequests, withdrawApproval } from './office'
@@ -59,6 +63,12 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
   app.post('/link/approval/refuse', { schema: linkRefuseContract }, async (request) => answerByLink(app, request, { ...request.body, decision: 'REFUSED' }, request.query.language))
 
   app.get('/portal/approvals', { schema: portalListContract }, async (request) => portalApprovals(app, request, request.query.state))
+
+  app.post('/portal/approvals/hold', { schema: holdContract }, async (request) => holdAnswers(app, request, request.body.answers, idempotencyKeyFrom(request)))
+
+  app.get('/portal/approvals/holds', { schema: holdListContract }, async (request) => waitingHolds(app, request))
+
+  app.post('/portal/approvals/holds/undo', { schema: holdUndoContract }, async (request) => undoHolds(app, request, request.body.holdIds, idempotencyKeyFrom(request)))
 
   app.get('/portal/approvals/:requestId', { schema: portalPageContract }, async (request) => portalApproval(app, request, request.params.requestId))
 

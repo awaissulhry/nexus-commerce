@@ -1,0 +1,219 @@
+/* Connections: the list of what the factory needs from outside, the mailbox's window, its card, the mails that did not go. Layout only,
+   semantic tokens; the controls are the design system's. */
+.fw-cnx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.fw-cnx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+.fw-cnx-intro {
+  flex: 1 1 20rem;
+  max-width: 70ch;
+  margin: 0;
+  color: var(--nds-text-2);
+}
+
+.fw-cnx-panel {
+  padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-16);
+  min-width: 0;
+}
+
+.fw-cnx-service {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.fw-cnx-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fw-cnx-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: normal;
+}
+
+.fw-cnx-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+.fw-cnx-reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.fw-cnx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+}
+
+.fw-cnx-more {
+  display: flex;
+  justify-content: center;
+  margin: var(--nds-space-12) 0 0;
+}
+
+/* The mail card: one line for each thing, its button at the end. */
+.fw-cnx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12) 0;
+  border-block-start: 1px solid var(--nds-border-subtle);
+}
+
+.fw-cnx-row:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
+.fw-cnx-row > .fw-cnx-cell {
+  flex: 1 1 14rem;
+}
+
+.fw-cnx-row > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-cnx-row > svg[data-tone='success'] {
+  color: var(--nds-success);
+}
+
+/* The window. */
+.fw-cnx-window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+}
+
+/* The window's gap is the only space between its parts. */
+p.fw-cnx-sub,
+.fw-cnx-window > p,
+.fw-cnx-window > ol,
+.fw-cnx-window > ul {
+  margin: 0;
+}
+
+/* A number, not a page of it. */
+.fw-cnx-limit {
+  max-width: 28rem;
+}
+
+.fw-cnx-said:empty {
+  display: none;
+}
+
+.fw-cnx-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  gap: var(--nds-space-12);
+}
+
+.fw-cnx-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+
+.fw-cnx-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-cnx-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-cnx-step svg {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+}
+
+.fw-cnx-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A tick with its name, and under it whom it goes to. */
+.fw-cnx-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  margin: var(--nds-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-cnx-picks > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+/* In line with the words of the tick above it, not with its box. */
+.fw-cnx-picks .fw-cnx-sub {
+  padding-inline-start: var(--nds-space-24);
+}
+
+@media (max-width: 760px) {
+  .fw-cnx-panel {
+    padding: var(--nds-space-12);
+  }
+
+  .fw-cnx-fields,
+  .fw-cnx-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-cnx-acts {
+    justify-content: flex-start;
+  }
+}

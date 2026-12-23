@@ -1,19 +1,30 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { helpDoor } from '../../frame/help-door'
+import { bringIntoView } from '../../frame/into-view'
 import { useFloorKeys } from '../../keys'
+import { useT } from '../../../lib/i18n/provider'
+import { uploadCallFile } from '../../basket/help/api'
+import { measureVoice } from '../../basket/help/media'
+import { mediaName } from '../../basket/help/model'
+import { readStation, stepOrKeep, type StationMachine } from '../machine/api'
+import { EMPTY_DRAFT, reportPayload } from '../machine/model'
 import { TASK_ROUTES } from '../routes'
-import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
-import { keepHelp, keptHelp } from './kept'
+import { callToFollow, followTaken, SEEN_CALLS } from './follow'
+import { keepHelp, keptHelp, numberHere } from './kept'
+import { hurtWaiting, pressHurt } from './hurt'
+import { asksVoice, helpOffer } from './six'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
 /**
@@ -24,12 +35,12 @@ import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
  * A call goes out on every device at once, also from an own phone where no department is picked; where the person is, is asked on the
  * call's card after it went. "It's solved" and "Cancel call" queue too (`andon.call.answer`); details on a call need the network: words, and on a
  * material call why and how much (B-W2b-81; MES-137). What the tablet read stays for this visit with its time (offline: "as of");
- * who can be called stays on the device (kept.ts), so the buttons are there with no network too.
+ * who can be called stays on the device (kept.ts), so the buttons are there with no network too. "Follow the call" of the red button opens
+ * it on that call (follow.ts), and Back leads to where the red button is.
  */
 
-const KEPT = new AsOfMemory<HelpStation>(1)
 const REREAD_MS = 20_000
-const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call_type.changed'])
+const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung', 'help_call_type.changed'])
 
 export function FloorHelp() {
   const store = useFloor()
@@ -38,9 +49,17 @@ export function FloorHelp() {
   const { frame, onFrame } = store.frame('tile.help', { showHome: true })
   const { api, me, online, sessionEnded, queue, queueSnapshot } = store
   const deviceId = store.device?.device.id ?? null
+  const words = useT('floor-help')
   const { departments } = useDepartments(api, { locale: store.floorLocale })
-  const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(null)
-  const [step, setStep] = useState<HelpStep>({ kind: 'loading' })
+  const [follow] = useState(callToFollow)
+  useEffect(followTaken, [])
+  /** The screen's first page once something is known: the call to follow, else whom to call. */
+  const first = useCallback((value: HelpStation, now: boolean): HelpStep => (follow && (now || value.open.some((call) => call.id === follow)) ? { kind: 'call', callId: follow } : { kind: 'tiles' }), [follow])
+  const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(() => {
+    const seen = follow ? SEEN_CALLS.get('station') : null
+    return seen?.value.open.some((call) => call.id === follow) ? { value: seen.value, asOf: online ? null : seen.asOf } : null
+  })
+  const [step, setStep] = useState<HelpStep>(() => (station ? first(station.value, false) : { kind: 'loading' }))
   const current = useRef(step)
   current.current = step
   const open = useRef<readonly HelpCall[]>([])
@@ -55,26 +74,26 @@ export function FloorHelp() {
         void sessionEnded()
         return null
       }
-      const memory = KEPT.get('station') ?? keptHelp(deviceId)
+      const memory = SEEN_CALLS.get('station') ?? keptHelp(deviceId)
       const kept = memory ? { ...memory, value: hurtFirst(memory.value) } : null
       const waits = answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable'
       if (kept && waits) {
         setStation({ value: kept.value, asOf: kept.asOf })
-        setStep((now) => (now.kind === 'loading' ? { kind: 'tiles' } : now))
+        setStep((now) => (now.kind === 'loading' ? first(kept.value, false) : now))
         return kept.value
       }
       const problem: TaskProblem = answer.problem
       setStep((now) => (now.kind === 'loading' || now.kind === 'tiles' ? { kind: 'problem', problem } : now))
       return null
     }
-    KEPT.keep('station', answer.value)
+    SEEN_CALLS.keep('station', answer.value)
     keepHelp(deviceId, answer.value, new Date())
     if (newlyOnTheWay(open.current, answer.value.open)) feedback('success')
     open.current = answer.value.open
     setStation({ value: answer.value, asOf: null })
-    setStep((now) => (now.kind === 'loading' ? { kind: 'tiles' } : now))
+    setStep((now) => (now.kind === 'loading' ? first(answer.value, true) : now))
     return answer.value
-  }, [api, deviceId, feedback, sessionEnded])
+  }, [api, deviceId, feedback, first, sessionEnded])
 
   // On opening, and when the network is back.
   useEffect(() => {
@@ -120,13 +139,20 @@ export function FloorHelp() {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
       const call = callOfPress(value?.open ?? [], view.item?.result ?? null, shown.typeId)
-      if (call) setStep({ kind: 'call', callId: call.id })
+      if (!call) return
+      if (!sayNext.current) return setStep({ kind: 'call', callId: call.id })
+      sayNext.current = false
+      openMedia(call.id, 'AUDIO')
     })
   }, [queueSnapshot, read])
 
   const callOf = useCallback((id: string) => station?.value.open.find((call) => call.id === id) ?? null, [station])
   const workerId = me?.worker.id ?? null
   const queued = useMemo(() => ownQueued(queuedCalls(queueSnapshot.items), station?.value ?? null, workerId), [queueSnapshot.items, station, workerId])
+
+  // A person hurt, called from here, and the office has it not yet: said over everything until it has.
+  const waits = hurtWaiting(queued, workerId, station?.value ?? null)
+  const unsent = waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? ('saved' as const)) : null
 
   // A tile that a call with no name holds is free again after the moment (model.ts heldBy): drawn again then.
   const [now, setNow] = useState(() => new Date())
@@ -141,16 +167,100 @@ export function FloorHelp() {
   const shownStation = useMemo(() => (station ? { ...station.value, tiles: station.value.tiles.map((tile) => ({ ...tile, open: heldBy(tile, now) })) } : null), [station, now])
   const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
 
+  // The machines of the station this person stands at: only who may report one, read once when the page opens (no answer: the picture calls).
+  const [machines, setMachines] = useState<readonly StationMachine[]>([])
+  const reports = me?.permissions.includes('plant.report') ?? false
+  useEffect(() => {
+    if (!reports || !online) return
+    let on = true
+    void readStation(api).then((answer) => {
+      if (on && answer.ok) setMachines(answer.value.machines)
+    })
+    return () => {
+      on = false
+    }
+  }, [api, online, reports])
+
+  // The machine's report: its ticks, and the request the office made of it ("It works again" names it).
+  useEffect(() => {
+    const shown = current.current
+    if (shown.kind !== 'machine') return
+    const view = queuedView(queueSnapshot, shown.clientEventId)
+    if (!view) return
+    const result = view.ticks === 'recorded' ? view.item?.result : null
+    const requestId = result?.type === 'MaintenanceRequest' ? result.id : shown.requestId
+    if (view.ticks !== shown.ticks || requestId !== shown.requestId) setStep({ ...shown, ticks: view.ticks, requestId, refusal: view.refusal ? { code: view.refusal.code, message: view.refusal.message } : null })
+  }, [queueSnapshot])
+
+  /** "Other: say it": the call is out; its card opens on the voice note. */
+  const sayNext = useRef(false)
+
+  const reportStopped = async (machineId: string) => {
+    const machine = machines.find((entry) => entry.id === machineId)
+    if (!machine) return
+    try {
+      const item = await queue.enqueue('plant.report', reportPayload(machine, { ...EMPTY_DRAFT, words: words('six.machine') }, true))
+      feedback('success')
+      setStep({ kind: 'machine', name: machine.assetNumber, clientEventId: item.clientEventId, ticks: 'saved', refusal: null, requestId: null })
+    } catch {
+      feedback('error')
+      setStep({ kind: 'problem', problem: { kind: 'unavailable' } })
+    }
+  }
+
+  const worksAgain = async () => {
+    const shown = current.current
+    if (shown.kind !== 'machine' || !shown.requestId || shown.works === 'busy') return
+    setStep({ ...shown, works: 'busy' })
+    const { kept, answer } = await stepOrKeep(api, queue, online, deviceId, shown.requestId, 'WORKS_AGAIN')
+    if (answer && !answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
+    const done = kept !== null || Boolean(answer?.ok)
+    feedback(done ? 'success' : 'error')
+    setStep({ ...shown, works: done ? 'done' : 'failed' })
+  }
+
+  /** A photo or a voice note put on the open call. */
+  const capturedAt = useRef(0)
+  const sendMedia = async (blob: Blob) => {
+    const shown = current.current
+    if (shown.kind !== 'media' || shown.busy) return
+    const { callId, media } = shown
+    setStep({ kind: 'media', callId, media, busy: true })
+    const seconds = media === 'AUDIO' ? await measureVoice(blob, capturedAt.current) : undefined
+    const sent = await uploadCallFile(api, callId, blob, mediaName('help', media === 'PHOTO' ? 'photo' : 'voice', new Date(), blob.type), seconds)
+    if (!sent.ok) {
+      if (sent.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setStep({ kind: 'media', callId, media, failed: true })
+    }
+    feedback('success')
+    await read()
+    setStep({ kind: 'call', callId, done: 'media' })
+  }
+  const openMedia = (callId: string, media: 'PHOTO' | 'AUDIO') => {
+    capturedAt.current = Date.now()
+    setStep({ kind: 'media', callId, media })
+  }
+
+  /** A person is hurt: every press sends the call, whatever stands open already (an old call never swallows today's press); then the page with
+   * the number to call. */
+  const callHurt = async () => {
+    const pressed = await pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), workerId, station?.value ?? null) })
+    feedback(pressed.kind === 'failed' ? 'error' : 'success')
+    router.push(TASK_ROUTES.incident)
+  }
+
   const press = async (typeId: string) => {
     // A person hurt can call also while nothing could be read here.
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId) ?? (typeId === HURT_TILE.type.id ? HURT_TILE : undefined)
     if (!tile) return
     const what = tilePress(tile, queued, new Date())
     feedback('success')
-    if (what.kind === 'open') return setStep({ kind: 'call', callId: what.callId })
+    // A person hurt who presses again is heard again: the press always goes out.
+    if (what.kind === 'open' && tile.type.code !== SAFETY_CODE) return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
     try {
-      const item = await queue.enqueue(CALL_SEND, sendPayload(what.type))
+      const item = await queue.enqueue(CALL_SEND, sendPayload(tile.type))
       setStep({ kind: 'queued', clientEventId: item.clientEventId, typeId, ticks: 'saved', refusal: null })
     } catch {
       feedback('error')
@@ -206,6 +316,8 @@ export function FloorHelp() {
     feedback('success')
     await read()
     setStep({ kind: 'call', callId: call.id, done: 'place' })
+    // Who comes stands at the top; the places were under it.
+    bringIntoView()
   }
 
   const back = () => {
@@ -220,7 +332,12 @@ export function FloorHelp() {
         if (ask?.stage === 'quantity' && ask.reason !== null) return setStep({ ...shown, ask: { ...ask, stage: 'reason' } })
         return setStep({ kind: 'call', callId: shown.callId })
       }
+      case 'media':
+        return setStep({ kind: 'call', callId: shown.callId })
       default:
+        sayNext.current = false
+        // The red button's own call: back to the red button.
+        if (follow && shown.kind === 'call' && shown.callId === follow && callOf(follow)) return router.push(TASK_ROUTES.incident)
         setStep({ kind: 'tiles' })
         return void read()
     }
@@ -231,6 +348,29 @@ export function FloorHelp() {
     switch (action.type) {
       case 'tile':
         return void press(action.typeId)
+      case 'hurt':
+        return void callHurt()
+      case 'danger':
+        return router.push(TASK_ROUTES.incident)
+      case 'picture':
+        if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })
+        // With no network a voice note cannot go: the call goes all the same.
+        sayNext.current = asksVoice(action.tile.picture) && online
+        return action.tile.type ? void press(action.tile.type.id) : undefined
+      case 'stopped':
+        return void reportStopped(action.machineId)
+      case 'scanTag':
+        return router.push(TASK_ROUTES.machine)
+      case 'noMachine': {
+        const type = helpOffer((station?.value.tiles ?? []).map((tile) => tile.type), { onBasket: false }).six.find((tile) => tile.picture === 'machine')?.type
+        return type ? void press(type.id) : undefined
+      }
+      case 'worksAgain':
+        return void worksAgain()
+      case 'media':
+        return shown.kind === 'call' ? openMedia(shown.callId, action.media) : undefined
+      case 'captured':
+        return void sendMedia(action.blob)
       case 'call':
         return setStep({ kind: 'call', callId: action.callId })
       case 'back':
@@ -238,12 +378,14 @@ export function FloorHelp() {
       case 'home':
         return router.push('/floor')
       case 'solved':
+        // A person hurt: asked once if they are helped, before nobody comes any more.
+        if (shown.kind === 'call' && !shown.solving && callOf(shown.callId)?.type.code === SAFETY_CODE) return setStep({ ...shown, solving: true })
         return void close('SOLVED')
       case 'askCancel':
         if (shown.kind === 'call') setStep({ ...shown, cancelling: true })
         return
       case 'keep':
-        if (shown.kind === 'call') setStep({ ...shown, cancelling: false })
+        if (shown.kind === 'call') setStep({ ...shown, cancelling: false, solving: false })
         return
       case 'cancel':
         return void close('CANCELLED')
@@ -280,8 +422,18 @@ export function FloorHelp() {
     }
   }
 
+  // Help pressed on this page: back to the pictures.
+  useEffect(
+    () =>
+      helpDoor.stand(() => {
+        sayNext.current = false
+        setStep((now) => (now.kind === 'loading' || now.kind === 'problem' ? now : { kind: 'tiles' }))
+      }),
+    [],
+  )
+
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
 }

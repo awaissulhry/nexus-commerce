@@ -1,6 +1,6 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
+import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, isEuState, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { mayOn } from '../access'
 import { declarationOf, type DeclarationRow } from './declarations'
@@ -63,7 +63,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
   const mayManage = mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment)
   return caller.withClient(async (db) => {
     const facts = await customsFactsOf(db, shipment)
-    const documents = await customsDocumentsOf(db, shipment.id)
+    const documents = await customsDocumentsOf(db, shipment)
     const row = await declarationOf(db, shipment.id)
     const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { brokerPackOn: true } })
     const held = papersHeld(shipment, facts)
@@ -71,7 +71,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
     const choice = postalChoiceOf(facts)
     const versions = (kind: 'COMMERCIAL_INVOICE' | 'CN22' | 'CN23') => documents.filter((document) => document.kind === kind)
     const ofKinds = (kinds: readonly ('CN22' | 'CN23')[]) => documents.filter((document) => (kinds as readonly string[]).includes(document.kind)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    const declarationHeld: CustomsRefusal | null = shipment.status === 'CANCELLED' ? 'CANCELLED' : facts.destination === null ? 'NO_DESTINATION' : facts.destination !== 'EXPORT' ? 'NOT_EXPORT' : facts.eori === null ? 'NO_EORI' : row ? 'DECLARED' : null
+    const declarationHeld: CustomsRefusal | null = shipment.status === 'CANCELLED' ? 'CANCELLED' : facts.destination === null ? 'NO_DESTINATION' : facts.destination !== 'EXPORT' ? 'NOT_EXPORT' : !isEuState(facts.from) ? 'OTHER_COUNTRY' : facts.eori === null ? 'NO_EORI' : row ? 'DECLARED' : null
     return {
       shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedAt: iso(shipment.shippedAt), siteId: shipment.siteId, companyId: shipment.companyId },
       // B-W2b-GF2: the special fiscal territory, in words (it, en), with the law.
@@ -79,6 +79,9 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
       /** Only an export (outside the EU) has export papers: "Not needed: delivered in Italy / in the EU" otherwise. */
       needed: facts.destination === 'EXPORT',
       eori: facts.eori,
+      /** The country it leaves from (its site's), and who makes the customs papers there. */
+      from: facts.from,
+      papersBy: facts.by,
       deliveryTerms: facts.deliveryTerms,
       papers: {
         held,
@@ -93,7 +96,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
           versions: ofKinds(['CN22', 'CN23']).map((document, index) => documentView(document, index === 0)),
         },
       },
-      declaration: row ? await declarationView(db, row, shipment.shippedAt, now) : null,
+      declaration: row ? await declarationView(db, row, facts.leftAt, now) : null,
       declarationHeld,
       /** The site's switch for sending the broker's pack by link (OFF by default: the pack is then a download). */
       brokerPackOn: settings?.brokerPackOn ?? false,

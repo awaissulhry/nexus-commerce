@@ -1,0 +1,216 @@
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../../lib/api/errors'
+import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
+import type { BomView } from '../api'
+import { actions, base, bom, changed, draft, facts, look, model, old, plain, routing, started } from './fixtures'
+import { added, amountOf, changesOf, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
+import { mayTick, STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
+import { MadeView, type MadeModel } from './view/MadeView'
+
+/** "How it is made": the rules of the page (./model.ts) and the page as it is drawn. Every name is made up. */
+
+const nos = (tiles: readonly Tile[]) => tiles.map((one) => Number(one.departmentId.slice(1)))
+const at = { revisionId: 'r1', version: 3 }
+
+describe('the route', () => {
+  it('a step nobody here makes locks the page’s route; the full list changes it', () => {
+    expect(tilesOf(routing)).toEqual(base)
+    expect(tilesOf({ steps: [...routing.steps, { ...routing.steps[0]!, department: null }] })).toBeNull()
+    expect(tilesOf(null)).toBeNull()
+  })
+
+  it('moves one place, to a place, and never over the end', () => {
+    expect(nos(moved(base, 's2', 1))).toEqual([1, 4, 2, 5, 6])
+    expect(nos(moved(base, 's2', -1))).toEqual([2, 1, 4, 5, 6])
+    expect(moved(base, 's1', -1)).toBe(base)
+    expect(moved(base, 's6', 1)).toBe(base)
+    expect(nos(placed(base, 's6', 0))).toEqual([6, 1, 2, 4, 5])
+    expect(nos(placed(base, 's1', 4))).toEqual([2, 4, 5, 6, 1])
+    expect(placed(base, 'nobody', 1)).toBe(base)
+  })
+
+  it('a new department stands before the last one: a route ends with Packing', () => {
+    expect(nos(added(base, 'd3', 'new-1'))).toEqual([1, 2, 4, 5, 3, 6])
+    expect(nos(added([], 'd6', 'new-1'))).toEqual([6])
+    expect(nos(without(base, 's4'))).toEqual([1, 2, 5, 6])
+  })
+
+  it('a ready route keeps the step of every department that was there, each once', () => {
+    const next = taken(base, ['d1', 'd3', 'd4', 'd4', 'd6'], (index) => `new-${index}`)
+    expect(next.map((one) => one.stepId)).toEqual(['s1', null, 's4', null, 's6'])
+    expect(sameRoute(taken(base, ['d1', 'd2', 'd4', 'd5', 'd6'], String), base)).toBe(true)
+  })
+})
+
+describe('the changes', () => {
+  it('nothing typed, or the same typed again, is no change and sends nothing', () => {
+    expect(changesOf(NO_CHANGE, facts)).toEqual([])
+    const same = draft({ route: [...base], amounts: { [plain.id]: `${plain.qty}0`.includes('.') ? `${plain.qty}0` : plain.qty } })
+    expect(changesOf(same, facts)).toEqual([])
+    expect(saveOut(same, facts, at, true)).toEqual({ ...at, use: true })
+  })
+
+  it('says each in a few words and sends only what changed', () => {
+    const other = bom.lines.find((line) => line.id !== plain.id && !line.isMain)!
+    const change = draft({ route: added(without(base, 's4'), 'd3', 'new-1'), amounts: { [plain.id]: '7,25' }, out: [other.id], add: [{ key: 'new-2', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: ' back ' }] })
+    expect(changesOf(change, facts).map((one) => one.key)).toEqual(['change.departmentIn', 'change.departmentOut', 'change.amount', 'change.materialOut', 'change.materialIn'])
+    expect(changesOf(change, facts)[2]!.params).toMatchObject({ to: `7.25 ${plain.uom}` })
+    expect(saveOut(change, facts, at, true, 'Look at it')).toEqual({
+      ...at,
+      use: true,
+      route: [{ stepId: 's1', departmentId: 'd1' }, { stepId: 's2', departmentId: 'd2' }, { stepId: 's5', departmentId: 'd5' }, { departmentId: 'd3' }, { stepId: 's6', departmentId: 'd6' }],
+      materials: { change: [{ lineId: plain.id, qty: '7.25' }], add: [{ itemId: 'i9', qty: '3', uom: 'M', placement: 'back' }], remove: [other.id] },
+    })
+    // The card for who may use it goes only with a version that nobody uses yet.
+    expect(saveOut(change, facts, at, false, 'Look at it')).toMatchObject({ use: false, ask: 'Look at it' })
+  })
+
+  it('only the order changed: one word', () => {
+    expect(changesOf(draft({ route: moved(base, 's2', 1) }), facts)).toEqual([{ key: 'change.order' }])
+  })
+
+  it('an amount for each size: only the sizes that changed; empty takes a size out', () => {
+    const sized = { ...plain, sizeDependent: true, sizes: [{ size: '50', qty: '1' }, { size: '52', qty: '1.1' }] }
+    const with_ = { ...facts, bom: { ...bom, lines: [sized] } as BomView }
+    const change = draft({ sizes: { [sized.id]: { '50': '1', '52': '1,3', '54': '1.4' } } })
+    expect(changesOf(change, with_)).toEqual([{ key: 'change.sizes', params: { name: sized.item.name, sizes: '52, 54' } }])
+    expect(saveOut(change, with_, at, true).materials).toEqual({ change: [{ lineId: sized.id, sizes: [{ size: '52', qty: '1.3' }, { size: '54', qty: '1.4' }] }] })
+    expect(saveOut(draft({ sizes: { [sized.id]: { '50': '' } } }), with_, at, true).materials).toEqual({ change: [{ lineId: sized.id, sizes: [{ size: '50', qty: null }] }] })
+  })
+
+  it('a wrong amount holds the press and is never sent', () => {
+    for (const bad of ['', '0', 'abc', '-1', '1.23456']) expect(amountOf(bad), bad).toBeNull()
+    const change = draft({ amounts: { [plain.id]: 'abc' } })
+    expect(wrongRows(change)).toEqual([plain.id])
+    expect(changesOf(change, facts)).toEqual([])
+    expect(saveOut(change, facts, at, true)).toEqual({ ...at, use: true })
+  })
+})
+
+const draw = (made: MadeModel, locale: 'en' | 'it' = 'en') => render(createElement(MadeView, { model: made, actions }), locale)
+const says = (made: MadeModel, locale: 'en' | 'it' = 'en') => textOf(draw(made, locale))
+
+describe('why the server said no', () => {
+  const error = (status: number, issues: { path: string; message?: string; words?: { en: string; it: string } }[]) => new ApiError('invalid', status, 'validation_failed', 'The server’s own words.', null, issues)
+  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '' }] }), facts, at, true)
+  const sent = { out, nameOf: (id: string) => bom.lines.find((line) => line.id === id)?.item.name ?? '', added: ['Made-up thread'] }
+
+  it('a rule of the route, in the reader’s language', () => {
+    expect(refusedBecause(error(400, [{ path: 'refusal/LAST_NOT_PACKING', message: 'x' }]), 'en', sent)).toEqual(['The last step of a route is Packing.'])
+    expect(refusedBecause(error(400, [{ path: 'refusal/LAST_NOT_PACKING', message: 'x' }]), 'it', sent)).toEqual(['L’ultimo passaggio di un percorso è l’Imballaggio.'])
+    expect(refusedBecause(error(400, [{ path: 'body/steps/2/departmentId', message: 'x' }]), 'en', sent)).toEqual([{ key: 'routeRefused' }])
+  })
+
+  it('a material by its name, once; a started version in its own words', () => {
+    expect(refusedBecause(error(400, [{ path: 'body/materials/change/0/qty', message: 'x' }, { path: 'body/materials/change/0/uom', message: 'y' }, { path: 'body/materials/add/0/uom', message: 'z' }]), 'en', sent)).toEqual([{ key: 'rowRefused', params: { name: plain.item.name } }, { key: 'rowRefused', params: { name: 'Made-up thread' } }])
+    expect(refusedBecause(error(409, [{ path: 'refusal/VERSION_STARTED', message: 'x', words: { en: 'Version 4 is started already.', it: 'La versione 4 è già iniziata.' } }]), 'it', sent)).toEqual(['La versione 4 è già iniziata.'])
+  })
+
+  it('a stop of the release that nobody may pass is said as the server says it, never as "somebody was faster"', () => {
+    expect(refusedBecause(error(409, [{ path: 'bom/lines/1/itemId', message: 'The leather is blocked.' }]), 'en', sent)).toEqual(['The leather is blocked.'])
+  })
+
+  it('somebody was faster: said, and the page reads again; anything else is no word of this page', () => {
+    expect(refusedBecause(error(409, []), 'en', sent)).toEqual([{ key: 'newer' }])
+    expect(refusedBecause(error(400, [{ path: 'body/note', message: 'x' }]), 'en', sent)).toBeNull()
+    expect(refusedBecause(error(500, []), 'en', sent)).toBeNull()
+    expect(refusedBecause(new Error('no answer'), 'en', sent)).toBeNull()
+  })
+})
+
+describe('the orders that wait', () => {
+  it('go by the rule until a person ticks; a fact has no tick; only what was touched is sent', () => {
+    const [plainOne, yes, shipped] = look.orders
+    expect([plainOne!, yes!, shipped!].map((order) => takesIt(order, {}))).toEqual([true, false, false])
+    expect([plainOne!, yes!, shipped!].map((order) => takesIt(order, { [plainOne!.id]: false, [yes!.id]: true, [shipped!.id]: true }))).toEqual([false, true, false])
+    expect(orderCount(look, {})).toEqual({ take: 1, stay: 2 })
+    expect(ticksOut({})).toEqual({})
+    expect(ticksOut({ a: true, b: false, c: true })).toEqual({ orders: { take: ['a', 'c'], leave: ['b'] } })
+    expect(ticksOut({ b: false })).toEqual({ orders: { leave: ['b'] } })
+  })
+
+  it('the press waits for the eyes when a customer said yes to something else or a certificate is touched, never else', () => {
+    expect(mustBeSeen({ ...look, orders: [look.orders[0]!, look.orders[2]!] })).toBe(false)
+    expect(mustBeSeen(look)).toBe(true)
+    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], checker: null })).toBe(true)
+  })
+
+  it('the message says who took it, who kept theirs by number, and who checks the certificate', () => {
+    const stayed = ['SO-1', 'SO-2', 'SO-3', 'SO-4'].map((number) => ({ id: number, number, version: 1, yesTo: null, why: 'SHIPPED' as const }))
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: null })).toEqual([])
+    expect(savedWords({ ordersMoved: 2, ordersStayed: stayed, certificates: [{ number: 'CE-DEMO-1' }], check: { asked: 'Quinta', failed: false } })).toEqual([
+      { key: 'said.orders', params: { count: 2 } },
+      { key: 'said.stayed', params: { count: 4, orders: 'SO-1, SO-2, SO-3 …' } },
+      { key: 'said.check', params: { name: 'Quinta' } },
+    ])
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: { asked: null, failed: false } })).toEqual([{ key: 'said.checkNobody' }])
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: { asked: null, failed: true } })).toEqual([{ key: 'said.checkFailed' }])
+  })
+
+  it('on the page, before the press: a tick for each, a reason for each that stays, the certificate and who checks it', () => {
+    const made = { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' } }
+    const text = says(made)
+    for (const words of ['3 orders that are not printed yet', 'The customer said yes to version 2.', 'A part of it left already. The rest is made like it: version 1.', 'This changes what certificate CE-DEMO-1 covers', 'Quinta gets a card to check it.', 'It changes what certificate CE-DEMO-1 covers: 1 order waits for the check.', '1 order that is not printed yet takes it. 2 orders keep their version.']) expect(text, words).toContain(words)
+    expect(draw(made).match(/type="checkbox"/g)).toHaveLength(2)
+    expect(says({ ...made, lookFirst: true })).toContain('then press again')
+  })
+})
+
+describe('the page', () => {
+  it.each(['en', 'it'] as const)('%s: every word is there', (locale) => {
+    for (const made of [model(), changed, { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' }, lookFirst: true }, { ...changed, look: { ...look, orders: STAY_WHYS.map((why) => ({ ...look.orders[0]!, id: why, why, takes: false, mayTick: mayTick(why) })), certificates: [{ number: 'CE-DEMO-1' }] } }, old, started, model({ stops: ['Made-up stop'], changes: [{ key: 'change.order' }] }), model({ who: null }), model({ route: null }), model({ route: [] })]) {
+      expect(leftKeys(draw(made, locale), ['route', 'materials', 'who', 'stay', 'bar', 'change', 'more', 'old', 'held', 'patterns', 'place', 'said', 'uom'])).toEqual([])
+      expect(says(made, locale)).not.toContain('{')
+    }
+  })
+
+  it('nothing changed: no press at the foot; the route and the amounts are fields', () => {
+    const html = draw(model())
+    expect(textOf(html)).not.toContain('Save and use it')
+    expect(html).toContain('aria-label="Take D2 out of the route"')
+    expect(html).toContain(`aria-label="${plain.item.name}, for one piece"`)
+  })
+
+  it('two changes: both in words, Undo all, and one press', () => {
+    const text = says(changed)
+    for (const words of ['2 changes', 'D3 is new', 'Undo all', 'Save and use it']) expect(text, words).toContain(words)
+    // The picked department has its own buttons: no drag needed, by touch and by keyboard.
+    for (const words of ['Earlier', 'Later', 'Take out']) expect(text, words).toContain(words)
+  })
+
+  it('who gets it: the orders in work by number, the rest as a count', () => {
+    const text = says(model())
+    expect(text).toContain('5 orders in work keep the old way')
+    expect(text).toContain('SO-1 · SO-2 · SO-3 and 2 more')
+    expect(text).toContain('1 order that is not printed yet takes it too')
+  })
+
+  it('who may not use it saves it and asks; who may change nothing reads only', () => {
+    const who = model().who!
+    const designer = says({ ...changed, who: { ...who, may: { use: false, materials: true, route: false } } })
+    expect(designer).toContain('Save and ask to use it')
+    expect(designer).not.toContain('Save and use it')
+    const reader = draw({ ...changed, who: { ...who, may: { use: false, materials: false, route: false } } })
+    expect(reader).not.toContain('<input')
+    expect(reader).not.toContain('Take out')
+    expect(textOf(reader)).not.toContain('Save')
+  })
+
+  it('an old version is read only and offers the way back; a started one offers to use it', () => {
+    expect(says(old)).toContain('Go back to this one')
+    expect(draw(old)).not.toContain('<input')
+    expect(says(started)).toContain('is started. Nobody uses it yet.')
+    expect(says(started)).toContain('Use it')
+  })
+
+  it('a stop is said, what was typed stays, and it can be kept for later', () => {
+    const text = says(model({ ...changed, stops: ['Made-up: the law stops it.'] }))
+    expect(text).toContain('Made-up: the law stops it.')
+    expect(text).toContain('Save it, do not use it yet')
+  })
+
+  it('no amount of money anywhere', () => {
+    expect(says(changed)).not.toMatch(/€|EUR|price|cost/i)
+  })
+})

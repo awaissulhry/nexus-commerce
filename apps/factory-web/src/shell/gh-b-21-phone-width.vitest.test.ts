@@ -64,7 +64,7 @@ describe('gh-b-21 VS7 — the window bar: the page name first, the live notice s
     const model = designScreen.cases.find((entry) => entry.id === 'window-offline')!.model
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model }, createElement('p', null, 'page'))))
     const bar = html.slice(html.indexOf('<header class="fw-topbar fw-window-bar"'), html.indexOf('</header>'))
-    const at = ['fw-live ', 'fw-topbar-money', 'theme. Switch'].map((part) => bar.indexOf(part))
+    const at = ['fw-live ', 'fw-topbar-money', 'Press for'].map((part) => bar.indexOf(part))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(shellCss).not.toContain('fw-topbar-money')

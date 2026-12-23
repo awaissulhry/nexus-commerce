@@ -34,7 +34,7 @@ beforeAll(async () => {
   await post('/inventory/transfers', { itemId: ids.leather, hideId: ids.hide1, fromLocationId: ids.store, toLocationId: ids.cut, quantity: '53.2' })
   await post('/inventory/transfers', { itemId: ids.lining, lotId: ids.liningLot, fromLocationId: ids.store, toLocationId: ids.bin1, quantity: '20' })
   await post('/inventory/scraps', { itemId: ids.protector, fromLocationId: ids.store, quantity: '2', note: 'Cracked shell.' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await f?.close()

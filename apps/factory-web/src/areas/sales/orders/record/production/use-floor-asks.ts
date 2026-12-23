@@ -6,6 +6,7 @@ import { readProblem, writeProblem } from '../../model'
 import { PART_LOADING, type OrderRecordModel, type Part } from '../record-model'
 import { answerProblemOf, askCustomerAnswerSchema, customerAnswerSchema, floorAsksSchema, withAsk, withoutAsk, type FloorAnswering, type FloorAsk, type FloorAsksActions, type FloorAsksModel } from './floor-asks'
 import { ANSWER_MAX } from './floor-asks' // owr-s2-f3 (row 5): the worker's one line, at most the call's own note
+import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus'
 import { answerAsk } from '../../../../home/design-desk/api' // owr-s2-f3 (row 5): the design desk's ONE "Done — tell the worker" call
 
 /**
@@ -28,13 +29,20 @@ export const askFloorCustomer = (api: ApiClient, orderId: string, callId: string
 export const giveFloorAnswer = (api: ApiClient, orderId: string, callId: string, answer: string) =>
   api.post(`${path(orderId)}/${encodeURIComponent(callId)}/customer-answer`, { body: { answer }, schema: customerAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
+/** Puts one designer on the order (the office's own act, orders.manage): from then on the floor's questions reach them. */
+export const giveOrderToDesigner = (api: ApiClient, orderId: string, userId: string) => api.post('/sales/orders/designer', { body: { orderIds: [orderId], userId }, idempotencyKey: newIdempotencyKey() })
+
 export function useFloorAsks(input: {
   readonly api: ApiClient
   readonly orderId: string | null
   readonly enabled: boolean
   readonly setNotice: (notice: OrderRecordModel['notice']) => void
+  /** A question was answered or given to a designer: what waits on the order moved. */
+  readonly onMoved?: () => void
 }): { readonly model: FloorAsksModel | null; readonly actions: FloorAsksActions; readonly again: () => void } {
   const { api, orderId, enabled, setNotice } = input
+  const moved = useRef(input.onMoved)
+  moved.current = input.onMoved
   const [asks, setAsks] = useState<Part<readonly FloorAsk[]> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [answering, setAnswering] = useState<FloorAnswering | null>(null)
@@ -106,6 +114,7 @@ export function useFloorAsks(input: {
         setAsks((known) => (known?.value ? { value: withoutAsk(known.value, open.ask.callId), problem: null } : known))
         setDone(null)
         setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.answered' } })
+        moved.current?.()
       })
       .catch((error: unknown) => {
         setDone((now) => (now && now.ask.callId === open.ask.callId ? { ...now, sending: false, problem: writeProblem(error) } : now))
@@ -113,8 +122,26 @@ export function useFloorAsks(input: {
       })
   }
 
+  const giveDesigner = (person: { readonly id: string; readonly name: string }) => {
+    if (!orderId || busy) return
+    setBusy(person.id)
+    setNotice(null)
+    giveOrderToDesigner(api, orderId, person.id)
+      .then(() => {
+        setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.given', params: { name: person.name } } })
+        moved.current?.()
+        peopleChanged({ recordType: 'SalesOrder', recordId: orderId })
+      })
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: writeProblem(error) }))
+      .finally(() => {
+        setBusy(null)
+        read()
+      })
+  }
+
   const actions: FloorAsksActions = {
     onAskCustomer: askCustomer,
+    onGiveDesigner: giveDesigner,
     onAnswerOpen: (callId) => {
       const ask = asks?.value?.find((entry) => entry.callId === callId)
       if (ask) setAnswering({ ask, text: '', sending: false, problem: null })

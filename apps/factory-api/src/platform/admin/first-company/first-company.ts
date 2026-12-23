@@ -2,6 +2,7 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type CommandTx } from '../../../core/command'
 import { completeContext } from '../../../core/context'
 import { INVITATION_TTL_MS } from '../../auth/invitations/invitations'
@@ -150,7 +151,7 @@ export async function makeFirstCompany(
   }
 
   // Minted outside the command, as invitations.ts does: only its hash is written.
-  const token = mintToken(tenantId, ownerId)
+  const token = mintToken('office-invitation', tenantId, ownerId)
   const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-${newId()}`)
   const { webOrigin: _origin, ...recorded } = checked
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany', input: recorded }, async (tools) => {
@@ -163,7 +164,7 @@ export async function makeFirstCompany(
 
     const companyId = newId()
     await tx.company.create({
-      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
+      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, ...(zoneOfCountry(checked.country) ? { timezone: zoneOfCountry(checked.country)! } : {}), locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
       select: { id: true },
     })
     audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale } })
@@ -247,7 +248,7 @@ export async function newOwnerLink(
     throw new FirstCompanyError(`The Owner of ${slug} has signed in already (${owner.status.toLowerCase()}): this command makes a link only for an Owner who never signed in. Nothing was changed.`)
   }
 
-  const token = mintToken(tenantId, owner.id)
+  const token = mintToken('office-invitation', tenantId, owner.id)
   const context = completeContext({ audience: 'office', tenantId, actorId: owner.id, grants: [] }, `first-company-link-${newId()}`)
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerLink', input: { slug } }, async ({ tx, now, audit }) => {
     // The person's row lock, as every invite takes it: an accept at the same moment cannot cross this.
@@ -333,7 +334,7 @@ export async function ownerSignInLink(
   if (!isOrigin(webOrigin)) throw new FirstCompanyError('No Owner sign-in link: web origin: an origin such as https://factory.example.com.')
   const slug = (input.slug ?? '').trim()
   const { tenantId, ownerId } = await activeOwner(database, input, 'Owner sign-in link')
-  const token = mintToken(tenantId, ownerId)
+  const token = mintToken('office-reset', tenantId, ownerId)
   const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-sign-in-${newId()}`)
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerSignInLink', input: { slug } }, async ({ tx, now, audit }) => {
     await stillAnActiveOwner(tx, ownerId, now, slug)

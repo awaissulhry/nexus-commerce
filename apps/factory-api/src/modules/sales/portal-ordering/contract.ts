@@ -580,6 +580,11 @@ const bulkBody = input({ items: z.array(input({ id: id(), version })).min(1).max
 const bulkAnswer = output({ results: z.array(output({ id: id(), ok: z.boolean(), words: words.nullable() })) })
 export const bulkDeleteContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
 export const bulkSendContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
+// A draft deleted in the portal, with some seconds to bring it back (./discard-held.ts).
+export const holdDiscardContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
+export const bringBackContract = defineContract({ body: input({ ids: z.array(id()).min(1).max(BULK_MAX) }), response: { 200: bulkAnswer } })
+// "Change it and send again" (./again.ts): the new draft, and how many files stay with the first order.
+export const againContract = defineContract({ params: requestParams, response: { 201: record.extend({ filesLeft: z.number().int().min(0) }) } })
 // owb- po1.2 (order workflow, "Take it back"): a SENT request back to its DRAFT, its number kept (409 in words when answered or started).
 export const takeBackContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
 

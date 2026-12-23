@@ -357,7 +357,6 @@
     "held_one": "{count} regola da sistemare prima.",
     "held_other": "{count} regole da sistemare prima.",
     "tooMany": "Al massimo {max} regole per gruppo.",
-    "later": "Le tabelle delle combinazioni ammesse, le regole che nascondono o bloccano un'opzione e un banco di prova arrivano più avanti.",
     "empty": {
       "title": "Ancora nessuna regola",
       "body": "Aggiungi una regola: un'opzione che ne richiede o ne esclude un'altra.",
@@ -410,7 +409,6 @@
     "rowMenu": "Azioni per un effetto di {code}",
     "hint": "Quantità e minuti si salvano per cella (con la virgola o il punto). Materiale, operazione e sezione si cambiano con Modifica…; il tipo non cambia mai.",
     "noPriceGrain": "I supplementi di prezzo vogliono il grano prezzo: le loro righe dicono che il prezzo cambia, non di quanto.",
-    "costLater": "Il costo di un'opzione arriva con i costi (FIN-018): non ancora calcolato.",
     "scale": "Quantità per taglia",
     "scaleHint": "Scegli una scala taglie per scrivere le quantità per taglia.",
     "noScale": "Nessuna taglia",
@@ -425,7 +423,6 @@
       "perSize": "Per taglia ({scale})",
       "note": "Nota",
       "price": "Prezzo",
-      "cost": "Costo",
       "amount": "Quantità"
     },
     "empty": {

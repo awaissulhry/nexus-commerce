@@ -269,7 +269,7 @@
     "full": "Tutti i capi sono già su ordini aperti",
     "pieces": "Capi",
     "workshop": "Terzista",
-    "workshopHint": "Il terzista del ciclo è quello predefinito. “Solo qualificati” arriva con la qualifica fornitori: oggi un terzista attivo.",
+    "workshopHint": "Il terzista del ciclo è già inserito. Puoi scegliere ogni terzista attivo.",
     "workshopOfRouting": "{name} (dal ciclo)",
     "otherWorkshop": "Un altro terzista…",
     "workshopSearch": "Cerca terzisti attivi",

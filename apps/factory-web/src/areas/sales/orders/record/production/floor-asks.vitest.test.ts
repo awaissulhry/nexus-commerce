@@ -73,7 +73,8 @@ describe('G1: the contract mirror and its walls', () => {
     const keys = Object.keys(floorAskSchema.shape)
     // owr-s2-16 (pin moved): + the piece's picture (owr-s2-9c) — a file and its preview address, never a person.
     // owr-s3-asks (pin moved): + what the customer replied in the chat (the words, when and which message; never who).
-    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'customerReply', 'may', 'picture', 'since', 'state', 'to', 'typeCode'])
+    // `noDesigner`: whom of the office's designers one may put on the order; never who asked.
+    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'customerReply', 'may', 'noDesigner', 'picture', 'since', 'state', 'to', 'typeCode'])
     expect(Object.keys(floorAskSchema.parse({ ...WITH_CUSTOMER, customerReply: { messageId: 'm', text: 'Yes', at: '2026-12-17T10:00:00Z', authorId: 'u' } }).customerReply!)).toEqual(['messageId', 'text', 'at'])
     for (const key of keys) expect(key).not.toMatch(/worker|askedBy|by$|name|person|price|amount/i)
   })
@@ -159,7 +160,7 @@ describe('G1: placed in Problems & holds; the page loads, the view draws', () =>
   // owr-s2-f3 (N3): the floor's asks are rows of the waiting list — read on Overview and Changes too (0104 said "Nothing waits").
   it('the container reads them while Production, Overview or Changes shows; no view imports the hook (check-view-boundaries)', () => {
     const page = read('../OrderRecord.tsx')
-    expect(page).toContain("useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice })")
+    expect(page).toContain("useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice,")
     expect(page).toContain('floorAsks: floorAsks.model')
     expect(page).toContain('floorAsks: floorAsks.actions')
     expect(read('../view/production/FloorAsks.tsx')).not.toContain('use-floor-asks')

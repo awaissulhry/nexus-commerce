@@ -333,6 +333,7 @@
         "WorkerNoticeAck": "Worker notice acknowledgements",
         "StaffNoticeAck": "Staff notice acknowledgements",
         "Message": "Messages they wrote",
+        "ChatWait": "Chat messages of theirs that did not go",
         "InboundEmail": "Mails received from them",
         "EmailOutbound": "Mails sent to them",
         "AuditLog": "History of their record",
@@ -414,7 +415,7 @@
       "intro": "Per record type: how long it is kept, then delete, anonymise or archive, with the legal reason (GDPR art. 5(1)(e)).",
       "gate": {
         "title": "Nothing is deleted by itself",
-        "body": "A rule only reports what it would do until a person switches it on to apply, with a fresh code (GATE-PRIVACY). Every period is UNVERIFIED until the privacy consultant sets it.",
+        "body": "A rule only reports what it would do until a person switches it on, with a fresh code. No period is checked until the privacy consultant sets it.",
         "schedule": "The sweep runs every night at 02:50 (Rome time)."
       },
       "new": "Add a rule",
@@ -437,7 +438,7 @@
         "all": "Every company"
       },
       "unverified": "UNVERIFIED",
-      "unverifiedLong": "UNVERIFIED: a made-up period until the privacy consultant sets it (GATE-PRIVACY). The rule only reports until a person switches it on.",
+      "unverifiedLong": "Not checked: this period is only an example until the privacy consultant sets it. The rule only reports until a person switches it on.",
       "period": {
         "years_one": "1 year",
         "years_other": "{count} years",
@@ -673,6 +674,11 @@
         "why": "Why"
       },
       "purge": {
+        "callRings": {
+          "what": "Which person's phone rang for which call for help, and when it showed it",
+          "when": "90 days after it rang, every night; the call itself stays",
+          "why": "Needed to look at an accident and to find a phone that does not ring (GDPR art. 5(1)(e))"
+        },
         "measurementPhotos": {
           "what": "Body photos sent with measurements, made-to-measure office photos and fitting photos",
           "when": "90 days after the garment ships (each on its own date); the measurements stay",
@@ -702,6 +708,11 @@
           "what": "A person's data package (the copy an access request collected)",
           "when": "30 days after it was made (the request and its record of what was sent stay)",
           "why": "GDPR art. 5(1)(e): never kept as a second copy of the person's data"
+        },
+        "boxPhotos": {
+          "what": "Photos packers took of closed boxes (the label shows the receiver)",
+          "when": "12 months after they were made (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open and 30 days after)",
+          "why": "GDPR art. 5(1)(e): kept as long as somebody may say what was in the box"
         }
       },
       "kept": {

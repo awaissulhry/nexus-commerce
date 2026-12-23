@@ -13,7 +13,7 @@ export {
   type TenantScopeErrorCode,
 } from './scope'
 export { checkStatement, type StatementKind } from './sql-guard'
-export { TenantPg } from './tenant-adapter'
+export { SharedTenantPg, TenantPg, type Lane } from './tenant-adapter'
 export { AuditedPool, auditRuntimeRole, UnsafeRuntimeLoginError, type RuntimeRoleAudit } from './runtime-role'
 export {
   lockSetConfigSql,

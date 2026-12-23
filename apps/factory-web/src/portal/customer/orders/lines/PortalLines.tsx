@@ -41,7 +41,7 @@ import { useOrderWords } from '../words'
 import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
-import { sendAsks } from './send-asks'
+import { sendAsks, type AsksSent } from './send-asks'
 import { useProductMaterials } from './use-product-materials'
 
 /** What the order's page gives its Lines tab. */
@@ -69,6 +69,8 @@ export interface PortalLinesHost {
   readonly reread: () => Promise<unknown>
   /** Something was asked, asked again or taken back: the page says it and reads again (`notice`: its words' key). */
   readonly onAsked: (notice: string) => void
+  /** A change of the lines or new lines went to the factory: the page says it with its Undo. */
+  readonly onSent: (sent: Pick<AsksSent, 'request' | 'made'>) => void
   /** Whole lines of the order the customer wants out: the page's window for it. */
   readonly onTakeOutLines: (lineIds: readonly string[]) => void
   readonly onColumns?: () => void
@@ -249,6 +251,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     return key
   }
   const asked = asksOf(read.rows, lines.cells, context)
+  const adds = asked.change !== null && Boolean(rules.read?.addsTo)
   const openReview = async () => {
     if (await settled.settled('ask')) setReview({ why: '', busy: false, problem: null })
   }
@@ -259,10 +262,16 @@ function Lines(host: PortalLinesHost): ReactElement {
     setMarks([])
     setReview(null)
   }
-  const send = async () => {
-    if (!review || review.busy || stopped !== null) return
-    setReview({ ...review, busy: true, problem: null })
-    const sent = await sendAsks(api, orderId, asked, review.why, keyFor, locale)
+  const [asking, setAsking] = useState(false)
+  /** `from`: the open window with its words, or the bar, which asks at once (what stops it opens the window, where everything typed stands). */
+  const send = async (from: 'bar' | 'window') => {
+    if (asking || stopped !== null || (from === 'window' && (!review || review.busy))) return
+    if (from === 'bar' && !(await settled.settled('ask'))) return
+    const why = from === 'window' ? (review?.why ?? '') : ''
+    setAsking(true)
+    if (from === 'window') setReview((open) => (open ? { ...open, busy: true, problem: null } : open))
+    const sent = await sendAsks(api, orderId, asksOf(read.rows, lines.cells, context), why, keyFor, locale)
+    setAsking(false)
     if (sent.asks) setAsks(sent.asks)
     // What went is the factory's now; what did not go stays typed, with why in its cell.
     lines.drop([...(sent.changed ? read.rows.filter(isOrderLine).map((row) => row.id) : []), ...sent.gone])
@@ -272,11 +281,11 @@ function Lines(host: PortalLinesHost): ReactElement {
     const { problem } = sent
     if (problem) {
       if (went) void now.current.reread()
-      return setReview((open) => (open ? { ...open, busy: false, problem: 'key' in problem ? words.t(problem.key) : (problem.words ?? t('save.failed')) } : open))
+      return setReview((open) => ({ why: open?.why ?? '', busy: false, problem: 'key' in problem ? words.t(problem.key) : (problem.words ?? t('save.failed')) }))
     }
     keys.current.clear()
     setReview(null)
-    if (went) now.current.onAsked('notice.asked')
+    if (went) now.current.onSent(sent)
     if (sent.left.length > 0) say(page('lines.notAsked', { count: sent.left.length }))
   }
 
@@ -430,7 +439,7 @@ function Lines(host: PortalLinesHost): ReactElement {
 
   // ---- the Review window's rows ---------------------------------------------------------------------------------------------------------------
   const columnWords = (cell: string): string => layout.labels[cell]?.trim() || t(`col.${cell}`)
-  const reviewRows = review
+  const reviewRows = review || lines.count === 1
     ? reviewRowsOf(lines.rows, (row, cell) => (SPOKEN.includes(cell as OrderCell) ? nowWordsOf({ ...row, typed: {} }, cell as OrderCell, 'portal', t) : ''), (input) => typedWordsOf(input, t)).map((row) => ({
         id: row.id,
         what: row.cell === null ? (row.name ? page('review.newLine', { name: row.name }) : page('review.newLineNone')) : page('review.what', { name: row.name, seq: row.seq ?? '', column: columnWords(row.cell) }),
@@ -438,6 +447,8 @@ function Lines(host: PortalLinesHost): ReactElement {
         after: row.after || '—',
       }))
     : []
+  // One change says itself on the bar: "1 change: Race suit · line 2 · Pieces, 1 → 2".
+  const single = lines.count === 1 && reviewRows.length === 1 ? reviewRows[0]! : null
 
   return (
     <div className="fw-pord-lines">
@@ -488,7 +499,18 @@ function Lines(host: PortalLinesHost): ReactElement {
           loading={asks === null && !asksFailed && record.lines.length === 0}
         />
       </div>
-      {lines.count > 0 || lines.tookOut > 0 ? <ChangesBar words={lines.count > 0 ? t('changes.notAsked', { count: lines.count }) : t('changes.tookOut', { count: lines.tookOut })} act={lines.count > 0 ? t('changes.reviewAsk') : null} held={stopped} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
+      {lines.count > 0 || lines.tookOut > 0 ? (
+        <ChangesBar
+          words={single ? page('bar.one', { what: single.what, before: single.before, after: single.after }) : lines.count > 0 ? page('bar.changes', { count: lines.count }) : t('changes.tookOut', { count: lines.tookOut })}
+          // A change that joins the one that waits is looked at first: taking it back takes back both.
+          act={lines.count === 0 ? null : adds ? t('changes.reviewAsk') : page('bar.ask')}
+          held={stopped ?? (asking ? words.t('held.busy') : null)}
+          calm={{ putBack: page('bar.putBack', { count: lines.count }), look: page('bar.look', { count: lines.count }), onLook: () => void openReview() }}
+          onUndo={lines.undo}
+          onDiscard={discard}
+          onReview={() => void (adds ? openReview() : send('bar'))}
+        />
+      ) : null}
       <NotSavedWindow ask={settled.ask} />
       {review ? (
         <ReviewAskWindow
@@ -503,7 +525,7 @@ function Lines(host: PortalLinesHost): ReactElement {
             busy: review.busy,
             problem: review.problem,
           }}
-          actions={{ onWhy: (why) => setReview((open) => (open ? { ...open, why, problem: null } : open)), onSend: () => void send(), onClose: closeReview, onDiscard: discard }}
+          actions={{ onWhy: (why) => setReview((open) => (open ? { ...open, why, problem: null } : open)), onSend: () => void send('window'), onClose: closeReview, onDiscard: discard }}
         />
       ) : null}
       {filesAsk ? (

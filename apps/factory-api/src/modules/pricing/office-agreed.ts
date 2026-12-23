@@ -3,7 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { markMoney } from '@nexus/factory-domain/money/marked'
+import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
 import {
   AGREED_CURRENCY,
   AGREED_PRICE_MAX,
@@ -21,9 +21,9 @@ import {
   stepsWithout,
   stepsWithUpTo,
   yearOf,
-  type AgreedState,
-} from '@nexus/factory-domain/pricing/agreed'
-import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody, StepOutQuery } from '@nexus/factory-domain/pricing/contracts'
+  type AgreedState, yesMayBeUndone } from '@nexus/factory-domain/pricing/agreed'
+import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody, StepOutQuery, TakeBackCellBody } from '@nexus/factory-domain/pricing/contracts'
+import { afterTyped, backTo, type StoredAgreed } from '@nexus/factory-domain/pricing/standing'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { raiseByPct } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -60,6 +60,8 @@ import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, 
  *                                              names it: prices are never deleted); its quantities go to the step after it.
  *   POST   /pricing/agreed/rows                a product + leather added (no write: it has no price yet — "Then type its prices.").
  *   POST   /pricing/agreed/percent             the ticked rows' prices changed by a percent (each a new offer, rule above).
+ *   POST   /pricing/agreed/cells/take-back     a new price taken back while it waits: the one agreed before is the price again.
+ *   POST   /pricing/agreed/asks/undo           that yes taken back: the price is what it was, the ask waits again.
  *   POST   /pricing/agreed/asks/accept         each asked wish becomes the agreed price (one tick, or "Agree to the asked prices").
  *
  * Every write: pricelists.manage (the manifest) over the customer AND the price grain; ONE command; ONE audit row per changed cell
@@ -220,6 +222,52 @@ async function stepFor(tools: CommandTools, scope: Scope, stepId: string): Promi
 /** A later offer time than the stored one (the guard asks for it on a new price), on the command's clock. */
 const laterThan = (now: Date, before: Date): Date => (now.getTime() > before.getTime() ? now : new Date(before.getTime() + 1))
 
+const PRICE_COLUMNS = { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, agreedAt: true, agreedById: true, standingPrice: true, standingAgreedAt: true, standingAgreedById: true, version: true } as const
+type PriceRow = Prisma.AgreedPriceGetPayload<{ select: typeof PRICE_COLUMNS }>
+const ASK_ANSWERED = 'pricing.askAnswered'
+
+const storedOf = (row: PriceRow): StoredAgreed => ({
+  unitPrice: priceText(row.unitPrice.toString()),
+  state: row.state,
+  agreedAt: row.agreedAt,
+  agreedById: row.agreedById,
+  standing: row.standingPrice === null ? null : { price: priceText(row.standingPrice.toString()), at: row.standingAgreedAt!, byId: row.standingAgreedById! },
+})
+/** A price as the history keeps it: its amounts marked, its yes with its day and person. */
+const priceAudit = (price: StoredAgreed) => ({
+  unitPrice: markMoney('price', price.unitPrice),
+  state: price.state,
+  agreedAt: price.agreedAt?.toISOString() ?? null,
+  agreedById: price.agreedById,
+  standingPrice: markMoney('price', price.standing?.price ?? null),
+  standingAgreedAt: price.standing?.at.toISOString() ?? null,
+  standingAgreedById: price.standing?.byId ?? null,
+})
+
+/** One stored price moved to `next`, with its row of history; its version after. */
+async function putPrice(tools: CommandTools, scope: Scope, stored: PriceRow, next: StoredAgreed, action: `pricing.${string}`): Promise<{ id: string; version: number }> {
+  const moves = !samePrice(stored.unitPrice.toString(), next.unitPrice)
+  const { count } = await tools.tx.agreedPrice.updateMany({
+    where: { id: stored.id, version: stored.version },
+    data: {
+      unitPrice: next.unitPrice,
+      state: next.state,
+      offeredAt: moves ? laterThan(tools.now, stored.offeredAt) : stored.offeredAt,
+      ...(moves ? { offeredById: scope.actorId } : {}),
+      agreedAt: next.agreedAt,
+      agreedById: next.agreedById,
+      standingPrice: next.standing?.price ?? null,
+      standingAgreedAt: next.standing?.at ?? null,
+      standingAgreedById: next.standing?.byId ?? null,
+      updatedAt: tools.now,
+      version: { increment: 1 },
+    },
+  })
+  if (count !== 1) throw stale()
+  tools.audit({ action, recordType: 'AgreedPrice', recordId: stored.id, companyId: stored.companyId, before: priceAudit(storedOf(stored)), after: priceAudit(next) })
+  return { id: stored.id, version: stored.version + 1 }
+}
+
 interface PriceWrite {
   readonly ref: AgreedRef
   readonly materialValueId: string
@@ -239,7 +287,7 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
   const { tx, now } = tools
   const stored = await tx.agreedPrice.findFirst({
     where: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId },
-    select: { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, version: true },
+    select: PRICE_COLUMNS,
   })
   if (write.version !== undefined && (stored?.version ?? null) !== write.version) throw stale()
   const asks = await tx.agreedPriceAsk.findMany({
@@ -252,6 +300,7 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
   const typedState: AgreedState = write.agree ? 'AGREED' : stateOfTyped(write.price, wish === null ? null : wish.toString())
   const state: AgreedState = stored && samePrice(stored.unitPrice.toString(), unitPrice) && typedState === 'OFFER' ? stored.state : typedState
   let changed = false
+  let price: { readonly id: string; readonly version: number } | null = stored ? { id: stored.id, version: stored.version } : null
   if (!stored) {
     const id = newId()
     await tx.agreedPrice.create({
@@ -259,32 +308,20 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
       select: { id: true },
     })
     tools.audit({ action: 'pricing.priceSet', recordType: 'AgreedPrice', recordId: id, companyId: companyOf(scope), before: null, after: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId, unitPrice: markMoney('price', unitPrice), state } })
+    price = { id, version: 1 }
     changed = true
   } else if (!samePrice(stored.unitPrice.toString(), unitPrice) || stored.state !== state) {
-    const priceMoves = !samePrice(stored.unitPrice.toString(), unitPrice)
-    const offeredAt = priceMoves ? laterThan(now, stored.offeredAt) : stored.offeredAt
-    const { count } = await tx.agreedPrice.updateMany({
-      where: { id: stored.id, version: stored.version },
-      data: {
-        unitPrice,
-        state,
-        offeredAt,
-        ...(priceMoves ? { offeredById: scope.actorId } : {}),
-        agreedAt: state === 'AGREED' ? laterThan(now, stored.offeredAt) : null,
-        agreedById: state === 'AGREED' ? scope.actorId : null,
-        updatedAt: now,
-        version: { increment: 1 },
-      },
-    })
-    if (count !== 1) throw stale()
-    tools.audit({ action: 'pricing.priceChange', recordType: 'AgreedPrice', recordId: stored.id, companyId: stored.companyId, before: { unitPrice: markMoney('price', priceText(stored.unitPrice.toString())), state: stored.state }, after: { unitPrice: markMoney('price', unitPrice), state } })
+    // The yes from before stands beside a new price, and is the price again when it is typed again.
+    const next = afterTyped(storedOf(stored), { price: unitPrice, state }, { at: laterThan(now, stored.offeredAt), byId: scope.actorId })
+    price = await putPrice(tools, scope, stored, next, 'pricing.priceChange')
     changed = true
   }
   // A price typed (or agreed) answers the customer's open asks on this cell, and a row ask that named no step (plSet: "c.ask = null").
   for (const ask of asks) {
     const { count } = await tx.agreedPriceAsk.updateMany({ where: { id: ask.id, version: ask.version, state: 'OPEN' }, data: { state: 'DONE', answeredAt: now, answeredById: scope.actorId, updatedAt: now, version: { increment: 1 } } })
     if (count !== 1) throw stale()
-    tools.audit({ action: 'pricing.askAnswered', recordType: 'AgreedPriceAsk', recordId: ask.id, companyId: scope.companyId, before: { state: 'OPEN' }, after: { state: 'DONE', answeredWith: markMoney('price', unitPrice) } })
+    // What the price was, and which one answers now: the way back of a yes reads them.
+    tools.audit({ action: ASK_ANSWERED, recordType: 'AgreedPriceAsk', recordId: ask.id, companyId: scope.companyId, before: { state: 'OPEN', was: stored ? priceAudit(storedOf(stored)) : null }, after: { state: 'DONE', answeredWith: markMoney('price', unitPrice), rowId: price?.id ?? null, rowVersion: price?.version ?? null } })
     changed = true
   }
   return changed
@@ -455,4 +492,74 @@ export async function acceptAgreedAsks(caller: CommandCaller, body: AcceptAsksBo
     return agreed
   })
   return { agreed: result ?? 0, sheet }
+}
+
+/** POST /pricing/agreed/cells/take-back: a new price taken back while the customer has not said yes; the one agreed before is the price again. */
+export async function takeBackAgreedCell(caller: CommandCaller, body: TakeBackCellBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  if (body.ref.materialValueId === null) throw invalid('material', 'body/ref/materialValueId')
+  const { sheet } = await onSheet({ caller, name: 'pricing.takeBack', partyId: body.partyId, year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const stored = await tools.tx.agreedPrice.findFirst({ where: { partyId: scope.party.id, year: scope.year, styleId: body.ref.styleId, materialValueId: body.ref.materialValueId!, stepId: body.stepId }, select: PRICE_COLUMNS })
+    if (!stored) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (stored.version !== body.version) throw stale()
+    const { standing } = storedOf(stored)
+    if (!standing) throw new ConflictError(AGREED_WORDS.nothingBefore.en)
+    await putPrice(tools, scope, stored, backTo(standing), 'pricing.offerTakenBack')
+    return null
+  })
+  return { sheet }
+}
+
+/**
+ * POST /pricing/agreed/asks/undo: the office's yes to asked prices taken back. Each price is what it was before that yes, read from the
+ * history, and the customer's ask waits again. Only for some minutes (YES_UNDO_MINUTES) and while nothing newer stands on the price; a price that was not there before the yes
+ * stays (no price is ever deleted): refused in words.
+ */
+export async function undoAcceptedAsks(caller: CommandCaller, body: AcceptAsksBody, idempotencyKey?: string): Promise<{ undone: number; sheet: AgreedSheetView }> {
+  const ids = [...new Set(body.askIds)]
+  const known = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: body.partyId }, select: { year: true } }))
+  const { result, sheet } = await onSheet({ caller, name: 'pricing.undoAsks', partyId: body.partyId, year: known[0]?.year ?? todayYear(), input: body, idempotencyKey }, async (tools, scope) => {
+    const asks = await tools.tx.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: scope.party.id, year: scope.year, state: 'DONE' }, select: { id: true, version: true, answeredAt: true }, orderBy: { id: 'asc' } })
+    if (asks.some((ask) => !yesMayBeUndone(ask.answeredAt, tools.now))) throw new ConflictError(AGREED_WORDS.tooLate.en)
+    const put = new Set<string>()
+    for (const ask of asks) {
+      const row = await tools.tx.auditLog.findFirst({ where: { recordType: 'AgreedPriceAsk', recordId: ask.id, action: ASK_ANSWERED }, orderBy: { id: 'desc' }, select: { before: true, after: true } })
+      const answer = (row?.after ?? {}) as { rowId?: string | null; rowVersion?: number | null }
+      const before = beforeOf((row?.before as { was?: unknown } | null)?.was)
+      if (!answer.rowId) throw stale()
+      if (!before) throw new ConflictError(AGREED_WORDS.nothingBefore.en)
+      if (!put.has(answer.rowId)) {
+        const stored = await tools.tx.agreedPrice.findUnique({ where: { id: answer.rowId }, select: PRICE_COLUMNS })
+        if (!stored || stored.version !== answer.rowVersion) throw stale()
+        let from = stored
+        // The price that stood before is only ever taken over from the agreed one, with its own yes: first that price again, then the offer on it.
+        if (before.standing) {
+          const stood = await putPrice(tools, scope, from, backTo(before.standing), 'pricing.yesTakenBack')
+          from = (await tools.tx.agreedPrice.findUnique({ where: { id: stood.id }, select: PRICE_COLUMNS }))!
+        }
+        await putPrice(tools, scope, from, before, 'pricing.yesTakenBack')
+        put.add(answer.rowId)
+      }
+      const { count } = await tools.tx.agreedPriceAsk.updateMany({ where: { id: ask.id, version: ask.version, state: 'DONE' }, data: { state: 'OPEN', answeredAt: null, answeredById: null, updatedAt: tools.now, version: { increment: 1 } } })
+      if (count !== 1) throw stale()
+      tools.audit({ action: 'pricing.askOpenAgain', recordType: 'AgreedPriceAsk', recordId: ask.id, companyId: scope.companyId, before: { state: 'DONE' }, after: { state: 'OPEN' } })
+    }
+    if (asks.length === 0) throw new NothingChanged()
+    return asks.length
+  })
+  return { undone: result ?? 0, sheet }
+}
+
+/** A price as the history kept it (`priceAudit`), or null: there was none. */
+function beforeOf(value: unknown): StoredAgreed | null {
+  if (value === null || typeof value !== 'object') return null
+  const row = value as Record<string, unknown>
+  const text = (entry: unknown): string | null => {
+    const plain = isMarkedJson(entry) ? entry.value : entry
+    return typeof plain === 'string' ? plain : null
+  }
+  const day = (entry: unknown): Date | null => (typeof entry === 'string' ? new Date(entry) : null)
+  const unitPrice = text(row.unitPrice)
+  if (unitPrice === null || (row.state !== 'AGREED' && row.state !== 'OFFER')) return null
+  const standing = text(row.standingPrice)
+  return { unitPrice, state: row.state, agreedAt: day(row.agreedAt), agreedById: text(row.agreedById), standing: standing === null ? null : { price: standing, at: day(row.standingAgreedAt)!, byId: text(row.standingAgreedById)! } }
 }

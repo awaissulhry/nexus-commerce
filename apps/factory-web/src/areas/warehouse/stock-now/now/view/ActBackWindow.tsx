@@ -13,6 +13,7 @@ export function ActBackWindow({ state, say, onNote, onPress, onClose }: { readon
   const { t } = say
   const { act } = state
   const what = actSaid(act)
+  const second = act.back.way === 'PRESS' && act.back.second === true
   const names = act.things.map((thing) => [thing.name, thing.colour].filter(Boolean).join(', '))
   return (
     <WindowShell
@@ -24,11 +25,11 @@ export function ActBackWindow({ state, say, onNote, onPress, onClose }: { readon
       title={t('undo.title')}
       subtitle={[t(what.key, what.params), say.when(act.at), act.by].filter(Boolean).join(' · ')}
       closeHeld={state.busy ? t('busy') : null}
-      act={{ words: t('undo.press'), icon: <Undo2 size={14} aria-hidden />, onAct: onPress, busy: state.busy }}
+      act={{ words: t(second ? 'undo.ask' : 'undo.press'), icon: <Undo2 size={14} aria-hidden />, onAct: onPress, busy: state.busy }}
     >
       <div className="fw-bn-stack">
         {state.problem ? <Banner tone="danger" title={state.problem} /> : null}
-        <p>{act.kind === 'COUNTED' ? t('undo.whole', { count: act.moves }) : t('undo.act')}</p>
+        <p>{second ? t('undo.second') : act.kind === 'COUNTED' ? t('undo.whole', { count: act.moves }) : t('undo.act')}</p>
         <ul className="fw-sn-list">
           {act.things.map((thing, index) => (
             <li key={names[index]}>

@@ -11,6 +11,8 @@ export const manifest = defineManifest({
   // manifest names one permission per route, so the handler asks the right of each door (`SIGNED_IN`, as the departments read).
   'GET /production/baskets/:bundleId': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'GET /production/baskets/home': { audiences: ['floor'], permission: 'production.scan', scope: 'site' },
+  // The baskets made from a printed design page (its code is the work order's number): the basket read's own right, at the device's site.
+  'GET /production/baskets/of-page': { audiences: ['floor'], permission: 'production.scan', scope: 'site' },
   // The phone's "where am I" (settle 2): the device's own open session, at its own site.
   'POST /floor/session/department': { audiences: ['floor'], permission: 'production.scan', scope: 'site' },
   // The quality step's photo: the scans' right at the device's own site (handlers check the work order with can()).
@@ -23,6 +25,7 @@ export const manifest = defineManifest({
   // owb-fl2: a basket's route changed, and back to normal (the team leader; the office's production manager and floor supervisor).
   'POST /production/baskets/route': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
   'POST /production/baskets/route/normal': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
+  'POST /production/baskets/route/:groupId/undo': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
   // ---- end server A ----
   // ---- server B (owb-fl3/fl4): flags, late, team, board, from the floor ----
   // Do this first and Will be late are the team leader's (floor.lead, `_owb-fl-common.md` § 1 D), at the device's own site.

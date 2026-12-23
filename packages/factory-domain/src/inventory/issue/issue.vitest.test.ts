@@ -192,6 +192,14 @@ describe('undo and reversal: one mirror move per move', () => {
     expect(reversalRefusal([{ ...issue, baseQuantity: '8' }], { reversed: false, workOrderNumber: 'WO-1', hide: { ...hide, atWorkOrder: '61.2', cut: '40' } })).toBeNull()
   })
 
+  it('never brings back more than the work still holds', () => {
+    const short = { label: 'ZIP-60', atWorkOrder: '6', giving: '10', baseUom: 'PCS' }
+    const zips: PickedMove = { ...issue, hideId: null, baseQuantity: '10' }
+    expect(reversalRefusal([zips], { reversed: false, workOrderNumber: 'WO-1', short })).toMatchObject({ code: 'MORE_THAN_AT_WORK_ORDER', message: expect.stringMatching(/holds 6\.0000 PCS of ZIP-60; this gave it 10\.0000/) })
+    // The way back of a return gives it to the work again: nothing to hold.
+    expect(reversalRefusal([{ ...zips, reason: 'RETURN' }], { reversed: false, workOrderNumber: 'WO-1', short })).toBeNull()
+  })
+
   it('undoes only the last issue', () => {
     expect(undoRefusal([issue], 'm-1')).toBeNull()
     expect(undoRefusal([issue], 'm-2')).toMatchObject({ code: 'NOT_LAST_ACTION' })

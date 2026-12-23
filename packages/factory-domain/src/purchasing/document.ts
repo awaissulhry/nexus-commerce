@@ -100,6 +100,13 @@ const WORDS = {
 const UOM_TEXT: Readonly<Record<string, string>> = Object.freeze({ FT2: 'ft²', M2: 'm²', DM2: 'dm²' })
 export const uomText = (uom: string): string => UOM_TEXT[uom] ?? uom
 
+/** The same for a letter or a chat a person reads: "3 pz", "3 pcs", never our code. */
+const UOM_READ: Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>> = Object.freeze({
+  en: { PCS: 'pcs', PAIR: 'pairs', SET: 'sets', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'hides', SIDE: 'sides', ROLL: 'rolls', CONE: 'cones', BOX: 'boxes' },
+  it: { PCS: 'pz', PAIR: 'paia', SET: 'set', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'pelli', SIDE: 'mezze pelli', ROLL: 'rotoli', CONE: 'coni', BOX: 'scatole' },
+})
+export const uomRead = (uom: string, language: DocumentLanguage): string => UOM_READ[language]?.[uom] ?? uomText(uom)
+
 /** What the supplier reads in a line's description: the material, colour, our words, the leather specs, Cr VI, the note. */
 export function lineText(line: SupplierLine, language: DocumentLanguage): string {
   const words = WORDS[language]

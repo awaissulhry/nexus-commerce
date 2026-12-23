@@ -1,0 +1,54 @@
+{
+  "cancel": "Cancel",
+  "busy": "One moment…",
+  "new": {
+    "title": "New team",
+    "sub": "One press makes the team and puts its people in.",
+    "name": "Name of the team",
+    "site": "Site",
+    "pickSite": "Choose the site",
+    "go_one": "Make the team with {count} person",
+    "go_other": "Make the team with {count} people",
+    "goEmpty": "Make the team"
+  },
+  "bring": {
+    "title": "Who comes into {team}?",
+    "sub": "From today. They leave the team they are in now.",
+    "go_one": "Put {count} person in",
+    "go_other": "Put {count} people in"
+  },
+  "who": "Who is in it?",
+  "search": "Name…",
+  "noTeam": "in no team",
+  "now": "now in {team}",
+  "nowLeads": "leads {team} now: it is then without a leader",
+  "leads": "Leads the team",
+  "makeLead": "Leads?",
+  "nobody": "Nobody works at this site yet.",
+  "noMatch": "Nobody is called “{text}”.",
+  "notThere": "Not in the list?",
+  "addNew": "Add somebody new…",
+  "why": {
+    "noRecord": "No staff record yet: HR makes it first",
+    "otherSite": "Not yours to move"
+  },
+  "held": {
+    "site": "Choose the site.",
+    "name": "Type the name of the team.",
+    "people": "Tick who comes."
+  },
+  "said": {
+    "made_one": "{team} stands, with {count} person.",
+    "made_other": "{team} stands, with {count} people.",
+    "came_one": "{count} person came into {team}.",
+    "came_other": "{count} people came into {team}."
+  },
+  "problem": {
+    "internal": "It was not saved. Try again.",
+    "offline": "No answer from the factory. Try again.",
+    "forbidden": "You may not do this.",
+    "nameTaken": "There is a team of this name already. Choose another name, or put the people into that team.",
+    "noRecord": "Somebody has no staff record.",
+    "moves": "Somebody changed meanwhile. Close the window and open it again."
+  }
+}

@@ -107,9 +107,10 @@ describe('F12 F34 — the New group form in the chat\'s own size (prototype base
 })
 
 describe('F26 F27 F30 F32 — the office composer in the panel (prototype chat.js:131-141, v2.css:546, :572-574)', () => {
-  it('F26: the chosen customer chip inside its small menu is drawn chosen too', () => {
+  it('the pressed tab and the box are one shape of one colour, from the DS tones (light and dark follow them)', () => {
     const css = bare(read('../record-thread/composer/composer.css'))
-    expect(css).toContain(".fw-rt-cx-audp[aria-pressed='true'],\n.fw-rt-cx-audmenu > button.fw-rt-cx-audp[aria-pressed='true'] {\n  background: var(--fw-aud-bg);")
+    for (const tone of ['emerald', 'yellow', 'orange']) expect(css, tone).toContain(`.fw-rt-cx-reader.is-${tone},\n.fw-rt-cx-tab.is-${tone} {\n  --fw-cx-bg: var(--nds-grid-tone-${tone}-bg);`)
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
   })
   it('F27: no Follow up chip in the PANEL (the message menu\'s Remind on your own message sets the same follow-up); the dock keeps it', () => {
     const composer = read('../record-thread/composer/view/Composer.tsx')
@@ -117,9 +118,8 @@ describe('F26 F27 F30 F32 — the office composer in the panel (prototype chat.j
     expect(composer).toContain('{toCustomer(draft.mode) && followUp}')
     expect(composer).not.toContain('{toCustomer(draft.mode) && props.followUp}')
   })
-  it('F30 F32: the field writes in the chat\'s own size and keeps one 40 px line on a phone (it shares the line with the saved replies)', () => {
+  it('the field writes in the chat\'s own size', () => {
     const css = bare(read('../record-thread/composer/composer.css'))
     expect(css).toContain('.fw-cp .fw-rt-composer .fw-rt-cx-box textarea.fw-rt-cx-text {\n  font-size: inherit;\n}')
-    expect(css).toContain('.fw-cp .fw-rt-cx-box > .fw-rtm {\n  flex-basis: 0;\n}')
   })
 })

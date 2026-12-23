@@ -273,6 +273,10 @@ export const createMachine = (api: ApiClient, body: MachineFields & { siteId: st
 export const updateMachine = (api: ApiClient, id: string, body: MachineFields & { version: number }) =>
   api.request('PATCH', `/plant/machines/${seg(id)}`, { body, schema: oneMachine, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.machine)
 
+/** The way back of Retire: in use again; `endedPlans`: its yearly checks that ended with the retirement. */
+export const machineBackInUse = (api: ApiClient, id: string, version: number, idempotencyKey: string) =>
+  api.post(`/plant/machines/${seg(id)}/back-in-use`, { body: { version }, schema: z.object({ machine: machineSchema, endedPlans: z.number() }), idempotencyKey })
+
 export const retireMachine = (api: ApiClient, id: string, body: { version: number; reason: string }) =>
   api.post(`/plant/machines/${seg(id)}/retire`, { body, schema: oneMachine, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.machine)
 

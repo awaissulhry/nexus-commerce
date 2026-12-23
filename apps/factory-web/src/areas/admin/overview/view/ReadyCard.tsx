@@ -1,26 +1,35 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
-import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag, PartyPopper } from 'lucide-react'
-import { Banner, ProgressBar } from '@nexus/ui/components'
+import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag, Power } from 'lucide-react'
+import { ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Section } from '../../../../lib/record-sections/Kit'
+import type { EmergencySite } from '../../shared/emergency/emergency'
 import { partsOf, type FillPlan } from '../fill'
-import { doneCount, type Point, type PointState, type ReadyLists } from '../model'
+import { doneCount, type PackagesOf, type Point, type PointState, type ReadyLists } from '../model'
 
 /**
  * "Get the factory ready" (Admin › All settings): the progress, "Fill in the usual things" while something can be made, and two short
  * lists of points. A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
- * where it lives. When every point is done the two lists fold to one line. Draws its model; fetches nothing.
+ * where it lives. Draws its model; fetches nothing.
  */
 
-const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed }
+const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed, off: Power }
 
-export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { lists: ReadyLists; plan: FillPlan | null; open: boolean; onShow: (open: boolean) => void; onFill?: () => void; onRetry?: (point: Point) => void }) {
+/** What a press on a point does here, on this page. */
+interface PointActions {
+  onRetry?: (point: Point) => void
+  onNumberRight?: (site: EmergencySite) => void
+  onNumberChange?: (site: EmergencySite) => void
+  onPackages?: (company: PackagesOf, on: boolean) => void
+}
+
+export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void } & PointActions) {
   const t = useT('factory-setup')
   const { done, total } = doneCount(lists)
-  const allDone = done === total
   return (
     <Section id="ready" title={t('title')} icon={<Flag size={16} aria-hidden />} tone="blue" more={<span className="fw-setup-count">{t('count', { done, total })}</span>}>
       <ProgressBar ariaLabel={t('progress')} value={(done / total) * 100} />
@@ -37,24 +46,10 @@ export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { list
           </Button>
         </div>
       )}
-      {allDone && (
-        <Banner
-          tone="success"
-          icon={<PartyPopper size={16} aria-hidden />}
-          title={t('ready')}
-          action={
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onShow(!open)}>
-              {t(open ? 'hide' : 'show')}
-            </Button>
-          }
-        />
-      )}
-      {(open || !allDone) && (
-        <div className="fw-setup-lists">
-          <PointList id="order" title={t('lists.order')} points={lists.order} onRetry={onRetry} />
-          <PointList id="floor" title={t('lists.floor')} points={lists.floor} onRetry={onRetry} />
-        </div>
-      )}
+      <div className="fw-setup-lists">
+        <PointList id="order" title={t('lists.order')} points={lists.order} {...actions} />
+        <PointList id="floor" title={t('lists.floor')} points={lists.floor} {...actions} />
+      </div>
     </Section>
   )
 }
@@ -79,7 +74,7 @@ function PlanWords({ plan }: { plan: FillPlan }) {
   return <>{words.join(' · ')}.</>
 }
 
-function PointList({ id, title, points, onRetry }: { id: string; title: string; points: readonly Point[]; onRetry?: (point: Point) => void }) {
+function PointList({ id, title, points, ...actions }: { id: string; title: string; points: readonly Point[] } & PointActions) {
   return (
     <div className="fw-setup-list">
       <h3 id={`fw-setup-${id}`} className="fw-setup-h3">
@@ -87,19 +82,27 @@ function PointList({ id, title, points, onRetry }: { id: string; title: string; 
       </h3>
       <ul aria-labelledby={`fw-setup-${id}`}>
         {points.map((point) => (
-          <PointRow key={point.id} point={point} onRetry={onRetry} />
+          <PointRow key={point.id} point={point} {...actions} />
         ))}
       </ul>
     </div>
   )
 }
 
-function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) => void }) {
+/** "Italian, English and Urdu", in the page's language. */
+function languageNames(codes: readonly string[], locale: string): string {
+  const names = new Intl.DisplayNames([locale], { type: 'language' })
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code))
+}
+
+function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
   const name = t(`point.${point.id}`)
-  const { key, params, problem } = point.detail
+  const locale = useLocale()
+  const { key, params, problem, languages, fields } = point.detail
+  const words = { ...params, ...(problem ? { problem: ta(problem) } : {}), ...(languages ? { languages: languageNames(languages, locale) } : {}) }
   return (
     <li className={`fw-setup-point is-${point.state}`}>
       <Icon size={18} aria-hidden className="fw-setup-point-icon" />
@@ -108,11 +111,26 @@ function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) =
           {point.href ? <Link href={point.href}>{name}</Link> : name}
           <span className="nds-vh"> {t(`state.${point.state}`)}</span>
         </span>
-        <span className="fw-setup-point-detail">{t(key, problem ? { ...params, problem: ta(problem) } : params)}</span>
+        <span className="fw-setup-point-detail">
+          {t(key, words)}
+          {fields?.map(({ key: field, href }, index) => (
+            <Fragment key={field}>
+              {index === 0 ? ' ' : ', '}
+              {href ? <Link href={href}>{t(`field.${field}`)}</Link> : t(`field.${field}`)}
+            </Fragment>
+          ))}
+        </span>
       </span>
       {point.state === 'failed' ? (
         <Button size="sm" onClick={() => onRetry?.(point)}>
           {ta('common.retry')}
+        </Button>
+      ) : point.emergency ? (
+        <EmergencyAnswer site={point.emergency} onRight={onNumberRight} onChange={onNumberChange} />
+      ) : point.switchOn ? (
+        <Button size="sm" onClick={() => onPackages?.(point.switchOn!, true)}>
+          {t('act.switchOn')}
+          <span className="nds-vh"> {name}</span>
         </Button>
       ) : point.action ? (
         <Button size="sm" asChild>
@@ -123,5 +141,23 @@ function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) =
         </Button>
       ) : null}
     </li>
+  )
+}
+
+/** "Is this number right?": yes, in one press, or another number. A number somebody said yes to keeps only "Change". */
+function EmergencyAnswer({ site, onRight, onChange }: { site: EmergencySite; onRight?: (site: EmergencySite) => void; onChange?: (site: EmergencySite) => void }) {
+  const t = useT('factory-setup')
+  return (
+    <span className="fw-setup-answer">
+      {!site.confirmed && (
+        <Button size="sm" variant="primary" onClick={() => onRight?.(site)}>
+          {t('emergency.right')}
+        </Button>
+      )}
+      <Button size="sm" onClick={() => onChange?.(site)}>
+        {t('emergency.change')}
+        <span className="nds-vh"> {t('point.emergency')}</span>
+      </Button>
+    </span>
   )
 }

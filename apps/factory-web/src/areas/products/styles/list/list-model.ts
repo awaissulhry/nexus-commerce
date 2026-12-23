@@ -1,7 +1,7 @@
-import type { BrandRow, ProductRow, ScaleRow, StyleRow } from '../api'
+import type { ReactNode } from 'react'
+import type { ProductRow, StyleRow } from '../api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
-import type { PpeValue, RangeValue } from '../forms'
 import { moneyText, viewOf, type Grains, type StyleAbilities, type StyleListView } from '../model'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import type { ListGate, SeasonResult } from './depth/model'
@@ -61,20 +61,21 @@ export function searchOf(filters: StyleFilters): string {
 /** N33: the bar beside the older terms: ONE type, protection, customer stays its own address term (the chips read them), ONE status its own chip. */
 export const STYLE_BAR = addressBar<typeof STYLE_FILTERS, StyleFilters>(STYLE_FILTERS, {
   single: { type: 'type', ppe: 'ppe', customer: 'brand' },
-  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', waiting: 'READY', active: 'ACTIVE', archived: 'ARCHIVED' }, all: 'all', base: 'open' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', waiting: 'READY', active: 'ACTIVE', archived: 'ARCHIVED' }, all: 'all', base: 'open', excludes: { orders: ['READY', 'ACTIVE', 'ARCHIVED'] } },
   older: { family: (filters) => filters.family },
   cleared: { family: '' },
 })
 
 /** What the rows are read with: every filter in the bar's one term; a status asked looks in every product, not only in the open ones. */
-export function rowsQuery(filters: StyleFilters): { status: 'OPEN' | 'ALL'; q: string; f: string | undefined } {
+export function rowsQuery(filters: StyleFilters): { status: 'OPEN' | 'ALL'; q: string; f: string | undefined; fromOrders?: boolean } {
   const f = STYLE_BAR.term(filters)
+  if (filters.view === 'orders') return { status: 'ALL', q: filters.q, f: f || undefined, fromOrders: true }
   return { status: filters.view === 'all' || valuesIn(STYLE_FILTERS, f, 'status').length > 0 ? 'ALL' : 'OPEN', q: filters.q, f: f || undefined }
 }
 
 // ---- owb-pd-lm1 (look match A1, prototype prodList): the card's two chip rows — the saved views WITH their counts, then ONE type choice
 /** The status chips, in the prototype's order (each with its own count read). */
-export const CHIP_VIEWS = ['open', 'drafts', 'waiting', 'active', 'archived'] as const satisfies readonly StyleListView[]
+export const CHIP_VIEWS = ['open', 'orders', 'drafts', 'waiting', 'active', 'archived'] as const satisfies readonly StyleListView[]
 /**
  * owr-s4-f1 (finish row 1; prototype prod.js:55 + :157, core.js:201 KIND_WORD "Race suit · Jacket · Gloves · Hoodie · T-shirt · Molded
  * part"): the type chips — of the list and of "A new product" — are the factory's OWN product types (B-W2b-221: its ACTIVE product type
@@ -133,28 +134,9 @@ export { codeFromName } from '@nexus/factory-domain/product/styles/code'
 export { CODE_TRIES, codeTry, isStyleCode } from '@nexus/factory-domain/product/styles/code'
 // ---- end owb-pd-wf1
 
-export interface NewStyleDraft {
-  companyId: string | null
-  name: string
-  productType: StyleRow['productType']
-  /** owr-s4-f1: the factory's own product type picked (its kind is `productType`); null: none (a factory without types). */
-  productTypeProfileId: string | null
-  season: string
-  brandPartyId: string | null
-  range: RangeValue
-  ppe: PpeValue
-  mtmAllowed: boolean
-}
-
-export interface NewStyleModel {
-  draft: NewStyleDraft
-  scales: ScaleRow[] | null
-  brands: BrandRow[] | null
-  busy: boolean
-  problem: string | null
-  /** The fields the API refused (their paths). */
-  refused: string[]
-}
+/** The kinds "A new product" offers: the factory's own, by name; the API's only while it has none (their id is no id of the library). */
+export const kindsOffered = (types: readonly TypeChip[] | null, word: (kind: StyleRow['productType']) => string): TypeChip[] => (types && types.length > 0 ? [...types] : types === null ? [] : KIND_CHIPS.map((kind) => ({ id: `kind:${kind}`, name: word(kind), productType: kind })))
+export const isOwnKind = (kind: Pick<TypeChip, 'id'>): boolean => !kind.id.startsWith('kind:')
 
 // ---- owb-pd4 (step 4.1; design § 5q "Office › Products", prototype prod.js prodList) — the Products list, pure ----------------------
 
@@ -294,7 +276,8 @@ export interface StylesListViewModel {
   tiles: Partial<Record<StyleListView, number | null>>
   /** Live changes waiting behind "N updates · Show". */
   updates: number
-  newStyle: NewStyleModel | null
+  /** "A new product", drawn by its own container (../new) while it is open. */
+  newWindow?: ReactNode
   busy: boolean
   notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Record<string, string | number> } | null
   /** Design cases: the rows already selected, the focused row. */
@@ -318,9 +301,9 @@ export interface StylesListActions {
   onOpen?: (id: string) => void
   onExport?: (ids: string[]) => void
   onArchiveMany?: (ids: string[], reason: string) => Promise<boolean>
-  onNewStyle?: (open: boolean) => void
-  onNewDraft?: (draft: NewStyleDraft) => void
-  onCreate?: () => void
+  onNewStyle?: () => void
+  /** "New from orders": fill this empty draft from a product like it. */
+  onFill?: (id: string) => void
   onDismissNotice?: () => void
   /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
   onSetSeason?: (ids: string[], season: string | null) => Promise<void>

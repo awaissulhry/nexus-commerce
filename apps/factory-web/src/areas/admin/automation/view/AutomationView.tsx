@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { MoreHorizontal, Plus, Workflow } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
-import { Button, InfoTip, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -11,7 +11,7 @@ import type { AlertRule } from '../../../_shared/rules/api'
 import type { RuleDraft } from '../../../_shared/rules/model'
 import { RuleDialog, type RuleRoutesSlot } from '../../../_shared/rules/view/RuleDialog'
 import { RulesList } from '../../../_shared/rules/view/RulesList'
-import { BUILT, isDateRule, KNOWN_MODULE_TIMERS, LATER, moduleTimerKey, newHeld, VIEWS, viewOfKey, type AutomationView as View, type AutomationViewModel } from '../model'
+import { isDateRule, KNOWN_MODULE_TIMERS, moduleTimerKey, newHeld, VIEWS, viewOfKey, type AutomationView as View, type AutomationViewModel } from '../model'
 // B-W2b-307: Approval rules.
 import { newHeld as approvalNewHeld } from '../approval-rules/model'
 import { ApprovalRules, type ApprovalRulesActions } from '../approval-rules/view/ApprovalRules'
@@ -38,8 +38,7 @@ export interface AutomationActions {
 
 /**
  * SCR-167 — Admin › Platform › Approvals, automation & AI (design admin.automation, the W2a part; PLT-100): the band (when
- * read, New rule `c`, ⋯ Run log and Turn all AI off — W3, held), the five lists in a segmented control (keys 1–5; W2a builds
- * Reminders & timers, the others say when they come), and Reminders & timers: every date rule as its sentence — "30 days
+ * read, New rule `c`), the two lists in a segmented control (keys 1 and 2), and Reminders & timers: every date rule as its sentence — "30 days
  * before a certificate expires, tell Quality inspector by the bell at most once a day." — its number edited in place,
  * whom it tells, how often, its waiting timers and the next one, last fired, fired in 7 days, on/off; a row opens the rule
  * dialog with its timers. Then the reminders the modules keep themselves, with where. It draws ONE view model.
@@ -64,7 +63,7 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
   const held = newHeld(model)
   const heldText = held ? t(held) : null
 
-  // c opens New rule, 1–5 switch the list (not in a field, a menu or a dialog).
+  // c opens New rule, 1 and 2 switch the list (not in a field, a menu or a dialog).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (model.ruleDialog !== null || help || event.metaKey || event.ctrlKey || event.altKey) return
@@ -114,8 +113,6 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
             align="right"
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
-              { id: 'runs', label: t('band.runLog'), disabled: true, description: t('later.W3') },
-              { id: 'ai-off', label: t('band.aiOff'), disabled: true, description: t('later.W3') },
               { id: 'keys', label: t('band.keys'), onSelect: () => setHelp(true) },
             ]}
           />
@@ -148,17 +145,10 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
             size="sm"
             wrap
             value={model.view}
-            onChange={(value) => BUILT.has(value as View) && actions?.onView?.(value as View)}
-            options={VIEWS.map((view) => ({
-              value: view,
-              label: t(`views.${view}`),
-              disabled: !BUILT.has(view),
-              title: BUILT.has(view) ? undefined : t(`later.${LATER[view as Exclude<View, 'timers' | 'approvals'>]}`),
-            }))}
+            onChange={(value) => actions?.onView?.(value as View)}
+            options={VIEWS.map((view) => ({ value: view, label: t(`views.${view}`) }))}
           />
-          <InfoTip tip={t('views.later')} />
         </div>
-        <p className="fw-automation-muted">{t('views.later')}</p>
       </section>
 
       {model.view === 'approvals' && (

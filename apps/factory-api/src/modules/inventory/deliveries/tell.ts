@@ -91,6 +91,8 @@ export async function deliveryTells(system: CommandCaller, event: { readonly eve
     return hold(WORDS.gone(receipt.number, presser?.displayName ?? 'The person who pressed'), ['PERSON_MAY_NOT'])
   }
   if (claim && told.how === 'MAIL' && told.photos > 0) await photosThere(system, claim.id, told.photos, Date.parse(event.occurredAt) + DELIVERY_LIMITS.photoWaitMs)
+  // The photos may have taken a minute: a delivery taken back since is not told.
+  if (!(await read())) return 'SETTLED'
   const mail = told.how === 'MAIL' && told.contactId ? { contactIds: [told.contactId], language: told.language, message: told.message } : null
   const key = `delivery-tells-${event.eventId}`
   try {

@@ -49,7 +49,16 @@ const siteSettings = output({
 
 export const listSettingsContract = defineContract({
   querystring: input({ companyId: id().optional() }),
-  response: { 200: output({ sites: z.array(siteSettings) }) },
+  response: {
+    200: output({
+      sites: z.array(
+        siteSettings.extend({
+          /** While the site has no settings: the address to start from (the site's own, else its company's), with the company's name; null: none known. */
+          start: output({ name: z.string(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string() }).nullable(),
+        }),
+      ),
+    }),
+  },
 })
 
 export const getSettingsContract = defineContract({

@@ -1,5 +1,5 @@
 import { createElement, Fragment, type ReactNode } from 'react' // owb-po-lm3: the tab's dot and tinted count
-import { ArrowLeftRight, Plus } from 'lucide-react' // owb-po-lm5: the primary's icon · owb-po-lm2d: New order's plus
+import { ArrowLeftRight, Plus, RefreshCw, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
@@ -124,6 +124,8 @@ const tinted = (count: number, tone: 'yellow', words: string) => createElement('
  * customer's own request (its own page, RequestOrderPage); an order the office typed has no take-back: the band holds no primary.
  */
 const ASKS_CHANGE: ReadonlySet<OrderRecord['order']['status']> = new Set(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
+/** It left the factory: nothing is asked any more; what is wrong is told, and the same can be ordered again. */
+const LEFT_STATUSES: ReadonlySet<OrderRecord['order']['status']> = new Set(['SHIPPED', 'DELIVERED'])
 export const mayAskChangeOf = (status: OrderRecord['order']['status']): boolean => ASKS_CHANGE.has(status)
 
 export function orderBandOf(input: {
@@ -131,8 +133,11 @@ export function orderBandOf(input: {
   record: OrderRecord
   prefix: string
   facts: OrderBandFacts
-  /** pp-w1 (w1.2): "Ask for a change…" opens the Ask dialog at its first step. */
+  /** "Ask…" opens the window with every ask. */
   onAsk?: () => void
+  /** Once it left: what is wrong with it, and the same order again; each only for a person who may (absent: not drawn). */
+  onWrong?: () => void
+  onAgain?: () => void
   /** owb-po5.1: the picture button (null: none); its `onOpen` null = a plain picture. */
   picture?: Omit<PortalBandPicture, 'recordId' | 'number'> | null
   /** N14 (owner round 2026-12-17, Session 3; pictures 04–06): "⏳ N things wait for you" and "N wait on the factory", before Chat. */
@@ -143,17 +148,17 @@ export function orderBandOf(input: {
   const { t, locale } = input.words
   const { record, facts } = input
   const order = record.order
-  // pp-w1 (w1.2; O1-B1, O1-B2): ONE "Ask for a change…" — the Ask dialog at its first step (the line ⋯ opens the same dialog at its
-  // line). owb-po5.1 (settle 2: Confirmed…Ready "Ask for a change…"): only while pieces are still at the factory — none once it all
-  // left (shipped, delivered) or when cancelled. owr-s2-36 step 4 (C-P3): and never on a Sent order (mayAskChangeOf).
+  // The ONE button an order needs now, by its state: in work "Ask…" (every ask in one window), delivered "Order again", and "Something is
+  // wrong" once it left. A Sent order the office typed has none: nothing is asked before the factory's yes (mayAskChangeOf). Everything
+  // else an order can do is in ⋯, the same list as on its card and its row.
   const open = mayAskChangeOf(order.status)
-  // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…"; owb-po-lm6b: big (DS `lg`) and in the band on a
-  // phone (the design's phone band).
-  const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
-  // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): each act is where the design shows it — Confirm again on the
-  // Overview's notice, Cancel in "Ask for a change…" (its first step), Pay on the Overview and in Money, the order confirmation in
-  // Files. owr-s2-6 (P2, design `orderBand('portal')`: Back · picture · title · chip · Chat · People · ONE primary): "Report a problem"
-  // (F-PR-24) is a first-step choice of "Ask for a change…" too, as Cancel is — so the band holds no ⋯ at all.
+  const left = LEFT_STATUSES.has(order.status)
+  const icon = (Icon: LucideIcon) => createElement(Icon, { size: 16, 'aria-hidden': true })
+  const actions: PortalBandAction[] = [
+    ...(open ? [{ id: 'ask', label: t('band.ask'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(ArrowLeftRight), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []),
+    ...(left && input.onWrong ? [{ id: 'wrong', label: t('band.wrong'), size: 'lg' as const, phone: order.status === 'DELIVERED' && input.onAgain ? ('none' as const) : ('band' as const), icon: icon(TriangleAlert), heldReason: facts.ask.held, onClick: input.onWrong }] : []),
+    ...(order.status === 'DELIVERED' && input.onAgain ? [{ id: 'again', label: t('band.again'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(RefreshCw), heldReason: facts.ask.held, onClick: input.onAgain }] : []),
+  ]
   const chips = bandChipsOf(facts, order.status)
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
@@ -172,6 +177,8 @@ export function orderBandOf(input: {
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
+    // One hand's width: the one button that is needed now, the chat and ⋯; the rest is in ⋯.
+    onePhone: true,
     more: input.more ?? [],
     ...(input.lead ? { face: { lead: input.lead } } : {}),
     ask: { type: 'SalesOrder', id: order.id, label: name },

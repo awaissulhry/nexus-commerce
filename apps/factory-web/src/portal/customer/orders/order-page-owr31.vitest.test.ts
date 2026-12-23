@@ -83,7 +83,6 @@ function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER
     progress: { state: 'hidden', read: null },
     requests: { state: 'ready', items: [] },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     fileHeld: null,
     openLine: null,
@@ -175,6 +174,6 @@ describe('M-40 — Ask for a change: "Change a line" is a card like the other tw
   it('a door that is a link draws no underline at rest, on hover or on focus', () => {
     expect(read('./view/order-tabs.css')).toContain('a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }')
     // The app's own link draws an <a> with the same class, so the rule above holds for it.
-    expect(read('./view/AskChangeWindow.tsx')).toContain('<NextLink className="fw-pord-choice" href={href} data-choice={key}')
+    expect(read('./view/AskChangeWindow.tsx')).toContain('<NextLink key={door.id} className="fw-pord-choice" href={model.linesHref} data-choice={door.id}')
   })
 })

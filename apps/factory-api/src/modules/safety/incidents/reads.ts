@@ -3,13 +3,14 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
-import { holds } from '@nexus/factory-domain/core/permissions'
+import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { emergencyOf, siteEmergencyNumber } from '../../../platform/auth/floor/emergency'
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
@@ -26,7 +27,7 @@ import { photosOf } from './files'
  *   GET /safety/incidents/:id          the record (people as counts; the values through ./protected.ts)
  *   GET /safety/incidents/rules        the INAIL rule in plain words with its law, the reminders, the tablet's limits (the
  *                                      Authority notice's "What the law asks", Plant settings' incident rules: read only)
- *   GET /safety/floor/incidents/start  the tablet's screen: 112, the site's first aiders in force, "Here: this station", areas
+ *   GET /safety/floor/incidents/start  the tablet's screen: the site's emergency number, its first aiders in force, "Here: this station", areas
  *   GET /safety/floor/incidents/:id    a report this tablet sent (or one without a name, by its id): "Seen by safety at …"
  */
 
@@ -205,6 +206,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
         ...whereOf(row),
         immediateAction: row.immediateAction,
         maintenanceRequest: request ? { id: request.id, status: request.status, unsafe: request.unsafe } : null,
+        fromCall: row.helpCall ? { id: row.helpCall.id, calledAt: row.helpCall.sentAt.toISOString() } : null,
         severity: row.severity,
         status: row.status as IncidentStatus,
         reportedVia: row.reportedVia,
@@ -231,12 +233,18 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
 const ruleOf = () => ({ law: INCIDENT_LAW, ...INAIL_RULE, words: INAIL_RULE_WORDS })
 
 /** GET /safety/incidents/rules: what the law asks and how Nexus keeps the deadline, read only (nothing here is a setting). */
-export function incidentRules(caller: CommandCaller) {
-  officeOf(caller)
+export async function incidentRules(caller: CommandCaller) {
+  const actor = actorOf(officeOf(caller))
+  // The emergency number belongs to each site (platform/auth/floor/emergency.ts).
+  const numbers = await caller.withClient(async (db) => {
+    const sites = await db.site.findMany({ where: { AND: [scopeWhere(actor, SAFETY_INCIDENTS_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, { status: 'ACTIVE' }] }, orderBy: [{ code: 'asc' }], select: { id: true, name: true } })
+    const own = await emergencyOf(db, sites.map((site) => site.id))
+    return sites.map((site) => ({ site: site.name, number: own.get(site.id)!.number }))
+  })
   return {
     rule: ruleOf(),
     reminders: { hoursBefore: [...INAIL_REMINDER_HOURS] },
-    floor: { anonymousKinds: [...ANONYMOUS_KINDS], photos: INCIDENT_LIMITS.floorPhotos, photoMinutes: INCIDENT_LIMITS.floorPhotoMinutes, emergencyNumber: EMERGENCY_NUMBER },
+    floor: { anonymousKinds: [...ANONYMOUS_KINDS], photos: INCIDENT_LIMITS.floorPhotos, photoMinutes: INCIDENT_LIMITS.floorPhotoMinutes, emergencyNumbers: numbers },
     law: { incident: INCIDENT_LAW, people: PROTECTED_LAW },
   }
 }
@@ -254,7 +262,7 @@ export async function floorStart(request: FastifyRequest) {
     const machines = station ? await db.machine.findMany({ where: { stationId: station.id, siteId: context.siteId }, select: { id: true, assetNumber: true }, orderBy: { assetNumber: 'asc' }, take: 20 }) : []
     const areas = await db.orgArea.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 100 })
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
-    return { station, machines, areas, companyId: site?.companyId ?? null }
+    return { station, machines, areas, companyId: site?.companyId ?? null, number: await siteEmergencyNumber(db, context.siteId) }
   })
   // The site's first aiders in force (the organisation register: names for the notice board; the floor reads no appointment).
   const day = new Date(`${today}T00:00:00.000Z`)
@@ -269,7 +277,7 @@ export async function floorStart(request: FastifyRequest) {
       )
     : []
   return {
-    emergency: { number: EMERGENCY_NUMBER, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
+    emergency: { number: local.number, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
     here: local.station ? { station: local.station, machines: local.machines } : null,
     areas: local.areas,
     anonymousKinds: [...ANONYMOUS_KINDS],

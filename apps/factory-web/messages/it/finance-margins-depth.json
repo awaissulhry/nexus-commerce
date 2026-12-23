@@ -116,7 +116,9 @@
     "BANK_TRANSFER": "Bonifico",
     "CARD": "Carta",
     "SEPA_DEBIT": "Addebito diretto SEPA",
-    "other": "Altro metodo"
+    "other": "Altro metodo",
+    "CASH": "Contanti",
+    "BY_HAND": "Arrivato in altro modo"
   },
   "note": {
     "OTHER_CURRENCY_one": "{count} documento è in un'altra valuta: elencato, non sommato nei totali.",

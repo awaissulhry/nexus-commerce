@@ -4,7 +4,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { CellMark } from '../../../../lib/lines-grid/model'
 import type { asksOf } from '../../../../lib/lines-grid/order/asks'
-import { askRequest, type ChangeBody } from '../api'
+import { askRequest, type ChangeBody, type ChangeRequest } from '../api'
 import { productionAskRefusal } from '../ask-model'
 import { putAskRows, type LineAsksRead } from './api'
 import { refusedAsk } from './model'
@@ -13,8 +13,12 @@ import { refusedAsk } from './model'
 export interface AsksSent {
   /** The change of the order's lines went (all of it: the server takes it whole or not at all). */
   readonly changed: boolean
+  /** The change as the factory has it (null: none went): what Undo takes back. */
+  readonly request: ChangeRequest | null
   /** The new lines that went, by their key in the grid. */
   readonly gone: readonly string[]
+  /** … and as asks, for Undo. */
+  readonly made: readonly { readonly id: string; readonly version: number }[]
   /** The new lines that could not be asked: why, in the cell it is about. */
   readonly left: readonly CellMark[]
   /** The new lines as they are now (null: none went). */
@@ -31,18 +35,18 @@ export interface AsksSent {
  * body pressed again is the same ask, never a second one.
  */
 export async function sendAsks(api: ApiClient, orderId: string, asked: ReturnType<typeof asksOf>, why: string, keyFor: (body: unknown) => string, locale: Locale): Promise<AsksSent> {
-  let sent: AsksSent = { changed: false, gone: [], left: [], asks: null, problem: null, stale: false }
+  let sent: AsksSent = { changed: false, request: null, gone: [], made: [], left: [], asks: null, problem: null, stale: false }
   if (asked.change) {
     const { cells, colourways, lineFields } = asked.change
     const note = why.trim()
     const body: ChangeBody = { kind: 'CHANGE', cells, ...(colourways.length > 0 ? { colourways } : {}), ...(lineFields.length > 0 ? { lineFields } : {}), ...(note ? { note } : {}) }
     try {
-      await askRequest(api, orderId, body, keyFor(body))
+      const { request } = await askRequest(api, orderId, body, keyFor(body))
+      sent = { ...sent, changed: true, request }
     } catch (error) {
       const refusal = productionAskRefusal(error)
       return { ...sent, problem: { key: refusal.key }, stale: refusal.reread }
     }
-    sent = { ...sent, changed: true }
   }
   for (let at = 0; at < asked.rows.length; at += GRID_LIMITS.rowsPerWrite) {
     const rows = asked.rows.slice(at, at + GRID_LIMITS.rowsPerWrite)
@@ -53,7 +57,9 @@ export async function sendAsks(api: ApiClient, orderId: string, asked: ReturnTyp
         const result = refusedAsk(verdict, rows.find((row) => row.key === verdict.key) ?? {}, locale)
         return result.ok ? [] : [{ key: result.key, cell: result.cell ?? 'product', words: result.words }]
       })
-      sent = { ...sent, asks: answer, gone: [...sent.gone, ...answer.rows.flatMap((verdict) => (verdict.ok ? [verdict.key] : []))], left: [...sent.left, ...left] }
+      const ids = new Set(answer.rows.flatMap((verdict) => (verdict.ok ? [verdict.askId] : [])))
+      const made = answer.asks.filter((ask) => ids.has(ask.id)).map(({ id, version }) => ({ id, version }))
+      sent = { ...sent, asks: answer, made: [...sent.made, ...made], gone: [...sent.gone, ...answer.rows.flatMap((verdict) => (verdict.ok ? [verdict.key] : []))], left: [...sent.left, ...left] }
     } catch (error) {
       return { ...sent, problem: { words: isApiError(error) && error.kind === 'conflict' && error.message ? error.message : null }, stale: true }
     }

@@ -1,5 +1,9 @@
+import type { FastifyRequest } from 'fastify'
+import { clientAddressOf } from '../../../core/client-address'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { requireDevice } from '../../../platform/auth/floor/device'
+import { AUTH_RATE_LIMITS, officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { answerCall, nameOutcome } from './answer'
 import {
   boardContract,
@@ -12,7 +16,7 @@ import {
   forMeContract,
   listCallsContract,
   listTypesContract,
-  onTheWayContract,
+  onTheWayContract, hereContract, notComingContract,
   outcomeContract,
   seenContract,
   sendContract,
@@ -22,7 +26,14 @@ import {
   stationStateContract,
   updateTypeContract,
 } from './contract'
+import { deviceHurtContract, deviceHurtMistakeContract, deviceHurtPlaceContract, deviceHurtSendContract } from './contract'
+import { deviceHurt, placeOfDeviceCall, sendHurtFromDevice, takeBackDeviceCall } from './device-call'
 import { callsForMe } from './heard'
+import { callAlone, comeAlone } from './phone-ring/come'
+import { phoneAloneContract, phoneComeContract, phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
+import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './phone-ring/phone'
+import { phonesList } from './phone-ring/phones-list'
+import { phoneShowed } from './phone-ring/shown'
 import { manifest } from './manifest'
 import { callCounts, callRecordOf, callsByHourOf, lineBoard, listCalls } from './reads'
 import { addDetails, closeAtStation, sendCall, stationState } from './station'
@@ -40,6 +51,24 @@ import { clearDesignProblem } from './asks'
  * client event id (`<device>.<client event id>`), so a resent queued call is made once.
  */
 export default defineRoutes('production.calls', manifest, async (app) => {
+  // ---- the device alone: a person hurt, and nobody is signed in ----
+  const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
+  // Its own count, so signing in never uses it up, nor it signing in; one for each device: all tablets of a factory may share one address, and a
+  // button somebody plays with must not stop the call of another tablet.
+  const counted = (what: string) => async (request: FastifyRequest) => `${what}:${await requireDevice(officeAuthOf(app), request).then(({ device }) => device.id, () => clientAddressOf(request))}`
+  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: counted('floor-hurt') } }
+  app.get('/production/calls/device/hurt', { schema: deviceHurtContract, config: alone }, async (request) => deviceHurt(officeAuthOf(app), request))
+  // Its own count too: whoever runs to a person hurt never waits because of somebody else's taps.
+  const opened = { rateLimit: { ...alone.rateLimit, keyGenerator: counted('floor-come') } }
+  app.get('/production/calls/phone/alone/:callId', { schema: phoneAloneContract, config: opened }, async (request) => callAlone(officeAuthOf(app), request, request.params.callId))
+  app.post('/production/calls/phone/alone/:callId', { schema: phoneComeContract, config: opened }, async (request) => comeAlone(officeAuthOf(app), request, request.params.callId, request.body.move, idempotencyKeyFrom(request)))
+  app.post('/production/calls/device/hurt', { schema: deviceHurtSendContract, config: alone }, async (request, reply) => {
+    const answer = await sendHurtFromDevice(officeAuthOf(app), request, request.body)
+    return reply.code(answer.existing ? 200 : 201).send(answer)
+  })
+  app.post('/production/calls/device/hurt/place', { schema: deviceHurtPlaceContract, config: alone }, async (request) => placeOfDeviceCall(officeAuthOf(app), request, request.body))
+  app.post('/production/calls/device/hurt/mistake', { schema: deviceHurtMistakeContract, config: alone }, async (request) => takeBackDeviceCall(officeAuthOf(app), request, request.body))
+
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))
 
@@ -56,6 +85,18 @@ export default defineRoutes('production.calls', manifest, async (app) => {
 
   app.post('/production/calls/station/:callId/cancel', { schema: stationCancelContract }, async (request) => closeAtStation(request, request.params.callId, 'CANCELLED', request.body, idempotencyKeyFrom(request)))
 
+  // ---- the alarm on a phone that sleeps ----
+  app.get('/production/calls/phone', { schema: phoneContract }, async (request) => phoneState(request))
+  app.post('/production/calls/phone/on', { schema: phoneOnContract }, async (request) => turnPhoneOn(request, request.body))
+  app.post('/production/calls/phone/state', { schema: phoneStateContract }, async (request) => tellPhoneState(request, request.body.state, request.body.no === true))
+  app.post('/production/calls/phone/test', { schema: phoneTestContract }, async (request) => testPhone(request))
+  app.get('/production/calls/phone/opened/:callId', { schema: phoneOpenedContract }, async (request) => openedCall(request, request.params.callId))
+  app.post('/production/calls/phone/shown', { schema: phoneShownContract }, async (request) => {
+    await phoneShowed(request, request.body.shown)
+    return { thanks: true as const }
+  })
+  app.get('/production/calls/phones', { schema: phonesContract }, async (request) => phonesList(request, request.query))
+
   // ---- the line view and the line TV ----
   app.get('/production/calls/board', { schema: boardContract }, async (request) => lineBoard(request, request.query))
 
@@ -63,6 +104,8 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/:callId/seen', { schema: seenContract }, async (request) => answerCall(request, request.params.callId, 'SEEN', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/on-the-way', { schema: onTheWayContract }, async (request) => answerCall(request, request.params.callId, 'ON_THE_WAY', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/here', { schema: hereContract }, async (request) => answerCall(request, request.params.callId, 'HERE', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/not-coming', { schema: notComingContract }, async (request) => answerCall(request, request.params.callId, 'NOT_COMING', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/solve', { schema: solveContract }, async (request) => answerCall(request, request.params.callId, 'SOLVED', request.body, idempotencyKeyFrom(request)))
 

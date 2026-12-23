@@ -55,6 +55,8 @@ export const agreedCellView = output({
   price: money.price(z.string().nullable()),
   /** AGREED (both said yes) · OFFER (the factory's price, it waits for the customer's yes) · null (no price). */
   state: z.enum(['AGREED', 'OFFER']).nullable(),
+  /** While an offer waits: the price agreed before, which counts until the customer says yes to the new one. */
+  standing: money.price(z.string().nullable()),
   /** The customer's open ask on this cell (or on its whole row: an ask that names no step): a wished price or none. */
   ask: output({ id: id(), wish: money.price(z.string().nullable()), at: instant() }).nullable(),
   /** The price's version (AgreedPrice.version); null: no price yet. */
@@ -148,6 +150,13 @@ export const percentAnswer = output({ changed: z.number().int(), sheet: agreedSh
 /** POST /pricing/agreed/asks/accept — one tick or "Agree to the asked prices": each wish becomes the agreed price. */
 export const acceptAsksBody = input({ partyId: id(), askIds: z.array(id()).min(1).max(500) })
 export type AcceptAsksBody = z.output<typeof acceptAsksBody>
+/** POST /pricing/agreed/cells/take-back — a new price taken back while it waits: the price agreed before is the price again. */
+export const takeBackCellBody = input({ partyId: id(), year: z.number().int(), ref: refInput, stepId: id(), version: z.number().int() })
+export type TakeBackCellBody = z.output<typeof takeBackCellBody>
+
+/** POST /pricing/agreed/asks/undo — the office's yes to asked prices taken back: each price is what it was, each ask waits again. */
+export const undoAnswer = output({ undone: z.number().int(), sheet: agreedSheetView })
+
 export const acceptAnswer = output({ agreed: z.number().int(), sheet: agreedSheetView })
 
 // ---- the portal --------------------------------------------------------------------------------------------------------------
@@ -307,6 +316,8 @@ export type PricesView = z.output<typeof pricesView>
 /** GET /pricing/prices/not-equal · GET /portal/pricing/prices/not-equal — the ONE red count (lines whose own price ≠ the factory's). */
 export const officeNotEqualQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional() })
 export const notEqualView = output({ notEqual: z.number().int() })
+/** The portal's also counts the new agreed prices that wait for the customer's yes, and names their year (the soonest); null: none. */
+export const portalNotEqualView = notEqualView.extend({ offers: output({ count: z.number().int(), year: z.number().int() }).nullable() })
 
 /** POST /portal/pricing/prices/take-factory — the factory price taken as the customer's own, on one or many lines. */
 export const takeFactoryBody = input({

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HOLD_MANY } from '@nexus/factory-domain/approvals-out/hold'
 import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds'
 import { APPROVAL_LIMITS, OVERRIDE_LIMITS } from '@nexus/factory-domain/approvals-out/rules'
 import { REVERSE_EFFECTS } from '@nexus/factory-domain/production-brand/override'
@@ -86,6 +87,8 @@ export const askContract = defineContract({
     dueAt: instant().optional(),
     fileIds: z.array(id()).max(APPROVAL_LIMITS.files).optional(),
     send: z.boolean(),
+    /** A factory designer's word to the office beside the design they give it (the designer's wall): the customer never reads it; anybody else's is left out. */
+    officeNote: z.string().trim().max(500).optional(),
     language: locale.optional(),
     /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
     sendOutside: z.boolean().optional(),
@@ -99,7 +102,7 @@ export const askContract = defineContract({
       url: z.string().nullable(),
       delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable(),
       /** The designer's wall: the office note that carries the finished design, and how many office people are told. */
-      withOffice: output({ messageId: id(), told: z.number().int() }).optional(),
+      withOffice: output({ messageId: id(), told: z.number().int(), /** What waits, and its version: "take it back" until the office answered. */ passId: id(), version: z.number().int() }).optional(),
     }),
   },
 })
@@ -268,6 +271,15 @@ export const portalListContract = defineContract({
           waitingFor: z.string().nullable(),
           /** F-PR-14: an open priced counter-offer the reader may not answer (no prices): "Waiting for your buyer" (B-PR-26's rule). */
           waitingForBuyer: notMoney(z.boolean()),
+          version: z.number().int(),
+          /** How the customer names it: the product, or its order's subject; null: the kind says it. */
+          name: z.string().nullable(),
+          /** Its pictures and papers, shared with the customer. */
+          files: z.array(fileView),
+          /** Whether THIS person may answer it now. */
+          may: output({ answer: z.boolean(), withChanges: z.boolean() }),
+          /** An answer of its party that can still be taken back; null: none. */
+          held: output({ holdId: id(), decision: z.enum(APPROVAL_DECISIONS) }).nullable(),
           /** N14 (owner round 2026-12-17, Session 3 PR 2): the customer's order (or Draft / Sent order) it is about, for who sees orders; null: another record. */
           order: output({ kind: z.enum(['order', 'request']), id: id() }).nullable(),
         }),
@@ -285,6 +297,34 @@ export const portalAnswerContract = defineContract({
   params: requestParams,
   body: input({ decision: z.enum(APPROVAL_DECISIONS), ...answerFields, version: version() }),
   response: { 200: output({ ...pageView, receipt }) },
+})
+
+// ---- an answer that can be taken back for some seconds (./hold.ts) ---------------------------------------------------------
+
+const refusal = output({ code: z.string(), message: z.string() }).nullable()
+
+export const holdContract = defineContract({
+  body: input({ answers: z.array(input({ requestId: id(), version: version(), decision: z.enum(APPROVAL_DECISIONS), answer: z.string().max(APPROVAL_LIMITS.answer).nullish() })).min(1).max(HOLD_MANY) }),
+  response: {
+    200: output({
+      rows: z.array(output({ requestId: id(), holdId: id().nullable(), held: z.boolean(), refusal })),
+      /** Requests that are not its own: only counted. */
+      notFound: z.number().int(),
+      /** Until when the page shows Undo for this press; null: nothing waits. */
+      undoUntil: instant().nullable(),
+    }),
+  },
+})
+
+export const holdUndoContract = defineContract({
+  body: input({ holdIds: z.array(id()).min(1).max(HOLD_MANY) }),
+  response: { 200: output({ rows: z.array(output({ holdId: id(), requestId: id(), takenBack: z.boolean(), refusal })), notFound: z.number().int() }) },
+})
+
+export const holdListContract = defineContract({
+  response: {
+    200: output({ asOf: instant(), items: z.array(output({ holdId: id(), requestId: id(), decision: z.enum(APPROVAL_DECISIONS), mine: z.boolean(), undoUntil: instant().nullable() })) }),
+  },
 })
 
 // ---- PLT-089: approve from e-mail ------------------------------------------------------------------------------------------

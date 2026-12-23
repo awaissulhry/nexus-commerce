@@ -134,8 +134,8 @@ export const DETAIL_1043: OrderMargin = {
     { id: uid('1414', 2), seq: 2, style: { id: uid('3333', 2), code: 'DEMO-PNT-02', name: 'Pantalone pelle demo' }, colourway: { id: uid('6666', 1), code: 'NERO' }, quantity: 12, closedShort: 2, inWorkOrders: 10, quotedValue: 240000, value: 240000, quotedCost: 136800, estimateCost: 143600, actualCost: 79000, quotedMarginPct: '43.0000', estimateMarginPct: '40.1667', actualMarginPct: '67.0833', unitValue: 24000, unitEstimateCost: 14360 },
   ],
   workOrderShares: [
-    { workOrder: { id: uid('7777', 221), number: 'WO-2026-0221', kind: 'SIZE_GRID', status: 'IN_PROGRESS' }, pieces: 40, ofPieces: 40, done: false, plan: 'STANDARD', estimateCost: 574400, actualCost: 316000, method: 'UNDECIDED', provisional: true },
-    { workOrder: { id: uid('7777', 225), number: 'WO-2026-0225', kind: 'SIZE_GRID', status: 'IN_PROGRESS' }, pieces: 10, ofPieces: 20, done: false, plan: 'ESTIMATE', estimateCost: 143600, actualCost: 79000, method: 'UNDECIDED', provisional: true },
+    { workOrder: { id: uid('7777', 221), number: 'WO-2026-0221', kind: 'SIZE_GRID', status: 'IN_PROGRESS' }, pieces: 40, ofPieces: 40, done: false, plan: 'STANDARD', notBooked: [], estimateCost: 574400, actualCost: 316000, method: 'UNDECIDED', provisional: true },
+    { workOrder: { id: uid('7777', 225), number: 'WO-2026-0225', kind: 'SIZE_GRID', status: 'IN_PROGRESS' }, pieces: 10, ofPieces: 20, done: false, plan: 'ESTIMATE', notBooked: [], estimateCost: 143600, actualCost: 79000, method: 'UNDECIDED', provisional: true },
   ],
   words: 'Provisional.',
 }

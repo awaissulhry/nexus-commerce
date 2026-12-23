@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { tokenSecret, type TokenKind } from '@nexus/factory-domain/auth/token-proof'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 
 /**
@@ -6,7 +7,8 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
  * IP truncation of session.ts):
  *
  *   tokens     a session cookie, an invitation link and a reset link carry `<tenantId>.<userId>.<secret>`, the secret
- *              256 random bits (base64url). The ids say where to look (the tenant's office scope), the secret proves
+ *              32 bytes (base64url), at least 128 bits of them random and the rest the server's own proof (factory-domain
+ *              auth/token-proof.ts). The ids say where to look (the tenant's office scope), the secret proves
  *              the holder; only SHA-256 of the whole value is stored, so a database read gives no working token.
  *              SHA-256, not a slow hash: the secret is random, there is nothing to guess.
  *   keys       derived with HKDF-SHA-256 from FACTORY_COOKIE_SECRET, one per use (the "session pepper" of A1 §5.4):
@@ -18,7 +20,6 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
  */
 
 const TOKEN_SECRET = /^[A-Za-z0-9_-]{43}$/
-const TOKEN_BYTES = 32
 
 export interface AuthToken {
   readonly tenantId: string
@@ -27,9 +28,10 @@ export interface AuthToken {
   readonly value: string
 }
 
-/** A new token for a user of a tenant. */
-export function mintToken(tenantId: string, userId: string): AuthToken {
-  return { tenantId, userId, value: `${tenantId}.${userId}.${randomBytes(TOKEN_BYTES).toString('base64url')}` }
+/** A new token for a user of a tenant, and what it is for. */
+export function mintToken(kind: Extract<TokenKind, `office-${string}`>, tenantId: string, userId: string): AuthToken {
+  const head = `${tenantId}.${userId}`
+  return { tenantId, userId, value: `${head}.${Buffer.from(tokenSecret(kind, head)).toString('base64url')}` }
 }
 
 /** Reads a token sent by a client; null for anything that is not one. */

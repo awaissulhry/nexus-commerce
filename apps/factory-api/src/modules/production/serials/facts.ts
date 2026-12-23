@@ -8,11 +8,14 @@ import { MAX_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id
 import { checkedOperationOf } from '@nexus/factory-domain/production/scans/rules'
 import {
   finishedBundles,
+  gateRefusal,
   labelState,
   labelsReadyRefusal,
   printedPerCell,
+  printerTooSmall,
   serialText,
   type FinishedBundle,
+  type GarmentTracking,
   type LabelCell,
   type LabelRefusal,
   type LabelWorkOrder,
@@ -23,10 +26,12 @@ import { serverClock } from '../../../core/time'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { readPrinter } from '../../../platform/print/printers'
+import { certificateGateFor } from '../../compliance/certificates/gate'
 import { garmentLabelFor } from '../../compliance/labels/preview'
+import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
 import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
-import { readLabelLog, type LabelLogEntry } from './label-log'
+import { labelledPerCell, readLabelLog, type LabelLogEntry } from './label-log'
 import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // B-PR-05
 import { buyerLanguages, liveSerialsPerCell, readCells, readHeader, readLabelPrinters, readStyle, readTemplateSize, type CellRow, type LabelHeader, type LabelPrinterRow, type Reader, type SerialRow, type StyleFacts } from './store'
 
@@ -131,6 +136,8 @@ export interface CellFacts extends LabelCell {
   readonly partyId: string | null
   /** Labels printed again (reprints), from the label log. */
   readonly reprinted: number
+  /** The labels printed here (a SERIAL style: its live serials), as the log says; `labelled`: the garments that have one, also from elsewhere. */
+  readonly printedHere: number
   readonly toLabel: number
   readonly overLabelled: number
 }
@@ -158,6 +165,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
   const progress = await scanProgressOf(db, header)
   const log = await readLabelLog(db, header.id)
   const printed = printedPerCell(log)
+  const having = style.tracking === 'SERIAL' ? new Map<string, number>() : await labelledPerCell(db, rows.map((row) => row.id))
   const live = style.tracking === 'SERIAL' ? await liveSerialsPerCell(db, header.id) : new Map<string, number>()
   const bundles = new Map<string, FinishedBundle[]>()
   if (final) {
@@ -166,7 +174,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
   }
   const cells = rows.map((row): CellFacts => {
     const finished = final ? (progress.get(row.id)?.checked ?? 0) : null
-    const labelled = style.tracking === 'SERIAL' ? (live.get(row.id) ?? 0) : (printed.get(row.id)?.printed ?? 0)
+    const labelled = style.tracking === 'SERIAL' ? (live.get(row.id) ?? 0) : (having.get(row.id) ?? 0)
     return {
       cellId: row.id,
       colourwayId: row.colourwayId,
@@ -178,6 +186,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
       finished,
       labelled,
       reprinted: printed.get(row.id)?.reprinted ?? 0,
+      printedHere: style.tracking === 'SERIAL' ? labelled : (printed.get(row.id)?.printed ?? 0),
       ...labelState({ finished, labelled }),
     }
   })
@@ -226,9 +235,8 @@ export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantI
   reference: header.number,
 })
 
-/** owr-ov-b2 (BLOCKS B10): the words of a work order released without a garment label template. */
-export const noLabelWords = (number: string): string =>
-  `Work order ${number} was released without a garment label template: its garment labels print once a revision of its style names one (a new work order of that revision).`
+/** owr-ov-b2 (BLOCKS B10): the words of a work order started without a garment label, whose product has none of its own since. */
+export const noLabelWords = (number: string): string => `Work order ${number} was started without a garment label: its labels print once its product has one.`
 
 /** The real garment label of a cell on the day, the certificate gate included (B-W1-19's garmentLabelFor; no permission checked there). */
 export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId'>, identification: Identification, date: BusinessDate, languages: ReadonlyMap<string, string>): Promise<RenderedLabel> {
@@ -255,6 +263,31 @@ export async function languagesOf(caller: CommandCaller, cells: readonly Pick<Ce
   return reader.withClient((client) => buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))))
 }
 
+/**
+ * Why the label of this cell could not print now, rendered exactly as the print renders it: a size without body measures, a language of the
+ * buyer, words that do not fit. Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
+ */
+export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, languages?: ReadonlyMap<string, string>): Promise<LabelRefusal | null> {
+  const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
+  if (!cell) return null
+  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell))
+  const needed = languages ?? (await languagesOf(caller, [cell]))
+  const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
+  const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
+  return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
+}
+const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
+
+/**
+ * An order without a label asks the certificate itself: a change to the approved type that waits for its answer holds the garment, with or
+ * without a label (the label's own gate says the same, compliance/labels/preview). A certificate that covers nothing is the release's to say.
+ */
+async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow): Promise<LabelRefusal | null> {
+  const answer = await certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, printDay(serverClock.now()))
+  const words = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(db, header.styleRevisionId, answer.certificate.id) : null
+  return words ? { code: 'CERTIFICATE', message: words, fix: 'Tell quality: the change to the approved type waits for its answer.', cellId: cell.id } : null
+}
+
 // ---- the label printer ---------------------------------------------------------------------------------------------------------
 
 const NO_PRINTER: LabelRefusal = {
@@ -271,14 +304,16 @@ export function labelSize(template: { readonly widthMm: string; readonly heightM
   return width === null || height === null ? null : { width, height }
 }
 
+const sizeText = (size: { width: number; height: number }) => ({ widthMm: mmText(size.width), heightMm: mmText(size.height) })
+
 export const stockHolds = (printer: { readonly labelWidthMm: number | null; readonly labelHeightMm: number | null }, size: { width: number; height: number }): boolean =>
   printer.labelWidthMm !== null && printer.labelHeightMm !== null && printer.labelWidthMm * 100 >= size.width && printer.labelHeightMm * 100 >= size.height
 
 /**
  * The label printer the garment labels go to, checked BEFORE anything is written: the one asked (an ACTIVE label printer
  * of the work order's site whose stock holds the label, where the caller prints labels), or, when none is named, the
- * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER
- * (no PDF fallback: every garment label is a logged print job).
+ * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER; one that is
+ * there with smaller labels: 409 PRINTER_TOO_SMALL (no PDF fallback: every garment label is a logged print job).
  */
 export async function labelPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<LabelPrinterRow> {
   const context = workerOf(caller)
@@ -291,7 +326,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
     if (printers.length === 0) refuse(NO_PRINTER)
     const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
     if (fitting.length === 1) printer = fitting[0]
-    else if (fitting.length === 0) throw new ValidationError(`No label printer of this site holds the garment label: ${words}.`, [{ path: 'body/printerId', message: 'Load a wider label stock, or ask the office to change the label size.' }])
+    else if (fitting.length === 0) return refuse(size ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER)
     else throw new ValidationError(`This site has ${fitting.length} label printers that hold the garment label: choose one.`, [{ path: 'body/printerId', message: 'Name the label printer.' }])
   } else {
     printer = printers.find((row) => row.id === printerId)
@@ -313,12 +348,13 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
  * one; else, of the printers that hold the label, the one that printed this site's garment labels last. None: the refusal's words.
  */
 export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelPrinterRow; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
-  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: 'Tell the office: this work order has no garment label.', cellId: null } }
+  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: "Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", cellId: null } }
   if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null
-  const fitting = size ? (await caller.withClient((client) => readLabelPrinters(client, header.siteId))).filter((row) => stockHolds(row, size)) : []
-  if (fitting.length === 0) return { printer: null, refusal: NO_PRINTER }
+  const printers = await caller.withClient((client) => readLabelPrinters(client, header.siteId))
+  const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
+  if (fitting.length === 0) return { printer: null, refusal: size && printers.length > 0 ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER }
   const last = fitting.length === 1 ? null : await caller.withClient((client) => client.garmentLabelPrint.findFirst({ where: { siteId: header.siteId, printerId: { in: fitting.map((row) => row.id) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { printerId: true } }))
   return { printer: await labelPrinter(caller, header, (fitting.find((row) => row.id === last?.printerId) ?? fitting[0]!).id), refusal: null }
 }

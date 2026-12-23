@@ -15,6 +15,9 @@ import { useSecuritySettings } from './sessions/use-security-settings'
 import { useSecurityEvents } from './events/use-security-events'
 import { useJobs } from './jobs/use-jobs'
 import { JobsCard } from './jobs/view/JobsCard'
+import { useRouter } from 'next/navigation'
+import { readAttention, type Attention } from './api'
+import { AttentionSection } from './view/AttentionSection'
 
 const LIVE_TYPES = new Set(['security.drill_recorded', 'security.two_factor_changed'])
 
@@ -42,6 +45,8 @@ export function SecurityPage() {
   const [twoFactor, setTwoFactor] = useState<Read<TwoFactorList>>(can.roles ? LOADING : { state: 'no-right' })
   // F-CP-145: "Who sees prices" — read only by a person who sees prices (and may see users); anyone else: no card, no call.
   const [priceHolders, setPriceHolders] = useState<Read<PriceHolders>>(can.prices ? LOADING : { state: 'no-right' })
+  const [attention, setAttention] = useState<Read<Attention>>(LOADING)
+  const router = useRouter()
   const [fingerprint, setFingerprint] = useState<Read<FingerprintAnswer> | null>(null)
   const [dialog, setDialog] = useState<Dialog>(NO_DIALOG)
   const [notice, setNotice] = useState<SecurityViewModel['notice']>(null)
@@ -55,6 +60,10 @@ export function SecurityPage() {
 
   const load = useCallback(async () => {
     if (can.view) {
+      readAttention(api).then(
+        (value) => setAttention({ state: 'ok', value }),
+        (error: unknown) => setAttention({ state: 'failed', problem: problemKey(error) }),
+      )
       securityFacts(api).then(
         (value) => setFacts({ state: 'ok', value }),
         (error: unknown) => setFacts({ state: 'failed', problem: problemKey(error) }),
@@ -173,6 +182,7 @@ export function SecurityPage() {
         depth: { lengths: { prefix, read: settings.read, card: settings.lengths }, stepUp: { read: settings.read, card: settings.rules }, events: events.model, freshCode: settings.stepUp },
       }}
       stepUp={stepUp}
+      attention={<AttentionSection attention={attention} prefix={prefix} onRetry={() => void load()} onOpen={(href) => router.push(href)} />}
       jobs={jobs.model ? <JobsCard model={jobs.model} actions={jobs.actions} /> : null}
       actions={{
         onRecheck: () => {

@@ -32,6 +32,7 @@ export const customerRow = (extra: Partial<FromCustomer> = {}): FromCustomer => 
   things: 1,
   first: [{ name: 'Their logo', kind: 'LABEL', colour: null, quantity: '2.0000', uom: 'ROLL', hides: null }],
   wantedBy: '2027-01-12',
+  saidAll: null,
   mayReceive: true,
   ...extra,
 })
@@ -91,6 +92,6 @@ export const deliveryFacts = (extra: Partial<DeliveryFacts> = {}): DeliveryFacts
   contact: { id: 'ct-1', name: 'Seed Zoe', email: 'quality@seedzips.example.com' },
   language: 'en',
   mail: { ready: true, why: null },
-  may: { tell: true, takeBack: true, photos: true },
+  may: { tell: true, takeBack: true, photos: true, letter: true },
   ...extra,
 })

@@ -24,6 +24,9 @@ export interface BuyMaterial {
   /** In its base unit; null: nothing is missing, the number is still to type. */
   readonly missing: string | null
   readonly uom: Uom
+  /** Who asks sends these along: the day it is needed, and why. */
+  readonly needDate?: string | null
+  readonly reason?: string | null
 }
 /** ORDER: this person orders. ASK: asks to buy it. TELL: gives the buyer a task. Null: none of them. */
 export type BuyWay = 'ORDER' | 'ASK' | 'TELL' | null
@@ -50,7 +53,7 @@ export function useBuyMaterial(input: { readonly api: ApiClient; readonly prefix
   const person = useAskPerson({ api })
 
   const buy = async (material: BuyMaterial) => {
-    if (way === 'ASK') return ask.open(null, { siteId: material.siteId, itemId: material.item.id, itemColourId: material.colourId, quantity: asTyped(material.missing, comma), uom: material.uom })
+    if (way === 'ASK') return ask.open(null, { siteId: material.siteId, itemId: material.item.id, itemColourId: material.colourId, quantity: asTyped(material.missing, comma), uom: material.uom, ...(material.needDate ? { needDate: material.needDate } : {}), ...(material.reason ? { reason: material.reason } : {}) })
     if (way === 'TELL') return person.open({ act: 'BUY', companyId: material.companyId, siteId: material.siteId, words: t('person.wordsBuy', { thing: material.name }) })
     if (way === null || busy) return
     setBusy(true)

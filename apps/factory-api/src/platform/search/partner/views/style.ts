@@ -30,6 +30,7 @@ function otherNames(name: string, names: unknown): string[] {
 export default definePartnerView({
   recordType: 'Style',
   group: 'samples',
+  rights: ['portal.samples.view', 'portal.catalogue.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids, reader?: PartnerReader): Promise<PartnerRecord[]> {
     if (ids.length === 0 || !reader) return []

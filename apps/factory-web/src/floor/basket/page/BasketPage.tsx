@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { labelReasonWords } from '@nexus/factory-domain/quality/release/basket'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
 import { useConfirmFeedback } from '@nexus/ui/floor'
@@ -23,10 +24,15 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, signAfter, signOpened, takenOff, ticked, type SignHeld } from '../check/model'
+import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
+import { countsOf } from '../counts/model'
+import { NotAllGood } from '../counts/NotAllGood'
+import { tellPiece, tellWords } from '../counts/tell'
+import { ToldLine } from '../help/view/ToldLine'
+import { takeStart } from '../start-next'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
 import { STEPS_READY } from '../steps'
@@ -40,8 +46,8 @@ import { doneEntryOf } from '../undo/done'
 import { helpTakeBasket, takeNeedsReason, takeReasonReady } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
-import { useLiveChanges } from '../../../record-panels/live'
-import { accessOutcomeOf, accessReadsAgainOn, lockFootOf } from '../access'
+import { callIsOpen, useRenew } from './renew'
+import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
 // owr-s5-41: a team leader's take over refused says the floor's words for a leader.
@@ -58,6 +64,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type OtherKindAnyway, type PageAnyway } from '../anyway'
 import { kindReasonOf } from '../../tasks/shared/anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
+import { helpDoor } from '../../frame/help-door'
 import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import type { Translate } from '../../../lib/i18n/messages'
 
@@ -119,10 +126,17 @@ type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readon
 /** The step a timing action and a report name: the one it is at. */
 const hereOperationOf = (view: BasketView): string | null => view.route.steps.find((step) => step.state === 'HERE')?.operationId ?? view.place.operationId
 
+/**
+ * Why the baskets of an order go without a garment label, as this person said it for one of them: the next one shows the same words (they
+ * can change them), so that ten baskets of one order do not ask ten times. This visit only, never written on the device.
+ */
+const labelReasons = new Map<string, string>()
+
 export function BasketPage({ code }: { readonly code: string }) {
   const store = useFloor()
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
+  const tc = useT('floor-counts')
   const tb = useT(BASKET_NS)
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
   const { me, api, online, floorLocale: locale, queue, sessionEnded } = store
@@ -134,6 +148,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [steps, setSteps] = useState<readonly QualityStep[]>([])
   const [stepsOpen, setStepsOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
+  /** "Not all good": the counts' window. */
+  const [countsOpen, setCountsOpen] = useState(false)
   // owr-s5-15: this page sent the locked basket's ask (until the next read says it).
   const [accessAsked, setAccessAsked] = useState(false)
   // owr-s5-19 step 11 (look row W-21 (2); P/app.js:220 fask): when the locked basket's one-tap ask went — the short floating line.
@@ -157,6 +173,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [pointsCode, setPointsCode] = useState<string | null>(null)
   const [notGood, setNotGood] = useState<'words' | 'photo' | null>(null)
   const [sign, setSign] = useState<SignHeld | null>(null)
+  const [justPassed, setJustPassed] = useState(false)
+  const [labelSaid, setLabelSaid] = useState<string | null>(null)
+  const [labelOpen, setLabelOpen] = useState(false)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -172,10 +191,11 @@ export function BasketPage({ code }: { readonly code: string }) {
   // Fix round 21 Dec (FR-5, R3 F3): only the latest read may write (an older answer that lands late is dropped: ./read-order.ts).
   const reads = useRef(readOrder())
   const read = useCallback(
-    async (asScan: boolean) => {
-      const turn = reads.current.begin()
-      if (!navigator.onLine) return setLoad({ state: 'offline' })
+    async (asScan: boolean, quiet = false) => {
+      const turn = reads.current.begin(quiet)
+      if (!navigator.onLine) return quiet ? undefined : setLoad({ state: 'offline' })
       const answer = await fetchBasket(api, code, asScan)
+      if (quiet && !answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable' || answer.problem.kind === 'rateLimited')) return
       if (!turn.latest()) return
       if (answer.ok) {
         // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
@@ -232,10 +252,28 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   const view = load.state === 'ready' ? viewOf(load.read) : null
   const gate = useOrderChangeGate({ api, online, workOrderIds: view ? [view.basket.workOrderId] : [], enabled: view !== null })
-  // owr-s5-15: while this person's ask waits on a locked basket, a call answered or a give changed reads the basket again (it opens
-  // once the team leader's Answered gave it). A hint only: nothing is replayed; after a break in the stream it reads again.
-  const accessWaits = load.state === 'ready' && lockFootOf(load.read, accessAsked) === 'asked'
-  useLiveChanges({ onChange: (change) => (accessReadsAgainOn(change.type) ? void read(scanned) : undefined), onReconnect: () => void read(scanned) }, accessWaits && online)
+  // The page renews itself (./renew.ts): a call answered, an answer, a give (a locked basket opens: owr-s5-15), when the phone wakes, every 30 s
+  // while a call is open; another design of its work too (its picture, "New design": the floor never works from an old one). Quiet: a read that fails leaves the page as it is; ticks kept on the phone go first, so none is drawn away.
+  const renew = async () => {
+    if (!navigator.onLine || !(await followed(queue, ticksOf(code)).catch(() => false))) return
+    await read(scanned, true)
+  }
+  useRenew({
+    enabled: Boolean(me) && online && load.state !== 'loading',
+    basket: view ? { id: view.basket.id, workOrderId: view.basket.workOrderId } : null,
+    callOpen: load.state === 'ready' && (callIsOpen(load.read.flags) || lockFootOf(load.read, accessAsked) === 'asked'),
+    held: busy || anywayBusy || labelOpen || [sign, override, anyway, noPhoto, takeAnyway, photo, notGood, pointsCode].some((open) => open !== null),
+    read: () => void renew(),
+  })
+  // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
+  const helpHere = HELP_READY && view !== null
+  useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true)) : undefined), [helpHere])
+  // "Start" pressed on the home's first card: this page starts it once, by its own Start (../start-next.ts).
+  const startNow = useRef<(() => void) | null>(null)
+  const readyCode = view?.basket.code ?? null
+  useEffect(() => {
+    if (readyCode !== null && takeStart(readyCode)) startNow.current?.()
+  }, [readyCode])
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')
@@ -245,7 +283,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const note = view ? (gate.notes[view.basket.workOrderId] ?? null) : null
   const pendingNote = gateOf([note], gotIt)
   const quality = view ? qualityOf(view.quality, steps) : null
-  const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality }) : ({ kind: 'none' } as const)
+  const labelKey = view ? `${me.worker.id}:${view.basket.workOrderId}` : ''
+  const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
+  const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
@@ -328,14 +368,15 @@ export function BasketPage({ code }: { readonly code: string }) {
     pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
   })
 
-  const done = () =>
+  /** Done: every garment here is good; or with the counts of "Not all good". */
+  const done = (counts?: ReturnType<typeof countsOf>) =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
       // owr-s5-26 step 2 (look F6 (3); P/core.js:577): My record keeps where it goes from → to (as the Undo bar: no next = Ready to ship).
       const fromDept = stepBarOf(view, locale).now?.dept ?? null
       // owr-s5-ov-c2a (C35): the body and the client id made here — a Done held by a check keeps them for the team leader's override.
-      const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity, ...kindReasonFor(operationId, 'report') }
+      const body = { code: view.basket.code, workOrderOperationId: operationId, ...(counts ?? { good: garmentsHere(view.basket) }), ...kindReasonFor(operationId, 'report') }
       const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }
       const clientScanId = newIdempotencyKey()
       const sent = await reportDone(api, queue, online, body, note, clientScanId)
@@ -353,10 +394,14 @@ export function BasketPage({ code }: { readonly code: string }) {
         const kindAct = otherKindAnywayOf(sent.answer.problem, 'done', tb)
         if (kindAct) {
           feedback('warning')
+          setCountsOpen(false)
           setAnyway(kindAct)
           return null
         }
-        setHeld(heldActOf('report', { clientScanId, body, note }, sent.answer.problem))
+        const heldAct = heldActOf('report', { clientScanId, body, note }, sent.answer.problem)
+        setHeld(heldAct)
+        // What the team leader may override stands in the dock, under the counts' window.
+        if (heldAct) setCountsOpen(false)
         return sent.answer.problem
       }
       feedback('success')
@@ -372,13 +417,32 @@ export function BasketPage({ code }: { readonly code: string }) {
       return null
     })
 
+  /** Nothing in it is good: the basket stays, the team leader is told what is wrong; its red card says who comes. */
+  const [toldAt, setToldAt] = useState<number | null>(null)
+  const tellNone = (inEnglish: string, asTapped: string) =>
+    act(async () => {
+      if (!view) return { kind: 'unavailable' }
+      const outcome = await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(inEnglish, asTapped) })
+      if (outcome.kind === 'problem') return outcome.problem
+      if (outcome.kind === 'noCall' || outcome.kind === 'department') {
+        feedback('error')
+        setProblem(tc('one.noCall'))
+        return null
+      }
+      feedback('success')
+      setCountsOpen(false)
+      setToldAt(Date.now())
+      await read(scanned)
+      return null
+    })
+
   // ---- owr-s5-ov-c2a (C35): the team leader's override of the held Done or Start (online: the office checks the PIN) ------------
   const openOverride = () => {
     if (!view || !held) return
     const now = stepBarOf(view, locale).now
     // The basket's name, its step in words (never an Op number on the phone), the good of a Done; what holds it in the floor's words; the
     // reason tiles of the guards (the tablet's); who signs: a badge by the camera, or a name — never this phone's own person (four eyes).
-    const subject = { code: basketNameOf(view.basket.code), ...(now ? { step: now.dept?.name ?? now.name } : {}), ...(held.target === 'report' ? { good: view.basket.quantity } : {}) }
+    const subject = { code: basketNameOf(view.basket.code), ...(now ? { step: now.dept?.name ?? now.name } : {}), ...(held.target === 'report' ? { good: typeof held.body.good === 'number' ? held.body.good : garmentsHere(view.basket) } : {}) }
     const lines = held.codes.map((code) => ({ code, message: refusalWordsOf(code, tb) }))
     const people = (store.device?.roster ?? []).filter((person) => person.id !== me.worker.id).map((person) => ({ id: person.id, name: person.displayName }))
     setOverride(overrideOpened({ subject, lines, reasons: OVERRIDE_REASONS, people, online }))
@@ -589,7 +653,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       const next = signAfter(held, answer.problem)
       setSign(next)
-      if (next) return
+      // The PIN is asked: what they sign is read again now (a paper added, or missing, since the page was opened).
+      if (next) return void read(scanned)
       feedback('error')
       setProblem(said(answer.problem))
       return void read(scanned)
@@ -602,14 +667,15 @@ export function BasketPage({ code }: { readonly code: string }) {
       undoStore.put(me.worker.id, { kind: 'release', releaseId: release.id, bundleId: view.basket.id, code: view.basket.code, ...(labels.problem ? { labelProblem: true } : {}), pic })
       return goHome()
     }
-    // Checked and signed; its release waits: the page says what for.
+    // Checked and signed; its release waits: the page says so first, and what for.
+    setJustPassed(true)
     await read(scanned)
   }
 
-  const openSign = (act: SignHeld['act']) => {
+  const openSign = (act: SignHeld['act'], reason: string | null = labelReason) => {
     if (!view || sign) return
     if (!online) return setProblem(tb('check.needsNetwork'))
-    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null })
+    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null, labelReason: reason })
     setProblem(null)
     if (held.stage === 'statement') return setSign(held)
     void sendSign(held)
@@ -654,6 +720,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void timing(startRouteOf(view))
       case 'pause':
         return void timing('pause')
+      case 'notAllGood':
+        return setCountsOpen(true)
       case 'done':
         if (dock.kind === 'working' && dock.held && view) {
           return sayShort(qcFirstWords(tb, qcNeedsOf(steps, view.quality)))
@@ -801,6 +869,17 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setNotGood('words')
       case 'notGoodClose':
         return setNotGood(null)
+      case 'labelOpen':
+        return setLabelOpen(true)
+      case 'labelClose':
+        return setLabelOpen(false)
+      case 'labelReason':
+        if (!view) return
+        labelReasons.set(labelKey, action.reason)
+        setLabelSaid(action.reason)
+        setLabelOpen(false)
+        // A basket that is checked already waited for this alone: its reason, then the PIN.
+        return view.check?.standing?.mayRelease && waitingCheckOf(view.check) ? openSign('release', action.reason) : undefined
       case 'signStatement':
         return sign ? void sendSign({ ...sign, stage: 'sending', body: { ...sign.body, notMakerStatement: true } }) : undefined
       case 'signPin':
@@ -817,8 +896,11 @@ export function BasketPage({ code }: { readonly code: string }) {
     }
   }
 
+  startNow.current = dock.kind === 'start' ? () => onDock('start') : null
+
   const ready = load.state === 'ready'
   return (
+    <>
     <BasketPageView
       model={{
         // owr-s5-17 (look row W-82 (4)): the frame's title names the basket by its name ("B-0001J1"), as its head.
@@ -858,12 +940,31 @@ export function BasketPage({ code }: { readonly code: string }) {
         points: steps.find((step) => step.code === pointsCode) ?? null,
         notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
         notGoodPhoto: notGood === 'photo',
-        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false } : null,
-        sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
+        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
+        justPassed,
+        label: { reason: labelReason, open: labelOpen, language: locale },
+        sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,
       }}
       onFrame={onFrame}
       onAction={onAction}
       camera={zxingCamera}
     />
+    {view ? (
+      <NotAllGood
+        open={countsOpen}
+        code={view.basket.code}
+        size={view.basket.words.size}
+        toMeasure={Boolean(view.basket.toMeasure)}
+        garments={garmentsHere(view.basket)}
+        next={nextDept}
+        busy={busy}
+        problem={countsOpen ? problem : null}
+        onClose={() => setCountsOpen(false)}
+        onSend={(counts) => void done(counts)}
+        onTell={(inEnglish, asTapped) => void tellNone(inEnglish, asTapped)}
+      />
+    ) : null}
+    <ToldLine at={toldAt} leader={me.permissions.includes('floor.lead')} />
+    </>
   )
 }

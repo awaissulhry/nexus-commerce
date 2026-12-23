@@ -42,6 +42,8 @@ export interface StockNowRow {
   readonly place: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly places: number
   readonly there: string
+  /** Ours too, but outside the house (at a workshop, on a lorry): in no number a person could give out. */
+  readonly away: string | null
   readonly hides: number | null
   readonly lots: number
   readonly lot: { readonly id: string; readonly code: string } | null
@@ -58,8 +60,8 @@ const unique = (values: readonly (string | null | undefined)[]): string[] => [..
 const materialKey = (row: { readonly itemId: string; readonly itemColourId: string | null }): string => `${row.itemId}|${row.itemColourId ?? ''}`
 
 /** The sites the reader keeps stock at (one asked: that one). */
-async function sitesOf(client: FactoryClient, actor: ReturnType<typeof actorOf>, siteId: string | undefined): Promise<SiteRow[]> {
-  return client.site.findMany({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, { status: 'ACTIVE' }, siteId ? { id: siteId } : {}] }, select: SITE_COLUMNS, orderBy: { code: 'asc' }, take: 20 })
+async function sitesOf(client: FactoryClient, actor: ReturnType<typeof actorOf>, siteId: string | undefined, companyId: string | undefined): Promise<SiteRow[]> {
+  return client.site.findMany({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, { status: 'ACTIVE' }, siteId ? { id: siteId } : companyId ? { companyId } : {}] }, select: SITE_COLUMNS, orderBy: { code: 'asc' }, take: 20 })
 }
 
 /** What open reservations hold of a site's materials the plan has no need of (the plan counts its own). */
@@ -91,6 +93,15 @@ async function madeForOf(client: FactoryClient, siteId: string, itemIds: readonl
     out.set(row.itemId, known)
   }
   return out
+}
+
+/**
+ * What of it can be taken: the plan's own number (what lies outside the house, or belongs to a customer, is not in it), never more than
+ * lies here; what the plan does not know is free but for its reservations.
+ */
+export function freeHere(planned: string | null, there: Decimal, reserved: Decimal): string {
+  const free = planned === null ? there.minus(reserved) : Dec.min(new Dec(planned), there)
+  return quantityText(free.gt(0) ? free : ZERO)
 }
 
 /** Rows of one key (usable stock, one hold reason, one owner) with where most of it lies. */
@@ -131,9 +142,11 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
     const hold = parts[0]?.hold ?? null
     const own = hold === null && ownerId === ''
     const need = own ? needs.get(`${itemId}|${colourId}`) : undefined
-    const { place, places, there } = placeOfMost(parts)
-    const lots = unique(parts.map((part) => part.lot?.id))
-    const hides = parts.filter((part) => part.hide !== null).length
+    const here = parts.filter((part) => !part.place.away)
+    const { place, places, there } = placeOfMost(here)
+    const away = placeOfMost(parts.filter((part) => part.place.away)).there
+    const lots = unique(here.map((part) => part.lot?.id))
+    const hides = here.filter((part) => part.hide !== null).length
     const orders = item.kind === 'FINISHED' ? (madeFor.get(itemId) ?? []) : []
     const suppliers = unique(parts.map((part) => part.lot?.supplierId))
     const colour = colours.get(colourId)
@@ -150,12 +163,13 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
       place,
       places,
       there: quantityText(there),
+      away: away.gt(0) ? quantityText(away) : null,
       hides: item.tracking === 'HIDE' ? hides : null,
       lots: lots.length,
-      lot: lots.length === 1 ? { id: lots[0]!, code: parts.find((part) => part.lot)!.lot!.code } : null,
+      lot: lots.length === 1 ? { id: lots[0]!, code: here.find((part) => part.lot)!.lot!.code } : null,
       forOrders: own && item.kind !== 'FINISHED' ? (need?.forOrders ?? quantityText(ZERO)) : null,
       missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
-      free: own && item.kind !== 'FINISHED' ? (need?.free ?? quantityText(Dec.max(ZERO, there.minus(reserved.get(`${itemId}|${colourId}`) ?? ZERO)))) : null,
+      free: own && item.kind !== 'FINISHED' ? freeHere(need?.free ?? null, there, reserved.get(`${itemId}|${colourId}`) ?? ZERO) : null,
       firstShort: need?.firstShort ? { orderId: need.firstShort.orderId, orderNumber: need.firstShort.orderNumber, day: need.firstShort.day } : null,
       madeFor: orders,
     }
@@ -174,7 +188,7 @@ export async function stockNow(caller: CommandCaller, query: { readonly siteId?:
   const actor = actorOf(context)
   const term = query.q?.trim().toLowerCase() ?? ''
   const found = await caller.withClient(async (client) => {
-    const sites = (await sitesOf(client, actor, query.siteId)).filter((site) => reachesEveryParty(actor, INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id }))
+    const sites = (await sitesOf(client, actor, query.siteId, context.companyId)).filter((site) => reachesEveryParty(actor, INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id }))
     const all: StockNowRow[] = []
     for (const site of sites) {
       const { rows, found } = await rowsOfSite(client, site)

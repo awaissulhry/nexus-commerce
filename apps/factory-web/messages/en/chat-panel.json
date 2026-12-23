@@ -1,6 +1,8 @@
 {
   "panel": {
-    "label": "Chat"
+    "label": "Chat",
+    "pick": "Pick a chat",
+    "facts": "The order"
   },
   "office": {
     "close": "Close the chat",
@@ -35,15 +37,19 @@
   },
   "list": {
     "title": "Chats",
-    "show": "Show",
+    "show": "Which chats",
     "tab": {
       "all": "All",
       "unread": "Unread",
       "orders": "Orders",
-      "groups": "Groups"
+      "groups": "Groups",
+      "floor": "Floor"
     },
     "none": "No chat here.",
-    "failed": "The chats could not be read."
+    "failed": "The chats could not be read.",
+    "newGroup": "New group",
+    "big": "Big: the list, the chat and the order side by side",
+    "small": "Small: beside the page"
   },
   "row": {
     "noMessage": "No message yet",
@@ -57,7 +63,8 @@
     "new_other": "{name}, {count} new messages",
     "newCount_one": "{count} new message",
     "newCount_other": "{count} new messages",
-    "fileWaits": "A file waits for the office"
+    "fileWaits": "A file waits for the office",
+    "photos": "{count} photos"
   },
   "general": {
     "office": "{customer} · General",

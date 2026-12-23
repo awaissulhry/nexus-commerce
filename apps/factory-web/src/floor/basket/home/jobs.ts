@@ -1,5 +1,6 @@
 import type { FloorMe } from '../../api'
 import { basketDeviceOn } from '../../frame/phone-nav'
+import { behindHelp } from '../../me/model'
 import { homeTiles, modeOf, type TileKey } from '../../model'
 import { taskOfTile } from '../../tasks/routes'
 
@@ -25,15 +26,10 @@ export function phoneJobsOf(me: Pick<FloorMe, 'device' | 'permissions' | 'notice
     .map((tile) => tile.key)
 }
 
-/** owr-s5-4 (B-W2b-137, D.Lgs. 81/2008): the safety jobs that must never fall off — Call for help, Report an incident. */
-export const SAFETY_JOBS: readonly TileKey[] = Object.freeze(['help', 'incident'])
-
 /**
  * owr-s5-4 — a production station's tablet's Me: its station's tiles but My day (Me's own tiles open it), Clock in & out kept (its old
- * Home had it), and Call for help and Report an incident FIRST, so they stand in the first row of the first screen (MeView draws a
- * tablet's tiles right under the person's card). Never held by the worker notice (they take no scan): only floor.work, as before.
+ * Home had it). Call for help and Report an incident are behind the red Help that stands in the head of every page (me/model.ts behindHelp).
  */
 export function tabletMeJobsOf(me: Pick<FloorMe, 'device' | 'permissions' | 'notice'>): TileKey[] {
-  const jobs = phoneJobsOf(me).filter((key) => key !== 'myday')
-  return [...jobs.filter((key) => SAFETY_JOBS.includes(key)), ...jobs.filter((key) => !SAFETY_JOBS.includes(key))]
+  return phoneJobsOf(me).filter((key) => key !== 'myday' && !behindHelp(key, me.permissions))
 }

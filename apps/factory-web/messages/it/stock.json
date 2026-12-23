@@ -9,6 +9,8 @@
     "softLocked": "Il suo giorno è in un mese che la contabilità ha bloccato in modo provvisorio: scrivi perché entra comunque, poi applica di nuovo. Non è cambiato nulla.",
     "hardLocked": "Il suo giorno è in un mese che la contabilità ha chiuso in modo definitivo: non è cambiato nulla. Chiedi all'amministrazione di riaprire il mese.",
     "notEnough": "Quella giacenza non c’è più: la giacenza non scende mai sotto zero. Rileggi i numeri.",
+    "holdPlace": "Lì è bloccato. Una persona da sola non lo toglie: può farlo la Qualità, oppure si conta il posto e una seconda persona dice sì.",
+    "holdGoodsThere": "Lì c’è merce bloccata senza lotto: come scaffale sarebbe subito tutta libera. Prima la Qualità dice che cos’è, oppure va in un altro posto di blocco.",
     "notNow": "Non si può fare nello stato attuale.",
     "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
     "slowDown": "Troppi tentativi insieme. Attendi un momento e riprova.",
@@ -159,6 +161,7 @@
     "alreadyReversed": "Già stornato.",
     "fromReceipt": "I movimenti di un ricevimento si stornano con l’intero ricevimento (Magazzino › Ricevimenti).",
     "opening": "La giacenza iniziale si corregge con una rettifica, non si storna.",
+    "countOfTwo": "Due persone hanno detto sì a questo conteggio, quindi anche per tornare indietro servono in due: riporta indietro tutto il conteggio in Giacenze › Storia.",
     "offline": "Offline: le modifiche attendono il ritorno della connessione."
   },
   "money": {

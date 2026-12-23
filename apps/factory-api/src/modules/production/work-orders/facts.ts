@@ -23,6 +23,7 @@ import { holdsCheck, materialReadinessCheck } from '@nexus/factory-domain/produc
 import { materialReadinessOf, readReleaseBlockers, type PlanCache, type ReleaseBlockerFacts } from './release/blockers'
 // B-W2b-231 (PRD-191): a cell outside what the revision is released for waits for a later release of it.
 import { scopedCellsCheck, type WorkOrderScope } from '@nexus/factory-domain/product/release/work-orders'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { workOrderScopeOf } from '../../product/release/scope'
 // B-W2b-368 (XF1:01): a made-to-measure unit is released once its measures are confirmed (the factory review), made-to-measure on.
 import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
@@ -38,7 +39,7 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
-import { lotFactsOf, readLots, readStock } from '../../planning/store'
+import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
 import { readLines, readMaterials, type LineRecord, type MaterialFacts } from '../../product/bom/store'
 import { readSteps, type StepRecord } from '../../product/routing/read'
 // B-W2b-225 (PRD-128): a step only for some cells is copied when a cell needs it.
@@ -81,6 +82,8 @@ export interface Basics {
   readonly orders: OrderRow[]
   readonly revision: RevisionRow | null
   readonly label: LabelRow | null
+  /** The product's own label, read when neither the work order nor its revision names one (compliance/labels/own-label). */
+  readonly ownLabel: LabelRow | null
 }
 
 export async function readBasics(db: Reader, workOrder: Header): Promise<Basics> {
@@ -92,7 +95,8 @@ export async function readBasics(db: Reader, workOrder: Header): Promise<Basics>
   const revision = await readRevision(db, workOrder.styleRevisionId)
   // A released work order carries its frozen label template; a draft shows its revision's.
   const label = await readLabel(db, workOrder.labelTemplateId ?? revision?.labelTemplateId ?? null)
-  return { workOrder, style, site, cells, orders, revision, label }
+  const ownLabel = revision && !label ? await ownLabelOf(db, workOrder.styleId, revision.id) : null
+  return { workOrder, style, site, cells, orders, revision, label, ownLabel }
 }
 
 export interface WorkCentreRow {
@@ -170,7 +174,7 @@ export async function readIssued(db: Reader, siteId: string, workOrderIds: reado
  * For each material and colour the work order plans: planned, already issued to it, usable on hand at the site, held
  * there (not usable, per reason), and still to issue to the site's other released work orders.
  */
-export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id' | 'siteId'>, planned: readonly PlannedMaterial[], parts: SpecParts): Promise<MaterialNeedFacts[]> {
+export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id' | 'siteId' | 'partyId'>, planned: readonly PlannedMaterial[], parts: SpecParts): Promise<MaterialNeedFacts[]> {
   const plannedBy = new Map<string, { itemId: string; itemColourId: string | null; baseUom: string; quantity: Decimal }>()
   for (const row of planned) {
     const key = keyOf(row.itemId, row.itemColourId)
@@ -181,7 +185,13 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
   const itemIds = [...new Set([...plannedBy.values()].map((entry) => entry.itemId))]
 
   const issued = await readIssued(db, workOrder.siteId, [workOrder.id])
-  const stock = await readStock(db, workOrder.siteId, itemIds)
+  // This customer's own goods may be used for it, another's never; what its kit has at a workshop is there for it and for no other work.
+  const stock = await readStock(db, workOrder.siteId, itemIds, workOrder.partyId)
+  const atWorkshops = new Map<string, Decimal>()
+  for (const row of await atWorkshopsFor(db, workOrder.siteId)) {
+    const key = `${row.workOrderId}|${keyOf(row.itemId, row.itemColourId)}`
+    atWorkshops.set(key, (atWorkshops.get(key) ?? ZERO).plus(row.quantity))
+  }
   const lots = new Map((await readLots(db, stock.flatMap((row) => (row.lotId ? [row.lotId] : [])))).map((lot) => [lot.id, lot]))
   const usable = new Map<string, Decimal>()
   const held = new Map<string, Map<UnusableReason, Decimal>>()
@@ -207,7 +217,7 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
   const committed = new Map<string, Decimal>()
   for (const row of others) {
     const key = keyOf(row.itemId, row.itemColourId)
-    const still = dec(row._sum.baseQuantity).minus(othersIssued.get(`${row.workOrderId}|${key}`) ?? ZERO)
+    const still = dec(row._sum.baseQuantity).minus(othersIssued.get(`${row.workOrderId}|${key}`) ?? ZERO).minus(atWorkshops.get(`${row.workOrderId}|${key}`) ?? ZERO)
     if (still.gt(0)) committed.set(key, (committed.get(key) ?? ZERO).plus(still))
   }
 
@@ -221,7 +231,7 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
       baseUom: entry.baseUom,
       planned: decimalText(entry.quantity),
       issued: decimalText(issued.get(`${workOrder.id}|${key}`) ?? ZERO),
-      usable: decimalText(usable.get(key) ?? ZERO),
+      usable: decimalText((usable.get(key) ?? ZERO).plus(atWorkshops.get(`${workOrder.id}|${key}`) ?? ZERO)),
       committed: decimalText(committed.get(key) ?? ZERO),
       held: [...(held.get(key) ?? new Map<UnusableReason, Decimal>()).entries()].map(([reason, quantity]) => ({ reason, quantity: decimalText(quantity) })),
     }
@@ -334,12 +344,13 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
  */
 export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null): ReleaseChecklist {
   const { style, site, cells, revision, label, current, parts, spec } = facts
+  const product = { serial: style.garmentTracking === 'SERIAL', own: facts.ownLabel }
   if (facts.workOrder.kind === 'REPAIR') {
     // B-W2a-12 (MES-019): a repair's own answers; its steps at active work centres of the site.
     const centreOf = new Map(parts.centres.map((centre) => [centre.id, centre]))
     return releaseChecklist([
       revisionCheck(style.id, revision, current),
-      labelCheck(revision, revision?.labelTemplateId ? label : null),
+      labelCheck(revision, revision?.labelTemplateId ? label : null, product),
       repairNotRequired('CERTIFICATE'),
       repairWorkCentreCheck(
         site.code,
@@ -354,7 +365,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
   }
   return releaseChecklist([
     revisionCheck(style.id, revision, current),
-    labelCheck(revision, revision?.labelTemplateId ? label : null),
+    labelCheck(revision, revision?.labelTemplateId ? label : null, product),
     certificateOverridden(certificateCheck(facts.gates), facts.certificateOverride ?? null), // owr-ov-b1 (BLOCKS B11)
     workCentresCheck(site.code, parts.steps, parts.variants, cells.map((cell) => ({ colourwayId: cell.colourwayId, size: cell.size, /* B-W2b-340 */ optionValueIds: cell.optionValueIds, label: cellLabel(cell) })), spec.missing),
     bomCheck(revision, spec.gaps),

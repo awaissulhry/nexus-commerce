@@ -16,6 +16,7 @@ import {
   ADDRESS_MAX,
   accountState,
   changedFields,
+  draftOf,
   chosenSite,
   FIELD_MAX,
   formOf,
@@ -32,6 +33,7 @@ import {
   type SettingsAbilities,
   type SettingsForm,
 } from '../model'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../shipping-setup.css'
 
 /** A part read beside the page (the accounts, the printers): loading while both are null. */
@@ -152,7 +154,7 @@ function Settings({ model, actions, depth }: { model: ShippingSettingsViewModel;
     <>
       <SiteForm key={`${site.site.id}:${model.formKey}`} site={site} sites={model.sites.items} model={model} actions={actions} />
       {/* B-W2b-412: outside the W1 form (each card writes on its own). */}
-      {depth}
+      <PageOnly>{depth}</PageOnly>
     </>
   )
 }
@@ -161,7 +163,7 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
   const t = useT('shipping-setup')
   const locale = useLocale()
   const saved = useMemo(() => formOf(site.settings), [site.settings])
-  const [draft, setDraft] = useState<SettingsForm>(() => model.draft ?? saved)
+  const [draft, setDraft] = useState<SettingsForm>(() => model.draft ?? draftOf(site))
   const [tried, setTried] = useState(!!model.tried)
   const [discard, setDiscard] = useState(!!model.discardOpen)
   const formRef = useRef<HTMLFormElement>(null)
@@ -228,6 +230,7 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
         save()
       }}
     >
+      <PageOnly>
       <div className="fw-shipset-head">
         <div className="fw-shipset-head-text">
           <p className="fw-shipset-intro">{t('intro')}</p>
@@ -254,6 +257,7 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
           </label>
         )}
       </div>
+      </PageOnly>
 
       {model.conflict && (
         <Banner
@@ -285,12 +289,18 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
       {!editable && site.settings && <Banner tone="info" title={t('readOnly.title')}>{t('readOnly.body')}</Banner>}
 
       <div className="fw-shipset-grid">
+        <PageOnly>
         <ConnectionCard site={site} draft={draft} accounts={accounts} model={model} actions={actions} state={state} editable={editable} problem={problemOf('integrationAccountId')} onAccount={(id) => set('integrationAccountId', id)} />
 
+        </PageOnly>
+        {/* A site without settings yet is saved with its sender's address: a window that shows the defaults alone shows it too. */}
+        <RuleCard id={site.settings ? 'sender' : 'defaults'}>
         <Section id="sender" icon={<MapPin size={16} aria-hidden />} title={t('sender.title')} intro={t('sender.intro')}>
           <AddressFields part="sender" address={draft.sender} editable={editable} problemOf={problemOf} onChange={setAddress} t={t} />
         </Section>
+        </RuleCard>
 
+        <PageOnly>
         <Section id="returns" icon={<Undo2 size={16} aria-hidden />} title={t('returns.title')} intro={t('returns.intro')}>
           {editable ? (
             <Checkbox checked={draft.returnDifferent} onChange={(event) => set('returnDifferent', event.target.checked)} label={t('returns.different')} />
@@ -301,7 +311,9 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
             <p className="fw-shipset-hint">{t('returns.same')}</p>
           )}
         </Section>
+        </PageOnly>
 
+        <RuleCard id="defaults">
         <Section id="defaults" icon={<Truck size={16} aria-hidden />} title={t('defaults.title')} intro={t('defaults.intro')}>
           {editable ? (
             <div className="fw-shipset-fields">
@@ -340,7 +352,10 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
           )}
         </Section>
 
+        </RuleCard>
+        <PageOnly>
         <PrintersCard draft={draft} model={model} actions={actions} editable={editable} problemOf={problemOf} onPrinter={(slot, id) => set(slot, id)} />
+        </PageOnly>
       </div>
 
       {editable && dirty && (

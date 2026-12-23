@@ -21,6 +21,7 @@ import { definePartnerView, holdsTyped, idsOf, type PartnerReader, type PartnerR
 export default definePartnerView({
   recordType: 'Project',
   group: 'projects',
+  rights: ['portal.projects.view'],
   kinds: ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'],
   async read(client, ids, reader?: PartnerReader): Promise<PartnerRecord[]> {
     if (ids.length === 0 || !reader) return []

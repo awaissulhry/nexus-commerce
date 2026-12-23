@@ -1,7 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { STEP_UP_CLOSED } from '../../_shared/hooks'
-import { canOf, COMPANY, CUSTOMER, inShell, OPEN_ITEMS, PARTIES, PAYMENT, PAYMENT_REVERSED, PAYMENT_ROWS, PREFIX, TD01_ID, TODAY, withoutPrices, type Role } from '../../_demo/fixtures'
+import { canOf, COMPANY, inShell, OPEN_ITEMS, PAYMENT, PAYMENT_REVERSED, PAYMENT_ROWS, PREFIX, TODAY, withoutPrices, type Role } from '../../_demo/fixtures'
 import type { PaymentRecordModel } from '../record/record-model'
 import { PaymentRecordView } from '../record/view/PaymentRecordView'
 import { permissionsOf } from '../../invoices/daily/demo/fixtures'
@@ -34,18 +33,10 @@ export const list = (role: Role, over: Partial<PaymentsListModel> = {}): Payment
       companyId: COMPANY,
       rows: 'all',
       list: { items: can.price ? PAYMENT_ROWS : withoutPrices(PAYMENT_ROWS), more: false, problem: null },
-      tiles: { monthCount: 6, monthAmount: can.price ? 1440680 : null },
       asOf: '2026-10-29T15:05:00.000Z',
       live: 'live',
       updates: 0,
       notice: null,
-      dialog: null,
-      customers: { q: '', items: null, problem: null },
-      items: { value: null, problem: null },
-      recorded: null,
-      busy: false,
-      dialogProblem: null,
-      stepUp: STEP_UP_CLOSED,
       refundCan: refundAbilitiesOf(permissionsOf(role)),
       openRefunds: can.price ? OPEN_REFUNDS : withoutPrices(OPEN_REFUNDS),
       ...over,
@@ -62,10 +53,6 @@ export const record = (role: Role, payment = PAYMENT, over: Partial<PaymentRecor
   }
 }
 
-const CUSTOMERS = PARTIES.map((party) => ({ id: party.id, companyId: COMPANY, code: party.code, legalName: party.name, tradeName: null, status: 'ACTIVE', currency: 'EUR', vatNumber: 'IT00000000000' }))
-const PICKED = { id: PARTIES[0].id, name: PARTIES[0].name, companyId: COMPANY }
-const STEP2 = { kind: 'record' as const, step: 2 as const, customer: PICKED, invoiceId: null }
-const DEPOSIT_ONLY = [OPEN_ITEMS[1]!]
 
 function PaymentsDesign({ model }: { model: PaymentsCase }) {
   if (model.kind === 'list') return inShell('/finance/payments', createElement(PaymentsListView, { model: model.list }), model.role)
@@ -75,29 +62,19 @@ function PaymentsDesign({ model }: { model: PaymentsCase }) {
 
 export const designScreen = defineDesignScreen<PaymentsCase>({
   screen: 'SCR-082',
-  title: 'Payments: money in, where it is placed, record a payment and place it; the payment record',
+  title: 'Payments: money in and where it is placed; the payment record',
   view: PaymentsDesign,
   cases: [
     { id: 'finance', label: 'Finance · Tiles and every payment with where it is placed', model: list('finance') },
     { id: 'owner', label: 'Owner · the same list', model: list('owner') },
     { id: 'sales-read-only', label: 'Sales · Read-only: Record payment held with the reason', model: list('sales') },
-    { id: 'record-step1', label: 'Finance · Record a payment: step 1, pick the customer', model: list('finance', { dialog: { kind: 'record', step: 1, customer: null, invoiceId: null }, customers: { q: '', items: CUSTOMERS, problem: null } }) },
-    { id: 'record-step1-filled', label: 'Finance · Step 1 filled: customer, day, amount, bank reference', model: list('finance', { dialog: { kind: 'record', step: 1, customer: PICKED, invoiceId: null }, draft: { amount: '2000,00', reference: 'CRO-0000-ESEMPIO-95' } }) },
-    { id: 'record-step2', label: 'Finance · Step 2: where it goes, oldest first; Suggest; what is left', model: list('finance', { dialog: STEP2, items: { value: OPEN_ITEMS, problem: null }, draft: { amount: '2000,00', reference: 'CRO-0000-ESEMPIO-95', plan: { [OPEN_ITEMS[0]!.id]: '2000,00' } } }) },
-    { id: 'record-from-invoice', label: 'Finance · From an invoice: its balance chosen', model: list('finance', { dialog: { kind: 'record', step: 2, customer: { id: CUSTOMER.id, name: CUSTOMER.name, companyId: COMPANY }, invoiceId: TD01_ID }, items: { value: OPEN_ITEMS, problem: null }, draft: { amount: '5328,96', reference: 'CRO-0000-ESEMPIO-91', plan: { [TD01_ID]: '5328,96' } } }) },
-    { id: 'record-deposit', label: 'Finance · A deposit paid in full: Issue the deposit invoice (TD02) now', model: list('finance', { dialog: STEP2, items: { value: DEPOSIT_ONLY, problem: null }, draft: { amount: '1200,00', reference: 'CRO-0000-ESEMPIO-96', plan: { [DEPOSIT_ONLY[0]!.id]: '1200,00' } } }) },
-    { id: 'record-step-up', label: 'Finance · Issuing the TD02 asks a fresh authenticator code first', model: list('finance', { dialog: STEP2, items: { value: DEPOSIT_ONLY, problem: null }, busy: true, draft: { amount: '1200,00', reference: 'CRO-0000-ESEMPIO-96', plan: { [DEPOSIT_ONLY[0]!.id]: '1200,00' } }, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.td02', problem: null } }) },
-    { id: 'record-too-much', label: 'Finance · More placed than received: held', model: list('finance', { dialog: STEP2, items: { value: OPEN_ITEMS, problem: null }, draft: { amount: '1000,00', reference: 'CRO-0000-ESEMPIO-97', plan: { [OPEN_ITEMS[0]!.id]: '3294,00' } } }) },
-    { id: 'record-reference-used', label: 'Finance · The bank reference was recorded already (a transfer counts once)', model: list('finance', { dialog: STEP2, items: { value: OPEN_ITEMS, problem: null }, dialogProblem: { key: 'problem.write.reference' }, draft: { amount: '2000,00', reference: 'CRO-0000-ESEMPIO-42', plan: { [OPEN_ITEMS[0]!.id]: '2000,00' } } }) },
-    { id: 'record-no-items', label: 'Finance · The customer has nothing open: the money stays on account', model: list('finance', { dialog: STEP2, items: { value: [], problem: null }, draft: { amount: '500,00', reference: 'CRO-0000-ESEMPIO-98' } }) },
-    { id: 'record-done', label: 'Finance · Recorded and placed; the deposit invoice issued', model: list('finance', { dialog: STEP2, recorded: { payment: { ...PAYMENT, externalRef: 'CRO-0000-ESEMPIO-96', unallocated: 0, allocated: 120000, amount: 120000 }, depositInvoice: { required: true, number: 'FT-2026-00034', filesPending: false }, depositOrder: 'OV-2026-0042' } }) },
-    { id: 'list-empty', label: 'Finance · No payment recorded yet', model: list('finance', { list: { items: [], more: false, problem: null }, tiles: { monthCount: 0, monthAmount: 0 } }) },
+    { id: 'list-empty', label: 'Finance · No payment recorded yet', model: list('finance', { list: { items: [], more: false, problem: null } }) },
     { id: 'list-voided', label: 'Finance · The bar: Voided', model: list('finance', { filter: 'status:VOIDED', list: { items: PAYMENT_ROWS.filter((row) => row.status === 'VOIDED'), more: false, problem: null } }) },
     { id: 'list-selected', label: 'Finance · Rows chosen: Export N (CSV)', model: list('finance', { selected: PAYMENT_ROWS.slice(0, 2).map((row) => row.id) }) },
-    { id: 'list-loading', label: 'Loading', model: list('finance', { list: { items: null, more: false, problem: null }, tiles: null, asOf: null, live: 'connecting' }) },
-    { id: 'list-error', label: 'The read failed (in words, Try again)', model: list('finance', { list: { items: null, more: false, problem: 'problem.read.unavailable' }, tiles: null }) },
+    { id: 'list-loading', label: 'Loading', model: list('finance', { list: { items: null, more: false, problem: null }, asOf: null, live: 'connecting' }) },
+    { id: 'list-error', label: 'The read failed (in words, Try again)', model: list('finance', { list: { items: null, more: false, problem: 'problem.read.unavailable' } }) },
     { id: 'list-keys', label: 'Finance · The keys panel (?)', model: list('finance', { helpOpen: true }) },
-    { id: 'list-no-permission', label: 'No permission (payments.view over this company)', model: list('sales', { list: { items: null, more: false, problem: 'problem.read.forbidden' }, tiles: null }) },
+    { id: 'list-no-permission', label: 'No permission (payments.view over this company)', model: list('sales', { list: { items: null, more: false, problem: 'problem.read.forbidden' } }) },
     { id: 'payment-partly', label: 'Finance · Payment record: partly placed; Place the rest', model: record('finance') },
     { id: 'payment-place', label: 'Finance · Place the rest on the customer’s open items', model: record('finance', PAYMENT, { dialog: { kind: 'place' }, items: { value: OPEN_ITEMS, problem: null } }) },
     { id: 'payment-take-back', label: 'Finance · Take an allocation back (with the reason)', model: record('finance', PAYMENT, { dialog: { kind: 'reverse', allocationId: PAYMENT.allocations[0]!.id }, draft: { note: 'Placed on the wrong invoice.' } }) },
@@ -129,7 +106,6 @@ export const designScreen = defineDesignScreen<PaymentsCase>({
     { id: 'w2a-balance-refunds', label: 'W2a · Finance · A payment with a refund of its balance due (Mark made / Cancel)', model: record('finance', { ...PAYMENT, unallocated: 30000, refunded: 20000, refunds: [{ id: REFUND_OF_BALANCE.id, status: 'DUE', amount: 20000, dueDate: '2026-11-03', paidOn: null }] }, { refunds: { value: [REFUND_OF_BALANCE], problem: null } }) },
     { id: 'w2a-balance-place', label: 'W2a · Finance · Place the rest: what stays unplaced is the customer’s credit balance', model: record('finance', PAYMENT, { dialog: { kind: 'place' }, items: { value: OPEN_ITEMS.slice(0, 1), problem: null }, creditBalance: 50000, draft: { plan: { [OPEN_ITEMS[0]!.id]: '200,00' } } }) },
     { id: 'w2a-balance-none', label: 'W2a · Finance · Place the rest when the customer has nothing open: it becomes a credit balance', model: record('finance', PAYMENT, { dialog: { kind: 'place' }, items: { value: [], problem: null }, creditBalance: 50000 }) },
-    { id: 'w2a-balance-step', label: 'W2a · Finance · Record a payment: a deposit and the balance before shipping, told apart', model: list('finance', { dialog: { kind: 'record', step: 2, customer: { id: PARTIES[0].id, name: PARTIES[0].name, companyId: COMPANY }, invoiceId: null }, items: { value: [OPEN_ITEMS[1]!, { ...OPEN_ITEMS[1]!, id: 'balance-step', stepKind: 'BEFORE_SHIPPING', amount: 280000, openAmount: 280000 }], problem: null }, draft: { amount: '1200,00', receivedOn: TODAY, reference: 'CRO-ESEMPIO-77' } }) },
     { id: 'w2a-balance-sales', label: 'W2a · Sales · A payment with a credit balance: Refund held', model: record('sales', PAYMENT) },
   ],
 })

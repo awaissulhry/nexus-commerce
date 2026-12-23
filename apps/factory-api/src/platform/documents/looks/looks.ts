@@ -42,7 +42,8 @@ import { lookRefused, mayChange, mayManage, mayRead } from './rights'
  *   GET    /documents/looks/versions?companyId&partyId   the versions of everybody's look, or one customer's, the newest first
  *   GET    /documents/looks/:lookId              one version (documents.view; one of a customer only for who may see them)
  *   POST   /documents/looks                      a draft, from the look in use, or the one these people have begun; from a version
- *                                                or a ready look: that look, whatever else is begun (an unchanged draft of it again)
+ *                                                or a ready look: that look, or what was begun from it since the look in use now
+ *                                                (a draft nobody has changed is no version yet: it is lent out again, never listed)
  *   PUT    /documents/looks/:lookId              the draft's design, whole, at the version read (the designer saves by itself)
  *   POST   /documents/looks/:lookId/use          for everybody or one customer, on the papers named, from now on
  *   POST   /documents/looks/use-ready            a ready look for everybody on all papers, in one press
@@ -113,7 +114,7 @@ const withDesign = (view: LookView, row: LookRow): LookWithDesign => ({ ...view,
 const allVersions = (db: Reader, companyId: string): Promise<VersionRow[]> => db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' } }, select: LOOK_VERSION, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5000 })
 
 /** What stands on every paper of the company whatever its look. */
-async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
+export async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
   const legal = await companyLegalOf(caller, companyId)
   return caller.withClient(async (db) => {
     const company = (await db.company.findUnique({ where: { id: companyId }, select: { version: true, tradeName: true, legalName: true, documentFooter: true } }))!
@@ -142,6 +143,8 @@ export async function looksPageOf(caller: CommandCaller, companyId: string): Pro
   const actor = actorOf(officeOf(caller))
   if (!isUuid(companyId) || !mayRead(actor, companyId, null)) throw new NotFoundError('Company not found.')
   const basics = await basicsOf(caller, companyId)
+  // As one press would put them on the papers: with the words the papers say today.
+  const ready = await readyOnes(caller, companyId)
   return caller.withClient(async (db) => {
     // A customer's look is shown to who may see that customer's papers.
     const every = (await allVersions(db, companyId)).filter((row) => mayRead(actor, companyId, row.partyId))
@@ -155,8 +158,10 @@ export async function looksPageOf(caller: CommandCaller, companyId: string): Pro
     return {
       basics,
       inUse: [...used].sort((a, b) => (a.party === null ? 0 : 1) - (b.party === null ? 0 : 1) || (a.party?.name ?? '').localeCompare(b.party?.name ?? '') || (a.usedAt! < b.usedAt! ? 1 : -1)),
-      drafts: views.filter((view) => view.usedAt === null),
+      // One that was only opened is no version yet.
+      drafts: views.filter((view, index) => view.usedAt === null && !untouched(rows[index]!)),
       asBefore: PAPERS.filter((paper) => !dressed.has(paper)),
+      ready,
       issuedInvoices: await issuedInvoices(db, actor, companyId),
       may: { manage: mayManage(actor, companyId), branding: can(actor, BRANDING_MANAGE, { companyId }), foot: can(actor, COMPANIES_MANAGE, { companyId }) },
     }
@@ -306,6 +311,12 @@ async function begun(caller: CommandCaller, people: Parameters<typeof startOf>[2
   return (await footTooFull(caller, people.companyId, design)) ? footUnderLines(design) : design
 }
 
+/** The three ready looks for everybody, each as it would be used now. */
+async function readyOnes(caller: CommandCaller, companyId: string): Promise<LooksPage['ready']> {
+  const people = { companyId, partyId: null }
+  return { CLEAR: await begun(caller, people, { ready: 'CLEAR' }), BAND: await begun(caller, people, { ready: 'BAND' }), LETTER: await begun(caller, people, { ready: 'LETTER' }) }
+}
+
 interface NewLook {
   readonly companyId: string
   readonly scope: LookRow['scope']
@@ -332,10 +343,14 @@ export async function insertLook(tools: CommandTools, look: NewLook): Promise<Lo
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => ('actorId' in tools.context ? tools.context.actorId : SYSTEM_ACTOR_ID)
 
+/** Nobody has saved anything on it yet: a look somebody only opened. No version for anybody: the page never lists it. */
+const untouched = (row: Pick<LookRow, 'version' | 'usedAt'>): boolean => row.usedAt === null && row.version === 1
+
 /**
  * POST /documents/looks: a draft for everybody or one customer. Asked for no look: the newest one these people have begun. Asked for a
- * ready look or a version, that is what opens: a draft nobody changed since it began as that, else a new one; what somebody began before
- * stays beside it.
+ * ready look or a version, that is what opens: a draft that is it, or that was begun from it (in its style) since the look these people
+ * have now came into use: one begun version, not one more for each press. Else a new one; a version begun in another style stays beside it.
+ * Whoever only looked and changed nothing gets their own untouched draft again, as the look asked for now: it takes no new number.
  */
 export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined; readonly fresh?: boolean | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
   const actor = actorOf(officeOf(caller))
@@ -346,11 +361,14 @@ export async function createLook(caller: CommandCaller, body: { readonly company
   const people = { companyId: body.companyId, partyId }
   const where = { companyId: body.companyId, scope: partyId ? ('CUSTOMER' as const) : ('EVERYBODY' as const), partyId, usedAt: null }
   const begunBefore = (db: Reader): Promise<LookRow[]> => (body.fresh ? Promise.resolve([]) : db.documentLook.findMany({ where, select: COLUMNS, orderBy: { revision: 'desc' }, take: 50 }))
-  const drafts = await caller.withClient(begunBefore)
+  const [drafts, since] = await caller.withClient(async (db) => [await begunBefore(db), await usedSince(db, where)] as const)
   const asked = body.ready !== undefined || body.from !== undefined
-  if (drafts[0] && !asked) return { look: await answered(caller, drafts[0]), created: false }
+  const changed = drafts.find((row) => !untouched(row))
+  if (changed && !asked) return { look: await answered(caller, changed), created: false }
   const design = await begun(caller, people, body)
-  const sameOne = (rows: readonly LookRow[]): LookRow | undefined => (asked ? rows.find((row) => sameDesign(shownDesign(row), design)) : rows[0])
+  const sameOne = (rows: readonly LookRow[]): LookRow | undefined =>
+    rows.find((row) => sameDesign(shownDesign(row), design)) ??
+    rows.find((row) => !untouched(row) && (!asked || (shownDesign(row).style === design.style && (since === null || row.createdAt >= since))))
   const open = sameOne(drafts)
   if (open) return { look: await answered(caller, open), created: false }
   // Its words were on the papers before.
@@ -362,9 +380,21 @@ export async function createLook(caller: CommandCaller, body: { readonly company
       tools.audit({ recordType: 'DocumentLook', recordId: raced.id, companyId: raced.companyId, after: { opened: true } })
       return { id: raced.id }
     }
+    const lent = (await begunBefore(tools.tx)).find((row) => untouched(row) && row.createdById === actorIdOf(tools))
+    if (lent) {
+      await tools.tx.documentLook.update({ where: { id: lent.id }, data: { design: design as unknown as Prisma.InputJsonValue } })
+      tools.audit({ recordType: 'DocumentLook', recordId: lent.id, companyId: lent.companyId, after: { opened: true, style: design.style } })
+      return { id: lent.id }
+    }
     return { id: (await insertLook(tools, { companyId: body.companyId, scope: where.scope, partyId, design })).id }
   })
   return { look: await answered(caller, await readableLook(caller, result.id)), created: true }
+}
+
+/** Since when the look these people have now is in use; null: none is. */
+async function usedSince(db: Reader, people: { readonly companyId: string; readonly scope: LookRow['scope']; readonly partyId: string | null }): Promise<Date | null> {
+  const now = await db.documentLook.findFirst({ where: { companyId: people.companyId, scope: people.scope, partyId: people.partyId, usedAt: { not: null }, stoppedAt: null }, select: { usedAt: true }, orderBy: { usedAt: 'desc' } })
+  return now?.usedAt ?? null
 }
 
 /**

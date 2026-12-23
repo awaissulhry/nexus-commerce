@@ -177,7 +177,7 @@
       "forbidden": "Your role does not allow this change.",
       "not_found": "The quote or line no longer exists.",
       "invalid": "The server refused the values: check what you typed.",
-      "noMail": "No e-mail can go: this company has no sending address yet. Download the PDF and pass it on yourself, or set an address up in Admin › Connections & API.",
+      "noMail": "No mail can go yet. Download the PDF and give it by hand or with WhatsApp, or connect your mailbox under Connections.",
       "rate_limited": "Too many changes at once. Wait a moment and try again.",
       "unavailable": "The server is not answering: not saved. Try again.",
       "internal": "Not saved: something went wrong on the server.",
@@ -926,7 +926,7 @@
     "droppedTitle_one": "{count} part was left out",
     "droppedTitle_other": "{count} parts were left out",
     "dropped": {
-      "mtm": "Line {line}: made-to-measure comes later, the unit is not copied.",
+      "mtm": "Line {line}: the made-to-measure unit is not copied.",
       "size": "Line {line}: size {size} is no longer offered in its colourway.",
       "noSizes": "Line {line}: none of its sizes is offered any more.",
       "other": "Line {line}: its style or colourway is no longer offered."

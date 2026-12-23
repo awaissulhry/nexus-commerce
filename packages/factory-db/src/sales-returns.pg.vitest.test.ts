@@ -312,7 +312,8 @@ describe('order amendments, the schedule and closing short', () => {
       await admin(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [order])
       await expect(close(2)).rejects.toThrow(/its lines change only while/)
     } finally {
-      await admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
+      // The test's own way back, with the rules off: a shipped order follows only an undone shipment back (202612231414).
+      await forced(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
     }
   })
 

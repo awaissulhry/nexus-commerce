@@ -10,7 +10,7 @@
     "aiders_one": "Addetto al primo soccorso:",
     "aiders_other": "Addetti al primo soccorso:",
     "aiderShift": "{name} · {shift}",
-    "asOf": "Addetti come letti su questo tablet alle {time}",
+    "asOf": "Addetti come letti qui alle {time}",
     "helpCall": "Chiama aiuto: {call}",
     "callName": {
       "SAFETY": "Sicurezza",
@@ -57,7 +57,6 @@
     "placeLabel": "Dove è successo?",
     "placeHint": "Poche parole: il posto, una porta, uno scaffale.",
     "noStation": "Questo tablet non è in una postazione: scegli un reparto o di’ dove in poche parole.",
-    "planLater": "Una pianta dello stabilimento da toccare arriva in una versione successiva.",
     "asOf": "Reparti e macchine come letti su questo tablet alle {time}"
   },
   "people": {

@@ -1,4 +1,4 @@
-import { cartonMarks, DEFAULT_MARK_ROWS, type BoxSignIn, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
+import { cartonMarks, isAddress, DEFAULT_MARK_ROWS, type BoxSignIn, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
 import { sampleMarkFacts, sampleMarkValues } from '@nexus/factory-domain/shipping/cartons/sample'
 import { cleanMarkRow, MARK_LOGOS_MAX, MARK_OWN_ROWS_MAX, markTemplateProblems, SHIPPING_MARK_FIELDS, type MarkOwnRow, type MarkTemplateRow, type ShippingMarkField } from '@nexus/factory-domain/shipping/packaging/rules'
 import { LOGO_CONTENT_TYPES, LOGO_MAX_BYTES } from '@nexus/factory-domain/branding/rules'
@@ -192,7 +192,9 @@ export interface LabelPart {
 }
 export type LabelBlock =
   | { readonly kind: 'hero'; readonly box: LabelPart | null; readonly pieces: (LabelPart & { readonly named: boolean }) | null }
-  | { readonly kind: 'big'; readonly part: LabelPart; readonly rest: string; readonly deliverTo: boolean }
+  | { readonly kind: 'big'; readonly part: LabelPart }
+  /** An address: each of its lines on a line of its own, the first one large on a big row. */
+  | { readonly kind: 'address'; readonly part: LabelPart; readonly lines: readonly string[]; readonly big: boolean; readonly deliverTo: boolean }
   | { readonly kind: 'tables'; readonly sizes: string; readonly title: string | null; readonly style: string | null; readonly colour: string | null; readonly bigHead: boolean; readonly big: boolean }
   | { readonly kind: 'facts'; readonly parts: readonly LabelPart[] }
   | { readonly kind: 'framed'; readonly part: LabelPart; readonly big: boolean }
@@ -228,6 +230,9 @@ export function pictureOf(form: LabelForm, customer: string | null, sample: stri
     } else if (row.source === 'TEXT') {
       flush()
       blocks.push({ kind: 'framed', part: part(row, row.lines.join(' ')), big: row.big })
+    } else if (isAddress(row)) {
+      flush()
+      blocks.push({ kind: 'address', part: part(row), lines: row.lines, big: row.big, deliverTo: row.big && row.field === 'SHIP_TO' && !row.named })
     } else if (!row.big) {
       facts.push(part(row))
     } else if (row.field === 'CARTON_NUMBER' || row.field === 'QUANTITY') {
@@ -240,8 +245,7 @@ export function pictureOf(form: LabelForm, customer: string | null, sample: stri
       if (both) at++
     } else {
       flush()
-      const address = row.field === 'SHIP_TO' || row.field === 'SENDER'
-      blocks.push({ kind: 'big', part: part(row, address ? (row.lines[0] ?? '') : undefined), rest: address ? row.lines.slice(1).join(', ') : '', deliverTo: row.field === 'SHIP_TO' && !row.named })
+      blocks.push({ kind: 'big', part: part(row) })
     }
   }
   flush()

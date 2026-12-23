@@ -83,7 +83,7 @@ export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
               </div>
             ) : (
               <Field label={t('howMany')} hint={t('move.all', { quantity: say.amount(movable(source, draft.lotId), uom) })}>
-                <Input inputMode="decimal" value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
+                <Input inputMode="decimal" suffix={uom === 'PCS' ? undefined : t(`uom.${uom}`)} value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
               </Field>
             )}
           </>

@@ -254,4 +254,18 @@ export const events = [
     live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'warehouseSiteId', 'withoutLabel', 'salesOrderIds'] },
   }),
   // ── end owb- ──
+  defineEvent({
+    type: 'shipment.part_sent',
+    context: 'shipping',
+    description: 'Some pieces of a shipment in our warehouse went out on their own; `left`: how many are still there.',
+    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), partId: z.uuid(), pieces: z.number().int().min(1), left: z.number().int().min(0), salesOrderIds: z.array(z.uuid()).min(1), partyId: livePartyId() }),
+    live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'partId', 'left', 'salesOrderIds'] },
+  }),
+  defineEvent({
+    type: 'shipment.part_taken_back',
+    context: 'shipping',
+    description: 'Pieces marked as sent out of our warehouse are there again: it was a mistake.',
+    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), partId: z.uuid(), pieces: z.number().int().min(1), left: z.number().int().min(0), salesOrderIds: z.array(z.uuid()).min(1), partyId: livePartyId() }),
+    live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'partId', 'left', 'salesOrderIds'] },
+  }),
 ] as const

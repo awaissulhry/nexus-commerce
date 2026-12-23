@@ -179,13 +179,13 @@ describe('Options & rules, the record (SCR-114-record)', () => {
     }
   })
 
-  it('the pages are built and in the navigation of the roles that read styles; an OptionGroup opens its record', () => {
+  it('the pages are built, and the roles that read styles reach them from Product set-up; an OptionGroup opens its record', () => {
     expect(OFFICE_PAGES.has('/products/options')).toBe(true)
     expect(recordAddress({ type: 'OptionGroup', id: 'g1' }, OFFICE_PAGES)).toBe('/products/options/g1')
     expect(listAddress('/product/option-groups', { outside: '1' }, OFFICE_PAGES)).toBe('/products/options?outside=1')
     const rows = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.href)))
-    expect(rows(ROLE_PERMISSIONS.developer)).toContain('/products/options')
-    expect(rows(['home.view'])).not.toContain('/products/options')
+    expect(rows(ROLE_PERMISSIONS.developer)).toContain('/products/set-up')
+    expect(rows(['home.view'])).not.toContain('/products/set-up')
   })
 
   it('the design cases are made-up and cover every state the design names', () => {

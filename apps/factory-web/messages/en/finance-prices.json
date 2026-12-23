@@ -1,0 +1,94 @@
+{
+  "page": {
+    "title": "Prices"
+  },
+  "tab": {
+    "label": "Prices",
+    "agree": "Do we agree?",
+    "agreed": "Agreed prices",
+    "lists": "Price lists"
+  },
+  "info": {
+    "label": "What is this list?",
+    "agree": "Every line of the orders: the customer’s price beside ours. Ours fills itself from the agreed prices, else from the price list. Type another one, or take theirs.",
+    "agreed": "One price for a product in a material, for each quantity. An order line takes the price of its quantity by itself. A new price waits for the customer’s yes; the one agreed before counts until then.",
+    "lists": "Used only when nothing is agreed with the customer."
+  },
+  "show": {
+    "label": "Show",
+    "all": "All",
+    "neq": "Not equal",
+    "open": "No price yet",
+    "eq": "Equal",
+    "silent": "They named no price"
+  },
+  "find": "Find an order or a product…",
+  "col": {
+    "piece": "Piece",
+    "customer": "Customer",
+    "pieces": "Pieces",
+    "theirs": "Their price",
+    "ours": "Our price",
+    "state": "State",
+    "act": "Act"
+  },
+  "state": {
+    "neq": "not equal",
+    "open": "no price yet",
+    "eq": "equal",
+    "silent": "they named none"
+  },
+  "from": {
+    "agreed": "agreed price",
+    "agreedIs": "agreed price: {price}",
+    "offer": "new price, waits for their yes",
+    "hand": "typed by hand",
+    "list": "from the price list",
+    "nothing": "nothing is agreed for it",
+    "noMaterial": "material not decided yet"
+  },
+  "row": {
+    "draft": "Draft",
+    "our": "Our price for {piece}",
+    "theirs": "Their price",
+    "tick": "Pick {piece}",
+    "tickAll": "Pick all: {group}"
+  },
+  "take": {
+    "one": "Take {price}",
+    "many_one": "Take their price on {count} line",
+    "many_other": "Take their price on {count} lines",
+    "clear": "Clear",
+    "picked_one": "{count} line picked",
+    "picked_other": "{count} lines picked",
+    "none": "No picked line has another price from the customer."
+  },
+  "done": {
+    "one": "{piece}: our price is {price} now.",
+    "oneWas": "{piece}: our price is {price} now. It was {was}.",
+    "many_one": "Their price is ours now on {count} line.",
+    "many_other": "Their price is ours now on {count} lines.",
+    "part": "{done} of {all} lines changed. The others did not go: look at them again."
+  },
+  "empty": {
+    "none": "No order line yet.",
+    "equal": "All prices are equal.",
+    "filtered": "No line here."
+  },
+  "more": {
+    "label": "More",
+    "orders": "See it by order",
+    "lines": "See it by line",
+    "rows": "Show {count} more"
+  },
+  "reading": "Reading the prices…",
+  "failed": "The prices could not be read.",
+  "again": "Try again",
+  "cut": "Only the newest {count} drafts and sent orders and the newest {count} confirmed orders are here. Use the filters to find an older one.",
+  "no": {
+    "moved": "Somebody changed this line just now. Look at it again.",
+    "frozen": "This order takes no new price any more. Correct it on the invoice.",
+    "failed": "It did not go. Try again."
+  },
+  "readOnly": "Who changes orders changes our price here."
+}

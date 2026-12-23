@@ -135,7 +135,7 @@
 
 .fw-plr-week:focus-visible,
 .fw-plr-cell-link:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 

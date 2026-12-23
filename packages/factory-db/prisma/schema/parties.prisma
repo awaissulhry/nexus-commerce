@@ -215,6 +215,7 @@ model Party {
   // designer-contact.prisma: the contacts the office opened between its designers and this customer, and what goes through the office.
   designerContacts     DesignerContact[]     @relation("DesignerContactParty")
   designerPasses       DesignerPass[]        @relation("DesignerPassParty")
+  chatWaits            ChatWait[]            @relation("ChatWaitParty")
   /// @not-money the relation to its agreed prices (the rows carry the grain)
   agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
   /// @not-money the relation to its agreed price steps (quantities)
@@ -301,6 +302,8 @@ model Party {
   // packages.prisma: the packages it asked for, and how its packages are sent.
   packages              Package[]     @relation("PackageParty")
   packageRules          PackageRule[] @relation("PackageRuleParty")
+  // money-presses.prisma: the presses about its money that wait on the server.
+  moneyPresses MoneyPress[] @relation("MoneyPressParty")
 
   // calendar.prisma: as a supplier or subcontractor, its calendar (its closed days).
   workCalendars       WorkCalendar[]

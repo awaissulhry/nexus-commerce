@@ -1,0 +1,150 @@
+import type { FastifyRequest } from 'fastify'
+import { DomainError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { invoiceMail, MAIL_NOT_SENT, type MailNotSent } from '@nexus/factory-domain/invoicing/presses/rules'
+import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
+import { linkTerms } from '@nexus/factory-domain/links/purposes'
+import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
+import { command, type CommandCaller } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
+import { companyMailReady, NO_SENDER_ISSUE, sendEmail, suppressedAmong } from '../../../platform/email-out/outbound'
+import { shareWithParty } from '../sdi/copy'
+import { mayOn, officeContextOf, officeInvoice, readInvoice, readLines, balanceOf, type InvoiceRow, type Reader } from '../store'
+
+/**
+ * The invoice's way to the customer: the mail with its PDF (from "Invoice and send", or pressed again on the invoice), and a link to the
+ * paper for WhatsApp or by hand. The mail is on the invoice's own thread, from the person who pressed; the PDF is shared with the
+ * customer in the same command, so who may send the invoice needs no right to share files. When no mail can go the reason is a code
+ * (MAIL_NOT_SENT), never a mail that fails later without a word.
+ */
+
+export class MailNotSentError extends DomainError {
+  constructor(readonly why: MailNotSent) {
+    super('invalid_state', MAIL_NOT_SENT[why], [{ path: `mail/${why}`, message: MAIL_NOT_SENT[why] }])
+  }
+}
+
+export interface MailContact {
+  readonly id: string
+  readonly name: string
+  readonly email: string
+}
+
+/** Who an invoice goes to: the customer's people for invoices, else those for orders, with an address, by name. */
+export async function invoiceContacts(db: Reader, partyId: string): Promise<MailContact[]> {
+  for (const role of ['INVOICES', 'ORDERS'] as const) {
+    const rows = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+    const found = rows.flatMap((row) => (row.email?.trim() ? [{ id: row.id, name: row.name, email: row.email.trim().toLowerCase() }] : []))
+    if (found.length > 0) return found
+  }
+  return []
+}
+
+/** Why no mail with this invoice could go now; null: it could. */
+export async function mailHindrance(db: Reader, context: OfficeContext, invoice: Pick<InvoiceRow, 'companyId' | 'buyerPartyId'>, contacts: readonly MailContact[]): Promise<MailNotSent | null> {
+  if (!mayOn(context, EMAIL_SEND, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }) || !heldGrains(actorOf(context)).has('price')) return 'NO_RIGHT'
+  if (!(await companyMailReady(db, invoice.companyId))) return 'NO_MAILBOX'
+  if (contacts.length === 0) return 'NO_CONTACT'
+  return null
+}
+
+const customerOrders = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
+  const lineIds = [...new Set((await readLines(db, invoice.id)).flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+  const lines = lineIds.length > 0 ? await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } }) : []
+  const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...lines.map((row) => row.orderId)])]
+  if (orderIds.length === 0) return []
+  // The customer's own name of its order when it has one: that is what they look for.
+  return (await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { number: true, customerRef: true }, orderBy: { number: 'asc' } })).map((row) => row.customerRef?.trim() || row.number)
+}
+
+export interface MailInput {
+  readonly contactId?: string | null | undefined
+  readonly message?: string | null | undefined
+}
+
+/** The mail with the invoice's PDF, queued in ONE command; a MailNotSentError says why none can go. */
+export async function mailInvoice(caller: CommandCaller, invoiceId: string, input: MailInput, idempotencyKey?: string): Promise<{ emailId: string; to: string[] }> {
+  const context = officeContextOf(caller)
+  const invoice = await officeInvoice(caller, invoiceId)
+  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: it goes to the customer once it has its number.')
+  const facts = await caller.withClient(async (db) => {
+    const all = await invoiceContacts(db, invoice.buyerPartyId)
+    const named = input.contactId ? await db.partyContact.findUnique({ where: { id: input.contactId }, select: { id: true, partyId: true, name: true, email: true, status: true } }) : null
+    if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', message: 'Pick a person of the customer.' }])
+    const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
+    const hindrance = await mailHindrance(db, context, invoice, to ? [to] : [])
+    const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { legalName: true, tradeName: true } })
+    const own = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { language: true, buyer: { select: { language: true } } } })
+    const user = await db.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true, email: true } })
+    const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
+    const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
+    return { to, hindrance, company, language: own.language ?? own.buyer.language, user, orders: await customerOrders(db, invoice), open: balanceOf(invoice, paid, credited).open }
+  })
+  if (facts.hindrance) throw new MailNotSentError(facts.hindrance)
+  if (invoice.pdfFileId === null) throw new MailNotSentError('NO_PAPER')
+  const to = facts.to!
+  const language = paperLanguageOf(facts.language)
+  const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null
+  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, dueDate: due, open: facts.open, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
+  try {
+    const { result } = await command(caller, { name: 'invoices.mail', idempotencyKey, input: { invoiceId, contactId: to.id, message: input.message ?? null } }, async (tools) => {
+      if ((await suppressedAmong(tools.tx, [to.email])).size > 0) throw new MailNotSentError('BOUNCED')
+      const current = (await readInvoice(tools.tx, invoice.id))!
+      await shareWithParty(tools, current.pdfFileId!, invoice.buyerPartyId)
+      const sent = await sendEmail(tools, { record: { type: 'Invoice', id: invoice.id }, sender: { userId: context.actorId, name: facts.user.displayName, email: facts.user.email }, to: [to.email], subject: text.subject, body: text.body, attachments: [current.pdfFileId!], locale: language })
+      tools.audit({ action: 'invoices.mail', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { outboundId: sent.outbound.id, contactId: to.id } })
+      return { emailId: sent.outbound.id, to: [to.email] }
+    })
+    return result
+  } catch (error) {
+    if (error instanceof MailNotSentError || !isDomainError(error)) throw error
+    if (error.issues?.some((issue) => issue.path === NO_SENDER_ISSUE)) throw new MailNotSentError('NO_MAILBOX')
+    throw error
+  }
+}
+
+/** GET …/mail: who it can go to, why no mail can go, and how it went before. */
+export async function mailState(caller: CommandCaller, invoiceId: string) {
+  const context = officeContextOf(caller)
+  const invoice = await officeInvoice(caller, invoiceId)
+  return caller.withClient(async (db) => {
+    const contacts = await invoiceContacts(db, invoice.buyerPartyId)
+    const phone = (await db.partyContact.findFirst({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', phone: { not: null } }, select: { phone: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))?.phone ?? null
+    const mails = await db.emailOutbound.findMany({ where: { recordType: 'Invoice', recordId: invoice.id }, select: { id: true, queuedAt: true, to: true, status: true, createdById: true }, orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }], take: 20 })
+    const people = new Map((await db.user.findMany({ where: { id: { in: mails.flatMap((mail) => (mail.createdById ? [mail.createdById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
+    const problem = await mailHindrance(db, context, invoice, contacts)
+    return { contacts, problem, phone, sent: mails.map((mail) => ({ id: mail.id, at: toUtcIso(mail.queuedAt), to: mail.to, status: mail.status, by: mail.createdById ? (people.get(mail.createdById) ?? null) : null })), maySend: problem === null && invoice.status !== 'DRAFT' }
+  })
+}
+
+/**
+ * POST …/paper-link: a link that opens the invoice's PDF, shown this once. For who could mail the paper to the same customer (the same
+ * right, the price grain): the paper leaves the house either way. Kept like every other link: it ends, it can be taken back.
+ */
+export async function paperLink(request: FastifyRequest, invoiceId: string, idempotencyKey?: string): Promise<{ url: string; expiresAt: string }> {
+  const context = officeContextOf(request)
+  const invoice = await officeInvoice(request, invoiceId)
+  const scope = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
+  if (!mayOn(context, INVOICES_VIEW, scope) || !mayOn(context, EMAIL_SEND, scope) || !heldGrains(actorOf(context)).has('price')) throw new ForbiddenError()
+  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: there is no paper to show yet.')
+  if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.')
+  const linkId = newId()
+  const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.buyerPartyId, linkId })
+  const { result } = await command(request, { name: 'invoices.paperLink', idempotencyKey, input: { invoiceId } }, async (tools) => {
+    const { tx, now } = tools
+    const current = await readInvoice(tx, invoice.id)
+    if (!current?.pdfFileId) throw new NotFoundError('Invoice not found.')
+    await shareWithParty(tools, current.pdfFileId, invoice.buyerPartyId)
+    const terms = linkTerms('DOCUMENT_VIEW', {}, now)
+    await tx.oneOffLink.createMany({ data: [{ id: linkId, companyId: invoice.companyId, partyId: invoice.buyerPartyId, purpose: 'DOCUMENT_VIEW', recordType: 'StoredFile', recordId: current.pdfFileId, tokenHash: linkTokenHash(token.value), email: null, note: `Invoice ${invoice.number}`, expiresAt: terms.expiresAt, maxUses: terms.maxUses, passwordHash: null, contactId: null, createdAt: now, updatedAt: now, createdById: context.actorId }] })
+    await tx.linkFile.createMany({ data: [{ id: newId(), partyId: invoice.buyerPartyId, linkId, fileId: current.pdfFileId, position: 1, createdAt: now }] })
+    tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: invoice.companyId, after: { purpose: 'DOCUMENT_VIEW', recordType: 'StoredFile', recordId: current.pdfFileId, invoiceId: invoice.id, expiresAt: toUtcIso(terms.expiresAt) } })
+    return { expiresAt: toUtcIso(terms.expiresAt) }
+  })
+  return { url: officeAuthOf(request.server).link('/l', token.value), expiresAt: result.expiresAt }
+}

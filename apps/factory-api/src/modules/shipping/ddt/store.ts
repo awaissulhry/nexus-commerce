@@ -1,7 +1,8 @@
+import { usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import type { Prisma } from '@nexus/factory-db'
 import { askedAddressOf } from '../packages/store'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
 import { formatNumber } from '@nexus/factory-domain/numbering/format'
 import { scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
@@ -123,11 +124,25 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
     billTo: order?.billTo ?? null,
     order: { number: order?.number ?? '', orderDate: order ? day(order.orderDate) : '', customerRef: order?.customerRef ?? null, customerSeq: order?.customerSeq ?? null },
     orders, // B-OP-042
-    defaultAppearance: settings?.defaultGoodsAppearance ?? null,
+    defaultAppearance: usualAppearance(settings, language),
     parcels: parcels.map((parcel) => ({ seq: parcel.seq, grossWeightKg: parcel.grossWeightKg === null ? null : parcel.grossWeightKg.toFixed(4) })),
     goods,
     language,
+    timeZone: await zoneOf(db, shipment.siteId),
   }
+}
+
+/** The zone of a site: the day and the hour its papers say. */
+export const zoneOf = async (db: CommandTx, siteId: string): Promise<string> => (await db.site.findUnique({ where: { id: siteId }, select: { timezone: true } }))?.timezone || BUSINESS_TIME_ZONE
+
+/**
+ * The day a note takes in the company's one series. A site further east is in the next day before the others: once it numbered a note there, a
+ * number after it takes that day too, for the series never goes back.
+ */
+export async function dayInSeries(db: CommandTx, companyId: string, own: BusinessDate): Promise<BusinessDate> {
+  const last = (await db.numberSeries.findFirst({ where: { companyId, kind: 'DDT', status: 'ACTIVE' }, orderBy: { scopeKey: 'desc' }, select: { lastIssuedDate: true } }))?.lastIssuedDate
+  const next = day(new Date(Date.parse(`${own}T00:00:00.000Z`) + 86_400_000))
+  return last && day(last) === next ? next : own
 }
 
 /**
@@ -181,7 +196,7 @@ export const DDT_SELECT = {
   createdById: true,
   language: true,
   transportMode: true,
-  shipment: { select: { number: true, status: true, salesOrderId: true } },
+  shipment: { select: { number: true, status: true, salesOrderId: true, shippedAt: true } },
   cancellations: { select: { id: true, reason: true, cancelledAt: true, createdById: true }, orderBy: [{ cancelledAt: 'asc' }, { id: 'asc' }], take: 1 },
 } as const satisfies Prisma.DdtSelect
 
@@ -310,6 +325,17 @@ export function printedOf(row: AnyDdtRow) {
 /** The frozen DDT as the documents builder takes it. */
 export function issuedOf(row: DdtRow): IssuedDdt {
   return { ...printedOf(row), lines: linesOf(row.lines) }
+}
+
+/**
+ * When the transport of a shipment's note starts, for its paper. A note made at the packing says no hour: the goods still stand here, and
+ * whoever takes them writes it (null). Once they left, the moment they left; a time somebody said, or a replacement's, as it is.
+ */
+export function startForPaper(row: DdtRow): string | null {
+  if (row.startAt.getTime() !== row.issuedAt.getTime()) return toUtcIso(row.startAt)
+  if (row.shipment.status === 'DRAFT' || row.shipment.status === 'PACKED') return null
+  const left = row.shipment.shippedAt
+  return toUtcIso(left !== null && left.getTime() > row.startAt.getTime() ? left : row.startAt)
 }
 
 /** The office's view of a DDT: what it says, whether it is live, its cancellation and its PDF. */

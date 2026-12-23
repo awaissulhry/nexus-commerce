@@ -51,7 +51,8 @@ export function ShowThreadOnArrival() {
 
 /** B-TH-260: ONE notice in the body column, the most serious first; the rest behind "N more notices". */
 // F-CA-116 (customer People & addresses, lane ca-; Z15): `children` — a tab's own notices in the same ONE area (absent: as before).
-export function PartyNotices({ model, party, actions, children }: { model: PartyRecordModel; party: Party; actions?: PartyRecordActions | undefined; children?: ReactNode }) {
+/** `first`: a tab's own notice that must be read before "Contact added." (a sign-in link to give by hand), since the rest folds away. */
+export function PartyNotices({ model, party, actions, first, children }: { model: PartyRecordModel; party: Party; actions?: PartyRecordActions | undefined; first?: ReactNode; children?: ReactNode }) {
   const t = useT('parties')
   const locale = useLocale()
   const side = model.side
@@ -63,6 +64,7 @@ export function PartyNotices({ model, party, actions, children }: { model: Party
           {party.blocked?.reason ? <p className="fw-pty-hint">{t('record.blockedReason', { reason: party.blocked.reason })}</p> : null}
         </Banner>
       )}
+      {first}
       {model.notice ? <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} /> : null}
       {children /* F-CA-116 */}
       {model.changedAt && (

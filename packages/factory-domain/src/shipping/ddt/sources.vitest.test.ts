@@ -112,6 +112,7 @@ describe('a DDT for another reason (LOG-056; DPR 472/1996 art. 1 c. 3)', () => {
       SupplierClaim: ['RETURN', 'OTHER'],
       RepairOrder: ['REPAIR', 'RETURN_FROM_WORK', 'OTHER'],
       ReturnAuthorisation: ['RETURN', 'OTHER'],
+      ShipmentWarehousePart: ['SALE'],
     })
     expect(problemsOf({ ...REQUEST, reason: 'SALE' })).toEqual(['body/reason: A kit sent to a workshop travels on conto lavorazione (WORK_ON_ACCOUNT), or OTHER said in words.'])
     expect(problemsOf({ ...REQUEST, reason: 'RETURN' }, facts({ source: source({ type: 'RepairOrder', state: 'REPAIRED' }), goods: [goods({ sourceLineId: 'sc-1' })] }))).toEqual([

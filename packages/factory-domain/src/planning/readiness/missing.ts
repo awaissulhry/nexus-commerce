@@ -71,6 +71,43 @@ export function freeOf(pegging: MaterialPegging): string {
   return q(atLeastZero(decimalOf(pegging.usable).minus(taken)))
 }
 
+interface LaterShare {
+  readonly purchaseOrderLineId: string
+  readonly purchaseOrderNumber: string | null
+  readonly day: BusinessDate
+  readonly quantity: string
+}
+const SHARES = new WeakMap<MaterialPegging, ReadonlyMap<string, readonly LaterShare[]>>()
+/**
+ * What comes after the day it is needed, shared out once over everybody who misses it: who needs it first gets it first. So two orders never
+ * hear of the same ten pieces. By the part's key.
+ */
+function laterSharesOf(pegging: MaterialPegging, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined): ReadonlyMap<string, readonly LaterShare[]> {
+  const known = SHARES.get(pegging)
+  if (known) return known
+  const waits = (purchaseOrderLineId: string): boolean => ['DRAFT', 'PENDING_APPROVAL'].includes(purchaseOf(purchaseOrderLineId)?.purchaseOrderStatus ?? '')
+  const lines = pegging.purchases
+    .filter((purchase) => purchase.why === 'TOO_LATE' && decimalOf(purchase.notCounted).gt(0) && !waits(purchase.line.purchaseOrderLineId))
+    .map(({ line, notCounted }) => ({ line, left: decimalOf(notCounted) }))
+    .sort((a, b) => (a.line.dueDate < b.line.dueDate ? -1 : a.line.dueDate > b.line.dueDate ? 1 : 0))
+  const shares = new Map<string, LaterShare[]>()
+  for (const { part, supplies } of [...pegging.coverage].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    // What is here for it, or comes in time from an order that is sent, covers it already.
+    const covered = supplies.filter((supply) => supply.kind === 'STOCK' || supply.kind === 'RESERVATION' || (supply.kind === 'PURCHASE_ORDER' && supply.purchaseOrderLineId && !waits(supply.purchaseOrderLineId))).reduce((sum, supply) => sum.plus(decimalOf(supply.quantity)), ZERO)
+    let rest = decimalOf(part.quantity).minus(decimalOf(part.issued)).minus(covered)
+    for (const entry of lines) {
+      if (!rest.gt(0)) break
+      const quantity = entry.left.lt(rest) ? entry.left : rest
+      if (!quantity.gt(0)) continue
+      entry.left = entry.left.minus(quantity)
+      rest = rest.minus(quantity)
+      shares.set(part.key, [...(shares.get(part.key) ?? []), { purchaseOrderLineId: entry.line.purchaseOrderLineId, purchaseOrderNumber: entry.line.purchaseOrderNumber, day: entry.line.dueDate, quantity: q(quantity) }])
+    }
+  }
+  SHARES.set(pegging, shares)
+  return shares
+}
+
 /** One material for the parts asked for (an order's, a work order's); null: they do not need it. */
 export function missingOf(material: PlannedMaterial, wanted: (part: DemandPart) => boolean, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined, today: BusinessDate): MissingMaterial | null {
   const { pegging } = material
@@ -105,19 +142,16 @@ export function missingOf(material: PlannedMaterial, wanted: (part: DemandPart) 
     else onTheWay = onTheWay.plus(entry.quantity)
     return { purchaseOrderLineId, purchaseOrderNumber: facts?.purchaseOrderNumber ?? null, day: entry.day, quantity: q(entry.quantity), draft, overdue: !draft && entry.day !== null && entry.day < today }
   })
-  // What comes after the need is not counted for the order, but the person asks "when is it here": the first later lines that cover it.
-  let rest = missing.minus(onTheWay)
-  if (rest.gt(0)) {
-    for (const late of pegging.purchases.filter((purchase) => purchase.why === 'TOO_LATE' && decimalOf(purchase.notCounted).gt(0)).sort((a, b) => (a.line.dueDate < b.line.dueDate ? -1 : 1))) {
-      if (!rest.gt(0)) break
-      const facts = purchaseOf(late.line.purchaseOrderLineId)
-      const draft = facts?.purchaseOrderStatus === 'DRAFT' || facts?.purchaseOrderStatus === 'PENDING_APPROVAL'
-      if (draft) continue
-      const part = decimalOf(late.notCounted).lt(rest) ? decimalOf(late.notCounted) : rest
-      comes.push({ purchaseOrderLineId: late.line.purchaseOrderLineId, purchaseOrderNumber: late.line.purchaseOrderNumber, day: late.line.dueDate, quantity: q(part), draft: false, overdue: late.line.dueDate < today })
-      onTheWay = onTheWay.plus(part)
-      toOrder = atLeastZero(toOrder.minus(part))
-      rest = rest.minus(part)
+  // What comes after the need is not counted for the order, but the person asks "when is it here": its share of the later lines.
+  const later = laterSharesOf(pegging, purchaseOf)
+  for (const { part } of parts) {
+    for (const share of later.get(part.key) ?? []) {
+      const quantity = decimalOf(share.quantity)
+      const known = comes.findIndex((arrival) => arrival.purchaseOrderLineId === share.purchaseOrderLineId && !arrival.draft)
+      if (known >= 0) comes[known] = { ...comes[known]!, quantity: q(decimalOf(comes[known]!.quantity).plus(quantity)) }
+      else comes.push({ purchaseOrderLineId: share.purchaseOrderLineId, purchaseOrderNumber: share.purchaseOrderNumber, day: share.day, quantity: q(quantity), draft: false, overdue: share.day < today })
+      onTheWay = onTheWay.plus(quantity)
+      toOrder = atLeastZero(toOrder.minus(quantity))
     }
   }
   comes.sort((a, b) => (a.day ?? '9999-12-31').localeCompare(b.day ?? '9999-12-31') || (a.purchaseOrderNumber ?? '').localeCompare(b.purchaseOrderNumber ?? ''))

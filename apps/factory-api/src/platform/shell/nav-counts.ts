@@ -11,6 +11,7 @@ import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permiss
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
+import { noTeamYetAt } from '../../modules/production/order-teams/no-team'
 import { companyOf, neverUsedOf, readsAt, rulesOfCompany } from '../../modules/production/structures/facts'
 import { waitingCount } from '../../modules/sales/incoming/incoming'
 import { seenOrdersWhere, seenRequestsWhere } from '../../modules/sales/orders/access'
@@ -29,10 +30,11 @@ import { officePricesNotEqualCount } from './prices-not-equal'
  *                    (GET /sales/orders/sheet, factory-domain SHEET_LIFE_KEEPS.all: the Sent requests + every order not
  *                    withdrawn; no drafts), through the order wall (#2209, access.ts seenOrdersWhere / seenRequestsWhere: the
  *                    designer counts only the orders she is on, on-the-order.ts).
- *   incoming         Sales › Incoming (sales.inquiries.view) — its "waiting on us" (GET /sales/incoming/waiting-count, the same
- *                    function): the Sales rail's number too (R2 C1).
+ *   incoming         Sales › Incoming (sales.inquiries.view) — all that waits there: the requests, sent orders and changes to answer (the
+ *                    list's TO_ANSWER) and, for a reader of the orders, the orders that wait for the office's yes: the page draws both
+ *                    (a card for each sent order, a line for the rest). The Sales rail's number too (R2 C1).
  *   teams            Production › Teams (workorders.view) — the teams board's "No team yet" column (GET /production/teams/board:
- *                    Confirmed or In production, no team yet, a line at the site, the reader's reach over company, site and
+ *                    Confirmed or In production, no team yet, made at the site (its lines, else its work orders: order-teams/no-team.ts), the reader's reach over company, site and
  *                    customer). `siteId` = the shell's site (the board the page draws); none = every site the reader reaches of the
  *                    screen's company, an order once. A site the reader does not reach: no key.
  *   orderStructures  Production › Order structures (production.structures.manage or .rules) — its rules marked "Never used" (GET
@@ -58,9 +60,6 @@ export interface NavCounts {
   pricesNotEqual?: number
 }
 
-/** The teams board's "No team yet": the order statuses it lists (modules/production/order-teams/read.ts WAITING_STATUSES). */
-const NO_TEAM_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'] as const
-
 /** What the read asks of other sessions' code: S4's count (the route passes the stub; a test passes its own to check the gate). */
 export interface NavCountsReaders {
   readonly pricesNotEqual: (caller: CommandCaller) => Promise<number | undefined>
@@ -82,6 +81,7 @@ export async function shellNavCounts(caller: CommandCaller, query: { siteId?: st
   await caller.withClient(async (client) => {
     // One query after another: a scoped client's transaction has one connection.
     if (holds(actor, ORDERS_VIEW) || holds(actor, ORDERS_VIEW_OWN)) counts.orders = await ordersCount(client, context)
+    if (counts.incoming !== undefined && holds(actor, ORDERS_VIEW)) counts.incoming += await waitsForYesCount(client, context)
     if (holds(actor, WORKORDERS_VIEW)) {
       const teams = await noTeamCount(client, context, query.siteId)
       if (teams !== null) counts.teams = teams
@@ -112,23 +112,27 @@ async function ordersCount(client: FactoryClient, context: OfficeContext): Promi
   return orders + requests
 }
 
+/** Sales › Incoming: the orders the sheet's "incoming" keeps, which wait for the office's yes (its requests are counted with the list's). */
+async function waitsForYesCount(client: FactoryClient, context: OfficeContext): Promise<number> {
+  const own = await ownOrdersOf(client, context)
+  return client.salesOrder.count({ where: { AND: [seenOrdersWhere(context, own), { status: { in: [...SHEET_LIFE_KEEPS.incoming.orders] } }] } })
+}
+
 /** Production › Teams: the board's "No team yet" of the shell's site, or of every site the reader reaches (null: not this site's). */
 async function noTeamCount(client: FactoryClient, context: OfficeContext, siteId: string | undefined): Promise<number | null> {
   const actor = actorOf(context)
   const candidates = siteId
-    ? await client.site.findMany({ where: { id: siteId }, select: { id: true, companyId: true } })
-    : await client.site.findMany({ where: { status: 'ACTIVE', ...(context.companyId ? { companyId: context.companyId } : {}) }, select: { id: true, companyId: true } })
-  const sites = new Map(candidates.filter((site) => can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id })).map((site) => [site.id, site.companyId]))
-  if (sites.size === 0) return siteId ? null : 0
-  const siteIds = [...sites.keys()]
-  const waiting = await client.salesOrder.findMany({
-    where: { companyId: { in: [...new Set(sites.values())] }, status: { in: [...NO_TEAM_STATUSES] }, lines: { some: { siteId: { in: siteIds }, takenOut: false } }, orderTeams: { none: { endedAt: null } } },
-    select: { id: true, companyId: true, partyId: true, lines: { where: { siteId: { in: siteIds }, takenOut: false }, select: { siteId: true } } },
-  })
-  // The board's reach, per site: its company, the site and the order's customer (a customer-limited role counts its own).
-  return waiting.filter((order) =>
-    order.lines.some((line) => line.siteId !== null && sites.get(line.siteId) === order.companyId && can(actor, WORKORDERS_VIEW, { companyId: order.companyId, siteId: line.siteId, partyId: order.partyId })),
-  ).length
+    ? await client.site.findMany({ where: { id: siteId }, select: { id: true, companyId: true, kind: true, status: true } })
+    : await client.site.findMany({ where: { status: 'ACTIVE', ...(context.companyId ? { companyId: context.companyId } : {}) }, select: { id: true, companyId: true, kind: true, status: true } })
+  const sites = candidates.filter((site) => can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id }))
+  if (sites.length === 0) return siteId ? null : 0
+  // The board's reach, per site: its company, the site and the order's customer (a customer-limited role counts its own); an order once.
+  const counted = new Set<string>()
+  for (const site of sites) {
+    const waiting = await client.salesOrder.findMany({ where: noTeamYetAt(site), select: { id: true, companyId: true, partyId: true } })
+    for (const order of waiting) if (can(actor, WORKORDERS_VIEW, { companyId: order.companyId, siteId: site.id, partyId: order.partyId })) counted.add(order.id)
+  }
+  return counted.size
 }
 
 /** Production › Order structures: the screen's company's rules marked "Never used" that the reader is shown (null: no one company). */
@@ -154,7 +158,8 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   if (!scope) return 0
   // The page's own rule (modules/shipping/shipments/ready.ts): releases less their reversals less the garments on shipments that
-  // are not CANCELLED (nor RETURNED and received back) > 0; a repair never ships here; a cell names its line and its customer.
+  // are not CANCELLED (nor RETURNED and received back) > 0; a repair never ships here, nor a line that was closed short; a cell names its line
+  // and its customer.
   const cells = await client.$queryRaw<{ orderId: string; companyId: string; siteId: string; partyId: string }[]>`
     SELECT DISTINCT o.id AS "orderId", w."companyId" AS "companyId", c."siteId" AS "siteId", c."partyId" AS "partyId"
       FROM "SalesOrder" o
@@ -163,7 +168,8 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
       JOIN "WorkOrder" w ON w.id = c."workOrderId"
      WHERE o.status::text NOT IN ('CANCELLED', 'CLOSED')
        AND w.kind::text <> 'REPAIR'
-        AND NOT l."takenOut"
+       AND NOT l."takenOut"
+       AND l."closedShortQuantity" IS NULL
        AND c."partyId" IS NOT NULL
        AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
        AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))

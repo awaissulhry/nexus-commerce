@@ -751,6 +751,7 @@
     "DRAFT": "Bozza",
     "RELEASED": "Rilasciato",
     "IN_PROGRESS": "In lavorazione",
+    "ON_HOLD": "In sospeso",
     "COMPLETED": "Completato",
     "CLOSED": "Chiuso",
     "CANCELLED": "Annullato"
@@ -1043,7 +1044,7 @@
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
       "softLocked": "Questo giorno è in un mese chiuso in modo leggero nella contabilità: non è stato scritto nulla. Apri di nuovo la finestra e scrivi perché va dentro lo stesso.",
-      "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
+      "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "issue": {
         "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti e numerazioni). Non è stato registrato nulla.",
@@ -2852,7 +2853,8 @@
       "answer": {
         "empty": "Scrivi che cosa ha risposto il cliente.",
         "long": "La risposta ha al massimo 500 caratteri."
-      }
+      },
+      "given": "{name} ora lavora all’ordine e ha la domanda."
     }
   },
   "changesTab": {
@@ -3390,7 +3392,9 @@
       "method": {
         "BANK_TRANSFER": "Bonifico",
         "CARD": "Carta",
-        "SEPA_DEBIT": "Addebito SEPA"
+        "SEPA_DEBIT": "Addebito SEPA",
+        "CASH": "Contanti",
+        "BY_HAND": "Arrivato in altro modo"
       },
       "earlier": {
         "step": "sostituita o tolta",
@@ -3890,7 +3894,7 @@
         "freightCounted": "Il trasporto delle spedizioni è contato (solo nella valuta dell'ordine).",
         "freightNone": "Sulle spedizioni dell'ordine non c'è ancora un costo di trasporto: prima di una spedizione, imposta una stima a mano.",
         "hand": "Un costo impostato a mano si aggiunge al costo calcolato; Rimetti lo toglie. Un margine non si scrive mai.",
-        "bankCharges": "Le spese bancarie abbuonate sui pagamenti non sono ancora nel margine (un lavoro successivo)."
+        "bankCharges": "Le spese bancarie abbuonate sui pagamenti non sono nel margine."
       },
       "setCost": {
         "door": "Imposta un costo a mano…",
@@ -3898,7 +3902,7 @@
         "go": "Imposta il costo",
         "sub": "Margine attuale {pct}",
         "kind": "Voce",
-        "kindHint": "Una riga aggiunta al costo calcolato; sostituire una voce calcolata arriva dopo.",
+        "kindHint": "Una riga aggiunta al costo calcolato. Una voce calcolata non si può sostituire.",
         "amount": "Importo ({currency})",
         "problem": "Scrivi un importo sopra 0, per esempio 320,00.",
         "happens": {

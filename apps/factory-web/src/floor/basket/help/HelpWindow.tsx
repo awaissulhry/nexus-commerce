@@ -3,13 +3,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useDepartments } from '../../../lib/department/use-departments'
-import { useFloor } from '../../FloorApp'
+import { useDataLanguage } from '../../../lib/floor-words/data-words'
+import { useFloor, useFloorRouter } from '../../FloorApp'
+import { readHelpStation, type CallType } from '../../tasks/help/api'
+import { CALL_ANSWER, callWords, closePayload } from '../../tasks/help/model'
+import { helpOffer } from '../../tasks/help/six'
+import { hurtWaiting, pressHurt } from '../../tasks/help/hurt'
+import { queuedCalls } from '../../tasks/help/model'
+import { TASK_ROUTES } from '../../tasks/routes'
+import type { TaskOutcome } from '../../tasks/shared/task-api'
 import { queuedView } from '../../tasks/shared/queued'
-import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile, type CallGroup, type CallTypes, type HelpRead } from './api'
+import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile, type CallTypes, type HelpGroup, type HelpRead } from './api'
 import { measureVoice } from './media'
-import { mediaName, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
+import { isAskCode, isProblemCode, mediaName, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 import { AskedLine } from './view/AskedLine'
+import { ToldCard } from './view/ToldCard'
 import { ToldLine } from './view/ToldLine'
 
 /**
@@ -25,7 +34,7 @@ import { ToldLine } from './view/ToldLine'
  */
 
 export interface HelpWindowProps {
-  readonly group: CallGroup
+  readonly group: HelpGroup
   readonly open: boolean
   readonly onClose: () => void
   readonly read: HelpRead
@@ -36,10 +45,17 @@ export interface HelpWindowProps {
 }
 
 /** The kept types per group for this visit: a window that opens again draws at once, and offline too. */
-const KEPT: Partial<Record<CallGroup, CallTypes>> = {}
+const KEPT: Partial<Record<HelpGroup, CallTypes>> = {}
+/** The site's calls with their names, for "What is wrong?". */
+let NAMED: readonly CallType[] = []
+
+/** The basket's size, when its read says it (a card of one size). */
+const sizeOf = (read: HelpRead): string | null => (read.basket as { readonly words?: { readonly size?: string | null } }).words?.size ?? null
 
 export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
   const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()
+  const router = useFloorRouter()
+  const language = useDataLanguage()
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3 (look S5-8): the department step names the departments in the floor's own language (Urdu: their nameI18n.ur)
   const { departments } = useDepartments(api, { locale: floorLocale })
@@ -58,8 +74,15 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   /** The saved call the basket was read again for (once per call, whatever the host's onChanged is). */
   const reReadFor = useRef<string | null>(null)
 
+  const readAllCalls = useCallback(async (): Promise<TaskOutcome<CallTypes>> => {
+    const answer = await readHelpStation(api)
+    if (!answer.ok) return answer
+    NAMED = answer.value.tiles.map((tile) => tile.type)
+    return { ok: true, value: { types: NAMED.map(({ id, code }) => ({ id, code })), none: null } }
+  }, [api])
+
   const loadTypes = useCallback(async () => {
-    const answer = await readCallTypes(api, group)
+    const answer = group === 'ALL' ? await readAllCalls() : await readCallTypes(api, group)
     if (answer.ok) {
       KEPT[group] = answer.value
       setTypes(answer.value)
@@ -67,7 +90,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
     if (!KEPT[group]) setStep({ kind: 'problem', problem: answer.problem })
-  }, [api, group, sessionEnded])
+  }, [api, group, readAllCalls, sessionEnded])
 
   // On opening: the tiles, as soon as the types are there. No question before a call: the basket says where it is.
   useEffect(() => {
@@ -132,8 +155,10 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
           }
         }
         feedback('success')
-        if (group === 'ASK') setAskedAt(Date.now())
-        if (group === 'PROBLEM') setToldAt(Date.now())
+        // An ask and a problem have their card on the basket; every other call says here that it is out, with the way back.
+        if (group === 'ALL' && !isProblemCode(code) && !isAskCode(code)) setTold({ callId: outcome.callId, name: nameOf(code) })
+        if (group === 'ASK' || (group === 'ALL' && isAskCode(code))) setAskedAt(Date.now())
+        if (group === 'PROBLEM' || (group === 'ALL' && isProblemCode(code))) setToldAt(Date.now())
         onChanged?.()
         return close()
       }
@@ -153,11 +178,29 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     }
   }
 
+  /** A call that has no card on the basket went out: its words, and "By mistake" (null: none, or taken back). */
+  const [told, setTold] = useState<{ readonly callId: string; readonly name: string } | null>(null)
+  const nameOf = (code: string): string => {
+    const type = NAMED.find((entry) => entry.code === code)
+    return type ? callWords(type, language) : code
+  }
+  const takeBack = async () => {
+    if (!told) return
+    try {
+      await queue.enqueue(CALL_ANSWER, closePayload({ id: told.callId }, 'CANCELLED'))
+      feedback('success')
+      setTold(null)
+      onChanged?.()
+    } catch {
+      feedback('error')
+    }
+  }
+
   const voiceTypeId = useRef<string | null>(null)
   /** What the recorded note or photo goes with: its code and whether it is a photo (Photo · Voice of the Problem window). */
   const mediaOf = useRef<{ readonly code: string; readonly photo: boolean }>({ code: VOICE_ASK, photo: false })
 
-  const onAction = (action: WindowAction) => {
+  const onAction = (action: WindowAction): void => {
     switch (action.type) {
       case 'department':
         return void pick(action.id)
@@ -171,6 +214,22 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
           return setStep({ kind: 'voice', typeId: action.typeId, code: VOICE_ASK, media: 'AUDIO' })
         }
         return void raise(action.code, action.typeId)
+      case 'hurt':
+        // The call goes out with this press, also over a basket: it is about a person, not about the basket.
+        return void pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, null) }).then((pressed) => {
+          feedback(pressed.kind === 'failed' ? 'error' : 'success')
+          close()
+          router.push(TASK_ROUTES.incident)
+        })
+      case 'danger':
+        close()
+        return router.push(TASK_ROUTES.incident)
+      case 'picture': {
+        const type = action.tile.type
+        if (!type) return
+        // "Other: say it": the voice note first; with no network it cannot go, so the call goes alone.
+        return type.code === VOICE_ASK && online ? onAction({ type: 'tile', code: type.code, typeId: type.id }) : void raise(type.code, type.id)
+      }
       case 'media':
         voiceTypeId.current = action.typeId
         mediaOf.current = { code: action.code, photo: action.media === 'PHOTO' }
@@ -206,11 +265,28 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
           departments,
           online,
           whom: group === 'ASK' ? whom : null,
+          ...(group === 'ALL'
+            ? {
+                all: {
+                  offer: helpOffer(NAMED, { onBasket: true }),
+                  names: Object.fromEntries(NAMED.map((type) => [type.code, callWords(type, language)])),
+                  open: [read.flags.problem, read.flags.ask].flatMap((flag) => (flag && flag.state !== 'SOLVED' && flag.state !== 'CANCELLED' ? [flag.typeCode] : [])),
+                  size: sizeOf(read),
+                },
+              }
+            : {}),
         }}
         onAction={onAction}
       />
       {group === 'ASK' ? <AskedLine at={askedAt} /> : null}
       {group === 'PROBLEM' ? <ToldLine at={toldAt} leader={leader} /> : null}
+      {group === 'ALL' ? (
+        <>
+          <AskedLine at={askedAt} />
+          <ToldLine at={toldAt} leader={leader} />
+          {told ? <ToldCard name={told.name} onMistake={() => void takeBack()} onClose={() => setTold(null)} /> : null}
+        </>
+      ) : null}
     </>
   )
 }

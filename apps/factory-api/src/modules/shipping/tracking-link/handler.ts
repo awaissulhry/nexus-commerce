@@ -6,6 +6,7 @@ import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { companyNewsReady } from '../../../platform/email-out/outbound'
 import { readShipment } from '../store'
 import { makeTrackingLinks } from './make'
 import { recipientsOf } from './office'
@@ -29,6 +30,7 @@ export function trackingLinkHandler(runtime: { readonly email?: () => EmailRunti
   const clock = runtime.clock ?? serverClock
   return defineHandler({
     name: TRACKING_LINK_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['shipment.status_changed'],
     delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
@@ -42,6 +44,8 @@ export function trackingLinkHandler(runtime: { readonly email?: () => EmailRunti
       if (hasTestLabel(parcels)) return
       const to = (await recipientsOf(tools.caller, shipment.partyId)).map(({ email: address, contactId, language }) => ({ email: address, contactId, language }))
       if (to.length === 0) return
+      // No mail can go from this company: the task of the papers' link says it (documents/by-hand.ts); nothing to try again here.
+      if (!(await tools.caller.withClient((client) => companyNewsReady(client, shipment.companyId)))) return
       const runtimeEmail = email()
       try {
         await makeTrackingLinks({

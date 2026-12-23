@@ -62,9 +62,10 @@ export interface Source {
   /** Its rolls move by their own tags. */
   readonly inRolls: boolean
 }
+/** What lies in the house; what is at a workshop or on a lorry is moved by its own page. */
 export function sourcesOf(lying: readonly LyingPart[]): Source[] {
   const parts = new Map<string, LyingPart[]>()
-  for (const part of lying) {
+  for (const part of lying.filter((entry) => !entry.place.away)) {
     const key = `${part.place.id}|${part.hold === null ? 'ok' : 'hold'}`
     parts.set(key, [...(parts.get(key) ?? []), part])
   }
@@ -86,6 +87,8 @@ export function sourcesOf(lying: readonly LyingPart[]): Source[] {
     })
     .sort((a, b) => Number(a.onHold) - Number(b.onHold) || compareDecimals(b.quantity, a.quantity) || a.code.localeCompare(b.code))
 }
+/** Where of it is outside the house, each place once. */
+export const awayOf = (lying: readonly LyingPart[]): string[] => [...new Set(lying.filter((part) => part.place.away).map((part) => part.place.name))]
 /** The reasons it is on hold, each once, for the panel's note. */
 export const holdsOf = (lying: readonly LyingPart[]) => [...new Map(lying.flatMap((part) => (part.hold ? [[`${part.hold.why}|${part.hold.note ?? ''}`, { ...part.hold, place: part.place.code, lot: part.lot }] as const] : []))).values()]
 
@@ -104,11 +107,16 @@ export interface GiveDraft {
 }
 export const needKey = (need: OrderNeed): string => need.orderId ?? need.workOrderId ?? ''
 /** Usable leather, hide by hide: a customer's own is given like the rest (the server refuses it to another customer). */
-export const giveHides = (item: StockItem): LyingPart[] => item.lying.filter((part) => part.hide !== null && part.hold === null && !part.place.blocked)
-export const usableOf = (item: StockItem): string => sumDecimals(item.lying.filter((part) => part.hold === null && !part.place.blocked).map((part) => asDecimal(part.quantity)))
+export const giveHides = (item: StockItem): LyingPart[] => item.lying.filter((part) => part.hide !== null && part.hold === null && !part.place.blocked && !part.place.away)
+export const usableOf = (item: StockItem): string => sumDecimals(item.lying.filter((part) => part.hold === null && !part.place.blocked && !part.place.away).map((part) => asDecimal(part.quantity)))
+/** What the window can give: tagged rolls are the cutting table's, roll by roll. */
+export const looseOf = (item: StockItem): string => {
+  const loose = item.item.tracking === 'HIDE' ? usableOf(item) : subtractDecimals(usableOf(item), asDecimal(item.numbers.inRolls))
+  return zero(loose) ? '0' : loose
+}
 const amountFor = (item: StockItem, need: OrderNeed | undefined, comma: boolean): string => {
   if (!need || item.item.tracking === 'HIDE') return ''
-  const amount = smaller(asDecimal(need.needs), usableOf(item))
+  const amount = smaller(asDecimal(need.needs), looseOf(item))
   return zero(amount) ? '' : typed(amount, comma)
 }
 export function giveDraft(item: StockItem, comma: boolean, orderId?: string): GiveDraft {
@@ -140,7 +148,7 @@ export function giveHeld(item: StockItem, draft: GiveDraft): Phrase | null {
   if (!need) return { key: 'give.held.order' }
   const amount = giveAmount(item, draft)
   if (amount === null || zero(amount)) return { key: item.item.tracking === 'HIDE' ? 'give.held.hides' : 'give.held.amount' }
-  if (compareDecimals(amount, usableOf(item)) > 0) return { key: 'give.held.there' }
+  if (compareDecimals(amount, looseOf(item)) > 0) return { key: zero(item.numbers.inRolls) ? 'give.held.there' : 'give.held.rolls' }
   if (isOver(item, draft) && !item.may.over) return { key: 'give.held.over', params: { order: need.number } }
   if (isOver(item, draft) && draft.overReason.trim().length < 3) return { key: 'give.held.why' }
   if (draft.shadeAsked && draft.shadeReason.trim().length < 3) return { key: 'give.held.shade' }
@@ -301,7 +309,7 @@ export function backButton(act: Act, today: string, dayOf: (at: string) => strin
   return act.kind !== 'COUNTED' && dayOf(act.at) === today ? 'UNDO' : 'ASK'
 }
 /** Why there is no button, where a word helps. */
-export const noBackWord = (why: NoBackWhy): string | null => (why === 'CUT' ? 'undo.cut' : why === 'TAKEN_BACK' ? 'undo.taken' : why === 'SIGNED' ? 'undo.signed' : null)
+export const noBackWord = (why: NoBackWhy): string | null => (why === 'CUT' ? 'undo.cut' : why === 'PART_BACK' ? 'undo.partBack' : why === 'TAKEN_BACK' ? 'undo.taken' : why === 'SIGNED' ? 'undo.signed' : why === 'QUALITY' ? 'undo.quality' : why === 'WAITS' ? 'undo.waits' : null)
 
 // ---- refusals ----
 const pathsOf = (error: ApiError): string[] => error.issues.map(issuePath)
@@ -315,7 +323,7 @@ export function refusalOf(error: unknown): { readonly codes: readonly string[]; 
 const GIVE_KNOWN = ['NOT_ENOUGH', 'MORE_THAN_NEEDED', 'ON_HOLD', 'NOT_HERE', 'NO_WORK', 'SHADE_LOT', 'OUT_OF_SHADE', 'RESERVED_FOR_OTHER', 'LOCATION_BLOCKED', 'NOT_OPEN'] as const
 const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'LOCATION_BLOCKED'] as const
 const COUNT_KNOWN = ['CHANGED', 'TOO_MANY', 'NOTHING', 'BEING_COUNTED', 'LOCATION_BLOCKED'] as const
-const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'MAY_NOT', 'LOCATION_BLOCKED'] as const
+const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'PART_BACK', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT', 'BEING_COUNTED', 'CHANGED', 'LOCATION_BLOCKED'] as const
 export type ActWindow = 'give' | 'move' | 'count' | 'back'
 const KNOWN: Readonly<Record<ActWindow, readonly string[]>> = { give: GIVE_KNOWN, move: MOVE_KNOWN, count: COUNT_KNOWN, back: BACK_KNOWN }
 /** What a window says when the server answers no: in our words from its code, never the server's sentence. */
@@ -324,6 +332,7 @@ export function problemOf(window: ActWindow, error: unknown, say: (quantity: str
   if (error.kind === 'unavailable') return { key: 'problem.lost' }
   const refusal = refusalOf(error)
   const code = refusal?.codes.find((entry) => KNOWN[window].includes(entry))
+  if (code === 'NOT_ENOUGH' && window === 'give' && !zero(refusal!.facts['inRolls'] ?? '0')) return { key: 'give.problem.NOT_ENOUGH_ROLLS', params: { free: say(refusal!.facts['free'] ?? '0'), rolls: say(refusal!.facts['inRolls']!) } }
   if (code === 'NOT_ENOUGH' && window === 'give') return zero(refusal!.facts['onHold'] ?? '0') ? { key: 'give.problem.NOT_ENOUGH', params: { free: say(refusal!.facts['free'] ?? '0') } } : { key: 'give.problem.NOT_ENOUGH_HOLD', params: { free: say(refusal!.facts['free'] ?? '0'), hold: say(refusal!.facts['onHold']!) } }
   if (code === 'MORE_THAN_NEEDED') return { key: 'give.problem.MORE_THAN_NEEDED', params: { needs: say(refusal!.facts['needs'] ?? '0') } }
   if (code === 'LOCATION_BLOCKED') return { key: 'problem.blocked' }

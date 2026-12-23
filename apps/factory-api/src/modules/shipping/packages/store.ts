@@ -123,8 +123,12 @@ export const shipToOfPackage = (pack: Pick<PackageRow, 'toName' | 'toLines' | 't
  * over the order's address when the shipment is sent on, also on its delivery note.
  */
 export async function askedAddressOf(db: Reader, shipmentId: string): Promise<Record<string, string> | null> {
-  const line = await db.packageLine.findFirst({ where: { warehouseShipmentId: shipmentId, takenOutAt: null, answer: 'KEEP', package: { state: 'CONFIRMED' } }, select: { package: { select: { toName: true, toLines: true, toPostcode: true, toCity: true, toCountry: true, toPhone: true } } } })
-  return line ? shipToOfPackage(line.package) : null
+  return (await askedAddressesOf(db, [shipmentId])).get(shipmentId) ?? null
+}
+export async function askedAddressesOf(db: Reader, shipmentIds: readonly string[]): Promise<Map<string, Record<string, string> | null>> {
+  if (shipmentIds.length === 0) return new Map()
+  const lines = await db.packageLine.findMany({ where: { warehouseShipmentId: { in: [...shipmentIds] }, takenOutAt: null, answer: 'KEEP', package: { state: 'CONFIRMED' } }, select: { warehouseShipmentId: true, package: { select: { toName: true, toLines: true, toPostcode: true, toCity: true, toCountry: true, toPhone: true } } } })
+  return new Map(lines.map((line) => [line.warehouseShipmentId!, shipToOfPackage(line.package)]))
 }
 
 // ---- its shipments ------------------------------------------------------------------------------------------------------------

@@ -12,7 +12,8 @@ import { amountText, DOC_TYPE_WORDS, type InvoiceDocType } from '../invoices'
  *   invoiced     every garment shipped billed by an issued TD01 or TD24 (none less, none more);
  *   documents    every fiscal document of the order (its TD01/TD24 invoices, the TD02s of its deposit requests, the
  *                TD04s that credit them) reached the customer's side at SDI: DELIVERED or NOT_DELIVERABLE (the latter
- *                is a valid invoice in the customer's tax drawer; B-W1-50) — never on ISSUED alone;
+ *                is a valid invoice in the customer's tax drawer; B-W1-50) — on ISSUED alone only for a company without a way to
+ *                the tax office, where nothing else ever comes back;
  *   deposits     every issued TD02 deducted in full on the order's invoices (less its credit notes), and no deposit
  *                paid without its deposit invoice when its request asks for one;
  *   money        the balance (the invoices' gross less their credit notes less what is paid on them, less the small
@@ -68,6 +69,10 @@ export interface SettlementDepositInvoice {
 }
 
 export interface SettlementFacts {
+  /** False: a company outside Italy, no document of it goes to a tax office: they end at ISSUED. Absent: they go there. */
+  readonly taxOffice?: boolean
+  /** Issued documents a person said went another way (their bookkeeper sent the file): they end at ISSUED too. */
+  readonly sentElsewhere?: ReadonlySet<string>
   readonly order: { readonly id: string; readonly number: string; readonly status: string; readonly currency: string }
   readonly lines: readonly SettlementLine[]
   /** Garments on SHIPPED or DELIVERED shipments, per order line and size. */
@@ -181,11 +186,13 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
 
   // Every fiscal document at the customer's side.
   const documents = [
-    ...facts.invoices.map((invoice) => ({ docType: invoice.docType, number: invoice.number, status: invoice.status })),
-    ...facts.depositInvoices.map((invoice) => ({ docType: 'TD02' as const, number: invoice.number, status: invoice.status })),
-    ...facts.creditNotes.map((note) => ({ docType: 'TD04' as const, number: note.number, status: note.status })),
+    ...facts.invoices.map((invoice) => ({ id: invoice.id, docType: invoice.docType, number: invoice.number, status: invoice.status })),
+    ...facts.depositInvoices.map((invoice) => ({ id: invoice.id, docType: 'TD02' as const, number: invoice.number, status: invoice.status })),
+    ...facts.creditNotes.map((note) => ({ id: note.id, docType: 'TD04' as const, number: note.number, status: note.status })),
   ]
-  const pending = documents.filter((document) => !FINAL.has(document.status))
+  // Outside Italy nothing says "delivered": an issued document is final. In Italy the file IS the invoice: without a connection a person says
+  // that it went another way, and until then an order does not look finished while its invoice is nowhere.
+  const pending = documents.filter((document) => !FINAL.has(document.status) && !(document.status === 'ISSUED' && (facts.taxOffice === false || facts.sentElsewhere?.has(document.id))))
   const documentsFinal = pending.length === 0
   if (pending.length > 0) {
     add('AT_SDI', `Not delivered by SDI yet: ${pending.map((document) => `${DOC_TYPE_WORDS[document.docType].toLowerCase()} ${document.number ?? '(draft)'} (${document.status})`).join(', ')}.`)

@@ -4,14 +4,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
-import type { Locale } from '../../../../lib/i18n/locales'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { inItsPlace, onlyReplaces } from '../../../_shared/design-look/replaces'
 import { askApproval, readRecordRequests, type OfficeRequest } from '../../../../record-panels/approvals/api'
 import { getParty } from '../../quotes/api'
 import { confirmationRecipient } from '../depth/model'
 import { romeToday } from '../model'
-import { flowWordsFor, useFlowWords } from '../record/flow-words'
+import { designQuestion, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
 import { designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
 import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
@@ -95,11 +94,10 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       setProblem(null)
       setLinkOnce(null)
       setWithOffice(false)
-      const say = flowWordsFor(send.language as Locale, 'outside')
       // The confirmation's recipient (a party read refused or failed: none — the portal task, and the link once).
       const recipient = partyId ? getParty(api, partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
       recipient
-        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
+        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
         .then((answer) => {
           setWarnings(null)
           setLooking(false)

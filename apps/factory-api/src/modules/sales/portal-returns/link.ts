@@ -30,6 +30,7 @@ import { COMPLAINT_RECORD, LINE_RECORD, readComplaint, readLines, readReturn, RE
 import { complaintRecord, listCases, returnReasons, returnRecord } from './views'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
 import { ordersOfShipment } from '../../shipping/shipments/orders-of'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * "Report a problem" by link (B-W2b-192; SAL-334 by link; design links.claim, its screen SCR-197 is B-W2b-198's): a CLAIM
@@ -293,7 +294,7 @@ const RENEW_COALESCE_MS = 10 * 60_000
  * in the last 10 minutes → a new claim link to the same address, mailed (FAKE locally). The outcome code is only logged.
  */
 export async function renewClaimLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

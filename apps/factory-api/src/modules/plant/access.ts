@@ -1,6 +1,7 @@
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PLANT_MACHINES_MANAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
+import type { RepairRefusal } from '@nexus/factory-domain/plant/repairs/rules'
 import type { DepthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
 import type { PlantRefusal } from '@nexus/factory-domain/plant/rules'
 import type { CommandCaller } from '../../core/command'
@@ -70,7 +71,7 @@ export function assertManageLists(context: OfficeContext): void {
 }
 
 /** A plant rule's refusal: W2a's (PLANT_REFUSALS) or the requests and jobs in depth's (B-W2b-96, DEPTH_REFUSALS). */
-export type AnyPlantRefusal = PlantRefusal | DepthRefusal
+export type AnyPlantRefusal = PlantRefusal | DepthRefusal | RepairRefusal
 
 export class PlantRefusedError extends ConflictError {
   override name = 'PlantRefusedError'

@@ -425,6 +425,9 @@ model SizeScale {
   /// W2b-4 (B-W2b-210; PRD-049): 1, or 2 for size and fit ("52 Long"): then every size of the scale is one size in one
   /// fit (code "52L", fitCode "L"), so a size is still one code everywhere. Changes only while the scale has no size.
   dimensions  Int          @default(1)
+  /// The body measures of its sizes are the usual ones for clothes, written by "Fill in the usual things": a start value nobody of the
+  /// maker has looked at yet. False once somebody said that they are right, or wrote their own.
+  usualMeasures Boolean    @default(false)
   status      MasterStatus @default(ACTIVE)
   version     Int          @default(1)
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
@@ -1410,6 +1413,8 @@ model RouteTemplate {
   steps   RouteTemplateStep[]
   // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the order structures whose route it is.
   orderStructures OrderStructure[] @relation("OrderStructureRouteTemplate")
+  // The kinds of product that take it.
+  productTypes ProductTypeProfile[] @relation("ProductTypeProfileRoute")
 
   // The target of its steps' reference.
   @@unique([tenantId, id])

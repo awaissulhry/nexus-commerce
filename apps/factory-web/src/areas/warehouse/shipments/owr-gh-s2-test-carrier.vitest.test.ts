@@ -35,13 +35,13 @@ describe('owr-gh-s2-test-carrier: TEST is never shown as a carrier booking', () 
     expect(read('./record/ShipmentRecord.tsx')).toContain("onRefused: askOverride(t(labels?.value?.testMode ? 'step.buyLabelsTest' : 'step.buyLabels', { count }), (next) => buy(next))")
   })
 
-  it('C3: the carrier connection words name who connects it (Nexus support) and the way to ship now — never a door that is not there', () => {
+  it('C3: the carrier connection words say that there is no account and the way to ship now — never a helper or a door that is not there', () => {
     for (const locale of ['en', 'it'] as const) {
       const setup = CATALOGUE[locale]['shipping-setup']!
       const body = setup['connection.empty.body']!
-      expect(body, `${locale} connection.empty.body`).toMatch(locale === 'en' ? /Nexus support connects one/ : /Lo collega l'assistenza Nexus/)
+      expect(body, `${locale} connection.empty.body`).not.toMatch(/Nexus support|assistenza Nexus/)
       expect(body).toMatch(locale === 'en' ? /type its tracking number/ : /numero di tracciamento/)
-      expect(setup['connection.where'], `${locale} connection.where`).toMatch(locale === 'en' ? /Nexus support connects it/ : /l'assistenza Nexus lo collega/)
+      expect(setup['connection.where'], `${locale} connection.where`).not.toMatch(/Nexus support|assistenza Nexus/)
       expect(CATALOGUE[locale]['warehouse-dispatch']!['test.refusal.NO_CARRIER_ACCOUNT'], `${locale} test.refusal.NO_CARRIER_ACCOUNT`).not.toMatch(/Admin › Connessioni e API\)|Admin › Connections & API\)/)
     }
   })

@@ -112,6 +112,8 @@ export interface SalesOrderFacts {
   readonly releasedPieces?: ReleasedPieces
   /** Is it settled? (CLOSED) */
   readonly settlement?: SettlementAnswer
+  /** A person opened it again after it was closed: only a person closes it now. */
+  readonly openedAgain?: boolean
   /** The reason a person gave: a cancellation, a ready by hand (kept; B-OO-002: it never opens READY), a close while not settled. */
   readonly reason?: string | null
   /**
@@ -242,7 +244,8 @@ export function followMoves(status: SalesOrderStatus, facts: SalesOrderFacts): S
   else if (shipped === 'PARTLY') step('PARTLY_SHIPPED')
   // B-W2b-398 (LOG-067): delivered before it closes, so the delivery time (and the terms that run from it) is kept.
   if (current === 'SHIPPED' && facts.delivered === true) step('DELIVERED')
-  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true) step('CLOSED')
+  // An order a person opened again is closed by a person: what they opened it for is not in these facts.
+  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true && facts.openedAgain !== true) step('CLOSED')
   return moves
 }
 

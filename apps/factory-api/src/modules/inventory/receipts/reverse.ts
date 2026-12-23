@@ -17,6 +17,7 @@ import { blockersOf, reachesSupplier, receiptDetail } from './read'
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
+import { untoldGoesToo } from './untold'
 
 /**
  * Reverse a posted goods receipt (B-W1-32; SCM-121; design rc-reverse): the office, with inventory.reverse and the
@@ -52,6 +53,7 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
     { name: 'inventory.reverseReceipt', idempotencyKey, input: { receiptId, ...body }, record: { type: 'GoodsReceipt', id: found.id, expectedVersion: body.version } },
     async (tools) => {
       const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
+      await untoldGoesToo(tools, receipt)
       return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
     },
   )

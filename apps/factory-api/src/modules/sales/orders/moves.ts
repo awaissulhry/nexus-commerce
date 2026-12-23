@@ -19,10 +19,11 @@ import { assertSeesPage } from './access' // owr-s2-1 O16: the order page's "not
 import { impactView, readCancelFacts } from './impact'
 import { cancelScheduleInCommand } from './schedule'
 import { orderSettlement } from './settlement'
-import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow } from './store'
+import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow, type Reader } from './store'
 import { orderView, withLinePictures, type OrderView } from './views'
 // B-SA-035: the lines' pictures (read with the order, presigned after the read).
 import { linePictureFiles, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
+import { openPiecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 // B-W2b-317 (PLN-173): a typed promise change writes the lines' promise history.
 import { typedPromiseRowsInCommand } from '../../planning/promise-keep/typed'
 // B-W2b-303: a waiting order's request withdrawn when it is cancelled.
@@ -93,17 +94,22 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
   // B-SA-034: the reader, so the live watch list names only the work orders it reaches.
   const context = caller.factoryContext
   const viewer = context && context.audience === 'office' ? actorOf(context) : null
-  const { view, pictures } = await caller.withClient(async (client) => {
+  const { view, pictures, own } = await caller.withClient(async (client) => {
     const order = (await readOrder(client, orderId))!
     // B-OP-020: and the office reader, so the open requests for a yes are the ones it may see and decide.
     const whole = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
     // N22 (session 6): the factory's designer reads the order without its addresses, unless the customer's Admin shares them.
     const view = context && context.audience === 'office' ? orderAddressesFor(whole, await officeSees(client, context, order, { salesOrderId: order.id })) : whole
     // B-SA-035: each colour line's picture the reader may open (files.read), read with the order.
-    return { view, pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>() }
+    return {
+      view,
+      pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>(),
+      // The picture its baskets show comes first: the design of the line (production/baskets/pictures.ts), one the reader may open.
+      own: viewer ? await openPiecePicturesOf(client, viewer, view.lines.map((line) => line.id)) : new Map<string, BasketPicture>(),
+    }
   })
   // B-SA-035: the small previews' addresses outside the read, one presign per distinct file.
-  return pictures.size === 0 ? view : withLinePictures(view, pictures, await smallAddresses(caller, [...pictures.values()]))
+  return pictures.size + own.size === 0 ? view : withLinePictures(view, pictures, await smallAddresses(caller, [...pictures.values()]), await pictureViews(caller, own))
 }
 
 // B-SA-001: the payload names the order's customer, the order row's own (read on the server), never a caller's value.
@@ -441,6 +447,16 @@ class NothingToFollow extends DomainError {
 }
 
 /**
+ * A person took the closing of the order back (history row `orders.closeBack`) and nobody closed it since: what they opened it for is not in
+ * its facts, so the app does not close it again by itself.
+ */
+async function openedByPerson(db: Reader, orderId: string): Promise<boolean> {
+  const opened = await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, action: 'orders.closeBack' }, orderBy: { id: 'desc' }, select: { id: true } })
+  if (!opened) return false
+  return (await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, id: { gt: opened.id }, after: { path: ['status'], equals: 'CLOSED' } }, select: { id: true } })) === null
+}
+
+/**
  * The moves the facts ask for now (factory-domain `followMoves`): CONFIRMED → IN_PRODUCTION when a work order of its lines
  * was released; → READY when quality released every ordered piece (and nothing left yet); → PARTLY_SHIPPED / SHIPPED from
  * the shipped quantities (SHIPPED back to PARTLY_SHIPPED when a shipment came back); a SHIPPED order the settlement port
@@ -462,7 +478,7 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
   const planned = await caller.withClient(async (client) => {
     const order = await readOrder(client, orderId)
     if (!order) return []
-    return plan(order.status, moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)))
+    return plan(order.status, { ...moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)), openedAgain: await openedByPerson(client, orderId) })
   })
   if (planned.length === 0) return { moved: [] }
   try {
@@ -470,7 +486,7 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
       const { tx, now } = tools
       const locked = await lockOrder(tx, orderId)
       const order = (await readOrder(tx, orderId))!
-      const facts = moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order))
+      const facts = { ...moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order)), openedAgain: await openedByPerson(tx, orderId) }
       const moves = plan(locked.status, facts)
       if (moves.length === 0) throw new NothingToFollow()
       let from = locked.status

@@ -186,6 +186,16 @@ describe('reading the floor rules (SCR-074)', () => {
     expect(bySite.get(A.siteB1)).toMatchObject({ rules: { scanSubject: 'STATION', legalBasis: null }, status: { readyForFloor: true, notes: ['Scans and cut logs name the station only, never the worker.'] } })
   })
 
+  it('says whether the Italian article asks its answers at the site: its own address’s country, else its company’s', async () => {
+    const seen = async () => (await manager.browser.get(`/production/settings/${A.siteA1}`)).body.inItaly
+    const [before] = await admin(`SELECT address FROM "Site" WHERE id = $1`, [A.siteA1])
+    expect(await seen()).toBe(true)
+    await admin(`UPDATE "Site" SET address = '{"line1":"1 Seed Road","postalCode":"51310","city":"Sialkot","country":"PK"}' WHERE id = $1`, [A.siteA1])
+    expect(await seen()).toBe(false)
+    await admin(`UPDATE "Site" SET address = $2 WHERE id = $1`, [A.siteA1, before!.address === null ? null : JSON.stringify(before!.address)])
+    expect(await seen()).toBe(true)
+  })
+
   it('one site: what the switch reaches, in counts (open work orders, workers yet to acknowledge, devices without a station)', async () => {
     const answer = await manager.browser.get(`/production/settings/${A.siteA1}`)
     expect(answer.status).toBe(200)
@@ -448,5 +458,55 @@ describe('the standard bundle size (MES-065): the office sets it per site, audit
     expect(await status('floorWithOffice', 'POST', url, { standardBundleSize: 9 })).toBe(403)
     expect((await rulesRow(A.siteA1))).toMatchObject({ scanSubject: 'STATION' })
     expect((await admin('SELECT "standardBundleSize" FROM "ProductionSettings" WHERE id = $1', [A.siteA1]))[0]).toEqual({ standardBundleSize: 12 })
+  })
+})
+
+describe('a site outside Italy: the basis is the day the workers got the letter, a kind of its own', () => {
+  const LETTER = { kind: 'WORKERS_INFORMED', reference: 'The workers got the letter on 2026-12-20' }
+  const OPINION = { kind: 'NOT_REQUIRED', reference: 'Opinion of a made-up lawyer, 2026-12-01' }
+  const place = (country: string) => JSON.stringify({ line1: '1 Seed Road', postalCode: '51310', city: 'Seedpur', country })
+  const plant = async (code: string, country: string) => {
+    const id = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind, address) SELECT $1, "tenantId", "companyId", $3, 'Seed plant ' || $3, 'PLANT', $4 FROM "Site" WHERE id = $2`, [id, A.siteA1, code, place(country)])
+    return id
+  }
+
+  it('takes the letter and none of the article’s three answers; Italy the other way round; the history keeps the kind', async () => {
+    const [abroad, italy] = [await plant('ABROAD', 'PK'), await plant('HOME', 'IT')]
+    const record = (site: string, body: Json) => manager.browser.post(`/production/settings/${site}/legal-basis`, body)
+    expect((await manager.browser.get(`/production/settings/${abroad}`)).body).toMatchObject({ inItaly: false, status: { readyForFloor: false } })
+    const refused = await record(abroad, OPINION)
+    expect(refused.status).toBe(400)
+    expect(refused.body.error.issues).toEqual([{ path: 'body/kind', message: expect.stringContaining('stands outside Italy') }])
+    expect((await record(abroad, { ...LETTER, reference: 'We told them' })).body.error.issues.map((issue: Json) => issue.path)).toEqual(['body/reference'])
+    const kept = await record(abroad, LETTER)
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+    expect(kept.body).toMatchObject({ change: 'BASIS_RECORDED', rules: { legalBasis: LETTER }, status: { readyForFloor: true } })
+    expect((await auditRows(abroad)).at(-1)).toMatchObject({ action: 'production.recordLegalBasis', after: { monitoringBasis: LETTER.kind, monitoringReference: LETTER.reference } })
+    const inItaly = await record(italy, LETTER)
+    expect(inItaly.body.error.issues).toEqual([{ path: 'body/kind', message: expect.stringContaining('stands in Italy') }])
+    expect((await record(italy, OPINION)).status).toBe(200)
+  })
+
+  it('the database holds the same rule for every login, when a basis is recorded; a site that moves keeps its basis and its other rules change on', async () => {
+    const [abroad, italy] = [await plant('ABROAD2', 'PK'), await plant('HOME2', 'IT')]
+    const insert = (site: string, basis: { kind: string; reference: string }) =>
+      admin(`INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "monitoringBasis", "monitoringReference", "monitoringRecordedAt") SELECT id, "tenantId", "companyId", id, $2::"MonitoringBasis", $3, now() FROM "Site" WHERE id = $1`, [site, basis.kind, basis.reference])
+    await expect(insert(abroad, OPINION)).rejects.toThrow(/stands outside Italy/)
+    await expect(insert(italy, LETTER)).rejects.toThrow(/stands in Italy/)
+    await insert(italy, OPINION)
+    await insert(abroad, LETTER)
+    await expect(admin(`UPDATE "ProductionSettings" SET "monitoringBasis" = 'UNION_AGREEMENT', "monitoringReference" = 'Agreement 1' WHERE id = $1`, [abroad])).rejects.toThrow(/stands outside Italy/)
+    // Without an address of its own the company's country counts (Italy).
+    await admin('UPDATE "Site" SET address = NULL WHERE id = $1', [abroad])
+    await admin('UPDATE "ProductionSettings" SET "standardBundleSize" = 9 WHERE id = $1', [abroad])
+    expect(await rulesRow(abroad)).toMatchObject({ monitoringBasis: 'WORKERS_INFORMED' })
+    const seen = (await manager.browser.get(`/production/settings/${abroad}`)).body
+    expect(seen).toMatchObject({ inItaly: true, rules: { legalBasis: LETTER, standardBundleSize: 9 }, status: { readyForFloor: true } })
+    await expect(admin(`UPDATE "ProductionSettings" SET "monitoringReference" = 'The workers got the letter on 2026-12-21' WHERE id = $1`, [abroad])).rejects.toThrow(/stands in Italy/)
+    // Naming workers again is a new decision: it asks for a basis that fits.
+    expect((await manager.browser.post(`/production/settings/${abroad}/scan-subject`, { scanSubject: 'STATION' })).status).toBe(200)
+    const again = await manager.browser.post(`/production/settings/${abroad}/scan-subject`, { scanSubject: 'WORKER', reason: 'By name again.' })
+    expect(again.body.error.issues.map((issue: Json) => issue.path)).toEqual(['body/legalBasis'])
   })
 })

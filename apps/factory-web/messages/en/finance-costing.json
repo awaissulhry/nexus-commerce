@@ -46,9 +46,7 @@
     "stock": "Stock value",
     "stockHint": "Every stock move valued · Finance reports",
     "unvalued_one": "{count} move has no value yet · Finance reports",
-    "unvalued_other": "{count} moves have no value yet · Finance reports",
-    "wip": "WIP value",
-    "wipLater": "Comes in a later version"
+    "unvalued_other": "{count} moves have no value yet · Finance reports"
   },
   "noCost": {
     "title": "Amounts need the cost permission",

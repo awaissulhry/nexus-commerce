@@ -202,6 +202,7 @@ export interface MachineRecordActions {
   onEditCancel?: () => void
   onEditApply?: () => void
   onRetire?: () => void
+  onBackInUse?: () => void
   onRetireReason?: (reason: string) => void
   onRetireClose?: () => void
   onRetireSubmit?: () => void

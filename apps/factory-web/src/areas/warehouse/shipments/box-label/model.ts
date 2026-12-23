@@ -28,6 +28,8 @@ export interface BoxLabelActions {
   readonly onType?: (rowId: string, value: string) => void
   readonly onSave?: () => void
   readonly onPrint?: () => void
+  /** The labels of these boxes once more. */
+  readonly onPrintAgain?: (parcelIds: readonly string[]) => void
   readonly onPdf?: () => void
   readonly onRead?: () => void
 }
@@ -36,16 +38,16 @@ export interface BoxLabelActions {
  * What stands on the shipment: nothing without shipping.manage, before the first read, and when there is no row to type and no label
  * to print; the panel; or that they could not be read (with rows read before, the panel stays and says it too).
  */
-export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null; readonly printed?: boolean }): 'hidden' | 'unread' | 'rows' {
+export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null; readonly printed?: boolean; readonly boxes?: BoxLabelModel['boxes'] }): 'hidden' | 'unread' | 'rows' {
   if (!read.manage) return 'hidden'
-  // Labels printed here just now: the panel stays, to say so.
-  if (hasPanel(read.label) || (read.label && read.printed)) return 'rows'
+  // Labels printed here just now, or before: the panel stays, to say so and to print them again.
+  if (hasPanel(read.label) || (read.label && (read.printed || againOf({ label: read.label, boxes: read.boxes ?? null }).length > 0))) return 'rows'
   return read.unread ? 'unread' : 'hidden'
 }
 /** Why the rows were not read; null: this person may not see them (nothing to say, no panel). */
 export const unreadWords = (error: unknown): Words | null => (isApiError(error) && error.kind === 'forbidden' ? null : readWords(error))
 
-export type LabelledBox = Pick<Carton, 'seq' | 'closed' | 'garments' | 'marksCurrent' | 'marksPrintedBefore' | 'marksPrintedAt'>
+export type LabelledBox = Pick<Carton, 'id' | 'seq' | 'closed' | 'garments' | 'marksCurrent' | 'marksPrintedBefore' | 'marksPrintedAt'>
 /**
  * Why some or all labels cannot be printed now (factory-domain labelPrintable; the API's `due` names those that can): no box, boxes the
  * bench has begun and not closed, boxes with nothing in them; or that all are printed. Null: nothing to say, or nothing known of the boxes.
@@ -61,6 +63,13 @@ export function nothingToPrint(model: Pick<BoxLabelModel, 'label' | 'boxes'>): {
   if (left.length > 0) return { key: 'empty', boxes: left.map((box) => box.seq) }
   return due.size === 0 ? { key: 'current', boxes: [] } : null
 }
+
+/**
+ * The boxes whose label is printed and good, until the goods leave: a label that was lost, torn or opened only as a PDF prints again, for all of
+ * them or for one.
+ */
+export const againOf = (model: Pick<BoxLabelModel, 'label' | 'boxes'>): readonly { readonly parcelId: string; readonly number: number }[] =>
+  model.label.editable ? (model.boxes ?? []).filter((box) => box.marksPrintedAt !== null && box.garments > 0 && !model.label.due.some((due) => due.parcelId === box.id)).map((box) => ({ parcelId: box.id, number: box.seq })) : []
 
 /** A row to type, or a label to print; neither: no panel. */
 export const hasPanel = (label: BoxLabel | null): label is BoxLabel => label !== null && (label.values.length > 0 || label.due.length > 0)

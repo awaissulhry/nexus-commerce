@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import { pickLanguage, type NoticeKind } from '@nexus/factory-domain/privacy/notices'
 import { floorPrivacyStatus, floorReadiness, type FloorPrivacyStatus, type FloorReadiness } from '@nexus/factory-domain/privacy/readiness'
 import { floorRulesStatus, scanSubjectOf, type ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
@@ -113,11 +114,11 @@ export async function floorPrivacyReady(db: Pick<CommandTx, 'privacyDpia' | 'pri
  * may read neither the DPIA nor the legal basis. Null: no such site in scope.
  */
 export async function floorReadinessFor(db: Pick<CommandTx, 'privacyDpia' | 'privacyNotice' | 'site' | 'productionSettings'>, siteId: string, now: Date): Promise<FloorReadiness | null> {
-  const site = await db.site.findUnique({ where: { id: siteId }, select: { companyId: true } })
+  const site = await db.site.findUnique({ where: { id: siteId }, select: { companyId: true, address: true, company: { select: { address: true, country: true } } } })
   if (!site) return null
   const rules = await db.productionSettings.findUnique({ where: { id: siteId }, select: { scanSubject: true, monitoringBasis: true } })
   const privacy = await floorPrivacyReady(db, site.companyId, now)
-  return floorReadiness(privacy, floorRulesStatus({ scanSubject: scanSubjectOf(rules as { scanSubject: ScanSubject } | null), basisOnRecord: (rules?.monitoringBasis ?? null) !== null }))
+  return floorReadiness(privacy, floorRulesStatus({ scanSubject: scanSubjectOf(rules as { scanSubject: ScanSubject } | null), basisOnRecord: (rules?.monitoringBasis ?? null) !== null, inItaly: siteCountry(site, site.company) === 'IT' }))
 }
 
 /** The office person's state against their company's staff notice in force (shown once per version at sign-in). */

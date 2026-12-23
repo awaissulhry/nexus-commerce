@@ -55,7 +55,7 @@
       "record": "Record a consultant's yes"
     },
     "gate": {
-      "title": "Generated texts stay drafts until a PPE consultant says yes (GATE-PPE-TEXTS)",
+      "title": "The app’s texts stay drafts until a PPE consultant says yes",
       "body": "A generated declaration, user information or label warning may leave draft only in the languages and for the companies a yes in force covers. The yes is your decision: record it only when the consultant has checked the template. Withdrawing it stops new texts at once; texts issued before stay issued."
     },
     "record": {

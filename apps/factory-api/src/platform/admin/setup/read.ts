@@ -1,22 +1,31 @@
 import type { Prisma } from '@nexus/factory-db'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_LOCATIONS_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
 import { missingStartKinds, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
+import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { PEOPLE_STRUCTURE_MANAGE, PEOPLE_STRUCTURE_VIEW } from '@nexus/factory-domain/people/structure/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { PLANNING_SETTINGS_MANAGE } from '@nexus/factory-domain/planning/settings/permissions'
 import { USUAL_RUN_TIME } from '@nexus/factory-domain/planning/settings/settings'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { missingStarter } from '@nexus/factory-domain/plant/starter'
+import { languageOfWorker } from '@nexus/factory-domain/privacy/floor-languages'
 import { USUAL_SCALES, type UsualScale } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { PRODUCTION_CALLS_MANAGE, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { helpButtonsOf } from '@nexus/factory-domain/production/calls/usual'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
+import { floorRulesStatus, scanSubjectOf } from '@nexus/factory-domain/production/settings/monitoring'
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packaging/permissions'
+import { SHIPPING_SETTINGS_MANAGE, SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { reachesWholeWarehouse } from '../../../modules/inventory/ledger/access'
@@ -24,30 +33,52 @@ import { missingPlacesOf } from '../../../modules/inventory/locations/usual'
 import { mayManageLists, officeOf } from '../../../modules/plant/access'
 import { usualCallsOf } from '../../../modules/production/calls/usual'
 import { mayWrite } from '../../../modules/product/materials/store'
+import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
+import { styleWall } from '../../../modules/product/styles/styles'
+import { LIST_SCOPE } from '../../../modules/sales/pricelists/store'
 import { missingCentres } from '../../../modules/production/departments/make'
+import { missingStations } from '../../../modules/production/departments/stations'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
+import { cartonsOf } from '../../../modules/shipping/usual-cartons'
+import { noticesOf } from '../org/floor-languages'
+import { emergencyOf } from '../../auth/floor/emergency'
 import type { SetupView } from './contract'
 
 /**
  * GET /admin/setup — what a factory has of the usual things and what it lacks, each part read only by who may read it:
  *   numbers      the series one order needs, per active company (numbering.view)
  *   sizes        the size lists (product.styles.view); the usual two are missing only when there is none at all
- *   departments  every department, and the work centres their kinds lack at a plant (as the departments' own read, or who keeps them)
+ *   departments  every department, and the work centres and the stations their kinds lack at a plant (as the departments' own read, or who keeps them)
  *   baskets      the active plants with "Make the baskets when I print" (production.settings.view)
  *   places       the active plants and the usual places each lacks (inventory.locations.view, over every customer: a place names them all)
  *   morningRun   the active plants and when the plan runs there every day (planning.view)
  *   helpCalls    the active sites with a floor, their help calls and the usual ones each lacks, SAFETY first (production.calls.view); one
  *                switched off is not missing, but a site whose SAFETY is off or was never there says so
+ *   emergency    the active sites with a floor and the number to call when someone is badly hurt (devices.view)
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
+ *   cartons      the active companies, their cartons and boxes in use and the usual ones to make while there is none (shipping.settings.view)
+ *   packages     the active companies and whether their customers can ask for a package in the portal (shipping.settings.view); off is a choice
+ *   products     the products that are not archived (product.styles.view)
+ *   prices       is there a price in force: a list's or an agreed one (pricelists.view); never an amount
+ *   customers    the customers and brands that are not archived (parties.view)
+ *   teams        the active plants and their teams that take orders (people.structure.view)
+ *   floorNames   the active sites with a floor and what their records name: with the worker's name the legal basis must be on record
+ *                (production.settings.view)
+ *   languages    the active sites with a floor, their languages, and those a worker reads that are not on yet (sites.view and workers.view)
  * Lists with something of the factory's own in them are the factory's: nothing is ever proposed for them (the size lists, the machines).
  */
+
+const DEVICES_VIEW: Permission = 'devices.view'
+const DEVICES_MANAGE: Permission = 'devices.manage'
 
 export function officeContextOf(caller: CommandCaller): RequestContext {
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   return context
 }
+
+const WORKERS_VIEW = 'workers.view' satisfies Permission
 
 /** A list in use with more than one size ("One size" of a product without sizes is no size list). */
 const isList = (scale: { readonly status: string; readonly _count: { readonly sizes: number } }): boolean => scale.status === 'ACTIVE' && scale._count.sizes > 1
@@ -121,6 +152,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
         may: keepsDepartments,
         departments: rows.map(departmentViewOf),
         missingCentres: keepsDepartments ? (await missingCentres(client, kinds)).map(({ siteId, siteCode, kind }) => ({ siteId, siteCode, kind })) : [],
+        missingStations: keepsDepartments ? (await missingStations(client)).map(({ siteId, siteCode, kind, name }) => ({ siteId, siteCode, kind, name })) : [],
       }
     }
 
@@ -141,7 +173,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       client.site.findMany({
         where: { AND: [scopeWhere(actor, right, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, { kind: { in: [...kinds] }, status: 'ACTIVE' }] },
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
-        select: { id: true, companyId: true, name: true, company: { select: { locale: true } } },
+        select: { id: true, companyId: true, name: true, address: true, company: { select: { locale: true, address: true, country: true } } },
       })
     const mayAt = (right: Permission, site: { readonly id: string; readonly companyId: string }) => can(actor, right, { companyId: site.companyId, siteId: site.id })
 
@@ -181,7 +213,115 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
+    let emergency: SetupView['emergency'] = null
+    if (holds(actor, DEVICES_VIEW)) {
+      const sites = await sitesOf(DEVICES_VIEW, ['PLANT', 'WAREHOUSE'])
+      const numbersOf = await emergencyOf(client, sites.map((site) => site.id))
+      emergency = {
+        sites: sites.map((site) => {
+          const own = numbersOf.get(site.id)!
+          return { siteId: site.id, companyId: site.companyId, name: site.name, number: own.number, start: own.start, confirmed: own.confirmed, may: mayAt(DEVICES_MANAGE, site) }
+        }),
+      }
+    }
+
     const machines: SetupView['machines'] = holds(actor, PLANT_VIEW) ? { may: mayManageLists(office), ...(await missingMachines(client)) } : null
-    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, machines }
+
+    let cartons: SetupView['cartons'] = null
+    if (holds(actor, SHIPPING_SETTINGS_VIEW) || holds(actor, SHIPPING_PACKAGING_MANAGE)) {
+      const right = holds(actor, SHIPPING_SETTINGS_VIEW) ? SHIPPING_SETTINGS_VIEW : SHIPPING_PACKAGING_MANAGE
+      const companies = await client.company.findMany({
+        where: { AND: [scopeWhere(actor, right, { company: 'id' }) as Prisma.CompanyWhereInput, { status: 'ACTIVE' }] },
+        orderBy: { code: 'asc' },
+        select: { id: true, legalName: true, tradeName: true, locale: true },
+      })
+      const boxes = await cartonsOf(client, companies)
+      cartons = {
+        companies: companies.map((company) => ({
+          companyId: company.id,
+          name: company.tradeName ?? company.legalName,
+          boxes: boxes.get(company.id)!.boxes,
+          missing: boxes.get(company.id)!.missing.map((carton) => ({ name: carton.name[company.locale === 'en' ? 'en' : 'it'], lengthCm: Number(carton.innerLengthCm), widthCm: Number(carton.innerWidthCm), heightCm: Number(carton.innerHeightCm), maxWeightKg: Number(carton.maxWeightKg) })),
+          may: can(actor, SHIPPING_PACKAGING_MANAGE, { companyId: company.id }),
+        })),
+      }
+    }
+
+    let packages: SetupView['packages'] = null
+    if (holds(actor, SHIPPING_SETTINGS_VIEW)) {
+      const companies = await client.company.findMany({
+        where: { AND: [scopeWhere(actor, SHIPPING_SETTINGS_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput, { status: 'ACTIVE' }] },
+        orderBy: { code: 'asc' },
+        select: { id: true, legalName: true, tradeName: true },
+      })
+      const rules = await client.packageRule.findMany({ where: { companyId: { in: companies.map((company) => company.id) }, partyId: null, portalOn: true }, select: { companyId: true } })
+      const on = new Set(rules.map((rule) => rule.companyId))
+      packages = { companies: companies.map((company) => ({ companyId: company.id, name: company.tradeName ?? company.legalName, on: on.has(company.id), may: can(actor, SHIPPING_SETTINGS_MANAGE, { companyId: company.id }) })) }
+    }
+
+    let products: SetupView['products'] = null
+    if (holds(actor, PRODUCT_STYLES_VIEW)) {
+      products = { may: holds(actor, PRODUCT_STYLES_MANAGE), count: await client.style.count({ where: { AND: [styleWall(actor), { status: { not: 'ARCHIVED' } }] } }) }
+    }
+
+    let prices: SetupView['prices'] = null
+    if (holds(actor, PRICE_LISTS_VIEW)) {
+      const mine = scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput
+      const withPrices = (status: 'ACTIVE' | 'DRAFT') => client.priceList.count({ where: { AND: [mine, { status: 'ACTIVE', versions: { some: { status, entries: { some: {} } } } }] } })
+      const listed = await withPrices('ACTIVE')
+      const agreed = listed > 0 ? 0 : await client.agreedPrice.count({ where: { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.AgreedPriceWhereInput, { state: 'AGREED' }] } })
+      const ready = listed + agreed > 0
+      prices = { may: holds(actor, PRICE_LISTS_MANAGE), ready, draft: ready ? false : (await withPrices('DRAFT')) > 0 }
+    }
+
+    let customers: SetupView['customers'] = null
+    if (holds(actor, PARTIES_VIEW)) {
+      const mine = scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput
+      customers = { may: holds(actor, PARTIES_MANAGE), count: await client.party.count({ where: { AND: [mine, { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: { not: 'ARCHIVED' } }] } }) }
+    }
+
+    let teams: SetupView['teams'] = null
+    if (holds(actor, PEOPLE_STRUCTURE_VIEW)) {
+      const sites = await sitesOf(PEOPLE_STRUCTURE_VIEW, ['PLANT'])
+      const rows = await client.team.groupBy({ by: ['siteId'], where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE', takesOrders: true }, _count: { _all: true } })
+      const at = new Map(rows.map((row) => [row.siteId, row._count._all]))
+      teams = { sites: sites.map((site) => ({ siteId: site.id, companyId: site.companyId, name: site.name, teams: at.get(site.id) ?? 0, may: mayAt(PEOPLE_STRUCTURE_MANAGE, site) })) }
+    }
+
+    let floorNames: SetupView['floorNames'] = null
+    if (holds(actor, PRODUCTION_SETTINGS_VIEW)) {
+      const sites = await sitesOf(PRODUCTION_SETTINGS_VIEW, ['PLANT', 'WAREHOUSE'])
+      const rules = new Map((await client.productionSettings.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: { id: true, scanSubject: true, monitoringBasis: true } })).map((row) => [row.id, row]))
+      floorNames = {
+        sites: sites.map((site) => {
+          const row = rules.get(site.id) ?? null
+          const scanSubject = scanSubjectOf(row)
+          const inItaly = siteCountry(site, site.company) === 'IT'
+          const { readyForFloor } = floorRulesStatus({ scanSubject, basisOnRecord: (row?.monitoringBasis ?? null) !== null, inItaly })
+          return { siteId: site.id, companyId: site.companyId, name: site.name, state: readyForFloor ? (scanSubject === 'STATION' ? ('STATION' as const) : ('NAMES' as const)) : ('NO_BASIS' as const), inItaly, may: mayAt(PRODUCTION_SETTINGS_MANAGE, site) }
+        }),
+      }
+    }
+
+    let languages: SetupView['languages'] = null
+    if (holds(actor, SITES_VIEW) && holds(actor, WORKERS_VIEW)) {
+      const sites = (await sitesOf(SITES_VIEW, ['PLANT', 'WAREHOUSE'])).filter((site) => mayAt(WORKERS_VIEW, site))
+      const locales = new Map((await client.site.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: { id: true, floorLocales: true } })).map((row) => [row.id, row.floorLocales]))
+      const read = await client.worker.groupBy({ by: ['siteId', 'locale'], where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE' }, orderBy: [{ siteId: 'asc' }, { locale: 'asc' }], _count: { _all: true } })
+      const letters = await noticesOf(client, sites.map((site) => site.companyId))
+      languages = {
+        sites: sites.map((site) => {
+          const current = locales.get(site.id) ?? []
+          const letter = letters.get(site.companyId)?.locales ?? null
+          const waiting = read.flatMap((row) => {
+            const state = row.siteId === site.id ? languageOfWorker(row.locale, { current, noticeLanguages: letter }) : 'THERE'
+            return state === 'ON' || state === 'WAITS' ? [{ locale: row.locale, workers: row._count._all, letter: letter?.includes(row.locale) ?? false }] : []
+          })
+          return { siteId: site.id, companyId: site.companyId, name: site.name, locales: [...current], waiting, may: mayAt(SITES_MANAGE, site) }
+        }),
+      }
+    }
+
+    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, machines, cartons, packages, products, prices, customers, teams, floorNames, languages }
   })
 }

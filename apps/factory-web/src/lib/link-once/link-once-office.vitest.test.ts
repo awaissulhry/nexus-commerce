@@ -13,7 +13,7 @@ describe('LinkOnce on an office page (only the shell catalogue loaded)', () => {
   it('the order page’s design door with a link once: its words, no raw key (en + it)', () => {
     const door = createElement(SendDesignDoor, { design: { state: 'WAITS', may: true, held: null, busy: false, problem: null, linkOnce: 'https://example.test/approve/abc' } })
     const en = textOf(renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, door)))
-    expect(en).toContain('Not sent by e-mail: this company has no sending address yet.')
+    expect(en).toContain('Not sent by e-mail. Pass this link on yourself')
     expect(en).toContain('Copy the link')
     for (const raw of ['label', 'said', 'copy', 'link-once.']) expect(en.split(/\s+/), raw).not.toContain(raw)
     const it = textOf(renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell']) }, door)))

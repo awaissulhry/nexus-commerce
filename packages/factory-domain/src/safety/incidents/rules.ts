@@ -54,8 +54,6 @@ export type FilingState = (typeof FILING_STATES)[number]
 
 export const INCIDENT_LAW = 'D.Lgs. 81/2008 art. 18 c.1 r'
 export const PROTECTED_LAW = 'GDPR art. 9'
-/** design floor.incident "Someone badly hurt?": "Call 112 first". */
-export const EMERGENCY_NUMBER = '112'
 
 /** The INAIL rule (design plant.incidents "What the law asks"; D.Lgs. 81/2008 art. 18 c.1 r). */
 export const INAIL_RULE = Object.freeze({
@@ -194,6 +192,10 @@ export const INCIDENT_REFUSALS = [
   'FILED_BEFORE_EVENT',
   'PHOTOS_FULL',
   'PHOTO_WINDOW',
+  // The call for a hurt person it came from: one report of a call.
+  'CALL_HAS_REPORT',
+  'HAS_OTHER_CALL',
+  'CALL_OPEN',
 ] as const
 export type IncidentRefusalCode = (typeof INCIDENT_REFUSALS)[number]
 export interface IncidentRefusal {
@@ -241,6 +243,9 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   FILED_BEFORE_EVENT: 'A filing is sent after the incident happened.',
   PHOTOS_FULL: 'A report from a tablet takes up to 4 photos; the office adds more.',
   PHOTO_WINDOW: 'A tablet adds photos within 30 minutes of its report; later the office adds them.',
+  CALL_HAS_REPORT: 'This call has its report already.',
+  HAS_OTHER_CALL: 'This report came from another call.',
+  CALL_OPEN: 'The call is still open: first somebody goes there.',
 })
 
 export const refusalOf = (code: IncidentRefusalCode, field?: string): IncidentRefusal => ({ code, message: REFUSAL_WORDS[code], ...(field ? { field } : {}) })

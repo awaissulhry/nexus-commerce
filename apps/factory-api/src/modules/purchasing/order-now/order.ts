@@ -128,7 +128,7 @@ async function letItGo(tools: CommandTools, context: OfficeContext, orderId: str
   const passedCodes = await assertGoes(tools, context, order, how, override)
   const waitsForYes = await yesFirst(tools, order.id, context.actorId)
   const goesAt = orderGoesAt(tools.now)
-  tools.audit({ action: 'purchasing.orderGoing', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { how, goesAt: toUtcIso(goesAt), orderVersion: order.version, passedCodes } })
+  tools.audit({ action: ORDER_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { how, goesAt: toUtcIso(goesAt), orderVersion: order.version, passedCodes } })
   tools.emit({ type: 'purchase_order.going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, orderVersion: order.version, how, askedById: context.actorId, passedCodes } })
   return { order: headOf(order), going: { how, goesAt: toUtcIso(goesAt) }, waitsForYes, chat: how === 'WHATSAPP' ? await chatOf(tools, order) : null }
 }
@@ -242,5 +242,6 @@ export async function orderBack(caller: CommandCaller, orderId: string, body: { 
   return result
 }
 
-/** The audit row of an Undo (./going looks for it). */
+/** The audit rows of a press and of an Undo (./going looks for them). */
+export const ORDER_GOING_ACTION = 'purchasing.orderGoing'
 export const ORDER_BACK_ACTION = 'purchasing.orderTakenBack'

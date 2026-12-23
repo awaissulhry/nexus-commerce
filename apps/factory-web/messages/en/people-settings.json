@@ -30,23 +30,23 @@
     "save": "Save the card"
   },
   "rounding": {
-    "title": "Rounding, tolerance and grace",
+    "title": "Rounding and minutes too late",
     "purpose": "How clock events become hours. It counts from each day's next computation; an approved day keeps its figures.",
     "early": "Early clock-in counts from shift start",
     "earlyHint": "Clocking in before the shift adds no time.",
     "fixedBreaks": "Breaks come from the shift",
     "fixedBreaksHint": "Off: people clock out for a break.",
-    "grace": "Lateness grace",
+    "grace": "Minutes too late that do not count",
     "unit": "Minimum overtime unit",
     "round": "Rounding of clock events",
     "roundNone": "None",
     "roundMinutes": "{count} min",
     "auto": "Automatic clock-out",
-    "autoHint": "After the shift ends, plus this tolerance. The day is flagged for a person to look at.",
+    "autoHint": "After the shift ends, plus these minutes. The day is flagged for a person to look at.",
     "autoToggle": "Close an open clock-in automatically",
     "example": "Worked example, 06:00–14:00 shift",
     "problem": {
-      "lateGraceMinutes": "Give the grace as 0 to 60 minutes.",
+      "lateGraceMinutes": "Give 0 to 60 minutes.",
       "overtimeUnitMinutes": "Count overtime in units of 1 to 60 minutes.",
       "roundingMinutes": "Round to none, 5 or 15 minutes.",
       "autoClockOutAfterMinutes": "Close it 0 to 720 minutes after the shift ends."
@@ -56,8 +56,8 @@
     "earlyOn": "A clock-in at 05:52 for a 06:00 shift counts from 06:00.",
     "earlyOff": "A clock-in at 05:52 for a 06:00 shift counts from {time}: the minutes before 06:00 count only as overtime.",
     "graceOn": "A clock-in up to {until} still counts from 06:00; at {after} it counts from {counted}.",
-    "graceNone": "A clock-in after 06:00 counts from that minute (no lateness grace).",
-    "graceNoneRounded": "A clock-in after 06:00 counts from that minute, rounded (no lateness grace).",
+    "graceNone": "A clock-in after 06:00 counts from that minute (every minute too late counts).",
+    "graceNoneRounded": "A clock-in after 06:00 counts from that minute, rounded (every minute too late counts).",
     "roundOn": "Clock events are rounded to the nearest {unit} minutes: 13:52 counts as {a}, 13:53 as {b}.",
     "roundOff": "Clock events are not rounded: they count to the minute.",
     "overtime": "Overtime counts in whole units of {unit} minutes: a clock-out {after} minutes after a 14:00 shift end gives {unit} minutes.",
@@ -205,7 +205,8 @@
   "basis": {
     "UNION_AGREEMENT": "Union agreement (RSU / RSA)",
     "INL_AUTHORISATION": "Labour inspectorate authorisation",
-    "NOT_REQUIRED": "Counsel's written opinion: none needed"
+    "NOT_REQUIRED": "Counsel's written opinion: none needed",
+    "WORKERS_INFORMED": "The workers got the letter"
   },
   "gate": {
     "title": {
@@ -263,6 +264,8 @@
     "basisPick": "Choose the basis",
     "basisReference": "Reference",
     "basisReferenceHint": "The opinion's author and date, or the agreement's number and date.",
+    "letterDay": "The workers got the letter on",
+    "letterLaw": "The law of your country may ask for more: ask your adviser.",
     "siteBasis": "Basis of this site: {basis}. To change it, use Production › Settings.",
     "covers": "The agreement names team leads",
     "coversHint": "Only an agreement or an authorisation can say so.",
@@ -270,7 +273,8 @@
     "reasonHint": "Kept with the decision.",
     "problem": {
       "reason": "Say why first.",
-      "basis": "Give the basis and its reference first."
+      "basis": "Give the basis and its reference first.",
+      "letter": "Say when the workers got the letter."
     }
   },
   "note": {

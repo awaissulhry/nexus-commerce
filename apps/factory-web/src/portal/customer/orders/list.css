@@ -134,3 +134,10 @@
 .ag-row.fw-pol-row.is-gone .fw-osh-number {
   text-decoration: line-through;
 }
+/* the acts at the row's end */
+.ag-cell.fw-pol-actcell {
+  padding-inline: var(--nds-space-6);
+}
+.fw-pol-actcell .fw-oact {
+  width: 100%;
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
@@ -13,10 +13,10 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { floorDate } from '../../../format'
 import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
-import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
+import { teamPictureOf, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
-import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard, ProblemTile } from '../../help'
+import { AskCard, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard } from '../../help'
 import { AskedLine } from '../../help/view/AskedLine'
 import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
@@ -33,6 +33,7 @@ import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
+import { sinceWords } from '../../design/model'
 // owr-s5-ov-c2a (C35): the team leader's override — the tablet's own pop-up (PIN and a reason), never a copy.
 import { OverrideDialog, type OverrideAction, type OverrideModel } from '../../../tasks/scans/view/OverrideDialog'
 // owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window, never a copy; its button's words (../../anyway.ts).
@@ -42,8 +43,9 @@ import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
 import { anywayActWords, type AnywayAct } from '../../anyway'
 import type { PinProblem } from '../../../tasks/shared/view/TaskParts' // owr-a-ns5: the PIN step's problems
 // The final check on this page: the points of a tile, "Not good", the signature, what a checked basket waits for.
-import { CheckCard } from '../../check/CheckCard'
-import { waitingCheckOf } from '../../check/model'
+import { AheadCard, CheckCard } from '../../check/CheckCard'
+import { waitingCheckOf, waitsAheadOf } from '../../check/model'
+import { LabelSheet, type LabelAction } from '../../check/LabelSheet'
 import { NotGoodSheet, type NotGoodAction, type NotGoodModel } from '../../check/NotGoodSheet'
 import { PointSheet, type PointSheetAction } from '../../check/PointSheet'
 import { SignSheet, type SignAction, type SignSheetModel } from '../../check/SignSheet'
@@ -153,8 +155,12 @@ export interface BasketPageViewModel {
   readonly notGoodPhoto?: boolean
   /** The signature of the press (the statement, then the PIN); null or absent: closed. */
   readonly sign?: SignSheetModel | null
+  /** No garment label can be printed for it: why it goes without one (null: not said), the window that asks it, the floor's language. */
+  readonly label?: { readonly reason: string | null; readonly open: boolean; readonly language: string } | null
+  /** This person signed the check a moment ago on this page (its release waits): the answer takes the first screen. */
+  readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
-  readonly sentBack?: string | null
+  readonly sentBack?: { readonly words: string | null } | null
 }
 
 export type BasketPageAction =
@@ -191,6 +197,7 @@ export type BasketPageAction =
   | NotGoodAction
   | { readonly type: 'notGoodPhotoClose' }
   | SignAction
+  | LabelAction
   | { readonly type: 'releaseChecked' }
 
 export function BasketPageView({
@@ -248,6 +255,7 @@ export function BasketPageView({
       />
       <PointSheet step={model.points ?? null} onAction={onAction} />
       <NotGoodSheet model={model.notGood ?? null} onAction={onAction} />
+      <LabelSheet open={model.label?.open ?? false} language={model.label?.language ?? 'en'} onAction={onAction} />
       <SignSheet model={model.sign ?? null} onAction={onAction} />
       <NoPhotoPin model={model.noPhoto?.stage === 'stepUp' ? model.noPhoto : null} onAction={onAction} />
     </FloorFrameView>
@@ -267,11 +275,13 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
   // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
   const name = basketNameOf(view.basket.code)
+  const formatLocale = useFloorFormatLocale()
   const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
   // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
   // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
   const waiting = waitingCheckOf(view.check)
+  const ahead = waitsAheadOf(view.check)
   const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
@@ -292,7 +302,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           </div>
           {view.basket.words.size ? (
             <span className="fw-ck-sizeline">
-              <SizeChip size={view.basket.words.size} />
+              <SizeChip size={view.basket.words.size} toMeasure={Boolean(view.basket.toMeasure)} />
               <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
             </span>
           ) : null}
@@ -313,6 +323,23 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </div>
       </header>
       <div className="fw-bk-stack">
+        {/* Checked, and its release waits: the first thing the page says (after the PIN: its answer) */}
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
+        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {/* It came back: what is wrong stands first, before the step and the facts */}
+        {model.sentBack ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <RotateCcw aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw(model.sentBack.words ? 'check.sentBack' : 'check.cameBack')}</span>
+              {model.sentBack.words ? <bdi>{model.sentBack.words}</bdi> : null}
+            </div>
+          </div>
+        ) : null}
+        {/* A problem that was told: who has it, on the first screen */}
+        <ProblemCard read={view} onChanged={changed} />
+        {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
@@ -365,23 +392,27 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             </span>
           </div>
         ) : null}
-        {model.sentBack ? (
+        {/* Another design than the one on its paper: since when, and one tap to it (the office's own words of a change stand in the note above). */}
+        {!model.designWords && read.picture?.since ? (
           <div className="fw-bk-needs" data-tone="warning" role="status">
-            <RotateCcw aria-hidden="true" />
+            <ImageIcon aria-hidden="true" />
             <div className="fw-bk-needs-text">
-              <span className="fw-bk-needs-title">{fw('check.sentBack')}</span>
-              <bdi>{model.sentBack}</bdi>
+              <span className="fw-bk-needs-title">{tb('design.newSince', { time: sinceWords(read.picture.since, formatLocale) })}</span>
             </div>
+            {read.designPageHref ? (
+              <span className="fw-bk-needs-acts">
+                <FloorButton size="md" variant="secondary" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
+                  {fw('needs.seeDesign')}
+                </FloorButton>
+              </span>
+            ) : null}
           </div>
         ) : null}
         <AskCard read={view} onChanged={changed} />
-        <ProblemCard read={view} onChanged={changed} />
-        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
+        {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">
-            <ProblemTile read={view} onChanged={changed} />
-            <AskTile read={view} onChanged={changed} />
             <PhotoTile read={view} onChanged={changed} />
             {chatOn ? <ChatTile basketId={view.basket.id} /> : <NotesTile read={view} onChanged={changed} />}
           </div>
@@ -389,7 +420,6 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
       </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
-      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
           "See the design" and "Design page" open the design as the floor's window over this page. owr-s5-20 step 7 (W-82 (3) c;
           P/ui.js:297 designSheetHTML): its body is the DESIGN SHEET (Front · Back, Measurements (cm), Details), no longer the instructions. */}
@@ -405,6 +435,21 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
 
 /** "Design page" longer than this many letters draws smaller, on one line (owb-fl-lm6 row 4). */
 const DESIGN_LONG = 14
+
+/** Made to measure: where the measurements are (on the paper, never on this screen), and what to do when the paper is not there. */
+function MeasureLine({ toMeasure, base }: { readonly toMeasure: ToMeasure; readonly base: string | null }) {
+  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
+  return (
+    <div className="fw-bk-needs" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
+      <Ruler aria-hidden="true" />
+      <div className="fw-bk-needs-text">
+        <span className="fw-bk-needs-title">{fw(toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>
+        {base ? <span>{tb('measure.base', { size: base })}</span> : null}
+      </div>
+    </div>
+  )
+}
 
 /**
  * A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8).
@@ -476,7 +521,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {model.dock.problem}
         </p>
       ) : null}
-      {foot === 'window' && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {foot === 'window' && model.helpReady && help ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
       {/* owr-s5-19 step 11 (W-21 (2); P/app.js:220 fask): after the one-tap ask, the short floating line "Asked. You see here when it is done." */}
       <AskedLine at={model.accessAskedAt ?? null} />
     </section>
@@ -524,7 +569,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
           {model.dock.problem}
         </p>
       ) : null}
-      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }

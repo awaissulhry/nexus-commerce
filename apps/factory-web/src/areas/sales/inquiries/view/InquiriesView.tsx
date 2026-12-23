@@ -1203,16 +1203,15 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
               <Tag tone="warning">{say(model.addresses.door)}</Tag>
             </span>
           )}
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': t('list.more') }}
-            items={[
-              // B-TH-285 (band-F04): the addresses whose mail becomes a request by itself (read by every reader, changed with sales settings).
-              ...(model.addresses ? [{ id: 'addresses', label: t('addresses.menu'), description: t('addresses.menuHint'), onSelect: () => actions?.addresses?.onOpen?.() }] : []),
-              { id: 'rules', label: t('list.rulesLater'), disabled: true, description: t('list.rulesLaterHint') },
-            ]}
-          />
+          {/* B-TH-285 (band-F04): the addresses whose mail becomes a request by itself (read by every reader, changed with sales settings). */}
+          {model.addresses && (
+            <Menu
+              label={<MoreHorizontal size={16} aria-hidden />}
+              align="right"
+              triggerProps={{ 'aria-label': t('list.more') }}
+              items={[{ id: 'addresses', label: t('addresses.menu'), description: t('addresses.menuHint'), onSelect: () => actions?.addresses?.onOpen?.() }]}
+            />
+          )}
           {/* cq fx2 W-13 (plan §5.5): a button you may not use is hidden — no New request without sales.inquiries.manage. */}
           {model.can.manage && newButton}
         </span>

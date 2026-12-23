@@ -191,7 +191,7 @@ describe('step 2 — right to left: logical properties only, arrows mirrored', (
     expect(readFileSync(join(HERE, 'floor.css'), 'utf8')).toContain("[dir='rtl'] .fw-mirror {")
     const signIn = readFileSync(join(HERE, 'sign-in/view/SignInView.tsx'), 'utf8')
     expect(signIn).not.toContain('icon={<ArrowLeft />}')
-    expect(signIn.match(/<ArrowLeft className="fw-mirror" \/>/g)?.length).toBe(2)
+    expect(signIn.match(/<ArrowLeft className="fw-mirror" \/>/g)?.length).toBe(3) // "Not you?", the first PIN, the names
     const welcome = readFileSync(join(HERE, 'sign-in/view/WelcomeView.tsx'), 'utf8')
     expect(welcome).not.toContain('icon: <ArrowRight />')
     expect(welcome.match(/<ArrowRight className="fw-mirror" \/>/g)?.length).toBe(2)

@@ -5,12 +5,13 @@ import { ArrowRight, Camera, Check, CircleAlert, CircleCheck, CircleHelp, Downlo
 import { KIOSK_STEPS, type KioskHomeTest, type KioskRow, type KioskStepId } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorAction, type FloorActions, type FloorTone } from '@nexus/ui/floor'
-import { LOCALE_NAMES, type Locale } from '../../../lib/i18n/locales'
+import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import type { FloorMode } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorFacts } from '../../frame/view/FloorFacts'
 import { FloorState } from '../../frame/view/FloorState'
+import '../../alarm/alarm.css'
 
 /**
  * SCR-020 — set up this tablet (design floor.enrol; PLT-056, PLT-227, PLT-236, MES-175, MES-183, MES-181, MES-186): scan the
@@ -31,7 +32,7 @@ export interface Binding {
   site: string
   station: string | null
   mode: FloorMode | null
-  language: Locale
+  language: FloorLocale
   /** B-W2b-67: what the office chose it for (an older answer: a station tablet), and the line it shows. */
   deviceMode: DeviceMode
   line: string | null
@@ -58,8 +59,11 @@ export interface Checks {
 
 export type EnrolStep =
   | { kind: 'scan'; problem?: EnrolProblem | null; busy?: boolean }
+  /** An iPhone's browser tab opened the office's code: used there, the page on the home screen (the only one that can ring) has none. */
+  | { kind: 'homeFirst' }
   | { kind: 'replace'; current: { device: string; station: string | null; site: string } }
-  | { kind: 'binding'; binding: Binding }
+  /** `app`: a person's own phone goes from here straight to the sign-in, so the app is offered here. */
+  | { kind: 'binding'; binding: Binding; app?: InstallState['app'] }
   | { kind: 'install'; binding: Binding; install: InstallState; checks: Checks }
   | { kind: 'kiosk'; binding: Binding; check: KioskCheckView }
   | { kind: 'done'; binding: Binding }
@@ -80,6 +84,8 @@ export type EnrolAction =
   | { type: 'replace' }
   | { type: 'keep' }
   | { type: 'retry' }
+  /** Set up in this tab all the same. */
+  | { type: 'here' }
   | { type: 'continue' }
   | { type: 'install' }
   | { type: 'keep-data' }
@@ -95,16 +101,19 @@ export interface EnrolViewProps {
   camera?: CameraScanner
 }
 
-const STEP_NO: Record<EnrolStep['kind'], number> = { scan: 1, replace: 1, binding: 2, install: 3, kiosk: 4, done: 5 }
+const STEP_NO: Record<EnrolStep['kind'], number> = { scan: 1, homeFirst: 1, replace: 1, binding: 2, install: 3, kiosk: 4, done: 5 }
 
 /** Where the step sits: a phone has no kiosk step, so it is one step shorter. */
 function stepOf(step: EnrolStep): { n: number; total: number } {
+  // A person's own phone: the code, then whose phone it is. No scanner, sound and lock to try: it is no tablet of the hall.
+  if ('binding' in step && step.binding.deviceMode === 'PHONE') return { n: 2, total: 2 }
   const noKiosk = 'binding' in step && !step.binding.kiosk
   return { n: noKiosk && step.kind === 'done' ? 4 : STEP_NO[step.kind], total: noKiosk ? 4 : 5 }
 }
 
 export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) {
   const t = useT('floor')
+  const ta = useT('floor-alarm')
   const { step } = model
   const send = (action: EnrolAction) => onAction?.(action)
 
@@ -114,6 +123,18 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
     case 'scan':
       body = <ScanStep step={step} camera={camera} onCode={(code) => send({ type: 'code', code })} />
       if (step.problem) actions = [{ label: t('enrol.scanAgain'), icon: <RotateCcw />, onPress: () => send({ type: 'retry' }) }]
+      break
+    case 'homeFirst':
+      body = (
+        <FloorState tone="info" icon={<Smartphone />} title={ta('homeFirst.title')} text={ta('homeFirst.text')}>
+          <ol className="fw-alarm-list">
+            <li>{ta('home.one')}</li>
+            <li>{ta('home.two')}</li>
+            <li>{ta('home.three')}</li>
+          </ol>
+        </FloorState>
+      )
+      actions = [{ label: ta('homeFirst.go'), icon: <ArrowRight className="fw-mirror" />, onPress: () => send({ type: 'here' }), variant: 'secondary' }]
       break
     case 'replace':
       body = (
@@ -136,10 +157,13 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <Section title={t('enrol.binding.title')} icon={<MonitorSmartphone />}>
           <BindingFacts binding={step.binding} />
-          <p className="fw-floor-muted">{t('enrol.binding.office')}</p>
+          <p className="fw-floor-muted">{step.binding.deviceMode === 'PHONE' ? t('enrol.done.phone') : t('enrol.binding.office')}</p>
         </Section>
       )
-      actions = [{ label: t('enrol.continue'), icon: <ArrowRight />, onPress: () => send({ type: 'continue' }) }]
+      if (step.binding.deviceMode === 'PHONE') {
+        const signIn: FloorAction = { label: t('enrol.done.signIn'), icon: <LogIn />, onPress: () => send({ type: 'sign-in' }) }
+        actions = step.app === 'available' ? [{ label: t('enrol.install.title'), icon: <Download />, onPress: () => send({ type: 'install' }), variant: 'secondary' }, signIn] : [signIn]
+      } else actions = [{ label: t('enrol.continue'), icon: <ArrowRight />, onPress: () => send({ type: 'continue' }) }]
       break
     case 'install':
       body = <InstallStep step={step} send={send} />
@@ -237,7 +261,7 @@ function BindingFacts({ binding }: { binding: Binding }) {
         // B-W2b-67: what the office chose; a station's tablet also says what its station does.
         { label: t('enrol.binding.mode'), value: binding.deviceMode === 'STATION' ? `${t('deviceMode.STATION')} · ${t(`mode.${binding.mode ?? 'none'}`)}` : t(`deviceMode.${binding.deviceMode}`) },
         ...(binding.line ? [{ label: t('enrol.binding.line'), value: binding.line }] : []),
-        { label: t('enrol.binding.language'), value: <span lang={binding.language}>{LOCALE_NAMES[binding.language]}</span> },
+        { label: t('enrol.binding.language'), value: <span lang={binding.language}>{FLOOR_LOCALE_NAMES[binding.language]}</span> },
       ]}
     />
   )

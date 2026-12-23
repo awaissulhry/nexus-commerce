@@ -46,7 +46,7 @@
     "chipHere": "A {place}",
     "inPackage": "nel {name}",
     "packing": "La fabbrica lo sta già imballando",
-    "whole": "Riparte intera. I singoli pezzi da una scatola arriveranno più avanti.",
+    "whole": "Riparte intera: un solo pezzo non può uscire dalla scatola.",
     "partOther": "Contiene anche pezzi di altri ordini e riparte intera. Mostrate tutti i pezzi per sceglierla.",
     "tick": "Metti {name} nel pacco",
     "noneTitle": "Ora non c’è nulla di pronto",

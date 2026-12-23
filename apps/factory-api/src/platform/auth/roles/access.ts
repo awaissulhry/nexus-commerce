@@ -66,6 +66,19 @@ export async function heldRolesOf(client: FactoryClient | CommandTx, userIds: re
   return held
 }
 
+/** The same with the assignments still to start: what a login will open, not only what it opens today. */
+export async function heldRolesToCome(client: FactoryClient | CommandTx, userIds: readonly string[], now: Date): Promise<Map<string, HeldAssignment[]>> {
+  const held = new Map<string, HeldAssignment[]>(userIds.map((userId) => [userId, []]))
+  if (userIds.length === 0) return held
+  const rows = await client.roleAssignment.findMany({
+    where: { userId: { in: [...userIds] }, endedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }], role: { audience: 'OFFICE' } },
+    orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
+    select: { ...HELD_SELECT, userId: true },
+  })
+  for (const row of rows) held.get(row.userId)?.push(heldAssignmentOf(row))
+  return held
+}
+
 function heldAssignmentOf(row: Prisma.RoleAssignmentGetPayload<{ select: typeof HELD_SELECT }>): HeldAssignment {
   return {
     assignmentId: row.id,

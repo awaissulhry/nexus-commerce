@@ -30,23 +30,23 @@
     "save": "Salva la scheda"
   },
   "rounding": {
-    "title": "Arrotondamenti, tolleranze e grazia",
+    "title": "Arrotondamenti e minuti di ritardo",
     "purpose": "Come le timbrature diventano ore. Vale dal prossimo calcolo di ogni giorno; un giorno approvato mantiene i suoi valori.",
     "early": "La timbratura anticipata vale dall'inizio turno",
     "earlyHint": "Timbrare prima del turno non aggiunge tempo.",
     "fixedBreaks": "Le pause vengono dal turno",
     "fixedBreaksHint": "Spento: per la pausa si timbra.",
-    "grace": "Grazia sul ritardo",
+    "grace": "Minuti di ritardo che non contano",
     "unit": "Unità minima di straordinario",
     "round": "Arrotondamento delle timbrature",
     "roundNone": "Nessuno",
     "roundMinutes": "{count} min",
     "auto": "Uscita automatica",
-    "autoHint": "Dopo la fine del turno, più questa tolleranza. Il giorno viene segnalato a una persona.",
+    "autoHint": "Dopo la fine del turno, più questi minuti. Il giorno viene segnalato a una persona.",
     "autoToggle": "Chiudi automaticamente una timbratura aperta",
     "example": "Esempio, turno 06:00–14:00",
     "problem": {
-      "lateGraceMinutes": "Indica la grazia da 0 a 60 minuti.",
+      "lateGraceMinutes": "Indica da 0 a 60 minuti.",
       "overtimeUnitMinutes": "Conta lo straordinario a unità da 1 a 60 minuti.",
       "roundingMinutes": "Arrotonda a nessuno, 5 o 15 minuti.",
       "autoClockOutAfterMinutes": "Chiudila da 0 a 720 minuti dopo la fine del turno."
@@ -56,8 +56,8 @@
     "earlyOn": "Una timbratura alle 05:52 per un turno delle 06:00 vale dalle 06:00.",
     "earlyOff": "Una timbratura alle 05:52 per un turno delle 06:00 vale dalle {time}: i minuti prima delle 06:00 contano solo come straordinario.",
     "graceOn": "Una timbratura fino alle {until} vale ancora dalle 06:00; alle {after} vale dalle {counted}.",
-    "graceNone": "Una timbratura dopo le 06:00 vale da quel minuto (nessuna grazia sul ritardo).",
-    "graceNoneRounded": "Una timbratura dopo le 06:00 vale da quel minuto, arrotondato (nessuna grazia sul ritardo).",
+    "graceNone": "Una timbratura dopo le 06:00 vale da quel minuto (ogni minuto di ritardo conta).",
+    "graceNoneRounded": "Una timbratura dopo le 06:00 vale da quel minuto, arrotondato (ogni minuto di ritardo conta).",
     "roundOn": "Le timbrature si arrotondano ai {unit} minuti più vicini: 13:52 vale {a}, 13:53 vale {b}.",
     "roundOff": "Le timbrature non si arrotondano: valgono al minuto.",
     "overtime": "Lo straordinario conta a unità intere di {unit} minuti: un'uscita {after} minuti dopo la fine turno delle 14:00 dà {unit} minuti.",
@@ -205,7 +205,8 @@
   "basis": {
     "UNION_AGREEMENT": "Accordo sindacale (RSU / RSA)",
     "INL_AUTHORISATION": "Autorizzazione dell'Ispettorato del lavoro",
-    "NOT_REQUIRED": "Parere scritto del legale: non necessario"
+    "NOT_REQUIRED": "Parere scritto del legale: non necessario",
+    "WORKERS_INFORMED": "I lavoratori hanno ricevuto la lettera"
   },
   "gate": {
     "title": {
@@ -263,6 +264,8 @@
     "basisPick": "Scegli la base",
     "basisReference": "Riferimento",
     "basisReferenceHint": "Autore e data del parere, oppure numero e data dell'accordo.",
+    "letterDay": "I lavoratori hanno ricevuto la lettera il",
+    "letterLaw": "La legge del tuo Paese può chiedere di più: chiedi al tuo consulente.",
     "siteBasis": "Base di questo sito: {basis}. Per cambiarla usa Produzione › Impostazioni.",
     "covers": "L'accordo nomina i capi squadra",
     "coversHint": "Solo un accordo o un'autorizzazione possono dirlo.",
@@ -270,7 +273,8 @@
     "reasonHint": "Resta con la decisione.",
     "problem": {
       "reason": "Scrivi prima il motivo.",
-      "basis": "Inserisci prima la base e il suo riferimento."
+      "basis": "Inserisci prima la base e il suo riferimento.",
+      "letter": "Scrivi quando i lavoratori hanno ricevuto la lettera."
     }
   },
   "note": {

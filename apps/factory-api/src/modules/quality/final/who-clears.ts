@@ -47,7 +47,7 @@ export interface WaitPlace {
 export async function whoClears(
   db: Reader,
   place: WaitPlace,
-  input: { readonly inspectionId: string; readonly inspector: Identity; readonly codes: readonly ReleaseWait['code'][]; readonly reader: 'FLOOR' | 'OFFICE'; readonly now: Date },
+  input: { /** Null: the check is not signed yet, so nobody was told. */ readonly inspectionId: string | null; readonly inspector: Identity; readonly codes: readonly ReleaseWait['code'][]; readonly reader: 'FLOOR' | 'OFFICE'; readonly now: Date },
 ): Promise<Map<ReleaseWait['code'], WaitPeople>> {
   const answer = new Map<ReleaseWait['code'], WaitPeople>()
   if (input.codes.length === 0) return answer
@@ -56,7 +56,7 @@ export async function whoClears(
   const roles = await heldRolesOf(db, users.map((user) => user.id), input.now)
   const holders = (code: ReleaseWait['code']) =>
     users.filter((user) => can({ audience: 'office', tenantId: place.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, roles.get(user.id) ?? [], true) }, clearedBy(code), record))
-  const told = await db.notification.findFirst({ where: { eventType: 'quality.release_waits', recordType: 'Inspection', recordId: input.inspectionId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } })
+  const told = input.inspectionId === null ? null : await db.notification.findFirst({ where: { eventType: 'quality.release_waits', recordType: 'Inspection', recordId: input.inspectionId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } })
   const makers = input.codes.every(isPaperWait) ? null : await makersOf(db, place.workOrderId)
   const mayRelease = (who: Identity) => makers !== null && !samePerson(who, input.inspector) && !makerCheck(who, makers, place.number).made
 

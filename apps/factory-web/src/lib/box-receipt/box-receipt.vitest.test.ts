@@ -90,7 +90,9 @@ describe('the box address: <web origin>/box/<encodeURIComponent(code)>', () => {
   it('a sign-in returns only to /box/<code>', () => {
     expect(boxPath('/box/SH-48213-2')).toBe('/box/SH-48213-2')
     expect(boxPath('/box/SH%2F26-2')).toBe('/box/SH%2F26-2')
-    for (const bad of ['/box/', '/box/a/b', '//evil.example/box/SH-1-1', 'https://evil.example/box/SH-1-1', '/box/SH-1-1?next=//evil.example', '/box/SH-1-1#x', '/box/SH 1', '', null, undefined]) expect(boxPath(bad), String(bad)).toBeNull()
+    // The label's own mark stays: the scan still counts after the sign-in.
+    expect(boxPath('/box/SH-48213-2?p=seed-a~SCA')).toBe('/box/SH-48213-2?p=seed-a~SCA')
+    for (const bad of ['/box/SH-1-1?p=seed-a', '/box/SH-1-1?p=seed-a~SCA&next=//evil.example', '/box/SH-1-1?p=//evil~x', '/box/SH-1-1?p=a~b#x', '/box/', '/box/a/b', '//evil.example/box/SH-1-1', 'https://evil.example/box/SH-1-1', '/box/SH-1-1?next=//evil.example', '/box/SH-1-1#x', '/box/SH 1', '', null, undefined]) expect(boxPath(bad), String(bad)).toBeNull()
   })
 })
 

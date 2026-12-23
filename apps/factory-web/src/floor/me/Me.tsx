@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import { AlarmWindow } from '../alarm/AlarmWindow'
+import { useAlarmTile } from '../alarm/use-alarm'
 import { departmentOfAnswer } from '../../lib/department/model'
 import { useDepartments } from '../../lib/department/use-departments'
 import { newIdempotencyKey } from '../../lib/api/client'
@@ -15,6 +17,7 @@ import { problemWords } from '../basket/help/view/HelpWindowView'
 import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { useFloor, useFloorRouter } from '../FloorApp'
+import { floorTime } from '../format'
 import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
@@ -48,6 +51,7 @@ export function FloorMe() {
   // owb-fl7: the floor's own language (Urdu where offered): the department names and the language buttons.
   const { api, me, online, floorLocale: locale, queue, queueSnapshot, sessionEnded } = store
   const settings = useFloorDeviceSettings()
+  const [stay, setStay] = useState<{ readonly busy: boolean; readonly failed: boolean }>({ busy: false, failed: false })
   // owr-s5-20 step 14: the actions this phone sent at once, kept on this device for My record.
   const sent = useSentLog()
   const person = me?.worker.id ?? null
@@ -55,6 +59,9 @@ export function FloorMe() {
   const [profile, setProfile] = useState<FloorProfile | null>(() => keptProfileOf(person))
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(() => (keptProfileOf(person) ? 'ready' : 'loading'))
   const [tellOpen, setTellOpen] = useState(false)
+  // Does this phone ring when somebody needs help: read when Me opens, and again when its window closes.
+  const [alarmOpen, setAlarmOpen] = useState(false)
+  const alarm = useAlarmTile(me?.device.mode === 'PHONE' && online && !alarmOpen)
   const [draft, setDraft] = useState<SuggestionDraft>(NEW_SUGGESTION)
   const [tell, setTell] = useState<TellStep>({ kind: 'draft' })
   const [keptId, setKeptId] = useState<string | null>(null)
@@ -184,8 +191,17 @@ export function FloorMe() {
         return void setFloorSetting('large', !settings.large)
       case 'sound':
         return void setFloorSetting('sound', !settings.sound)
+      case 'alarm':
+        return setAlarmOpen(true)
       case 'person':
         return onFrame({ type: 'sign-out' })
+      case 'stay':
+        if (stay.busy || !online) return
+        setStay({ busy: true, failed: false })
+        return void store.setStaySignedIn(action.on).then((done) => {
+          feedback(done ? 'success' : 'error')
+          setStay({ busy: false, failed: !done })
+        })
       case 'language': {
         // The frame's language: two → the other one at once; more → the language window (as the head's button).
         const locales = frame.locales ?? []
@@ -202,7 +218,7 @@ export function FloorMe() {
     }
   }
 
-  useFloorKeys({ escape: () => (tellOpen ? closeTell() : router.push('/floor')) })
+  useFloorKeys({ escape: () => (alarmOpen ? setAlarmOpen(false) : tellOpen ? closeTell() : router.push('/floor')) })
 
   if (!me) return null
   return (
@@ -217,6 +233,8 @@ export function FloorMe() {
           department: headDepartmentOf(head, locale),
           languageName: FLOOR_LOCALE_NAMES[locale],
           settings,
+          stay: me.phone ? { on: me.phone.staySignedIn, until: floorTime(me.session.endsAt, { locale }), minutes: me.session.idleMinutes, busy: stay.busy, failed: stay.failed, online } : null,
+          alarm,
           // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
           // owr-s5-20 step 14 (F6): and the ones that went at once, kept on this device ("✓✓ At the office").
           // owr-s5-39 step 8 (look S5-8): each kept department in the floor's language of now (an older record keeps its stored words).
@@ -225,12 +243,13 @@ export function FloorMe() {
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
           // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among
           // them (its old Home had it; the phone never did), Call for help and Report an incident first, right under the card.
-          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me)) : tabletMeJobsOf(me),
+          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me), me.permissions) : tabletMeJobsOf(me),
           jobsFirst: me.device.mode !== 'PHONE',
           day,
         }}
         onAction={onAction}
       />
+      {alarmOpen ? <AlarmWindow onClose={() => setAlarmOpen(false)} /> : null}
       <TellOfficeWindow open={tellOpen} step={tell} draft={draft} online={online} onAction={onTell} />
     </FloorFrameView>
   )

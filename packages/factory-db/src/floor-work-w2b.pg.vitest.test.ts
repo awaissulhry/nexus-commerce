@@ -163,6 +163,7 @@ describe('the walls', () => {
       DispatchAssignment: ['select', 'insert', 'update'],
       HandoverNote: ['select', 'insert', 'update'],
       HelpCall: ['select', 'insert', 'update'],
+      HelpCallComer: ['select', 'insert', 'update'],
       HelpCallType: ['select'],
       LabourDay: ['select'],
       LabourDispute: ['select', 'insert', 'update'],
@@ -505,6 +506,24 @@ describe('help calls and their routing (MES-142…148)', () => {
     await expect(admin('DELETE FROM "HelpCall" WHERE id = $1', [open])).rejects.toThrow(/never deleted/)
     // A new call at SEW-02 may be sent now that the first is solved.
     expect(await call()).toBe(1)
+  })
+
+  it('a solved call is opened again by the office only, as it was before it was solved; a cancelled one never', async () => {
+    const id = randomUUID()
+    const sentAt = new Date(Date.now() - 60 * 60_000).toISOString()
+    const seenAt = new Date(Date.now() - 30 * 60_000).toISOString()
+    expect(await call({ id, typeId: andon.typeIds.material, workOrderId: p().workOrderId, bundleId: p().bundleIds[0], sentAt })).toBe(1)
+    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'SOLVED', "seenAt" = $3::timestamptz, "seenById" = $2::uuid, "solvedAt" = now(), "solvedById" = $2::uuid, "resolutionCode" = 'FIXED' WHERE id = $1::uuid`, id, lead(), seenAt)).toBe(1)
+    const back = `"solvedAt" = NULL, "solvedById" = NULL, "resolutionCode" = NULL, "resolutionNote" = NULL, version = version + 1`
+    await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'SEEN', ${back} WHERE id = $1::uuid`, id)).rejects.toThrow(/only the office opens/)
+    // It was seen: it is not "sent" again, and nothing else changes with it.
+    await expect(run(office(), `UPDATE "HelpCall" SET status = 'SENT', ${back} WHERE id = $1::uuid`, id)).rejects.toThrow(/as it was before it was solved/)
+    await expect(run(office(), `UPDATE "HelpCall" SET status = 'SEEN', note = 'other words', ${back} WHERE id = $1::uuid`, id)).rejects.toThrow(/nothing else of it changes/)
+    await expect(run(office(), `UPDATE "HelpCall" SET status = 'SEEN', version = version + 1 WHERE id = $1::uuid`, id)).rejects.toThrow(/as it was before it was solved/)
+    expect(await run(office(), `UPDATE "HelpCall" SET status = 'SEEN', ${back} WHERE id = $1::uuid`, id)).toBe(1)
+    // Forward again, and cancelled: that stays final.
+    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE id = $1::uuid`, id)).toBe(1)
+    await expect(run(office(), `UPDATE "HelpCall" SET status = 'SEEN', "cancelledAt" = NULL WHERE id = $1::uuid`, id)).rejects.toThrow(/set once|it is final/)
   })
 
   it('a type: a code, a responder team of its site (ACTIVE), escalation in range, the waiting on an OFF_STANDARD code', async () => {

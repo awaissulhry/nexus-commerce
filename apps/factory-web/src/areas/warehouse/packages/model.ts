@@ -117,12 +117,12 @@ export function goingOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>)
   return { shares, count: shares.reduce((sum, share) => sum + share.quantity, 0), orders: pack.orders.filter((order) => ids.has(order.id)) }
 }
 
-/** The pictures of a card: each product once with how many of it, five at most; `ready`: all of it is there. */
+/** The pictures of a card: each design once with how many of it, five at most; `ready`: all of it is there. */
 export function picturesOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>): { readonly shown: readonly { readonly key: string; readonly piece: OfficePiece; readonly count: number; readonly ready: boolean }[]; readonly more: number } {
   const byPiece = new Map<string, { piece: OfficePiece; count: number; ready: boolean }>()
   const missing = new Set(pack.lines.filter((line) => line.ready < line.quantity).map((line) => rowKeyOf(line.piece)))
   for (const share of goingOf(pack).shares) {
-    const key = `${share.piece.code}|${share.piece.colour}`
+    const key = `${share.piece.code}|${share.piece.colour}|${share.piece.picture?.fileId ?? ''}`
     const now = byPiece.get(key)
     byPiece.set(key, { piece: now?.piece ?? share.piece, count: (now?.count ?? 0) + share.quantity, ready: (now?.ready ?? true) && !missing.has(rowKeyOf(share.piece)) })
   }
@@ -180,3 +180,18 @@ export function newPackageOf(place: { readonly companyId: string; readonly party
   })
   return { ...place, lines, boxes: [...draft.boxes], to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
 }
+
+/** The shipment "Pack…" opens: the first one of the package that still lies here open. */
+export const toPackOf = (pack: Pick<OfficePackage, 'shipments'>): OfficePackage['shipments'][number] | null => pack.shipments.find((shipment) => (shipment.status === undefined ? shipment.stage === 'WAITS' || shipment.stage === 'PACKING' : shipment.status === 'DRAFT')) ?? null
+/**
+ * How far the packing is. Somebody has it open: their name, or that somebody does. Else a piece that lies in a box of an open shipment says
+ * so; a courier's label alone packs nothing. `packed` of `all`: its shipments that are packed whole.
+ */
+export function packingOf(pack: Pick<OfficePackage, 'shipments'>): { readonly by: string | null; readonly now: boolean; readonly packed: number; readonly all: number } {
+  const packer = pack.shipments.find((shipment) => shipment.packer !== null)?.packer ?? null
+  const packed = pack.shipments.filter((shipment) => shipment.status === 'PACKED').length
+  return { by: packer?.name ?? null, now: packer !== null || pack.shipments.some((shipment) => shipment.status === 'DRAFT' && (shipment.boxed ?? 0) > 0), packed, all: pack.shipments.length }
+}
+/** Everything of it is packed and waits for the driver: the page shows its shipments as rows, the card is done. */
+export const allPacked = (pack: Pick<OfficePackage, 'state' | 'shipments' | 'stopAskedAt' | 'proposal'>): boolean =>
+  pack.state === 'CONFIRMED' && pack.stopAskedAt === null && pack.proposal === null && pack.shipments.length > 0 && pack.shipments.every((shipment) => shipment.status !== undefined && shipment.status !== 'DRAFT')

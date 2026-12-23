@@ -9,10 +9,9 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
-import { downloadProduction, urgencyAnswerSchema, type ProductionList, type ProductionRow, type UndoAnswer, type Urgency, type UrgencyAnswer } from '../api'
+import { downloadProduction, urgencyAnswerSchema, type ProductionRow, type UndoAnswer, type Urgency, type UrgencyAnswer } from '../api'
 import { markedNotice, NS } from '../model'
-import { ProductionListView, type ProductionListModel } from '../view/ProductionListView'
-import type { BulkReviewModel } from '../view/BulkReview'
+import { BulkReview, type BulkReviewModel } from '../view/BulkReview'
 import { downloadFilesZip, withdrawAskBatch, type WithdrawAnswer } from './api'
 import {
   BULK_MAX,
@@ -110,21 +109,6 @@ const ROWS: ProductionRow[] = [
   row('b7', 7, { urgency: urgency({ asked: true, askedWords: { it: 'Urgente – richiesto', en: 'Urgent – asked' } }) }),
 ]
 
-function list(over: Partial<ProductionList> = {}): ProductionList {
-  return {
-    asOf: '2026-11-18T09:42:00.000Z',
-    level: 'STATUS',
-    levelWords: w('Status only'),
-    urgencyOn: true,
-    urgentUse: USE,
-    chip: 'ALL',
-    chips: [{ chip: 'ALL', count: ROWS.length, words: w('All in production') }],
-    count: ROWS.length,
-    items: ROWS,
-    live: { events: [] },
-    ...over,
-  }
-}
 
 const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false }
 const pick = (...ids: string[]) => pickedRowsOf(ROWS, ids)
@@ -365,10 +349,7 @@ describe('More ▾: Report a problem, Download files, Export', () => {
 })
 
 // ---- the page as Brand Beta reads it (PW-11, PW-12) -----------------------------------------------------------------------------
-function model(over: Partial<ProductionListModel> = {}): ProductionListModel {
-  return { state: 'ready', read: list(), chip: null, q: '', prefix: `/p/${BRAND_BETA.code}`, updates: 0, offlineSince: null, mayMark: true, preview: false, busy: [], notice: null, collapsed: [], dialog: null, now: Date.parse('2026-11-18T10:00:00.000Z'), ...over }
-}
-const draw = (over: Partial<ProductionListModel> = {}, locale: Locale = 'en') => render(createElement(ProductionListView, { model: model(over), actions: { onSelect: () => undefined } }), locale)
+const draw = (review: BulkReviewModel, locale: Locale = 'en') => render(createElement(BulkReview, { model: review }), locale)
 
 function reviewModel(locale: Locale, done: boolean): BulkReviewModel {
   const words = t(locale)
@@ -389,20 +370,11 @@ function reviewModel(locale: Locale, done: boolean): BulkReviewModel {
   }
 }
 
-describe('Brand Beta’s bar and review (PW-11, PW-12): its own orders, by its own names, nothing of Brand Alpha', () => {
-  it('the bar on the first pick: Select all, the marks, More', () => {
-    const picked = pick('b3', 'b4')
-    const text = textOf(draw({ selected: picked.map((item) => item.id), bulk: bulkBarOf(picked, ROWS.length, FACTS, en) }))
-    expect(text).toContain('Select all 7')
-    expect(text).toContain('Mark urgent')
-    expect(text).toContain('Mark regular')
-    expect(text).toContain('More')
-  })
-
+describe('Brand Beta’s review (PW-11, PW-12): its own orders, by its own names, nothing of Brand Alpha', () => {
   it('the review names each order with Now → New and why, then a result per row and Undo; no Alpha marker, no office series', () => {
     for (const locale of ['it', 'en'] as const) {
       for (const done of [false, true]) {
-        const html = draw({ selected: ['b2', 'b3'], bulk: null, review: reviewModel(locale, done) }, locale)
+        const html = draw(reviewModel(locale, done), locale)
         const text = textOf(html)
         expect(text, `${locale} ${done}`).toContain(`${BRAND_BETA.customerRef}-b3`)
         expect(scanText(html, BRAND_ALPHA), `${locale} ${done}`).toEqual([])
@@ -410,14 +382,14 @@ describe('Brand Beta’s bar and review (PW-11, PW-12): its own orders, by its o
         expect(html).not.toContain(BRAND_BETA.numbers.order)
       }
     }
-    const ready = textOf(draw({ review: reviewModel('en', false) }))
+    const ready = textOf(draw(reviewModel('en', false)))
     expect(ready).toContain('Mark 5 orders urgent')
     expect(ready).toContain('Urgent 3')
     expect(ready).toContain('Cutting has started on this order: asked of us, we answer you.')
     expect(ready).toContain('Set to Regular by us: material not in')
     expect(ready).toContain('Needed by (optional)')
     expect(ready).toContain('Mark 1 · ask 2')
-    const done = textOf(draw({ review: reviewModel('en', true) }))
+    const done = textOf(draw(reviewModel('en', true)))
     expect(done).toContain('1 done · 1 asked of us · 1 not done')
     expect(done).toContain('Undo')
   })

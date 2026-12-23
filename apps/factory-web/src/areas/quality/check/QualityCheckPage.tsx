@@ -11,11 +11,14 @@ import { companyPrefix } from '../../../lib/session/session'
 import { undoRefusalSaid } from '../../../lib/undo/model'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
+import { AddPaperAct } from '../../../record-panels/add-paper/AddPaperAct'
+import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
+import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { allOf, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, NEW_DRAFT, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -58,6 +61,9 @@ function QualityCheckContainer() {
   const [show, setShow] = useState<Show>(SHOW_ALL)
   const [chosen, setChosen] = useState<readonly string[]>(() => (asked ? [asked] : []))
   const [draft, setDraft] = useState<Draft>(NEW_DRAFT)
+  /** Why pieces go without a garment label: said once for an order, shown again for its next pieces (this visit only). */
+  const [labelReason, setLabelReason] = useState<string | null>(null)
+  const labelSaid = useRef(new Map<string, string>())
   const [baskets, setBaskets] = useState<Read<readonly CheckBasket[]>>(reading())
   const [notGood, setNotGood] = useState<NotGoodState | null>(null)
   const [back, setBack] = useState<BackState | null>(null)
@@ -73,7 +79,13 @@ function QualityCheckContainer() {
     const before = chosenNow.current
     chosenNow.current = next
     setChosen(next)
+    setLabelReason(null)
     setDraft((current) => draftFor(current, before, next))
+    // The piece stands in the address: back from the page that solves what it waits for, it is still the one chosen.
+    const url = new URL(window.location.href)
+    if (next.length === 1) url.searchParams.set('open', next[0]!)
+    else url.searchParams.delete('open')
+    window.history.replaceState(null, '', url)
   }, [])
 
   // ---- the lists ----
@@ -113,6 +125,7 @@ function QualityCheckContainer() {
   // ---- the baskets chosen ----
   const rows = useMemo(() => (checks.value?.waiting ?? []).filter((row) => chosen.includes(row.bundleId)), [checks.value, chosen])
   const kind = rows[0] ? kindOf(rows[0]) : null
+  const labelNow = labelReason ?? labelReasonOf(rows, labelSaid.current)
   const wanted = kind === 'CHECK' ? readsFor(rows) : kind === 'RELEASE' ? rows.map((row) => row.bundleId) : []
   const wantedKey = wanted.join(',')
   const readFor = useRef('')
@@ -149,10 +162,15 @@ function QualityCheckContainer() {
     setBusy(true)
     setNotice(null)
     setOutcome(null)
+    const ahead = aheadOf(rows, baskets.value)
     const bodies = rows.map((row) => {
       const id = pressIds.current.get(row.bundleId) ?? newIdempotencyKey()
       pressIds.current.set(row.bundleId, id)
-      return passBody(row, baskets.value!.find((basket) => (kindOf(row) === 'RELEASE' ? basket.basket.id === row.bundleId : basket.basket.workOrderId === row.workOrderId)), draft, id)
+      const basket = baskets.value!.find((one) => (kindOf(row) === 'RELEASE' ? one.basket.id === row.bundleId : one.basket.workOrderId === row.workOrderId))
+      const waits = kindOf(row) === 'RELEASE' ? (basket?.check?.standing?.waits ?? []) : (ahead.get(row.bundleId) ?? [])
+      const body = passBody(row, basket, draft, id, { reason: labelNow, waits })
+      if (body.override) labelSaid.current.set(row.workOrderId, body.override.reason)
+      return body
     })
     try {
       const { results } = await guard('stepUp.sentence.release', () => passBaskets(api, bodies))
@@ -175,7 +193,7 @@ function QualityCheckContainer() {
     } finally {
       setBusy(false)
     }
-  }, [api, baskets.value, choose, doneWithUndo, draft, guard, load, rows, t, undoAll])
+  }, [api, baskets.value, choose, doneWithUndo, draft, guard, labelNow, load, rows, t, undoAll])
 
   const undoOne = useCallback(
     async (bundleId: string, releaseId: string) => {
@@ -240,6 +258,8 @@ function QualityCheckContainer() {
       case 'draft':
         setNotGood(null)
         return setDraft(action.draft)
+      case 'labelReason':
+        return setLabelReason(action.reason)
       case 'notGood':
         return setNotGood(action.state)
       case 'back':
@@ -274,12 +294,30 @@ function QualityCheckContainer() {
           chosen,
           baskets,
           draft,
+          labelReason: labelNow,
           notGood,
           back,
           busy,
           outcome,
           notice,
           signer: session.user.displayName,
+          // Garments released before their label was on them: of the whole company, said above the lists until it is printed.
+          labelsOwed: <LabelsOwed on={{ ...(session.company ? { companyId: session.company.id } : {}) }} guard={guard} version={now.getTime()} />,
+          // The label made, the lists and the piece are read again: the wait is gone.
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} papersSaid={(baskets.value ?? []).some(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((wait) => wait.code === 'DOCUMENTS'))} onMade={() => void load()} />,
+          mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage') },
+          // The paper added, the lists and the piece are read again; every paper in, what the last press said about it is over.
+          paperAct: (styleId) => (
+            <AddPaperAct
+              key={styleId}
+              styleId={styleId}
+              workOrderId={orderWaitingFor(styleId, rows, baskets.value ?? [], outcome, checks.value?.waiting ?? [])}
+              onAdded={(all) => {
+                if (all) setOutcome(null)
+                void load()
+              }}
+            />
+          ),
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}
         onAction={onAction}

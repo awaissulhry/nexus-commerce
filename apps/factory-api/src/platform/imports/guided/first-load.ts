@@ -24,6 +24,7 @@ import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { importedLines } from '../../../modules/inventory/opening/facts'
 import { processImporters, type ImportAdapter } from '../registry'
+import { maySeeImport } from '../who'
 import type { FirstLoadStepView, MarkDoneBody } from './contract'
 
 /**
@@ -55,16 +56,13 @@ const actorOfCaller = (caller: CommandCaller): Actor => {
 }
 
 const KEYS = [...new Set(Object.values(FIRST_LOAD_IMPORTERS).filter((key): key is string => key !== null))]
-const JOB = { id: true, importerKey: true, companyId: true, status: true, rowCount: true, appliedAt: true, createdAt: true, file: { select: { originalName: true } } } as const satisfies Prisma.ImportJobSelect
+const JOB = { id: true, importerKey: true, companyId: true, status: true, rowCount: true, appliedAt: true, createdAt: true, createdById: true, file: { select: { originalName: true } } } as const satisfies Prisma.ImportJobSelect
 type JobRow = Prisma.ImportJobGetPayload<{ select: typeof JOB }>
 
 const CUSTOMER_ROLES = new Set(['CUSTOMER', 'BRAND'])
 const SUPPLIER_ROLES = new Set(['SUPPLIER', 'SUBCONTRACTOR'])
 
 const adapterOf = (key: string | null): ImportAdapter | undefined => (key ? processImporters().get(key) : undefined)
-const maySee = (actor: Actor, adapter: ImportAdapter | undefined, companyId: string): boolean =>
-  adapter !== undefined && can(actor, IMPORTS_VIEW, { companyId }) && can(actor, adapter.viewPermission, { companyId })
-
 const plain = (value: unknown): string | null => {
   const raw = isMarkedJson(value) ? value.value : value
   return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : null
@@ -222,7 +220,6 @@ async function readSteps(client: Client, actor: Actor, companyId: string, chosen
   for (const step of FIRST_LOAD_STEPS) {
     const key = FIRST_LOAD_IMPORTERS[step]
     const adapter = adapterOf(key)
-    const visible = maySee(actor, adapter, companyId)
     const own = jobs.filter((job) => job.importerKey === key)
     const appliedJobs = own.filter((job) => job.status === 'APPLIED').sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))
     const applied = chosen?.step === step ? (appliedJobs.find((job) => job.id === chosen.jobId) ?? null) : (appliedJobs[0] ?? null)
@@ -232,6 +229,9 @@ async function readSteps(client: Client, actor: Actor, companyId: string, chosen
       reconciliation = reconciled.get(applied.id) ?? (await reconcile(client, applied, companyId, withValue))
       reconciled.set(applied.id, reconciliation)
     }
+    // The one rule of who sees an import (../who.ts); a step shows both of its imports, so both are the person's own or neither is.
+    const makers = new Set([applied, running].flatMap((job) => (job ? [job.createdById] : [])))
+    const visible = maySeeImport(actor, adapter, { companyId, createdById: makers.size === 1 ? [...makers][0]! : null, columns: [] })
     out.push({ step, adapter, visible, applied, running, reconciliation, done: marks.get(step) ?? null })
   }
   return out

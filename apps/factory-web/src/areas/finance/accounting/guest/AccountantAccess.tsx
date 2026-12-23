@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
+import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { writeHref } from '../../../admin/privacy/model'
+import { NS as NEW_BRAND_NS } from '../../../sales/customers/new-brand/model'
+import { useAskToPublish } from '../../../sales/customers/new-brand/use-ask-to-publish'
 import { isStepUpCancelled, useStepUp } from '../../_shared/hooks'
 import { changeAccountant, endAccountant, fetchAccountants, inviteAccountant, type Accountants } from './api'
 import { accountantRows, blankInvite, changeSaveHeld, dayOf, endOfDay, inviteBody, inviteHeld, inviteProblems, mayGive, untilDay, writeProblemKey, type AccountantRow, type InviteDraft } from './model'
@@ -20,6 +26,14 @@ import { AccountantAccessView, type AccountantAccessActions, type AccountantAcce
  * earlier end stay finance's.
  */
 export function AccountantAccess() {
+  return (
+    <WithMessages namespaces={[NEW_BRAND_NS]}>
+      <Access />
+    </WithMessages>
+  )
+}
+
+function Access() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const companyId = session.company?.id ?? null
@@ -36,6 +50,8 @@ export function AccountantAccess() {
   const [end, setEnd] = useState<{ rows: readonly AccountantRow[]; reason: string; problem: string | null; busy: boolean } | null>(null)
   const key = useRef<string | null>(null)
   const steps = useStepUp(api)
+  // The portal rules an invitation waits for: "Ask <name>" makes a task.
+  const asking = useAskToPublish(api, useT(NEW_BRAND_NS))
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -51,6 +67,16 @@ export function AccountantAccess() {
     void load()
   }, [load])
 
+  // While the portal rules are missing: read again when the person comes back from writing them in the other tab.
+  const missing = read.value?.rulesMissing ?? null
+  const waitsForRules = missing !== null
+  useEffect(() => {
+    if (!waitsForRules) return
+    const onFocus = () => void load()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [waitsForRules, load])
+
   const sentence = 'office.stepUp'
   const guarded = async <T,>(work: () => Promise<T>): Promise<T> => {
     await steps.ensureFresh(sentence)
@@ -59,6 +85,9 @@ export function AccountantAccess() {
 
   const actions: AccountantAccessActions = {
     onRetry: () => void load(),
+    onAskRules: () => {
+      if (companyId && missing?.ask) void asking.ask(companyId, missing.ask.id, '').then((done) => (done ? undefined : setInvite((current) => (current ? { ...current, problem: 'office.problem.generic' } : current))))
+    },
     onShowLeft: (show) => setShowLeft(show),
     onSelect: (ids) => setSelected(ids),
     onOpenInvite: () => {
@@ -69,7 +98,7 @@ export function AccountantAccess() {
     onSendInvite: () => {
       if (!invite || !companyId || Object.keys(inviteProblems(invite.draft, today)).length > 0) return
       // F-CP-159: never sent by a reader who is not the Owner (the button is held in words).
-      if (inviteHeld(read.value)) return
+      if (inviteHeld(read.value) || missing) return
       const draft = invite.draft
       setInvite({ ...invite, busy: true, problem: null })
       void guarded(() => inviteAccountant(api, inviteBody(companyId, draft), key.current ?? newIdempotencyKey()))
@@ -148,6 +177,7 @@ export function AccountantAccess() {
     downloads: value?.downloads ?? null,
     may: value?.may.manage ?? false,
     owner,
+    rules: missing && companyId ? { companyId, mayPublish: missing.mayPublish, ask: missing.ask, asked: asking.askedOf(companyId), href: writeHref(companyPrefix(session.company?.code ?? ''), companyId, 'PORTAL_TERMS') } : null,
     selected,
     busy: invite?.busy || change?.busy || end?.busy ? 'act' : null,
     notice,

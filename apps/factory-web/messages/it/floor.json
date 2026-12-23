@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Lingua",
-      "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua.",
       "signedIn": "La tua lingua qui fino all'uscita."
     },
     "idle": {
@@ -199,7 +198,8 @@
       "label": "Badge",
       "read": "Badge letto",
       "scanOnly": "Scansionalo: un badge digitato a mano non vale.",
-      "noBadge": "Senza badge? Scegli il tuo nome"
+      "noBadge": "Senza badge? Scegli il tuo nome",
+      "phoneFirst": "Scansiona il tuo badge una volta, poi scegli il tuo PIN. Senza badge? Lo stampa l’ufficio."
     },
     "names": {
       "title": "Scegli il tuo nome",
@@ -219,14 +219,15 @@
       "clear": "Cancella",
       "backspace": "Indietro",
       "notYou": "Non sei tu?",
-      "forgot": "Hai dimenticato il PIN?"
+      "forgot": "Hai dimenticato il PIN?",
+      "none": "Non hai mai avuto un PIN? Chiedilo in ufficio."
     },
     "forgot": {
       "title": "Hai dimenticato il PIN?",
       "body": "Lo azzera il tuo capo squadra o l'ufficio. Ne scegli uno nuovo al prossimo accesso."
     },
     "problem": {
-      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capo squadra.",
+      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capo squadra. Non hai mai scelto un PIN? Allora vai in ufficio.",
       "rateLimited": "Troppi tentativi su questo tablet. Attendi un minuto.",
       "unavailable": "Il server della fabbrica non risponde. Riprova.",
       "operatorActive": "Un'altra persona è entrata su questo tablet. Chiedile di uscire.",
@@ -243,6 +244,12 @@
       "title": "Cambia persona",
       "body": "{name} è dentro. Chi arriva digita il suo PIN.",
       "cancel": "Resta dentro chi c'è"
+    },
+    "first": {
+      "title": "Scegli il tuo PIN",
+      "new": "Digita 6 numeri che sai solo tu",
+      "back": "Indietro",
+      "notYou": "Non sei tu? Scansiona il tuo badge."
     },
     "change": {
       "title": "Scegli un nuovo PIN",
@@ -299,7 +306,6 @@
     "page": "Pagina {n} di {total}",
     "next": "Avanti",
     "previous": "Indietro",
-    "firstPage": "Questa è la prima pagina.",
     "acknowledge": "L'ho letta",
     "sending": "Invio…",
     "means": "Registra che hai visto questa informativa. Non firma nient'altro.",
@@ -425,7 +431,7 @@
     },
     "held": {
       "notice": "Prima leggi l'informativa",
-      "coming": "In arrivo"
+      "coming": "Questa pagina non si apre qui"
     },
     "machine": "Guasto macchina",
     "clock": "Timbratura",
@@ -470,7 +476,6 @@
     "action": {
       "cut": "Taglia questa pelle",
       "workOrder": "Apri al taglio",
-      "move": "Sposta qui",
       "report": "Segnala un guasto"
     },
     "hide": {
@@ -546,6 +551,11 @@
       "locked": "Non usare questa macchina: è stata segnalata non sicura e aspetta che un tecnico la firmi sicura.",
       "doNotUse": "Non usare questa macchina: l’ufficio l’ha messa fuori uso.",
       "retired": "Questa macchina è dismessa: la sua targhetta non segnala più guasti."
+    },
+    "page": {
+      "title": "Quale cesto?",
+      "body_one": "{count} cesto nasce da questa pagina. Toccalo per aprirlo.",
+      "body_other": "{count} cesti nascono da questa pagina. Tocca quello che hai in mano."
     }
   },
   "label": {
@@ -897,8 +907,6 @@
     "chat": "Chat",
     "me": "Profilo",
     "back": "Indietro",
-    "language": "Lingua: {name}",
-    "switchTo": "Passa a {name}",
     "problems_one": "{count} problema aperto",
     "problems_other": "{count} problemi aperti"
   }

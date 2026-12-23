@@ -33,7 +33,10 @@
 .fw-dc-note.is-bad { color: var(--nds-danger-text); }
 
 /* ── the cards over the box ── */
-.fw-dc-cards { display: grid; gap: 8px; max-block-size: 44vh; overflow: auto; margin: 0; padding: 8px 12px; list-style: none; border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+/* They keep their height beside the messages (which give way), so their buttons are never under the box. */
+.fw-dc-cards { flex: none; display: grid; gap: 6px; max-block-size: 44vh; overflow: auto; padding: 8px 12px; border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.fw-dc-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fw-dc-rest.nds-btn { justify-self: center; }
 .fw-dc-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--nds-grid-tone-violet-rule); border-radius: 10px; background: var(--nds-surface); }
 .fw-dc-card.is-change { border-color: var(--nds-grid-tone-orange-rule); }
 .fw-dc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--nds-text); }
@@ -43,6 +46,7 @@
 .fw-dc-own-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: var(--nds-font-weight-semibold); color: var(--nds-grid-tone-emerald-fg); }
 .fw-dc-own.is-no .fw-dc-own-h { color: var(--nds-text-2); }
 .fw-dc-own.is-shown .fw-dc-own-h { color: var(--nds-grid-tone-orange-fg); }
+.fw-dc-card .fw-dc-words { max-block-size: 9em; overflow-y: auto; }
 .fw-dc-words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text); }
 .fw-dc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .fw-dc-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -62,9 +66,12 @@
 
 /* ── on a message ── */
 .fw-dc-mark { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; font-size: 12px; color: var(--nds-text-2); }
+.fw-dc-design { color: var(--nds-text); font-size: 13px; font-weight: var(--nds-font-weight-semibold); }
+.fw-dc-design[data-done] { color: var(--nds-success-text); }
 .fw-dc-link { padding: 0; border: 0; background: transparent; color: var(--nds-primary); font: inherit; text-decoration: underline; cursor: pointer; }
-.fw-dc-passto { display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 8px; border: 1px solid var(--nds-border); border-radius: 12px; background: var(--nds-surface); color: var(--nds-primary); font: inherit; font-size: 12px; font-weight: var(--nds-font-weight-semibold); white-space: nowrap; cursor: pointer; }
+.fw-dc-passto { margin-inline-end: 8px; display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 8px; border: 1px solid var(--nds-border); border-radius: 12px; background: var(--nds-surface); color: var(--nds-primary); font: inherit; font-size: 12px; font-weight: var(--nds-font-weight-semibold); white-space: nowrap; cursor: pointer; }
 .fw-dc-passto:hover { background: var(--nds-primary-soft); }
+@media (hover: none) { .fw-dc-passto { min-block-size: 36px; padding-inline: 12px; border-radius: 18px; font-size: 13px; } }
 
 /* ── the customer's page and the list of every open contact ── */
 .fw-dc-people { display: grid; margin: 0; padding: 0; list-style: none; }

@@ -33,6 +33,7 @@ const rowSchema = z.object({
   place: place.nullable(),
   places: z.number(),
   there: z.string(),
+  away: z.string().nullable(),
   hides: z.number().nullable(),
   lots: z.number(),
   lot: z.object({ id: z.string(), code: z.string() }).nullable(),
@@ -70,7 +71,7 @@ const actSchema = z.object({
   count: z.object({ id: z.string(), number: z.string(), place: z.string().nullable() }).nullable(),
   receipt: z.object({ id: z.string(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
-  back: z.discriminatedUnion('way', [z.object({ way: z.literal('PRESS') }), z.object({ way: z.literal('DELIVERY') }), z.object({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
+  back: z.discriminatedUnion('way', [z.object({ way: z.literal('PRESS'), second: z.literal(true).optional() }), z.object({ way: z.literal('DELIVERY') }), z.object({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
 })
 export type Act = z.infer<typeof actSchema>
 
@@ -82,7 +83,7 @@ const itemSchema = z.object({
   supplier: z.object({ id: z.string(), name: z.string(), usualDays: z.number().nullable() }).nullable(),
   usualOrder: z.object({ quantity: z.string(), uom }).nullable(),
   always: z.string().nullable(),
-  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable() }),
+  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable(), inRolls: z.string() }),
   short: z
     .object({
       orderId: z.string(),
@@ -96,7 +97,7 @@ const itemSchema = z.object({
     .nullable(),
   lying: z.array(
     z.object({
-      place: place.extend({ blocked: z.boolean(), forHold: z.boolean() }),
+      place: place.extend({ blocked: z.boolean(), forHold: z.boolean(), away: z.boolean() }),
       lot: z.object({ id: z.string(), code: z.string(), receivedAt: z.string().nullable(), supplier: z.string().nullable() }).nullable(),
       hide: z.object({ id: z.string(), code: z.string() }).nullable(),
       owner: z.string().nullable(),
@@ -198,6 +199,6 @@ const countedSchema = z.object({ count: z.object({ id: z.string(), number: z.str
 export type Counted = z.infer<typeof countedSchema>
 export const writeCount = (api: ApiClient, body: CountBody, idempotencyKey: string): Promise<Counted> => api.post('/inventory/now/count', { body, schema: countedSchema, idempotencyKey })
 
-const backSchema = z.object({ actId: z.string(), kind: z.enum(ACT_KINDS), moves: z.number(), count: z.object({ id: z.string(), number: z.string() }).nullable() })
+const backSchema = z.object({ actId: z.string(), kind: z.enum(ACT_KINDS), moves: z.number(), count: z.object({ id: z.string(), number: z.string() }).nullable(), waits: z.object({ id: z.string(), number: z.string() }).nullable() })
 export type TookBack = z.infer<typeof backSchema>
 export const takeActBack = (api: ApiClient, actId: string, note: string | null, idempotencyKey: string): Promise<TookBack> => api.post(`/inventory/now/acts/${encodeURIComponent(actId)}/back`, { body: note ? { note } : {}, schema: backSchema, idempotencyKey })

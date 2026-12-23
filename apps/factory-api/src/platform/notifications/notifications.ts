@@ -21,6 +21,7 @@ import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../list-filters/where' // N33
+import { withCallerNames } from './open-calls'
 import { latestPerRecord, NOTIFICATION_COLUMNS, ownNotifications, type NotificationRow } from './store'
 import { goneGroupIds, notOnGoneGroups } from '../threads/chat/gone-groups' // owr-s1-l48b
 
@@ -168,6 +169,8 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
     groups.get(key)!.push(row)
   }
   const shown = order.map((key) => groups.get(key)!)
+  // The row each group shows: with who called, while a call for a person who is hurt is open.
+  const tops = await caller.withClient((client) => withCallerNames(client, shown.map((group) => group[0]!)))
   const consumed = shown.reduce((sum, group) => sum + group.length, 0)
   const last = shown.at(-1)?.at(-1)
   const names = await namesFor(caller, shown.map((group) => group[0]!))
@@ -177,7 +180,7 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
     state: query.state,
     counts: await countsFor(caller, context, now),
     // B-TH-045: a batch group spans several records — how many of the reader's own (its rows are made only where they may read).
-    items: shown.map((group) => viewOf(group[0]!, names, group[0]!.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
+    items: shown.map((group, index) => viewOf(tops[index]!, names, group[0]!.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
     nextCursor: rows.length > consumed && last ? cursorOf(last) : null,
     live: { events: ['notification.created'] },
   }
@@ -199,16 +202,18 @@ export async function notificationCounts(caller: CommandCaller) {
 
 type Change = { readonly readAt?: Date | null; readonly doneAt?: Date | null; readonly snoozedAt?: Date | null; readonly snoozedUntil?: Date | null }
 
-/** One command over the person's own rows: those of the ids sent (or of a whole tab); unknown ids are listed back. */
-async function change(caller: CommandCaller, name: 'notifications.read' | 'notifications.done' | 'notifications.snooze' | 'notifications.wake', input: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined }, value: (row: NotificationRow, now: Date) => Change | null, idempotencyKey?: string) {
+/** One command over the person's own rows: those of the ids sent, of a whole tab, or read in one press at `readAt`; unknown ids are listed back. */
+async function change(caller: CommandCaller, name: 'notifications.read' | 'notifications.done' | 'notifications.snooze' | 'notifications.wake', input: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined; readonly readAt?: string | undefined }, value: (row: NotificationRow, now: Date) => Change | null, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!input.ids && !input.tab) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', message: 'Send ids, or a tab for all of it.' }])
+  if (!input.ids && !input.tab && !input.readAt) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', message: 'Send ids, or a tab for all of it.' }])
   if (input.ids && input.ids.length > BULK_MAX) throw new ValidationError(`At most ${BULK_MAX} at once.`, [{ path: 'body/ids', message: `At most ${BULK_MAX} at once.` }])
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const { tx, now } = tools
     const rows = input.ids
       ? await ownNotifications(tx, context.actorId, input.ids)
-      : await tx.notification.findMany({ where: { userId: context.actorId, category: { in: [...TAB_CATEGORIES[input.tab!]] }, doneAt: null, readAt: null }, take: 1000, select: NOTIFICATION_COLUMNS })
+      : input.readAt
+        ? await tx.notification.findMany({ where: { userId: context.actorId, readAt: new Date(input.readAt), doneAt: null }, take: 1000, select: NOTIFICATION_COLUMNS })
+        : await tx.notification.findMany({ where: { userId: context.actorId, category: { in: [...TAB_CATEGORIES[input.tab!]] }, doneAt: null, readAt: null }, take: 1000, select: NOTIFICATION_COLUMNS })
     let changed = 0
     for (const row of rows) {
       const data = value(row, now)
@@ -220,19 +225,26 @@ async function change(caller: CommandCaller, name: 'notifications.read' | 'notif
     const unknown = (input.ids ?? []).filter((id) => !found.has(id))
     // One audit row for the person's own list: which rows, never their words.
     tools.audit({ recordType: 'Notification', recordId: context.actorId, after: { ids: rows.map((row) => row.id), changed, ...(input.tab ? { tab: input.tab } : {}) } })
-    return { changed, unknown }
+    return { changed, unknown, at: toUtcIso(now) }
   })
   return result
 }
 
-/** POST /notifications/read. */
-export function markRead(caller: CommandCaller, body: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined; readonly read: boolean }, key?: string) {
+/** POST /notifications/read: these, a whole tab, or (Undo) back to unread exactly what one press marked. */
+export function markRead(caller: CommandCaller, body: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined; readonly readAt?: string | undefined; readonly read: boolean }, key?: string) {
+  if (body.readAt && body.read) throw new ValidationError('Only an Undo names the press it takes back.', [{ path: 'body/readAt', message: 'Send it with read: false.' }])
   return change(caller, 'notifications.read', body, (row, now) => (body.read ? (row.readAt ? null : { readAt: now }) : row.readAt ? { readAt: null } : null), key)
+}
+
+/** Only a read press is undone by its moment; the others name their rows. */
+const withoutMoment = async (work: ReturnType<typeof change>) => {
+  const { at: _at, ...answer } = await work
+  return answer
 }
 
 /** POST /notifications/done: done (it is read too) or back. */
 export function markDone(caller: CommandCaller, body: { readonly ids: readonly string[]; readonly done: boolean }, key?: string) {
-  return change(caller, 'notifications.done', body, (row, now) => (body.done ? (row.doneAt ? null : { doneAt: now, readAt: row.readAt ?? now, snoozedAt: null, snoozedUntil: null }) : row.doneAt ? { doneAt: null } : null), key)
+  return withoutMoment(change(caller, 'notifications.done', body, (row, now) => (body.done ? (row.doneAt ? null : { doneAt: now, readAt: row.readAt ?? now, snoozedAt: null, snoozedUntil: null }) : row.doneAt ? { doneAt: null } : null), key))
 }
 
 /** POST /notifications/snooze: until a time, or (null) until there is new activity on the record. */
@@ -240,10 +252,10 @@ export function snooze(caller: CommandCaller, body: { readonly ids: readonly str
   const until = body.until === null ? null : new Date(body.until)
   const problem = snoozeProblem(until, serverClock.now())
   if (problem) throw new ValidationError(problem, [{ path: 'body/until', message: problem }])
-  return change(caller, 'notifications.snooze', body, (row, now) => (row.doneAt ? null : { snoozedAt: now, snoozedUntil: until }), key)
+  return withoutMoment(change(caller, 'notifications.snooze', body, (row, now) => (row.doneAt ? null : { snoozedAt: now, snoozedUntil: until }), key))
 }
 
 /** POST /notifications/wake: back on the list now. */
 export function wake(caller: CommandCaller, body: { readonly ids: readonly string[] }, key?: string) {
-  return change(caller, 'notifications.wake', body, (row) => (row.snoozedAt ? { snoozedAt: null, snoozedUntil: null } : null), key)
+  return withoutMoment(change(caller, 'notifications.wake', body, (row) => (row.snoozedAt ? { snoozedAt: null, snoozedUntil: null } : null), key))
 }

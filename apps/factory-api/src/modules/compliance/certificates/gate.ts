@@ -9,10 +9,13 @@ import {
   type Measurements,
   type PpeCategory,
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
+import type { LabelBodyMeasures } from '@nexus/factory-domain/compliance/labels/render'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { dayOf, officeOf, todayOf } from './certificates'
@@ -72,6 +75,31 @@ export function bodyMeasuresOf(value: unknown): BodyMeasures | null {
     if (min !== null && max !== null && typeof range.unit === 'string') measures[point] = { min, max, unit: range.unit }
   }
   return measures
+}
+
+/**
+ * Size.bodyMeasures as a label reads it: a range with one end keeps its other end open (null), so that the label can name the end that is
+ * missing. The gate above asks whether a body stands inside a range, and only a range with both ends answers that.
+ */
+export function labelMeasuresOf(value: unknown): LabelBodyMeasures | null {
+  if (value === null || value === undefined) return null
+  return Object.fromEntries(
+    Object.entries(asRecord(value)).flatMap(([point, raw]) => {
+      const range = asRecord(raw)
+      const [min, max] = [decimalText(range.min), decimalText(range.max)]
+      return (min !== null || max !== null) && typeof range.unit === 'string' ? [[point, { min, max, unit: range.unit }] as const] : []
+    }),
+  )
+}
+
+/** The body measures of a style's sizes as the made-to-measure question asks them, and the sizes nobody of the maker looked at yet. */
+export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[] }> {
+  const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { usualMeasures: true } })
+  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: [...style.sizes] } }, select: { code: true, bodyMeasures: true } })
+  return {
+    sizeMeasures: Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)])),
+    notLookedAt: sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as SizeMeasures | null })).map((size) => size.code),
+  }
 }
 
 /** MeasurementProfile.measurements as the gate reads it: an unreadable entry stays, so the gate names it. */
@@ -146,9 +174,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
 
   const profile = await client.measurementProfile.findUnique({ where: { id: question.measurementProfileId! }, select: { measurements: true } })
   if (!profile) throw new NotFoundError('Measurement profile not found.')
-  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true } })
-  const sizeMeasures = Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)]))
-  return { request: { ...base, madeToMeasure: { measurements: measurementsOf(profile.measurements), sizeMeasures } }, companyId: style.companyId }
+  return { request: { ...base, madeToMeasure: { measurements: measurementsOf(profile.measurements), ...(await sizeMeasuresFor(client, style)) } }, companyId: style.companyId }
 }
 
 function answerOf(question: GateQuestion, date: BusinessDate, result: GateResult): GateAnswer {

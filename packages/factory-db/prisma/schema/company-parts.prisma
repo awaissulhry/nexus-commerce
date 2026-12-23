@@ -1,0 +1,23 @@
+// The parts of the app a company uses (chains, a cutting room, outside workshops …). A part only changes what is SHOWN: no record is
+// deleted, no right changes, and what runs by itself goes on. Which parts there are and which records say "in use": factory-domain
+// org/parts and apps/factory-api platform/admin/parts.
+// Who may read and write it: ownership/company-parts.json. The check of `part` is hand-written SQL (company_parts_guards).
+
+/// What somebody chose for one part of one company. No row: nobody chose, and the part is on exactly while the company has records of it.
+model CompanyPart {
+  id          String   @id @db.Uuid
+  tenantId    String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId   String   @db.Uuid
+  part        String
+  /// true: on, false: off, null: as before anybody chose (the way back of a first choice).
+  chosen      Boolean?
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, companyId, part])
+}

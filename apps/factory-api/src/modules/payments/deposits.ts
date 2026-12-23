@@ -16,8 +16,7 @@ import { lockMoney } from './locks'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
 import { allocateInCommand, checkPayment, insertPayment, recordingCommand } from './payments'
 import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type PaymentDetail } from './store'
-// B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
-import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
+import { goodsLeftAt } from './deposit-waiting'
 
 /**
  * "Deposit received" (B-W1-28; FIN-066, FIN-121; Q12: an acconto paid by bank transfer; A2 SCR-082 "Record a payment"
@@ -40,7 +39,8 @@ export interface DepositReceivedInput {
   readonly depositRequestId: string
   readonly amount?: number | undefined
   readonly receivedOn: string
-  readonly externalRef: string
+  readonly notTheSame?: boolean | undefined
+  readonly externalRef?: string | null | undefined
   /** B-W2b-F7: BANK_TRANSFER only (absent: the same); a card or SEPA debit payment is refused in words (checkPayment). */
   readonly method?: PaymentMethod | undefined
   readonly internalNote?: string | null | undefined
@@ -65,12 +65,7 @@ export interface DepositReceivedAnswer {
 }
 
 /** The day the order's first goods left (a shipment SHIPPED or later), or null. */
-async function goodsLeftOn(db: CommandTx, orderId: string | null): Promise<string | null> {
-  if (!orderId) return null
-  // B-OP-043 (order page N6): any shipment made for it or carrying its garments.
-  const first = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(orderId), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } })
-  return first?.shippedAt ? businessDate(first.shippedAt) : null
-}
+const goodsLeftOn = async (db: CommandTx, orderId: string | null): Promise<string | null> => (await goodsLeftAt(db, orderId))?.on ?? null
 
 export async function depositReceived(files: FilesRuntime, caller: CommandCaller, body: DepositReceivedInput, idempotencyKey: string | undefined, stepUp: () => void): Promise<DepositReceivedAnswer> {
   const context = officeContextOf(caller)
@@ -78,7 +73,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, request ? { companyId: request.companyId, partyId: request.partyId } : null, 'Deposit request')
   const current = request!
   if (current.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
-  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, internalNote: body.internalNote })
+  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote })
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
   const plan = await caller.withClient(async (client) => {

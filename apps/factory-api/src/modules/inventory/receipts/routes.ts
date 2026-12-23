@@ -29,7 +29,7 @@ import { changeDiscrepancy, listDiscrepancies, recordDiscrepancy, removeDiscrepa
 import { documentRequestCheck, requestDocuments } from './document-request'
 import { hideListSummary } from './hide-list-summary'
 // B-W2b-309 (SAL-306): goods a customer sends for its own orders, and what goes back to it.
-import { recordCustomerReceipt, recordCustomerReceiptContract, returnToCustomer, returnToCustomerContract } from './customer'
+import { recordCustomerReceipt, recordCustomerReceiptContract, returnToCustomer, returnToCustomerContract, sayAll, sayAllContract } from './customer'
 import { manifest } from './manifest'
 import { announceDdtPhoto, announceDiscrepancyPhoto, completeDdtPhoto, completeDiscrepancyPhoto } from './photos'
 import { countReceipts, expectedLines, getReceipt, listReceipts, receiptLots } from './read'
@@ -119,5 +119,6 @@ export default defineRoutes('inventory.receipts', manifest, async (app) => {
   app.post('/inventory/receipts/:receiptId/supplier-ddt', { schema: correctSupplierDdtContract }, async (request) => correctSupplierDdt(request, request.params.receiptId, request.body, idempotencyKeyFrom(request)))
   // B-W2b-309 (SAL-306): a CUSTOMER_SUPPLIED receipt (lots the customer owns, never valued) and a return of its own lots.
   app.post('/inventory/receipts/customer', { schema: recordCustomerReceiptContract }, async (request, reply) => reply.code(201).send(await recordCustomerReceipt(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/inventory/receipts/customer/all', { schema: sayAllContract }, async (request) => sayAll(request, request.body, idempotencyKeyFrom(request)))
   app.post('/inventory/receipts/customer/returns', { schema: returnToCustomerContract }, async (request, reply) => reply.code(201).send(await returnToCustomer(request, request.body, idempotencyKeyFrom(request))))
 })

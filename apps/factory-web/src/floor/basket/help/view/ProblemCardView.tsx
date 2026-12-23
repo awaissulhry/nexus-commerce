@@ -1,14 +1,14 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Building2, Camera, Check, CheckCheck, Eye, Hourglass, MapPin, Mic, TriangleAlert, UserCheck } from 'lucide-react'
+import { Building2, Camera, Check, CheckCheck, Eye, Hourglass, MapPin, Mic, TriangleAlert, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
-import type { CallFlag } from '../api'
+import type { AnswerStep, CallFlag } from '../api'
 import { HeardLine } from '../../../calls/view/HeardLine'
-import { CARD_TONE, cardStateOf, cardWordsKey, isProblemCode, leaderButtons, mediaHeld, spotPlace, spotShown, workerCanSolve, type CardState } from '../model'
+import { canTakeBack, CARD_TONE, cardStateOf, cardWordsKey, isProblemCode, leaderButtons, mediaHeld, spotPlace, spotShown, workerCanSolve, type CardState } from '../model'
 import '../help2.css'
 
 /**
@@ -23,7 +23,7 @@ import '../help2.css'
  * what just happened stay one.
  */
 
-export type CardAction = { readonly type: 'spot' } | { readonly type: 'photo' } | { readonly type: 'voice' } | { readonly type: 'answer'; readonly step: 'ON_THE_WAY' | 'SOLVED' }
+export type CardAction = { readonly type: 'spot' } | { readonly type: 'photo' } | { readonly type: 'voice' } | { readonly type: 'answer'; readonly step: AnswerStep }
 
 export interface ProblemCardModel {
   readonly flag: CallFlag
@@ -32,7 +32,7 @@ export interface ProblemCardModel {
   /** The person answers calls (the team leader): On my way, then Solved. */
   readonly answers: boolean
   /** An answer saved on this phone and its ticks; null: none. */
-  readonly pending: { readonly step: 'ON_THE_WAY' | 'SOLVED'; readonly ticks: TickState } | null
+  readonly pending: { readonly step: AnswerStep; readonly ticks: TickState } | null
   /** A photo or voice note just went to the office. */
   readonly sent: 'photo' | 'voice' | 'spot' | null
 }
@@ -92,8 +92,13 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
       ) : null}
       {!model.answers && state === 'TOLD' ? <HeardLine call={{ status: flag.state, heard: flag.heard }} /> : null}
       {offline && open ? <p className="fw-floor-muted">{offline}</p> : null}
-      {open && (answers.length > 0 || workerSolve) ? (
+      {open && (answers.length > 0 || workerSolve || canTakeBack(flag)) ? (
         <div className="fw-h2-prob-answer" role="group" aria-label={t('card.answer')}>
+          {canTakeBack(flag) ? (
+            <FloorButton variant="secondary" className="fw-h2-inl" icon={<X />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'CANCELLED' })}>
+              {fw('card.mistake')}
+            </FloorButton>
+          ) : null}
           {answers.includes('ON_THE_WAY') ? (
             <FloorButton variant="secondary" className="fw-h2-inl" data-tone="info" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'ON_THE_WAY' })}>
               {fw('card.onMyWay')}

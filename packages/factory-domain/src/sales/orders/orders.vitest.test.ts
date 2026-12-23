@@ -105,6 +105,8 @@ describe('the moves the system follows (workorder.released, shipments, the settl
     expect(followMoves('PARTLY_SHIPPED', { shipped: 'ALL' })).toEqual(['SHIPPED'])
     expect(followMoves('PARTLY_SHIPPED', { shipped: 'ALL', settlement: settled })).toEqual(['SHIPPED', 'CLOSED'])
     expect(followMoves('CONFIRMED', { releasedWorkOrders: 2, shipped: 'ALL', settlement: settled })).toEqual(['IN_PRODUCTION', 'SHIPPED', 'CLOSED'])
+    // Opened again by a person: it follows its facts, but a person closes it.
+    expect(followMoves('SHIPPED', { shipped: 'ALL', delivered: true, settlement: { settled: true, missing: [], source: 'invoicing' } as never, openedAgain: true })).toEqual(['DELIVERED'])
     expect(followMoves('SHIPPED', { shipped: 'PARTLY' })).toEqual(['PARTLY_SHIPPED'])
     expect(followMoves('SHIPPED', { shipped: 'ALL', settlement: unsettled })).toEqual([])
     expect(followMoves('CLOSED', { shipped: 'PARTLY' })).toEqual([])

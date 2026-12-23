@@ -172,7 +172,7 @@
 }
 
 .fw-cr-chip:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
 }
 
 .fw-cr-chip-text {

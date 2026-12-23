@@ -118,6 +118,17 @@ const isBeyond = (count: CellCount): boolean => count.onShipments > netReleased(
 /** Whether every garment of these cells on a shipment is released by quality (the bench says so only then). */
 export const allReleased = async (db: CommandTx, cellIds: readonly string[]): Promise<boolean> => ![...(await cellCounts(db, cellIds)).values()].some(isBeyond)
 
+/** Of the garments these lines carry, how many are released: a cell beyond its releases takes the garments beyond off this shipment's. */
+export async function releasedOnLines(db: CommandTx, lines: readonly { readonly workOrderSizeId: string; readonly quantity: number }[]): Promise<number> {
+  const here = new Map<string, number>()
+  for (const line of lines) here.set(line.workOrderSizeId, (here.get(line.workOrderSizeId) ?? 0) + line.quantity)
+  const counts = await cellCounts(db, [...here.keys()])
+  return [...here].reduce((sum, [cellId, garments]) => {
+    const count = counts.get(cellId)!
+    return sum + garments - Math.min(garments, Math.max(0, count.onShipments - netReleased(count)))
+  }, 0)
+}
+
 /** The shipment's own last passed SHIP_UNRELEASED: its reason, and nothing else of the audit ('' when it has none). */
 async function storedReason(tx: CommandTx, shipmentId: string): Promise<string> {
   const lineIds = (await tx.shipmentLine.findMany({ where: { shipmentId }, select: { id: true } })).map((line) => line.id)

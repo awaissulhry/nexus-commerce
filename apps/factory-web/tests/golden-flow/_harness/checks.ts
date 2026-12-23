@@ -39,6 +39,7 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   { path: /^\/shipping\/shipments\/[0-9a-f-]+\/ddt\/preview(\/pdf)?$/, why: 'the DDT as it would be (the SAMPLE draft): nothing stored, no number used' },
   { path: /^\/compliance\/certificates\/gate$/, why: 'a question to the certificate gate (the lapse check on a chosen day): it answers, it writes nothing' },
   { path: /^\/duplicates\/(parties|materials)\/check$/, why: 'a question to the duplicate check while a record is typed (the records it looks like): it answers, it writes nothing' },
+  { path: /^\/parties\/new-customer\/look$/, why: 'a question while a new brand is typed (New brand: a customer with a name like it, an address that is a login already): it answers, it writes nothing' },
   { path: /^\/threads\/unread$/, why: "the new-message counts of a page of records (B-TH-027: a read in a POST, its records in the body): it answers, it writes nothing" },
   // owr-s2-preview (END RUN 8): proved by apps/factory-api/src/modules/sales/orders/money-plan-acts.pg.vitest.test.ts "END RUN 8 — the money
   // plan's preview writes NOTHING" (rows, versions and times kept; no audit row, event or deposit page).
@@ -91,6 +92,12 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
     why: "the person's own \"not read yet\" mark (opened, or marked seen / unread by hand): bookkeeping written without an audit row by design (seen.ts: nobody reads what another person has seen; an audit row per page view would flood the audit)",
   },
   // ---- end N15
+  { path: /^\/sales\/order-requests\/[0-9a-f-]+\/confirm\/look$/, why: "everything the Confirm would ask, before the press (modules/sales/confirm/look.ts): the Confirm's own steps in a transaction that is always rolled back" },
+  { path: /^\/floor\/badge-check$/, why: 'whether this badge chooses its first PIN now (platform/auth/floor/first-pin.ts badgeCheck): it only reads the badge; the choice itself is audited' },
+  {
+    path: /^\/invoicing\/presses\/check$/,
+    why: "the invoice these goods would make, looked at before the press (modules/invoicing/presses/check.ts): made by the press's own code and taken away with the transaction, nothing is kept",
+  },
 ]
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 

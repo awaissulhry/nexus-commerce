@@ -79,9 +79,39 @@ export interface SentEvent {
   readonly payload: Readonly<Record<string, unknown>>
 }
 
-export async function sendQueue(api: ApiClient, body: { sentAt: string; events: readonly SentEvent[]; blocks?: readonly { kind: string; remaining: number }[] }): Promise<SyncAnswer> {
-  await csrf(api)
-  return api.post('/floor/sync', { body, idempotencyKey: newIdempotencyKey(), schema: syncAnswer })
+/** Sends events of the queue; given up after `limitMs` (the answer of the office, or none: the same events are sent again under their ids). */
+export async function sendQueue(api: ApiClient, body: { sentAt: string; events: readonly SentEvent[]; blocks?: readonly { kind: string; remaining: number }[] }, limitMs: number): Promise<SyncAnswer> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
+  try {
+    await api.get('/auth/csrf', { signal: limit.signal })
+    return await api.post('/floor/sync', { body, idempotencyKey: newIdempotencyKey(), schema: syncAnswer, signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** A call for a person hurt by the device alone (nobody is signed in, or the session ended): its own route takes only this. With the device's clock at the send, so the office puts a wrong clock right. */
+export async function sendDeviceHurt(api: ApiClient, body: { readonly clientEventId: string; readonly occurredAt: string; readonly another?: boolean }, limitMs: number): Promise<{ readonly call: { readonly id: string } }> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
+  try {
+    await api.get('/auth/csrf', { signal: limit.signal })
+    return await api.post('/production/calls/device/hurt', { body: { ...body, sentAt: new Date().toISOString() }, idempotencyKey: newIdempotencyKey(), schema: z.object({ call: z.object({ id: z.string() }) }), signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** On the device's own open call: where the person is; or it was pressed by mistake. False: it did not go. */
+export async function answerDeviceHurt(api: ApiClient, what: 'place' | 'mistake', body: { readonly callId: string; readonly departmentId?: string }): Promise<boolean> {
+  try {
+    await csrf(api)
+    await api.post(`/production/calls/device/hurt/${what}`, { body, idempotencyKey: newIdempotencyKey(), schema: z.unknown() })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function fetchMine(api: ApiClient): Promise<MineAnswer> {

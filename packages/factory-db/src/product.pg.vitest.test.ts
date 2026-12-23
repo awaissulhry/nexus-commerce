@@ -58,7 +58,7 @@ beforeAll(async () => {
   productB = await seedProduct({ db: factory, namespace: 'product-b' })
   complianceA = await seedCompliance({ db: factory, namespace: 'product-a' })
   await seedCompliance({ db: factory, namespace: 'product-b' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

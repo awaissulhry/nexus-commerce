@@ -18,6 +18,7 @@ import { portalOf, type PortalServices } from './service'
 import { refusal, signedInAnswer, type SignedInAnswer, type Target } from './sign-in'
 import { companyById, createPortalSession, partnerById, partyOf, partyOfCompany } from './store'
 import { DoorClosed, linkDead, problemNow } from './welcome'
+import { admitted } from '../token-gate'
 
 /**
  * A new password by a link the office gave by hand (partners/password-link.ts), for a customer's person who was here before and cannot
@@ -62,7 +63,7 @@ async function linkOf(p: PortalServices, token: PortalToken, now: Date): Promise
 }
 
 async function foundOrDead(p: PortalServices, request: FastifyRequest, reply: FastifyReply, body: PasswordLinkBody): Promise<Found> {
-  const token = parsePortalToken('reset', body.token)
+  const token = admitted(request, parsePortalToken('reset', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.invitation', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkOf(p, token, p.auth.clock.now()) : null
   if (!found || !token) {

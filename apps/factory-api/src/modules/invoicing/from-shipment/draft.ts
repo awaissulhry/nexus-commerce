@@ -20,6 +20,7 @@ import { partyFacts } from '../facts'
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail } from '../store'
 import { orderTermsSource } from '../terms'
 import { lockInvoicing } from './locks'
+import { depositInvoicesFirst } from '../../payments/deposit-invoice'
 import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
 // owb- (order workflow, S3 ss1): what invoicing may bill of a shipment through our warehouse.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
@@ -143,7 +144,9 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const ddts = await readDdts(tx, { id: { in: [...ids] } })
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): never the TRANSFER DDT of goods sent to our own warehouse, nothing of a
   // shipment whose leg through our warehouse was not sent on yet (the sale DDT of Send on bills them once they went on).
-  const unbillable = new Map((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, { NOT: BILLABLE_DDT }] }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
+  // The billable ones are asked for and the others are the rest: never `NOT: BILLABLE_DDT`, which finds none of a note without a source (SQL's null).
+  const billable = new Set((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, BILLABLE_DDT] }, select: { id: true } })).map((row) => row.id))
+  const unbillable = new Map((await tx.ddt.findMany({ where: { id: { in: ids.filter((id) => !billable.has(id)) } }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
   const problems: Issue[] = []
   ddts.forEach((ddt) => {
     const at = `body/ddtIds/${ids.indexOf(ddt.id)}`
@@ -243,6 +246,8 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
     const key = treatmentKey(line.core.vat)
     goodsNet.set(key, (goodsNet.get(key) ?? 0) + goodsTotals.lines[index]!.netAmount)
   })
+  // Deposit money that still waits for its own invoice gets it first: this one takes it off.
+  await depositInvoicesFirst(tools, scope, orderIds)
   const deposits = await depositInvoicesOf(tx, { orderIds }, { deductions: 'all', except: null })
   const deductions = planDeductions(deposits.filter((deposit) => deposit.companyId === scope.companyId), goodsNet, currency)
 

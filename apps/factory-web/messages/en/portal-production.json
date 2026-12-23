@@ -157,12 +157,13 @@
     "failed": "Could not save the order. Try again in a moment."
   },
   "problem": {
-    "title": "Report a problem",
+    "title": "Something is wrong",
     "aboutOne": "About {name}",
     "aboutMany": "About {count} of your orders",
     "ordersLabel": "The orders this report is about",
     "what": "What is wrong?",
     "whatHint": "Write it as you would write to us: each order's conversation gets this message.",
+    "pictures": "Photos (optional)",
     "pointer": {
       "label": "It is about (optional)",
       "hint": "A file we shared on this order, or a message of its conversation.",
@@ -199,7 +200,9 @@
       "sending": "Sending…",
       "offline": "No connection: try again when you are back online.",
       "empty": "Write what is wrong first.",
-      "long": "At most {max} characters."
+      "long": "At most {max} characters.",
+      "uploading": "A photo is still going up. One moment.",
+      "scanning": "We check the photo for viruses. One moment."
     },
     "failed": {
       "unavailable": "The message was not sent: we could not be reached.",
@@ -258,8 +261,7 @@
       "tooMany": "You picked {count}. At most {max} at a time.",
       "allUrgent": "The orders you picked are urgent already.",
       "allRegular": "The orders you picked are regular already.",
-      "markFirst": "Mark urgent first: Move to top changes the order of your urgent orders only.",
-      "nothingWaits": "Nothing waits for your answer on the orders you picked."
+      "markFirst": "Mark urgent first: Move to top changes the order of your urgent orders only."
     },
     "review": {
       "titleUrgent_one": "Mark {count} order urgent",
@@ -335,31 +337,6 @@
       "withdrawn_one": "{count} request asked of us is withdrawn.",
       "withdrawn_other": "{count} requests asked of us are withdrawn.",
       "withdrawnLeft": "{count} withdrawn; {left} left as they are: we had answered them already."
-    },
-    "approve": {
-      "action_one": "Approve {count}",
-      "action_other": "Approve {count}",
-      "actionNone": "Approve",
-      "heldRole": "Your access lets you read approvals, not answer them: ask your admin for the right to approve.",
-      "heldNone": "Tick at least one approval first.",
-      "heldOther": "Open it to answer: it is answered on its own page.",
-      "notFound": "Not found among what waits for your answer.",
-      "unavailable": "Not sent: we could not be reached. Approve again: nothing is answered twice.",
-      "invalid": "Your approval is not complete: type your name and try again.",
-      "readNotFound": "We could not find the orders you picked.",
-      "readFailed": "We could not read what waits on these orders. Try again.",
-      "code": {
-        "OWN_ANSWER": "Open it to answer: it is answered on its own page.",
-        "NOT_YOURS": "Another person answers this one.",
-        "HELD": "It waits on something else first: open it to see what.",
-        "CHANGED": "It changed since you opened the list: read it again.",
-        "NOT_DONE": "Not approved."
-      },
-      "doneOk_one": "{count} approved",
-      "doneOk_other": "{count} approved",
-      "doneNot_one": "{count} not approved",
-      "doneNot_other": "{count} not approved",
-      "doneNone": "Nothing was approved."
     },
     "ask": {
       "menu": "Ask",

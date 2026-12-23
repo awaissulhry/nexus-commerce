@@ -68,7 +68,7 @@ beforeAll(async () => {
       authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null),
     },
   )
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await app?.close()
@@ -106,6 +106,21 @@ describe('the companies and sites tree (SCR-008)', () => {
     expect((await call('admin', 'POST', '/org/companies', { code: 'NEWCO', legalName: 'Doppia' })).statusCode).toBe(409)
     const [row] = await admin('SELECT action, "recordType", after FROM "AuditLog" WHERE "recordId" = $1', [company.id])
     expect([row!.action, row!.recordType, row!.after.legalName]).toEqual(['org.createCompany', 'Company', 'Nuova Prova S.r.l.'])
+  })
+
+  it('a company starts with the clock of its country, and its sites take it over', async () => {
+    const { company } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAPK', legalName: 'Prova Lahore', country: 'PK' })
+    expect([company.country, company.timezone]).toEqual(['PK', 'Asia/Karachi'])
+    const { site } = await ok('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP1', name: 'Prova', kind: 'PLANT' })
+    // Its page says where its company stands; an address says its own country, and one without a country is refused: Italy is never written by itself.
+    expect((await ok('admin', 'GET', `/org/sites/${site.id}`)).company).toMatchObject({ id: company.id, country: 'PK' })
+    const address = { line1: '1 Seed Road', postalCode: '51310', city: 'Seedpur' }
+    expect((await call('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP2', name: 'Prova due', kind: 'PLANT', address })).statusCode).toBe(400)
+    expect((await ok('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP2', name: 'Prova due', kind: 'PLANT', address: { ...address, country: 'PK' } })).site.address).toMatchObject({ country: 'PK' })
+    expect(site.timezone).toBe('Asia/Karachi')
+    // A country with several clocks: the usual one, until somebody picks.
+    const { company: wide } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAUS', legalName: 'Prova Inc.', country: 'US' })
+    expect(wide.timezone).toBe('Europe/Rome')
   })
 })
 

@@ -1,0 +1,155 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useToast } from '@nexus/ui/components'
+import { newIdempotencyKey } from '../../../../lib/api/client'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { findCustomers, openItems, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
+import { abilitiesOf, amountText, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { bookOf, cameInHeld, placedOf, sameMoney, softLocked, takeBackProblem, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
+import { CameInWindow, type CameInModel } from './view/CameInWindow'
+
+/**
+ * "Money came in": the one window for money of a customer, wherever it is opened — Money, an invoice, a customer who has not paid, a
+ * customer's "I paid". One press writes the money and places it; the message has its Undo, which takes the whole payment back. `open` takes
+ * what the page knows already; `element` is drawn anywhere on the page.
+ */
+export function useCameIn(options: { readonly onBooked?: (payment: Payment) => void; readonly onClose?: () => void } = {}): { readonly open: (start?: CameInStart) => void; readonly element: ReactNode } {
+  const [start, setStart] = useState<CameInStart | null>(null)
+  const latest = useRef(options)
+  latest.current = options
+  const open = useCallback((next?: CameInStart) => setStart(next ?? {}), [])
+  const close = () => {
+    setStart(null)
+    latest.current.onClose?.()
+  }
+  return {
+    open,
+    element: start ? (
+      <WithMessages namespaces={['finance-money', 'finance-desk', 'finance']}>
+        <CameIn start={start} onClose={close} onBooked={(payment) => latest.current.onBooked?.(payment)} />
+      </WithMessages>
+    ) : null,
+  }
+}
+
+function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; readonly onClose: () => void; readonly onBooked: (payment: Payment) => void }) {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const t = useT('finance-money')
+  const locale = useLocale()
+  const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
+  const can = abilitiesOf(session.permissions)
+  const companyId = session.company?.id ?? null
+  const today = romeToday()
+  const first = start.invoiceId ?? null
+  const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day ?? today, way: 'BANK_TRANSFER', words: '', typed: null })
+  const [customers, setCustomers] = useState<CameInModel['customers']>({ q: '', found: null, problem: null })
+  const [items, setItems] = useState<{ value: OpenItem[] | null; problem: string | null }>({ value: null, problem: null })
+  const [asks, setAsks] = useState<{ same: boolean; lock: boolean }>({ same: false, lock: false })
+  const [lockReason, setLockReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<CameInModel['problem']>(null)
+  // One key for one window: pressed again after a lost answer, the money is written once. Another content is another press.
+  const key = useRef(newIdempotencyKey())
+  const readId = useRef(0)
+
+  const search = useCallback(
+    async (q: string) => {
+      const id = ++readId.current
+      setCustomers((current) => ({ ...current, q }))
+      try {
+        const found = await findCustomers(api, q, companyId)
+        if (id === readId.current) setCustomers({ q, found: found.slice(0, 8).map((row) => ({ id: row.id, name: row.legalName, companyId: row.companyId ?? companyId ?? '', sub: [row.code, row.vatNumber].filter(Boolean).join(' · ') })), problem: null })
+      } catch (error) {
+        if (id === readId.current) setCustomers({ q, found: null, problem: readProblem(error) })
+      }
+    },
+    [api, companyId],
+  )
+  const customer = draft.customer
+  const readItems = useCallback(async () => {
+    if (!customer) return
+    setItems({ value: null, problem: null })
+    try {
+      const value = await openItems(api, customer.companyId, customer.id)
+      setItems({ value, problem: null })
+      // Opened from a paper: what it still asks is the amount, until a person types another.
+      const from = first ? value.find((item) => item.id === first) : undefined
+      if (from?.openAmount) setDraft((current) => (current.amount === '' ? { ...current, amount: amountText(from.openAmount!, locale) } : current))
+    } catch (error) {
+      setItems({ value: null, problem: readProblem(error) })
+    }
+  }, [api, customer?.id, customer?.companyId, first, locale])
+  useEffect(() => {
+    if (customer) void readItems()
+    else void search('')
+  }, [readItems])
+
+  const change = (next: Partial<CameInDraft>) => {
+    key.current = newIdempotencyKey()
+    setProblem(null)
+    setAsks((current) => ({ same: false, lock: next.day === undefined ? current.lock : false }))
+    setDraft((current) => ({ ...current, ...next }))
+  }
+
+  const book = async (notTheSame: boolean) => {
+    if (busy || !items.value || cameInHeld(draft, items.value, today, first)) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const payment = await recordPayment(api, bookOf(draft, items.value, start, { notTheSame, lockReason: asks.lock ? lockReason : '' }), key.current)
+      // The window first: it makes the page under it, and the message, inert.
+      onClose()
+      onBooked(payment)
+      const papers = payment.placedOn.length
+      const deposit = items.value.some((item) => item.target === 'DEPOSIT_REQUEST' && item.fiscalDocument === 'TD02' && (placedOf(draft, items.value!, first)[item.id] ?? 0) > 0)
+      const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t('in.done.deposit')] : [])].join(' ')
+      // Without the right to take money out of the books there is no way back here: said plainly, with no Undo.
+      if (!can.voidPayments) toast(said, 'success')
+      else
+        doneWithUndo({
+          message: said,
+          undo: async (undoKey) => void (await takePaymentBack(api, payment.id, { reason: t('back.undone') }, undoKey)),
+          undone: t('back.done'),
+          refusal: (error) => t(takeBackProblem(error) ?? 'back.no.other'),
+          onAnswer: () => onBooked(payment),
+        })
+    } catch (error) {
+      if (sameMoney(error)) setAsks((current) => ({ ...current, same: true }))
+      else if (softLocked(error)) setAsks((current) => ({ ...current, lock: true }))
+      else {
+        const words = writeProblem(error)
+        setProblem(words)
+        if (words.reload) void readItems()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const model: CameInModel = { draft, today, first, customers, items, price: can.price, busy, problem, asks, lockReason, mayTakeBack: can.voidPayments }
+  return (
+    <CameInWindow
+      model={model}
+      actions={{
+        onChange: change,
+        onSearch: (q) => void search(q),
+        onPick: (next: CameInCustomer | null) => {
+          setItems({ value: null, problem: null })
+          change({ customer: next, typed: null })
+          if (!next) void search('')
+        },
+        onRetry: () => void readItems(),
+        onLockReason: setLockReason,
+        onBook: () => void book(false),
+        onBookOther: () => void book(true),
+        onClose,
+      }}
+    />
+  )
+}

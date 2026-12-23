@@ -22,6 +22,8 @@ export interface CheckResult {
   readonly code: string
   /** What the person reads: the refusal's sentence as today. */
   readonly words: string
+  /** The sentence in both languages, where the act has it in both: the window says the reader's own. */
+  readonly said?: { readonly en: string; readonly it: string } | undefined
   /** false: a hard stop (a wall, money / database integrity, a right, the four eyes) — never passed. */
   readonly overridable: boolean
 }
@@ -105,13 +107,18 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
  *   PACKAGE_CHANGE_WAITS   the customer has not answered our change of its package, and the goods leave: "Send as last agreed". What both
  *                          sides agreed on goes, our change ends, and the customer is told.
+ *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
+ *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
+ *                          They stand in PRINT_TICK_CODES.
  *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
  *   PRINT_TICK_CODES       the normal stops of Print and start (above)
+ *
+ *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
  *
  * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
  * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */
@@ -167,7 +174,7 @@ export function mergeOverridden(before: OverriddenNote | null, note: OverriddenN
 
 /** The issues of a refusal: each stop with its path (`override/<CODE>` may be passed, `check/<CODE>` may not) and its words. */
 export function overrideIssues(refused: readonly CheckResult[]): Issue[] {
-  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words }))
+  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words, ...(check.said ? { words: check.said } : {}) }))
 }
 
 /**

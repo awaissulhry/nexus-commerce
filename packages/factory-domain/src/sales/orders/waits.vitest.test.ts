@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, noticeWaits, ORDER_WAIT_KINDS, paymentAskedNow, taskWaitOf, turnOf, WAIT_WORDS, waitsForAny, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
+import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, noticeWaits, OFFICE_ONLY_WAIT_KINDS, ORDER_WAIT_KINDS, paymentAskedNow, taskWaitOf, turnOf, WAIT_WORDS, waitsForAny, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
 
 const now = new Date('2026-12-17T10:00:00Z')
 const day = (text: string): Date => new Date(`${text}T00:00:00Z`)
@@ -10,7 +10,7 @@ describe('N14: the ONE count', () => {
     for (const side of ['OFFICE', 'PORTAL'] as const) {
       const waits = waitRowsOf(side, every, now)
       expect(waitCountsOf(waits)).toEqual({ forYou: waits.forYou.length, onOther: waits.onOther.length })
-      expect(waits.forYou.length + waits.onOther.length).toBe(ORDER_WAIT_KINDS.length)
+      expect(waits.forYou.length + waits.onOther.length).toBe(ORDER_WAIT_KINDS.length - (side === 'PORTAL' ? OFFICE_ONLY_WAIT_KINDS.length : 0))
     }
   })
 
@@ -25,8 +25,14 @@ describe('N14: the ONE count', () => {
     const portal = waitRowsOf('PORTAL', every, now)
     expect(office.forYou.map((row) => row.kind)).toEqual([...FACTORY_TURN_KINDS])
     expect(portal.forYou.map((row) => row.kind)).toEqual([...CUSTOMER_TURN_KINDS])
-    expect(portal.onOther.map((row) => row.door)).toEqual(office.forYou.map((row) => row.door))
+    expect(portal.onOther.map((row) => row.door)).toEqual(office.forYou.filter((row) => !OFFICE_ONLY_WAIT_KINDS.includes(row.kind)).map((row) => row.door))
     expect(portal.forYou.map((row) => row.door)).toEqual(office.onOther.map((row) => row.door))
+  })
+
+  it('a worker’s question is the office’s: said with its basket there, and never told to the customer', () => {
+    const ask: WaitFact = { kind: 'FLOOR_ASK', since: now, door: { to: 'FLOOR_ASK', id: 'call-1' }, what: 'B-0001J2 · Race suit' }
+    expect(waitRowsOf('OFFICE', [ask], now).forYou).toMatchObject([{ kind: 'FLOOR_ASK', label: { en: 'Answer the question of the floor: B-0001J2 · Race suit' }, door: { id: 'call-1' } }])
+    expect(waitRowsOf('PORTAL', [ask], now)).toEqual({ forYou: [], onOther: [] })
   })
 
   it('a counter-offer waits on the customer; a change asked and one agreed on the factory', () => {

@@ -255,38 +255,44 @@ export async function employeeFromWorker(caller: CommandCaller, body: FromWorker
   assertMay(context, PEOPLE_VIEW, known, 'Worker')
   assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, known, MANAGE_WORDS)
   const { result, replayed } = await command(caller, { name: 'people.employeeFromWorker', idempotencyKey, input: body }, async (tools) => {
-    const { tx } = tools
-    await tx.$queryRaw`SELECT "id" FROM "Worker" WHERE "id" = ${body.workerId}::uuid FOR UPDATE`
-    const worker = (await tx.worker.findUnique({ where: { id: body.workerId }, select: { id: true, companyId: true, siteId: true, displayName: true, locale: true, employeeCode: true, userId: true, employeeId: true, status: true, createdAt: true } }))!
-    if (worker.employeeId !== null) refuse('WORKER_LINKED', 'This floor worker has an employee record already: open it.', 'workerId')
-    if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', 'This floor sign-in is switched off: reactivate it in Admin › Users first, or make a new record.', 'workerId')
-    const site = await activeSite(tx, worker.siteId)
-    const read = namesFromDisplayName(worker.displayName)
-    const firstName = body.firstName ?? read?.firstName
-    const lastName = body.lastName ?? read?.lastName
-    if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', `The floor name "${worker.displayName}" is one word: give the first and last name.`)
-    const code = body.employeeCode !== undefined ? body.employeeCode : worker.employeeCode
-    const draft = draftOf({ ...body, firstName, lastName, displayName: worker.displayName.slice(0, 40), employeeCode: code, locale: worker.locale, startDate: body.startDate ?? businessDate(worker.createdAt) })
-    const problems = employeeProblems(draft)
-    if (problems.length > 0) throw problemsError(problems, 'The employee is not valid.')
-    await checkRefs(tx, site.companyId, site.id, { agencyPartyId: draft.agencyPartyId, homeLineId: body.homeLineId ?? null })
-    // The worker's own code is its own: only another record or another worker clashes.
-    if (draft.employeeCode !== null) {
-      const other = await tx.employee.findFirst({ where: { employeeCode: draft.employeeCode }, select: { id: true } })
-      if (other) refuse('CODE_TAKEN', `Employee code ${draft.employeeCode} is already used by another employee record.`, 'employeeCode')
-      const otherWorker = await tx.worker.findFirst({ where: { employeeCode: draft.employeeCode, id: { not: worker.id } }, select: { displayName: true, site: { select: { code: true } } } })
-      if (otherWorker) refuse('CODE_ON_WORKER', `Employee code ${draft.employeeCode} is already used by floor worker ${otherWorker.displayName} (site ${otherWorker.site.code}).`, 'employeeCode')
-    }
-    if (worker.userId !== null) {
-      const owner = await tx.employee.findFirst({ where: { userId: worker.userId }, select: { id: true } })
-      if (owner) refuse('ACCOUNT_TAKEN', "This worker's office account belongs to another employee record: link the worker to that record instead.", 'workerId')
-    }
-    const saved = await insertEmployee(tools, { companyId: site.companyId, siteId: site.id, draft, homeLineId: body.homeLineId ?? null, defaultShiftPatternId: null, userId: worker.userId }, 'people.employeeFromWorker')
-    await linkWorkerRow(tools, worker, saved.id, null)
-    tools.emit({ type: 'employee.created', subject: saved.id, companyId: saved.companyId, siteId: saved.siteId, payload: { employeeId: saved.id, kind: draft.kind, source: 'WORKER', workerId: worker.id, linkedUser: worker.userId !== null } })
-    return { employee: await employeeView(tx, saved, todayOf(tools.now)) }
+    const saved = await recordOfWorkerInCommand(tools, body)
+    return { employee: await employeeView(tools.tx, saved, todayOf(tools.now)) }
   })
   return { ...result, replayed }
+}
+
+/** The staff record of a floor worker who has none, inside a command. The caller checked the right to keep records at the worker's site. */
+export async function recordOfWorkerInCommand(tools: CommandTools, body: FromWorkerBody): Promise<EmployeeRow> {
+  const { tx } = tools
+  await tx.$queryRaw`SELECT "id" FROM "Worker" WHERE "id" = ${body.workerId}::uuid FOR UPDATE`
+  const worker = (await tx.worker.findUnique({ where: { id: body.workerId }, select: { id: true, companyId: true, siteId: true, displayName: true, locale: true, employeeCode: true, userId: true, employeeId: true, status: true, createdAt: true } }))!
+  if (worker.employeeId !== null) refuse('WORKER_LINKED', 'This floor worker has an employee record already: open it.', 'workerId')
+  if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', 'This floor sign-in is switched off: reactivate it in Admin › Users first, or make a new record.', 'workerId')
+  const site = await activeSite(tx, worker.siteId)
+  const read = namesFromDisplayName(worker.displayName)
+  const firstName = body.firstName ?? read?.firstName
+  const lastName = body.lastName ?? read?.lastName
+  if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', `The floor name "${worker.displayName}" is one word: give the first and last name.`)
+  const code = body.employeeCode !== undefined ? body.employeeCode : worker.employeeCode
+  const draft = draftOf({ ...body, firstName, lastName, displayName: worker.displayName.slice(0, 40), employeeCode: code, locale: worker.locale, startDate: body.startDate ?? businessDate(worker.createdAt) })
+  const problems = employeeProblems(draft)
+  if (problems.length > 0) throw problemsError(problems, 'The employee is not valid.')
+  await checkRefs(tx, site.companyId, site.id, { agencyPartyId: draft.agencyPartyId, homeLineId: body.homeLineId ?? null })
+  // The worker's own code is its own: only another record or another worker clashes.
+  if (draft.employeeCode !== null) {
+    const other = await tx.employee.findFirst({ where: { employeeCode: draft.employeeCode }, select: { id: true } })
+    if (other) refuse('CODE_TAKEN', `Employee code ${draft.employeeCode} is already used by another employee record.`, 'employeeCode')
+    const otherWorker = await tx.worker.findFirst({ where: { employeeCode: draft.employeeCode, id: { not: worker.id } }, select: { displayName: true, site: { select: { code: true } } } })
+    if (otherWorker) refuse('CODE_ON_WORKER', `Employee code ${draft.employeeCode} is already used by floor worker ${otherWorker.displayName} (site ${otherWorker.site.code}).`, 'employeeCode')
+  }
+  if (worker.userId !== null) {
+    const owner = await tx.employee.findFirst({ where: { userId: worker.userId }, select: { id: true } })
+    if (owner) refuse('ACCOUNT_TAKEN', "This worker's office account belongs to another employee record: link the worker to that record instead.", 'workerId')
+  }
+  const saved = await insertEmployee(tools, { companyId: site.companyId, siteId: site.id, draft, homeLineId: body.homeLineId ?? null, defaultShiftPatternId: null, userId: worker.userId }, 'people.employeeFromWorker')
+  await linkWorkerRow(tools, worker, saved.id, null)
+  tools.emit({ type: 'employee.created', subject: saved.id, companyId: saved.companyId, siteId: saved.siteId, payload: { employeeId: saved.id, kind: draft.kind, source: 'WORKER', workerId: worker.id, linkedUser: worker.userId !== null } })
+  return saved
 }
 
 export interface FromUserBody extends Omit<CreateBody, 'firstName' | 'lastName' | 'homeLineId' | 'defaultShiftPatternId' | 'locale'> {

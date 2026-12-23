@@ -11,22 +11,25 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { SITE_KINDS, type CompanyWithSites, type SiteKind } from '../../shared/api'
+import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { adminHref, shownOf } from '../../shared/model'
 import { FrameState, ListKeysHelp, ListSearch, NoticeBanner, PageHead } from '../../shared/view/parts'
 import {
+  blankSite,
+  dialogToShow,
   issueKey,
-  newCompanyProblems,
   newSiteProblems,
+  italianCompany,
   readiness,
-  suggestCode,
-  TIME_ZONES,
+  siteAtCompany,
+  siteInCountry,
   treeRows,
   type CompaniesViewModel,
-  type NewCompanyDraft,
   type NewSiteDraft,
   type OrgDialog,
   type TreeRow,
 } from '../model'
+import { TimeZoneSelect } from './TimeZoneSelect'
 import { orgColumns, treeRowId } from './columns'
 
 export type { CompaniesViewModel } from '../model'
@@ -41,8 +44,9 @@ export interface CompaniesActions {
   /** Enter on a row: open its record. */
   onOpen?: (href: string) => void
   onDialog?: (dialog: OrgDialog | null, companyId?: string | null) => void
+  /** "New company": its own window (../../new-company). */
+  onNewCompany?: () => void
   /** Resolve true when made (the page then opens the new record). */
-  onCreateCompany?: (draft: NewCompanyDraft) => Promise<boolean>
   onCreateSite?: (draft: NewSiteDraft) => Promise<boolean>
   onDismissNotice?: () => void
 }
@@ -50,7 +54,7 @@ export interface CompaniesActions {
 /**
  * SCR-008 — Admin › Companies & sites (design 02 admin.org; PLT-003, PLT-004): one tree of the legal companies and their
  * plants, warehouses and offices, with what each is missing, in the Office list frame (read-only: no bulk action
- * applies to companies), and the two short creates (New company, New site). Rows open the Company or Site record. It
+ * applies to companies), and the short create of a site (a company has its own window: ../../new-company). Rows open the Company or Site record. It
  * draws ONE view model and fetches nothing (CompaniesPage.tsx reads the API).
  */
 export function CompaniesView({ model, actions }: { model: CompaniesViewModel; actions?: CompaniesActions }) {
@@ -88,13 +92,12 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') || target.isContentEditable)) return
       if (!model.can.manageCompanies) return
       event.preventDefault()
-      open('new-company')
+      actions?.onNewCompany?.()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const codes = (items ?? []).map((company) => company.code)
   const siteCodes = (items ?? []).flatMap((company) => company.sites.map((site) => site.code))
   const noCompany = !items || items.filter((company) => company.status === 'ACTIVE').length === 0
   const own: ListKey[] = [...(model.can.manageCompanies ? [{ keys: ['c'], does: t('org.newCompany') }] : []), ...(model.can.viewSites ? [{ keys: ['←', '→'], does: t('org.keys.fold') }] : [])]
@@ -107,7 +110,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
         title: t('org.empty.title'),
         body: t('org.empty.body'),
         action: model.can.manageCompanies ? (
-          <Button variant="primary" onClick={() => open('new-company')}>
+          <Button variant="primary" onClick={() => actions?.onNewCompany?.()}>
             {t('org.newCompany')}
           </Button>
         ) : undefined,
@@ -138,7 +141,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
                 {t('org.newSite')}
               </Button>
             )}
-            <Button size="sm" variant="primary" onClick={() => open('new-company')} heldReason={model.can.manageCompanies ? null : t('held.needs', { right: t('right.companies_manage') })}>
+            <Button size="sm" variant="primary" onClick={() => actions?.onNewCompany?.()} heldReason={model.can.manageCompanies ? null : t('held.needs', { right: t('right.companies_manage') })}>
               {t('org.newCompany')}
             </Button>
           </>
@@ -155,7 +158,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
             </Button>
           }
         >
-          {gap.issues.map((path) => t(issueKey(path))).join(' · ')}
+          {gap.issues.map((path) => t(issueKey(path, italianCompany(gap.company)))).join(' · ')}
         </Banner>
       )}
       {gap?.kind === 'no-station' && (
@@ -197,9 +200,8 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
         state={state}
       />
 
-      <NewCompanyModal open={dialog === 'new-company'} taken={codes} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => open(null)} onCreate={(draft) => actions?.onCreateCompany?.(draft) ?? Promise.resolve(false)} />
       <NewSiteModal
-        open={dialog === 'new-site'}
+        open={dialogToShow(dialog, model.companies) === 'new-site'}
         companies={(items ?? []).filter((company) => company.status === 'ACTIVE')}
         companyId={model.dialogCompanyId ?? null}
         taken={siteCodes}
@@ -210,87 +212,6 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
       />
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={own} selection={false} />
     </div>
-  )
-}
-
-const EMPTY_COMPANY: NewCompanyDraft = { legalName: '', code: '', vatNumber: '', country: 'IT' }
-
-export function NewCompanyModal({ open, taken, busy, problem, onClose, onCreate }: { open: boolean; taken: readonly string[]; busy: boolean; problem: string | null; onClose: () => void; onCreate: (draft: NewCompanyDraft) => Promise<boolean> }) {
-  const t = useT('admin')
-  const [draft, setDraft] = useState<NewCompanyDraft>(EMPTY_COMPANY)
-  const [codeTouched, setCodeTouched] = useState(false)
-  const [tried, setTried] = useState(false)
-  useEffect(() => {
-    if (open) {
-      setDraft(EMPTY_COMPANY)
-      setCodeTouched(false)
-      setTried(false)
-    }
-  }, [open])
-  const problems = newCompanyProblems(draft, taken)
-  const ready = Object.keys(problems).length === 0
-  const shown = (field: keyof NewCompanyDraft) => (tried && problems[field] ? t(problems[field]!) : undefined)
-  const submit = async () => {
-    setTried(true)
-    if (ready && !busy) await onCreate({ ...draft, code: draft.code.trim().toUpperCase() })
-  }
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t('org.newCompany')}
-      subtitle={t('org.newCompanyHint')}
-      size="md"
-      busy={busy}
-      footer={
-        <>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" onClick={() => void submit()} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : busy ? t('common.saving') : null}>
-            {t('org.createCompany')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        className="fw-adm-modal-body"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit()
-        }}
-      >
-        {problem && <Banner tone="danger" title={t(problem)} />}
-        <Field label={t('org.field.legalName')} required error={shown('legalName')}>
-          <Input
-            autoFocus
-            value={draft.legalName}
-            onChange={(event) => {
-              const legalName = event.target.value
-              setDraft((current) => ({ ...current, legalName, code: codeTouched ? current.code : suggestCode(legalName, taken) }))
-            }}
-          />
-        </Field>
-        <Field label={t('org.field.vatNumber')} hint={t('org.field.vatHint')} error={shown('vatNumber')}>
-          <Input value={draft.vatNumber} onChange={(event) => setDraft({ ...draft, vatNumber: event.target.value })} placeholder="IT00000000000" />
-        </Field>
-        <Field label={t('org.field.code')} hint={t('org.field.codeHint')} required error={shown('code')}>
-          <Input
-            className="fw-adm-code"
-            value={draft.code}
-            onChange={(event) => {
-              setCodeTouched(true)
-              setDraft({ ...draft, code: event.target.value.toUpperCase() })
-            }}
-          />
-        </Field>
-        <Field label={t('org.field.country')} error={shown('country')}>
-          <Input value={draft.country} maxLength={2} onChange={(event) => setDraft({ ...draft, country: event.target.value.toUpperCase() })} />
-        </Field>
-        <p className="fw-adm-hint">{t('org.viesLater')}</p>
-      </form>
-    </Modal>
   )
 }
 
@@ -315,16 +236,16 @@ export function NewSiteModal({
 }) {
   const t = useT('admin')
   const first = companyId ?? companies[0]?.id ?? ''
-  const blank = (id: string): NewSiteDraft => ({ companyId: id, name: '', kind: 'PLANT', code: '', timezone: companies.find((company) => company.id === id)?.timezone ?? 'Europe/Rome', line1: '', postalCode: '', city: '', province: '' })
-  const [draft, setDraft] = useState<NewSiteDraft>(() => blank(first))
+  const companyOf = (id: string) => companies.find((company) => company.id === id)
+  const [draft, setDraft] = useState<NewSiteDraft>(() => blankSite(companyOf(first)))
   const [tried, setTried] = useState(false)
   useEffect(() => {
     if (open) {
-      setDraft(blank(first))
+      setDraft(blankSite(companyOf(first)))
       setTried(false)
     }
   }, [open, first])
-  const problems = newSiteProblems(draft, taken)
+  const problems = newSiteProblems(draft, taken, companyOf(draft.companyId))
   const ready = Object.keys(problems).length === 0
   const shown = (field: keyof NewSiteDraft) => (tried && problems[field] ? t(problems[field]!) : undefined)
   const submit = async () => {
@@ -360,7 +281,7 @@ export function NewSiteModal({
       >
         {problem && <Banner tone="danger" title={t(problem)} />}
         <Field label={t('org.field.company')} required error={shown('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => setDraft({ ...draft, companyId: event.target.value, timezone: companies.find((company) => company.id === event.target.value)?.timezone ?? draft.timezone })}>
+          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value)))}>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.legalName}
@@ -384,14 +305,8 @@ export function NewSiteModal({
           <Field label={t('org.field.code')} hint={t('org.field.siteCodeHint')} required error={shown('code')}>
             <Input className="fw-adm-code" value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value.toUpperCase() })} />
           </Field>
-          <Field label={t('org.field.timezone')}>
-            <Select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}>
-              {[...new Set([draft.timezone, ...TIME_ZONES])].map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </Select>
+          <Field label={t('org.field.timezone')} error={shown('timezone')}>
+            <TimeZoneSelect value={draft.timezone} country={draft.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
         <Field label={t('org.field.line1')} error={shown('line1')}>
@@ -404,8 +319,13 @@ export function NewSiteModal({
           <Field label={t('org.field.city')} error={shown('city')}>
             <Input value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} />
           </Field>
-          <Field label={t('org.field.province')}>
-            <Input value={draft.province} maxLength={10} onChange={(event) => setDraft({ ...draft, province: event.target.value.toUpperCase() })} />
+          {draft.country === 'IT' && (
+            <Field label={t('org.field.province')}>
+              <Input value={draft.province} maxLength={10} onChange={(event) => setDraft({ ...draft, province: event.target.value.toUpperCase() })} />
+            </Field>
+          )}
+          <Field label={t('org.field.country')}>
+            <CountrySelect value={draft.country} onChange={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))} />
           </Field>
         </div>
       </form>

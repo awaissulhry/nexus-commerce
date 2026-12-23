@@ -15,10 +15,16 @@
     "factoryPieces": "The pieces of the orders in production, by department.",
     "openBoard": "Open the baskets board",
     "needs": "Needs you",
+    "mailStopped": "No mail leaves the factory any more",
+    "mailStoppedDo": "Connect the mailbox again…",
+    "mailSilent": "The mail service does not answer: no mail leaves now",
+    "mailSilentDo": "Look at it",
     "needsNone": "Nothing waits.",
     "need": {
       "confirm": "Confirm the order",
       "print": "Print and start the work",
+      "designChange": "The customer wants another design",
+      "designWaits": "The design waits for the customer",
       "problem_one": "A problem on the floor",
       "problem_other": "{count} problems on the floor",
       "ship": "Choose how to ship",
@@ -47,7 +53,14 @@
       "waits_other": "{orders} wait for it before the print",
       "waitsMore_one": "{orders} and {count} more wait for it before the print",
       "waitsMore_other": "{orders} and {count} more wait for it before the print",
+      "byOffice": {
+        "CUSTOMER_ASKS": "The office answers it.",
+        "CERTIFICATE": "The office adds it.",
+        "PRODUCT": "The office releases it.",
+        "MATERIAL": "The office orders it."
+      },
       "press": {
+        "CUSTOMER_ASKS": "Answer it",
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",
         "MATERIAL": "Order it"
@@ -58,6 +71,11 @@
     "bellOpen": "Read it",
     "alerts_one": "{count} alert for everybody",
     "alerts_other": "{count} alerts for everybody",
+    "then": "then: {act}",
+    "moreOnOrder_one": "+ {count} more on this order",
+    "moreOnOrder_other": "+ {count} more on this order",
+    "moreUrgent_one": "{count} urgent",
+    "moreUrgent_other": "{count} urgent",
     "moreMine": "More of yours",
     "ready": {
       "title": "Get the factory ready",

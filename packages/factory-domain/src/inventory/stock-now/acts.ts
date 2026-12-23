@@ -54,7 +54,7 @@ export const actKindOf = (reason: string): ActKind => KIND_OF[reason] ?? 'CORREC
 
 /** Where an act's way back is: a press here, its delivery's own "Take back…", or nowhere here (`why`). */
 export type ActBack =
-  | { readonly way: 'PRESS' }
+  | { readonly way: 'PRESS'; /** Its press asks a second person: a count that needed a yes goes back with one. */ readonly second?: true }
   | { readonly way: 'DELIVERY' }
   | { readonly way: 'NONE'; readonly why: NoBackWhy }
 /**
@@ -62,10 +62,13 @@ export type ActBack =
  *   TAKEN_BACK  it was taken back already
  *   ITS_PAGE    its record holds the way back (a shipment, finished garments, goods at a workshop, between two plants, a customer's return)
  *   CUT         garments are cut from it already
+ *   PART_BACK   a part of what was given is back on the shelf: all of it would be more than there ever was
  *   SIGNED      the year-end inventory is signed: its numbers are the books'
+ *   WAITS       its way back is asked already and waits for a second person
+ *   QUALITY     it put goods on hold (or found them there): only Quality takes them off again
  *   MAY_NOT     this person may not take it back
  */
-export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'MAY_NOT'] as const
+export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'PART_BACK', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT'] as const
 export type NoBackWhy = (typeof NO_BACK)[number]
 
 export interface ActFacts {
@@ -77,8 +80,14 @@ export interface ActFacts {
   readonly ofRecord: boolean
   /** Hides something was cut from. */
   readonly cut: boolean
+  /** Its work holds less of it than was given. */
+  readonly partBack: boolean
   /** A year-end inventory that is signed off. */
   readonly signed: boolean
+  /** A count that needed a second person: null when none was needed; whether its way back is asked (WAITS), written (DONE) or neither (OPEN). */
+  readonly second: 'OPEN' | 'WAITS' | 'DONE' | null
+  /** Taking it back takes goods without a lot off a hold place, and the reader is not Quality. */
+  readonly offHold: boolean
   /** The reader may reverse moves here. */
   readonly mayReverse: boolean
   /** The reader did it themselves a moment ago (OWN_UNDO_MINUTES) and holds the act's own right. */
@@ -90,10 +99,15 @@ const PRESSED: ReadonlySet<ActKind> = new Set(['GIVEN', 'BROUGHT_BACK', 'MOVED',
 export function actBackOf(facts: ActFacts): ActBack {
   const none = (why: NoBackWhy): ActBack => ({ way: 'NONE', why })
   if (facts.isReversal) return none('IS_BACK')
-  if (facts.takenBack) return none('TAKEN_BACK')
+  if (facts.takenBack || facts.second === 'DONE') return none('TAKEN_BACK')
   if (facts.ofRecord || (facts.kind !== 'CAME' && !PRESSED.has(facts.kind))) return none('ITS_PAGE')
   if (facts.cut) return none('CUT')
+  if (facts.partBack) return none('PART_BACK')
   if (facts.signed) return none('SIGNED')
+  if (facts.second === 'WAITS') return none('WAITS')
   if (facts.kind === 'CAME') return facts.mayReverse ? { way: 'DELIVERY' } : none('MAY_NOT')
-  return facts.mayReverse || facts.ownNow ? { way: 'PRESS' } : none('MAY_NOT')
+  if (!facts.mayReverse && !facts.ownNow) return none('MAY_NOT')
+  // Nothing moves before the second person said yes, so goods on hold need no word of Quality beside it.
+  if (facts.second) return { way: 'PRESS', second: true }
+  return facts.offHold && !facts.ownNow ? none('QUALITY') : { way: 'PRESS' }
 }

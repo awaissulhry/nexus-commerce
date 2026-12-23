@@ -95,6 +95,14 @@ enum TransportBy {
   CARRIER
 }
 
+/// Who makes the customs papers at a site (factory-domain shipping/customs/makers).
+enum CustomsPapersBy {
+  /// Our customs agent makes them.
+  AGENT
+  /// We make them here.
+  US
+}
+
 /// A site's shipping settings (LOG-117): the sender and return addresses printed on labels and DDTs, the default carrier
 /// account and service, the default transport and goods' appearance, the label and document printers of the packing
 /// station, and the daily cut-off. The site's row has the site's own id.
@@ -144,6 +152,8 @@ model ShippingSettings {
   /// printed, and the broker pack sent by link (BROKER_PACK); both OFF by default (the Owner's rule of 11-13).
   customerNoticeOn       Boolean      @default(false)
   brokerPackOn           Boolean      @default(false)
+  /// Who makes the customs papers of the boxes that leave this site: our customs agent (the start), or we here.
+  customsPapersBy        CustomsPapersBy @default(AGENT)
   version                Int          @default(1)
   createdAt              DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
@@ -362,6 +372,7 @@ model Shipment {
   splitFrom          Shipment?           @relation("ShipmentSplit", fields: [tenantId, siteId, partyId, splitFromId], references: [tenantId, siteId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   splits             Shipment[]          @relation("ShipmentSplit")
   parcelLines        ParcelLine[]
+  parcelBaskets        ParcelBasket[]
   holds              ShipmentHold[]
   // W2b-6 (wave 48/57): the customer's signature at collection and the day's sheet it is on (Restrict, not Prisma's
   // SetNull default: that would also clear tenantId and siteId).
@@ -374,6 +385,8 @@ model Shipment {
   customsDeclarations CustomsDeclaration[]
   // owb-b1 (order workflow build, schema wave "order workflow 1/1"): its leg through our warehouse, if any.
   warehouseLeg        ShipmentWarehouseLeg?
+  // shipping-warehouse-parts.prisma: the pieces of it that left our warehouse on their own.
+  warehouseParts      ShipmentWarehousePart[]
   // packages.prisma: the package it carries (Restrict, not Prisma's SetNull default: that would also clear tenantId and partyId), and the
   // package lines that ask for it while it lies in our warehouse.
   package             Package?         @relation(fields: [tenantId, partyId, packageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -505,6 +518,8 @@ model ShipmentLine {
   costOfSalesEntries CostOfSalesEntry[]
   // W2b-6 packing.prisma (wave 46/57): the cartons its garments lie in.
   parcelLines    ParcelLine[]
+  // shipping-warehouse-parts.prisma: those of its garments that left our warehouse on their own.
+  warehousePartLines ShipmentWarehousePartLine[]
 
   // The target of the serials' reference: a line of the serial's cell.
   @@unique([tenantId, siteId, workOrderSizeId, id])
@@ -554,6 +569,8 @@ model Parcel {
   cartonCount     Int?
   /// W2b-6 (LOG-013): when its shipping marks were last printed (not in the future); null: never.
   marksPrintedAt  DateTime? @db.Timestamptz(3)
+  /// How many boxes the printed label says there are ("3 of 3"); empty: it says only its own number ("1"), so a further box leaves it true.
+  marksCount      Int?
   /// W2b-6 (schema wave 48/57, B-W2b-367; LOG-042): the value of its goods declared to the carrier (0 or more) and the value
   /// it is insured for (above 0, at most the declared value when that is given; null: not insured), in the shipment's
   /// order's currency, minor units; they change until it leaves. Prices: never on the floor.
@@ -581,6 +598,8 @@ model Parcel {
   packagingType  PackagingType?  @relation(fields: [tenantId, packagingTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   contents       ParcelLine[]
   serials        GarmentSerial[]
+  /// The baskets whose card was scanned into it (packing.prisma).
+  baskets        ParcelBasket[]
 
   @@unique([tenantId, shipmentId, seq])
   // The target of the lines' and tracking events' references: a parcel of the same site and shipment.
@@ -668,6 +687,8 @@ model Ddt {
   // W2a claims.prisma, subcontract.prisma: the goods returned to a supplier and the kit sent to a workshop with it.
   claimLines    SupplierClaimLine[]
   kitLines      SubcontractKitLine[]
+  // shipping-warehouse-parts.prisma: the pieces that left our warehouse with it.
+  warehouseParts ShipmentWarehousePart[]
 
   // Never the same number twice in a series period.
   @@unique([tenantId, numberSeriesId, number])

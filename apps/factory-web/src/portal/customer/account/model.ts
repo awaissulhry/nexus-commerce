@@ -1,3 +1,4 @@
+import { hasPostalCodes } from '@nexus/factory-domain/parties/postal-codes'
 import type { Locale } from '../../../lib/i18n/locales'
 import { NAME_MAX, type Tone } from '../../shared/account/model'
 import type { CompanyData, DeliveryAddress } from './api'
@@ -136,7 +137,7 @@ export const EMPTY_ADDRESS: AddressDraft = { name: '', line1: '', line2: '', pos
 export function addressProblems(draft: AddressDraft): Partial<Record<keyof AddressDraft, string>> {
   const problems: Partial<Record<keyof AddressDraft, string>> = {}
   if (draft.line1.trim() === '') problems.line1 = 'address.problem.line1'
-  if (draft.postalCode.trim() === '') problems.postalCode = 'address.problem.postalCode'
+  if (draft.postalCode.trim() === '' && hasPostalCodes(draft.country)) problems.postalCode = 'address.problem.postalCode'
   else if (draft.postalCode.trim().length > 20) problems.postalCode = 'address.problem.tooLong'
   if (draft.city.trim() === '') problems.city = 'address.problem.city'
   if (!/^[A-Za-z]{2}$/.test(draft.country.trim())) problems.country = 'address.problem.country'

@@ -8,7 +8,7 @@ import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { BrandOption, StyleOption } from '../api'
 import { checkHeld, draftProblems, draftSpan, firstProblem, grantedClass, kindOf, STANDARD_SUGGESTIONS, type AddModel, type CertCan, type CertificateDraft, type CheckModel, type DraftField } from '../model'
-import { dateLocale, GateAnswer, PdfChooser, useDay, useProblemWords } from './parts'
+import { dateLocale, FiveYears, GateAnswer, PdfChooser, useDay, useProblemWords } from './parts'
 import type { NotifiedBody } from '../depth/api'
 import { DEPTH_NS, fiveYearWords } from '../depth/model'
 import { useSpanText } from '../depth/view/parts'
@@ -152,19 +152,29 @@ export function CertificateFields({ model, onDraft, onTouch, onBody, autoFocus }
           clearLabel={t('date.clear')}
         />
       </Field>
-      <Field label={t('field.validTo')} required hint={span ? t('field.span', { span: [span.years > 0 ? t('left.years', { count: span.years }) : '', span.months > 0 ? t('left.months', { count: span.months }) : ''].filter(Boolean).join(' ') || t('left.months', { count: 0 }) }) : t('field.validToHint')} error={error('validTo')}>
-        <DateField
-          value={draft.validTo}
-          onChange={(value) => {
+      <div>
+        <Field label={t('field.validTo')} required hint={span ? t('field.span', { span: [span.years > 0 ? t('left.years', { count: span.years }) : '', span.months > 0 ? t('left.months', { count: span.months }) : ''].filter(Boolean).join(' ') || t('left.months', { count: 0 }) }) : t('field.validToHint')} error={error('validTo')}>
+          <DateField
+            value={draft.validTo}
+            onChange={(value) => {
+              set({ validTo: value })
+              onTouch?.('validTo')
+            }}
+            locale={dateLocale(locale)}
+            min={draft.validFrom || undefined}
+            placeholder={t('date.notSet')}
+            clearLabel={t('date.clear')}
+          />
+        </Field>
+        <FiveYears
+          from={draft.validFrom}
+          to={draft.validTo}
+          onPick={(value) => {
             set({ validTo: value })
             onTouch?.('validTo')
           }}
-          locale={dateLocale(locale)}
-          min={draft.validFrom || undefined}
-          placeholder={t('date.notSet')}
-          clearLabel={t('date.clear')}
         />
-      </Field>
+      </div>
       {problems.validTo?.key === 'add.problem.fiveYears' && model.touched.includes('validTo') && (
         <p className="fw-q-hint fw-ce-wide">{t('add.fiveYearsLaw', { latest: day(String(problems.validTo.params?.latest ?? '')) })}</p>
       )}

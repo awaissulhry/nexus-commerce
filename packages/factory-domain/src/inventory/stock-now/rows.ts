@@ -9,6 +9,10 @@ export type StockGroup = (typeof STOCK_GROUPS)[number]
 const GROUP_OF: Readonly<Record<string, StockGroup>> = Object.freeze({ LEATHER: 'LEATHER', TEXTILE: 'FABRIC', LINING: 'FABRIC', MEMBRANE: 'FABRIC', PADDING: 'FABRIC', FINISHED: 'FINISHED' })
 export const stockGroupOf = (kind: string): StockGroup => GROUP_OF[kind] ?? 'TRIMS'
 
+/** Places outside the house: at a workshop, at a customer, on a lorry between two plants. What lies there is ours, but nobody can take it from a shelf. */
+export const AWAY_PLACES: readonly string[] = Object.freeze(['SUBCONTRACTOR', 'CUSTOMER', 'TRANSIT'])
+export const isAway = (placeKind: string): boolean => AWAY_PLACES.includes(placeKind)
+
 export const STOCK_SHOWS = ['all', 'missing', 'hold', 'leather', 'fabric', 'trims', 'finished'] as const
 export type StockShow = (typeof STOCK_SHOWS)[number]
 

@@ -37,11 +37,13 @@ model EmailIdentity {
   displayNamePolicy  EmailDisplayNamePolicy  @default(PERSON_VIA_COMPANY)
   /// The domain of the records' reply addresses (`r-<thread reply token>@<replyDomain>`), where SES receives mail.
   replyDomain        String
-  /// The SES account (IntegrationAccount, provider SES) that sends; the gateway calls through it.
+  /// The account that sends (IntegrationAccount, provider SES or MAILBOX); the gateway calls through it.
   accountId          String                  @db.Uuid
   /// SES's identity ARN, once SES made the identity.
   sesIdentityArn     String?
-  /// SES's verification of the domain, and of its DKIM records (both must be SUCCESS before mail goes out).
+  /// SES's verification of the domain, and of its DKIM records (both must be SUCCESS before mail goes out). An identity of the
+  /// factory's own mailbox (account provider MAILBOX) keeps here whether mail can go now: SUCCESS once its test mail went, PENDING
+  /// while the mailbox is paused, FAILED while the mail service does not let us in.
   verificationStatus EmailVerificationStatus @default(NOT_STARTED)
   dkimStatus         EmailVerificationStatus @default(NOT_STARTED)
   /// The DKIM tokens SES gave: three CNAME records `<token>._domainkey.<domain>` → `<token>.dkim.amazonses.com`.
@@ -141,6 +143,16 @@ model EmailOutbound {
   claimedUntil   DateTime?           @db.Timestamptz(3)
   /// The last failure (no address, no secret), or what the last bounce or complaint said.
   lastError      String?
+  /// Why it did not go, as a code a page has words for (factory-domain email/mailbox EMAIL_FAILURE_CODES). Null: not failed,
+  /// or failed before the code was kept.
+  failureCode    String?
+  /// A mail in the queue that must wait, and since when (both or neither, only while QUEUED): the day's mails of the mailbox are
+  /// used up, the mailbox is paused, or its mail service no longer lets us in. The scheduler lets it go when it can.
+  waitingFor     EmailWaitReason?
+  waitingSince   DateTime?           @db.Timestamptz(3)
+  /// The whole mail can be made again from what is stored (its thread's message). False while nobody knows, and for a mail that
+  /// carried a link kept nowhere: that one is never sent again as it was, its page makes a new link.
+  textKept       Boolean             @default(false)
   queuedAt       DateTime            @db.Timestamptz(3)
   sentAt         DateTime?           @db.Timestamptz(3)
   deliveredAt    DateTime?           @db.Timestamptz(3)
@@ -178,9 +190,24 @@ model EmailOutbound {
   @@index([tenantId, status, queuedAt])
 }
 
+/// Why a queued mail waits.
+enum EmailWaitReason {
+  /// The mailbox has sent its mails of the last 24 hours; invitations and sign-in links keep the last ones.
+  DAILY_LIMIT
+  /// A person paused the mailbox.
+  PAUSED
+  /// The mail service no longer takes the key: a person connects the mailbox again.
+  SIGN_IN
+  /// The mail service does not answer (its port, its name, its certificate), or is too busy: tried again by itself.
+  NO_ANSWER
+  /// The mail service would not take this one mail now ("later", about one address or one mail): it alone is tried again.
+  NOT_NOW
+}
+
 /// Where a mail is (A1 §2.3). QUEUED → SENDING → SENT → DELIVERED; SENT or DELIVERED → BOUNCED → COMPLAINED (a later
 /// notification may only make it worse); SENDING → QUEUED (a failed try, retried); QUEUED or SENDING → FAILED (refused:
-/// suppressed, no verified identity, out of tries); TH-3 (B-TH-038): QUEUED → WITHDRAWN (taken back in its undo window).
+/// suppressed, no verified identity, out of tries); TH-3 (B-TH-038): QUEUED → WITHDRAWN (taken back in its undo window);
+/// FAILED → QUEUED: a mail that never left, sent again by a person (then from the company's present address).
 enum EmailOutboundStatus {
   QUEUED
   SENDING

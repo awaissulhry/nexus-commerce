@@ -57,7 +57,6 @@
     },
     "older": "Mostra le più vecchie",
     "end": "Questa è la prima voce: non c'è nulla di più vecchio.",
-    "later": "La durata di conservazione del registro arriverà in un passaggio successivo.",
     "count": "{shown} voci mostrate su {total} lette",
     "why": "motivo: {reason}",
     "deviceTime": "(tablet {time})",
@@ -145,6 +144,7 @@
       "org_editCompany": "ha modificato",
       "org_createSite": "ha aggiunto",
       "org_editSite": "ha modificato",
+      "org_setFloorLanguages": "ha cambiato le lingue del reparto di",
       "org_createLine": "ha aggiunto",
       "org_editLine": "ha modificato",
       "org_createWorkCentre": "ha aggiunto",
@@ -214,7 +214,37 @@
       "print_createPrinter": "ha aggiunto",
       "print_updatePrinter": "ha modificato",
       "privacy_publishNotice": "ha pubblicato",
-      "production_reportScan": "ha registrato lavoro su"
+      "production_reportScan": "ha registrato lavoro su",
+      "production_recordLegalBasis": "ha registrato perché il reparto può nominare chi lavora in",
+      "production_changeScanSubject": "ha cambiato chi nomina il reparto in",
+      "people_switchOnPurpose": "ha attivato",
+      "people_switchOffPurpose": "ha disattivato",
+      "auth_passwordResetCode": "ha scritto il codice di un link di accesso",
+      "floor_firstPin": "ha fatto scegliere al badge il primo PIN di",
+      "workers_choosePin": "ha fermato il PIN e ne fa scegliere uno nuovo col badge a",
+      "people_addPeople": "ha aggiunto",
+      "people_takeBackAdded": "ha tolto quello che era aggiunto per errore:",
+      "people_comeBack": "ha fatto tornare",
+      "people_takeBackComeBack": "ha annullato il ritorno di",
+      "people_printBadges": "ha stampato badge nuovi per",
+      "people_giveFloorSignIn": "ha dato un accesso in reparto a",
+      "plant_goToMachineCall": "va alla chiamata di",
+      "plant_goToRepair": "va a riparare",
+      "plant_notGoing": "alla fine non va da",
+      "plant_repairWaits": "aspetta con la riparazione di",
+      "plant_partHere": "ha il pezzo per",
+      "plant_worksAgain": "ha detto che funziona di nuovo:",
+      "plant_openRepairAgain": "ha riaperto la riparazione di",
+      "plant_machineBackInUse": "ha rimesso in uso",
+      "compliance_askForPaper": "ha chiesto un documento di",
+      "quality_problemRaised": "ha detto un problema:",
+      "quality_problemAnswered": "ha risposto a",
+      "quality_problemOpenedAgain": "ha riaperto",
+      "quality_toldPutAway": "ha letto quello che dice il reparto:",
+      "quality_toldBroughtBack": "ha rimesso nella lista quello che dice il reparto:",
+      "quality_decideHoldInNcr": "ha legato un blocco a",
+      "users_newPhone": "ha dato un nuovo telefono a",
+      "users_signInLink": "ha creato un link di accesso per"
     },
     "area": {
       "auth": "Accesso e sicurezza",
@@ -288,7 +318,9 @@
       "FloorSession": "Accesso in reparto",
       "NumberBlock": "Blocco di numeri",
       "PortalSignInCode": "Codice di accesso al portale",
-      "Session": "Sessione"
+      "Session": "Sessione",
+      "ProductionSettings": "Regole di reparto",
+      "PeopleLegalGate": "Uso dei dati delle persone"
     },
     "field": {
       "status": "stato",
@@ -311,6 +343,7 @@
       "sdiReceiverCode": "codice destinatario SDI",
       "timezone": "fuso orario",
       "locale": "lingua",
+      "floorLocales": "lingue degli schermi di reparto",
       "address": "indirizzo",
       "version": "versione",
       "number": "numero",
@@ -324,7 +357,33 @@
       "dkimStatus": "verifica DKIM",
       "isDefault": "predefinito",
       "reset": "riparte",
-      "fiscal": "fiscale"
+      "fiscal": "fiscale",
+      "adviserReadSample": "un consulente ha letto il nostro testo di esempio",
+      "scanSubject": "chi nomina il reparto",
+      "monitoringBasis": "perché può nominare chi lavora",
+      "monitoringReference": "documento o giorno",
+      "monitoringRecordedAt": "registrato il",
+      "monitoringRecordedById": "registrato da",
+      "basis": "base",
+      "basisReference": "documento o giorno"
+    },
+    "value": {
+      "letterOn": "i lavoratori hanno ricevuto la lettera il {day}",
+      "scanSubject": {
+        "WORKER": "chi lavora",
+        "STATION": "solo la postazione"
+      },
+      "basis": {
+        "UNION_AGREEMENT": "accordo sindacale",
+        "INL_AUTHORISATION": "autorizzazione dell’Ispettorato del lavoro",
+        "NOT_REQUIRED": "parere legale scritto: non servono",
+        "WORKERS_INFORMED": "i lavoratori hanno ricevuto la lettera (sede fuori dall’Italia)"
+      },
+      "purpose": {
+        "ATTENDANCE": "presenze",
+        "PERFORMANCE": "dati di lavoro di una persona",
+        "FLOOR_CHAT": "chat del reparto"
+      }
     },
     "keys": {
       "mode": "Passa tra racconto e tabella"

@@ -6,7 +6,7 @@ import { scrubText } from '@nexus/factory-domain/observability/report'
 import { callerFor, command } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { defineCron, type CronJob } from '../../../core/cron'
-import type { DeadLetter, Log, QueueKit } from '../../../core/queue'
+import { HANDLER_QUEUES, isHandlerQueue, type DeadLetter, type Log, type QueueKit } from '../../../core/queue'
 import { activeTenants, systemContext } from '../../outbox/system'
 
 /**
@@ -49,15 +49,24 @@ export interface JobsReader {
   failedSince(queue: 'events' | 'event-handlers', jobId: string, since: Date): Promise<{ at: Date; reason: string | null } | null>
 }
 
+/** A job by its id: a handler's job is in one of the handlers' queues (its id names the handler, so it is in one only). */
+export async function jobIn(kit: QueueKit, queue: 'events' | 'event-handlers', jobId: string): Promise<Job | undefined> {
+  for (const name of queue === 'events' ? (['events'] as const) : HANDLER_QUEUES) {
+    const job = await Job.fromId(kit.queue(name), jobId)
+    if (job) return job
+  }
+  return undefined
+}
+
 /** The reader over the scheduler's queue kit. */
 export function queueJobsReader(kit: QueueKit): JobsReader {
   return {
     async deadLetters() {
       const jobs = await kit.queue('dead-letter').getJobs(['waiting', 'delayed', 'paused', 'completed', 'failed'], 0, 999)
-      return jobs.map((job) => job.data as DeadLetter).filter((letter) => letter && (letter.queue === 'events' || letter.queue === 'event-handlers'))
+      return jobs.map((job) => job.data as DeadLetter).filter((letter) => letter && (letter.queue === 'events' || isHandlerQueue(letter.queue)))
     },
     async failedSince(queue, jobId, since) {
-      const job = await Job.fromId(kit.queue(queue), jobId)
+      const job = await jobIn(kit, queue, jobId)
       if (!job || !job.finishedOn || job.finishedOn <= since.getTime()) return null
       const state = await job.getState()
       return state === 'failed' ? { at: new Date(job.finishedOn), reason: job.failedReason ?? null } : null
@@ -146,8 +155,8 @@ export async function planTenant(client: Client, input: { readonly letters: read
         sourceId: event.eventId,
         companyId: row.companyId,
         provider: null,
-        operation: letter.queue === 'event-handlers' ? letter.name : `events.${letter.name}`.slice(0, 100),
-        reasonCode: letter.queue === 'event-handlers' ? 'job_failed' : 'dispatch_failed',
+        operation: isHandlerQueue(letter.queue) ? letter.name : `events.${letter.name}`.slice(0, 100),
+        reasonCode: isHandlerQueue(letter.queue) ? 'job_failed' : 'dispatch_failed',
         reasonText: textOf(letter.error),
         failedAt: Number.isNaN(failedAt.getTime()) || failedAt > now ? now : failedAt,
       })

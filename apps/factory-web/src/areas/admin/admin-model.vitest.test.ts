@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyDraft, companyPatch, companyProblems, newCompanyProblems, newSiteProblems, readiness, siteAddress, suggestCode, treeRows } from './companies/model'
+import { companyDraft, companyPatch, companyProblems, newSiteProblems, readiness, siteAddress, treeRows } from './companies/model'
 import { bindingBody, bindingOf, bindingProblem, deviceRows, deviceTileMatch, enrolBody, enrolProblems, printerBody, printerDraft, printerProblems } from './devices/model'
 import { heldAreas, holdersOf, roleRows, templateGap } from './roles/model'
 import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf, usesOf } from './shared/model'
@@ -70,20 +70,14 @@ describe('SCR-008 Companies & sites', () => {
     expect(readiness(ready)).toMatchObject({ kind: 'no-station', site: { code: 'EP1' } })
   })
 
-  it('a new company: a code from its name (legal suffix dropped, never one taken), and its checks', () => {
-    expect(suggestCode('Officina Demo S.r.l.', [])).toBe('OFFICINA')
-    expect(suggestCode('Pellétteria Esempio S.p.A.', ['PELLETTE'])).toBe('PELLETT2')
-    expect(newCompanyProblems({ legalName: '', code: 'a b', vatNumber: '123', country: 'ITA' }, [])).toEqual({ legalName: 'form.required', code: 'form.code', vatNumber: 'form.vat', country: 'form.country' })
-    expect(newCompanyProblems({ legalName: 'X', code: 'DEMO', vatNumber: '', country: 'IT' }, ['DEMO'])).toEqual({ code: 'form.codeTaken' })
-    expect(newCompanyProblems({ legalName: 'X', code: 'NEW-1', vatNumber: 'IT00000000000', country: 'IT' }, ['DEMO'])).toEqual({})
-  })
-
   it('a new site: an address is all or nothing', () => {
-    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', postalCode: '', city: '', province: '' }
+    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', postalCode: '', city: '', province: '', country: 'IT' }
     expect(newSiteProblems(draft, [])).toEqual({ postalCode: 'form.required', city: 'form.required' })
     expect(newSiteProblems({ ...draft, line1: '' }, ['NN1'])).toEqual({ code: 'form.codeTaken' })
-    expect(siteAddress({ line1: '', postalCode: '', city: '', province: '' })).toBeNull()
-    expect(siteAddress({ line1: ' Via 1 ', postalCode: '20100', city: 'Milano', province: '' })).toEqual({ line1: 'Via 1', postalCode: '20100', city: 'Milano', province: null, country: 'IT' })
+    expect(siteAddress({ line1: '', postalCode: '', city: '', province: '', country: 'IT' })).toBeNull()
+    expect(siteAddress({ line1: ' Via 1 ', postalCode: '20100', city: 'Milano', province: '', country: 'IT' })).toEqual({ line1: 'Via 1', postalCode: '20100', city: 'Milano', province: null, country: 'IT' })
+    // The site stands in the country that was chosen, never in Italy by itself.
+    expect(siteAddress({ line1: '12 Mill Road', postalCode: '51310', city: 'Sialkot', province: 'X', country: 'PK' })).toEqual({ line1: '12 Mill Road', postalCode: '51310', city: 'Sialkot', province: null, country: 'PK' })
   })
 
   it('the Legal & tax form sends only what changed, a cleared field as null and the address whole, with the version read', () => {
@@ -96,12 +90,14 @@ describe('SCR-008 Companies & sites', () => {
       address: { line1: 'Via Esempio 1', line2: null, postalCode: '00000', city: 'Altrove', province: 'MI', country: 'IT' },
     })
     expect(companyProblems({ ...before, sdiReceiverCode: 'AB12', shareCapital: '10,000', pec: 'not-an-address' })).toEqual({ sdiReceiverCode: 'form.sdi', shareCapital: 'form.amount', pec: 'form.email' })
+    // A country that was emptied is no reason to say Italy: the one it had stays.
+    expect(companyPatch({ ...before, addressCountry: 'PK' }, { ...before, addressCountry: ' ' }, ['addressCountry'], 7).address).toMatchObject({ country: 'PK' })
     expect(companyPatch(before, { ...before, fiscalYearStartMonth: '4' }, ['fiscalYearStartMonth'], 7)).toEqual({ version: 7, fiscalYearStartMonth: 4 })
   })
 })
 
 describe('SCR-009 a site', () => {
-  const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: 'Officina Demo S.r.l.' }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
+  const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: 'Officina Demo S.r.l.', country: 'IT' }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
   it('lines with their stations, then the ones standing alone', () => {
     const groups = structureGroups(structure, false)
     expect(groups.map((group) => [group.line?.code ?? null, group.stations.map((station) => station.code)])).toEqual([

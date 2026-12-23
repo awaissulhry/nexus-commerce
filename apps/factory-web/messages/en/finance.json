@@ -11,7 +11,7 @@
   "bank": {
     "bic": "BIC",
     "edit": "Edit",
-    "explain": "Printed on every invoice and on the customer’s deposit page.",
+    "explain": "It stands on your invoices and on the customer’s deposit page.",
     "holder": "Account holder",
     "iban": "IBAN",
     "name": "Bank",
@@ -83,8 +83,9 @@
     "DEBIT_NOTE_OFF": "Debit notes wait for the accountant: their switch is off (Finance settings › Tax set-up).",
     "DEBIT_NOTE_TARGET": "The invoice this debit note adds to cannot take one.",
     "SELF_INVOICE_OFF": "Self-invoices wait for the accountant: their switch is off (Finance settings › Tax set-up).",
-    "SELF_INVOICE_KIND": "This kind of self-invoice is not built yet.",
-    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad."
+    "SELF_INVOICE_KIND": "The app cannot make this kind of self-invoice.",
+    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
+    "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",
@@ -168,7 +169,10 @@
     "textHint": "Printed after the reason on the credit note",
     "title": "Credit note for {number}",
     "unitPrice": "Unit price",
-    "unitPriceHint": "The invoiced price or lower"
+    "unitPriceHint": "The invoiced price or lower",
+    "goSend": "Make it and send",
+    "keepDraft": "Keep it as a draft",
+    "afterSend": "10 seconds Undo. After that the credit note has its number for good and goes to the customer."
   },
   "creditReason": {
     "BILLING_ERROR": "Billing error",
@@ -629,7 +633,7 @@
     "copyReference": "Copy the reference",
     "left": "Left to place",
     "loading": "Loading the payment…",
-    "noBankLine": "No bank line linked: bank import comes later.",
+    "noBankLine": "No bank line linked.",
     "nothing": {
       "body": "Place it on the customer’s deposits and invoices.",
       "title": "Not placed yet",
@@ -698,7 +702,9 @@
     "method": {
       "BANK_TRANSFER": "Bank transfer",
       "CARD": "Card",
-      "SEPA_DEBIT": "SEPA Direct Debit"
+      "SEPA_DEBIT": "SEPA Direct Debit",
+      "CASH": "Cash",
+      "BY_HAND": "Came another way"
     },
     "nothingPlaced": "Not placed yet",
     "rowMenu": "More for {reference}",
@@ -736,10 +742,13 @@
       "reference": "This bank reference was recorded already: a transfer counts once.",
       "signed_out": "Your session ended: sign in again.",
       "state": "Its state does not allow this now: it is read again.",
-      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "step_up": "A fresh authenticator code is needed.",
-      "unavailable": "The server did not answer: try again in a moment."
+      "unavailable": "The server did not answer: try again in a moment.",
+      "DEPOSIT_INVOICE_WAITS": "The deposit has just been paid: its own invoice goes first, by itself, within ten minutes. Make this one after it, or ask somebody who may issue invoices.",
+      "DEPOSIT_INVOICE_DRAFT": "A draft of the deposit’s own invoice waits: issue it or delete it first.",
+      "DEPOSIT_INVOICE_FIRST": "The deposit’s own invoice goes first, and it cannot be made now. Look at the deposit."
     }
   },
   "record": {
@@ -960,6 +969,7 @@
     "titleAgain": "Send {number} again?"
   },
   "settings": {
+    "topics": "What is set",
     "accountant": {
       "explain": "These points are our reading, not yet confirmed. Invoices follow them now; the accountant’s answer changes a setting, not the code.",
       "point": {
@@ -1030,7 +1040,7 @@
       },
       "title": "Deposits"
     },
-    "explain": "What every invoice takes, per company, read where invoicing reads it.",
+    "explain": "All that is set once about money. The list says what is ready and what is missing.",
     "failed": "Couldn't load the finance settings",
     "loading": "Loading the finance settings…",
     "missing": {
@@ -1052,7 +1062,7 @@
       },
       "explain": "Invoices reach SDI through an accredited intermediary, one connection per company.",
       "intermediary": "The intermediary is still to be chosen with the accountant; until then answers are simulated.",
-      "intermediaryNone": "No SDI connection yet: the intermediary is still to be chosen with the accountant, and Nexus support connects it. Until then nothing is sent to SDI and nothing is simulated; invoices are issued with their number and PDF.",
+      "intermediaryNone": "The tax office (SDI) is not connected. Nothing is sent to SDI and nothing is simulated. Invoices get their number and PDF; your bookkeeper sends the e-invoices.",
       "mode": {
         "FAKE": "Simulated (nothing leaves)",
         "LIVE": "Live",
@@ -1186,12 +1196,14 @@
       "wrong": "That code was not accepted: type the newest one."
     },
     "sentence": {
-      "bank": "The bank account is printed on every invoice: type the code from your authenticator app.",
+      "bank": "This account goes on your invoices: type the code from your authenticator app.",
       "costing": "Choosing the costing method for this company is the accountant’s decision: type the code from your authenticator app.",
       "fix": "Correcting a rejected invoice and sending it again: type the code from your authenticator app.",
       "issue": "Issuing an invoice gives it its number for good: type the code from your authenticator app.",
+      "reminders": "From now on your customers can get reminders: type the code from your authenticator app.",
       "sdi": "Sending an invoice to SDI makes it legal: type the code from your authenticator app.",
-      "td02": "Issuing the deposit invoice gives it its number for good: type the code from your authenticator app."
+      "td02": "Issuing the deposit invoice gives it its number for good: type the code from your authenticator app.",
+      "differences": "This says how much of a debt may be closed without the money: type the code from your authenticator app."
     },
     "title": "Confirm it’s you"
   },
@@ -1201,7 +1213,8 @@
     "money": "Deposits & payments",
     "rejected": "Rejected by SDI",
     "sdi": "SDI status",
-    "sdiDocuments": "SDI & documents"
+    "sdiDocuments": "SDI & documents",
+    "documentsOnly": "Files"
   },
   "tile": {
     "atSdi": "Waiting at SDI",

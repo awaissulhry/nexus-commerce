@@ -3,10 +3,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Camera, Check, ChevronLeft, Pencil, Search, ShoppingBag, Trash2, X } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { useT } from '../../../i18n/provider'
+import { useLocale, useT } from '../../../i18n/provider'
 import type { ChatInfoAnswer } from '../../index'
 import { CHAT_PANEL_NS } from '../../door'
-import { CHAT_PROFILE_NS, doorKey, heroOf, infoTitleKey, type ChatDoor } from '../model'
+import { alsoReadsLine, CHAT_PROFILE_NS, doorKey, heroOf, infoTitleKey, type ChatDoor } from '../model'
 import { HeroPicture } from './FaceTile'
 import { MediaTabs, type MediaTabsActions, type MediaTabsModel } from './MediaTabs'
 import { PeopleList, type PeopleListActions, type PeopleListModel } from './PeopleList'
@@ -25,6 +25,8 @@ import '../profile.css'
 
 export interface ChatInfoModel {
   readonly door: ChatDoor
+  /** It stands beside its chat (the big view): no head, no Search, the picture of the order bigger. */
+  readonly beside?: boolean
   readonly state: 'loading' | 'error' | 'ready'
   /** The error line's words key ("Chat not found." for a 404, else "The chat info could not be read."). */
   readonly errorKey: string | null
@@ -64,13 +66,14 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
   const t = useT(CHAT_PROFILE_NS)
   const panelT = useT(CHAT_PANEL_NS)
   const life = useT('order-life')
+  const locale = useLocale()
   const field = useRef<HTMLInputElement | null>(null)
   const { door, info } = model
   useEffect(() => {
     if (model.rename.open) field.current?.focus()
   }, [model.rename.open])
 
-  const head = (
+  const head = model.beside ? null : (
     <div className="fw-cpp-head">
       <button type="button" className="fw-cpp-ibtn" onClick={() => actions.onBack?.()} aria-label={t(doorKey(door, 'info', 'back'))} title={t(doorKey(door, 'info', 'back'))}>
         <ChevronLeft size={18} aria-hidden />
@@ -86,7 +89,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
 
   if (model.state !== 'ready' || !info) {
     return (
-      <div className={`fw-cpp${door === 'floor' ? ' is-floor' : ''}`}>
+      <div className={`fw-cpp${door === 'floor' ? ' is-floor' : ''}${model.beside ? ' is-beside' : ''}`}>
         {head}
         <div className="fw-cpp-body">
           {/* owr-s1-11 (look r16): the panel's own state lines (the chat list's `.fw-cp-state`): 16 × 14, grey; Try again a button. */}
@@ -115,13 +118,13 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
   const mayRename = group && info.may.rename && door !== 'floor'
 
   return (
-    <div className={`fw-cpp${door === 'floor' ? ' is-floor' : ''}`}>
+    <div className={`fw-cpp${door === 'floor' ? ' is-floor' : ''}${model.beside ? ' is-beside' : ''}`}>
       {head}
       <div className="fw-cpp-body">
         <div className="fw-cpp-hero">
           <span className="fw-cpp-pic">
             {/* The prototype draws an order's picture at its head size (40, r22 r23); a group's and General's at 92. */}
-            <HeroPicture picture={info.picture} photoUrl={model.photoUrl} orderPicture={model.orderPicture} px={info.picture.kind === 'ORDER' ? 40 : 92} />
+            <HeroPicture picture={info.picture} photoUrl={model.photoUrl} orderPicture={model.orderPicture} px={info.picture.kind === 'ORDER' && !model.beside ? 40 : 92} />
             {mayPicture ? (
               <button
                 type="button"
@@ -170,7 +173,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
           )}
           <p className="fw-cpp-sub">{hero.sub}</p>
           <div className="fw-cpp-acts">
-            {model.doors.search ? (
+            {model.doors.search && !model.beside ? (
               <Button size="sm" onClick={() => actions.onSearch?.()}>
                 <Search size={14} aria-hidden />
                 <span>{t(doorKey(door, 'info', 'search'))}</span>
@@ -210,7 +213,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
           />
         ) : null}
 
-        {door === 'floor' ? null : <PeopleList model={model.people} actions={actions} />}
+        {door === 'floor' ? null : <PeopleList model={{ ...model.people, alsoReads: alsoReadsLine(info, door, locale === 'it' ? 'it' : 'en', t) }} actions={actions} />}
         {model.floorPart ?? null}
         <MediaTabs model={model.media} actions={actions} />
       </div>

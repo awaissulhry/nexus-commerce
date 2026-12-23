@@ -224,6 +224,8 @@ const postedRowSchema = z.object({
   note: z.string().nullable(),
   reversalOfId: z.string().nullable(),
   reversedById: z.string().nullable(),
+  /** Of a count that needed a second person: it goes back as a whole, with one (Stock › History). */
+  needsTwo: z.boolean(),
   postedBy: z.object({ audience: z.enum(['OFFICE', 'FLOOR', 'SYSTEM']), name: z.string().nullable(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
   valuation: z.object({ method: z.string(), quantity: z.string(), unitCost: z.string().optional(), valueAmount: z.number().optional(), currency: z.string() }).nullable().optional(),
   writeOff: z.object({ id: z.string(), reasonCode: z.string(), note: z.string().nullable() }).nullable().optional(),

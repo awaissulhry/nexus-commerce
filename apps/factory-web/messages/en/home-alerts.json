@@ -51,8 +51,6 @@
     "openAtLeast_one": "at least {count} open",
     "openAtLeast_other": "at least {count} open",
     "more": "More",
-    "noise": "Noise report",
-    "noiseLater": "Comes later: which rules fire too often and what to change.",
     "keys": "Keyboard shortcuts",
     "rules": "Rules"
   },

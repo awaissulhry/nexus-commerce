@@ -36,15 +36,17 @@ export interface TeamsRights {
   readonly give: boolean
   /** Lend a person to another team: today's loans API (people.loans.manage). */
   readonly lend: boolean
-  /** Make a new team = a new unit that takes orders (People › Factory structure, people.structure.manage). */
+  /** Make a new team with its people: who keeps the teams (people.teams.manage), as the page tells the leader to ask; or who keeps the structure. */
   readonly newTeam: boolean
+  /** The profile of a team, a unit of the factory (people.structure.manage). */
+  readonly editTeam: boolean
   /** The teams' people (today's GET /people/teams, people.view): the person chips of each column. */
   readonly people: boolean
 }
 
 export function teamsRightsOf(permissions: readonly string[]): TeamsRights {
   const has = (permission: string) => permissions.includes(permission)
-  return { give: has('production.teams.assign'), lend: has('people.loans.manage'), newTeam: has('people.structure.manage'), people: has('people.view') }
+  return { give: has('production.teams.assign'), lend: has('people.loans.manage'), newTeam: has('people.teams.manage') || has('people.structure.manage'), editTeam: has('people.structure.manage'), people: has('people.view') }
 }
 
 // ── marks and load ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -117,6 +119,8 @@ export interface MemberModel {
   readonly isLead: boolean
   /** Lent to another line today: the chip says "on loan". */
   readonly onLoan: boolean
+  /** Where to, and the last day (absent: an older answer). */
+  readonly loan?: { readonly line: string; readonly until: string } | null
 }
 
 /** What today's teams read adds to a column: its people and its line (a loan needs one). */
@@ -131,7 +135,7 @@ export function peopleByTeamOf(teams: readonly Team[] | null | undefined): Reado
   return new Map(
     teams.map((team) => {
       const members = [...team.members].sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.name.localeCompare(b.name))
-      return [team.id, { members: members.map((member) => ({ employeeId: member.employeeId, name: member.name, isLead: member.isLead, onLoan: member.onLoan !== null })), lineId: team.line?.id ?? null }]
+      return [team.id, { members: members.map((member) => ({ employeeId: member.employeeId, name: member.name, isLead: member.isLead, onLoan: member.onLoan !== null, loan: member.onLoan ? { line: member.onLoan.toLine.name, until: member.onLoan.until } : null })), lineId: team.line?.id ?? null }]
     }),
   )
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 /**
@@ -49,4 +49,16 @@ export function exactly(text: string): RegExp {
 /** The start of a text (a label followed by a count or an icon's name). */
 export function startsWith(text: string): RegExp {
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
+}
+
+let every: ReadonlySet<string> | null = null
+/** Every message key with a dot in it ("approve.netMoved"): the screen shows one of these only when a part's words were not loaded. */
+export function messageKeys(): ReadonlySet<string> {
+  every ??= new Set(
+    readdirSync(MESSAGES)
+      .filter((file) => file.endsWith('.json'))
+      .flatMap((file) => Object.keys(catalogue(file.slice(0, -'.json'.length))).map((key) => key.replace(/_(one|other)$/, '')))
+      .filter((key) => key.includes('.')),
+  )
+  return every
 }

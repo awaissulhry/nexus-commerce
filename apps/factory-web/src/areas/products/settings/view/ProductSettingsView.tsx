@@ -14,6 +14,7 @@ import { Freshness, KeysDialog, LoosenDialog, NoAccess } from './parts'
 import { ToleranceCard } from './ToleranceCard'
 import { TypeDialog } from './TypeDialog'
 import { newTypeHeld, TypesCard } from './TypesCard'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 /**
@@ -65,6 +66,7 @@ function Page({ model, actions }: { model: ProductSettingsModel; actions?: Produ
   ]
   return (
     <div className="fw-pst">
+      <PageOnly>
       <div className="fw-pst-head">
         <div className="fw-pst-head-text">
           <p className="fw-pst-intro">{t('head.intro')}</p>
@@ -84,6 +86,7 @@ function Page({ model, actions }: { model: ProductSettingsModel; actions?: Produ
           <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('head.more') }} items={moreItems} />
         </div>
       </div>
+      </PageOnly>
       {model.notice && (
         <Banner
           tone={model.notice.tone}
@@ -109,13 +112,21 @@ function Page({ model, actions }: { model: ProductSettingsModel; actions?: Produ
         </Banner>
       )}
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offlineTitle')}>{t('held.offlineBody')}</Banner>}
+      <PageOnly>
       {settings && <p className="fw-pst-hint">{t(model.address.scope === 'company' ? 'scope.companyHint' : 'scope.allHint', { company: model.companyName })}</p>}
 
       <TypesCard model={model} actions={actions} />
-      <EditRulesCard model={model} actions={actions} shortcut={!dialogOpen && rulesCount > 0} />
+      </PageOnly>
+      <RuleCard id="states">
+        <EditRulesCard model={model} actions={actions} shortcut={!dialogOpen && rulesCount > 0} />
+      </RuleCard>
       <div className="fw-pst-grid">
-        <ToleranceCard model={model} actions={actions} shortcut={!dialogOpen && rulesCount === 0 && toleranceCount > 0} />
-        <CostingCard model={model} actions={actions} />
+        <RuleCard id="tolerance">
+          <ToleranceCard model={model} actions={actions} shortcut={!dialogOpen && rulesCount === 0 && toleranceCount > 0} />
+        </RuleCard>
+        <RuleCard id="keeper">
+          <CostingCard model={model} actions={actions} />
+        </RuleCard>
       </div>
 
       <TypeDialog model={model} actions={actions} />

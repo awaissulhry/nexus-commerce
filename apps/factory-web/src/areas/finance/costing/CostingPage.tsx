@@ -20,6 +20,8 @@ import { useVariances } from './variances/use-variances'
 import { VariancesSection } from './variances/view/VariancesSection'
 // B-W2b-430: the band's Mass cost update.
 import { MassCostUpdate } from './mass-update/MassCostUpdate'
+import { CostsTop } from '../costs/top/CostsTop'
+import '../costs/by-order/costs.css'
 
 /** The "Still loading…" note after about a second (design: GridSheetNote slow). */
 const SLOW_MS = 1000
@@ -280,32 +282,35 @@ export function CostingPage() {
     notice,
   }
   return (
-    <CostingView
-      model={model}
-      ppv={can.view ? <PpvSection model={ppv.model} prefix={prefix} actions={{ ...ppv.actions, onFilter: (f4) => go({ f4 }) }} /> : null}
-      mass={can.view ? <MassCostUpdate prefix={prefix} /> : null /* B-W2b-430 */}
-      variances={can.view ? <VariancesSection model={variances.model} prefix={prefix} actions={{ ...variances.actions, onFilter: (f5) => go({ f5 }) }} oneSite={sites.length === 1} /> : null /* B-W2b-GB02 (G053) */}
-      actions={{
-        onSite: (site) => go({ site }),
-        onBar: (next) => go(next),
-        onMonth: (month) => go({ month }),
-        onSearch: (text) => {
-          if (searchTimer.current) clearTimeout(searchTimer.current)
-          searchTimer.current = setTimeout(() => go({ q: text.trim() || null }), SEARCH_MS)
-        },
-        onRetry: retry,
-        onMore: (part) => void more(part),
-        onShowUpdates: () => refreshAll(),
-        onOpen: (id) => go({ open: id }),
-        onReverse: (entry) => {
-          attempt.current = null
-          setReverse(entry ? { entry, busy: false, problem: null } : null)
-        },
-        onReverseSubmit: submitReverse,
-        onExportAll: (words, fileName) => void exportAll(words, fileName),
-        onExport: (rows, words, fileName) => downloadText(fileName, workOrdersCsv(rows, can, words, locale)),
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <div className="fw-cst-table">
+      <CostsTop prefix={prefix} tab="plan" />
+      <CostingView
+        model={model}
+        ppv={can.view ? <PpvSection model={ppv.model} prefix={prefix} actions={{ ...ppv.actions, onFilter: (f4) => go({ f4 }) }} /> : null}
+        mass={can.view ? <MassCostUpdate prefix={prefix} /> : null /* B-W2b-430 */}
+        variances={can.view ? <VariancesSection model={variances.model} prefix={prefix} actions={{ ...variances.actions, onFilter: (f5) => go({ f5 }) }} oneSite={sites.length === 1} /> : null /* B-W2b-GB02 (G053) */}
+        actions={{
+          onSite: (site) => go({ site }),
+          onBar: (next) => go(next),
+          onMonth: (month) => go({ month }),
+          onSearch: (text) => {
+            if (searchTimer.current) clearTimeout(searchTimer.current)
+            searchTimer.current = setTimeout(() => go({ q: text.trim() || null }), SEARCH_MS)
+          },
+          onRetry: retry,
+          onMore: (part) => void more(part),
+          onShowUpdates: () => refreshAll(),
+          onOpen: (id) => go({ open: id }),
+          onReverse: (entry) => {
+            attempt.current = null
+            setReverse(entry ? { entry, busy: false, problem: null } : null)
+          },
+          onReverseSubmit: submitReverse,
+          onExportAll: (words, fileName) => void exportAll(words, fileName),
+          onExport: (rows, words, fileName) => downloadText(fileName, workOrdersCsv(rows, can, words, locale)),
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+    </div>
   )
 }

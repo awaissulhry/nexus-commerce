@@ -72,6 +72,8 @@ const TYPE_SELECT = {
   defaultPpeCategory: true,
   defaultPpeStandard: true,
   defaultPpeClass: true,
+  routeTemplateId: true,
+  routeTemplate: { select: { id: true, name: true, status: true } },
   status: true,
   version: true,
   updatedAt: true,
@@ -101,6 +103,12 @@ export async function chainOf(db: Reader, first: Row): Promise<Row[]> {
 }
 
 const asTypeRow = (row: Row): TypeRow => row
+
+/** The ready route the type's products take: its own, else its parent's (and so on up); a closed one gives nothing, and the next one up counts. */
+export function routeInUse(chain: readonly Row[]): { readonly id: string; readonly name: string } | null {
+  const found = chain.find((row) => row.routeTemplate?.status === 'OPEN')?.routeTemplate
+  return found ? { id: found.id, name: found.name } : null
+}
 
 /** One type as the caller reads it: own values, what it gives after inheritance, its references, children and styles. */
 async function typeViewOf(db: Reader, row: Row): Promise<TypeView> {
@@ -139,6 +147,7 @@ async function typeViewOf(db: Reader, row: Row): Promise<TypeView> {
     },
     effective: { requiredAttributes: effective.requiredAttributes.map((entry) => ({ ...entry })), defaults: effective.defaults as TypeView['effective']['defaults'] },
     refs: { sizeScale: sizeScale ? { ...sizeScale } : null, labelTemplate: labelTemplate ? { ...labelTemplate } : null, measurementTemplate: measurementTemplate ? { ...measurementTemplate } : null },
+    route: { own: row.routeTemplate ? { id: row.routeTemplate.id, name: row.routeTemplate.name } : null, inUse: routeInUse(chain) },
     children: children.map((child) => ({ ...child })),
     styles,
     // owr-s4-5 step 2: the own value and the one in use (own, else up the chain); the grain filter drops both without the cost grain.
@@ -197,6 +206,7 @@ interface TypeDraft {
   readonly defaultPpeCategory: Row['defaultPpeCategory']
   readonly defaultPpeStandard: string | null
   readonly defaultPpeClass: string | null
+  readonly routeTemplateId: string | null
 }
 
 /** owr-s4-29: what the inherited PPE rules read — the type's own PPE fields, its parent (what it inherits) and its kind. */
@@ -229,6 +239,13 @@ async function draftProblems(tx: CommandTx, draft: TypeDraft, changed: ReadonlyS
     if (!scale) issues.push({ path: at, message: 'No such size scale.' })
     else if (scale.status !== 'ACTIVE') issues.push({ path: at, message: `Size scale ${scale.code} is archived.` })
     else if (!fits(scale.companyId, owner)) issues.push({ path: at, message: `Size scale ${scale.code} is not of ${whose}.` })
+  }
+  if (changed.has('routeTemplateId') && draft.routeTemplateId !== null) {
+    const route = await tx.routeTemplate.findUnique({ where: { id: draft.routeTemplateId }, select: { name: true, status: true, companyId: true } })
+    const at = 'body/routeTemplateId'
+    if (!route) issues.push({ path: at, message: 'No such ready route.' })
+    else if (route.status !== 'OPEN') issues.push({ path: at, message: `The ready route "${route.name}" is closed.` })
+    else if (!fits(route.companyId, owner)) issues.push({ path: at, message: `The ready route "${route.name}" is not of ${whose}.` })
   }
   if (changed.has('labelTemplateId') && draft.labelTemplateId !== null) {
     const label = await tx.labelTemplate.findUnique({ where: { id: draft.labelTemplateId }, select: { code: true, status: true, companyId: true } })
@@ -281,6 +298,7 @@ export async function createType(caller: CommandCaller, body: CreateTypeBody, id
       defaultPpeCategory: body.defaultPpeCategory ?? null,
       defaultPpeStandard: body.defaultPpeStandard ?? null,
       defaultPpeClass: body.defaultPpeClass ?? null,
+      routeTemplateId: body.routeTemplateId ?? null,
     }
     const problems = await draftProblems(tx, draft, new Set(Object.keys(draft)))
     if (problems.length > 0) throw invalid(problems)
@@ -312,6 +330,7 @@ const FIELDS = [
   'defaultPpeCategory',
   'defaultPpeStandard',
   'defaultPpeClass',
+  'routeTemplateId',
   // owr-s4-5 step 2.
   'roughStandardCost',
 ] as const
@@ -395,6 +414,14 @@ export async function moveType(caller: CommandCaller, typeId: string, direction:
     },
   )
   return result
+}
+
+/** The departments a product of this type goes through while nobody wrote its route; null: the factory's normal route. */
+export async function usualDepartments(db: Reader, typeId: string): Promise<string[] | null> {
+  const row = await db.productTypeProfile.findUnique({ where: { id: typeId }, select: TYPE_SELECT })
+  const route = row ? routeInUse(await chainOf(db, row)) : null
+  if (!route) return null
+  return (await db.routeTemplateStep.findMany({ where: { templateId: route.id }, select: { departmentId: true }, orderBy: { seq: 'asc' } })).map((step) => step.departmentId)
 }
 
 // ---- a style's type --------------------------------------------------------------------------------------------------------

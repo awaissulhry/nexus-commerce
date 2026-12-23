@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { BENCH_PROBLEMS } from '@nexus/factory-domain/shipping/cartons/rules'
 import { PACKAGING_KINDS, PALLET_KINDS } from '@nexus/factory-domain/shipping/packaging/rules'
+import { PRINT_JOB_STATUSES } from '../../../platform/print/rules'
 import { statusSchema } from '../views'
 
 /**
@@ -64,6 +65,8 @@ export const benchSchema = output({
       marksCurrent: z.boolean(),
       /** A label of it was printed at some time (so an outdated one is printed again), on a printer or as a PDF. */
       marksPrintedBefore: z.boolean(),
+      /** The print job of the label that is good now: sent is not printed yet. Null: none (never printed, out of date, or a PDF). */
+      marksJob: output({ id: id(), status: z.enum(PRINT_JOB_STATUSES), at: instant() }).nullable(),
       labelled: z.boolean(),
       packagingType: output({ id: id(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
       grossWeightKg: z.string().nullable(),
@@ -109,7 +112,7 @@ export const scanContract = defineContract({
   params: shipmentParams,
   body: input({
     version,
-    /** The serial, SKU, barcode or batch label as scanned. */
+    /** The basket's card, the serial, SKU, barcode or batch label as scanned. */
     code,
     /** The cell chosen on the size grid (a batch label names no size). */
     cellId: id().optional(),
@@ -120,7 +123,8 @@ export const scanContract = defineContract({
   }),
   response: {
     200: output({
-      scan: output({ kind: z.enum(['SERIAL', 'SKU', 'BATCH']), cellId: id(), parcelId: id(), cartonSeq: z.number().int(), shipmentLineId: id(), serialId: id().nullable(), newCarton: z.boolean() }),
+      /** `quantity`: how many garments went in with it (a basket's card: all of the basket the shipment needs), `basket`: the card's code. */
+      scan: output({ kind: z.enum(['SERIAL', 'SKU', 'BATCH', 'BASKET']), cellId: id(), parcelId: id(), cartonSeq: z.number().int(), shipmentLineId: id(), serialId: id().nullable(), newCarton: z.boolean(), quantity: z.number().int(), basket: z.string().nullable() }),
       bench: benchSchema,
     }),
   },
@@ -129,10 +133,13 @@ export const scanContract = defineContract({
 export const takeOutContract = defineContract({
   params: cartonParams,
   body: input({ version, code, cellId: id().optional() }),
-  response: { 200: output({ takenOut: output({ parcelId: id(), cartonSeq: z.number().int(), cellId: id(), serialId: id().nullable(), reopened: z.boolean() }), bench: benchSchema }) },
+  response: { 200: output({ takenOut: output({ parcelId: id(), cartonSeq: z.number().int(), cellId: id(), serialId: id().nullable(), quantity: z.number().int(), reopened: z.boolean() }), bench: benchSchema }) },
 })
 
 const copies = z.number().int().min(1).max(10).optional()
+
+const centimetres = z.string().trim().min(1).max(16)
+export const boxSize = input({ lengthCm: centimetres, widthCm: centimetres, heightCm: centimetres })
 
 export const closeContract = defineContract({
   params: cartonParams,
@@ -140,6 +147,8 @@ export const closeContract = defineContract({
     version,
     /** Default: the carton's own, else the default for its garments. */
     packagingTypeId: id().optional(),
+    /** The box is none of the company's box types: its own size, typed. Not together with a type. */
+    size: boxSize.optional(),
     grossWeightKg: z.string().trim().max(24).optional(),
     /** Print its marks after closing it (default yes). */
     print: z.boolean().optional(),
@@ -148,7 +157,8 @@ export const closeContract = defineContract({
   }),
   response: {
     200: output({
-      closed: output({ parcelId: id(), cartonNumber: z.number().int(), cartonCount: z.number().int(), packagingTypeId: id(), garments: z.number().int(), warnings: z.array(z.enum(['OVERWEIGHT'])) }),
+      /** `packagingTypeId` null: a box of no type (its own size, or none said by a company that has no box types yet). */
+      closed: output({ parcelId: id(), cartonNumber: z.number().int(), cartonCount: z.number().int(), packagingTypeId: id().nullable(), garments: z.number().int(), warnings: z.array(z.enum(['OVERWEIGHT'])) }),
       marks: output({ printed: z.boolean(), jobIds: z.array(id()), problem: output({ code: z.string(), message: z.string() }).nullable() }),
       bench: benchSchema,
     }),

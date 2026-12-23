@@ -138,7 +138,7 @@
     },
     "or": "{one} o {other}",
     "price": {
-      "title": "Il prezzo arriva dopo",
+      "title": "Ancora nessun prezzo",
       "who": "{who} riceve una scheda per metterlo. Prima di allora niente fattura.",
       "nobody": "In ufficio nessuno può ancora mettere i prezzi. Senza prezzo niente fattura."
     },
@@ -167,13 +167,13 @@
       "title": "Riga {line} · Quale taglia?",
       "words": "Il cliente ha scritto “{words}”. Non è una delle nostre taglie.",
       "measured": "Su misura",
-      "later": "Arriva dopo"
+      "later": "Ancora nessuna taglia"
     },
     "q": {
       "thisCustomer": "Questo cliente",
       "goOn": "Vai avanti",
       "withoutIt": "Senza",
-      "comesLater": "Arriva dopo",
+      "comesLater": "Aggiungi dopo",
       "asOrder": "Come ordine",
       "addIt": "Aggiungi",
       "why": "Perché vai avanti?",
@@ -514,6 +514,7 @@
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
     "linkOnce": "Chiesto nel portale del cliente. Nessuna e-mail è partita (nessun indirizzo registrato, o ancora nessun indirizzo di invio): passa tu questo link se non usa il portale.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
+    "questionNew": "Vi chiediamo di approvare la grafica del vostro nuovo ordine. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {
       "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
@@ -882,7 +883,10 @@
       "field": "Che cosa ha risposto il cliente?",
       "placeholder": "Per esempio: usate il logo del file 2026.",
       "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
-      "send": "Dai la risposta al reparto"
+      "send": "Dai la risposta al reparto",
+      "noDesigner": "Nessun designer lavora a questo ordine: nessuno di loro la vede.",
+      "giveTo": "Dai a {name}",
+      "giving": "Un momento: l’ultimo comando è in corso."
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",
@@ -908,7 +912,7 @@
       "dates": "Le date che contano per questo ordine.",
       "linked": "I documenti che appartengono a questo ordine.",
       "facts": "I dati fissi dell’ordine.",
-      "custom": "I vostri campi in più per un ordine. Arrivano più avanti.",
+      "custom": "Un ordine non ha campi in più fatti da te.",
       "progress": "Una riga per ogni riga dell’ordine: dove sono i suoi capi."
     },
     "steps": {

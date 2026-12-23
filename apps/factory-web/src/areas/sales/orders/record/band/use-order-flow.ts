@@ -18,9 +18,8 @@ import { readLineRoutes } from '../../../../products/styles/routing/line/api' //
 import { solveCall } from '../../../../production/baskets/api' // owr-a-f8b (row 30): the basket window's own "Problem solved" call
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
-import type { Locale } from '../../../../../lib/i18n/locales'
 import { isDesigner } from '../../../../../lib/session/designer' // the designer's wall
-import { flowWordsFor, useFlowWords } from '../flow-words'
+import { designQuestion, useFlowWords } from '../flow-words'
 import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
 import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
 import { officeDraftPort } from '../../draft/api'
@@ -317,12 +316,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const sendDesignNow = useCallback((override?: OverrideInput) => {
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
     setDesign((now) => ({ ...now, busy: true, problem: null, linkOnce: null, withOffice: false }))
-    const say = flowWordsFor(language as Locale, 'outside')
     // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk. gh-s1-ask-links (E1): to the confirmation's
     // recipient when there is one (the revised order's rule), else the portal task only; a link the API answers is shown once.
     const recipient = order ? askRecipientOf(api, order, { quotes: permissions.includes('quotes.view') }) : Promise.resolve(null)
     recipient
-      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to, others: designs.slice(1) }), ...(override ? { override } : {}) }))
+      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: designQuestion, recipient: to, others: designs.slice(1) }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesignWarnings(null)
         setLooking(false)

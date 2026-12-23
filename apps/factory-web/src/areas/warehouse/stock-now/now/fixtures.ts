@@ -17,6 +17,7 @@ export const nowRow = (over: Partial<NowRow> = {}): NowRow => ({
   place: { id: 'p-a32', code: 'A3-2', name: 'rack A' },
   places: 1,
   there: '40.0000',
+  away: null,
   hides: null,
   lots: 0,
   lot: null,
@@ -41,7 +42,7 @@ export const stockNow = (over: Partial<StockNow> = {}): StockNow => ({
   ...over,
 })
 
-export const lyingPart = (over: Partial<LyingPart> = {}): LyingPart => ({ place: { id: 'p-a32', code: 'A3-2', name: 'rack A', blocked: false, forHold: false }, lot: null, hide: null, owner: null, hold: null, inRolls: false, quantity: '40.0000', ...over })
+export const lyingPart = (over: Partial<LyingPart> = {}): LyingPart => ({ place: { id: 'p-a32', code: 'A3-2', name: 'rack A', blocked: false, forHold: false, away: false }, lot: null, hide: null, owner: null, hold: null, inRolls: false, quantity: '40.0000', ...over })
 export const act = (over: Partial<Act> = {}): Act => ({
   id: 'mv-1',
   kind: 'GIVEN',
@@ -72,7 +73,7 @@ export const stockItem = (over: Partial<StockItem> = {}): StockItem => ({
   supplier: { id: 'sup-zips', name: 'Seed Zips', usualDays: 5 },
   usualOrder: { quantity: '200.0000', uom: 'PCS' },
   always: null,
-  numbers: { there: '40.0000', onHold: '0.0000', ofCustomers: '0.0000', forOrders: '120.0000', missing: '80.0000', free: '0.0000' },
+  numbers: { there: '40.0000', onHold: '0.0000', ofCustomers: '0.0000', away: '0.0000', forOrders: '120.0000', missing: '80.0000', free: '0.0000', inRolls: '0.0000' },
   short: { orderId: 'so-112', orderNumber: 'SEED-SO-0112', day: '2026-12-28', step: 'Stitching', missing: '80.0000', comesOn: '2026-12-23', arrivals: [{ purchaseOrderNumber: 'SEED-PO-0031', day: '2026-12-23', quantity: '200.0000', overdue: false, draft: false }] },
   lying: [lyingPart()],
   needs: [
@@ -87,12 +88,12 @@ export const leatherItem = (over: Partial<StockItem> = {}): StockItem =>
   stockItem({
     item: cowhide,
     colour: { id: 'c-red', code: 'RED', name: 'Red' },
-    numbers: { there: '12.0000', onHold: '4.0000', ofCustomers: '0.0000', forOrders: '6.0000', missing: null, free: '6.0000' },
+    numbers: { there: '12.0000', onHold: '4.0000', ofCustomers: '0.0000', away: '0.0000', forOrders: '6.0000', missing: null, free: '6.0000', inRolls: '0.0000' },
     short: null,
     lying: [
-      lyingPart({ place: { id: 'p-h1', code: 'H1', name: 'hide rack 1', blocked: false, forHold: false }, lot: { id: 'lot-31', code: 'L-0031', receivedAt: '2026-12-01T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-1', code: 'H-1' }, quantity: '4.0000' }),
-      lyingPart({ place: { id: 'p-h1', code: 'H1', name: 'hide rack 1', blocked: false, forHold: false }, lot: { id: 'lot-31', code: 'L-0031', receivedAt: '2026-12-01T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-2', code: 'H-2' }, quantity: '8.0000' }),
-      lyingPart({ place: { id: 'p-hold', code: 'HOLD', name: 'colour check', blocked: false, forHold: true }, lot: { id: 'lot-32', code: 'L-0032', receivedAt: '2026-12-10T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-3', code: 'H-3' }, hold: { why: 'TEST_WAITS', words: null, note: null }, quantity: '4.0000' }),
+      lyingPart({ place: { id: 'p-h1', code: 'H1', name: 'hide rack 1', blocked: false, forHold: false, away: false }, lot: { id: 'lot-31', code: 'L-0031', receivedAt: '2026-12-01T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-1', code: 'H-1' }, quantity: '4.0000' }),
+      lyingPart({ place: { id: 'p-h1', code: 'H1', name: 'hide rack 1', blocked: false, forHold: false, away: false }, lot: { id: 'lot-31', code: 'L-0031', receivedAt: '2026-12-01T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-2', code: 'H-2' }, quantity: '8.0000' }),
+      lyingPart({ place: { id: 'p-hold', code: 'HOLD', name: 'colour check', blocked: false, forHold: true, away: false }, lot: { id: 'lot-32', code: 'L-0032', receivedAt: '2026-12-10T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-3', code: 'H-3' }, hold: { why: 'TEST_WAITS', words: null, note: null }, quantity: '4.0000' }),
     ],
     needs: [{ orderId: 'so-104', workOrderId: null, number: 'SEED-SO-0104', customer: 'Seed Racing', needs: '4.0000', day: '2026-12-24', workOrders: ['SEED-WO-0104'] }],
     ...over,

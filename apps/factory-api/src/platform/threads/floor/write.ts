@@ -1,11 +1,15 @@
+import type { OkWord } from '@nexus/factory-domain/threads/chat/oks'
+import { oksOf, type OksView } from '../chat/ok-reads'
+import { OK_ROW, sayInCommand } from '../chat/oks'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { isUuid } from '@nexus/factory-domain/core/ids'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
-import { CALL_LIMITS, CALL_REFUSALS } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { NO_FACES_REMINDER } from '@nexus/factory-domain/production/floornotes/rules'
 import { subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { eventFor } from '@nexus/factory-domain/events/define'
+import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
@@ -13,8 +17,9 @@ import { asTenantSystem } from '../../../modules/production/bundles/codes'
 // The floor's refusals (409 refusal/<CODE> + the fix), as the help calls give them.
 import { refuse } from '../../../modules/production/calls/access'
 import { isOpenCallClash, knownPlaceOf, openOrRaiseCallInCommand } from '../../../modules/production/calls/station'
-import { callPlaceOf, siteOf, stationOf, typesOfSite, type SiteRow, type StationRow, type TypeRow } from '../../../modules/production/calls/store'
+import { siteOf, stationOf, typesOfSite, type SiteRow, type StationRow, type TypeRow } from '../../../modules/production/calls/store'
 import { routedStationOf } from '../../../modules/production/calls/routed-station' // owr-s5-ov-c1 (C51)
+import { standsAt, whereaboutsOf } from '../../../modules/production/calls/whereabouts'
 import { siteUploader } from '../../../modules/production/floornotes/notes'
 import { deviceStationOf, readStations, workerNames, type Reader } from '../../../modules/production/scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../../modules/production/settings/subject'
@@ -24,7 +29,7 @@ import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 import type { FileAudience } from '../../files/rules'
 import { processFiles } from '../../files/service'
 import { attachmentProblems, ensureThread, floorPriceHeld, writeMessage, type MessageInput } from '../threads'
-import { CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, ensureFloorRoom, floorChatCaller, type ChatPlace, type RoomRow } from './access'
+import { CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, ensureFloorRoom, floorChatCaller, threadOfPlace, type ChatPlace, type RoomRow } from './access'
 import { CHAT_ASK_CODE, chatFileKindOf, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_CHAT_REFUSALS, floorChatKeyOf, keyTextOf, type FloorChatKey, type FloorMention } from './rules'
 // Session 5 (Owner round 2026-12-17, N24): a team's room, Update / Question, papers.
 import { ensureTeamRoom, type FloorTeam, type TeamRoomRow } from './access'
@@ -114,14 +119,13 @@ interface AskPlace {
 }
 
 /**
- * Where an @ sends its ask: the station of the device's department pick, the site's active type of the role's code. owr-s5-ov-c1
+ * Where an @ sends its ask: the tablet's station (or the one picked by hand on a phone), the site's active type of the role's code. owr-s5-ov-c1
  * (BLOCKS.md C51): no station of the sender → the site's team leaders' (calls/routed-station routedStationOf, by the basket's own team).
  */
 async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention: FloorMention, text: string, bundleId: string): Promise<AskPlace> {
-  const place = await caller.withClient((db: Reader) => callPlaceOf(db, context))
-  const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId }))
-  if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId!), types: await typesOfSite(db, context.siteId, { active: true }) }))
+  const place = await whereaboutsOf(caller, context)
+  const stationId = standsAt(place) ?? (await routedStationOf(caller, context, { bundleId }))
+  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId), types: await typesOfSite(db, context.siteId, { active: true }) }))
   if (!found.site) throw new NotFoundError('Site not found.')
   if (!found.station || found.station.siteId !== context.siteId || found.station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   const type = found.types.find((entry) => entry.code === CHAT_ASK_CODE[mention])
@@ -277,6 +281,43 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
     const { result, replayed } = await send()
     return { ...result, replayed }
   }
+}
+
+// ---- a worker's own message, deleted for everyone ---------------------------------------------------------------------------------------
+
+const messageDeleted = threadEvents.find((event) => event.type === 'thread.message_deleted')!
+
+/**
+ * POST /floor/chat/:key/messages/:messageId/delete: the message this worker wrote in this chat, taken away for everyone: the line "deleted" stays, and the
+ * Owner still reads the words. Only one written under their own name (where the site keeps its workers' names back, a message has no writer to ask: 404,
+ * as somebody else's). A second press answers the same and writes nothing.
+ */
+export async function deleteFloorMessage(caller: CommandCaller, rawKey: string, messageId: string, idempotencyKey?: string): Promise<{ messageId: string }> {
+  const { context, place } = await placeOfKey(caller, rawKey)
+  await command(asTenantSystem(caller, context), { name: 'threads.messageDeleted', ...(idempotencyKey ? { idempotencyKey: keyOf(context.deviceId, idempotencyKey) } : {}), input: { messageId, for: 'EVERYONE' } }, async (tools) => {
+    const thread = await threadOfPlace(tools.tx, place)
+    const row = thread && isUuid(messageId) ? await tools.tx.message.findFirst({ where: { AND: [chatMessagesWhere(place, thread.id), { id: messageId, authorKind: 'WORKER', authorId: context.actorId }] }, select: { id: true, threadId: true, audience: true, partyId: true, thread: { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } } }) : null
+    if (!row) throw new NotFoundError(CHAT_NOT_FOUND)
+    const already = await tools.tx.messageErasure.findFirst({ where: { messageId: row.id }, select: { id: true } })
+    if (!already) await tools.tx.messageErasure.create({ data: { id: newId(), threadId: row.threadId, messageId: row.id, partyId: row.audience === 'PARTNER' ? row.partyId : null, byWorkerId: context.actorId, at: tools.now }, select: { id: true } })
+    tools.audit({ recordType: 'Message', recordId: row.id, companyId: row.thread.companyId, siteId: row.thread.siteId, after: { for: 'EVERYONE', threadId: row.threadId, whose: { kind: 'WORKER' }, workerId: context.actorId, deviceId: context.deviceId, ...(already ? { already: true } : {}) } })
+    if (!already) tools.emit(eventFor(messageDeleted, { subject: row.thread.recordId, companyId: row.thread.companyId, siteId: row.thread.siteId, payload: { threadId: row.threadId, messageId: row.id, recordType: row.thread.recordType, recordId: row.thread.recordId, partyId: row.thread.partyId } }))
+    return { deleted: true }
+  })
+  return { messageId }
+}
+
+/** POST /floor/chat/:key/messages/:messageId/ok: "OK", "Later", or taken back, under a message of this chat. */
+export async function okFloorMessage(caller: CommandCaller, rawKey: string, messageId: string, word: OkWord | null, idempotencyKey?: string): Promise<{ messageId: string; oks: OksView }> {
+  const { context, place } = await placeOfKey(caller, rawKey)
+  const { result } = await command(asTenantSystem(caller, context), { name: 'threads.messageOk', ...(idempotencyKey ? { idempotencyKey: keyOf(context.deviceId, idempotencyKey) } : {}), input: { messageId, word, workerId: context.actorId } }, async (tools) => {
+    const thread = await threadOfPlace(tools.tx, place)
+    const row = thread && isUuid(messageId) ? await tools.tx.message.findFirst({ where: { AND: [chatMessagesWhere(place, thread.id), { id: messageId }] }, select: OK_ROW }) : null
+    if (!row) throw new NotFoundError(CHAT_NOT_FOUND)
+    await sayInCommand(tools, row, { kind: 'WORKER', id: context.actorId, partyId: null }, word)
+    return { oks: (await oksOf(tools.tx, [row.id], { id: context.actorId, names: null })).get(row.id) ?? { ok: 0, later: 0, mine: null } }
+  })
+  return { messageId, oks: result.oks }
 }
 
 // ---- photo and voice --------------------------------------------------------------------------------------------------------------

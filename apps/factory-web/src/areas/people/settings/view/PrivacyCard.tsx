@@ -6,17 +6,20 @@ import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { LegalGate, type LegalGateItem } from '@nexus/ui/components/LegalGate/index'
 import { Button, CheckboxCard, Input, NumberStepper, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
-import { EditModeBar, Modal, StepUpModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { DateField, EditModeBar, Modal, StepUpModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
+import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
+import { ITALIAN_BASES, LETTER_BASIS, letterDayOf, letterReference } from '@nexus/factory-domain/production/settings/monitoring'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { CompanyPrivacy, GatePurpose, MonitoringBasis, PurposeView, SitePrivacy } from '../api'
 import { basisCanCoverLeads, gateReasonHeld, MAX_GROUP, MIN_GROUP, noteWords, privacyDirty, privacyHeld, privacyWidens, TIME_ZONE, type PrivacyDraft } from '../model'
 import { CardHead, SectionState, useRoleName, useSaid, useSettingsWords, type Section, type SettingsModel, type SettingsProblem } from './SettingsView'
 
 export type GateDialog =
-  | { kind: 'on'; site: SitePrivacy['site']; purpose: GatePurpose; siteBasis: SitePrivacy['siteBasis']; basisKind: MonitoringBasis | ''; reference: string; coversLeads: boolean; leads: boolean; reason: string; busy: boolean; problem: SettingsProblem | null }
+  | { kind: 'on'; site: SitePrivacy['site']; purpose: GatePurpose; siteBasis: SitePrivacy['siteBasis']; inItaly: boolean; basisKind: MonitoringBasis | ''; reference: string; coversLeads: boolean; leads: boolean; reason: string; busy: boolean; problem: SettingsProblem | null }
   | { kind: 'off'; site: SitePrivacy['site']; purpose: GatePurpose; version: number; reason: string; busy: boolean; problem: SettingsProblem | null }
   | { kind: 'leads'; site: SitePrivacy['site']; version: number; reason: string; busy: boolean; problem: SettingsProblem | null }
 
@@ -44,7 +47,15 @@ export interface PrivacyActions {
   onStepUpCancel?: () => void
 }
 
-const BASES: readonly MonitoringBasis[] = ['UNION_AGREEMENT', 'INL_AUTHORISATION', 'NOT_REQUIRED']
+/** A basis in words with its reference; the letter's is its day. */
+function useBasisText() {
+  const t = useSettingsWords()
+  const locale = useLocale()
+  return (basis: NonNullable<SitePrivacy['siteBasis']>): string => {
+    const day = letterDayOf(basis.reference)
+    return `${t(`basis.${basis.kind}`)} · ${day ? formatDate(`${day}T12:00:00Z`, { locale }) : basis.reference}`
+  }
+}
 
 /**
  * Privacy of people data (design people.settings sec:privacy; PLT-209, ANA-075, MES-249): the smallest group shown and who is
@@ -120,6 +131,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
   const t = useSettingsWords()
   const ds = useDsWords()
   const locale = useLocale()
+  const basisText = useBasisText()
   const manage = model.can.managePrivacy
   const place = { locale, timeZone: TIME_ZONE }
   const day = (text: string | null | undefined) => (text ? formatDate(text.length === 10 ? `${text}T12:00:00Z` : text, place) : undefined)
@@ -132,7 +144,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
         columns={2}
         dense
         items={[
-          { label: t('privacy.basis'), value: site.siteBasis ? `${t(`basis.${site.siteBasis.kind}`)} · ${site.siteBasis.reference}` : t('privacy.noBasis'), hint: <Link href={production}>{t('privacy.basisLink')}</Link> },
+          { label: t('privacy.basis'), value: site.siteBasis ? basisText(site.siteBasis) : t('privacy.noBasis'), hint: <Link href={production}>{t('privacy.basisLink')}</Link> },
           { label: t('privacy.retention'), value: <Link href={privacy}>{t('privacy.retentionLink')}</Link> },
         ]}
       />
@@ -146,9 +158,9 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
           { id: 'notice', label: t('gate.item.notice'), state: gate || !missing('WORKER_NOTICE') ? 'met' : 'missing', law: { law: t('gate.law.notice'), plain: t('gate.law.noticePlain') }, ...(noticeLabel ? { detail: noticeLabel, recordedBy: onRecord } : {}), href: privacy, linkLabel: t('gate.item.privacyLink') },
           { id: 'dpia', label: t('gate.item.dpia'), state: gate || !missing('DPIA') ? 'met' : 'missing', law: { law: t('gate.law.dpia'), plain: t('gate.law.dpiaPlain') }, ...(dpia ? { detail: t('gate.item.dpiaVersion', { version: dpia.versionNo }), recordedBy: dpia.signedByName ?? onRecord } : {}), ...(day(dpia?.signedOn) ? { recordedAt: day(dpia?.signedOn)! } : {}), href: privacy, linkLabel: t('gate.item.privacyLink') },
           ...(entry.purpose === 'PERFORMANCE'
-            ? [{ id: 'basis', label: t('gate.item.basis'), state: gate || !missing('SITE_BASIS') ? ('met' as const) : ('missing' as const), law: { law: t('gate.law.PERFORMANCE'), plain: t('gate.law.PERFORMANCEPlain') }, ...(site.siteBasis ? { detail: `${t(`basis.${site.siteBasis.kind}`)} · ${site.siteBasis.reference}`, recordedBy: onRecord } : {}), href: production, linkLabel: t('gate.item.basisLink') }]
+            ? [{ id: 'basis', label: t('gate.item.basis'), state: gate || !missing('SITE_BASIS') ? ('met' as const) : ('missing' as const), ...(site.inItaly ? { law: { law: t('gate.law.PERFORMANCE'), plain: t('gate.law.PERFORMANCEPlain') } } : {}), ...(site.siteBasis ? { detail: basisText(site.siteBasis), recordedBy: onRecord } : {}), href: production, linkLabel: t('gate.item.basisLink') }]
             : gate
-              ? [{ id: 'basis', label: t(entry.purpose === 'FLOOR_CHAT' ? 'gate.item.floorChatBasis' : 'gate.item.attendanceBasis'), state: 'met' as const, law: { law: t(`gate.law.${entry.purpose}`), plain: t(`gate.law.${entry.purpose}Plain`) }, detail: `${t(`basis.${gate.basis.kind}`)} · ${gate.basis.reference}`, ...(gate.switchedOnByName ? { recordedBy: gate.switchedOnByName } : {}), ...(day(gate.switchedOnAt) ? { recordedAt: day(gate.switchedOnAt)! } : {}) }]
+              ? [{ id: 'basis', label: t(entry.purpose === 'FLOOR_CHAT' ? 'gate.item.floorChatBasis' : 'gate.item.attendanceBasis'), state: 'met' as const, ...(site.inItaly ? { law: { law: t(`gate.law.${entry.purpose}`), plain: t(`gate.law.${entry.purpose}Plain`) } } : {}), detail: basisText(gate.basis), ...(gate.switchedOnByName ? { recordedBy: gate.switchedOnByName } : {}), ...(day(gate.switchedOnAt) ? { recordedAt: day(gate.switchedOnAt)! } : {}) }]
               : []),
         ]
         const control = entry.open ? (
@@ -200,11 +212,13 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
   const say = useSaid()
   const ds = useDsWords()
   const id = useId()
+  const locale = useLocale()
+  const basisText = useBasisText()
   const { dialog, stepUp } = model.privacy
   const reason = dialog ? gateReasonHeld(dialog.reason) : null
   // owr-s5-1a: the floor chat records a typed basis, as attendance does (takesBodyBasis).
   const needsBasis = dialog?.kind === 'on' && takesBodyBasis(dialog.purpose)
-  const held = !dialog ? null : needsBasis && (!dialog.basisKind || !dialog.reference.trim()) ? 'gate.problem.basis' : reason
+  const held = !dialog ? null : needsBasis && (!dialog.basisKind || !dialog.reference.trim()) ? (dialog.inItaly ? 'gate.problem.basis' : 'gate.problem.letter') : reason
   return (
     <>
       {dialog && (
@@ -229,13 +243,23 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
             {dialog.kind === 'on' && (
               <>
                 <p>{t(`gate.onBody.${dialog.purpose}`)}</p>
-                <LawRef law={t(`gate.law.${dialog.purpose}`)} plain={t(`gate.law.${dialog.purpose}Plain`)} labels={ds.lawRef} />
-                {takesBodyBasis(dialog.purpose) ? (
+                {dialog.inItaly ? <LawRef law={t(`gate.law.${dialog.purpose}`)} plain={t(`gate.law.${dialog.purpose}Plain`)} labels={ds.lawRef} /> : <p className="fw-ps-hint">{t('gate.letterLaw')}</p>}
+                {takesBodyBasis(dialog.purpose) && !dialog.inItaly ? (
+                  <Field label={t('gate.letterDay')} required>
+                    <DateField
+                      value={letterDayOf(dialog.reference) ?? ''}
+                      locale={INTL_LOCALE[locale]}
+                      max={businessDate(new Date())}
+                      disabled={dialog.busy}
+                      onChange={(day) => actions?.onDialog?.(day === '' ? { basisKind: '', reference: '' } : { basisKind: LETTER_BASIS, reference: letterReference(day) })}
+                    />
+                  </Field>
+                ) : takesBodyBasis(dialog.purpose) ? (
                   <div className="fw-ps-fields">
                     <Field label={t('gate.basisKind')} required htmlFor={`${id}-kind`}>
                       <Select id={`${id}-kind`} value={dialog.basisKind} onChange={(event) => actions?.onDialog?.({ basisKind: event.target.value })}>
                         <option value="">{t('gate.basisPick')}</option>
-                        {BASES.map((kind) => (
+                        {ITALIAN_BASES.map((kind) => (
                           <option key={kind} value={kind}>
                             {t(`basis.${kind}`)}
                           </option>
@@ -248,7 +272,7 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
                   </div>
                 ) : (
                   <>
-                    <p className="fw-ps-hint">{t('gate.siteBasis', { basis: dialog.siteBasis ? `${t(`basis.${dialog.siteBasis.kind}`)} · ${dialog.siteBasis.reference}` : t('privacy.noBasis') })}</p>
+                    <p className="fw-ps-hint">{t('gate.siteBasis', { basis: dialog.siteBasis ? basisText(dialog.siteBasis) : t('privacy.noBasis') })}</p>
                     {basisCanCoverLeads(dialog.siteBasis?.kind) && (
                       <div className="fw-ps-fields">
                         <Field label={t('gate.covers')} hint={t('gate.coversHint')}>

@@ -31,6 +31,7 @@ import { ExportTab } from './ExportTab'
 import { InvoiceTab } from './InvoiceTab'
 import { LinesTab } from './LinesTab'
 import { TrackingTab } from './TrackingTab'
+import { PAGE_NS } from '../../page/model'
 import '../../shipments.css'
 
 export type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
@@ -53,15 +54,16 @@ export type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model
 // B-W2b-410: `depth`, the parts in depth (each its own container) slotted into the tabs, the band and ⋯.
 // B-TH-264: `thread` the docked thread (the office's OfficeRecordThread docked, or a design case's).
 // owb-ss3 step 3.3: `leg`, the container's "to our warehouse first" notice (where it is, its act, the leg's window) in the notices.
-export function ShipmentRecordView({ model, actions, thread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+// `onePage`: the shipment on one page (../../page), in the place of the tabs; `partsOpen`: a part's own address is open, with the way back.
+export function ShipmentRecordView({ model, actions, thread, trackingLink, depth, leg, onePage, partsOpen }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; onePage?: ReactNode; partsOpen?: boolean }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', /* F-OP-130 */ DEPTH_NS, DOOR_NS /* F-OS-203 */]}>
-      <ShipmentRecord model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} />
+    <WithMessages namespaces={['shipments', 'lists', 'records', PAGE_NS, /* F-OP-130 */ DEPTH_NS, DOOR_NS /* F-OS-203 */]}>
+      <ShipmentRecord model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} onePage={onePage} partsOpen={partsOpen} />
     </WithMessages>
   )
 }
 
-function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg, onePage, partsOpen }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; onePage?: ReactNode; partsOpen?: boolean }) {
   const t = useT('shipments')
   const listHref = `${model.prefix}/warehouse/shipments`
   const loaded = model.shipment
@@ -115,14 +117,15 @@ function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { 
       </RecordFrame>
     )
   }
-  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} backLink={backLink} />
+  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} onePage={onePage} partsOpen={partsOpen} backLink={backLink} />
 }
 
 const STEP_DIALOG: Record<Exclude<StepKind, 'pack'>, 'issueDdt' | 'buyLabels' | 'handOver'> = { issueDdt: 'issueDdt', buyLabels: 'buyLabels', handOver: 'handOver' }
 
-function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg, backLink }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; backLink: ReactElement }) {
+function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg, onePage, partsOpen, backLink }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; onePage?: ReactNode; partsOpen?: boolean; backLink: ReactElement }) {
   const t = useT('shipments')
   const d = useT(DEPTH_NS) // F-OP-130
+  const p = useT(PAGE_NS)
   const locale = useLocale()
   // F-OP-130 (order page N6, R-5): the orders it carries (its lines' orders), the first first; one while N6 is held off.
   const orders = shipmentOrders(shipment)
@@ -134,11 +137,16 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const step = nextStep(depth?.noLabels ? { ...facts, labels: { toLabel: 0, parcels: [] } } : facts, model.can)
   // B-W2b-410: a hold in force stops packing, labels and the hand-over (the DB refuses them): the primary says why.
   const holdHeld = depth?.stepHeld && step.kind && step.kind !== 'issueDdt' ? depth.stepHeld : null
-  const stepHeld = step.held ? t(step.held.key, step.held.params) : (holdHeld ?? (model.busy ? t('held.busy') : null))
+  // Who packs has ONE window from here to the paper and the label; the goods leave with one press (another time: in ⋯).
+  const byWindow = model.packs === true && (step.kind === 'pack' || (step.kind === 'issueDdt' && !step.held))
+  const leavesNow = step.kind === 'handOver' && !step.held && actions?.onLeft !== undefined
+  const stepHeld = byWindow ? (step.kind === 'pack' ? (holdHeld ?? null) : null) ?? (model.busy ? t('held.busy') : null) : step.held ? t(step.held.key, step.held.params) : (holdHeld ?? (model.busy ? t('held.busy') : null))
   const checks = readyChecks(facts)
   const runStep = () => {
     if (!step.kind || stepHeld) return
-    if (step.kind === 'pack') actions?.onPack?.()
+    if (byWindow) actions?.onPackWindow?.()
+    else if (leavesNow) actions?.onLeft?.()
+    else if (step.kind === 'pack') actions?.onPack?.()
     else actions?.onDialog?.({ kind: STEP_DIALOG[step.kind] })
   }
 
@@ -157,7 +165,8 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key === 'd' && step.kind === 'issueDdt' && !stepHeld) {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'issueDdt' })
+        if (byWindow) actions?.onPackWindow?.()
+        else actions?.onDialog?.({ kind: 'issueDdt' })
       } else if (event.key === 'l' && step.kind === 'buyLabels' && !stepHeld) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'buyLabels' })
@@ -178,7 +187,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const problemTabs = new Set<RecordTab>(checks.filter((check) => check.state === 'open').map((check) => check.tab))
   // The evidence is chased after the goods left: its dot shows while it is awaited or partial.
   const evidenceOpen = shipment.transportEvidence.status === 'AWAITED' || shipment.transportEvidence.status === 'PARTIAL'
-  const tabs: TabItem[] = RECORD_TABS.map((tab) => ({
+  const parts: TabItem[] = RECORD_TABS.map((tab) => ({
     id: tab,
     href: `${recordHref}?tab=${tab}`,
     label:
@@ -192,11 +201,12 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
       ),
     count: tabCount(tab),
   }))
+  const tabs: TabItem[] = partsOpen ? [{ id: 'page', href: recordHref, label: p('parts.back') }, ...parts] : parts
 
   const primary = step.kind ? (
     <Button size="sm" variant="primary" heldReason={stepHeld} onClick={runStep} aria-keyshortcuts={step.kind === 'issueDdt' ? 'd Meta+Enter' : step.kind === 'buyLabels' ? 'l Meta+Enter' : 'Meta+Enter Control+Enter'}>
       {/* B-W2b-F50: in test mode the step makes TEST labels (nothing bought): "Make 2 test labels". */}
-      {t(step.kind === 'buyLabels' && model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '', count: model.labels?.value?.toLabel ?? shipment.parcels.filter((parcel) => !parcel.trackingNumber).length })}
+      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : leavesNow ? 'step.left' : step.kind === 'buyLabels' && model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '', count: model.labels?.value?.toLabel ?? shipment.parcels.filter((parcel) => !parcel.trackingNumber).length })}
     </Button>
   ) : null
 
@@ -204,9 +214,11 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const cancelHeld = !model.can.manage ? t('held.noManage') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.cancelLabels') : liveDdt ? t('held.cancelDdt') : null
   const deliveryHeld = !model.can.manage ? t('held.noManage') : liveDdt ? t('held.deliveryDdt') : null
   const more: MenuItemDef[] = [
+    ...(onePage ? RECORD_TABS.map((tab) => ({ id: `part-${tab}`, label: p(`parts.${tab}`), href: `${recordHref}?tab=${tab}` })) : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'delivery', label: t('action.delivery'), disabled: !!deliveryHeld, description: deliveryHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'delivery' }) }] : []),
     ...(liveDdt ? [{ id: 'annul', label: t('action.annul', { number: liveDdt.number }), disabled: !!annulHeld, description: annulHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'annulDdt', ddtId: liveDdt.id }) }] : []),
-    ...(shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
+    ...(leavesNow ? [{ id: 'leftAt', label: t('action.leftAt'), disabled: !!stepHeld, description: stepHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'handOver' as const }) }] : []),
+    ...(shipment.status === 'PACKED' && model.packs === true && (liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber)) ? [{ id: 'takeBack', label: t('action.takeBackPack'), disabled: model.busy === true, onSelect: () => actions?.onTakeBackPack?.() }] : shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'cancel', label: t('action.cancel'), disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []),
     // owr-b-69 (BLOCKS D44, D47): Undo shipped… / Undo delivered… / Undo returned… — only when offered; held with the API's own first stop.
     ...undoDoorsOf(shipment.status, model.undo).map((door) => ({ id: door.kind === 'shipped' ? 'undoShipped' : 'undoDelivered', label: t(door.label), disabled: !!door.held, description: door.held ?? undefined, onSelect: () => actions?.onUndo?.(door.kind) })),
@@ -236,7 +248,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+        defaultWidth={!onePage && isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
         record={thread ? { type: 'Shipment', id: shipment.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
@@ -292,7 +304,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
         }}
       >
         <div className="fw-sh">
-          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+          {onePage ? null : <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />}
 
           {/* B-TH-264: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
@@ -336,6 +348,8 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
             {!actsOnShipments(model.can) && !isFinal(shipment.status) && <Banner tone="info" title={t('record.readOnly')} />}
           </RecordNotices>
 
+          {onePage}
+          {onePage ? null : (
           <div className="fw-sh-main">
             {model.tab === 'lines' && <LinesTab shipment={shipment} checks={checks} model={model} actions={actions} depth={depth ? { cartons: depth.cartons, holds: depth.holds, held: depth.held } : undefined} />}
             {model.tab === 'documents' && <DocumentsTab shipment={shipment} model={model} actions={actions} papers={depth?.papers} />}
@@ -350,6 +364,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
             {model.tab === 'export' && <ExportTab shipment={shipment} model={model} actions={actions} papers={depth?.exportPapers} />}
             {model.tab === 'invoice' && <InvoiceTab shipment={shipment} model={model} actions={actions} />}
           </div>
+          )}
         </div>
       </RecordFrame>
 

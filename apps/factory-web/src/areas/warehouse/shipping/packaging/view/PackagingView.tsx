@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Boxes, Plus, Power } from 'lucide-react'
 import { EmptyState, Field } from '@nexus/ui/components'
+import { isUsualCarton } from '@nexus/factory-domain/shipping/usual-cartons'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -12,7 +13,7 @@ import type { Words } from '../../../shipments/queue/shared/depth'
 import { DepthDialog, PartRead } from '../../../shipments/queue/shared/DepthDialog'
 import { DISPATCH_NAMESPACES, DISPATCH_NS, kilograms } from '../../../shipments/pickup/dispatch'
 import type { PackagingDefault, PackagingType } from '../api'
-import { defaultProblem, innerSize, manageHeld, PACKAGING_KINDS, PACKAGING_NAME_MAX, PALLET_KINDS, scopeOf, typeFormOf, typeProblems, type PackagingActions, type PackagingDialog, type PackagingModel, type TypeField, type TypeForm } from '../model'
+import { defaultProblem, innerSize, keepSizeForm, manageHeld, PACKAGING_KINDS, PACKAGING_NAME_MAX, PALLET_KINDS, scopeOf, typedAsInner, typeFormOf, typeProblems, type PackagingActions, type PackagingDialog, type PackagingModel, type TypeField, type TypeForm } from '../model'
 import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
@@ -52,11 +53,38 @@ function Body({ model, actions }: { model: PackagingModel; actions?: PackagingAc
   }
   return (
     <SettingsCard id="packaging" wide icon={<Boxes size={16} aria-hidden />} title={t('packaging.title')} intro={t('packaging.intro')} done={model.done} problem={model.dialog ? null : model.problem} onDismiss={actions?.onDismiss}>
+      <TypedSizes model={model} actions={actions} held={held} />
       <TypesList model={model} actions={actions} held={held} />
       <DefaultsList model={model} actions={actions} held={held} />
       {!model.can.packaging && <p className="fw-shipset-hint">{t('packaging.held.noRight')}</p>}
       {model.dialog && <PackagingDialogView model={model} dialog={model.dialog} actions={actions} />}
     </SettingsCard>
+  )
+}
+
+/** A new factory has no box types: its packers typed the sizes of their boxes. One press makes a type of a size (the window opens filled in). */
+function TypedSizes({ model, actions, held }: { model: PackagingModel; actions?: PackagingActions; held: string | null }) {
+  const { t } = useWords()
+  const locale = useLocale()
+  if (model.typed.length === 0) return null
+  return (
+    <div className="fw-shd-stack">
+      <h3 className="fw-dsp-h3">{t('packaging.typed.title')}</h3>
+      <p className="fw-shipset-hint">{t('packaging.typed.intro')}</p>
+      <ul className="fw-shipset-typed">
+        {model.typed.map((entry) => {
+          const size = innerSize(typedAsInner(entry), locale) ?? ''
+          return (
+            <li key={size}>
+              <span>{t('packaging.typed.row', { size, count: entry.boxes })}</span>
+              <Button size="sm" aria-label={t('packaging.typed.keepLabel', { size })} heldReason={held} onClick={() => actions?.onDialog?.({ kind: 'type', typeId: null, form: keepSizeForm(entry, t('packaging.typed.name', { size })), tried: false })}>
+                <Plus size={13} aria-hidden /> {t('packaging.typed.keep')}
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
@@ -73,7 +101,7 @@ function TypesList({ model, actions, held }: { model: PackagingModel; actions?: 
       data ? (
         <span className="fw-sh-cell">
           <span>{data.name}</span>
-          <span className="fw-sh-cell-sub">{t(`packaging.kind.${data.kind}`)}</span>
+          <span className="fw-sh-cell-sub">{isUsualCarton(data) ? t('packaging.usual', { kind: t(`packaging.kind.${data.kind}`) }) : t(`packaging.kind.${data.kind}`)}</span>
         </span>
       ) : null
     const SizeCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{innerSize(data, locale) ? t('packaging.cm', { size: innerSize(data, locale)! }) : '—'}</span> : null)

@@ -1411,7 +1411,8 @@
       "PARTLY_CUT": "Tagliata in parte",
       "REMNANT": "Ritaglio",
       "CONSUMED": "Esaurita",
-      "SCRAPPED": "Scartata"
+      "SCRAPPED": "Scartata",
+      "RETURNED": "Resa al fornitore"
     },
     "record": {
       "title": "Ricevimento merce",

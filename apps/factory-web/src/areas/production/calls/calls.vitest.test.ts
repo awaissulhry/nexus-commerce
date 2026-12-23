@@ -6,7 +6,7 @@ import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { officeNavFor, OFFICE_PAGES } from '../../../shell/nav/office-nav'
@@ -18,6 +18,7 @@ import type { RowVerb } from '@nexus/ui/grid'
 import { designScreen } from './fixtures'
 import { CallDetailBody } from './view/CallDetail'
 import { mainVerbOf, type CallsModel } from './view/CallsView'
+import { StatusPill } from './view/parts'
 import {
   ackHeld,
   ackTargets,
@@ -33,6 +34,7 @@ import {
   closeHeld,
   comeHeld,
   durationPhrase,
+  isMoved,
   jobDraftHeld,
   jobHeld,
   mainStepOf,
@@ -275,6 +277,19 @@ describe('the page in the map', () => {
   })
 })
 
+describe('a person hurt, and the one open call', () => {
+  const file = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('the page says "A person is hurt", never "New help call: Other"', () => {
+    expect(file('./CallsPage.tsx')).toContain("change.fields.code === SAFETY_CODE ? t('announce.hurt')")
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['help-calls']!['announce.hurt'], locale).toBeTruthy()
+  })
+
+  it('a scrollbar that lies over the page never covers the last row of a short list: its button stays whole', () => {
+    expect(file('../../../list-frame/list-frame.css')).toMatch(/\.fw-list-grid\.fit \.ag-root-wrapper:has\(\.ag-body-horizontal-scroll\.ag-scrollbar-invisible:not\(\.ag-hidden\)\) \.ag-grid-scrolling-rows \{\s*padding-block-end/)
+  })
+})
+
 const LEFT_KEY = /\b(?:common|live|page|tiles|tile|held|kind|status|chart|routing|col|list|view|bulk|keys|person|dur|open|waiting|detail|step|coming|resolution|outcome|solve|cancel|job|machine|announce|notice|refusal|problem)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 const LEFT_PLACEHOLDER = /\{[a-zA-Z]+\}/
 const SAID = /\b(?:production\.[a-z.]+|plant\.[a-z.]+|people\.[a-z.]+)\b/g
@@ -378,6 +393,24 @@ describe('every design case draws in both languages with no key left on screen',
     }
   })
 
+  it('a call that gave way to one from another place says so, and "I am here" is never sent by the button alone', () => {
+    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 5, 8, minutes)).toISOString()
+    const led = { recordType: 'HelpCall', recordId: 'new' }
+    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: null, cancelledAt: at(20) })).toBe(true)
+    // Somebody came late: it was alive when they moved.
+    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: at(25), cancelledAt: at(40) })).toBe(true)
+    // An old one that nobody had closed leads to the next call too, and still says that nobody closed it.
+    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: null, cancelledAt: at(31) })).toBe(false)
+    expect(isMoved({ outcome: { recordType: 'Task', recordId: 'x' }, aliveAt: null, onTheWayAt: null, cancelledAt: null })).toBe(false)
+    expect(isMoved({ outcome: null, aliveAt: null, onTheWayAt: null, cancelledAt: null })).toBe(false)
+    const pill = (moved: boolean) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['help-calls', 'ds-words']) }, createElement(StatusPill, { status: 'CANCELLED', lapsed: true, moved })))
+    expect(pill(true)).toContain('Called again from another place')
+    expect(pill(false)).toContain('Not closed by anybody')
+    const detail = readFileSync(new URL('./view/CallDetail.tsx', import.meta.url), 'utf8')
+    expect(detail).toContain("onDialog?.({ kind: 'here', id: call.id })")
+    expect(detail).not.toContain('onHere?.(')
+  })
+
   it('has words for every kind, status, view, resolution and machine state in both languages', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['help-calls'])['help-calls'] ?? {})
@@ -390,7 +423,8 @@ describe('every design case draws in both languages with no key left on screen',
       for (const view of CALL_VIEWS) has(`view.${view}`)
       for (const code of RESOLUTIONS) has(`resolution.${code}`)
       for (const state of ['RUNNING', 'DOWN', 'UNDER_MAINTENANCE', 'DO_NOT_USE', 'RETIRED']) has(`machine.${state}`)
-      for (const type of ['MaintenanceJob', 'MaintenanceRequest', 'Nonconformance', 'Task']) has(`outcome.${type}`)
+      for (const type of ['MaintenanceJob', 'MaintenanceRequest', 'Nonconformance', 'Task', 'HelpCall']) has(`outcome.${type}`)
+      for (const key of ['status.LAPSED', 'status.MOVED', 'here.title', 'here.body', 'here.no', 'here.do']) has(key)
       for (const key of ['notice.acked', 'notice.solved', 'notice.cancelled', 'notice.coming', 'list.count', 'page.ackN', 'bulk.solve']) has(key, 2)
       for (const tile of ['OPEN', 'WAITING', 'ANSWERED_TODAY', 'MEDIAN']) has(`tile.${tile}`)
       for (const state of ['connecting', 'live', 'offline']) has(`live.${state}`)

@@ -40,7 +40,7 @@ async function namedBy(tools: CommandTools, siteId: string): Promise<string | nu
 /** The figures of a work order from what the label step knows and the rows logged. */
 export function reconciliationOf(facts: LabelFacts, spoils: readonly LabelSpoilEntry[]): Reconciliation {
   return reconcile(
-    facts.cells.map((cell) => ({ cellId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, finished: cell.finished, labelled: cell.labelled })),
+    facts.cells.map((cell) => ({ cellId: cell.cellId, colourwayCode: cell.colourwayCode, size: cell.size, finished: cell.finished, labelled: cell.printedHere })),
     facts.log.map((entry) => ({ id: entry.id, cellId: entry.cellId, kind: entry.kind, quantity: entry.quantity, at: entry.at })),
     spoils.map((spoil) => ({ printId: spoil.printId, kind: spoil.kind, quantity: spoil.quantity })),
   )

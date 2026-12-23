@@ -73,8 +73,10 @@ export interface SheetPageModel {
   readonly pdf: boolean
   readonly label: string
   readonly styleCode: string
-  /** The QR's text: the work order number. */
+  /** The QR's text: the page's own basket's code, else the work order number. */
   readonly qr: string
+  /** What stands under it: the basket's name, else that code. */
+  readonly codeWords: string
   readonly workOrderNumber: string
   /** The saved placement (null: the usual place); placed on the page once its size is known (codePlaceOf). */
   readonly placement: SheetPage['placement']
@@ -94,6 +96,7 @@ export function sheetPagesOf(answer: Pick<PrintSheetAnswer, 'pages' | 'printedAt
     label: page.label,
     styleCode: page.styleCode,
     qr: page.qr,
+    codeWords: page.codeWords ?? page.workOrderNumber,
     workOrderNumber: page.workOrderNumber,
     placement: page.placement,
     mark: printMarkOf(page.printNo, answer.printedAt),
@@ -108,6 +111,7 @@ export interface SheetCardModel {
   readonly pieces: number
   readonly label: string
   readonly styleCode: string
+  readonly toMeasure: boolean
   readonly pictureFileId: string | null
   /** owb-ss-f1d (fix list 2): a PDF picture is drawn from its first page with pdf.js; any other as it is. */
   readonly picturePdf: boolean
@@ -135,6 +139,7 @@ export function sheetCardOf(card: SheetCard, printedAt: string): SheetCardModel 
     basketNo: card.basketNo,
     pieces: card.pieces,
     label: card.label,
+    toMeasure: card.toMeasure === true,
     styleCode: card.styleCode,
     pictureFileId: card.pictureFileId,
     picturePdf: card.pictureFileId !== null && isPdf(card.pictureContentType ?? ''),

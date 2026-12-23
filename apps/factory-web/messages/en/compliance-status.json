@@ -34,10 +34,6 @@
     "marketsAll": "Markets switched on",
     "allBrands": "All brands",
     "thisBrand": "This brand",
-    "rows": "Rows",
-    "rowsStyles": "Rows: styles",
-    "rowsOrders": "Orders in production (comes later)",
-    "rowsLots": "Material lots (comes later)",
     "gapChip": "Gap: {gap}",
     "gapClear": "Clear the gap filter",
     "every": "Every company your role reaches (its styles and those shared by every company)"
@@ -71,7 +67,7 @@
     },
     "notInRole": "Not in your role",
     "held": {
-      "noList": "Its list is not built yet",
+      "noList": "This number has no list you can open",
       "role": "Its list is not in your role"
     }
   },
@@ -97,8 +93,8 @@
   },
   "fix": {
     "held": {
-      "declarations": "Declarations & instructions come with their own step.",
-      "settings": "Rules & markets come with their own step.",
+      "declarations": "You cannot open Declarations & instructions.",
+      "settings": "You cannot open Rules & markets.",
       "role": "That page is not in your role."
     }
   },
@@ -132,7 +128,8 @@
       "FINAL_RELEASE": "{style} cannot be released by quality for {market}",
       "SHIPMENT": "{style} cannot ship to {market}",
       "other": "{style} for {market}"
-    }
+    },
+    "waitingUnread": "What the orders wait for could not be read. Look under Missing."
   },
   "all": {
     "title_one": "Needs action: 1 line",

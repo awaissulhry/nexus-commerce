@@ -2,7 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
-import { createMachineContract, listMachinesContract, machineCountsContract, machineRecordContract, retireMachineContract, updateMachineContract } from '../contract'
+import { backInUseContract, createMachineContract, listMachinesContract, machineCountsContract, machineRecordContract, retireMachineContract, updateMachineContract } from '../contract'
 import {
   announceDocumentContract,
   attentionContract,
@@ -19,7 +19,7 @@ import {
   wallContract,
 } from './contract-depth'
 import { announceDocument, completeDocument, downloadDocument, listDocuments, removeDocument } from './documents'
-import { createMachine, listMachines, machineCounts, machineRecord, retireMachine, updateMachine } from './machines'
+import { backInUse, createMachine, listMachines, machineCounts, machineRecord, retireMachine, updateMachine } from './machines'
 import { manifest } from './manifest'
 import { machineDepth, machinesNeeding, statusWall } from './reads'
 import { changeStatus, statusHistory } from './status'
@@ -49,6 +49,7 @@ export default defineRoutes('plant.machines', manifest, async (app) => {
   app.patch('/plant/machines/:machineId', { schema: updateMachineContract }, async (request) => updateMachine(request, request.params.machineId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/plant/machines/:machineId/retire', { schema: retireMachineContract }, async (request) => retireMachine(request, request.params.machineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/plant/machines/:machineId/back-in-use', { schema: backInUseContract }, async (request) => backInUse(request, request.params.machineId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-136: Change status (a release from do-not-use asks the technician's fresh code), the history, Documents & CE.
   app.post('/plant/machines/:machineId/status', { schema: changeStatusContract }, async (request) =>

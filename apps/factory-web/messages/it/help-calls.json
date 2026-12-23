@@ -67,7 +67,9 @@
     "SEEN": "Presa in carico",
     "ON_THE_WAY": "In arrivo",
     "SOLVED": "Risolta",
-    "CANCELLED": "Annullata"
+    "CANCELLED": "Annullata",
+    "LAPSED": "Chiusa da nessuno",
+    "MOVED": "Chiamata di nuovo da un altro posto"
   },
   "chart": {
     "title": "Chiamate per ora · {site}",
@@ -157,8 +159,8 @@
   },
   "keys": {
     "title": "Tasti",
-    "ack": "Prendi in carico la chiamata aperta",
-    "done": "Fatto: risolta, con il modo",
+    "ack": "Prendi in carico la chiamata aperta (mai per una persona ferita)",
+    "done": "Fatto: risolta, con il modo (mai per una persona ferita)",
     "next": "Chiamata successiva / precedente"
   },
   "person": {
@@ -197,6 +199,10 @@
     "job": "Apri un intervento di manutenzione",
     "cancel": "Annulla chiamata",
     "coming": "Sto arrivando",
+    "here": "Sono qui",
+    "cannotCome": "Non posso venire",
+    "thereSince": "Lì dalle {time}",
+    "comesSince": "In arrivo dalle {time}, non è ancora lì",
     "ack": "Prendi in carico",
     "done": "Fatto",
     "timeline": "Cosa è successo",
@@ -219,7 +225,13 @@
     "resolution": "Come è stata risolta",
     "outcome": "A cosa ha portato",
     "noOutcome": "Ancora nulla",
-    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona."
+    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona.",
+    "came": "Chi è venuto",
+    "cameThere": "Lo ha detto alle {time}, era lì alle {there}",
+    "cameOnly": "Lo ha detto alle {time}",
+    "cameNot": "Lo ha detto alle {time}, poi non ha potuto",
+    "healthHidden": "Lo legge solo chi segue la sicurezza: riguarda la salute di una persona.",
+    "report": "Segnalazione {number}"
   },
   "step": {
     "SENT": "Inviata",
@@ -248,7 +260,8 @@
     "MaintenanceJob": "Un intervento di manutenzione",
     "MaintenanceRequest": "Una richiesta per la macchina",
     "Nonconformance": "Una non conformità (NC)",
-    "Task": "Un'attività"
+    "Task": "Un'attività",
+    "HelpCall": "La nuova chiamata"
   },
   "solve": {
     "title": "Segna la chiamata risolta",
@@ -265,6 +278,12 @@
     "do": "Segna risolta",
     "doN_one": "Segna {count} risolta",
     "doN_other": "Segna {count} risolte"
+  },
+  "here": {
+    "title": "Sei accanto alla persona ferita adesso?",
+    "body": "Dopo “Sì” la chiamata non suona più, finché la persona non chiama di nuovo.",
+    "no": "No, non ancora",
+    "do": "Sì, sono con la persona"
   },
   "cancel": {
     "title": "Annullare questa chiamata?",
@@ -300,6 +319,7 @@
     "RETIRED": "dismessa"
   },
   "announce": {
+    "hurt": "C’è un ferito: nuova chiamata di aiuto",
     "raised": "Nuova chiamata di aiuto: {kind}"
   },
   "notice": {
@@ -307,6 +327,10 @@
     "acked_other": "{count} chiamate prese in carico.",
     "coming_one": "La postazione vede che stai arrivando.",
     "coming_other": "Le postazioni vedono che stai arrivando.",
+    "here_one": "Chi chiama legge che sei lì.",
+    "here_other": "Chi chiama legge che sei lì.",
+    "cannotCome_one": "Ritirato. Se non viene nessun altro, la chiamata suona di nuovo.",
+    "cannotCome_other": "Ritirato. Se non viene nessun altro, la chiamata suona di nuovo.",
     "solved_one": "{count} chiamata risolta.",
     "solved_other": "{count} chiamate risolte.",
     "cancelled_one": "La chiamata è annullata.",

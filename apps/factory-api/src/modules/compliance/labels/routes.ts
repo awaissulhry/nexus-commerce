@@ -12,11 +12,15 @@ import {
   previewPdfContract,
   retireTemplateContract,
   reviseTemplateContract,
+  standardLabelContract,
+  standardLabelPlanContract,
   testPrintContract,
   updateTemplateContract,
 } from './contract'
 import { manifest } from './manifest'
 import { previewLabel, previewPdf, testPrint } from './preview'
+import { planStandardLabel } from './plan'
+import { makeStandardLabel } from './standard'
 import { activateTemplate, createTemplate, getTemplate, listTemplates, retireTemplate, reviseTemplate, updateTemplate } from './templates'
 
 /**
@@ -24,7 +28,8 @@ import { activateTemplate, createTemplate, getTemplate, listTemplates, retireTem
  * 1007/2011 arts. 9, 12, 16; EN 17092 / EN ISO 13688 marking; ISO 3758): label templates typed once (maker, composition,
  * animal-origin phrase, care symbols, layout) as drafts, activated when their rule checks pass and frozen from then on
  * (a change is a new revision), retired; a draft style revision names its label; a label previewed for a style,
- * colourway and size with the source of every value, as JSON with its ZPL, as a PDF, or printed as a test label.
+ * colourway and size with the source of every value, as JSON with its ZPL, as a PDF, or printed as a test label. One product's label from
+ * its own facts in one press: ./standard.ts.
  */
 export default defineRoutes('compliance.labels', manifest, async (app) => {
   app.get('/compliance/labels', { schema: listTemplatesContract }, async (request) => listTemplates(request, request.query))
@@ -41,6 +46,9 @@ export default defineRoutes('compliance.labels', manifest, async (app) => {
   app.post('/compliance/labels', { schema: createTemplateContract }, async (request, reply) => {
     return reply.code(201).send({ template: await createTemplate(request, request.body, idempotencyKeyFrom(request)) })
   })
+
+  app.get('/compliance/labels/standard', { schema: standardLabelPlanContract }, async (request) => planStandardLabel(request, request.query))
+  app.post('/compliance/labels/standard', { schema: standardLabelContract }, async (request, reply) => reply.code(201).send(await makeStandardLabel(request, request.body, idempotencyKeyFrom(request))))
 
   app.patch('/compliance/labels/:templateId', { schema: updateTemplateContract }, async (request) => ({
     template: await updateTemplate(request, request.params.templateId, request.body, idempotencyKeyFrom(request)),

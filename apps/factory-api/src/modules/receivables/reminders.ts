@@ -12,7 +12,7 @@ import type { ApproveBody, BulkApproveBody, EditBody, PrepareBody, ReasonBody, R
 import { stepWords, type EffectiveSettings, type LadderStep, type ReminderAction } from '@nexus/factory-domain/receivables/ladder'
 import { firstOpenDueDate, instalmentsOf } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_REMINDERS_APPROVE, RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
-import { claimLinesOf, claimNow, claimOffsetOf, HELD_REASONS, reminderByHand, type HeldReason, type OpenInvoice, type PlannedReminder, type ReminderStatus } from '@nexus/factory-domain/receivables/reminders'
+import { claimLinesOf, claimNow, claimOffsetOf, HELD_REASONS, mayLeave, reminderByHand, type HeldReason, type OpenInvoice, type PlannedReminder, type ReminderStatus } from '@nexus/factory-domain/receivables/reminders'
 import { reminderLanguageOf, reminderText } from '@nexus/factory-domain/receivables/wording'
 import type { CommandCaller, CommandTools } from '../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../core/context'
@@ -21,7 +21,7 @@ import { recordGeneratedFile, type PreparedGeneratedFile } from '../../platform/
 import { cancelReminderRow, insertReminder, ladderPassInCommand } from './ladder'
 // B-W2b-402: the stop rules and the trusted levels shown on each reminder.
 import { trustedFor } from '@nexus/factory-domain/receivables/notices/notices'
-import { reminderHoldsOf } from './stops/holds'
+import { remindedToday, reminderHoldsOf } from './stops/holds'
 import { letterPdf } from './pdf'
 import {
   assertMay,
@@ -66,8 +66,8 @@ import {
  *   edit      PATCH …/:id (reminders.manage): subject and text while PREPARED; another language writes it again
  *   approve   POST …/:id/approve (reminders.approve): a PERSON approves (never the ladder), with the final text; `send`
  *             sends it in the same command, refused as a whole while the company's reminders are switched off
- *   send      POST …/:id/send (reminders.approve): an APPROVED one, only while switched on (the Owner's; the database
- *             refuses SENT too): an e-mail to the customer's invoice contacts on the reminder's thread (email out, FAKE
+ *   send      POST …/:id/send (reminders.approve): an APPROVED one; the ladder's only while switched on (the Owner's; the
+ *             database refuses SENT too), one a person wrote by hand always: an e-mail to the customer's invoice contacts on the reminder's thread (email out, FAKE
  *             locally and in tests), a letter (its PDF stored on the reminder), or a call (what was said)
  *   skip      POST …/:id/skip (reminders.manage): with a reason; the level is not sent for its invoices
  *   cancel    POST …/:id/cancel (reminders.manage): with a reason; the ladder may prepare it again
@@ -145,10 +145,15 @@ function heldOf(row: ReminderRow, view: ViewContext): HeldReason[] {
   if (row.invoiceIds.some((id) => view.open.get(id)?.depositToCarry === true)) held.push('DEPOSIT_TO_CARRY')
   if (claimNow(knownReminderOf(row), view.open, settings?.ladder ?? []) !== row.amountDue) held.push('CHANGED')
   if (row.action === 'EMAIL' && !view.contacts.has(row.partyId)) held.push('NO_CONTACT')
-  if (!settings?.remindersEnabled) held.push('SWITCHED_OFF')
+  if (!mayLeave(settings?.remindersEnabled === true, row.createdById !== null)) held.push('SWITCHED_OFF')
   // B-W2b-402 (FIN-112): the stops and what the factory knows by itself (../stops/holds.ts).
   for (const id of row.invoiceIds) for (const reason of view.holds.get(id) ?? []) if (!held.includes(reason)) held.push(reason)
   return held
+}
+
+/** Everything that holds a reminder now, read inside the act (the customer's lock taken): "Send the reminder" asks it at the press and again when it goes. */
+export async function holdsNow(db: Reader, context: RequestContext, row: ReminderRow): Promise<HeldReason[]> {
+  return heldOf(row, await viewContext(db, context, [row]))
 }
 
 function reminderViewOf(row: ReminderRow, view: ViewContext) {
@@ -201,7 +206,7 @@ function reminderViewOf(row: ReminderRow, view: ViewContext) {
     actions: {
       edit: row.status === 'PREPARED' && may(RECEIVABLES_REMINDERS_MANAGE),
       approve: row.status === 'PREPARED' && may(RECEIVABLES_REMINDERS_APPROVE),
-      send: row.status === 'APPROVED' && may(RECEIVABLES_REMINDERS_APPROVE) && settings?.remindersEnabled === true,
+      send: row.status === 'APPROVED' && may(RECEIVABLES_REMINDERS_APPROVE) && mayLeave(settings?.remindersEnabled === true, row.createdById !== null),
       skip: row.status === 'PREPARED' && may(RECEIVABLES_REMINDERS_MANAGE),
       cancel: (row.status === 'PREPARED' || row.status === 'APPROVED') && may(RECEIVABLES_REMINDERS_MANAGE),
     },
@@ -310,7 +315,6 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
     // The ladder's pass first (stale reminders cancelled), under the customer's lock it takes.
     await ladderPassInCommand(tools, scope, { prepare: false, day })
     const settings = await settingsFor(tx, scope.companyId)
-    if (settings.ladder.length === 0) throw refused('NO_LADDER')
     const open = await openInvoices(tx, { companyId: scope.companyId, partyId: scope.partyId, invoiceIds: body.invoiceIds ?? null, salesOrderId: body.salesOrderId ?? null, asOf: day })
     if (body.invoiceIds) {
       const problems: Issue[] = body.invoiceIds.flatMap((id, index) => (open.some((invoice) => invoice.id === id) ? [] : [{ path: `body/invoiceIds/${index}`, message: 'Not an open invoice (TD01, TD24 or TD05) of this customer in this company.' }]))
@@ -321,7 +325,7 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
     if (currencies.length > 1) throw new ValidationError('One reminder asks for one currency.', [{ path: 'body/invoiceIds', message: `Choose the invoices of one currency (${currencies.join(', ')}).` }])
     const reminders = (await remindersOf(tx, scope, open.map((invoice) => invoice.id))).map(knownReminderOf)
     const planned = reminderByHand(settings.ladder, open, reminders, day, await interestRuleFor(tx, settings))
-    if (!planned) throw refused('NOTHING_OPEN')
+    if (!planned) throw refused('NOTHING_LATE')
     const blocking = reminders.find((reminder) => (reminder.status === 'PREPARED' || reminder.status === 'APPROVED') && reminder.level === planned.level && reminder.currency === planned.currency)
     if (blocking) throw refused('OPEN_AT_LEVEL', 'reminder/OPEN_AT_LEVEL', `A reminder of this level (${planned.level}) is already waiting for this customer (${blocking.id}): approve, skip or cancel it first.`)
     const id = await insertReminder(tools, scope, planned, settings, open.find((invoice) => invoice.iban)?.iban ?? null, context.actorId)
@@ -368,10 +372,10 @@ export async function editReminder(caller: CommandCaller, reminderId: string, bo
       const claim = await claimOf(tools, row, settings, today())
       if (claim.claimed !== row.amountDue) throw refused('CHANGED')
       const step = settings.ladder.find((entry) => entry.level === row.level)
-      const planned: PlannedReminder = { level: row.level, action: row.action, template: step?.template ?? null, offsetDays: claim.offset, currency: row.currency, invoiceIds: row.invoiceIds, lines: claim.lines, amountDue: row.amountDue, interestAmount: row.interestAmount, oldestDueDate: day(row.oldestDueDate)! }
+      const planned: PlannedReminder = { level: row.level, action: row.action, template: step?.template ?? null, offsetDays: claim.offset, currency: row.currency, invoiceIds: row.invoiceIds, lines: claim.lines, amountDue: row.amountDue, interestAmount: row.interestAmount, oldestDueDate: day(row.oldestDueDate)!, ownText: step?.ownText ?? null }
       const party = await tools.tx.party.findUniqueOrThrow({ where: { id: row.partyId }, select: { legalName: true } })
       const company = await tools.tx.company.findUniqueOrThrow({ where: { id: row.companyId }, select: { legalName: true } })
-      const rewritten = reminderText(planned.template, { language: reminderLanguageOf(body.language), customerName: party.legalName, companyName: company.legalName, currency: row.currency, action: row.action, offsetDays: claim.offset, lines: claim.lines, amountDue: row.amountDue, interestAmount: row.interestAmount, interestMode: settings.lateInterestMode, recoveryChargeAmount: settings.recoveryChargeAmount, iban: claim.iban })
+      const rewritten = reminderText(planned.template, { language: reminderLanguageOf(body.language), customerName: party.legalName, companyName: company.legalName, currency: row.currency, action: row.action, offsetDays: claim.offset, lines: claim.lines, amountDue: row.amountDue, interestAmount: row.interestAmount, interestMode: settings.lateInterestMode, recoveryChargeAmount: settings.recoveryChargeAmount, iban: claim.iban, ownText: planned.ownText ?? null })
       subject = body.subject ?? rewritten.subject
       text = body.body ?? rewritten.body
     }
@@ -415,9 +419,11 @@ interface Sendable {
 async function sendInCommand(tools: CommandTools, row: ReminderRow, context: OfficeContext, input: Sendable, path: string): Promise<void> {
   const { tx, now } = tools
   const settings = await settingsFor(tx, row.companyId)
-  if (!settings.remindersEnabled) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
+  if (!mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
   const claim = await claimOf(tools, row, settings, today())
   if (claim.claimed !== row.amountDue) throw refused('CHANGED', `${path}/CHANGED`)
+  // Whatever way it is sent (the list, the press that waited, the old page): a customer hears one of these a day. A call is only written down.
+  if (row.action !== 'CALL' && (await remindedToday(tx, row.invoiceIds, today())).size > 0) throw refused('SENT_TODAY', `${path}/SENT_TODAY`)
   let outboundId: string | null = null
   let fileId: string | null = null
   if (row.action === 'EMAIL') {
@@ -442,7 +448,7 @@ async function sendInCommand(tools: CommandTools, row: ReminderRow, context: Off
 async function approveInCommand(tools: CommandTools, row: ReminderRow, context: OfficeContext, input: { readonly subject?: string | undefined; readonly body?: string | undefined; readonly send: boolean } & Sendable, path: string): Promise<void> {
   assertPrepared(row)
   const settings = await settingsFor(tools.tx, row.companyId)
-  if (input.send && !settings.remindersEnabled) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
+  if (input.send && !mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
   const claim = await claimOf(tools, row, settings, today())
   if (claim.claimed !== row.amountDue) throw refused('CHANGED', `${path}/CHANGED`)
   const subject = input.subject ?? row.subject
@@ -458,17 +464,18 @@ async function approveInCommand(tools: CommandTools, row: ReminderRow, context: 
 async function letterFor(caller: CommandCaller, row: ReminderRow, text: { subject: string | null; body: string | null }): Promise<PreparedGeneratedFile | null> {
   if (row.action !== 'LETTER') return null
   const settings = await caller.withClient((db) => settingsFor(db, row.companyId))
-  if (!settings.remindersEnabled) throw refused('SWITCHED_OFF')
+  if (!mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF')
   return letterPdf(caller, row, text, settings, today())
 }
 
 /** POST /receivables/reminders/:id/approve (reminders.approve). */
-export async function approveReminder(caller: CommandCaller, reminderId: string, body: ApproveBody, idempotencyKey?: string) {
+export async function approveReminder(caller: CommandCaller, reminderId: string, body: ApproveBody, idempotencyKey?: string, /** What the same command does first (a press that waited is marked as acted on: ./reminders/press.ts). */ first?: (tools: CommandTools, row: ReminderRow) => Promise<void>) {
   const context = officeContextOf(caller)
   const peek = await officeReminder(caller, reminderId, RECEIVABLES_VIEW, RECEIVABLES_REMINDERS_APPROVE)
   if (peek.status !== 'PREPARED') assertPrepared(peek)
   const letter = body.send ? await letterFor(caller, peek, { subject: body.subject ?? peek.subject, body: body.body ?? peek.body }) : null
   return onReminder(caller, reminderId, RECEIVABLES_REMINDERS_APPROVE, { name: 'receivables.approve', idempotencyKey, input: body, version: body.version }, async (tools, row) => {
+    await first?.(tools, row)
     await approveInCommand(tools, row, context, { ...body, letter }, 'reminder')
     return { reminder: await oneView(tools, row.id) }
   })

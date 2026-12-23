@@ -15,10 +15,9 @@
   },
   "notice": {
     "hide": "Hide",
-    "changeSent": "Your change request was sent. We answer here and by e-mail.",
-    "cancelSent": "Your cancel request was sent. We answer here and by e-mail.",
     "withdrawn": "Your request was withdrawn.",
     "claimSent": "Sent: the factory has it. It answers here and in the order's chat.",
+    "claimPhotosMissing": "Sent: the factory has it. Some photos did not go: open it under Returns & claims and add them there.",
     "asked": "Asked: the factory has it. It answers here and by e-mail.",
     "askedAgain": "Asked again: the factory has it.",
     "lineTakenBack": "Taken back. It stands under “Taken out”, where you can ask again."
@@ -32,7 +31,9 @@
   "band": {
     "updated": "Updated {time}",
     "export": "Export this view (CSV)",
-    "change": "Ask for a change…",
+    "ask": "Ask…",
+    "wrong": "Something is wrong",
+    "again": "Order again",
     "pay": "Pay the deposit",
     "newOrder": "New order",
     "back": "Orders"
@@ -85,6 +86,7 @@
     "whereItIs": "Where it is",
     "promised": "Promised",
     "pieces": "Pieces",
+    "acts": "What you can do",
     "lastNews": "Last news"
   },
   "row": {
@@ -162,7 +164,7 @@
     "failed": "Your requests could not be read",
     "asked": "Asked {when}",
     "askedByYou": "You asked {when}",
-    "withdraw": "Withdraw",
+    "withdraw": "Take it back",
     "ourAnswer": "Our answer: {answer}",
     "acceptedOn": "Accepted on {date}",
     "wholeOrder": "The whole order",
@@ -386,45 +388,12 @@
     "close": "Close",
     "cancel": "Cancel"
   },
-  "discard": {
-    "title": "Discard your change?",
-    "body": "What you typed is not sent yet and will be lost.",
-    "stay": "Stay",
-    "go": "Discard"
-  },
   "change": {
     "reviewStep": "Step 2 of 2: check and send",
     "failed": "What may change could not be read",
-    "hint": "Change the pieces per size, the date or the delivery address. We answer here and by e-mail.",
     "line": "Line {seq} · {style} · {colour}",
-    "was": "Was {count}",
-    "date": "We would like it by",
-    "dateNow": "Requested now: {date}",
-    "dateNone": "Leave empty to keep the date.",
-    "shipTo": "Deliver to",
-    "shipToSame": "As agreed",
-    "shipToNow": "As agreed: {address}",
-    "newAddress": "A new address? Add it in Account first.",
-    "note": "Note",
-    "noteHint": "Anything we should know (optional).",
-    "review": "Review the change",
     "back": "Back",
-    "send": "Send request",
-    "reviewHint": "This is what you ask. Nothing changes until we answer.",
-    "reviewLabel": "Your change, old → new",
-    "size": "Size {size}",
-    "pieces": "{delta} pieces",
-    "sendKeys": "⌘ Enter sends.",
-    "problem": {
-      "nothing": "Change a size, a colour, the date or the address first.",
-      "emptied": "A line would have no pieces left: ask to cancel that line instead.",
-      "long": "The note is too long: keep it under 2000 characters.",
-      "colourSizes": "The colourway you picked is not made in every size you keep: set those sizes to 0 or pick another colourway."
-    },
-    "colourway": "Colourway",
-    "colourwayHint": "Another colourway of this product: we make the sizes you set in it.",
-    "colourwayKeep": "Keep {colour}",
-    "colourwayChanged": "Colourway changed"
+    "sendKeys": "⌘ Enter sends."
   },
   "cancel": {
     "title": "Ask to cancel · {number}",
@@ -638,59 +607,26 @@
     }
   },
   "ask": {
-    "title": "Ask for a change · {number}",
-    "step": {
-      "what": "Step 1 of 3 · What you would like",
-      "details": "Step 2 of 3 · The details",
-      "impact": "Step 3 of 3 · What it means"
-    },
-    "hint": "Pick what you would like to ask. We decide and answer you here and in the order's conversation.",
-    "what": "What you would like to ask",
-    "next": "Next",
-    "send": "Send the request",
+    "send": "Ask the factory",
     "failed": "We could not read what you may ask on this order.",
-    "waiting": "Your request of {day} waits for our answer.",
-    "waitingNoDay": "Your request waits for our answer.",
-    "counter": "We suggest something else: answer it in Waiting for you",
-    "colourNote": "A colour change: write to us in the order's conversation.",
-    "colourPick": "A colour: pick another colourway of the product, line by line, in the change.",
-    "sent": "Your request was sent. We answer here and by e-mail.",
     "kind": {
-      "CHANGE": {
-        "title": "Change sizes, quantities, a colour, the date or the delivery address",
-        "hint": "You pick the sizes and the date; before you send, we tell you what it means."
-      },
-      "CANCEL": {
-        "title": "Cancel the order or some lines",
-        "hint": "Tell us which lines and why."
-      },
       "RUSH": {
-        "title": "Make it urgent (Urgent – asked)",
-        "hint": "We look at the date again and answer you; you may say the date you need it by."
+        "title": "I need it sooner"
       },
       "HOLD": {
-        "title": "Pause the work",
-        "hint": "We stop working on the order until you ask us to resume."
+        "title": "Wait with this order"
       },
       "RESUME": {
-        "title": "Resume the work",
-        "hint": "We take the work on the order up again and confirm your date."
+        "title": "Go on with this order"
       },
       "SPLIT_SHIPMENT": {
-        "title": "Ship what is ready first",
-        "hint": "Name the pieces that should ship first; the rest ships when it is ready."
+        "title": "Ship what is ready"
       },
       "SAMPLE_ROUND": {
-        "title": "Another sample",
-        "hint": "Pick the line and the kind of sample."
+        "title": "Another sample first"
       },
       "DESIGN": {
-        "title": "Design change",
-        "hint": "Tell us what to change in the design of some lines, with files if they help. We decide and answer you."
-      },
-      "PROBLEM": {
-        "title": "Report a problem",
-        "hint": "Something is wrong with this order. We answer in its chat."
+        "title": "Change the design"
       }
     },
     "verdict": {
@@ -716,7 +652,6 @@
       "waiting": "A request of this kind waits for our answer: withdraw it first, or answer our suggestion."
     },
     "problem": {
-      "choose": "Pick what you would like to ask.",
       "long": "Your words are too long: at most 2000 characters.",
       "past": "Pick a date from today on.",
       "rushLater": "The order is promised for that date or earlier already: pick an earlier date, or leave it empty.",
@@ -772,8 +707,7 @@
       "hint": "Check what you ask and what it means. Nothing changes until we answer.",
       "what": "You ask",
       "first": "Ships first",
-      "cell": "Line {seq}, size {size}: {count}",
-      "go": "See what it means"
+      "cell": "Line {seq}, size {size}: {count}"
     },
     "impact": {
       "title": "What it means",
@@ -853,8 +787,7 @@
         "files_one": "{count} file",
         "files_other": "{count} files",
         "noFiles": "No files"
-      },
-      "sent": "Request sent. We answer here and in the order's conversation."
+      }
     }
   },
   "reported": {
@@ -1134,7 +1067,7 @@
     },
     "notice": {
       "changed": "The factory changed your order.",
-      "design": "The designer waits for your approval of the design.",
+      "design": "The factory waits for your approval of the design.",
       "designLine": "The work goes on. Your approval makes it sure.",
       "lookDesign": "Look at the design",
       "accept": "Please accept the new order.",
@@ -1182,7 +1115,7 @@
     "linkFailed": "The order was not linked. Try again in a moment."
   },
   "designWindow": {
-    "title": "The designer waits for your yes",
+    "title": "The factory waits for your yes",
     "line": "Look at the design. Say yes, or ask for a change. The work goes on in both cases.",
     "asked": "What you are asked to approve",
     "linesBelow": "Each line of the order, as it is made",

@@ -4,7 +4,7 @@ import { Fragment } from 'react'
 import Link from 'next/link'
 import { ClipboardList } from 'lucide-react'
 import { OverviewCard } from '../../../../../lib/record-overview/Overview'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useFlowWords } from '../flow-words'
 import type { MaterialsRead } from '../print/api'
@@ -30,6 +30,7 @@ export function BeforePrintPart({ before, prefix }: { readonly before: BeforePri
 export function BeforePrintView({ rows, prefix, materials = null, checks = 'read' }: { readonly rows: BeforePrint['rows']; readonly prefix: string; readonly materials?: MaterialsRead | null; readonly checks?: 'reading' | 'failed' | 'read' }) {
   const f = useFlowWords()
   const p = useT('print-start')
+  const locale = useLocale()
   if (rows.length === 0 && checks === 'read') return null
   return (
     <OverviewCard title={f('bp.title')} icon={<ClipboardList aria-hidden />} tone="yellow" count={checks === 'read' ? rows.length : undefined}>
@@ -53,6 +54,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
             : row.names.length > 0 ? row.names.join(' · ')
             : row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? f('bp.material', { count: materials.missing.length })
             : row.code === 'NO_MATERIAL_LIST' ? f('bp.noList')
+            : row.problem?.said ? row.problem.said[locale === 'it' ? 'it' : 'en']
             : phrase ? p(phrase.key, phrase.params)
             : (row.problem?.words ?? '')
           return (

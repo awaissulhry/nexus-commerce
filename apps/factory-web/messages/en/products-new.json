@@ -1,0 +1,186 @@
+{
+  "title": "A new product",
+  "line": "You can change all of it later.",
+  "waiting_one": "{count} design of a customer waits.",
+  "waiting_other": "{count} designs of customers wait.",
+  "ways": "How to make it",
+  "way": {
+    "LIKE": "Like one we make",
+    "DESIGN": "From a customer’s design",
+    "EMPTY": "Empty"
+  },
+  "wayLine": {
+    "LIKE": "Sizes, materials and route come along",
+    "DESIGN": "Their page is here already",
+    "EMPTY": "Only a name. All the rest later"
+  },
+  "make": "Make it",
+  "busy": "It is being made. Wait a moment.",
+  "find": "Find a product…",
+  "products": "Products we make",
+  "ordered": "last ordered {day}",
+  "none": {
+    "find": "No product with these words.",
+    "products": "No product is in use yet.",
+    "productsLine": "Make the first one empty, then the next ones like it.",
+    "designs": "No design of a customer waits.",
+    "designsLine": "A new product that a customer asks for stands here as soon as its order is confirmed."
+  },
+  "name": "Its name",
+  "namePlaceholder": "For example: Race suit 2027",
+  "for": "For",
+  "forAll": "All customers",
+  "kind": "Kind",
+  "kindPick": "Choose the kind…",
+  "wider": {
+    "all": "This one was made for {name} only. For all customers means: every customer can see and order the new one.",
+    "other": "This one was made for {name} only. The new one shows another customer how it is made."
+  },
+  "along": "Comes along from {name}",
+  "pickFirst": "Pick the product it is like. Then you see here what comes along.",
+  "partName": {
+    "SIZES": "Sizes",
+    "ROUTING": "Route",
+    "BOM": "Materials",
+    "COLOURS": "Colours",
+    "LABELS": "Label",
+    "PICTURES": "Pictures"
+  },
+  "part": {
+    "range": "{from} to {to}",
+    "toMeasure": "made to measure",
+    "none": "it has none",
+    "steps_one": "{count} step",
+    "steps_other": "{count} steps",
+    "materials_one": "{count} material",
+    "materials_other": "{count} materials",
+    "colours_one": "{count} colour",
+    "colours_other": "{count} colours",
+    "pictures_one": "{count} picture",
+    "pictures_other": "{count} pictures",
+    "picturesLater": "none yet, add them any time"
+  },
+  "certificate": {
+    "SAY": "The certificate covers it too: same cut, same leather",
+    "ASK": "Ask Quality: does the certificate cover it too?",
+    "NONE": "{name} has no certificate itself"
+  },
+  "certificateLine": {
+    "SAY": "Not sure? Leave it empty. Then the first print waits for a certificate (law).",
+    "ASK": "Until they say yes, the first print waits for a certificate (law).",
+    "NONE": "It is protective clothing: the first print waits for a certificate (law)."
+  },
+  "foot": {
+    "like": "It can be ordered at once. Undo: until the first order.",
+    "ask": "The production manager gets a card and puts it into use. Undo: until the first order.",
+    "noColour": "Without a colour it stays a draft. Undo: until the first order.",
+    "noLeather": "Protective clothing without its leather stays a draft (law). Undo: until the first order.",
+    "onlyThey": "Only {name} sees and orders it.",
+    "fill": "There is no Undo: change it later on its page.",
+    "askFill": "The production manager gets a card and puts it into use. There is no Undo: change it later on its page.",
+    "empty": "It starts as a draft."
+  },
+  "which": "Which design?",
+  "fromOrder": "from their order {number}",
+  "fromPortal": "asked on {day}",
+  "files_one": "{count} picture",
+  "files_other": "{count} pictures",
+  "makeLike": "Make it like",
+  "fromIt": "route, materials and label come from it",
+  "guess": "the app’s guess, same kind",
+  "another": "Another…",
+  "noGuess": "No product of this kind is made yet. Pick the nearest one.",
+  "held": {
+    "product": "Pick the product it is like first.",
+    "name": "Type its name first.",
+    "letters": "Give it a name with letters or numbers.",
+    "kind": "Choose its kind first.",
+    "scale": "There is no size list yet: make one in Sizes first.",
+    "design": "Pick the design first.",
+    "like": "Pick the product it is like first."
+  },
+  "ask": {
+    "release": "Look at the new product {name} and put it into use",
+    "certificate": "Does the certificate of {like} cover the new product {name} too?",
+    "certificateNew": "Which certificate covers the new product {name}?"
+  },
+  "said": {
+    "made": "{name} is made.",
+    "filled": "{name} is filled in.",
+    "ready": "It can be ordered now.",
+    "draft": "It is still a draft: its page says what is missing.",
+    "askedRelease": "{name} was asked to put it into use.",
+    "askedNobody": "Nobody may put it into use yet: the card waits.",
+    "askedCertificate": "{name} was asked about the certificate.",
+    "askFailed": "The card could not be written: ask on its page.",
+    "leftOut": "Some parts could not come along: look at its page.",
+    "undone": "Taken back. It is in the archive."
+  },
+  "problem": {
+    "gone": "This product was changed or filled by somebody else. The list is new now.",
+    "ordered": "An order names it already: it stays.",
+    "failed": "It was not made. Try again.",
+    "lost": "No answer. Press again: it is never made twice.",
+    "read": "The products could not be read.",
+    "kindFits": "This kind does not fit the copied product. Choose another kind.",
+    "forbidden": "You may not make a product here."
+  },
+  "open": {
+    "title": "What is still open",
+    "count_one": "{count} thing",
+    "count_other": "{count} things",
+    "none": "Nothing is open. It can be ordered, printed and made.",
+    "like": "All the rest came from",
+    "waits": "It came with an order and is empty",
+    "waitsLine": "Take route, materials and label from a product like it",
+    "fill": "Fill it…",
+    "thing": {
+      "CLASS": "Protection class",
+      "LEATHER": "Main leather",
+      "CHECK": "Something does not fit",
+      "CERTIFICATE": "Certificate",
+      "RELEASE": "Put into use",
+      "LABEL": "Label",
+      "PICTURE": "Picture and design page",
+      "PRICE": "Price",
+      "MATERIALS": "Materials",
+      "ROUTE": "Route"
+    },
+    "line": {
+      "CLASS": "Protective clothing needs its class",
+      "LEATHER": "Protective clothing needs its main leather",
+      "CERTIFICATE": "Protective clothing: no print without it",
+      "RELEASE": "It is a draft. Somebody looks at it and puts it into use",
+      "LABEL": "The garment label has no text yet",
+      "PICTURE": "The basket’s card has no picture yet",
+      "PRICE": "Nobody typed a price yet",
+      "MATERIALS": "The app cannot say what to buy or what it costs",
+      "ROUTE": "It takes the normal route through all departments"
+    },
+    "stops": {
+      "NOTHING": "stops nothing",
+      "ASKS": "the print asks first",
+      "RELEASE": "stays a draft until then",
+      "LAW": "stops the first print (law)"
+    },
+    "act": {
+      "CLASS": "Choose…",
+      "LEATHER": "Choose…",
+      "CHECK": "Look…",
+      "CERTIFICATE": "Put it under one…",
+      "RELEASE": "Put it into use…",
+      "LABEL": "Choose…",
+      "PICTURE": "Add…",
+      "PRICE": "Type it…",
+      "MATERIALS": "Add…",
+      "ROUTE": "Choose…"
+    },
+    "who": "{name} does it",
+    "nobody": "Nobody may do it yet",
+    "askWho": "Ask {name}",
+    "askAny": "Ask for it",
+    "asked": "{name} was asked.",
+    "askedNobody": "The card waits for somebody who may do it.",
+    "failed": "What is open could not be read."
+  }
+}

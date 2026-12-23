@@ -14,7 +14,7 @@ import { formatDateTime } from '../../../../lib/i18n/format'
 import { LOCALES, LOCALE_NAMES, isLocale } from '../../../../lib/i18n/locales'
 import { useLocale, useLocaleSwitch, useT } from '../../../../lib/i18n/provider'
 import { checkNewPassword, PASSWORD_RULES } from '../../../../lib/auth/password-rules'
-import { checkCode, checkForgot, checkInvitation, checkSignIn, type AuthProblem, type FieldProblem, type FieldProblems } from '../auth-model'
+import { checkCode, checkForgot, checkInvitation, checkSignIn, OFFICE_CODE, type AuthProblem, type FieldProblem, type FieldProblems } from '../auth-model'
 import '../auth.css'
 
 /**
@@ -43,7 +43,8 @@ export type AuthScreen =
   | { kind: 'forgot'; company: string; email: string }
   | { kind: 'forgot-sent'; email: string }
   /** A new password from a mailed reset link. */
-  | { kind: 'reset' }
+  /** `code`: the link of a new phone asks the code the office told. */
+  | { kind: 'reset'; code?: boolean }
   | { kind: 'reset-done' }
   | { kind: 'invite-checking' }
   | { kind: 'invite'; tenant: string; email: string; displayName: string; expiresAt: string }
@@ -80,7 +81,7 @@ export type AuthAction =
   /** From the code step: start again (another person, or a mistyped email). */
   | { type: 'restart' }
   /** A forced or reset password. */
-  | { type: 'new-password'; password: string }
+  | { type: 'new-password'; password: string; code?: string }
   | { type: 'forgot'; company: string; email: string }
   | { type: 'accept'; displayName: string; password: string }
   /** Glitch hunt B24: read the invitation again after a read that failed in passing (the page keeps the token). */
@@ -197,7 +198,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
   // A wrong code from the app is said under the six boxes, which clear (design shell.signin `code`); every other refusal above the form.
   const wrongCode = screen.kind === 'code' && !screen.recovery && model.problem === 'wrongCode'
   const problem = model.problem && !wrongCode ? (
-    <Banner tone={model.problem === 'rateLimited' ? 'warning' : 'danger'}>{t(`problem.${model.problem}`)}</Banner>
+    <Banner tone={model.problem === 'rateLimited' || model.problem === 'houseFull' ? 'warning' : 'danger'}>{t(`problem.${model.problem}`)}</Banner>
   ) : null
 
   switch (screen.kind) {
@@ -209,6 +210,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
     case 'reset':
       return (
         <NewPasswordForm
+          asksCode={screen.kind === 'reset' && screen.code === true}
           email={screen.kind === 'change' ? screen.email : null}
           submit={t(screen.kind === 'change' ? 'change.submit' : 'reset.submit')}
           problem={problem}
@@ -476,8 +478,11 @@ function NewPasswordForm({
   autoFocus,
   onAction,
   after,
-}: Omit<FormProps<null>, 'screen'> & { email: string | null; submit: string; after?: ReactNode }) {
+  asksCode = false,
+}: Omit<FormProps<null>, 'screen'> & { email: string | null; submit: string; after?: ReactNode; asksCode?: boolean }) {
   const t = useT('auth')
+  const [code, setCode] = useState('')
+  const [codeMissing, setCodeMissing] = useState(false)
   const [values, setValues] = useState({ password: '', confirmation: '' })
   const order = NEW_PASSWORD_FIELDS
   const fields = useFieldProblems(errors, order)
@@ -488,12 +493,19 @@ function NewPasswordForm({
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (busy || !fields.accept(checkNewPassword(values, { email }))) return
-    onAction?.({ type: 'new-password', password: values.password })
+    const missing = asksCode && !OFFICE_CODE.test(code.trim())
+    setCodeMissing(missing)
+    if (busy || !fields.accept(checkNewPassword(values, { email })) || missing) return
+    onAction?.({ type: 'new-password', password: values.password, ...(asksCode ? { code: code.trim() } : {}) })
   }
   return (
     <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
+      {asksCode ? (
+        <Field label={t('newPassword.code')} hint={t('newPassword.codeHint')} error={codeMissing ? t('newPassword.codeMissing') : undefined}>
+          <Input name="office-code" inputMode="numeric" autoComplete="off" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} />
+        </Field>
+      ) : null}
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
         <Button type="submit" variant="primary" block heldReason={held(busy, t)}>

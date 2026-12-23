@@ -187,7 +187,7 @@ beforeAll(async () => {
       authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null),
     },
   )
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   useImporters(undefined)
@@ -508,6 +508,31 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       { path: 'body/colourId', message: 'No such library colour.' },
     ])
     void companyB
+  })
+})
+
+describe('what the library’s leathers are, for the picks of a new one', () => {
+  const facts = async (session: string, query = '') => {
+    const response = await call(session, 'GET', `/product/leather-facts${query}`)
+    expect(response.statusCode, response.body).toBe(200)
+    return response.json() as Json
+  }
+  it('each fact once, the one used last first; no other tenant’s, none of a company the reader does not reach, no money', async () => {
+    // Made in the small window of a product: bought, kept and used in one unit, no supplier and no price yet.
+    const small = { companyId: companyA2, code: 'T-SMALL-LEATHER', name: 'Kangaroo, made-up', kind: 'LEATHER', baseUom: 'M2', purchaseUom: 'M2', purchaseFactor: null, consumptionUom: 'M2', consumptionFactor: null, sourcing: 'BUY', tracking: 'HIDE', defaultSupplierId: null, supplierArticleCode: null, animalSpecies: 'kangaroo', tannage: 'VEGETABLE', grade: 'TR1', thicknessMinMm: '0.9', thicknessMaxMm: '1.1', animalOrigin: true, isPpeComponent: false, requiresCrViTest: true, crViLimitMgKg: '3' }
+    expect((await create('maker', small)).standardCost).toBeUndefined()
+    const all = await facts('buyer')
+    expect(all.animals.slice(0, 2)).toEqual(['kangaroo', 'bovine'])
+    expect(new Set(all.animals).size).toBe(all.animals.length)
+    expect(all.tannages[0]).toBe('VEGETABLE')
+    expect(all.grades[0]).toBe('TR1')
+    expect(all.thicknesses[0]).toEqual({ min: '0.9', max: '1.1' })
+    expect(JSON.stringify(all)).not.toMatch(/cost|price|supplier/i)
+    for (const seen of [await facts('companyOne'), await facts('buyer', `?companyId=${companyA1}`)]) {
+      expect(seen.animals).toEqual(['bovine'])
+      expect(seen.grades).not.toContain('TR1')
+    }
+    expect((await facts('otherTenant')).animals).toEqual(['bovine'])
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { averageMarginPct, estimateNowOf, leatherInMix, marginPctOf, mixOfSnapshot, partsInMix, perPieceOf, shareOf, shareParts, totalOf, valueNowOf, waterfallOf, type Parts } from './rules'
+import { averageMarginPct, costNowOf, estimateNowOf, leatherInMix, marginPctOf, mixOfSnapshot, NO_PARTS, notBookedOf, partsInMix, perPieceOf, shareOf, shareParts, totalOf, valueNowOf, waterfallOf, type Parts } from './rules'
 
 /**
  * Order margin from estimate to actual (B-W2a-29; FIN-047): shares add up exactly, a quote's cost keeps its mix, an open
@@ -121,5 +121,27 @@ describe('owr-s4-29 — one piece of the pieces still to deliver', () => {
     expect(perPieceOf(126_000, -1)).toBeNull()
     // the line's value now over its pieces now: 168,000 for 4, 1 closed short → 126,000 for 3 → 42,000 a piece
     expect(perPieceOf(valueNowOf(168_000, 4, 1), 4 - 1)).toBe(42_000)
+  })
+})
+
+describe('a cost that is not known is not nothing', () => {
+  const parts = (material: number) => ({ ...NO_PARTS, material })
+  it('finished without one posted cost: not known; with one, or cancelled: what it cost', () => {
+    expect(costNowOf({ done: true, cancelled: false, entries: 0 }, parts(500), NO_PARTS)).toBeNull()
+    expect(costNowOf({ done: true, cancelled: false, entries: 2 }, parts(500), parts(420))).toEqual(parts(420))
+    expect(costNowOf({ done: true, cancelled: true, entries: 0 }, parts(500), NO_PARTS)).toEqual(NO_PARTS)
+    // The work is booked, the leather is not: 800 of 2,800 would read as a margin nobody earns.
+    const plan = { ...NO_PARTS, material: 2000, labour: 800 }
+    const done = { done: true, cancelled: false, entries: 1 }
+    expect(costNowOf(done, plan, { ...NO_PARTS, labour: 800 })).toBeNull()
+    expect(notBookedOf(done, plan, { ...NO_PARTS, labour: 800 })).toEqual(['material'])
+    expect(costNowOf(done, plan, { ...NO_PARTS, material: 1, labour: 800 })).toEqual({ ...NO_PARTS, material: 1, labour: 800 })
+    expect(notBookedOf({ done: false, cancelled: false }, plan, NO_PARTS)).toEqual([])
+    expect(costNowOf(done, null, { ...NO_PARTS, labour: 800 })).toEqual({ ...NO_PARTS, labour: 800 })
+  })
+  it('open: its plan, never less than what is spent; without a plan not known', () => {
+    expect(costNowOf({ done: false, cancelled: false, entries: 0 }, parts(500), NO_PARTS)).toEqual(parts(500))
+    expect(costNowOf({ done: false, cancelled: false, entries: 1 }, parts(500), parts(620))).toEqual(parts(620))
+    expect(costNowOf({ done: false, cancelled: false, entries: 1 }, null, parts(10))).toBeNull()
   })
 })

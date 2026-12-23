@@ -39,6 +39,8 @@ export const LOCATION_BLOCKED = 'LOCATION_BLOCKED'
  * or quality.lots.override, a refusal for everyone else. Giving it out from there is never offered: it is moved first.
  */
 export const HOLD_PLACE = 'HOLD_PLACE'
+/** A correction, a count or a way back that takes such goods off their hold place: one person alone does not. */
+export const holdPlaceAloneWords = (code: string): string => `What lies at ${code} is on hold: one person alone does not take it off there. Quality may; or count the place, and a second person says yes.`
 export const holdPlaceWords = (code: string): string => `What lies at ${code} is on hold: it is not given out, and only Quality says it is good after all.`
 /**
  * owr-ov-ffloor (BLOCKS F28): an over-issue — more than the work order still needs — on the floor, inventory.issue.over (the

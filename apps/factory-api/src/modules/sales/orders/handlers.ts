@@ -1,6 +1,8 @@
+import { deliveryFollowWaitMs } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
+import { followDesignsOnFloor } from './floor-designs'
 import { followOrder } from './moves'
 import { followDepositInCommand } from './schedule'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
@@ -33,6 +35,9 @@ import { orderOfCell } from '../../production/brand/facts'
  *   sales.ordersFollowDeposits     B-W2a-30 (SAL-216): payment.deposit_paid — the step of the order's payment schedule
  *                                  that names the request (the DEPOSIT step, or B-W2a-F2 a BEFORE_SHIPPING step's own
  *                                  request) becomes PAID (with the request's paidAt); nothing to do: no command
+ *   production.floorDesigns        a file of an order (or of the quote it was made from) came, went, came back or lost its price lock, or a
+ *                                  work order was released: the floor gets the design of each line now, and gives the old one back
+ *                                  (./floor-designs.ts)
  *   owr-s3-asks (./asks-follow.ts): what we asked the customer about an order follows it (a deposit to pay, an ended order, a worker's
  *   question answered)
  */
@@ -56,9 +61,21 @@ export function orderHandlers(): EventHandler[] {
       },
     }),
     defineHandler({
+      name: 'production.floorDesigns',
+      events: ['file.available', 'file.removed', 'file.put_back', 'file.priced_changed', 'workorder.released'],
+      attempts: 10,
+      async handle(event, { caller }) {
+        const payload = event.payload as { recordType?: string; recordId?: string; salesOrderIds?: string[] }
+        const records = payload.salesOrderIds ? [...new Set(payload.salesOrderIds)].map((recordId) => ({ recordType: 'SalesOrder', recordId })) : [payload]
+        for (const record of records) await followDesignsOnFloor(caller, record, event.eventId)
+      },
+    }),
+    defineHandler({
       name: 'sales.ordersFollowShipments',
       events: ['shipment.status_changed'],
       attempts: 10,
+      // A delivery can be taken back for a minute by who received the last box: the order and its payment days follow after that.
+      delayMs: deliveryFollowWaitMs,
       async handle(event, { caller }) {
         const payload = event.payload as { shipmentId: string; number?: string; from?: string | null; to: string }
         const undone = isUndone(payload)

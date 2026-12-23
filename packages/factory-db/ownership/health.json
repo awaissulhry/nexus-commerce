@@ -79,7 +79,7 @@
         "factory_floor_runtime": {
           "privileges": ["insert"],
           "scopedBy": ["site"],
-          "hiddenColumns": ["severity", "reportedById", "seenAt", "seenById", "closedAt", "closedById", "cancelledAt", "cancelledById", "cancelReason", "createdById"]
+          "hiddenColumns": ["helpCallId", "severity", "reportedById", "seenAt", "seenById", "closedAt", "closedById", "cancelledAt", "cancelledById", "cancelReason", "createdById"]
         }
       }
     },

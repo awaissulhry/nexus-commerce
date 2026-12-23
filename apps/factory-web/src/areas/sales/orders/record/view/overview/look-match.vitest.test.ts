@@ -134,7 +134,7 @@ describe('the Overview asks the room it has', () => {
   it('two columns by the tab\'s own width (the chat beside the order takes some of the window\'s), and each card in a column reads its own', () => {
     const css = read('./flow-parts.css')
     expect(css).toMatch(/@container fw-so-ov \(min-width: 1120px\) \{\s*\.fw-flow-two \{ grid-template-columns/)
-    expect(css).toContain('.fw-flow-col > * { container: fw-so-ov-card / inline-size; }')
+    expect(css).toMatch(/\.fw-flow-col > :not\(\.fw-flow-one\),\s*\.fw-flow-one > \* \{ container: fw-so-ov-card \/ inline-size; \}/)
     // Only what a person asked for by hand (less motion) reads the screen.
     expect(css.match(/@media[^{]*/g)?.map((rule) => rule.trim())).toEqual(['@media (prefers-reduced-motion: reduce)'])
     // One under the other: the steps and the next step stand before the picture.

@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
 import { isOnOrder } from '../../sales/orders/on-the-order'
 import { officeContextOf } from '../work-orders/access'
-import { codeNumberOf, designFilesOf, goodsLinesOf, measurementFilesOf, workOrdersOf, STANDING_PRINT } from '../print-start/store'
+import { codeNumberOf, codeWordsOf, designFilesOf, goodsLinesOf, measurementFilesOf, workOrdersOf, STANDING_PRINT } from '../print-start/store'
 
 /**
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
@@ -94,8 +94,10 @@ export async function listPlacements(caller: CommandCaller, orderId: string) {
     // owr-s3-25 (25A): the number a page's code WILL carry — its line's work order, once made (the first by number, as the print sheet
     // takes it); only for one who prints (the preview's own reader): the designer on the order reads no work order (null).
     const numberOf = new Map<string, string>()
-    if (prints) for (const workOrder of await workOrdersOf(client, lines.map((line) => line.id))) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !numberOf.has(cell.salesOrderLineId)) numberOf.set(cell.salesOrderLineId, workOrder.number)
-    const numbered = (line: (typeof lines)[number]) => ({ workOrderNumber: numberOf.get(line.id) ?? null, codeNumber: codeNumberOf(order.number, lines.indexOf(line) + 1, numberOf.get(line.id) ?? null) })
+    const workOrders = prints ? await workOrdersOf(client, lines.map((line) => line.id)) : []
+    for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !numberOf.has(cell.salesOrderLineId)) numberOf.set(cell.salesOrderLineId, workOrder.number)
+    const words = await codeWordsOf(client, lines, workOrders)
+    const numbered = (line: (typeof lines)[number]) => ({ workOrderNumber: numberOf.get(line.id) ?? null, codeNumber: codeNumberOf(order.number, lines.indexOf(line) + 1, words.get(line.id) ?? null) })
     const pages = lines.flatMap((line) => {
       const file = files.get(line.id)
       return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType, ...numbered(line) }] : []

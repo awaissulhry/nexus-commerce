@@ -1,4 +1,5 @@
 import { DOCUMENT_TYPES } from '@nexus/factory-domain/documents/model'
+import { EMAIL_WAIT_REASONS } from '@nexus/factory-domain/email/mailbox'
 import { SHADE_RULES } from '@nexus/factory-domain/inventory/reservations/shade'
 import { PARTY_ROLES } from '@nexus/factory-domain/parties/rules'
 import { GATE_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
@@ -44,6 +45,7 @@ import {
   DataRequestStatus,
   DataSubjectKind,
   DocumentTemplateKind,
+  EmailWaitReason,
   ErasureMethod,
   FloorRuleMode,
   GateKind,
@@ -154,6 +156,7 @@ export const MIRRORS: readonly Mirror[] = Object.freeze([
   mirror('RetentionAction', RetentionAction, 'privacy/retention/retention RETENTION_ACTIONS', RETENTION_ACTIONS, true),
   mirror('RetentionSweepMode', RetentionSweepMode, 'privacy/retention/retention SWEEP_MODES', SWEEP_MODES, true),
   mirror('RetentionSweepStatus', RetentionSweepStatus, 'privacy/retention/retention SWEEP_STATUSES', SWEEP_STATUSES, true),
+  mirror('EmailWaitReason', EmailWaitReason, 'email/mailbox EMAIL_WAIT_REASONS', EMAIL_WAIT_REASONS, true),
   mirror('IntegrationProvider', IntegrationProvider, 'ports/provider INTEGRATION_PROVIDERS', INTEGRATION_PROVIDERS, true),
   mirror('IntegrationMode', IntegrationMode, 'ports/provider INTEGRATION_MODES', INTEGRATION_MODES, true),
   mirror('Uom', Uom, 'product/units/units UOMS', UOMS, true),

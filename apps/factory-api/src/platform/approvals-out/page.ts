@@ -49,7 +49,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       files,
       recordHeld: recordHeld === null ? null : refs.own(recordHeld),
       // gh-s1-walk2-order (E16, S5's walk 2): the question too — "…the design of order SO-2026-0001" read "#16" everywhere else.
-      question: refs.own(questionIn(row.question, locale)),
+      question: refs.own(questionIn(row.question, locale)), // the app's own question, and a design's in both languages: the reader's own
     }
     // ---- end F-PR-16
   })

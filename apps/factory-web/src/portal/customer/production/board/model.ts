@@ -2,10 +2,11 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { departmentOfWords, FIXED_DEPARTMENTS, type DepartmentTone } from '../../../../lib/department/model'
 import type { BrandStageCode, ProductionBoard, ProductionBoardLane, ProductionList, ProductionRow } from '../api'
+import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { urgencyCell } from '../model'
 
 /**
- * N20 (owner round 2026-12-17, session 6) — My production as a board, pure: the lanes as they are drawn (the department's words, tone
+ * N20 (owner round 2026-12-17, session 6) — where the pieces of the customer's orders are, as a board ("Where it is" on its Orders page), pure: the lanes as they are drawn (the department's words, tone
  * and icon; or a plain stage's), the order cards in each, the counts in words, the lane a phone shows, and the orders in no lane.
  *
  * The wall: the server made the lanes from this customer's own orders only (API brand-portal/board.ts); nothing here counts, names or
@@ -16,8 +17,10 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
 
 export interface BoardCard {
   readonly row: ProductionRow
-  /** "5 of 12 pcs here"; without a shared count the order's own "12 pcs". */
+  /** "5 of 12": its pieces in this lane; without a shared count its own "12 pieces". */
   readonly pieces: string
+  /** The same for a screen reader and the hint: "5 of 12 pieces are here". */
+  readonly said: string
 }
 
 export interface BoardLane {
@@ -28,6 +31,8 @@ export interface BoardLane {
   readonly tone: DepartmentTone
   /** A department's icon id, or the plain stage. */
   readonly icon: { readonly department: string } | { readonly stage: BrandStageCode }
+  /** The number at the head: its orders; of the lane that is ready to send, its pieces ("19 pieces"). */
+  readonly short: string
   /** "3 orders · 23 pcs". */
   readonly count: string
   readonly cards: readonly BoardCard[]
@@ -45,9 +50,22 @@ function departmentOf(look: NonNullable<ProductionBoardLane['department']>, loca
   return departmentOfWords({ no: fixed?.no ?? 0, ...look }, locale)
 }
 
-export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate): BoardLane[] {
+/** The first lane: the orders the factory has not started. */
+export const NOT_STARTED = 'NOT_STARTED'
+
+/**
+ * The lanes in their order: the ones of the answer (the fixed departments, then what is ready to send), with "Not started" before them. At
+ * the level Status the answer's five plain stages, whose first one holds what is not started. `t`: the production words · `tb`: the board's.
+ */
+export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate, tb: Translate): BoardLane[] {
   const rows = new Map(board.items.map((row) => [row.id, row]))
-  return board.lanes.map((lane): BoardLane => {
+  const cardOf = (row: ProductionRow, count: number | null): BoardCard => ({
+    row,
+    pieces: count === null ? tb('board.all', { count: row.pieces }) : tb('board.here', { count, of: row.pieces }),
+    said: count === null ? tb('board.all', { count: row.pieces }) : tb('board.hereFor', { count, of: row.pieces }),
+  })
+  const countOf = (orders: number, pieces: number): string => `${t('list.count', { count: orders })} · ${t('cell.pieces', { count: pieces })}`
+  const lanes = board.lanes.map((lane): BoardLane => {
     const held = lane.cards.flatMap((card) => {
       const row = rows.get(card.orderId)
       return row ? [{ row, count: card.pieces }] : []
@@ -55,20 +73,28 @@ export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate): B
     const pieces = held.reduce((total, card) => total + (card.count ?? card.row.pieces), 0)
     const look = lane.department ? departmentOf(lane.department, locale) : null
     const stage = lane.stage
+    const ready = stage?.code === 'READY'
     return {
       key: lane.key,
-      name: look ? look.shortName : stage ? stage.words[locale] : '—',
+      name: look ? look.shortName : ready ? tb('board.ready') : stage ? stage.words[locale] : '—',
       hint: look && look.name !== look.shortName ? look.name : null,
-      tone: look ? look.tone : stage?.code === 'READY' ? 'emerald' : 'slate',
+      tone: look ? look.tone : ready ? 'emerald' : 'slate',
       icon: look ? { department: look.icon } : { stage: stage?.code ?? 'PREPARING' },
-      count: `${t('list.count', { count: held.length })} · ${t('cell.pieces', { count: pieces })}`,
-      cards: held.map((card) => ({ row: card.row, pieces: card.count === null ? t('cell.pieces', { count: card.row.pieces }) : t('board.here', { count: card.count, of: card.row.pieces }) })),
+      short: ready && pieces > 0 ? tb('board.all', { count: pieces }) : String(held.length),
+      count: countOf(held.length, pieces),
+      cards: held.map((card) => cardOf(card.row, card.count)),
     }
   })
+  if (!shares(board.level, 'progress')) return lanes
+  const waiting = unplacedOf(board).notStarted
+  return [
+    { key: NOT_STARTED, name: tb('board.notStarted'), hint: null, tone: 'slate', icon: { stage: 'PREPARING' }, short: String(waiting.length), count: countOf(waiting.length, waiting.reduce((total, row) => total + row.pieces, 0)), cards: waiting.map((row) => cardOf(row, null)) },
+    ...lanes,
+  ]
 }
 
-/** The lane a phone shows: the one picked while it is there, else the first with an order in it, else the first. */
-export const pickedLane = (lanes: readonly BoardLane[], key: string | null): BoardLane | null => lanes.find((lane) => lane.key === key) ?? lanes.find((lane) => lane.cards.length > 0) ?? lanes[0] ?? null
+/** The lane a phone shows: the one picked while it is there, else the first with an order in it (one the factory started, when there is one), else the first. */
+export const pickedLane = (lanes: readonly BoardLane[], key: string | null): BoardLane | null => lanes.find((lane) => lane.key === key) ?? lanes.find((lane) => lane.key !== NOT_STARTED && lane.cards.length > 0) ?? lanes.find((lane) => lane.cards.length > 0) ?? lanes[0] ?? null
 
 /** The orders in no lane: not started yet (no work, or still preparing), and those in work with no department to show (no basket of their own yet). */
 export function unplacedOf(board: ProductionBoard): { readonly notStarted: ProductionRow[]; readonly elsewhere: ProductionRow[] } {

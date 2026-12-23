@@ -1,0 +1,79 @@
+{
+  "title": "Not all good",
+  "rows": "How many are good, bad, or to repair",
+  "size": "size {size}",
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
+  "ready": "Ready to ship",
+  "row": {
+    "good": "Good",
+    "bad": "Bad",
+    "repair": "Repair"
+  },
+  "note": {
+    "goes": "goes to {dept}",
+    "ready": "ready to ship",
+    "bad": "cannot be used",
+    "repair": "can be made good",
+    "sent": "you sent {count}"
+  },
+  "less": "One less: {what}",
+  "more": "One more: {what}",
+  "atZero": "There is none",
+  "atMost": "There are only {count}",
+  "ask": {
+    "whyBad": "Why bad?",
+    "whyRepair": "What is to repair?",
+    "why": "Why?"
+  },
+  "why": {
+    "count": "Counted wrong",
+    "reason": "Wrong reason",
+    "found": "Found later",
+    "other": "Something else"
+  },
+  "held": {
+    "nothing": "First say how many are bad",
+    "whyBad": "Tap why it is bad",
+    "whyRepair": "Tap what is to repair",
+    "same": "First change a number",
+    "why": "Tap why"
+  },
+  "send": "Send {count}",
+  "sendNone": "Tell your team leader: none is good",
+  "sending": "Sending…",
+  "noReasons": "The reasons are not here yet. They need the network once.",
+  "correct": {
+    "title": "Correct the count",
+    "list": "Done today",
+    "row": "Done today: {count}",
+    "rowHint": "Count wrong? Correct it here",
+    "loading": "Reading what you did today…",
+    "empty": "Nothing done yet today",
+    "offline": "This needs the network",
+    "failed": "This could not be read",
+    "again": "Try again",
+    "pending": "Waits for your team leader",
+    "send": "Send to your team leader",
+    "leader": "Your team leader says yes or no. The old count stays in the history.",
+    "kept": "No network: it is kept here and goes when the network is back.",
+    "other": "Another one",
+    "sent": "Sent to your team leader",
+    "stays": "The old count stays until they say yes.",
+    "open": "Correct",
+    "good_one": "{count} good",
+    "good_other": "{count} good"
+  },
+  "toMeasure": "made to measure",
+  "one": {
+    "title": "Not good: what is wrong?",
+    "stays": "The basket stays here. Your team leader hears it at once.",
+    "repair": "Can be made good",
+    "bad": "Cannot be used",
+    "noCall": "Nothing here can call your team leader. Go to them.",
+    "office": {
+      "repair": "To repair",
+      "bad": "Cannot be used"
+    }
+  }
+}

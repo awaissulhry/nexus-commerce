@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { GitCompareArrows, Lock } from 'lucide-react'
 import { Banner, Card, SummaryTable } from '@nexus/ui/components'
@@ -14,7 +15,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../../record/reco
 import { useProductWords } from '../../record/product-words'
 import { MoreSection } from '../../record/view/MoreSection'
 import { VERSIONS_NS } from '../../release/model'
-import { byNewest, changeLines, countText, mayWiden, moneyOf, releasedText, revisionLinesOf, REVISION_TONE, type Read, type StyleChanges, type VersionsActions, type VersionsModel } from '../model'
+import { byNewest, changeLines, countText, mayWiden, moneyOf, releasedText, revisionLinesOf, REVISION_TONE, type Read, type RevisionLine, type StyleChanges, type VersionsActions, type VersionsModel } from '../model'
 import { AsksSection } from './AsksSection'
 import { HistorySection } from './HistorySection'
 import { CompareBody } from './CompareBody'
@@ -34,14 +35,14 @@ export const VERSIONS_MORE = 'pd-vr-more'
  * quotes and orders on older revisions (hidden when none). owr-s4-14b item 14: "What changed" (the product history read) after
  * "Changes asked", before "More". It draws one view model and fetches nothing.
  */
-export function VersionsTab({ style, model, record, actions, recordActions }: { style: StyleView; model: VersionsModel; record: StyleRecordViewModel; actions?: VersionsActions; recordActions?: StyleRecordActions }) {
+export function VersionsTab({ style, model, record, actions, recordActions, again }: { style: StyleView; model: VersionsModel; record: StyleRecordViewModel; actions?: VersionsActions; recordActions?: StyleRecordActions; again?: (version: RevisionLine) => ReactNode }) {
   const tv = useT(VERSIONS_NS)
   const { t } = useProductWords()
   const lines: Read<ReturnType<typeof revisionLinesOf>> = model.versions.status === 'ready' ? { status: 'ready', value: revisionLinesOf(model.versions.value.revisions) } : model.versions
   return (
     <div className="fw-pt fw-pd-vr">
       <VersionsAnswer style={style} />
-      <RevisionsSection lines={lines} onRetry={() => actions?.onRetry?.('versions')} />
+      <RevisionsSection lines={lines} onRetry={() => actions?.onRetry?.('versions')} again={again} />
       <AsksSection model={record.asks} actions={recordActions?.asks} />
       {/* owr-s4-14b item 14 (SP-22; prod.js:110): "What changed" after "Changes asked", before our closed "More". */}
       <HistorySection model={record.history} actions={recordActions?.history} />

@@ -138,7 +138,7 @@
     },
     "or": "{one} or {other}",
     "price": {
-      "title": "The price comes later",
+      "title": "No price yet",
       "who": "{who} gets a card to set it. No invoice before that.",
       "nobody": "Nobody in the office may set prices yet. No invoice before there is one."
     },
@@ -167,13 +167,13 @@
       "title": "Line {line} · Which size?",
       "words": "The customer wrote “{words}”. That is not one of our sizes.",
       "measured": "Made to measure",
-      "later": "Comes later"
+      "later": "No size yet"
     },
     "q": {
       "thisCustomer": "This customer",
       "goOn": "Go on",
       "withoutIt": "Without it",
-      "comesLater": "It comes later",
+      "comesLater": "Add it later",
       "asOrder": "As an order",
       "addIt": "Add it",
       "why": "Why do you go on?",
@@ -514,6 +514,7 @@
     "failed": "The design could not be sent. Try again.",
     "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
+    "questionNew": "Please approve the design of your new order. The work goes on meanwhile; your approval makes it sure.",
     "state": {
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
@@ -882,7 +883,10 @@
       "field": "What did the customer answer?",
       "placeholder": "For example: Use the logo of the 2026 file.",
       "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
-      "send": "Give the answer to the floor"
+      "send": "Give the answer to the floor",
+      "noDesigner": "No designer is on this order, so none sees it.",
+      "giveTo": "Give it to {name}",
+      "giving": "One moment: the last press is on its way."
     },
     "accept": {
       "ask": "Ask {customer} to accept",
@@ -908,7 +912,7 @@
       "dates": "The dates that count for this order.",
       "linked": "The records that belong to this order.",
       "facts": "The fixed facts of the order.",
-      "custom": "Your own extra fields for an order. They come later.",
+      "custom": "An order has no extra fields of your own.",
       "progress": "One row for each line: where its pieces are."
     },
     "steps": {

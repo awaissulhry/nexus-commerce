@@ -223,9 +223,7 @@
     "yes": "Allowed",
     "no": "Not allowed"
   },
-  "overview": {
-    "later": "Search across every setting, feature switches and the history of settings come later."
-  },
+  "overview": {},
   "status": {
     "ACTIVE": "Active",
     "ARCHIVED": "Archived"
@@ -260,8 +258,6 @@
   "org": {
     "intro": "The legal companies of the group with their tax and e-invoicing data, and their plants, warehouses and offices. Open a site to build its lines and stations.",
     "newCompany": "New company",
-    "newCompanyHint": "Legal name and VAT number are enough to start; the rest is on Legal & tax.",
-    "createCompany": "Create company",
     "newSite": "New site",
     "newSiteHint": "A plant, a warehouse or an office of a company.",
     "createSite": "Create site",
@@ -291,7 +287,6 @@
       "title": "Add your first company",
       "body": "Legal name and VAT number are enough to start."
     },
-    "viesLater": "The VAT check with VIES for a company comes with Connections; for customers and suppliers it is on their record.",
     "col": {
       "name": "Name",
       "code": "Code",
@@ -313,14 +308,14 @@
       "vatNumber": "Partita IVA (VAT number)",
       "regimeFiscale": "Tax regime (RegimeFiscale)",
       "address": "Registered office address",
-      "pec": "PEC or SDI code to receive e-invoices"
+      "pec": "PEC or SDI code to receive e-invoices",
+      "vatNumberAbroad": "Tax number",
+      "addressAbroad": "Address"
     },
     "field": {
       "legalName": "Legal name",
       "vatNumber": "VAT number",
-      "vatHint": "With the country prefix: IT and 11 digits.",
       "code": "Code",
-      "codeHint": "Short; used in the Office address and in document numbers. It cannot change later.",
       "siteCodeHint": "Short; used in numbers and on labels. It cannot change later.",
       "country": "Country",
       "company": "Company",
@@ -334,6 +329,11 @@
     },
     "keys": {
       "fold": "Fold or unfold the sites of the company on the row"
+    },
+    "zones": {
+      "usual": "Usual ones",
+      "others": "Every other time zone",
+      "pick": "Choose the time zone"
     }
   },
   "company": {
@@ -350,6 +350,8 @@
       "identity": "Legal identity",
       "identityHint": "What every document and invoice prints (c.c. art. 2250).",
       "invoicing": "E-invoicing",
+      "identityHintAbroad": "What every paper of this company prints: its name, its address and its tax number.",
+      "invoicingHintAbroad": "Its invoices need its address and its tax number. Nothing else is asked outside Italy.",
       "invoicingHint": "What SDI needs to deliver and receive invoices.",
       "look": "Document footer",
       "lookHint": "Printed at the foot of quotes, orders, DDTs and invoices.",
@@ -370,6 +372,8 @@
       "line2": "Address, second line",
       "pec": "PEC",
       "sdi": "SDI recipient code",
+      "taxNumber": "Tax number",
+      "taxNumberHome": "Other tax number",
       "sdiHint": "7 letters or digits, as your intermediary gave it.",
       "currency": "Currency",
       "currencyHint": "Euro for every company for now.",
@@ -404,18 +408,6 @@
     "notReady_one": "Can't issue invoices yet: 1 thing missing",
     "notReady_other": "Can't issue invoices yet: {count} things missing",
     "saved": "Saved.",
-    "archived": "The company is archived.",
-    "archive": {
-      "title": "Archive this company",
-      "body": "Only when none of its sites is active. Its documents and history stay.",
-      "action": "Archive company",
-      "confirmTitle": "Archive {name}?",
-      "confirmBody": "Nothing new can be made for it; its documents, numbers and history stay. Archived master data is kept, never deleted.",
-      "held_one": "1 site is still active: archive or move it first.",
-      "held_other": "{count} sites are still active: archive them first.",
-      "inUse_one": "Still in use: 1 active site.",
-      "inUse_other": "Still in use: {count} active sites."
-    },
     "sites": {
       "empty": "No sites yet",
       "label": "Sites of {name}",
@@ -453,9 +445,14 @@
       "action": "Archive site"
     },
     "archivedBanner": "Archived: this site is kept for its history; nothing new can be made on it.",
+    "country": {
+      "ask": "This site says {site}, its company stands in {company}. Is that right?",
+      "move": "It stands in {country}"
+    },
     "structure": {
-      "empty": "Add your first line, then its stations",
-      "emptyCentres": "Each station belongs to a work centre: add the work centres too (Cutting, Sewing, Inspection…).",
+      "empty": "This site has no line and no station yet",
+      "emptyCentres": "The app can make the usual work centres for you, or you add them by hand.",
+      "fill": "Fill in the usual things…",
       "hint": "Tablets, people and alerts are bound to these stations.",
       "label": "Lines and stations of {name}"
     },
@@ -585,7 +582,8 @@
       "renamed": "Renamed.",
       "moved": "Station moved.",
       "archived": "Archived.",
-      "floor": "Floor times saved."
+      "floor": "Floor times saved.",
+      "country": "The site’s country is saved."
     },
     "printers": {
       "count_one": "{count} printer",
@@ -625,6 +623,7 @@
       "scopeNeeded": "Pick the companies, or All companies.",
       "results": "{sent} of {total} invitations sent",
       "outcome": {
+        "link_blocked": "blocked, no mail goes there: the link is below",
         "sent": "sent",
         "already_sent": "already sent before",
         "not_sent": "not sent: no mail went out",
@@ -636,6 +635,7 @@
       "done_one": "1 invitation sent.",
       "done_other": "{count} invitations sent.",
       "byHand": {
+        "titleBlocked": "No mail goes to this address: give the link yourself",
         "title": "Mail is off: give each person their link yourself",
         "body": "Each link works once, for 72 hours, while the server keeps this address. It shows only in this window: copy it before you close. A lost link: invite the person again."
       },
@@ -727,7 +727,6 @@
       "floor": "Add the floor workers",
       "floorBody": "No e-mail needed: a name, a site, a badge and a PIN."
     },
-    "later": "AI agents, giving a role to many people, printing badges and resending invites in one go come later.",
     "hrData": "HR data (team, line, contract, leaving) is kept in People › Employees: this page keeps the sign-in.",
     "hrDataLink": "Open People › Employees",
     "worker": {
@@ -750,7 +749,14 @@
       "badgeHow": "Badge & PIN › Issue badge (shown once, printed at once).",
       "pinStep": "Give a first PIN",
       "pinHow": "Badge & PIN › Reset PIN: a temporary PIN; the worker chooses their own at the first sign-in.",
-      "next": "Open Badge & PIN"
+      "next": "Open Badge & PIN",
+      "languageOn": "{language} is switched on for {site}",
+      "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
+      "languageLetter": "Open the letter…",
+      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language.",
+      "sameName": "A staff record is called {name} too",
+      "sameNameBody": "It has no floor sign-in, so it is most likely the same person. Until the two are joined, “Leaves…” on that record does not stop this badge.",
+      "join": "Join the two"
     },
     "bulk": {
       "suspend_one": "Suspend {count}",
@@ -828,7 +834,9 @@
       "linkFor": "Sign-in link for {name}",
       "until": "It works until {when}.",
       "notSent": "No mail went out: try again later.",
-      "given": "The link was shown before and is not kept: make a new one."
+      "given": "The link was shown before and is not kept: make a new one.",
+      "codeTitle": "The link went by mail. Tell {name} this code",
+      "codeBody": "They type it on the page of the link. You see it once. Tell it by voice, not by mail."
     },
     "done": {
       "password": "A new password will be asked at the next sign-in.",
@@ -858,7 +866,7 @@
       "action": "Deactivate",
       "confirm": "Deactivate {name}?",
       "consequence": "Ends every session now, blocks sign-in and clears their credentials; their name stays on history.",
-      "handover": "Their open work (tasks, approvals, records they own) is handed over in a later step; check it first."
+      "handover": "Their open tasks, approvals and records stay in their name. Give them to somebody else first."
     },
     "held": {
       "self": "Not on your own account.",
@@ -959,7 +967,7 @@
       "hint": "What they do on a tablet; at most wages and their own pay of money.",
       "change": "Change roles",
       "dialog": "Floor roles of {name}",
-      "stepUp": "Changing floor roles may ask for a fresh code."
+      "stepUp": "Changing floor roles may ask for a fresh code. Who starts to sign with the PIN gets a new one: you see it once, tell it to them."
     },
     "deactivate": {
       "title": "Deactivate",
@@ -984,8 +992,10 @@
       },
       "lost": {
         "title": "Mark {name}'s badge lost?",
-        "body": "The badge stops working at once; issue a new one when they need it.",
-        "go": "Mark lost"
+        "body": "The badge and the PIN stop at once, and every tablet signs them out. How do they work on?",
+        "go": "Only stop it for now",
+        "badge": "Print a new badge",
+        "pin": "No printer here: tell them a PIN"
       },
       "deactivate": {
         "title": "Deactivate {name}?",
@@ -1001,11 +1011,12 @@
     },
     "done": {
       "saved": "Saved.",
-      "lost": "Badge marked lost.",
+      "lost": "Badge marked lost. The PIN stopped too.",
       "roles": "Floor roles saved.",
       "revealed": "Done. The code is no longer shown anywhere.",
       "deactivate": "Worker deactivated.",
-      "reactivate": "Worker reactivated."
+      "reactivate": "Worker reactivated.",
+      "rolesNoPin": "Floor roles saved. They sign with the PIN now, so the old one stopped. Somebody who keeps PINs tells them a new one."
     }
   },
   "roles": {
@@ -1230,7 +1241,7 @@
       "failedPrinters": "Printers with failed jobs"
     },
     "tileHint": {
-      "failedPrinters": "A list of the failed jobs is not available here yet."
+      "failedPrinters": "At least one print did not come out."
     },
     "mode": {
       "label": "List",
@@ -1253,6 +1264,7 @@
       "REVOKED": "Revoked"
     },
     "kind": {
+      "PHONE": "Phone",
       "TABLET": "Tablet",
       "HANDHELD": "Handheld",
       "PC": "PC"
@@ -1278,10 +1290,9 @@
       "title": "No tablets yet",
       "body": "Enrol one: it takes a minute with the QR code."
     },
-    "later": "A list of every label sent to a printer, with its tries and Retry, is not available here yet.",
     "step": {
       "where": "Where will it work?",
-      "scan": "Scan this on the tablet",
+      "scan": "Scan this code",
       "ready": "Ready"
     },
     "enrolCreate": "Create enrolment code",
@@ -1301,7 +1312,7 @@
     "scanBody": "On {name}, open the camera or the Nexus Factory start page and scan this code. It works once, for 15 minutes.",
     "qrLabel": "Enrolment code for {name}",
     "expiresIn": "Valid for {left}",
-    "waiting": "Waiting for the tablet…",
+    "waiting": "Waiting until it is scanned…",
     "codeExpired": "The code expired. Make a new one.",
     "codeRepeat": "This code was already shown and is not kept. Make a new one.",
     "newCode": "New enrolment code",
@@ -1374,12 +1385,12 @@
     "editTitle": "Printer {code}",
     "tableLabel": "Printers",
     "col": {
-      "relay": "Relay",
+      "relay": "Connection",
       "size": "Label size"
     },
     "kind": {
-      "LABEL_ZPL": "Labels (ZPL)",
-      "A4_PDF": "A4 (PDF)"
+      "LABEL_ZPL": "Labels",
+      "A4_PDF": "Paper, A4"
     },
     "status": {
       "ACTIVE": "Active",
@@ -1387,25 +1398,31 @@
       "ARCHIVED": "Archived"
     },
     "relay": {
-      "FAKE": "Test relay (prints nothing)"
+      "FAKE": "Practice (prints nothing)"
     },
     "empty": {
       "title": "No printers",
-      "body": "Labels print from the browser as PDF until one is added."
+      "body": "Without a label printer each piece asks for a reason at the final check. Other labels open as a PDF."
     },
     "form": {
       "code": "Use up to 24 capital letters, digits or hyphens.",
       "codeHint": "Unique on the site; it cannot change later.",
       "kindFixed": "A printer's kind never changes.",
-      "relayHint": "Only the test relay serves this environment until the Owner picks a print relay.",
-      "target": "Where the relay reaches it",
-      "targetHint": "Its network address or queue name, as the relay knows it.",
+      "prints": "What it prints",
+      "new": {
+        "LABEL_ZPL": "Label printer {n}",
+        "A4_PDF": "Office printer {n}"
+      },
+      "practice": "For now this is practice: the labels are written down, and nothing comes out of the printer.",
+      "technician": "For the technician",
+      "target": "Address of the printer",
+      "targetHint": "Its network address or its name on the network. Empty: its code.",
       "width": "Label width",
+      "sizeHint": "The size of one label on its roll.",
       "height": "Label height",
       "dpi": "Pick 203, 300 or 600 dpi.",
-      "dpiLabel": "Resolution",
-      "statusHint": "Paused: jobs wait. Archived: for good.",
-      "testLater": "\"Print a test label\" is not available yet."
+      "dpiLabel": "Dots per inch",
+      "statusHint": "Paused: jobs wait. Archived: for good."
     },
     "done": {
       "added": "Printer added.",
@@ -1971,6 +1988,7 @@
     "receivables_statements_send": "E-mail a customer its statement of account",
     "receivables_settings_manage": "Change the reminder ladder and the late-payment rule",
     "receivables_reminders_switch": "Switch a company's payment reminders on or off",
+    "receivables_differences_limit": "Say up to how much a small difference in a payment may be closed (never above 50.00)",
     "receivables_riba_manage": "Prepare Ri.Ba. batches, make their CBI file and record each instalment paid or unpaid",
     "receivables_collections_switch": "Switch a company's Ri.Ba. and its payment received notices to customers on or off",
     "receivables_reminders_trust": "Set the reminder level up to which a customer's reminders go without a person",

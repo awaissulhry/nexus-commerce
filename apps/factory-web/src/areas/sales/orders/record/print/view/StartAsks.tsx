@@ -14,8 +14,8 @@ import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
 import { saysNoList, solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
-import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { problemGroupsOf, problemPhraseOf } from '../model'
+import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -34,11 +34,14 @@ export interface StartAsksModel {
 export interface StartAsksActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
+  /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
+  readonly labelAct?: (styleId: string) => ReactNode
 }
 
 export function StartAsks({ model, actions }: { readonly model: StartAsksModel; readonly actions?: StartAsksActions }): ReactElement {
   const t = useT('print-start')
   const f = useFlowWords()
+  const locale = useLocale()
   const { preview, answers, materials, prefix } = model
   const { mustFix } = problemGroupsOf(preview.problems)
   const left = notStartingOf(preview)
@@ -50,17 +53,31 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const noList = saysNoList(preview.problems, materials)
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
+    // Words the server has in both languages win.
+    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }
   const solver = (problem: PrintProblem): ReactNode => {
     const who = solverOfProblem(problem)
     const href = prefix ? solverHrefOf(problem) : null
+    // The customer's wish: the way to its answer is a button, for it is the thing to do now.
+    if (problem.code === 'CUSTOMER_ASKS')
+      return href ? (
+        <Link className="nds-btn sm" href={`${prefix}${href}`}>
+          {t('start.answerIt')}
+        </Link>
+      ) : null
     return (
       <small className="fw-start-who">
         {f('bp.solves')} {href ? <Link href={`${prefix}${href}`} target="_blank" rel="noopener noreferrer">{f(`bp.solver.${who}`)}</Link> : f(`bp.solver.${who}`)}
       </small>
     )
+  }
+  // A product with no garment label: its label in one press, here, and the print goes on.
+  const labelAct = (problem: PrintProblem): ReactNode => {
+    const styleId = labelStyleOf(problem)
+    return styleId && actions?.labelAct ? actions.labelAct(styleId) : null
   }
   const rows = (problems: readonly PrintProblem[], who = true) => (
     <ul className="fw-print-problems">
@@ -68,6 +85,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
         <li key={`${problem.code}-${index}`}>
           {about.length > 0 ? <b>{about.join(', ')}: </b> : null}
           {said(problem)} {who ? solver(problem) : null}
+          {labelAct(problem)}
         </li>
       ))}
     </ul>
@@ -99,11 +117,11 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             done={done}
             title={t(`start.ask.${ask.key}`)}
             words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(ask.key === 'WORDS' ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}
-      {asks.some((ask) => ask.key === 'WORDS') ? (
+      {asks.some((ask) => asksWords(ask.key)) ? (
         <Field label={t('start.reasonAnyway')} hint={t('start.reasonHint')} required>
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>

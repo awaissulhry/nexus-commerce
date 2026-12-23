@@ -15,11 +15,12 @@ export const UNDO_NOTICE_WAIT_MS = 12_000
  *   sales_order.created, .status_changed   an order confirmed
  *   portal_order_request.refused, inquiry.closed   a request refused or declined
  *   shipment.status_changed                a shipment that left
+ *   shipment.part_sent                     pieces that went out of our warehouse on their own
  *   payment.recorded, payment_notice.answered   a payment recorded; our answer to "I paid"
  *   package.moved                          our answer to a customer's package, and its own ask (the office is told late enough too)
  * And one kind of message (`undoable` on its event): the office's send of a designer's words. Any other message goes at once.
  */
-export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'payment.recorded', 'payment_notice.answered', 'package.moved'])
+export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'shipment.part_sent', 'payment.recorded', 'payment_notice.answered', 'package.moved'])
 
 const isUndoableMessage = (event: { readonly type: string; readonly payload?: unknown }): boolean =>
   event.type === 'thread.message_posted' && typeof event.payload === 'object' && event.payload !== null && (event.payload as { readonly undoable?: unknown }).undoable === true

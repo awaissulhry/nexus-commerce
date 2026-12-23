@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { DepthMessages, useDepthT } from '../../depth/parts'
 
 /** One report of the bulk print: its number once read, its PDF, or why it could not be made. */
@@ -26,7 +27,8 @@ export interface ReportsModel {
 /**
  * The selection's reports one after the other (design qi-grid selection row "Print 6 reports" (W2b), on B-W2b-123's report:
  * no bulk route, one preview per inspection, read one at a time so the machine stays free): each in its DS PdfViewer under
- * its number, a report that could not be made says so in its place; Print all prints the page once every report is read.
+ * its number, a report that could not be made says so in its place; Print all prints the reports themselves, in one print, once every
+ * one is read (lib/print-pdf).
  */
 export function InspectionReportsView({ model, onLanguage, onRetry }: { model: ReportsModel; onLanguage?: (language: 'it' | 'en') => void; onRetry?: (id: string) => void }) {
   return (
@@ -43,6 +45,8 @@ function Reports({ model, onLanguage, onRetry }: { model: ReportsModel; onLangua
   if (!model.allowed) return <EmptyState title={td('report.noAccess.title')} description={td('report.noAccess.body')} />
   if (model.reports.length === 0) return <EmptyState title={td('bulk.none')} description={td('bulk.noneHint')} />
   const reading = model.reports.filter((entry) => entry.pdf === null && entry.problem === null).length
+  // Not one could be made: there is nothing to print, and the button says why.
+  const none = model.reports.every((entry) => entry.pdf === null) ? model.reports[0] : undefined
   return (
     <div className="fw-qd-report">
       <div className="fw-qd-band fw-qd-noprint">
@@ -63,7 +67,7 @@ function Reports({ model, onLanguage, onRetry }: { model: ReportsModel; onLangua
               { value: 'en', label: td('report.en') },
             ]}
           />
-          <Button size="sm" variant="primary" heldReason={reading > 0 ? td('bulk.held.reading', { count: reading }) : null} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={reading > 0 ? td('bulk.held.reading', { count: reading }) : none?.problem ? t(none.problem) : null} onClick={() => void printPdf(model.reports.map((entry) => entry.pdf))}>
             <Printer size={13} aria-hidden /> {td('bulk.printAll')}
           </Button>
         </span>

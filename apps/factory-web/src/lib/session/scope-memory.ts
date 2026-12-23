@@ -63,7 +63,13 @@ export function rememberScope(raw: string | null | undefined, person: Person, sc
   return JSON.stringify(next)
 }
 
-/** B-W2b-05: the start page this person chose (a company-free address), or null for Today. */
+/** The cookie without this person's start page (it is kept with the person now); everything else stays. */
+export function forgetStart(raw: string | null | undefined, person: Person): string {
+  const key = keyOf(person)
+  return JSON.stringify(readScopeMemory(raw).map(([entry, scope]) => (entry === key ? [entry, { company: scope.company, site: scope.site }] : [entry, scope])))
+}
+
+/** The start page this person chose on this computer before it was kept with the person (a company-free address), or null. */
 export function recallStart(raw: string | null | undefined, person: Person): string | null {
   return readScopeMemory(raw).find(([entry]) => entry === keyOf(person))?.[1].start ?? null
 }

@@ -447,8 +447,16 @@ function SignInLinkModal({ model, onClose, actions }: { model: UserRecordModel; 
       <div className="fw-adm-modal-body">
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         {shown ? (
-          <Banner tone="info" title={t('user.signInLink.byHand', { name })}>
-            <CopyLink link={shown.link} label={t('user.signInLink.linkFor', { name })} />
+          <Banner tone="info" title={t(shown.code ? 'user.signInLink.codeTitle' : 'user.signInLink.byHand', { name })}>
+            {shown.link ? <CopyLink link={shown.link} label={t('user.signInLink.linkFor', { name })} /> : null}
+            {shown.code ? (
+              <>
+                <p>
+                  <strong dir="ltr">{shown.code}</strong>
+                </p>
+                <p>{t('user.signInLink.codeBody')}</p>
+              </>
+            ) : null}
             <p>{t('user.signInLink.until', { when: formatDateTime(shown.expiresAt, { locale }) })}</p>
           </Banner>
         ) : (

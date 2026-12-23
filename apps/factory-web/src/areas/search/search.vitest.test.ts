@@ -143,7 +143,10 @@ describe('design cases (SCR-248, SCR-004)', () => {
   })
 
   it('holds made-up data only, never money', () => {
-    const text = JSON.stringify([designScreen.cases, paletteScreen.cases])
-    expect(text).not.toMatch(/€|EUR\b|\bamount\b|price|cost/i)
+    const cases = [designScreen.cases, paletteScreen.cases]
+    expect(JSON.stringify(cases)).not.toMatch(/€|EUR\b|\bamount\b/i)
+    // The palette also finds the menu's pages and the rules: "Price lists" there is the name of a page, no money. Nothing else says such a word.
+    const withoutMenu = JSON.stringify(cases, (key, value: unknown) => (key === 'pages' || key === 'finds' ? undefined : value))
+    expect(withoutMenu).not.toMatch(/price|cost/i)
   })
 })

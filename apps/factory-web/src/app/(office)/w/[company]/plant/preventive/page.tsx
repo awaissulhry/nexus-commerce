@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PreventivePage } from '../../../../../../areas/plant/preventive/PreventivePage'
+import { MachineTabsOver } from '../../../../../../areas/plant/_tabs/MachineTabs'
 
 export const generateMetadata = officeTitle('shell:nav.plant.preventive')
 
@@ -13,6 +14,7 @@ export const generateMetadata = officeTitle('shell:nav.plant.preventive')
 export default function PreventiveRoute() {
   return (
     <Suspense>
+      <MachineTabsOver on="checks" />
       <PreventivePage />
     </Suspense>
   )

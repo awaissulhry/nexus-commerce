@@ -11,8 +11,11 @@ import type { Issue } from '../core/errors'
  *                 (a negative offset reminds BEFORE the due date), the action EMAIL | LETTER | CALL, the template a key
  *                 of the wording (./wording.ts) or nothing (the generic text)
  *   the switch    remindersEnabled (OFF by default: the Owner's): while off the ladder still PREPARES reminders a
- *                 person may approve, and nothing is SENT (the database refuses SENT); on only with a ladder and the
- *                 late-payment rule decided (not UNDECIDED: the accountant's question, D.Lgs. 231/2002)
+ *                 person may approve, and none of the ladder's is SENT (the database refuses SENT); one a person wrote by
+ *                 hand still goes. On only with a ladder and the late-payment rule decided (not UNDECIDED: the
+ *                 accountant's question, D.Lgs. 231/2002)
+ *   own words     a step may keep the company's own opening sentence for each language; the greeting, the invoices, the
+ *                 sum, the bank account and the close stay the app's
  *   interest      UNDECIDED | NONE | STATUTORY | AGREED (+ the agreed yearly %); the recovery charge of art. 6 and the
  *                 minimum amount reminded, minor units of the price grain
  */
@@ -29,11 +32,35 @@ export const MAX_OFFSET_DAYS = 365
 /** A template key: capitals, digits and underscores (`LATE_30`). */
 export const TEMPLATE_KEY = /^[A-Z][A-Z0-9_]{0,39}$/
 
+/** A company's own words for a step, one for each language it wrote them in: they take the place of the opening sentence. */
+export interface OwnText {
+  readonly en: string | null
+  readonly it: string | null
+}
+export const MAX_OWN_TEXT = 1000
+
 export interface LadderStep {
   readonly level: number
   readonly offsetDays: number
   readonly action: ReminderAction
   readonly template: string | null
+  readonly ownText?: OwnText | null
+}
+
+/** The steps a company starts from: looked at by a person, changed or not, then switched on. Nothing is stored before that. */
+export const READY_STEPS: readonly { readonly offsetDays: number; readonly action: ReminderAction; readonly template: string | null }[] = Object.freeze([
+  { offsetDays: 7, action: 'EMAIL', template: 'LATE_7' },
+  { offsetDays: 21, action: 'EMAIL', template: 'LATE_30' },
+  { offsetDays: 45, action: 'CALL', template: null },
+])
+
+/** Own words as typed: trimmed, an empty language left out; null when nothing is left. */
+export function ownTextOf(value: unknown): OwnText | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as { en?: unknown; it?: unknown }
+  const words = (entry: unknown): string | null => (typeof entry === 'string' && entry.trim() !== '' ? entry.trim() : null)
+  const text = { en: words(raw.en), it: words(raw.it) }
+  return text.en === null && text.it === null ? null : text
 }
 
 /** The ladder as stored (Json), read leniently: a malformed step is dropped from what the domain uses (the DB refuses it anyway). */
@@ -42,17 +69,18 @@ export function ladderOf(value: unknown): LadderStep[] {
   const steps: LadderStep[] = []
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue
-    const step = raw as { level?: unknown; offsetDays?: unknown; action?: unknown; template?: unknown }
+    const step = raw as { level?: unknown; offsetDays?: unknown; action?: unknown; template?: unknown; ownText?: unknown }
     if (!Number.isSafeInteger(step.level) || !Number.isSafeInteger(step.offsetDays)) continue
     if (typeof step.action !== 'string' || !(REMINDER_ACTIONS as readonly string[]).includes(step.action)) continue
     const template = typeof step.template === 'string' && step.template.trim() !== '' ? step.template.trim() : null
-    steps.push({ level: step.level as number, offsetDays: step.offsetDays as number, action: step.action as ReminderAction, template })
+    const ownText = ownTextOf(step.ownText)
+    steps.push({ level: step.level as number, offsetDays: step.offsetDays as number, action: step.action as ReminderAction, template, ...(ownText ? { ownText } : {}) })
   }
   return steps
 }
 
 /** What is wrong with a ladder as typed (empty: nothing), with paths under `body/ladder`. */
-export function ladderProblems(steps: readonly { readonly offsetDays: number; readonly action: string; readonly template?: string | null | undefined }[]): Issue[] {
+export function ladderProblems(steps: readonly { readonly offsetDays: number; readonly action: string; readonly template?: string | null | undefined; readonly ownText?: Partial<OwnText> | null | undefined }[]): Issue[] {
   const problems: Issue[] = []
   if (steps.length > MAX_LADDER_STEPS) problems.push({ path: 'body/ladder', message: `A ladder has at most ${MAX_LADDER_STEPS} steps.` })
   let previous: number | null = null
@@ -66,18 +94,22 @@ export function ladderProblems(steps: readonly { readonly offsetDays: number; re
     if (Number.isSafeInteger(step.offsetDays)) previous = step.offsetDays
     if (!(REMINDER_ACTIONS as readonly string[]).includes(step.action)) problems.push({ path: `${at}/action`, message: 'A step sends an e-mail, a letter or asks for a call.' })
     if (step.template !== null && step.template !== undefined && !TEMPLATE_KEY.test(step.template)) problems.push({ path: `${at}/template`, message: 'A template key is written in capitals, digits and underscores (LATE_30).' })
+    for (const language of ['en', 'it'] as const) if ((step.ownText?.[language]?.length ?? 0) > MAX_OWN_TEXT) problems.push({ path: `${at}/ownText/${language}`, message: `Own words have at most ${MAX_OWN_TEXT} characters.` })
   })
   return problems
 }
 
 /** The ladder as stored: the levels numbered 1, 2, 3 … in the order given. */
-export function numberedLadder(steps: readonly { readonly offsetDays: number; readonly action: ReminderAction; readonly template?: string | null | undefined }[]): LadderStep[] {
-  return steps.map((step, index) => ({ level: index + 1, offsetDays: step.offsetDays, action: step.action, template: step.template ?? null }))
+export function numberedLadder(steps: readonly { readonly offsetDays: number; readonly action: ReminderAction; readonly template?: string | null | undefined; readonly ownText?: Partial<OwnText> | null | undefined }[]): LadderStep[] {
+  return steps.map((step, index) => {
+    const ownText = ownTextOf(step.ownText)
+    return { level: index + 1, offsetDays: step.offsetDays, action: step.action, template: step.template ?? null, ...(ownText ? { ownText } : {}) }
+  })
 }
 
 /** The JSON stored in ReceivablesSettings.ladder (no null template key: absent). */
-export const ladderJson = (steps: readonly LadderStep[]): { level: number; offsetDays: number; action: ReminderAction; template?: string }[] =>
-  steps.map((step) => ({ level: step.level, offsetDays: step.offsetDays, action: step.action, ...(step.template ? { template: step.template } : {}) }))
+export const ladderJson = (steps: readonly LadderStep[]): { level: number; offsetDays: number; action: ReminderAction; template?: string; ownText?: { en: string | null; it: string | null } }[] =>
+  steps.map((step) => ({ level: step.level, offsetDays: step.offsetDays, action: step.action, ...(step.template ? { template: step.template } : {}), ...(step.ownText ? { ownText: { en: step.ownText.en, it: step.ownText.it } } : {}) }))
 
 /** A step in words: "3 days before the due date", "on the due date", "7 days late". */
 export function stepWords(offsetDays: number, language: 'en' | 'it' = 'en'): string {
@@ -164,7 +196,7 @@ export function switchWords(settings: Pick<EffectiveSettings, 'remindersEnabled'
   if (settings.remindersEnabled) return 'Reminders are switched on: an approved reminder is sent to the customer.'
   const blockers = switchBlockers(settings)
   return [
-    'Reminders are switched off (the Owner turns them on after the go-live): the ladder prepares them and a person may approve them, but none is sent to a customer.',
+    'Reminders are switched off (the Owner turns them on after the go-live): the ladder prepares them and a person may approve them, but none of them is sent to a customer. One a person writes by hand still goes.',
     ...blockers.map((code) => SWITCH_BLOCKERS[code]),
   ].join(' ')
 }

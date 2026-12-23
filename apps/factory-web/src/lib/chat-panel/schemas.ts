@@ -54,6 +54,9 @@ export const lastLineSchema = z.object({
   kind: z.enum(LAST_KINDS),
   excerpt: z.string().nullable(),
   fileName: z.string().nullable().catch(null),
+  // How many photos the last message brought, and a voice message's length.
+  files: z.number().int().optional().catch(undefined),
+  seconds: z.number().optional().catch(undefined),
   // owr-s1-c4b (finish audit CHAT row 5): the last line is a quiet line — its key, args, who (name + you), whom, line (else absent).
   event: z
     .object({
@@ -131,6 +134,8 @@ export const infoSchema = z.object({
   version: z.number().nullable().optional().catch(null),
   /** Office only: the chat's party (the pick list's `?partyId=`); null on the portal. */
   party: z.object({ id: z.string(), name: z.string() }).nullable().optional().catch(null),
+  /** Who may open this chat without being put into it: what they do, never their names; on the portal the factory is one yes or no. */
+  alsoReads: z.object({ office: z.array(words), officeReads: z.boolean(), customer: z.array(words) }).optional().catch(undefined),
   /** owr-s1-9 (S1-contract § info, added 2026-11-30): the messages of the chat the reader may read — the group delete window's "{n} messages". */
   messageCount: z.number().nullable().optional().catch(null),
   may: z.object({ rename: z.boolean(), picture: z.boolean(), delete: z.boolean(), addPeople: z.boolean(), openOrder: z.boolean() }),

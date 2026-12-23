@@ -76,7 +76,7 @@ const dayRecordSchema = z.object({
   closedFigures: cells,
   figuresNow: cells,
   differs: z.boolean(),
-  corrections: z.array(z.object({ id: z.string(), kind: z.enum(CORRECTION_KINDS), absenceCode: z.string().nullable(), minutesBefore: z.number(), minutesAfter: z.number(), reason: z.string(), at: z.string(), by: z.string() })),
+  corrections: z.array(z.object({ id: z.string(), kind: z.enum(CORRECTION_KINDS), absenceCode: z.string().nullable(), minutesBefore: z.number(), minutesAfter: z.number(), reason: z.string(), at: z.string(), by: z.string().nullable() })),
 })
 export type DayRecord = z.infer<typeof dayRecordSchema>
 

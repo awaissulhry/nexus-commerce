@@ -1,0 +1,61 @@
+{
+  "title": "Papers",
+  "customs": {
+    "way": "From {from} to {to}: over a customs border",
+    "by": {
+      "AGENT": "Our agent makes the customs papers. Give them the delivery note, the packing list and the commercial invoice.",
+      "US": "We make the customs papers here."
+    },
+    "ownRules": "This place has customs rules of its own: ask your customs agent before it leaves.",
+    "noCountry": "The address has no country",
+    "noCountryText": "Fill it in: then the app knows whether it crosses a customs border."
+  },
+  "paper": {
+    "NOTE": "Delivery note",
+    "DECLARATION": "EU declaration",
+    "DECLARATION_of": "EU declaration of {product}",
+    "LEAFLET": "Leaflet for the user",
+    "LEAFLET_of": "Leaflet for the user of {product}",
+    "CUSTOMS_INVOICE": "Commercial invoice for customs",
+    "POSTAL_FORM": "Postal customs form",
+    "EXPORT_ENTRY": "Export declaration"
+  },
+  "state": {
+    "THERE": "there",
+    "law": "It can not leave without it. This is the law.",
+    "byPacking": "The packing makes it",
+    "afterPacking": "Once it is packed",
+    "AGENT": "Our agent makes it",
+    "passable": "The EU asks it. This goes to {country}: it may leave without it, and you say why."
+  },
+  "by": {
+    "PACKING": "Still to make",
+    "QUALITY": "Quality makes it",
+    "CUSTOMS": "Who makes our customs papers makes it",
+    "AGENT": "Our agent makes it"
+  },
+  "act": {
+    "make": "Make it…",
+    "ask": "Ask for it…",
+    "askQuality": "Ask Quality…",
+    "asked": "asked",
+    "busy": "One moment…"
+  },
+  "asked": {
+    "now": "{name} was asked. They see it under their tasks.",
+    "nobody": "Nobody here may make it yet. The question waits; give somebody the right in Settings.",
+    "failed": "It was not asked. Try again.",
+    "at": "{name} was asked, {when}",
+    "waits": "asked, {when}, nobody has it yet"
+  },
+  "site": {
+    "unsaid": "{site} does not say its country",
+    "taken": "The app takes the company’s: {country}. Customs ask where the box really leaves from.",
+    "say": "Say it…",
+    "other": "{site} says {from}, the company stands in {other}",
+    "otherTaken": "The app takes {from}. If the box leaves from somewhere else, change the address of the site first."
+  },
+  "border": {
+    "unread": "Its customs papers could not be read. Look at the shipment before you send it on."
+  }
+}

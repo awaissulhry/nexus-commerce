@@ -41,6 +41,7 @@ import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-do
 import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { endOfDay, valueStockAsOf } from '../costing/valuation/valuation'
 import { invoicedOf, readDdts, shippedOf } from '../invoicing/from-shipment/store'
+import { NOTES_TO_BILL } from '../shipping/warehouse-parts/store'
 import { dateOf, dayOf, type CompanyRow, type Reader } from './store'
 // B-W2b-408: the accountant's bridge (the journals switch and entries, cost of goods sold and variances, VAT registers).
 import { readBridgeFacts, type BridgeFacts } from './journals/facts'
@@ -132,7 +133,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
   const rejected = invoices.filter((invoice) => invoice.status === 'REJECTED').map((invoice) => ({ id: invoice.id, number: invoice.number }))
 
   // Every shipment invoiced: the DDTs of the month's shipped goods that an issued invoice does not wholly bill.
-  const ddts = await readDdts(db, { companyId: company.id, documentDate: inPeriod(period), cancellations: { none: {} }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }, 5000)
+  const ddts = await readDdts(db, { companyId: company.id, documentDate: inPeriod(period), cancellations: { none: {} }, ...NOTES_TO_BILL }, 5000)
   const open = notInvoiced(await shippedOf(db, ddts), await invoicedOf(db, ddts.map((ddt) => ddt.id))).filter((row) => row.notInvoiced.gt(0))
   const openDdts = ddts.filter((ddt) => open.some((row) => row.ddtId === ddt.id)).map((ddt) => ({ ddtId: ddt.id, number: ddt.number }))
 

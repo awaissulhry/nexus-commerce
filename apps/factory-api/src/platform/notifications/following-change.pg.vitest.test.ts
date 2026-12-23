@@ -19,6 +19,7 @@ import { callerFor, command } from '../../core/command'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { productionTwoBrands, twoBrandIds, twoBrandSessions, type ProductionTwoBrands } from '../../modules/production/testing/two-brands'
+import { officeQuotes } from '../email-out/digest/message-text'
 import { systemContext } from '../outbox/system'
 import { ensureThread, writeMessage, type MessageInput } from '../threads/threads'
 import { fanOut } from './fan-out'
@@ -37,6 +38,7 @@ import { fanOut } from './fan-out'
  *              order's followers through its floor note ("WO-…: its order SO-… changed — …"); never a muted follow;
  *   THE WALL   a person limited to Brand Beta who follows Alpha's order or work order is told nothing; a mixed work order's note only
  *              people of every customer; a work order's face never names another customer's order;
+ *   LOST       who lost the right to see orders is told nothing of one they followed or were mentioned on, and no mail quotes it to them;
  *   SAME AS    a person's own note and any other system note keep their words and batch.
  *
  * Every name and number is made up. Run with `node scripts/factory/run-pg-tests.mjs platform/notifications/following-change`.
@@ -45,13 +47,15 @@ import { fanOut } from './fan-out'
 const ns = 'sa051-bell'
 const ids = twoBrandIds(ns)
 const PERMISSIONS: Permission[] = ['home.view', 'threads.read', 'threads.post', 'orders.view', 'workorders.view', 'workorders.manage']
+/** The same people's right after somebody took their orders away: they still read conversations. */
+const SEES_NO_ORDERS = PERMISSIONS.filter((permission) => permission !== 'orders.view')
 const SESSIONS: Record<string, SessionContext> = twoBrandSessions(ids.tenantId, ids.a, ids.b, PERMISSIONS)
 
 /** The office people (one made-up role): who made the change, the supervisor, the customer's backup, a muted follower, people
- * limited to Alpha and to Beta, and the factory (every customer). */
-const PEOPLE = { actor: newId(), supervisor: newId(), backup: newId(), muted: newId(), alphaRep: newId(), betaRep: newId(), factory: newId() } as const
+ * limited to Alpha and to Beta, the factory (every customer), and `lost`: follows Alpha's order from before their role lost orders.view. */
+const PEOPLE = { actor: newId(), supervisor: newId(), backup: newId(), muted: newId(), alphaRep: newId(), betaRep: newId(), factory: newId(), lost: newId() } as const
 type Person = keyof typeof PEOPLE
-const REACH: Record<Person, 'all' | 'a' | 'b'> = { actor: 'all', supervisor: 'all', backup: 'all', muted: 'all', alphaRep: 'a', betaRep: 'b', factory: 'all' }
+const REACH: Record<Person, 'all' | 'a' | 'b'> = { actor: 'all', supervisor: 'all', backup: 'all', muted: 'all', alphaRep: 'a', betaRep: 'b', factory: 'all', lost: 'all' }
 
 let db: MigratedDatabase
 let database: FactoryDatabase
@@ -126,17 +130,19 @@ beforeAll(async () => {
   // The office people: one made-up role, each person's reach in their assignment (every customer, Alpha only, Beta only).
   const roleId = newId()
   await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions) VALUES ($1, $2, 'custom.sa051_bell', 'Made-up sales and production office', 'OFFICE', $3)`, [roleId, w.tenantId, PERMISSIONS])
+  const lostRoleId = newId()
+  await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions) VALUES ($1, $2, 'custom.sa051_lost', 'Made-up office that sees no orders', 'OFFICE', $3)`, [lostRoleId, w.tenantId, SEES_NO_ORDERS])
   for (const person of Object.keys(PEOPLE) as Person[]) {
     const parties = REACH[person] === 'all' ? [] : [REACH[person] === 'a' ? w.a.partyId : w.b.partyId]
     await admin('INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, $5)', [PEOPLE[person], w.tenantId, `sa051-${person.toLowerCase()}@example.com`, `Made-up ${person}`, 'ACTIVE'])
-    await admin('INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, $5, $6)', [newId(), w.tenantId, PEOPLE[person], roleId, parties, new Date('2026-01-01T00:00:00.000Z')])
+    await admin('INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, $5, $6)', [newId(), w.tenantId, PEOPLE[person], person === 'lost' ? lostRoleId : roleId, parties, new Date('2026-01-01T00:00:00.000Z')])
   }
 
   // Who follows what: Alpha's order — who will make the change, its supervisor (ASSIGNEE: he follows by himself), a muted follower,
   // the person limited to Alpha, and one limited to Beta (a follow kept from before the limit); Alpha's work order — its supervisor and
   // the Beta-limited person; the mixed work order — the factory and the Alpha-limited person; Beta's work order — the factory. The
   // customer's backup follows nothing (he does not follow by himself).
-  for (const person of ['actor', 'alphaRep', 'betaRep'] as const) await follow(person, 'SalesOrder', w.a.salesOrderId)
+  for (const person of ['actor', 'alphaRep', 'betaRep', 'lost'] as const) await follow(person, 'SalesOrder', w.a.salesOrderId)
   await follow('supervisor', 'SalesOrder', w.a.salesOrderId, { reason: 'ASSIGNEE' })
   await follow('muted', 'SalesOrder', w.a.salesOrderId, { muted: true })
   await follow('supervisor', 'WorkOrder', w.a.workOrderId, { reason: 'ASSIGNEE' })
@@ -247,6 +253,44 @@ describe('B-SA-051: ONE bell item per change of an order, never to who made it',
     expect(row!.params).not.toHaveProperty('what')
     const [event] = await admin(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' AND "correlationId" = $2`, [w.tenantId, plain])
     for (const key of ['causedById', 'orderId', 'stillToDo']) expect(event!.payload).not.toHaveProperty(key)
+  })
+
+  it('who lost the right to see orders is told nothing of one: no bell for the follow they kept, none for a mention, no words in a mail', async () => {
+    const correlationId = `sa051-lost-${newId()}`
+    const words = 'Made-up: the lining of this order waits for a yes.'
+    await writeNotes(correlationId, [{ type: 'SalesOrder', id: w.a.salesOrderId, body: words }])
+    const followed = await fanOutChange(correlationId)
+    const [message] = await admin<{ id: string; threadId: string }>(`SELECT id::text AS id, "threadId"::text AS "threadId" FROM "Message" WHERE "tenantId" = $1 AND "bodyText" = $2`, [w.tenantId, words])
+    // A mention written while they still had the right, told after it was gone.
+    const mentions = (['lost', 'factory'] as const).map((person): EventEnvelope => ({
+      eventId: newId(),
+      type: 'thread.user_mentioned',
+      version: 1,
+      context: 'threads',
+      tenantId: w.tenantId,
+      companyId: w.companyId,
+      siteId: null,
+      subject: message!.threadId,
+      correlationId,
+      causationId: null,
+      source: 'test',
+      occurredAt: new Date().toISOString(),
+      payload: { threadId: message!.threadId, messageId: message!.id, recordType: 'SalesOrder', recordId: w.a.salesOrderId, userId: PEOPLE[person], authorId: PEOPLE.actor },
+    }))
+    for (const event of mentions) await fanOut(callerFor(database, systemContext(w.tenantId, `sa051-fan-${event.eventId}`)), event)
+    const told = [...followed, ...mentions.map((event) => event.eventId)]
+    expect(await bellOf('lost', told)).toEqual([])
+    // The control: a follower and a mentioned person who see the order are told.
+    expect((await bellOf('supervisor', told)).map((row) => row.category)).toEqual(['FOLLOWING'])
+    expect((await bellOf('factory', told)).map((row) => row.category)).toEqual(['MENTION'])
+    // The mail (as it happens, or the day's): a notice from before keeps its line, its words are read again for its reader.
+    const quoted = (permissions: readonly Permission[], personId: string) =>
+      database.withScope({ audience: 'office', tenantId: w.tenantId, actorId: personId }, async (client) => {
+        const notice = { id: newId(), params: { messageId: message!.id } }
+        return (await officeQuotes(client, { audience: 'office', tenantId: w.tenantId, grants: [{ permissions: [...permissions], companies: 'all', sites: 'all', parties: 'all' }] }, personId, [notice])).get(notice.id) ?? null
+      })
+    expect(await quoted(SEES_NO_ORDERS, PEOPLE.lost)).toBeNull()
+    expect(await quoted(PERMISSIONS, PEOPLE.factory)).toBe(words)
   })
 
   it('writes a change note only as the system’s internal note, on its own order’s thread or a work order’s', async () => {

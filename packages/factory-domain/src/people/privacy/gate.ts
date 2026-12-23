@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import { MONITORING_BASES, REFERENCE_MAX, isMonitoringBasis, type MonitoringBasis, type ScanSubject } from '../../production/settings/monitoring'
+import { basisFits, ITALIAN_BASES, legalBasisProblems, REFERENCE_MAX, isMonitoringBasis, type MonitoringBasis, type ScanSubject } from '../../production/settings/monitoring'
 import { takesBodyBasis, type GatePurpose } from './purposes'
 
 /**
@@ -23,6 +23,9 @@ import { takesBodyBasis, type GatePurpose } from './purposes'
  * (when, who, why) and never asks for a code: narrowing is always allowed. A gate's basis, notice and assessment never
  * change while it is on: a new basis is off, then on again (a new row). Leads may see one person's figures only where
  * the recorded basis covers leads (PERFORMANCE on an agreement or an authorisation); widening that asks for a code.
+ *
+ * A site outside Italy has one basis for every purpose, a plain fact: the workers got the letter on a day (WORKERS_INFORMED,
+ * ../../production/settings/monitoring). The three answers of the Italian article are only for a site in Italy.
  */
 
 export const GATE_LAW: Readonly<Record<GatePurpose, string>> = Object.freeze({
@@ -74,6 +77,8 @@ export interface GateFacts {
   readonly dpia: { readonly id: string; readonly versionNo: number; readonly reviewDueOn: string | null } | null
   /** The site's legal basis in Production › Settings (B-W1-37), or null. */
   readonly siteBasis: { readonly kind: MonitoringBasis; readonly reference: string } | null
+  /** The site stands in Italy: the article's three answers; elsewhere the day the workers got the letter. */
+  readonly inItaly: boolean
   /** Who the site's floor records name. */
   readonly scanSubject: ScanSubject
   /** Today (YYYY-MM-DD, Europe/Rome). */
@@ -98,12 +103,15 @@ export const MISSING_WORDS: Readonly<Record<MissingCode, string>> = Object.freez
   SITE_BASIS: "Record the site's legal basis in Production › Settings first: a union agreement, the Ispettorato's authorisation or counsel's written opinion (Statuto art. 4 c.1).",
 })
 
+const LETTER_MISSING = 'Say in Production › Settings first when the workers got the letter that says what the floor writes down about them.'
+
 /** What switching a purpose on at a site needs, and what is missing (the People settings screen's words). */
 export function gateReadiness(facts: GateFacts): GateReadiness {
   const missing: { code: MissingCode; words: string }[] = []
   if (!facts.workerNotice) missing.push({ code: 'WORKER_NOTICE', words: MISSING_WORDS.WORKER_NOTICE })
   if (!facts.dpia) missing.push({ code: 'DPIA', words: MISSING_WORDS.DPIA })
-  if (facts.purpose === 'PERFORMANCE' && !facts.siteBasis) missing.push({ code: 'SITE_BASIS', words: MISSING_WORDS.SITE_BASIS })
+  // A basis of the other side of the border (the site's address changed country since) carries no new decision.
+  if (facts.purpose === 'PERFORMANCE' && !(facts.siteBasis && basisFits(facts.siteBasis.kind, facts.inItaly))) missing.push({ code: 'SITE_BASIS', words: facts.inItaly ? MISSING_WORDS.SITE_BASIS : LETTER_MISSING })
   const notes: string[] = []
   if (facts.dpia?.reviewDueOn && facts.dpia.reviewDueOn < facts.today) notes.push(`The impact assessment (version ${facts.dpia.versionNo}) was due for review on ${facts.dpia.reviewDueOn}: review it (GDPR art. 35(11)).`)
   if (facts.purpose === 'PERFORMANCE' && facts.scanSubject === 'STATION') notes.push("This site's floor records name the station only: no work figure about one person is recorded here.")
@@ -166,19 +174,23 @@ export function switchOnProblems(input: SwitchOnInput): Issue[] {
   if (takesBodyBasis(facts.purpose)) {
     const kind = input.basis?.kind
     const reference = input.basis?.reference
-    if (!isMonitoringBasis(kind)) {
-      problems.push({
-        path: 'body/basis/kind',
-        message:
-          facts.purpose === 'FLOOR_CHAT'
-            ? `Choose the basis kept for the floor chat (${MONITORING_BASES.join(', ')}): counsel's written opinion, or an agreement with the workers' representatives if the company has one.`
-            : `Choose the basis kept for attendance (${MONITORING_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.`,
-      })
-    }
-    if (typeof reference !== 'string' || !filled(reference)) {
-      problems.push({ path: 'body/basis/reference', message: "Give the reference: the opinion's author and date, or the agreement's number and date." })
-    } else if (reference.trim().length > REFERENCE_MAX) {
-      problems.push({ path: 'body/basis/reference', message: `Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.` })
+    if (!facts.inItaly) {
+      problems.push(...legalBasisProblems(input.basis ? { kind: String(kind ?? ''), reference: typeof reference === 'string' ? reference : '' } : null, false, 'body/basis'))
+    } else {
+      if (!isMonitoringBasis(kind) || !basisFits(kind, true)) {
+        problems.push({
+          path: 'body/basis/kind',
+          message:
+            facts.purpose === 'FLOOR_CHAT'
+              ? `Choose the basis kept for the floor chat (${ITALIAN_BASES.join(', ')}): counsel's written opinion, or an agreement with the workers' representatives if the company has one.`
+              : `Choose the basis kept for attendance (${ITALIAN_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.`,
+        })
+      }
+      if (typeof reference !== 'string' || !filled(reference)) {
+        problems.push({ path: 'body/basis/reference', message: "Give the reference: the opinion's author and date, or the agreement's number and date." })
+      } else if (reference.trim().length > REFERENCE_MAX) {
+        problems.push({ path: 'body/basis/reference', message: `Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.` })
+      }
     }
     if (input.basisCoversLeads) problems.push({ path: 'body/basisCoversLeads', message: `Leads see one person's figures only under the PERFORMANCE purpose; ${facts.purpose === 'FLOOR_CHAT' ? 'the floor chat' : 'attendance'} has no such choice here.` })
   } else if (input.basis !== undefined && input.basis !== null) {
@@ -186,7 +198,7 @@ export function switchOnProblems(input: SwitchOnInput): Issue[] {
   }
   const basis = basisForSwitchOn(input)
   if (input.basisCoversLeads && facts.purpose === 'PERFORMANCE' && basis && !LEADS_BASES.includes(basis.kind)) {
-    problems.push({ path: 'body/basisCoversLeads', message: "Counsel's opinion does not cover leads: only an agreement with the RSU or RSA, or the Ispettorato's authorisation, can let leads see one person's figures." })
+    problems.push({ path: 'body/basisCoversLeads', message: `${facts.inItaly ? "Counsel's opinion" : 'The letter to the workers'} does not cover leads: only an agreement with the RSU or RSA, or the Ispettorato's authorisation, can let leads see one person's figures.` })
   }
   if (input.leadsSeeFigures && !input.basisCoversLeads) problems.push({ path: 'body/leadsSeeFigures', message: "Leads see one person's figures only where the recorded basis covers leads." })
   problems.push(...reasonProblems(input.reason, 'Say why this purpose opens at this site (kept in the audit log).'))

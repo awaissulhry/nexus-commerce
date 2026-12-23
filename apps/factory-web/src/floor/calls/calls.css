@@ -4,6 +4,13 @@
   gap: var(--nds-space-8);
   margin-block-end: var(--nds-density-gap);
 }
+/* Under the notice of somebody else's call, whose one button is the big one: a line of its own, and the button small at its start. */
+.fw-calls-below {
+  justify-items: start;
+  margin-block-start: var(--nds-space-24);
+  padding-block-start: var(--nds-space-16);
+  border-block-start: 1px solid var(--nds-border-strong);
+}
 .fw-call {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -41,6 +48,14 @@
 .fw-call :is(h2, p) {
   margin: 0;
 }
+/* The calls of a device where nobody is signed in: each with its lines and buttons apart. */
+.fw-call-alone {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-call-alone :is(p, h2) {
+  margin: 0;
+}
 .fw-call-who {
   font-size: calc(var(--nds-density-font-body) * 1.2);
   font-weight: var(--nds-font-weight-bold);
@@ -64,8 +79,48 @@
 .fw-call-since {
   font-variant-numeric: tabular-nums;
 }
+/* A person hurt whose call nobody has yet (view/NotSentYet.tsx): louder than every other card. */
+.fw-call-unsent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nds-space-8) var(--nds-space-12);
+  align-items: start;
+  padding: var(--nds-space-12);
+  border: 3px solid var(--nds-danger);
+  border-radius: var(--nds-density-radius);
+  background: var(--nds-danger-soft);
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-unsent > svg {
+  width: 32px;
+  height: 32px;
+  color: var(--nds-danger-text);
+}
+.fw-call-unsent p {
+  margin: 0;
+}
+.fw-call-unsent-goes {
+  font-weight: var(--nds-font-weight-regular);
+}
 .fw-call-state {
   font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-comers {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-again {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--nds-danger-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
 }
 .fw-call-acts {
   display: grid;

@@ -69,8 +69,15 @@ const ids = z.array(id()).min(1).max(BULK_MAX)
 const changed = { 200: output({ /** How many changed (the others were so already). */ changed: z.number().int(), /** Ids that are not the reader's. */ unknown: z.array(id()) }) }
 
 export const readContract = defineContract({
-  body: input({ /** These, or every unread one of a tab (⇧E). */ ids: ids.optional(), tab: z.enum(NOTIFICATION_TABS).optional(), read: z.boolean().default(true) }),
-  response: changed,
+  body: input({
+    /** These, or every unread one of a tab (⇧E). */
+    ids: ids.optional(),
+    tab: z.enum(NOTIFICATION_TABS).optional(),
+    read: z.boolean().default(true),
+    /** With `read: false`: the Undo of one press, exactly those it marked (the `at` it answered). */
+    readAt: instant().optional(),
+  }),
+  response: { 200: changed[200].extend({ /** The moment of this press: send it back as `readAt` to undo it. */ at: instant() }) },
 })
 export const doneContract = defineContract({ body: input({ ids, /** False: back on the list (Undo). */ done: z.boolean().default(true) }), response: changed })
 export const snoozeContract = defineContract({ body: input({ ids, /** Until then; null: until there is new activity on the record. */ until: instant().nullable() }), response: changed })

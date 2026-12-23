@@ -1,0 +1,168 @@
+/* The window "Pack…" (`fw-pww-`): layout only, DS tokens only (light and dark follow from them). On a phone the parts stand under each other. */
+
+.fw-pww {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+}
+.fw-pww-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-pww-step h3 {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pww-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-pww-line,
+.fw-pww-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-pww-line > svg,
+.fw-pww-box > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-pww-line > span,
+.fw-pww-boxname {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-pww small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pww-weight {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+}
+.fw-pww-weight input {
+  width: 72px;
+  text-align: right;
+}
+.fw-pww-boxes {
+  display: flex;
+  flex-direction: column;
+}
+.fw-pww-in {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 var(--nds-space-12);
+  list-style: none;
+}
+.fw-pww-in li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-6) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.fw-pww-in li:last-child {
+  border-bottom: 0;
+}
+.fw-pww-pic {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
+}
+.fw-pww-pic img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+.fw-pww-piece {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-pww-numbers,
+.fw-pww-courier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-pww-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-pww-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-pww-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  overflow-wrap: anywhere;
+}
+.fw-pww-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  cursor: pointer;
+}
+.fw-pww-tick > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.fw-pww-tick.is-warning {
+  border-color: var(--nds-warning-border, var(--nds-warning-strong));
+  background: var(--nds-warning-soft);
+}
+.fw-pww-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "Take back…" (areas/warehouse/leaving), a window of the same kind */
+.fw-leaving {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-leaving-notes {
+  margin: 0;
+  padding-inline-start: var(--nds-space-20);
+}
+/* One sentence is enough: the ready answers stand first. */
+.fw-leaving textarea {
+  min-height: 4.5rem;
+}
+
+.fw-leaving-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}

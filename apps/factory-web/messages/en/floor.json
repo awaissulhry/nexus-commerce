@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Language",
-      "body": "For this screen only. After sign-in the screen speaks your own language.",
       "signedIn": "Your language here until you sign out."
     },
     "idle": {
@@ -199,7 +198,8 @@
       "label": "Badge",
       "read": "Badge read",
       "scanOnly": "Scan it: a badge typed by hand is not taken.",
-      "noBadge": "No badge? Pick your name"
+      "noBadge": "No badge? Pick your name",
+      "phoneFirst": "Scan your badge once, then choose your PIN. No badge? The office prints one."
     },
     "names": {
       "title": "Pick your name",
@@ -219,14 +219,15 @@
       "clear": "Clear",
       "backspace": "Back",
       "notYou": "Not you?",
-      "forgot": "Forgot your PIN?"
+      "forgot": "Forgot your PIN?",
+      "none": "Never had a PIN? Ask the office for one."
     },
     "forgot": {
       "title": "Forgot your PIN?",
       "body": "Your team leader or the office resets it. You choose a new one at your next sign-in."
     },
     "problem": {
-      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader.",
+      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader. Did you never choose a PIN? Then go to the office.",
       "rateLimited": "Too many tries on this tablet. Wait a minute.",
       "unavailable": "The factory server does not answer. Try again.",
       "operatorActive": "Someone else is signed in on this tablet. Ask them to sign out.",
@@ -243,6 +244,12 @@
       "title": "Switch person",
       "body": "{name} is signed in. The next person types their PIN.",
       "cancel": "Keep the person signed in"
+    },
+    "first": {
+      "title": "Choose your own PIN",
+      "new": "Type 6 numbers that only you know",
+      "back": "Back",
+      "notYou": "Not you? Scan your own badge."
     },
     "change": {
       "title": "Choose a new PIN",
@@ -299,7 +306,6 @@
     "page": "Page {n} of {total}",
     "next": "Next",
     "previous": "Back",
-    "firstPage": "This is the first page.",
     "acknowledge": "I have read it",
     "sending": "Sending…",
     "means": "This records that you saw this notice. It does not sign anything else.",
@@ -425,7 +431,7 @@
     },
     "held": {
       "notice": "Read the notice first",
-      "coming": "Coming soon"
+      "coming": "This page does not open here"
     },
     "machine": "Machine problem",
     "clock": "Clock in & out",
@@ -470,7 +476,6 @@
     "action": {
       "cut": "Cut this hide",
       "workOrder": "Open at cutting",
-      "move": "Move here",
       "report": "Report a problem"
     },
     "hide": {
@@ -546,6 +551,11 @@
       "locked": "Do not use this machine: it was marked unsafe and waits for a technician to sign it safe.",
       "doNotUse": "Do not use this machine: the office set it do-not-use.",
       "retired": "This machine is retired: its tag no longer reports problems."
+    },
+    "page": {
+      "title": "Which basket?",
+      "body_one": "{count} basket is made from this page. Tap it to open it.",
+      "body_other": "{count} baskets are made from this page. Tap the one in your hands."
     }
   },
   "label": {
@@ -554,7 +564,7 @@
     "lot": "Lot",
     "batch": "Batch",
     "serial": "Serial",
-    "carton": "Carton",
+    "carton": "Box",
     "location": "Location",
     "workOrder": "Work order",
     "roll": "Fabric roll",
@@ -897,8 +907,6 @@
     "chat": "Chat",
     "me": "Me",
     "back": "Back",
-    "language": "Language: {name}",
-    "switchTo": "Switch to {name}",
     "problems_one": "{count} open problem",
     "problems_other": "{count} open problems"
   }

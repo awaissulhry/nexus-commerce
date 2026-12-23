@@ -40,6 +40,8 @@ import { addBrandPerson, BRAND_ALPHA_TEAM, teamMarkers } from './testing/two-bra
  *       before Send; its Buyer adds Your price and sends it; the office maps it by the line map (a quote: made to measure comes
  *       first as a quote; the logo carried, the sheet kept on the request); a second draft becomes an order and the customer's
  *       prices land on it by the map (no price key sent).
+ *   B05 packages: the office opens them for its customers; Brand Alpha asks for one, to its own customer's address; Brand Beta, whose own
+ *       door is open as well, finds nothing of it.
  *   T02 every GET route whose manifest audiences include `partner` or `link` — found BY AUDIENCE in the app's route registry,
  *       never by path prefix, so every later route is in the sweep by itself — called as Brand Beta with Brand Alpha's ids
  *       (partner routes with Beta's portal session, link routes with Beta's link session): each answers "not found" (or another
@@ -155,8 +157,17 @@ async function alphaIds(): Promise<Record<string, string[]>> {
     inspectionId: await ids(`SELECT DISTINCT i.id::text AS id FROM "Inspection" i JOIN "WorkOrderSize" c ON c."workOrderId" = i."workOrderId" WHERE c."partyId" = $1 ORDER BY 1 LIMIT 3`),
     // s4 (review #2): Brand Alpha's return rows (/portal/returns/:returnId/lines/:lineId…: its rows, their amounts and history).
     lineId: await ids(`SELECT l.id::text AS id FROM "ReturnLine" l JOIN "ReturnAuthorisation" r ON r.id = l."returnId" WHERE r."partyId" = $1 ORDER BY l.id LIMIT 3`),
+    // Packages a customer asks for: Brand Alpha's (GET /portal/packages/:packageId; B05 opens the door for both brands and asks for one).
+    packageId: await ids(`SELECT id::text AS id FROM "Package" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
   }
 }
+
+/** Where Brand Alpha's package goes (B05): its own customer's name and address and its word to the factory, made up. */
+const ALPHA_RECEIVER = { name: 'Alpha Riding Club Madeupton', lines: '9 Made-up Paddock Lane', word: 'Alpha asks: please put the red stickers on the box' } as const
+const packageMarkers = (): Marker[] => [
+  ...Object.values(ALPHA_RECEIVER).map((text) => ({ label: 'package', text })),
+  ...(G.alphaPackage ? [{ label: 'package id', text: G.alphaPackage as string }] : []),
+]
 
 /** owr-s2-9c: an office series in an answer (SEED-SO-0001, RQ-0012, SH-0004 …): the portal never reads one. */
 const OFFICE_SERIES = /\b(SO|RQ|SH)-\d/
@@ -562,10 +573,47 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
   })
   // ---- end B-CP-080
 
+  // ---- packages (a customer asks for "these pieces, to this address, with this courier"): closed until the company opens them. Opened here
+  // for BOTH brands, so what Brand Beta hears in T02 is the wall ("not found"), never only a closed door.
+  it('B05 packages: the office opens them; Brand Alpha asks for one with pieces of its own order, to an address of its own customer; Brand Beta’s door is open too and it finds nothing of it', async () => {
+    await stepped(w, P.owner)
+    await ok(P.owner, 'PUT', '/shipping/package-rules', { companyId: companyA(), portalOn: true, couriers: ['Made-up Express'] })
+    const free = ((await asBrand(alpha, seen, 'GET', '/portal/packages/pieces')).rows as Json[]).find((row) => row.state === 'READY' || row.state === 'SOON')
+    expect(free, 'Brand Alpha has a piece it may ask for').toBeDefined()
+    const asked = await asBrand(
+      alpha,
+      seen,
+      'POST',
+      '/portal/packages',
+      {
+        lines: [{ salesOrderLineId: free!.salesOrderLineId, size: free!.sizeKey, quantity: 1 }],
+        boxes: [],
+        to: { from: 'TYPED', name: ALPHA_RECEIVER.name, lines: ALPHA_RECEIVER.lines, postcode: '00100', city: 'Madeupton', country: 'IT', phone: null },
+        courier: { kind: 'FACTORY_PICKS', name: null },
+        whenNotReady: 'ASK',
+        wantedOn: null,
+        word: ALPHA_RECEIVER.word,
+      },
+      201,
+    )
+    G.alphaPackage = asked.package.id
+    await settle()
+    // The control: Alpha reads its own package with the address in it.
+    expect(JSON.stringify(await asBrand(alpha, seen, 'GET', `/portal/packages/${G.alphaPackage}`))).toContain(ALPHA_RECEIVER.name)
+    // Beta's own door is open (its list answers, with nothing in it); Alpha's package is "not found" to it, as an id nobody has.
+    for (const tab of ['mine', 'arrived']) expect(findMarkers(await asBrand(beta, seen, 'GET', `/portal/packages?tab=${tab}`), packageMarkers()), tab).toEqual([])
+    const walled = await asBrand(beta, seen, 'GET', `/portal/packages/${G.alphaPackage}`, undefined, 404)
+    const unknown = await asBrand(beta, seen, 'GET', `/portal/packages/${P3()}`, undefined, 404)
+    expect(walled.error.message).toBe(unknown.error.message)
+    // Alpha's Home after its own package: what Brand Beta's reads that follow (T02, T03) must not move (T05).
+    G.alphaHomeAfterDraft = await alphaHome()
+  })
+  // ---- end packages
+
   it('T02 every GET of the partner or link audience, found by audience in the route registry, called as Brand Beta with Brand Alpha’s ids: refused or empty of Brand Alpha', async () => {
     const ids = await alphaIds()
     const records = await alphaRecords(ids.orderId!)
-    const markers = await markersOf(w, BRAND_ALPHA, P1())
+    const markers = [...(await markersOf(w, BRAND_ALPHA, P1())), ...packageMarkers()]
     // owr-s2-9c: Alpha's request number from its row (the portal's answer names none now), so Beta still types it into the search.
     const words = [BRAND_ALPHA.tradeName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers())]
     const routes = w.h.app.factoryRouteManifest
@@ -726,9 +774,11 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const toBeta = w.h.ses.mails.filter((mail) => [...mail.to, ...mail.cc, ...mail.bcc].some((address) => betaAddresses.has(address.toLowerCase())))
     expect(toBeta.length).toBeGreaterThan(0)
     expect(toBeta.flatMap((mail) => findMarkers(mailText(mail.raw), alphaMarkers).map((found) => `${mail.templateKey} to ${mail.to.join(',')}: ${found}`))).toEqual([])
-    // The control: Alpha's mail carried its tech pack, and Alpha's portal lists the file on its order.
+    // The control: Alpha's mail carried its tech pack (known by what it holds: it leaves by a neutral name), and Alpha's portal lists the file
+    // on its order.
     const toAlpha = w.h.ses.mails.filter((mail) => mail.to.includes(BRAND_ALPHA.contact.email))
     expect(toAlpha.some((mail) => mailText(mail.raw).includes(BRAND_ALPHA.fileName))).toBe(true)
+    expect(toAlpha.filter((mail) => mail.raw.includes(BRAND_ALPHA.fileName))).toEqual([])
     expect(JSON.stringify(await asBrand(alpha, seen, 'GET', `/files?recordType=SalesOrder&recordId=${id('sales:SO1')}`))).toContain(BRAND_ALPHA.fileName)
   })
 
@@ -780,6 +830,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     alphaMarkers.push(...teamMarkers(BRAND_ALPHA_TEAM), ...((G.alphaDraftWords ?? []) as string[]).map((text) => ({ label: 'draft order', text })))
     if (G.factoryDesignerName) alphaMarkers.push({ label: 'factory designer name', text: G.factoryDesignerName as string })
     // ---- end B-CP-080
+    alphaMarkers.push(...packageMarkers())
     const betaMarkers: Marker[] = await markersOf(w, BRAND_BETA, P3())
     expect(alphaMarkers.length).toBeGreaterThan(20)
     expect(betaMarkers.length).toBeGreaterThan(10)

@@ -4,20 +4,23 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
+import { UNDO_NOTE as MOVE_UNDO_NOTE } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { INVENTORY_ADJUST, INVENTORY_ISSUE, INVENTORY_REVERSE, INVENTORY_SCRAP, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
-import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
+import { ACT_BACK_COMMAND, ACT_MOVES, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { reverseGroup } from '../issue/issue'
+import { reverseGroup, UNDO_NOTE as ISSUE_UNDO_NOTE } from '../issue/issue'
 import { mayPick } from '../issue/picking'
-import { readPickHeader, type Reader } from '../issue/store'
-import { assertWholeWarehouse, assertWholeWarehouseList, mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
+import { readAtWorkOrders, readPickHeader, shortAtWork, type Reader } from '../issue/store'
+import { assertWholeWarehouseList, mayAt, officeContextOf, reachesWholeWarehouse, stockContextOf, type StockContext } from '../ledger/access'
 import { reopenScrappedHide } from '../ledger/moves'
-import { LEDGER_SELECT, postMoves } from '../ledger/post-moves'
+import { askCountBack, COUNT_BACK_ASKED } from './count-back'
+import { LEDGER_SELECT, maySayGood, postMoves } from '../ledger/post-moves'
+import { backTakesOffHold } from '../locations-depth/moves'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { askAgainAfterUndoInCommand } from '../tasks/lifecycle'
 
@@ -30,7 +33,7 @@ import { askAgainAfterUndoInCommand } from '../tasks/lifecycle'
  *   back      the act's moves the other way round, in one command: material given comes back to its shelf (../issue, so what is cut stays
  *             cut and reservations hold again), a move, a correction, something thrown away, and a whole count with every line of it.
  *             inventory.reverse, or the person who did it, with the act's own right, for a few minutes. Refused in words when what it brought
- *             was used since.
+ *             was used since. A count that needed a second person asks one for its way back too (./count-back).
  */
 
 const MOVE = {
@@ -44,6 +47,10 @@ const MOVE = {
   receiptLine: { select: { receipt: { select: { id: true, number: true, supplierId: true } } } },
 } as const satisfies Prisma.StockMoveSelect
 type MoveRow = Prisma.StockMoveGetPayload<{ select: typeof MOVE }>
+
+/** What the ledger keeps as the why of a way back nobody said a word to. The app's own words, so no page shows them as a person's. */
+const NO_WORD = 'Taken back right after it was done.'
+const APP_NOTES: ReadonlySet<string> = new Set([NO_WORD, ISSUE_UNDO_NOTE, MOVE_UNDO_NOTE])
 
 /** Places whose stock is another record's: a workshop's kit, goods between two plants, a customer's place. */
 const OF_RECORD_KINDS: ReadonlySet<string> = new Set(['SUBCONTRACTOR', 'TRANSIT', 'CUSTOMER'])
@@ -75,39 +82,66 @@ async function wholeActs(db: Reader, siteIds: readonly string[], keys: readonly 
 }
 
 interface ActContext {
-  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null }>
+  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null }>
   readonly cut: ReadonlySet<string>
+  /** Acts (their first move) that gave more than their work still holds. */
+  readonly partBack: ReadonlySet<string>
   /** Moves a decision about bad material made: that record takes them back. */
   readonly decided: ReadonlySet<string>
 }
 async function contextOfActs(db: Reader, context: StockContext, acts: readonly (readonly MoveRow[])[]): Promise<ActContext> {
   const counted = acts.flatMap((moves) => (moves[0]!.reason === 'COUNT' ? [moves[0]!.reversalOfId ?? moves[0]!.id] : []))
-  const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, location: { select: { code: true } } } } } })
+  const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, approvalRequired: true, location: { select: { code: true } } } } } })
   const hides = unique(acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? moves.map((move) => move.hideId) : [])))
   const cuts = hides.length === 0 ? [] : await db.cutLog.groupBy({ by: ['hideId', 'workOrderId'], where: { hideId: { in: hides }, reversalOfId: null, reversals: { none: {} } }, _count: { _all: true } })
+  // What was given and is not back: all of it is still with its work, or a part came back on its own already.
+  const given = acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? [{ id: moves[0]!.id, open: moves.filter((move) => move.reversals.length === 0) }] : []))
+  const open = given.flatMap((act) => act.open)
+  const held = await readAtWorkOrders(db, unique(open.map((move) => move.workOrderId)), { itemId: { in: unique(open.map((move) => move.itemId)) } })
+  const isShort = (moves: readonly MoveRow[]): boolean =>
+    unique(moves.map((move) => move.workOrderId)).some((id) => shortAtWork(moves.filter((move) => move.workOrderId === id), held.filter((row) => row.workOrderId === id)).length > 0)
+  const partBack = new Set(given.flatMap((act) => (isShort(act.open) ? [act.id] : [])))
   // Those records are the office's: a tablet takes back only what it did itself, and it never makes one.
   const decided = context.audience === 'office' ? await db.ncrDispositionLine.findMany({ where: { stockMoveId: { in: acts.flatMap((moves) => moves.map((move) => move.id)) } }, select: { stockMoveId: true } }) : []
+  // The way back of a count that needed a second person: asked already, and how that count stands.
+  const big = unique(lines.map((line) => (line.count.approvalRequired ? line.count.id : null)))
+  const asked = big.length === 0 || context.audience !== 'office' ? [] : await db.auditLog.findMany({ where: { recordType: 'StockCount', recordId: { in: big }, action: COUNT_BACK_ASKED }, select: { recordId: true, after: true } })
+  const askedId = (row: (typeof asked)[number]): string => String((row.after as { countId?: unknown } | null)?.countId ?? '')
+  const answers = new Map((await db.stockCount.findMany({ where: { id: { in: unique(asked.map(askedId)) }, status: { not: 'CANCELLED' } }, select: { id: true, status: true } })).map((row) => [row.id, row.status]))
+  const secondOf = (count: { readonly id: string; readonly approvalRequired: boolean | null }): 'OPEN' | 'WAITS' | 'DONE' | null => {
+    if (!count.approvalRequired) return null
+    const states = asked.flatMap((row) => (row.recordId === count.id ? [answers.get(askedId(row))] : []))
+    return states.some((state) => state === 'APPLIED' || state === 'SIGNED_OFF') ? 'DONE' : states.some((state) => state !== undefined) ? 'WAITS' : 'OPEN'
+  }
   return {
     decided: new Set(decided.map((line) => line.stockMoveId!)),
-    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null }])),
+    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count) }])),
     cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
+    partBack,
   }
 }
+
+/** This person did all of it, a moment ago. */
+const isOwnNow = (context: StockContext, moves: readonly MoveRow[], now: Date): boolean =>
+  (context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)) &&
+  now.getTime() - moves[0]!.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000
 
 function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActContext, now: Date): ActBack {
   const first = moves[0]!
   const kind = actKindOf(first.reason)
   const right = RIGHT_OF[kind]
-  const mine = context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)
   return actBackOf({
     kind,
     isReversal: first.reversalOfId !== null,
     takenBack: moves.every((move) => move.reversals.length > 0),
     ofRecord: ofRecord(moves, facts.decided),
     cut: moves.some((move) => move.hideId !== null && facts.cut.has(`${move.hideId}|${move.workOrderId}`)),
+    partBack: facts.partBack.has(first.id),
     signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
+    second: facts.counts.get(first.id)?.second ?? null,
+    offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, itemKind: move.item.kind, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
     mayReverse: context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, first),
-    ownNow: mine && right !== undefined && mayAt(context, right, first) && now.getTime() - first.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000,
+    ownNow: isOwnNow(context, moves, now) && right !== undefined && mayAt(context, right, first),
   })
 }
 
@@ -197,7 +231,7 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
         workOrders: unique(moves.map((move) => (move.workOrderId ? work.get(move.workOrderId)?.number : null))),
         count: count ? { id: count.id, number: count.number, place: count.locationCode } : null,
         receipt: receipt ? { id: receipt.id, number: receipt.number, supplier: suppliers.get(receipt.supplierId) ?? '' } : null,
-        note: first.reason === 'COUNT' && !first.reversalOfId ? null : first.note,
+        note: (first.reason === 'COUNT' && !first.reversalOfId) || APP_NOTES.has(first.note ?? '') ? null : first.note,
         back: backOf(context, moves, facts, now),
       }
     }),
@@ -213,7 +247,8 @@ export async function stockHistory(caller: CommandCaller, query: HistoryQuery) {
   const where: Prisma.StockMoveWhereInput = {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput,
-      query.siteId ? { siteId: query.siteId } : {},
+      // No plant named: every plant of the company the screen works in, never another company's.
+      query.siteId ? { siteId: query.siteId } : context.companyId ? { companyId: context.companyId } : {},
       query.itemId ? { itemId: query.itemId } : {},
       query.itemColourId ? { itemColourId: query.itemColourId === 'none' ? null : query.itemColourId } : {},
       query.kind ? { reason: { in: [...REASONS_OF[query.kind]] as Prisma.EnumStockMoveReasonFilter['in'] } } : {},
@@ -230,21 +265,37 @@ const WHY: Readonly<Record<string, string>> = {
   TAKEN_BACK: 'It was taken back already.',
   ITS_PAGE: 'Its own page takes it back.',
   CUT: 'Something is cut from it already: it does not come back to the shelf.',
+  WAITS: 'Its way back is asked already: a second person says yes to it on the page Counts.',
+  QUALITY: 'It put these goods on hold. Only Quality says they are good after all.',
+  PART_BACK: 'A part of it is back on the shelf already. Return what is left of it with its work order.',
   SIGNED: 'The year-end inventory is signed: its numbers stay.',
   MAY_NOT: 'You may not take this back. Ask a colleague of the warehouse.',
 }
 const refuse = (why: string): DomainError => new DomainError(why === 'MAY_NOT' ? 'forbidden' : 'conflict', WHY[why] ?? why, [{ path: `refusal/${why}`, message: WHY[why] ?? why }])
+
+const unknownAct = () => new NotFoundError('Nothing of this kind happened here.')
+
+/**
+ * The brand wall of an act, before any other word about it: every work order of it is one this person reaches, and a move without work asks for
+ * the whole warehouse. Else it is an act nobody knows: that it is there, or what became of it, is not said.
+ */
+async function assertReachesAct(db: Reader, context: StockContext, permission: Permission, moves: readonly MoveRow[]): Promise<void> {
+  if (context.audience === 'office' && moves.some((move) => !move.workOrderId && !reachesWholeWarehouse(actorOf(context), permission, move))) throw unknownAct()
+  for (const id of unique(moves.map((move) => move.workOrderId))) {
+    const header = await readPickHeader(db, id)
+    if (!header || !mayPick(context, permission, header)) throw unknownAct()
+  }
+}
 
 /** POST /inventory/now/acts/:moveId/back: any move of the act names it. */
 export async function takeActBack(caller: CommandCaller, moveId: string, body: { readonly note?: string | null | undefined }, idempotencyKey?: string) {
   const context = stockContextOf(caller)
   const now = serverClock.now()
   const seen = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: MOVE })) : null
-  if (!seen) throw new NotFoundError('Nothing of this kind happened here.')
+  if (!seen) throw unknownAct()
   const permission = context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, seen) ? INVENTORY_REVERSE : (RIGHT_OF[actKindOf(seen.reason)] ?? INVENTORY_REVERSE)
-  if (!mayAt(context, permission, seen)) throw new NotFoundError('Nothing of this kind happened here.')
-  if (!seen.workOrderId) assertWholeWarehouse(context, permission, seen)
-  const note = body.note?.trim() || 'Taken back right after it was done.'
+  if (!mayAt(context, permission, seen)) throw unknownAct()
+  const note = body.note?.trim() || NO_WORD
   const base = `${ACT_BACK_COMMAND}:${idempotencyKey ?? `g-${newId()}`}`
   const { result } = await runCommand(
     caller,
@@ -253,6 +304,7 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       const { tx } = tools
       const moves = (await wholeActs(tx, [seen.siteId], [keyOf(seen)])).get(keyOf(seen)) ?? [seen]
       const first = moves[0]!
+      await assertReachesAct(tx, context, permission, moves)
       const facts = await contextOfActs(tx, context, [moves])
       const count = facts.counts.get(first.id)
       if (count) await tx.$queryRaw`SELECT id FROM "StockCount" WHERE id = ${count.id}::uuid FOR UPDATE`
@@ -261,9 +313,14 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       if (back.way === 'NONE') throw refuse(back.why)
       // What of it went back already on its own stays back.
       const open = moves.filter((move) => move.reversals.length === 0)
-      const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base) : await movesBack(tools, open, note, base)
+      const own = isOwnNow(context, moves, now)
+      if (back.second && count && context.audience === 'office') {
+        const waits = await askCountBack(tools, { tenantId: context.tenantId, actorId: context.actorId }, count.id, open, body.note?.trim() || null)
+        return { actId: first.id, kind: actKindOf(first.reason), moves: 0, count: { id: count.id, number: count.number }, waits }
+      }
+      const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base, own) : await movesBack(tools, open, note, base, own)
       tools.audit({ action: 'inventory.actTakenBack', recordType: count ? 'StockCount' : 'StockMove', recordId: count?.id ?? first.id, companyId: first.companyId, siteId: first.siteId, after: { kind: actKindOf(first.reason), of: open.map((move) => move.id), moves: posted, ...(count ? { number: count.number } : {}) }, reason: note })
-      return { actId: first.id, kind: actKindOf(first.reason), moves: posted.length, count: count ? { id: count.id, number: count.number } : null }
+      return { actId: first.id, kind: actKindOf(first.reason), moves: posted.length, count: count ? { id: count.id, number: count.number } : null, waits: null }
     },
     { ...COMMAND_SETTINGS, timeoutMs: 60_000 },
   )
@@ -271,7 +328,7 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
 }
 
 /** Material given (or brought back) goes the other way work order by work order, through the pick's own reversal. */
-async function workBack(tools: CommandTools, context: StockContext, permission: Permission, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
+async function workBack(tools: CommandTools, context: StockContext, permission: Permission, moves: readonly MoveRow[], note: string, base: string, own: boolean): Promise<string[]> {
   const parts = new Map<string, MoveRow>()
   for (const move of moves) if (!parts.has(partPrefixOf(move.idempotencyKey))) parts.set(partPrefixOf(move.idempotencyKey), move)
   const out: string[] = []
@@ -279,19 +336,24 @@ async function workBack(tools: CommandTools, context: StockContext, permission: 
   const sorted = [...parts.values()].sort((a, b) => (a.workOrderId! < b.workOrderId! ? -1 : a.workOrderId! > b.workOrderId! ? 1 : a.id < b.id ? -1 : 1))
   for (const [index, move] of sorted.entries()) {
     const header = await readPickHeader(tools.tx, move.workOrderId!)
-    if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
-    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}` })
+    if (!header || !mayPick(context, permission, header)) throw unknownAct()
+    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}`, own })
     out.push(...reversal.moves.map((row) => row.id))
   }
   return out
 }
 
-async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
-  const posted = await postMoves(
-    tools,
-    moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
-    { key: `${base}:0`, issuePath: () => 'body' },
-  )
+async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: string, base: string, own: boolean): Promise<string[]> {
+  const posted: { readonly id: string }[] = []
+  // A count of the whole house may have more lines than one post of the ledger holds.
+  for (let part = 0; part * ACT_MOVES < moves.length; part += 1) {
+    const some = moves.slice(part * ACT_MOVES, (part + 1) * ACT_MOVES)
+    posted.push(...(await postMoves(
+      tools,
+      some.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
+      { key: `${base}:${part}`, issuePath: () => 'body', holdSaid: own },
+    )))
+  }
   const first = moves[0]!
   if (first.reason === 'SCRAP') for (const hideId of unique(moves.map((move) => move.hideId))) await reopenScrappedHide(tools, { hideId, companyId: first.companyId, siteId: first.siteId }, note)
   if (first.reason === 'TRANSFER') await askAgainAfterUndoInCommand(tools, first.siteId, moves.map((move) => ({ itemId: move.itemId, lotId: move.lotId, hideId: move.hideId, fromLocationId: move.fromLocationId!, toLocationId: move.toLocationId!, postedAt: move.createdAt })))

@@ -53,6 +53,7 @@ export function startStateOf(preview: Pick<PrintPreview, 'state' | 'refused' | '
 export const PROBLEM_WORD_CODES = [
   'REVISION',
   'LABEL_TEMPLATE',
+  'LABEL_NUMBER',
   'WORK_CENTRES',
   'BOM',
   'CELLS',
@@ -103,6 +104,11 @@ export const PROBLEM_WORD_CODES = [
   'NO_CE_CLASS',
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
+  // Said by the server in both languages (`said`); these stand in when it does not.
+  'CUSTOMER_ASKS',
+  'OLD_VERSION',
+  'REST_WITHOUT_YES',
+  'CERTIFICATE_CHECK',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
@@ -120,6 +126,8 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   WAY_TWICE: ['line', 'department'],
   WAY_LAST_STAYS: ['line', 'department'],
   WAY_AT_CUTTING: ['lines'],
+  NO_LABEL: ['style'],
+  LABEL_NUMBER: ['style'],
 }
 
 /** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */
@@ -138,6 +146,12 @@ export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>):
     return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
   }
   return { key: `start.problem.${problem.code}`, params }
+}
+
+/** The product a problem's label is made for ("Make the standard label" beside it); null: another problem. */
+export const labelStyleOf = (problem: Pick<PrintProblem, 'code' | 'params'>): string | null => {
+  const styleId = problem.code === 'NO_LABEL' || problem.code === 'LABEL_NUMBER' ? problem.params?.styleId : undefined
+  return typeof styleId === 'string' ? styleId : null
 }
 
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */

@@ -1,5 +1,6 @@
 'use client'
 
+import { SpeedButton } from '../../../lib/record-thread/voice/view/SpeedButton'
 import { StoreImage } from '../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { DEAD_MARGIN_MS } from '../../../lib/store-address/address' // FR-10 (R3 #4): the one margin of a signed address
 import { useEffect, useRef, useState } from 'react'
@@ -218,6 +219,7 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
         <i style={{ inlineSize: `${Math.round(progressOf(at, seconds) * 100)}%` }} />
       </span>
       <span className="fw-fchat-sec">{seconds !== null ? voiceLengthOf(seconds) : t('feed.voice')}</span>
+      <SpeedButton audio={audio} words={{ t, key: 'feed.speed' }} />
       <audio
         ref={audio}
         src={file.src}

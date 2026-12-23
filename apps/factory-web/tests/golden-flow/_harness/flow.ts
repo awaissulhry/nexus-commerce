@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { words } from './words'
+import { messageKeys, words } from './words'
 
 /**
  * The browser golden flow's world on the browser side (B-W1-06): the stack's control endpoint (stack.ts), the people
@@ -384,6 +384,18 @@ export class Flow {
   /** A screenshot of the page, named after the stage, kept outside the repository. */
   async shot(page: Page, name: string): Promise<void> {
     this.shots += 1
+    // Wherever the flow takes a picture, no key stands in the place of words (a part whose words the page did not load).
+    const shown = await page.evaluate(() => {
+      const found: string[] = []
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = (node.textContent ?? '').trim()
+        if (/^[A-Za-z][\w-]*(\.[\w-]+)+$/.test(text)) found.push(text)
+      }
+      return found
+    }).catch(() => [] as string[])
+    const known = messageKeys()
+    expect(shown.filter((text) => known.has(text)), `${name}: keys in the place of words`).toEqual([])
     await page.screenshot({ path: `${this.out}/shots/${this.stage}-${String(this.shots).padStart(3, '0')}-${name}.png`, fullPage: true }).catch(() => {})
   }
 

@@ -1,13 +1,13 @@
 'use client'
 
-import type { CSSProperties, ReactElement, ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Clock, Ellipsis, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
 import { TEAMS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { departmentToneClass, departmentToneOf, fixedDepartments } from '../../../../lib/department/model'
-import { useScopedT, useT } from '../../../../lib/i18n/provider'
+import { useLocale, useScopedT, useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -19,7 +19,10 @@ import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFil
 import { listFilter } from '../../../../list-frame/filters/model'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'
 import { PageBand } from '../../../people/structure/parts/PageBand'
-import type { BoardDept } from '../api'
+import { ProductionTabs } from '../../_shared/view/ProductionTabs'
+import type { BoardDept, TeamFace } from '../api'
+import type { PersonNow, TeamsNow } from '../now-api'
+import { dayWords, freePeople, personOf, TEAMS_NOW_NS, whenWords } from '../now-model'
 import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type Mark, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../people/structure/structure.css'
@@ -61,6 +64,12 @@ export interface TeamsBoardViewModel {
   readonly hands?: boolean
   /** N33: the filter bar's term. */
   readonly f?: string
+  /** Who has what now (GET /production/now/teams); null: not this reader's, or not read yet: the faces stand as before. */
+  readonly now?: TeamsNow | null
+  /** This reader gives baskets to people (production.dispatch.manage). */
+  readonly gives?: boolean
+  /** May not make a team, and asks who may. */
+  readonly asksTeam?: boolean
 }
 
 export interface TeamsBoardViewActions {
@@ -76,6 +85,13 @@ export interface TeamsBoardViewActions {
   readonly onEditTeam: (teamId: string) => void
   readonly onDismissNotice: () => void
   readonly onFilter?: (term: string) => void
+  /** "Give…" beside a person with nothing in hand. */
+  readonly onGiveBasket?: (person: PersonNow) => void
+  /** "Share out…": every such person at once. */
+  readonly onShareOut?: () => void
+  readonly onAskNewTeam?: () => void
+  /** An order's card dropped on a team: that team gets the order. */
+  readonly onDropOrder?: (card: CardModel, team: TeamFace) => void
 }
 
 const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
@@ -87,6 +103,8 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
   // owr-s3-fin3: the notice in the board's words, or in the namespace its key names (the unit window's "The profile is saved.")
   const tNotice = useScopedT(BOARD_NS)
   const room = useRoomWidth(roomOf, 'wide')
+  const tn = useT(TEAMS_NOW_NS)
+  const free = freePeople(model.now ?? null).length
   const board = model.board
   const narrow = room.value === 'narrow'
   // N33 (the Owner, 2026-12-17: "a collapsible filter bar"): over the columns; the head line keeps the numbers of the whole board.
@@ -102,6 +120,7 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
   return (
     <div className="fw-tm" ref={room.ref}>
       <PageBand title={t('head.title')} meta={<span>{t('head.subtitle')}</span>} />
+      <ProductionTabs active="teams" />
 
       <div className={`fw-fs-ans ${board && board.noTeam > 0 ? 't-yellow' : 't-emerald'}`}>
         <span className="fw-fs-ans-i" aria-hidden>
@@ -132,6 +151,7 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
                   </>
                 ) : null}
                 {'.'}
+                {free > 0 ? ` ${tn('head.free', { count: free })}` : null}
               </>
             ) : model.state === 'reading' ? (
               <Skeleton width={240} height={14} />
@@ -139,10 +159,21 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
           </p>
         )}
         <span className="fw-fs-ans-c">
+          {model.gives && free > 0 && (model.now?.waiting.length ?? 0) > 0 ? (
+            <Button size="sm" variant="primary" onClick={() => actions?.onShareOut?.()}>
+              <ArrowRightLeft size={14} aria-hidden />
+              {tn('share.open')}
+            </Button>
+          ) : null}
           {model.rights.newTeam ? (
             <Button size="sm" onClick={() => actions?.onNewTeam()}>
               <Plus size={14} aria-hidden />
               {t('head.newTeam')}
+            </Button>
+          ) : model.asksTeam ? (
+            <Button size="sm" onClick={() => actions?.onAskNewTeam?.()}>
+              <Plus size={14} aria-hidden />
+              {tn('newTeam.ask')}
             </Button>
           ) : model.rights.give ? null : (
             <Tag tone="neutral" className={chipClassOf('neutral')}>
@@ -203,11 +234,59 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
           ))}
         </div>
       )}
+      {model.hands && model.now && !model.now.named ? <p className="fw-tm-quiet">{tn('noNames')}</p> : null}
       <p className="fw-tm-privacy">
         <ShieldCheck size={14} aria-hidden />
         {t('privacy')}
       </p>
     </div>
+  )
+}
+
+/** What a dragged card carries: its order (a card of another page, or a file, is not taken). */
+const DRAG_TYPE = 'application/x-factory-order'
+
+/** A team's people with the basket each has now: "Give…" beside who has nothing, a press on "…" opens their window. */
+function PeopleNow({ team, people, model, now, actions }: { readonly team: TeamFace; readonly people: readonly MemberModel[]; readonly model: TeamsBoardViewModel; readonly now: TeamsNow; readonly actions?: TeamsBoardViewActions }): ReactElement {
+  const t = useT(BOARD_NS)
+  const tn = useT(TEAMS_NOW_NS)
+  const locale = useLocale()
+  const line = (member: MemberModel, person: PersonNow | null): string => {
+    if (member.onLoan) return member.loan ? tn('person.loan', { line: member.loan.line, day: dayWords(member.loan.until) }) : t('people.onLoan')
+    if (!person) return tn('person.unknown')
+    const work = person.works[0]
+    const more = person.works.length + person.given.length - 1
+    const tail = more > 0 ? ` · ${tn('person.more', { count: more })}` : ''
+    if (work) return `${work.name} · ${tn(work.paused ? 'person.paused' : 'person.since', { when: whenWords(work.since, now.asOf, locale) })}${tail}`
+    if (person.given[0]) return `${person.given[0].name} · ${tn('person.given')}${tail}`
+    return tn(person.elsewhere ? 'person.elsewhere' : 'person.free')
+  }
+  return (
+    <ul className="fw-tm-now" aria-label={t('people.label', { team: team.name })}>
+      {people.map((member) => {
+        const person = personOf(now, member.employeeId)
+        const free = person?.free === true && !member.onLoan
+        return (
+          <li key={member.employeeId} data-free={free || undefined}>
+            <PeoplePicture source={{ name: member.name, who: 'person' }} size="sm" nameBeside />
+            <span className="fw-tm-col-t">
+              <b>
+                <bdi>{member.name}</bdi>
+              </b>
+              <span className="fw-tm-col-sub">{line(member, person)}</span>
+            </span>
+            {free && model.gives ? (
+              <Button size="sm" variant="primary" aria-label={tn('person.giveTo', { name: member.name })} onClick={() => actions?.onGiveBasket?.(person)}>
+                {tn('person.give')}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="quiet" className="icon" aria-haspopup="dialog" aria-label={t('people.open', { name: member.name })} onClick={() => actions?.onPerson?.(member, { id: team.id, name: team.name })}>
+              <Ellipsis size={15} aria-hidden />
+            </Button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -222,6 +301,7 @@ function Fact({ n, children }: { n: ReactNode; children: ReactNode }): ReactElem
 
 function TeamColumn({ column, model, actions }: { column: ColumnModel; model: TeamsBoardViewModel; actions?: TeamsBoardViewActions }): ReactElement {
   const t = useT(BOARD_NS)
+  const [over, setOver] = useState(false)
   const team = column.team
   const name = team?.name ?? t('column.none')
   const load = column.load
@@ -238,7 +318,28 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
     )
   }
   return (
-    <section className={`fw-tm-col${team ? '' : ' is-none'}`} aria-label={name}>
+    <section
+      className={`fw-tm-col${team ? '' : ' is-none'}`}
+      aria-label={name}
+      data-over={over || undefined}
+      onDragOver={
+        team && model.rights.give
+          ? (event) => {
+              if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
+              event.preventDefault()
+              setOver(true)
+            }
+          : undefined
+      }
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false)
+        const card = model.board?.columns.flatMap((one) => one.cards).find((one) => one.orderId === event.dataTransfer.getData(DRAG_TYPE))
+        if (!team || !card) return
+        event.preventDefault()
+        actions?.onDropOrder?.(card, team)
+      }}
+    >
       <header className="fw-tm-col-h">
         {team && profile ? (
           <>
@@ -249,7 +350,7 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
                 <span className="fw-tm-col-sub">{team.leader ? t('column.leader', { name: team.leader.name }) : t('column.noLeader')}</span>
               </span>
             </Link>
-            {model.rights.newTeam ? (
+            {model.rights.editTeam ? (
               <Button size="sm" variant="quiet" className="icon" onClick={() => actions?.onEditTeam(team.id)} aria-label={t('column.edit', { team: team.name })} title={t('column.edit', { team: team.name })}>
                 <Pencil size={16} aria-hidden />
               </Button>
@@ -286,7 +387,10 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
           {column.marks.filter((mark) => !LOAD_MARKS.includes(mark.code)).map(flag)}
         </div>
       ) : null}
-      {team && column.people && column.people.length > 0 ? (
+      {/* what each has now, where the site shows names; else the faces */}
+      {team && column.people && column.people.length > 0 && model.now?.named ? (
+        <PeopleNow team={team} people={column.people} model={model} now={model.now} actions={actions} />
+      ) : team && column.people && column.people.length > 0 ? (
         <ul className="fw-tm-ppl" aria-label={t('people.label', { team: team.name })}>
           {column.people.map((member) => {
             const first = member.name.split(' ')[0] ?? member.name
@@ -323,7 +427,7 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
       ) : (
         <ul className="fw-tm-cards" aria-label={t('column.orders', { team: name })}>
           {column.cards.map((card) => (
-            <li key={card.orderId}>
+            <li key={card.orderId} draggable={model.rights.give && team === null} onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, card.orderId)}>
               <OrderCard card={card} hasTeam={team !== null} model={model} onGive={() => actions?.onGive(card)} />
             </li>
           ))}

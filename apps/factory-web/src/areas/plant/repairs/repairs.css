@@ -1,0 +1,59 @@
+/*
+ * Machines & safety › Repairs LAYOUT: the tabs with the page's acts, the counts, one row for one machine, the windows' forms. The controls
+ * are the design system's; semantic tokens only.
+ */
+.fw-repair { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-repair-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.fw-repair-acts, .fw-repair-row-acts, .fw-repair-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-repair-hint { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-repair-two { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-repair-wait { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-14); }
+
+.fw-repair-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
+.fw-repair-tiles li { --rp-tone: var(--nds-text-2); border: 1px solid var(--nds-border); border-inline-start: 3px solid var(--rp-tone); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
+.fw-repair-tiles li[data-tone='danger'] { --rp-tone: var(--nds-danger); background: var(--nds-danger-soft); }
+.fw-repair-tiles li[data-tone='warning'] { --rp-tone: var(--nds-warning); }
+.fw-repair-tiles li[data-tone='info'] { --rp-tone: var(--nds-info); }
+.fw-repair-tiles li[data-tone='success'] { --rp-tone: var(--nds-success); }
+.fw-repair-tile { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); color: var(--nds-text); font-size: var(--nds-font-size-sm); text-decoration: none; border-radius: inherit; }
+.fw-repair-tile strong { font-size: var(--nds-font-size-xl); font-variant-numeric: tabular-nums; }
+.fw-repair-tile-icon { display: inline-flex; color: var(--rp-tone); }
+a.fw-repair-tile:hover { background: var(--nds-surface-sunken); }
+a.fw-repair-tile:focus-visible, .fw-repair-link:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+
+/* One grid for all rows, so the columns stand under each other whatever button a row has. */
+.fw-repair-rows { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.5fr) minmax(170px, 1.3fr) auto; margin: 0; padding: 0; list-style: none; }
+.fw-repair-heads, .fw-repair-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); font-size: var(--nds-font-size-sm); }
+.fw-repair-heads { padding-block: var(--nds-space-8); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.fw-repair-row { border-top: 1px solid var(--nds-border-subtle); }
+.fw-repair-row-acts { justify-content: flex-end; }
+.fw-repair-row-acts[data-file] { justify-content: space-between; font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-repair-link { display: inline-flex; align-items: center; gap: var(--nds-space-4); padding: 0; border: 0; background: none; color: var(--nds-link, var(--nds-primary)); font: inherit; font-size: var(--nds-font-size-xs); cursor: pointer; }
+.fw-repair-link:hover { text-decoration: underline; }
+
+.fw-repair-form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.fw-repair-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--nds-space-10); }
+.fw-repair-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-repair-label { flex-basis: 100%; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-repair-foot { margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-repair-photos { display: grid; gap: var(--nds-space-10); }
+.fw-repair-photos img { max-width: 100%; border-radius: var(--nds-radius-md); }
+
+/* One line for one check or one paper: how it stands, what it is, its press. */
+.fw-repair-lines { margin: 0; padding: 0; list-style: none; }
+.fw-repair-line { --rp-tone: var(--nds-text-2); display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.fw-repair-line[data-tone='danger'] { --rp-tone: var(--nds-danger); }
+.fw-repair-line[data-tone='warning'] { --rp-tone: var(--nds-warning); }
+.fw-repair-line[data-tone='success'] { --rp-tone: var(--nds-success); }
+.fw-repair-intro { display: flex; flex-direction: column; gap: var(--nds-space-2); padding: var(--nds-space-12) var(--nds-space-14); }
+.fw-repair-half { margin: 0; padding: var(--nds-space-8) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.fw-repair-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-12); align-items: start; }
+
+/* Narrow: the machine with its state, under it what is wrong, then the press over the whole width. */
+@media (max-width: 900px) {
+  .fw-repair-rows { grid-template-columns: minmax(0, 1fr); }
+  .fw-repair-heads { display: none; }
+  .fw-repair-row { gap: var(--nds-space-8); }
+  .fw-repair-row-acts { justify-content: flex-start; }
+  .fw-repair-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

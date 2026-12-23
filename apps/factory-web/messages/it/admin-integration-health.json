@@ -209,6 +209,10 @@
         "liftCatchUp": {
           "name": "Allineamento indirizzi sbloccati",
           "what": "Ogni notte: gli indirizzi sbloccati restano nella loro tabella."
+        },
+        "mailboxQueue": {
+          "name": "Email che aspettano la casella",
+          "what": "Ogni 5 minuti: le email che aspettano la tua casella partono appena il giorno ha posto. Dopo tre giorni una email non è partita."
         }
       },
       "emailIn": {
@@ -235,6 +239,10 @@
         "scanPending": {
           "name": "Scansione antivirus dei caricamenti in attesa",
           "what": "Ogni 5 minuti: si scansionano i caricamenti ancora in attesa della scansione antivirus."
+        },
+        "sweepDeleted": {
+          "name": "Contenuto dei file eliminati rimosso",
+          "what": "Ogni notte alle 03:35: si rimuove dall’archivio ciò che i file eliminati hanno lasciato."
         }
       },
       "imports": {
@@ -394,6 +402,10 @@
           "name": "Escalation chiamate di aiuto",
           "what": "Ogni minuto: una chiamata di aiuto del reparto a cui nessuno è arrivato passa all’ufficio dopo i minuti del suo tipo."
         },
+        "forgetRings": {
+          "name": "Vecchi squilli delle richieste di aiuto eliminati",
+          "what": "Ogni notte alle 03:20: quale telefono ha suonato per quale richiesta di aiuto si elimina dopo 90 giorni."
+        },
         "issueEscalation": {
           "name": "Segnalazioni dei clienti senza risposta",
           "what": "Ogni 15 minuti: una segnalazione di un cliente ancora senza risposta passa al vice (o ai responsabili di produzione) dopo 1 giorno lavorativo, al titolare e all'amministratore dopo 2, alle 08:00 ora dell'azienda."
@@ -478,6 +490,10 @@
           "name": "Controllo spedizioni in viaggio",
           "what": "Ogni giorno alle 07:10: le spedizioni senza notizie dal corriere o oltre il giorno previsto ricevono un'attività."
         },
+        "packageReminder": {
+          "name": "Promemoria per un pacco cambiato",
+          "what": "Ogni ora: al cliente che da due giorni non risponde a un pacco cambiato arriva un solo promemoria."
+        },
         "systemHolds": {
           "name": "Blocchi di sistema delle spedizioni",
           "what": "Ogni 30 minuti: i blocchi di sistema sulle spedizioni seguono le loro cause."
@@ -485,6 +501,10 @@
         "trackingPoll": {
           "name": "Controllo tracciamento colli",
           "what": "Ogni ora: si chiede al corriere dove sono i colli in viaggio."
+        },
+        "purgeBoxPhotos": {
+          "name": "Foto dei colli cancellate in tempo",
+          "what": "Ogni ora: la foto di un collo imballato è cancellata 12 mesi dopo che è stata fatta."
         }
       },
       "tasks": {
@@ -502,6 +522,12 @@
       "unknown": {
         "name": "{code}",
         "what": "Un processo ancora senza descrizione: non è nel catalogo dei processi."
+      },
+      "threads": {
+        "chatWaitSweep": {
+          "name": "Messaggi della chat non ancora partiti",
+          "what": "Ogni minuto: un messaggio della chat i cui dieci secondi sono passati e che nulla ha inviato parte ora."
+        }
       }
     },
     "jobState": {

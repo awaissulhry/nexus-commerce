@@ -54,12 +54,13 @@ describe('what the supplier reads', () => {
   })
   it('names our order, their paper, what is wrong and what is missing', () => {
     const text = troubleText(words())!
-    for (const part of ['your paper DN 4471', 'our order SEED-PO-0031', '- 12 PCS Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.', 'Please send us new ones.', '- 20 PCS Puller, Red', 'The order stays open']) expect(text).toContain(part)
+    for (const part of ['your paper DN 4471', 'our order SEED-PO-0031', '- 12 pcs Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.', 'Please send us new ones.', '- 20 pcs Puller, Red', 'The order stays open']) expect(text).toContain(part)
     expect(text).not.toMatch(/€|EUR|SO-/)
   })
   it('is Italian for who reads Italian; what is good is not said', () => {
     const text = troubleText(words({ language: 'it', missing: [], ask: 'CREDIT', word: 'Grazie.' }))!
     expect(text).toContain('Vi chiediamo una nota di credito.')
+    expect(text).toContain('- 12 pz Zip red, 40 cm')
     expect(text).toContain('Grazie.')
     expect(text).not.toContain('Manca')
   })

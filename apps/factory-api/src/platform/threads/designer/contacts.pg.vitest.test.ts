@@ -1,14 +1,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { twoLanguages } from '@nexus/factory-domain/threads/two-languages'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
-import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
+import { storeGeneratedFile } from '../../files/files'
 import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
 import { PARTNER_RULES } from '../../portal/notifications/rules'
+import { systemContext } from '../../outbox/system'
+import { inTenant } from '../../search/partner/testing/world'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
 import { setContact, stopContacts } from './office-contacts'
@@ -29,6 +33,7 @@ import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, 
 
 type Json = Record<string, any>
 const NS = 'descon'
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
 const CUSTOMER_WORDS = 'CUSTOMERWORDS 22 cm please'
 const OTHER_WORDS = 'CUSTOMERWORDS and one more thing'
 
@@ -69,6 +74,11 @@ beforeAll(async () => {
   h.clock.set(new Date())
   freshGuard(h)
   world = await s3World(h, NS)
+  // This buyer answers designs too: the right to approve is a role beside their own.
+  await inTenant(h, world, async (client) => {
+    const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: world.tenantId, key: 'partner-approve' } }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: world.people.buyer.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+  })
   buyer = await portalAs(h, world, world.people.buyer)
   R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   R.other = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
@@ -83,13 +93,18 @@ beforeAll(async () => {
   sales = new Browser(h.app)
   expect((await sales.signIn(NS, seller.email, seller.password)).status).toBe(200)
   await enrolTotp(h, sales)
+  // The app's lines are in each reader's own language: these two read English.
+  await admin(`UPDATE "User" SET locale = 'en' WHERE id = ANY($1::uuid[])`, [[designerId, salesId]])
   for (const orderId of [R.order, R.other]) await onOrder(h, world, 'SalesOrder', orderId, designerId)
+  // Sam follows the order: who follows it is told (the seed's own Sales follows it too), else everybody who may pass a thing on.
+  await onOrder(h, world, 'SalesOrder', R.order, salesId)
   await pooled(h, world, world.p1, designerId)
   const reply = await written(h, world, { type: 'SalesOrder', id: R.order }, { bodyText: 'Made-up: which size is the logo?', direction: 'OUTBOUND', channel: 'PORTAL' })
   R.thread = reply.threadId
   R.said = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, CUSTOMER_WORDS)
   R.more = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, OTHER_WORDS)
-  R.picture = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up both logos.jpg' })
+  // A picture with its bytes in the store: a finished design is copied from it.
+  R.picture = (await storeGeneratedFile(h.files, callerFor(h.database, systemContext(world.tenantId, newId())), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: 'Made-up both logos.png', contentType: 'image/png', body: PNG })).id
 }, 900_000)
 
 beforeEach(() => freshGuard(h))
@@ -290,15 +305,28 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 
   it("a finished design waits for the office; the customer's change comes back to the office, with its words, and goes to the designer with one press", async () => {
-    const ask = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is the design right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: false, language: 'en' }
+    const ask = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: twoLanguages({ it: 'Inventata: va bene la grafica?', en: 'Made-up: is the design right?' }), dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: false, language: 'en' }
     expect(await ok(designer.post('/approvals-out', ask, key()), 201)).toMatchObject({ request: null, url: null })
     const design = (await passes(sales)).find((pass) => pass.kind === 'DESIGN')!
     expect(design).toMatchObject({ state: 'WAITS', design: { fileId: R.picture }, may: { send: false, decline: true } })
+    const first = (await ok(sales.post('/approvals-out', ask, key()), 201)).request
+    const went = async (reader: typeof sales) => (await passes(reader)).find((pass) => pass.id === design.id)!
+    // The card of the design says where it is, for everybody who opens the chat; the office takes it back while the customer has not answered.
+    expect(await went(sales)).toMatchObject({ state: 'SENT', messageId: design.messageId, approval: { requestId: first.id, status: 'OPEN', by: null, takeBack: true } })
+    expect(await went(designer)).toMatchObject({ state: 'SENT', approval: { status: 'OPEN', takeBack: false } })
+    await ok(sales.post(`/approvals-out/${first.id}/withdraw`, { version: (await went(sales)).approval.version, reason: null }, key()))
+    expect(await went(sales)).toMatchObject({ state: 'WAITS', approval: null })
     const { request } = await ok(sales.post('/approvals-out', ask, key()), 201)
-    expect((await passes(designer)).find((pass) => pass.id === design.id)).toMatchObject({ state: 'SENT' })
+    expect(await went(designer)).toMatchObject({ state: 'SENT' })
     const page = await ok(buyer.get(`/portal/approvals/${request.id}`))
+    // The question is read in the reader's own language, never both in one.
+    expect(page.request.question).toBe(page.locale === 'it' ? 'Inventata: va bene la grafica?' : 'Made-up: is the design right?')
+    // The office asked on the system's clock, the customer answers on the harness's: never before the question.
+    notBehindSystemClock(h.clock)
     await ok(buyer.post(`/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'CHANGEWORDS the blue is too dark', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     // The office has the words and whom to pass them to; the designer nothing yet: no card, no line, no approval.
+    expect((await went(sales)).approval).toMatchObject({ status: 'REFUSED', by: 'Made-up Buyer', takeBack: false })
+    expect((await went(designer)).approval).toMatchObject({ status: 'OPEN', by: null, at: null })
     const { changes } = await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))
     expect(changes).toMatchObject([{ requestId: request.id, words: 'CHANGEWORDS the blue is too dark', designers: [{ id: designerId }] }])
     const sees = async () => text([await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`)), await ok(designer.get(`/threads/SalesOrder/${R.order}/designer-passes`)), await ok(designer.get('/design-desk')), await ok(designer.get(`/approvals-out?recordType=SalesOrder&recordId=${R.order}`))])
@@ -316,9 +344,12 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
     await ok(onThis('NONE'))
     const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 2`, [R.other])
-    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'PHOTO', name: 'Made-up design.jpg' })], send: false, language: 'en' }, key()), 201)).request.id as string
+    // A design proof is asked on a made-to-measure line: the first line is one here.
+    if (lines[0]) await planted(h, [{ sql: `UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, values: [lines[0].id] }])
+    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [(await storeGeneratedFile(h.files, callerFor(h.database, systemContext(world.tenantId, newId())), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.other, kind: 'PHOTO', originalName: 'Made-up design.png', contentType: 'image/png', body: PNG })).id], send: false, language: 'en' }, key()), 201)).request.id as string
     const yes = async (id: string) => {
       const page = await ok(buyer.get(`/portal/approvals/${id}`))
+      notBehindSystemClock(h.clock)
       await ok(buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     }
     const there = (step: string, more: Json = {}) => set({ recordType: 'SalesOrder', recordId: R.other, step, until: 'DESIGN_APPROVED', ...more })

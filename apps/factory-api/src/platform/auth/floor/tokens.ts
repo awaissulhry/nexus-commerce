@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { tokenSecret } from '@nexus/factory-domain/auth/token-proof'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { sameSecret, tokenHash } from '../sessions/secrets'
 
@@ -8,7 +9,8 @@ import { sameSecret, tokenHash } from '../sessions/secrets'
  *
  *   device token     `<tenantId>.<siteId>.<deviceId>.<secret>`: the enrolled device's long-lived credential (an HttpOnly
  *                    cookie). The ids say where to look (the FLOOR scope of that tenant and site: a token that names
- *                    another site finds nothing there), the 256-bit secret proves the holder.
+ *                    another site finds nothing there), the 32-byte secret (128 random bits or more, and the server's own
+ *                    proof, factory-domain auth/token-proof.ts) proves the holder.
  *   enrolment code   `<tenantId>.<siteId>.<enrolmentId>.<secret>`: the one-time code in the Office's QR code; the
  *                    tablet trades it for its device token within minutes.
  *   session token    256 random bits: the operator's floor session (an HttpOnly cookie), looked up by its hash in the
@@ -30,8 +32,9 @@ export interface SiteToken {
 const secret = (): string => randomBytes(SECRET_BYTES).toString('base64url')
 
 /** A new device token or enrolment code for a row of a site. */
-export function mintSiteToken(tenantId: string, siteId: string, id: string): SiteToken {
-  return { tenantId, siteId, id, value: `${tenantId}.${siteId}.${id}.${secret()}` }
+export function mintSiteToken(tenantId: string, siteId: string, id: string, kind: 'device' | 'enrolment' = 'device'): SiteToken {
+  const head = `${tenantId}.${siteId}.${id}`
+  return { tenantId, siteId, id, value: `${head}.${Buffer.from(tokenSecret(kind, head)).toString('base64url')}` }
 }
 
 /** Reads a device token or enrolment code sent by a client; null for anything that is not one. */

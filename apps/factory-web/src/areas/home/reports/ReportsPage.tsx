@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { permissionCheck } from '../../../lib/session/session'
+import { officeNavFor } from '../../../shell/nav/office-nav'
+import { areaReportPages } from '../../../shell/nav/short-menu'
 import { getLibrary, type Library } from './api'
 import { libraryAddressOf, libraryHref, readProblem, reportHref, reportsCanOf, type LibraryAddress } from './model'
 import { LibraryView } from './view/LibraryView'
@@ -35,6 +38,7 @@ export function ReportsPage() {
     }
     setAddress(fromUrl)
   }, [params])
+  const pages = useMemo(() => areaReportPages(officeNavFor(permissionCheck(session.permissions))), [session.permissions])
   const [library, setLibrary] = useState<{ value: Library | null; problem: string | null }>({ value: null, problem: null })
 
   const load = useCallback(async () => {
@@ -52,7 +56,7 @@ export function ReportsPage() {
 
   const view = (
     <LibraryView
-      model={{ can, prefix, address, library }}
+      model={{ can, prefix, address, library, pages }}
       actions={{
         onAddress: (next: LibraryAddress) => {
           setAddress(next)

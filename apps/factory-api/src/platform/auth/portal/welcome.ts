@@ -7,7 +7,7 @@ import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash,
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { FactoryClient } from '@nexus/factory-db'
-import type { CommandTx } from '../../../core/command'
+import { StaleVersionError, type CommandTx } from '../../../core/command'
 import { clientAddressOf } from '../../../core/client-address'
 import type { ProofInput } from '../../abuse/guard'
 import { noticeTextFor } from '../../privacy/read'
@@ -21,6 +21,7 @@ import { portalOf, type PortalServices } from './service'
 import { refusal, signedInAnswer, type SignedInAnswer, type Target } from './sign-in'
 import { companyById, createPortalSession, partnerById, partyOf, partyOfCompany, portalOn } from './store'
 import { portalTermsInForce } from './terms'
+import { admitted } from '../token-gate'
 
 /**
  * The first visit by the invitation's OWN link (`/p/welcome#token=pi1.…`): the office gives it by hand (WhatsApp, a phone) or the
@@ -92,7 +93,7 @@ export async function problemNow(client: FactoryClient | CommandTx, target: Pick
 }
 
 async function foundOrDead(p: PortalServices, request: FastifyRequest, reply: FastifyReply, body: WelcomeBody): Promise<Found & { readonly token: PortalToken }> {
-  const token = parsePortalToken('invite', body.token)
+  const token = admitted(request, parsePortalToken('invite', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.invitation', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await invitationOf(p, token, p.auth.clock.now()) : null
   if (!found || !token) {
@@ -135,7 +136,7 @@ export class DoorClosed extends Error {
 export async function acceptWelcome(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: AcceptBody): Promise<SignedInAnswer> {
   const p = portalOf(app)
   assertCsrf(request)
-  const { target, invitationId } = await foundOrDead(p, request, reply, body)
+  const { target, invitationId, token } = await foundOrDead(p, request, reply, body)
   const { tenantId, company, person } = target
   const chooses = mayHavePassword(person)
   if (chooses) refuseWeakPassword(body.password, passwordContext(person, target.party, company))
@@ -166,6 +167,9 @@ export async function acceptWelcome(app: FastifyInstance, request: FastifyReques
       if (error instanceof DoorClosed) throw await refusal(p, target, error.problem)
       // Pressed twice, or stopped at this moment: the person is no longer INVITED, or the invitation no longer open.
       if (error instanceof DomainError && (error.code === 'invalid_state' || error.code === 'forbidden')) throw linkDead()
+      // Both presses in the same moment: the other one changed the person first. Dead only if the link is used now; else the person was changed
+      // by the office, the link still works and another press goes on.
+      if (error instanceof StaleVersionError && (await invitationOf(p, token, p.auth.clock.now())) === null) throw linkDead()
       throw error
     })
   return signedInAnswer(p, reply, target, session.value, csrfToken, result, chooses)

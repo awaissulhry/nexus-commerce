@@ -1,0 +1,6 @@
+/* The phones that ring for a help call (view/CallPhonesView.tsx): the rest is the page's own card (../calls.css). */
+.fw-cl-phones-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-8);
+}

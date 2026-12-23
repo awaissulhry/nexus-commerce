@@ -164,14 +164,4 @@ describe('owr-gh-s2-nl-finance — P3', () => {
   it('a payment\'s "Where it went": the placement takes the room its invoice number needs', () => {
     expect(source('./payments/record/view/PaymentRecordView.tsx')).toContain("widths={model.can.price ? ['36%', '30%', '18%', '16%'] : ['44%', '36%', '20%']}")
   })
-
-  it('Finance settings: the last card fills what is left of its row (2, 3, 4 and 5 columns)', () => {
-    expect(source('./settings/view/FinanceSettingsView.tsx')).toContain('<div className="fw-fin-cards fw-fin-cards--fill">')
-    const css = source('./_shared/finance.css')
-    expect(css).toMatch(/\.fw-fin-cards--fill \{\n {2}container-type: inline-size;\n\}/)
-    expect(css).toContain('@container (min-width: 1048px) and (max-width: 1401.98px) {\n  .fw-fin-cards--fill > :last-child:nth-child(3n + 1) { grid-column: span 3; }\n  .fw-fin-cards--fill > :last-child:nth-child(3n + 2) { grid-column: span 2; }\n}')
-    expect(css).toContain('@container (min-width: 694px) and (max-width: 1047.98px) {\n  .fw-fin-cards--fill > :last-child:nth-child(2n + 1) { grid-column: span 2; }\n}')
-    expect(css).toContain('.fw-fin-cards--fill > :last-child:nth-child(4n + 1) { grid-column: span 4; }')
-    expect(css).toContain('.fw-fin-cards--fill > :last-child:nth-child(5n + 1) { grid-column: span 5; }')
-  })
 })

@@ -12,9 +12,11 @@
     "goOn": "Vai avanti lo stesso",
     "withoutIt": "Senza numero",
     "startAnyway": "Inizia lo stesso",
+    "thisVersion": "Fai questa versione",
+    "leaveEmpty": "Lascialo vuoto per ora",
     "withoutWeight": "Senza peso",
-    "asAgreed": "Spedisci come concordato l’ultima volta",
     "tickFirst": "Spunta prima ogni riga.",
-    "comesLater": "Arriva dopo"
+    "asAgreed": "Spedisci come concordato l’ultima volta",
+    "comesLater": "Aggiungi dopo"
   }
 }

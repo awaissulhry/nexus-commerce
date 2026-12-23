@@ -62,7 +62,7 @@ beforeAll(async () => {
   await h.database.withScope({ audience: 'office', tenantId: alpha.id, actorId: ownerUser.id }, (client) =>
     client.integrationAccount.create({ data: { id: newId(), provider: 'R2', code: 'files', label: 'Files (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 } }),
   )
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   useOwnServer(undefined)

@@ -500,7 +500,7 @@
       "approved": "The spec is approved: its values are read only. Reopen it to change them.",
       "archivedSpec": "This measurement spec is archived: it is read only.",
       "noManage": "You can read the spec; changing it needs the right to edit a draft bill of materials.",
-      "rule": "The product's edit rule holds changes in its lifecycle state: the spec is read only (Products › Settings)."
+      "rule": "The product's edit rule holds changes in its lifecycle state: the spec is read only (Products › Product set-up)."
     },
     "offline_one": "Offline: {count} value waits on this page and is sent when the connection is back.",
     "offline_other": "Offline: {count} values wait on this page and are sent when the connection is back.",

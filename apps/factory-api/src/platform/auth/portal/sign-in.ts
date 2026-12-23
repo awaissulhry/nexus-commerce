@@ -50,6 +50,7 @@ import {
   type PortalCompany,
 } from './store'
 import { clientAddressOf } from '../../../core/client-address'
+import { admitted } from '../token-gate'
 
 /**
  * Portal sign-in by a code or a link in an e-mail (B-W2b-159; PLT-050, PLT-066; no SMS; A1 §3.10: invite only, a 6-digit code, 12 h
@@ -340,6 +341,11 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   // What a new password lacks by itself is said before anything is looked up (it tells nothing of the address); the person's own name in
   // it only after the code was right (proveCode).
   if (body.password !== undefined) refuseWeakPassword(body.password, { email })
+  // The day's number of an e-mail, known here or not: counted before the code is looked at.
+  if ((await p.guard.hit('portal.signin.code', 'day', subject, PORTAL_CODE.dayMs)).count > PORTAL_CODE.triesADay) {
+    await answerFloor(startedAt, p.answerFloorMs)
+    throw codeError('code/USE_LINK', PORTAL_CODE_WORDS.useLink)
+  }
   const now = p.auth.clock.now()
 
   const target = await targetOf(p, body.tenant, body.company, email, now)
@@ -407,7 +413,7 @@ async function linkTarget(p: PortalServices, token: PortalToken, now: Date): Pro
 
 export async function previewLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody) {
   const p = portalOf(app)
-  const token = parsePortalToken('link', body.token)
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found) {
@@ -421,7 +427,7 @@ export async function previewLink(app: FastifyInstance, request: FastifyRequest,
 export async function continueLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody): Promise<SignedInAnswer> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = parsePortalToken('link', body.token)
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found || !token) {
@@ -441,7 +447,7 @@ export async function continueLink(app: FastifyInstance, request: FastifyRequest
 export async function signOut(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply): Promise<{ status: 'signed_out' }> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = parsePortalToken('session', portalCookieOf(request))
+  const token = admitted(request, parsePortalToken('session', portalCookieOf(request)), 'portal', 'always')
   if (token) {
     const now = p.auth.clock.now()
     const row = await p.auth.inTenant(token.tenantId, token.userId, (client) =>

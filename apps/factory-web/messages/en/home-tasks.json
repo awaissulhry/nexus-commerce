@@ -45,9 +45,7 @@
   "scope": {
     "label": "Whose tasks",
     "MINE": "Mine",
-    "TEAM": "My team's",
-    "CREATED": "Created by me",
-    "teamHeld": "My team's comes with teams (People, a later wave): today a task is one person's."
+    "CREATED": "Created by me"
   },
   "table": {
     "label": "Tasks",

@@ -481,12 +481,7 @@
       "hint": "Holes, scars, veins and brand marks, and where they are.",
       "field": "Defects and where",
       "placeholder": "Two tick holes near the back; a vein on the neck",
-      "overviewLink": "Defects and photos of this hide",
-      "map": {
-        "title": "Defect map",
-        "later": "Comes in a later wave",
-        "body": "Marks and quality zones drawn on the hide’s photo (SCM-251). It waits for the marks the incoming inspection records on each hide."
-      }
+      "overviewLink": "Defects and photos of this hide"
     },
     "photos": {
       "title": "Photos · {count}",
@@ -822,7 +817,7 @@
       "where": "Release, block, reject and the Cr VI result are decided in Compliance › Tests & substances.",
       "holdsTitle": "Holds and inspections",
       "noRight": "Your role does not see quality holds.",
-      "inspections": "Incoming inspections of the lot come in a later release.",
+      "inspections": "Look at the lot’s checks in Quality › Inspections.",
       "noHolds": "No holds",
       "noHoldsBody": "No quality hold has named this lot or its hides.",
       "holdsMore": "Only the 200 newest holds are shown here: older ones may exist.",

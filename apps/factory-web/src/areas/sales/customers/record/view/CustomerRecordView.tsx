@@ -396,7 +396,7 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
               receipt, "someone else changed" and "You can view, not change"; every other tab keeps the shared notice area whole. */}
           {/* F-CA-119 (Z15): People's own notices (an address checked, a portal act) in the same ONE notice area. */}
           {/* F-CT-406 (Z5): Terms' own notices (a window saved, a hold placed or released, a requirement's act) there too. */}
-          {tab === 'overview' ? <OverviewNotices model={model} party={party} actions={actions} /> : <PartyNotices model={model} party={party} actions={actions}>{tab === 'people' ? peopleNotice : tab === 'terms' ? termsNotice : null}</PartyNotices>}
+          {tab === 'overview' ? <OverviewNotices model={model} party={party} actions={actions} /> : <PartyNotices model={model} party={party} actions={actions} first={tab === 'people' ? peopleNotice : null}>{tab === 'terms' ? termsNotice : null}</PartyNotices>}
 
           {/* F-SA-276: Work — the waiting strip and the Orders sheet locked to the customer (no tabs inside the tab, R5). */}
           {/* F-CQ-306 (cq fx3 W2-1b; 10-design §10): asked for Quotes & incoming without its right, the page shows Work and says why once. */}

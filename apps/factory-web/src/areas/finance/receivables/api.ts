@@ -27,6 +27,8 @@ export const HELD_REASONS = [
   'UNPLACED_PAYMENT', 'CREDIT_NOTE_DRAFT', 'CHANGED', 'NO_CONTACT', 'SWITCHED_OFF', 'DEPOSIT_TO_CARRY',
   // B-W2b-402: a stop a person recorded, Ri.Ba. collecting, a payment being processed (the API sends their words).
   'STOP_PAYMENT_PROCESSING', 'STOP_DISPUTE', 'STOP_PROMISE_TO_PAY', 'STOP_CREDIT_PENDING', 'RIBA_IN_COLLECTION', 'PAYMENT_PROCESSING',
+  // One went today already; the customer said "I paid" and nobody answered yet.
+  'SENT_TODAY', 'SAID_PAID',
 ] as const
 export type HeldReason = (typeof HELD_REASONS)[number]
 /** The API's refusals of a reminder move (409 at `reminder/<CODE>`, or `body/items/<i>/<CODE>` in a bulk approval). */
@@ -41,6 +43,8 @@ export const REMINDER_REFUSALS = [
   'CALL_NOTE',
   'OPEN_AT_LEVEL',
   'NOTHING_OPEN',
+  'NOTHING_LATE',
+  'SENT_TODAY',
   'NO_LADDER',
   'NOT_A_CALL',
 ] as const
@@ -377,6 +381,11 @@ const reminderPath = (id: string) => `/receivables/reminders/${encodeURIComponen
 /** GET /receivables/reminders/:id: one reminder with its invoices, text, warnings and what the reader may do. */
 export async function getReminder(api: ApiClient, id: string, signal?: AbortSignal): Promise<Reminder> {
   return (await api.get(reminderPath(id), { schema: oneReminder, signal })).reminder
+}
+
+/** POST /receivables/reminders: a reminder a person writes for a customer's open invoices (the ladder's words; it waits for their yes). */
+export async function prepareReminder(api: ApiClient, body: { readonly companyId: string; readonly partyId: string; readonly invoiceIds?: readonly string[] }, idempotencyKey: string = newIdempotencyKey()): Promise<Reminder> {
+  return (await api.post('/receivables/reminders', { body, schema: z.object({ reminder: reminderSchema }), idempotencyKey })).reminder
 }
 
 /** PATCH /receivables/reminders/:id: "Edit text" while it waits for approval (another language writes it again). */

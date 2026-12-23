@@ -1,3 +1,4 @@
+import { hasPostalCodes } from '../../parties/postal-codes'
 import type { DdtReason } from '../../documents/model'
 import type { OrderWarningKind } from '../../sales/warnings/kinds'
 import type { ShipmentStatus } from '../shipments'
@@ -238,8 +239,8 @@ export function warehouseShipTo(site: { readonly name: string; readonly address:
   const postalCode = text(address.postalCode)
   const city = text(address.city)
   const country = text(address.country)
-  if (!line1 || !postalCode || !city || !country) return null
+  if (!line1 || !city || !country || (!postalCode && hasPostalCodes(country))) return null
   const line2 = text(address.line2)
   const province = text(address.province)
-  return { name: site.name, line1, ...(line2 ? { line2 } : {}), postalCode, city, ...(province ? { province } : {}), country }
+  return { name: site.name, line1, ...(line2 ? { line2 } : {}), postalCode: postalCode ?? '', city, ...(province ? { province } : {}), country }
 }

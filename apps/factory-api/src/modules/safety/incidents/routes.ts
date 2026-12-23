@@ -23,10 +23,16 @@ import {
   floorIncidentContract,
   floorReportContract,
   floorStartContract,
+  fromCallContract,
+  hurtCallsContract,
   listContract,
   makeActionContract,
   neededContract,
+  noReportBackContract,
+  noReportContract,
   openFilingsContract,
+  openCallContract,
+  openCallFileContract,
   openPeopleContract,
   openReceiptContract,
   recordContract,
@@ -39,10 +45,11 @@ import {
 } from './contract'
 import { announceFloorPhoto, announcePhoto, announceReceipt, completeFloorPhoto, completePhoto, completeReceipt, downloadPhoto } from './files'
 import { addFiling, editFiling, fileFiling, setNeeded } from './filings'
-import { cancelIncident, closeIncident, editIncident, markSeen, reopenIncident } from './lifecycle'
+import { hurtCallsWaiting, noReportOfCall, takeBackNoReport } from './hurt-calls'
+import { cancelIncident, closeIncident, editIncident, markSeen, reopenIncident, setIncidentCall } from './lifecycle'
 import { manifest } from './manifest'
 import { addPerson, editPerson, removePerson } from './people'
-import { openFilings, openPeople, openReceipt, showPeople } from './protected'
+import { openCall, openCallFile, openFilings, openPeople, openReceipt, showPeople } from './protected'
 import { floorIncident, floorStart, incidentCounts, incidentRecord, incidentRules, listIncidents } from './reads'
 import { reportFromFloor, reportFromOffice } from './report'
 
@@ -56,6 +63,12 @@ export default defineRoutes('safety.incidents', manifest, async (app) => {
   app.get('/safety/incidents', { schema: listContract }, async (request) => listIncidents(request, request.query))
   app.get('/safety/incidents/counts', { schema: countsContract }, async (request) => incidentCounts(request, request.query))
   app.get('/safety/incidents/rules', { schema: rulesContract }, async (request) => incidentRules(request))
+  app.get('/safety/incidents/calls', { schema: hurtCallsContract }, async (request) => hurtCallsWaiting(request, request.query))
+  app.post('/safety/incidents/calls/:callId/no-report', { schema: noReportContract }, async (request) => noReportOfCall(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/calls/:callId/no-report/take-back', { schema: noReportBackContract }, async (request) => takeBackNoReport(request, request.params.callId, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/calls/:callId/open', { schema: openCallContract }, async (request) => openCall(request, request.params.callId))
+  app.post('/safety/incidents/calls/:callId/files/:fileId/open', { schema: openCallFileContract }, async (request) => openCallFile(request, request.params.callId, request.params.fileId))
+  app.post('/safety/incidents/:incidentId/from-call', { schema: fromCallContract }, async (request) => setIncidentCall(request, request.params.incidentId, request.body, idempotencyKeyFrom(request)))
   app.get('/safety/incidents/:incidentId', { schema: recordContract }, async (request) => incidentRecord(request, request.params.incidentId))
   app.post('/safety/incidents', { schema: reportContract }, async (request, reply) => {
     const answer = await reportFromOffice(request, request.body, idempotencyKeyFrom(request))

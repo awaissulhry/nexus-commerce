@@ -909,7 +909,7 @@
     "step": "Step",
     "before": "Before the password",
     "after": "After the password",
-    "notBuilt": "The pack is not built yet: the link can be made once it is.",
+    "notBuilt": "The pack is not made yet: the link can be made once it is.",
     "nothingCounts": "Preview only",
     "links_one": "{count} link open, ending {date}.",
     "links_other": "{count} links open; the last ends {date}.",

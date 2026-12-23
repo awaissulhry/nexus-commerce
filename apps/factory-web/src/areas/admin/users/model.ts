@@ -1,4 +1,4 @@
-import type { Role, User, UserRole, Worker } from '../shared/api'
+import type { Role, SavedWorker, User, UserRole, Worker } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
 import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
@@ -34,6 +34,8 @@ export interface UsersAbilities {
   suspend: boolean
   reactivate: boolean
   deactivate: boolean
+  /** privacy.manage: writes the letter to the workers (a language waits for it). */
+  writeLetter?: boolean
 }
 
 export interface SiteOption {
@@ -53,6 +55,8 @@ export interface InviteResult {
   outcome: 'sent' | 'already_sent' | 'not_sent' | 'link' | 'link_given' | 'refused'
   /** owr-b-95: the one-time link to give by hand, while this window is open (never stored). */
   link?: string
+  /** Mail works, but none goes to this address: it is blocked. */
+  blocked?: boolean
   /** A refusal in words (a message key). */
   problem?: string
 }
@@ -92,7 +96,7 @@ export interface UsersViewModel {
   dialogProblem?: string | null
   inviteResults?: readonly InviteResult[] | null
   /** The worker just added (the dialog shows what to do next). */
-  workerMade?: Worker | null
+  workerMade?: SavedWorker | null
   stepUp?: StepUpModel
   /** B-W2b-180: the Partners audience (partners.view); null without the right. */
   partners?: PartnersAudienceModel | null

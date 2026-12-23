@@ -135,6 +135,8 @@ export const identityView = output({
   dkimRecords: z.array(output({ type: z.literal('CNAME'), name: z.string(), value: z.string() })),
   /** Ready to send: active, domain and DKIM verified. */
   ready: z.boolean(),
+  /** The factory's own mailbox (Connections): no domain, no records; its answers come to the mailbox itself. */
+  ownMailbox: z.boolean(),
   lastCheckedAt: instant().nullable(),
   isDefault: z.boolean(),
   status: z.enum(IDENTITY_STATUSES),

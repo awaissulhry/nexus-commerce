@@ -84,7 +84,6 @@
     },
     "facts": "A rule may check: {facts}.",
     "firstDecides": "Several rules may hold for one order: the first one whose approver is not the person asking decides.",
-    "comesLater": "Comes later: approving from a link in the e-mail, and two approvers one after the other.",
     "inbox": "The orders waiting for a yes are in",
     "inboxLink": "Home › Approvals",
     "failed": "Couldn’t load PO approval"
@@ -224,7 +223,7 @@
     "reminders": "Automatic reminders to suppliers",
     "on": "On",
     "off": "Off",
-    "how": "When on, the daily run mails a supplier who has not confirmed by the deadline, then again at the cadence set above, at most {most} times per revision.",
+    "how": "When on, the daily run mails a supplier who has not confirmed by the deadline, then again as often as set above, at most {most} times per revision.",
     "byHand": "A reminder sent by hand from the order counts too. When off, the buyer reminds by hand.",
     "mails": "The reminder repeats the order’s number and its confirm-by time and attaches the order again; it carries no link (a reply from the supplier gets a new one).",
     "turningOn": "Switching on mails real suppliers while an order waits past its confirm-by time, and chases its late lines, at the cadence set above. Saving asks you to confirm it’s you.",
@@ -354,7 +353,7 @@
   },
   "done": {
     "default": "The default is saved.",
-    "timing": "The confirm-by time and the reminders’ cadence are saved.",
+    "timing": "Saved: until when a supplier answers, and how often they are reminded.",
     "defaultRemoved": "The default is archived: deliveries follow what is in force above it. It can be reactivated from the archived rules.",
     "added": "The rule is added.",
     "saved": "The rule is saved.",

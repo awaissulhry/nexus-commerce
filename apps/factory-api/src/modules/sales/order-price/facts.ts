@@ -290,6 +290,8 @@ async function splitSourcesOf(db: Reader, record: PriceRecord): Promise<SplitSou
 export interface PastRow extends GivenRow {
   readonly at: Date
   readonly byId: string | null
+  /** Given on the order this one was split from: when it left it. */
+  readonly until?: Date
   /** The press that wrote it: a change of the order written by the same press is the same price. */
   readonly pressId: string
 }
@@ -299,7 +301,7 @@ async function givenRowsOf(db: Reader, record: PriceRecord, sources: readonly Sp
   const own = await givenOn(db, record)
   const before: PastRow[] = []
   for (const source of sources) {
-    for (const row of await givenOn(db, source.record)) if (row.at <= source.until) before.push({ ...row, lines: row.lines.flatMap((line) => (source.into.get(line.lineId) ?? []).map((lineId) => ({ ...line, lineId }))) })
+    for (const row of await givenOn(db, source.record)) if (row.at <= source.until) before.push({ ...row, until: source.until, lines: row.lines.flatMap((line) => (source.into.get(line.lineId) ?? []).map((lineId) => ({ ...line, lineId }))) })
   }
   return [...own, ...before]
 }
@@ -350,7 +352,8 @@ interface Told extends GivenOnce {
 
 /**
  * The prices that changed with the order's lines (the Lines tab, a priced change), as the customer answered them: its yes to a changed order is a yes
- * to every price of it; its no, and a change it wished for itself, speak of the prices that change moved. The price window writes such a change too: that is its own row, not two.
+ * to every price of it; its no, and a change it wished for itself, speak of the prices that change moved. The price window writes such a change too: that is its own row, not two, until the customer
+ * says yes to the order as that change left it.
  */
 async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly SplitSource[]): Promise<Told[]> {
   if (record.kind !== 'ORDER') return []
@@ -364,10 +367,11 @@ async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly 
     const theirs = new Set((await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: of.id, action: 'orders.amend' }, select: { after: true } })).flatMap((row) => { const after = (row.after ?? {}) as { readonly amendmentId?: unknown; readonly customerSaidYes?: unknown }; return after.customerSaidYes === true && typeof after.amendmentId === 'string' ? [after.amendmentId] : [] }))
     const asked = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: { in: ids } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordId: true, status: true } })
     for (const change of changes) {
-      if (presses.has(change.requestId)) continue
       const answers = asked.filter((row) => row.recordId === change.id).map((row) => row.status)
       // The customer said yes to the changed order as it is shown: to every price of it. A change that is their own wish is a yes to what it moved, no more.
       const toAll = answers.some((status) => SAID[status] === 'YES')
+      // A change the price window wrote is told by its own row, but for the yes to the order asked after it: a price taken back has no other.
+      if (!toAll && presses.has(change.requestId)) continue
       const said: GivenOnce['said'] = toAll || theirs.has(change.id) ? 'YES' : answers.some((status) => SAID[status] === 'NO') ? 'NO' : answers.includes('OPEN') ? 'NO_ANSWER' : 'NOT_ASKED'
       const before = new Map(pricesIn(change.before).map((line) => [line.id, line.price]))
       for (const line of pricesIn(change.after)) {
@@ -399,19 +403,23 @@ export async function askedLinesOf(db: Reader, record: PriceRecord, askIds: read
 
 const recordIdsOf = (record: PriceRecord): string[] => [...new Set([record.id, ...record.requestIds])]
 
-/** Its asks of a price, newest first, before and after its Confirm; those of the order it was split from speak of its lines too. */
-/**
- * The customer's asks about these prices, newest first; of an order it was split from only those asked before the split: a later one is about the
- * lines that stayed. So is an answer given after it: they saw only those lines, and said nothing of the ones that had left.
- */
-async function asksOf(db: Reader, record: PriceRecord, sources: readonly SplitSource[]) {
-  const rows = await db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, partyId: record.partyId, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, status: true, answer: true, createdAt: true, answeredAt: true } })
-  const own = recordIdsOf(record)
-  return rows.map((row) => {
-    const source = own.includes(row.recordId) ? undefined : sources.find((one) => recordIdsOf(one.record).includes(row.recordId))
-    return source && row.answeredAt !== null && row.answeredAt > source.until ? { ...row, status: 'WITHDRAWN' as const, answer: null, answeredAt: null } : row
-  })
+/** The customer's asks about these prices, newest first; of an order it was split from only those asked before the split: a later one is about the lines that stayed. */
+const asksOf = (db: Reader, record: PriceRecord, sources: readonly SplitSource[]) => db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))], partyId: record.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
+
+/** A price given while a changed order waited was asked with that order (write.ts): the answer to it is the answer to the price. */
+async function withChangedOrders(db: Reader, asks: Awaited<ReturnType<typeof asksOf>>, given: readonly GivenRow[]): Promise<Awaited<ReturnType<typeof asksOf>>> {
+  const ids = [...new Set(given.flatMap((row) => (row.approvalRequestId !== null && !asks.some((ask) => ask.id === row.approvalRequestId) ? [row.approvalRequestId] : [])))]
+  if (ids.length === 0) return asks
+  const others = await db.approvalRequest.findMany({ where: { id: { in: ids }, kind: 'REVISED_ORDER' }, select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
+  return [...asks, ...others].sort((one, other) => other.createdAt.getTime() - one.createdAt.getTime())
 }
+
+/** An answer given after the split of an order is about the lines they saw, those that stayed: of the ones that had left it says nothing. */
+const answeredAsSeen = (asks: Awaited<ReturnType<typeof asksOf>>, given: readonly PastRow[]): Awaited<ReturnType<typeof asksOf>> =>
+  asks.map((ask) => {
+    const until = given.find((row) => row.approvalRequestId === ask.id)?.until
+    return until && ask.answeredAt !== null && ask.answeredAt > until ? { ...ask, status: 'WITHDRAWN' as const, answer: null, answeredAt: null } : ask
+  })
 
 /** "They said yes elsewhere": the newest one that was not taken back; an answer the customer gave after it wins. */
 async function agreedElsewhereOf(db: Reader, record: PriceRecord, answeredAt: Date | null, sources: readonly SplitSource[]): Promise<AgreedElsewhere | null> {
@@ -439,7 +447,8 @@ const SAID: Partial<Record<string, GivenOnce['said']>> = { APPROVED: 'YES', APPR
 export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, options: { readonly holds?: boolean } = {}): Promise<PriceFacts> {
   const lines = record.kind === 'REQUEST' ? await requestPriceLines(db, record, now) : await orderPriceLines(db, record)
   const sources = await splitSourcesOf(db, record)
-  const [asks, given] = [await asksOf(db, record, sources), await givenRowsOf(db, record, sources)]
+  const given = await givenRowsOf(db, record, sources)
+  const asks = answeredAsSeen(await withChangedOrders(db, await asksOf(db, record, sources), given), given)
   const newest = asks[0] ?? null
   const ask: PriceAskRow | null = newest && { id: newest.id, status: newest.status as ApprovalStatus, lines: given.find((row) => row.approvalRequestId === newest.id)?.lines ?? [], answer: newest.answer, askedAt: newest.createdAt, answeredAt: newest.answeredAt }
   const byHand = await agreedElsewhereOf(db, record, newest?.answeredAt ?? null, sources)

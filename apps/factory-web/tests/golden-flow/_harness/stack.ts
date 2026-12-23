@@ -189,7 +189,10 @@ const PRODUCTION_TAB_HANDLERS = [issueAnsweredHandler()]
 const { brandKeeperHandler } = await imp<typeof import('../../../../factory-api/src/modules/production/brand/keeper')>('modules/production/brand/keeper.ts')
 const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
 // ── end F-OC T.2 ──
-const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
+// A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
+const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
+const WAITED_ANSWER_HANDLERS = [heldAnswerHandler()]
+const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
 // ---- control ---------------------------------------------------------------------------------------------------------------
 interface Person {

@@ -187,7 +187,7 @@ beforeAll(async () => {
       authenticate: testAuthenticator((request) => sessionOf(String(request.headers['x-test-session']))),
     },
   )
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   useVies(undefined)

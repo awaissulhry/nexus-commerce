@@ -44,14 +44,14 @@ describe('the special fiscal territories', () => {
   })
 
   it('makes the destination an export (papers) outside the VAT area, Monaco an EU one, and art. 41 never applies there', () => {
-    expect(destinationClassOf('IT')).toBe('DOMESTIC')
-    expect(destinationClassOf('IT', undefined, { postalCode: '23041', city: 'Livigno' })).toBe('EXPORT')
-    expect(destinationClassOf('IT', undefined, { postalCode: '22061' })).toBe('EXPORT')
-    expect(destinationClassOf('ES', undefined, { postalCode: '35001' })).toBe('EXPORT')
-    expect(destinationClassOf('ES', undefined, { postalCode: '28001' })).toBe('EU')
-    expect(destinationClassOf('ES')).toBe('EU')
-    expect(destinationClassOf('MC')).toBe('EU')
-    expect(destinationClassOf('CH')).toBe('EXPORT')
+    expect(destinationClassOf('IT', 'IT')).toBe('DOMESTIC')
+    expect(destinationClassOf('IT', 'IT', { postalCode: '23041', city: 'Livigno' })).toBe('EXPORT')
+    expect(destinationClassOf('IT', 'IT', { postalCode: '22061' })).toBe('EXPORT')
+    expect(destinationClassOf('ES', 'IT', { postalCode: '35001' })).toBe('EXPORT')
+    expect(destinationClassOf('ES', 'IT', { postalCode: '28001' })).toBe('EU')
+    expect(destinationClassOf('ES', 'IT')).toBe('EU')
+    expect(destinationClassOf('MC', 'IT')).toBe('EU')
+    expect(destinationClassOf('CH', 'IT')).toBe('EXPORT')
     const sale = { taxMode: 'EU_B2B', companyCountry: 'IT' }
     expect(evidenceNeed({ ...sale, shipToCountry: 'ES', shipToPostalCode: '28001' }).needed).toBe(true)
     const canaries = evidenceNeed({ ...sale, shipToCountry: 'ES', shipToPostalCode: '35001', shipToCity: 'Las Palmas' })

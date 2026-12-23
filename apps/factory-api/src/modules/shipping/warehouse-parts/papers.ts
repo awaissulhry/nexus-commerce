@@ -1,0 +1,42 @@
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { CommandCaller, CommandTx } from '../../../core/command'
+import type { FilesRuntime } from '../../../platform/files/service'
+import { pdfFileIdOf } from '../ddt/store'
+import { fileAsPdf, joinPapers, PAPER_FILE } from '../finish/papers'
+import { officeContextOf } from '../access'
+import { customsDocumentsOf, makeCommercialInvoice, makePostalForm, seesValuesOf } from '../customs/papers'
+import { readPart } from './read'
+import { partNumber } from './store'
+
+/** POST /shipping/warehouse-parts/:partId/customs-invoice | postal-form: the paper a customs border asks of these pieces, with their own address (../customs/papers). */
+export async function partCustomsPaper(files: FilesRuntime, caller: CommandCaller, partId: string, which: 'INVOICE' | 'POSTAL', idempotencyKey?: string) {
+  const part = await readPart(caller, partId)
+  return which === 'INVOICE' ? makeCommercialInvoice(files, caller, part.shipmentId, {}, idempotencyKey, part.id) : makePostalForm(files, caller, part.shipmentId, {}, idempotencyKey, part.id)
+}
+
+/**
+ * POST /shipping/warehouse-parts/:partId/papers: the courier's label, the delivery note and the customs papers of these pieces, as ONE PDF for
+ * any printer. The customs papers say what goods cost: only for who sees that.
+ */
+export async function partPapers(files: FilesRuntime, caller: CommandCaller, partId: string): Promise<{ pdf: Buffer; fileName: string }> {
+  const part = await readPart(caller, partId)
+  const sees = seesValuesOf(officeContextOf(caller))
+  const [label, note, customs] = await caller.withClient(async (client) => {
+    const noteId = part.ddtId && part.takenBackAt === null ? await pdfFileIdOf(client, part.ddtId) : null
+    return [part.labelFileId ? await client.storedFile.findFirst({ where: { id: part.labelFileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null, noteId ? await client.storedFile.findUnique({ where: { id: noteId }, select: PAPER_FILE }) : null, sees && part.takenBackAt === null ? await customsFilesOf(client, part) : []] as const
+  })
+  const theirs = label ? await fileAsPdf(files, caller, label) : []
+  const ours = note ? await fileAsPdf(files, caller, note) : []
+  for (const file of customs) ours.push(...(await fileAsPdf(files, caller, file)))
+  const words = 'There is no paper of these pieces.'
+  if (theirs.length + ours.length === 0) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
+  return joinPapers(`${partNumber(part)} label and note`, theirs, ours)
+}
+
+/** The newest customs invoice and postal form of these pieces, their files. */
+async function customsFilesOf(db: CommandTx, part: Awaited<ReturnType<typeof readPart>>) {
+  const made = await customsDocumentsOf(db, { id: part.shipmentId, number: part.shipment.number }, partNumber(part))
+  const newest = [made.find((document) => document.kind === 'COMMERCIAL_INVOICE'), [...made].filter((document) => document.kind !== 'COMMERCIAL_INVOICE').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]]
+  const files = await Promise.all(newest.map((document) => (document ? db.storedFile.findFirst({ where: { id: document.fileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null)))
+  return files.filter((file) => file !== null)
+}

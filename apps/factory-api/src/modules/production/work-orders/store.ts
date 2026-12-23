@@ -79,13 +79,13 @@ export async function lockedStatus(tx: CommandTx, workOrderId: string, allowed: 
   return row
 }
 
-export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, status: true } as const satisfies Prisma.StyleSelect
+export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, garmentTracking: true, status: true } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
 export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true } as const satisfies Prisma.SiteSelect
 export type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE_COLUMNS }>
 
-export const REVISION_COLUMNS = { id: true, styleId: true, revision: true, status: true, labelTemplateId: true, plannedHideYieldPct: true } as const satisfies Prisma.StyleRevisionSelect
+export const REVISION_COLUMNS = { id: true, styleId: true, revision: true, status: true, labelTemplateId: true, plannedHideYieldPct: true, releasedAt: true } as const satisfies Prisma.StyleRevisionSelect
 export type RevisionRow = Prisma.StyleRevisionGetPayload<{ select: typeof REVISION_COLUMNS }>
 
 export const LABEL_COLUMNS = { id: true, code: true, revision: true, status: true } as const satisfies Prisma.LabelTemplateSelect
@@ -234,6 +234,9 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     _sum: { quantity: true },
   })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
+  // A part-shipped order makes work orders only while its papers were never printed: its first piece left before the rest was started.
+  const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
+  const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const colourwayOf = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
@@ -247,6 +250,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           ...line,
           orderNumber: orderOf.get(line.orderId)?.number ?? '',
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
+          orderPrinted: printed.has(line.orderId),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
           // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size.
           sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes(line) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
@@ -460,6 +464,21 @@ export async function removeDraftOperations(tx: CommandTx, workOrder: Pick<Heade
   await refuseBooked(tx, workOrder, stored, refusal)
   await refuseAsked(tx, workOrder, stored, refusal) // B-OF-031
   return (await tx.workOrderOperation.deleteMany({ where: { workOrderId: workOrder.id } })).count
+}
+
+/** The planning board or a question holds an operation of this DRAFT: its revision stays (removeDraftOperations would refuse). Writes nothing. */
+export async function draftHeld(tx: CommandTx, workOrder: Pick<Header, 'id' | 'number' | 'siteId'>): Promise<boolean> {
+  const stored = await tx.workOrderOperation.findMany({ where: { workOrderId: workOrder.id }, select: { id: true, seq: true, name: true }, orderBy: { seq: 'asc' } })
+  if (stored.length === 0) return false
+  const asked: BookedRefusal = { doing: 'The new version', then: 'save again', published: 'keep the version it has' }
+  try {
+    await refuseBooked(tx, workOrder, stored, asked)
+    await refuseAsked(tx, workOrder, stored, asked)
+    return false
+  } catch (error) {
+    if (error instanceof DomainError) return true
+    throw error
+  }
 }
 
 /** The company has an ACTIVE number series of this kind. */

@@ -67,7 +67,8 @@ model ProductionSettings {
   /// the station only (Q16 (b), when an agreement under Statuto art. 4 c.1 is not in place).
   scanSubject            ScanSubject        @default(WORKER)
   /// The legal basis on record for naming workers (MES-278), its reference (the agreement with the RSU/RSA, the
-  /// Ispettorato's authorisation, or counsel's opinion that none is needed) and who recorded it, when: all or none.
+  /// Ispettorato's authorisation, or counsel's opinion that none is needed; outside Italy the day the workers got the letter) and who
+  /// recorded it, when: all or none. Its kind fits where the site stands when it is recorded (trigger ProductionSettings_basis_place).
   monitoringBasis        MonitoringBasis?
   monitoringReference    String?
   monitoringRecordedAt   DateTime?          @db.Timestamptz(3)
@@ -136,7 +137,8 @@ enum ShadeRule {
   OFF
 }
 
-/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1).
+/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1: the first three, only for a site in Italy;
+/// the last one only for a site outside it).
 enum MonitoringBasis {
   /// An agreement with the company's union representatives (RSU or RSA).
   UNION_AGREEMENT
@@ -144,6 +146,9 @@ enum MonitoringBasis {
   INL_AUTHORISATION
   /// Counsel's written opinion that the records need neither.
   NOT_REQUIRED
+  /// The workers got the letter that says what the floor writes down about them, on the day in the reference: a site outside Italy, where
+  /// that article asks nothing.
+  WORKERS_INFORMED
 }
 
 /// A work order (MES-001, MES-002, MES-003, MES-007): one style made at one site, from sales order lines, as a size grid
@@ -300,6 +305,7 @@ model WorkOrder {
   basketMoves         BasketMove[]         @relation("BasketMoveWorkOrder")
   basketRouteEdits    BasketRouteEdit[]    @relation("BasketRouteEditWorkOrder")
   floorLateWarnings   FloorLateWarning[]   @relation("FloorLateWarningWorkOrder")
+  firstPieces         FirstPiece[]         @relation("FirstPieceWorkOrder")
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): its baskets' "Do this first" marks.
   basketFlags         BasketFlag[]         @relation("BasketFlagWorkOrder")
   // owr-s5-c15-fold: the holds passed on its floor.
@@ -443,6 +449,8 @@ model WorkOrderSize {
   partyId              String?  @db.Uuid
   /// MADE_TO_MEASURE: the rider's measurement profile revision, the order line's.
   measurementProfileId String?  @db.Uuid
+  /// Garments released before this moment are never owed a label (they were labelled as it was done then); null: every garment counts.
+  labelsCountedFrom    DateTime? @db.Timestamptz(3)
   version              Int      @default(1)
   createdAt            DateTime @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime @default(now()) @updatedAt @db.Timestamptz(3)
@@ -476,6 +484,8 @@ model WorkOrderSize {
   garmentDowngrades   GarmentDowngrade[]
   // W2b portal-supply.prisma (wave 22/22): the workshop's progress reports of the cell.
   subcontractProgressReports SubcontractProgressReport[]
+  /// The cartons a basket of it was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, workOrderId, colourwayId, size])
   // The target of the materials', cut pieces' and bundles' references: a cell of the same site and work order.
@@ -803,6 +813,8 @@ model Bundle {
   // quality.prisma: the checks of this basket and its releases ("Passed and release").
   inspections             Inspection[]       @relation("InspectionBundle")
   qualityReleases         QualityRelease[]   @relation("QualityReleaseBundle")
+  /// The cartons its card was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])
@@ -1392,6 +1404,7 @@ model FloorScanRefusal {
 /// gives the labels, before their print jobs are queued (a PrintJob names the cell or the serial). Never changed or
 /// removed (the triggers, for every login). The cell's PRINT entries are the labels its finished garments have (a BATCH
 /// style); the API never gives more than the garments finished at the final operation, under the cell's label lock.
+/// A garment released before its label is on it is OWED one: what is released, less the labels printed and those from elsewhere.
 /// @append-only
 model GarmentLabelPrint {
   id              String                 @id @db.Uuid
@@ -1410,7 +1423,7 @@ model GarmentLabelPrint {
   batchNumber     String
   /// A SERIAL style: the serials printed (GarmentSerial ids of the cell, each once); empty for a BATCH style.
   serialIds       String[]               @default([]) @db.Uuid
-  /// Why a REPRINT (required then: damaged, lost, unreadable …); null for a PRINT.
+  /// Why a REPRINT, an ELSEWHERE or a MISSING (required then: damaged, lost, sewn in before …); null for a PRINT.
   reason          String?
   /// The label printer the labels were sent to (null: printed without a registered printer, which W1 does not do).
   printerId       String?                @db.Uuid
@@ -1440,4 +1453,8 @@ model GarmentLabelPrint {
 enum GarmentLabelPrintKind {
   PRINT
   REPRINT
+  /// Garments that carry a label which was not printed here, with the reason: they need none (a BATCH style only).
+  ELSEWHERE
+  /// Labels of the log that are on no garment after all (not printed, or an ELSEWHERE taken back), with the reason.
+  MISSING
 }

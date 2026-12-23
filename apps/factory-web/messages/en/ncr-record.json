@@ -448,7 +448,7 @@
       "en": "English"
     },
     "open": "Open",
-    "hint": "The report never shows a cost, a worker or the customer's concession. Sharing it with a supplier or a customer comes with the portal.",
+    "hint": "The report never shows a cost, a worker or the customer’s concession. You send it yourself: the app does not share it.",
     "kept": "Version {version} of the report is kept.",
     "same": "The report has not changed: version {version} stays the current one.",
     "notKept": "The report could not be kept."
@@ -512,7 +512,7 @@
     "saveNew": "Add the line",
     "total": "Total",
     "chargeTitle": "Charge to the supplier",
-    "chargeBody": "A debit note to the supplier comes with Finance. Today the supplier claim of a \"Return to supplier\" decision asks for a credit.",
+    "chargeBody": "The app makes no debit note to a supplier. The supplier claim of a \"Return to supplier\" decision asks for a credit.",
     "charge": "Charge to supplier",
     "chargeHeld": "There are no debit notes yet: open the supplier claim from a \"Return to supplier\" decision to ask for a credit.",
     "foot": "Labour shows its total only, never a rate. Amounts never reach the floor, a supplier or a customer.",
@@ -534,7 +534,7 @@
   },
   "concession": {
     "title": "Concession asked of the customer",
-    "body": "Ask the customer to accept a deviation; record their written answer with its file. Their own link page comes with the portal.",
+    "body": "Ask the customer to accept a deviation; record their written answer with its file.",
     "ask": "Ask a concession…",
     "none": "No concession asked.",
     "foot": "Nothing is sent to the customer from here: ask them by mail or on the thread, then record their answer.",

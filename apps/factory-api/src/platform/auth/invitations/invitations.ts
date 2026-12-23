@@ -5,8 +5,9 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mailRefused } from '@nexus/factory-domain/email/mailbox'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { StaleVersionError } from '../../../core/command'
+import { StaleVersionError, type CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { signedIn } from '../office/sign-in'
@@ -19,8 +20,10 @@ import { sessionPlaceOf } from '../sessions/place'
 import { mintSessionSecrets, startSession, type StartedSession } from '../sessions/session-store'
 import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
+import { refuseBlockedAddress } from './blocked'
 import type { AcceptInvitationBody, InviteBody } from './contract'
 import { clientAddressOf } from '../../../core/client-address'
+import { admitted } from '../token-gate'
 
 /**
  * Invitations by email (feature PLT-015), ported from Commerce's invitation routes (apps/api/src/routes/auth.routes.ts):
@@ -35,6 +38,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *             command and only its hash goes in: the command's result (an Idempotency-Key receipt stores it) never
  *             holds it. A repeated request with the same Idempotency-Key answers the stored invitation with
  *             `delivery: already_sent` and sends no second mail.
+ *   again     the same open invitation once more by mail, with a new link; nothing else changes.
  *   revoke    the open invitation stops; the invited user becomes DEACTIVATED (and can be invited again), and the
  *             roles it gave end.
  *   preview   what the accept page shows (tenant, address, name), for a valid link only.
@@ -53,11 +57,17 @@ export const PARTNER_ADDRESS = 'This address belongs to a partner person, who si
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
+/** The language an invited person starts in: that of the company they are invited to, else of the one their inviter stands in, else of the first. */
+async function companyLanguage(tx: CommandTx, invitedTo: readonly string[], standsIn: string | null): Promise<string> {
+  const ids = invitedTo.length > 0 ? [...invitedTo] : standsIn ? [standsIn] : []
+  const company = await tx.company.findFirst({ where: ids.length > 0 ? { id: { in: ids } } : { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { locale: true } })
+  return company?.locale ?? 'it'
+}
+
 export async function invite(auth: OfficeAuth, request: FastifyRequest, body: InviteBody, idempotencyKey?: string) {
   const context = requireContext(request) as OfficeContext
   requireStepUp(auth, request)
   const email = emailOrThrow(body.email)
-  const locale = body.locale ?? 'it'
   if (body.roles.length > 0 && !holds(actorOf(context), ADMIN_PERMISSION)) {
     throw new ForbiddenError('Giving roles with an invitation also needs the right to give roles.')
   }
@@ -72,18 +82,20 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   const userId = existing?.id ?? newId()
 
   // Minted outside the command: the receipt of a keyed request stores the command's result, never this.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-invitation', context.tenantId, userId)
   // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
   // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
   // the command: its audit says so.
-  const byHand = !(await auth.mailReady(context.tenantId))
+  // The same where the address is blocked: a mail would never arrive.
+  const byHand = !(await auth.mailReady(context.tenantId, email))
   if (byHand) requireFreshStepUp(auth, request)
   let outcome
   try {
     // The spec names only the request (no record read before it), so a repeated Idempotency-Key finds the same request
     // hash and answers from its receipt. The person's row is guarded inside the work instead: compare-and-set on the
     // version read above, and the status machine's move from DEACTIVATED.
-    outcome = await auth.command(context, { name: 'users.invite', idempotencyKey, input: { email, displayName: body.displayName, locale, roles: body.roles } }, async ({ tx, now, audit }) => {
+    outcome = await auth.command(context, { name: 'users.invite', idempotencyKey, input: { email, displayName: body.displayName, locale: body.locale ?? null, roles: body.roles } }, async ({ tx, now, audit }) => {
+      const locale = body.locale ?? (await companyLanguage(tx, body.roles.flatMap((role) => role.companyIds ?? []), context.companyId ?? null))
       if (existing) {
         const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true, version: true } })
         if (!current) throw new NotFoundError('User not found.')
@@ -121,7 +133,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // A repeat answers from the receipt: the first request already mailed (or showed) the link, and this token was never
   // stored: a link given by hand is never shown twice.
   if (outcome.replayed) return { invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
-  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value) }
+  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value), because: (await auth.mailReady(context.tenantId)) ? ('BLOCKED_ADDRESS' as const) : ('NO_MAIL' as const) }
   const handed = await auth.deliver(
     {
       kind: 'invitation',
@@ -135,6 +147,39 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     request.log,
   )
   // owr-b-94 (no-stops § 2): the mailer refused it (no verified sending identity, or it failed): the answer says so.
+  return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
+}
+
+/**
+ * POST /auth/invitations/:invitationId/again — the open invitation goes out once more, with a NEW link (the one given before stops):
+ * the person, their roles and their name stay as they are (POST /auth/invitations would end the roles and ask for them again).
+ * Only by mail: while no mail can go, or its address is blocked, the answer is 409 and nothing changes (the link made then is given by
+ * hand).
+ */
+export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequest, invitationId: string, idempotencyKey?: string) {
+  const context = requireContext(request) as OfficeContext
+  requireStepUp(auth, request)
+  if (!(await auth.mailReady(context.tenantId))) throw mailRefused('NO_MAIL')
+  const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true, user: { select: { email: true } } } }))
+  if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
+  await request.withClient((client) => refuseBlockedAddress(client, open.user.email))
+  const token = mintToken('office-invitation', context.tenantId, open.userId)
+  const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
+    const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })
+    if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw mailRefused('INVITATION_OVER')
+    const { count } = await tx.invitation.updateMany({ where: { userId: open.userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
+    const id = newId()
+    const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
+    await tx.invitation.create({ data: { id, userId: open.userId, email: before.user.email, tokenHash: tokenHash(token.value), invitedById: context.actorId, createdAt: now, expiresAt } })
+    audit({ recordType: 'Invitation', recordId: id, before: { invitationId }, after: { userId: open.userId, email: before.user.email, expiresAt, invitationsRevoked: count } })
+    return { invitation: { id, userId: open.userId, email: before.user.email, expiresAt } }
+  })
+  const { invitation } = outcome.result
+  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
+  const handed = await auth.deliver(
+    { kind: 'invitation', tenantId: context.tenantId, userId: open.userId, to: invitation.email, link: auth.link('/accept-invitation', token.value), expiresAt: new Date(invitation.expiresAt), invitedById: context.actorId },
+    request.log,
+  )
   return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
 }
 
@@ -169,8 +214,8 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
 }
 
 /** The open invitation of a link, or a 404 (unknown, used, revoked, expired: the same answer). */
-async function openInvitation(auth: OfficeAuth, text: string) {
-  const token = parseToken(text)
+async function openInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
+  const token = admitted(request, parseToken(text), 'office-invitation')
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const invitation = await auth.inTenant(token.tenantId, token.userId, (client) =>
@@ -201,19 +246,20 @@ async function openInvitation(auth: OfficeAuth, text: string) {
   return { token, invitation }
 }
 
-export async function previewInvitation(auth: OfficeAuth, text: string) {
-  const { token, invitation } = await openInvitation(auth, text)
+export async function previewInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
+  const { token, invitation } = await openInvitation(auth, request, text)
   const tenant = await auth.inTenant(token.tenantId, token.userId, (client) => client.tenant.findUniqueOrThrow({ where: { id: token.tenantId }, select: { name: true } }))
   return { tenant, email: invitation.email, displayName: invitation.user.displayName, expiresAt: toUtcIso(invitation.expiresAt) }
 }
 
 export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: AcceptInvitationBody) {
   assertCsrf(request)
-  const { token, invitation } = await openInvitation(auth, body.token)
+  const { token, invitation } = await openInvitation(auth, request, body.token)
   const displayName = body.displayName ?? invitation.user.displayName
   const problems = passwordProblems(body.password, { email: invitation.user.email, displayName })
   if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
   const passwordHash = await hashPassword(body.password)
+  const locale = body.locale ?? invitation.user.locale
   // The session's secrets are minted outside the command: its result (which a receipt could store) never holds them.
   const secrets = mintSessionSecrets(token.tenantId, token.userId)
 
@@ -225,7 +271,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
       if (count !== 1) throw new NotFoundError(INVALID)
       await tx.user.update({
         where: { id: token.userId },
-        data: { passwordHash, passwordChangedAt: now, displayName, mustChangePassword: false, failedAttempts: 0, lockedUntil: null },
+        data: { passwordHash, passwordChangedAt: now, displayName, locale, mustChangePassword: false, failedAttempts: 0, lockedUntil: null },
       })
       const session = await startSession(tx, {
         tenantId: token.tenantId,
@@ -237,7 +283,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
         place: sessionPlaceOf(request),
         secrets,
       })
-      audit({ recordType: 'User', recordId: token.userId, before: { status: 'INVITED' }, after: { status: 'ACTIVE', displayName } })
+      audit({ recordType: 'User', recordId: token.userId, before: { status: 'INVITED' }, after: { status: 'ACTIVE', displayName, locale } })
       audit({ recordType: 'Invitation', recordId: invitation.id, after: { acceptedAt: toUtcIso(now) } })
       audit({ action: 'auth.signIn', recordType: 'Session', recordId: session.id, after: { userId: token.userId, secondFactor: null, companyId: session.companyId } })
       const { token: _token, csrfToken: _csrf, ...stored } = session
@@ -246,5 +292,5 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
   )
   const started: StartedSession = { ...result, token: secrets.token.value, csrfToken: secrets.csrfToken }
   const requireMfa = await auth.inTenant(token.tenantId, token.userId, (client) => requiresMfa(client, { id: token.userId, requireMfa: invitation.user.requireMfa }, auth.clock.now()))
-  return signedIn(reply, started, { id: token.userId, email: invitation.user.email, displayName, locale: invitation.user.locale, requireMfa, totpConfirmedAt: null }, false, auth.clock.now())
+  return signedIn(reply, started, { id: token.userId, email: invitation.user.email, displayName, locale, requireMfa, totpConfirmedAt: null }, false, auth.clock.now())
 }

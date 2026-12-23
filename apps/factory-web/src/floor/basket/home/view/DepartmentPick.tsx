@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronDown, CircleAlert, Layers, MapPin } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Layers, MapPin, Warehouse } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
@@ -47,6 +47,8 @@ export interface DepartmentPickModel {
    * window — a worker sees only their own department (need to know).
    */
   readonly all?: boolean
+  /** The warehouse stands last, for who gives, receives or moves material (true: they are there, ringed). It is no department. */
+  readonly warehouse?: boolean
 }
 
 export type DepartmentPickAction =
@@ -56,6 +58,7 @@ export type DepartmentPickAction =
   | { readonly type: 'station'; readonly stationId: string }
   // N27: a team leader's All departments (a view only: nothing is sent).
   | { readonly type: 'pickAll' }
+  | { readonly type: 'pickWarehouse' }
 
 /** The top bar's button (a tablet's frame; a phone's head draws its own pill: frame/view/PhoneBars.tsx). */
 export function DepartmentButton({ current, onPress }: { readonly current: Department | null; readonly onPress: () => void }) {
@@ -114,6 +117,7 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
 export function DepartmentTiles({ model, onAction }: { readonly model: DepartmentPickModel; readonly onAction: (action: DepartmentPickAction) => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS) // N27: "All departments" on two lines on an Urdu floor
+  const fww = useFloorWords('floor-warehouse')
   return (
     <div className="fw-dpick" role="group" aria-label={tb('dept.title')}>
       {model.all !== undefined ? (
@@ -172,6 +176,24 @@ export function DepartmentTiles({ model, onAction }: { readonly model: Departmen
           </FloorButton>
         )
       })}
+      {model.warehouse !== undefined ? (
+        <FloorButton
+          size="md"
+          variant="secondary"
+          className={`fw-dpick-tile ${departmentToneClass('slate')}`}
+          aria-pressed={model.warehouse}
+          heldReason={model.busy ? tb('homePage.loading') : null}
+          onClick={() => onAction({ type: 'pickWarehouse' })}
+        >
+          <Warehouse className="fw-dpick-icon" aria-hidden="true" />
+          <span className="fw-dpick-name">{fww('name')}</span>
+          {model.warehouse ? (
+            <span className="fw-dpick-on" aria-hidden="true">
+              <Check />
+            </span>
+          ) : null}
+        </FloorButton>
+      ) : null}
     </div>
   )
 }

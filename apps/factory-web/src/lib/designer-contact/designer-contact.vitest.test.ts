@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
-import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, untilsOf, usualEnd, type ContactForm } from './model'
+import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, unansweredOf, untilsOf, usualEnd, type ContactForm } from './model'
 import { passSchema, type Contact, type Pass } from './schemas'
 import { ContactMenuView } from './view/ContactMenuView'
+import { readPutAway, writePutAway } from './put-away'
 import { PassCards, PassTo, WallBand, WallMarks } from './view/PassCards'
 
 /** The designer's wall on the page: the small menu's rules and words, the cards over the box, the marks on a message. Every name is made up. */
@@ -108,10 +109,57 @@ describe('the cards over the box', () => {
   it('who sees what: the office what waits; the designer what waits and yesterday\'s no, never an old one', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
     const no = (at: string) => pass({ id: at, state: 'DECLINED', moved: { at, by: 'Sam Sales', words: null, stopped: false } })
-    const all = [pass({ id: 'w' }), no('2026-12-22T09:00:00.000Z'), no('2026-12-19T09:00:00.000Z'), pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'c', kind: 'SHOWN', state: 'SENT', messageId: 'm-1' })]
+    const all = [pass({ id: 'w', at: '2026-12-22T08:30:00.000Z' }), no('2026-12-22T11:00:00.000Z'), no('2026-12-19T09:00:00.000Z'), pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'c', kind: 'SHOWN', state: 'SENT', messageId: 'm-1' })]
     expect(stripOf(all, 'office', now).map((one) => one.id)).toEqual(['w'])
-    expect(stripOf(all, 'designer', now).map((one) => one.id)).toEqual(['w', '2026-12-22T09:00:00.000Z'])
+    // What was not sent first: it is news; what waits is known.
+    expect(stripOf(all, 'designer', now, {}).map((one) => one.id)).toEqual(['2026-12-22T11:00:00.000Z', 'w'])
     for (const one of all) for (const locale of LOCALES) expect(CATALOGUE[locale][DESIGNER_CONTACT_NS]?.[passStateKey(one)], passStateKey(one)).toBeTruthy()
+  })
+})
+
+describe('what was not sent does not stand over the box for ever', () => {
+  const now = new Date('2026-12-22T12:00:00.000Z')
+  const no = (id: string, at: string, stopped = true) => pass({ id, state: 'DECLINED', at: '2026-12-22T08:00:00.000Z', moved: { at, by: 'Sam Sales', words: null, stopped } })
+  const stopped = no('stopped', '2026-12-22T09:00:00.000Z')
+  const ids = (passes: Pass[], since: Parameters<typeof stripOf>[3] = {}) => stripOf(passes, 'designer', now, since).map((one) => one.id)
+
+  it('one press puts it away; what waits, and what the customer asks to change, has no such press', () => {
+    expect(ids([stopped])).toEqual(['stopped'])
+    expect(ids([stopped], { away: new Set(['stopped']) })).toEqual([])
+    expect(ids([pass({ id: 'w' })], { away: new Set(['w']) })).toEqual(['w'])
+    const own = (one: Pass) => html(createElement(PassCards, { model: { reader: 'designer', customer: 'Seed Racing', passes: [one], busy: null, offline: false, problem: null, editing: null }, actions: { onPutAway: () => undefined } }))
+    expect(own(stopped)).toContain('Put away')
+    expect(own(pass({ id: 'w' }))).not.toContain('Put away')
+  })
+  it('it goes by itself once the designer went on: wrote in the chat, or handed the next thing over; not for what they did before', () => {
+    expect(ids([stopped], { wroteAt: '2026-12-22T10:00:00.000Z' })).toEqual([])
+    expect(ids([stopped], { wroteAt: '2026-12-22T08:59:00.000Z' })).toEqual(['stopped'])
+    expect(ids([stopped, pass({ id: 'next', at: '2026-12-22T10:00:00.000Z' })])).toEqual(['next'])
+    expect(ids([stopped, pass({ id: 'back', state: 'TAKEN_BACK', at: '2026-12-22T10:00:00.000Z' })])).toEqual(['stopped'])
+  })
+  it('one card stands over the box, "+ 2 more" opens the rest; one that could not go, or is being changed, is never hidden', () => {
+    const passes = ['one', 'two', 'three'].map((id) => pass({ id, words: `words ${id}` }))
+    const drawn = (more = {}) => html(createElement(PassCards, { model: { reader: 'office', customer: 'Seed Racing', passes, busy: null, offline: false, problem: null, editing: null, ...more }, actions: {} }))
+    expect(drawn()).toContain('words one')
+    expect(drawn()).not.toContain('words two')
+    expect(drawn()).toContain('+ 2 more')
+    expect(drawn()).toContain('aria-expanded="false"')
+    const failed = drawn({ problem: { id: 'three', words: 'It did not go.' } })
+    for (const words of ['words two', 'words three', 'It did not go.', 'Show one']) expect(failed).toContain(words)
+    expect(html(createElement(PassCards, { model: { reader: 'office', customer: 'Seed Racing', passes: passes.slice(0, 1), busy: null, offline: false, problem: null, editing: null }, actions: {} }))).not.toContain('more')
+  })
+  it('put away is kept on the device for two days, and brought back by Undo', () => {
+    const held = new Map<string, string>()
+    const storage = { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), removeItem: (key: string) => void held.delete(key) }
+    writePutAway(storage, { a: now.getTime(), b: now.getTime() - 3 * 86_400_000 })
+    expect(Object.keys(readPutAway(storage, now.getTime()))).toEqual(['a'])
+    writePutAway(storage, {})
+    expect(held.size).toBe(0)
+    for (const broken of ['not json', '[]', 'null']) {
+      held.set('factory.designer.put-away', broken)
+      expect(readPutAway(storage, now.getTime())).toEqual({})
+    }
+    expect(readPutAway(null, now.getTime())).toEqual({})
   })
 })
 
@@ -121,7 +169,7 @@ describe('on the messages', () => {
   it('a word passed on says by whom; the office reads to whom, and takes it back; the office\'s message for a designer says for whom', () => {
     const marks = marksOf([shown, pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'gone', kind: 'SHOWN', state: 'TAKEN_BACK', messageId: 'm-2' })])
     expect([...marks.keys()]).toEqual(['m-1', 'm-9'])
-    const mark = (id: string, reader: 'office' | 'designer') => html(createElement(WallMarks, { marks: marks.get(id)!, reader, busy: false, onTakeBack: () => undefined }))
+    const mark = (id: string, reader: 'office' | 'designer') => html(createElement(WallMarks, { marks: marks.get(id)!, reader, customer: 'Seed Racing', busy: false, onTakeBack: () => undefined, onUndoDesign: () => undefined }))
     expect(mark('m-1', 'designer')).toContain('passed on by Sam')
     expect(mark('m-1', 'office')).toContain('passed to Dina by Sam')
     expect(mark('m-1', 'office')).toContain('Take back')
@@ -134,11 +182,50 @@ describe('on the messages', () => {
     expect(html(createElement(PassTo, { designers, busy: false, onPass: () => undefined }))).toMatch(/Pass to Dina.*Pass to Dora/s)
   })
 
+  it('"Pass to Dina" stands on what the customer waits for an answer to; answered, an older message has it in its menu', () => {
+    const chat = [{ id: 'a', kind: 'theirs' }, { id: 'b', kind: 'ours' }, { id: 'c', kind: 'theirs' }, { id: 'n', kind: 'note' }, { id: 'd', kind: 'theirs' }]
+    expect([...unansweredOf(chat)].sort()).toEqual(['c', 'd'])
+    expect([...unansweredOf([...chat, { id: 'x', kind: 'theirs', deleted: { at: 'now' } }])].sort()).toEqual(['c', 'd'])
+    expect(unansweredOf([...chat, { id: 'e', kind: 'ours' }]).size).toBe(0)
+    expect(unansweredOf([]).size).toBe(0)
+  })
+
   it('the band says who does not read the chat, with one press to ask; asked once, no second ask', () => {
     const band = (asked: boolean, step: 'NONE' | 'PASS' = 'NONE') => html(createElement(WallBand, { customer: 'Seed Racing', step, asked, busy: false, onAsk: () => undefined }))
     expect(band(false)).toContain('Seed Racing does not read this chat.')
     expect(band(false)).toContain('Ask to write')
     expect(band(true)).not.toContain('Ask to write')
     expect(band(false, 'PASS')).toContain('The office sends it.')
+  })
+})
+
+describe('the note of a design in the chat', () => {
+  const at = (hours: number, minutes: number) => { const day = new Date(); day.setHours(hours, minutes, 0, 0); return day.toISOString() }
+  const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  const sent = at(13, 18)
+  const answered = at(14, 2)
+  const design = (approval: Partial<NonNullable<Pass['approval']>> | null, more: Partial<Pass> = {}) =>
+    pass({ kind: 'DESIGN', state: 'SENT', messageId: 'm-1', moved: { at: sent, by: 'Sam Sales', words: null, stopped: false }, approval: approval && { requestId: 'r-1', version: 1, status: 'OPEN', by: null, at: null, takeBack: false, ...approval }, ...more })
+  const mark = (one: Pass, reader: 'office' | 'designer' = 'office', locale: 'en' | 'it' = 'en') =>
+    html(createElement(WallMarks, { marks: marksOf([one]).get('m-1') ?? [], reader, customer: 'Seed Racing', busy: false, onTakeBack: () => undefined, onUndoDesign: () => undefined }), locale)
+
+  it('says to whom and when it went, with Undo only while the customer has not answered', () => {
+    const open = mark(design({ takeBack: true }))
+    expect(open).toContain(`Sent to Seed Racing, ${time(sent)}`)
+    expect(open).toContain('Undo')
+    expect(mark(design({}), 'designer')).not.toContain('Undo')
+    expect(mark(design({}), 'office', 'it')).toContain('Mandata a Seed Racing')
+  })
+
+  it('then what the customer said, by whom and when; a design answered no was not sent', () => {
+    expect(mark(design({ status: 'APPROVED', by: 'Bianca Brand', at: answered }))).toContain(`Approved by Bianca Brand, ${time(answered)}`)
+    // A designer reads that it is approved, never by whom of the customer.
+    expect(mark(design({ status: 'APPROVED', at: answered }), 'designer')).toContain(`Approved, ${time(answered)}`)
+    expect(mark(design({ status: 'REFUSED', by: 'Bianca Brand', at: answered }))).toContain('Bianca Brand asks for a change')
+    expect(mark(design(null, { state: 'DECLINED' }))).toContain('Not sent')
+  })
+
+  it('a design that waits has no such line: its card over the box asks for the look', () => {
+    expect(marksOf([design(null, { state: 'WAITS', moved: null })]).get('m-1')).toBeUndefined()
   })
 })

@@ -216,6 +216,15 @@ export const materialRow = output({
 })
 export type MaterialRow = z.infer<typeof materialRow>
 
+/** What the leathers of the library are, each fact once, the one used last first: the picks of a new one. */
+export const leatherFactsView = output({
+  animals: z.array(z.string()),
+  tannages: z.array(z.enum(TANNAGES)),
+  grades: z.array(z.string()),
+  thicknesses: z.array(output({ min: z.string(), max: z.string() })),
+})
+export type LeatherFacts = z.infer<typeof leatherFactsView>
+
 /** The material record (SCR-048). */
 export const materialView = output({
   ...summary,

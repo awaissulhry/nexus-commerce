@@ -9,6 +9,7 @@ import {
   boxRefusalPath,
   deliveredByBoxes,
   moveOfAllReceived,
+  ownLastPress,
   receiptsOf,
   receiveRefusal,
   statusBeforeReceipt,
@@ -18,10 +19,13 @@ import {
 } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
 import { hasCarrierLabel } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { deliveryUndoCheck, deliveryUndoStops } from '@nexus/factory-domain/shipping/undo'
 import type { CommandTools } from '../../../core/command'
 import { NothingChanged } from '../../../core/nothing-changed'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { factsOf, recordWholeStatus } from '../own-transport/own-transport'
 import type { ShipmentHeader } from '../store'
+import { deliveryBackInCommand, deliveryUndoFactsOf } from '../undo/undo'
 import { arriveInCommand } from '../warehouse-leg/legs'
 import { legOf } from '../warehouse-leg/store'
 import { noBox, receiptEventsOf } from './store'
@@ -36,7 +40,9 @@ import { noBox, receiptEventsOf } from './store'
  *                  (../own-transport recordWholeStatus) — the very writes of "It arrived at the warehouse" and of a status typed by
  *                  hand, so the order, the notices and the payment days follow as today
  *   undo           an "undone" event of the parcel; its status is the carrier's last word. Once the boxes delivered the shipment, the
- *                  delivery is undone first (POST …/undo-delivered, ../undo), which opens the last box again
+ *                  delivery is undone first (POST …/undo-delivered, ../undo), which opens the last box again — but the person whose own
+ *                  press made the delivery takes box and delivery back together, for a minute (ownLastPress): what follows a delivery
+ *                  waits that long (deliveryFollowWaitMs)
  *
  * Nothing to change (a double press): NothingChanged — nothing is written, the caller answers the boxes as they are.
  */
@@ -123,10 +129,19 @@ export async function undoInCommand(tools: CommandTools, current: ShipmentHeader
   const { parcels, events, facts, receipts } = await boxFactsOf(tools, current, person)
   const box = parcels.find((parcel) => parcel.id === parcelId)
   if (!box) throw noBox()
-  refuse(undoRefusal({ ...facts, byBoxes: deliveredByBoxes(events, current.deliveredAt) }), person.locale)
+  const ownPress = ownLastPress(events, current.deliveredAt, person.userId, tools.now)
+  refuse(undoRefusal({ ...facts, byBoxes: deliveredByBoxes(events, current.deliveredAt), ownPress }), person.locale)
   if (!receipts.has(box.id)) throw new NothingChanged()
   const locale = await companyLocale(tools, current.companyId)
   const status = statusBeforeReceipt(events, box.id)
+  if (current.status === 'DELIVERED' && ownPress) {
+    if (deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current)).length > 0) refuse('DELIVERED', person.locale)
+    const reason = locale === 'it' ? `Il collo ${box.seq} era segnato ricevuto per errore.` : `Box ${box.seq} was marked received by mistake.`
+    // A delivery goes back only with its reason, for the history and for the database: here it is always this one, in the person's name.
+    const back = deliveryUndoCheck(current.number, current.status)
+    await passChecks(tools, [back], { reason, codes: [back.code] })
+    await deliveryBackInCommand(tools, current, { reason, reopened: new Set(), told: false })
+  }
   await boxEvent(tools, current, person, box, { code: BOX_RECEIVED_UNDONE_CODE, status, words: locale === 'it' ? `Collo ${box.seq}: ricezione annullata` : `Box ${box.seq}: received undone`, action: 'shipping.boxReceivedUndone' })
   recorded(tools, current, 1, status)
   return { undone: true }

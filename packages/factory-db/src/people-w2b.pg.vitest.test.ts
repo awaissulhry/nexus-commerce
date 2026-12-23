@@ -268,6 +268,63 @@ describe('leavers', () => {
   })
 })
 
+describe('coming back, and added by mistake', () => {
+  const leave = (id: string, day: string) => run(office(), `UPDATE "Employee" SET status = 'LEFT', "endDate" = $2::date WHERE id = $1::uuid`, id, day)
+  const stay = (id: string, from: string, to: string, back: string) =>
+    run(office(), `INSERT INTO "EmployeePastStay" (id, "employeeId", "startDate", "endDate", "returnedOn", "returnedById") VALUES (gen_random_uuid(), $1::uuid, $2::date, $3::date, $4::date, $5::uuid)`, id, from, to, back, ownerId)
+  const work = (id: string, day: string) => run(office(), `UPDATE "Employee" SET status = 'ACTIVE', "startDate" = $2::date, "endDate" = NULL WHERE id = $1::uuid`, id, day)
+  const mistake = (id: string, at = 'now()') => run(office(), `UPDATE "Employee" SET status = 'LEFT', "endDate" = "startDate", "addedByMistakeAt" = ${at} WHERE id = $1::uuid`, id)
+
+  it('opens the record of who left only with the time that ended kept beside it, and that time carries the days of the record', async () => {
+    const id = await newEmployee()
+    await leave(id, dayFrom(-10))
+    await expect(work(id, dayFrom(0))).rejects.toThrow(/opens again only with that time of work kept/)
+    // Other days than the record had would rewrite the past.
+    await expect(stay(id, '2021-01-04', dayFrom(-10), dayFrom(0))).rejects.toThrow(/carries the days of the record/)
+    await expect(stay(id, '2020-01-06', dayFrom(-9), dayFrom(0))).rejects.toThrow(/carries the days of the record/)
+    expect(await stay(id, '2020-01-06', dayFrom(-10), dayFrom(0))).toBe(1)
+    expect(await work(id, dayFrom(0))).toBe(1)
+    // Taken back, it stands as before; coming back again needs its own row.
+    await run(office(), `UPDATE "EmployeePastStay" SET "takenBackAt" = now(), "takenBackById" = $2::uuid WHERE "employeeId" = $1::uuid`, id, ownerId)
+    await run(office(), `UPDATE "Employee" SET status = 'LEFT', "startDate" = '2020-01-06', "endDate" = $2::date WHERE id = $1::uuid`, id, dayFrom(-10))
+    await expect(work(id, dayFrom(1))).rejects.toThrow(/opens again only with that time of work kept/)
+  })
+
+  it('hides only somebody new as added by mistake: never one with a history, one who signed in, or one added days ago', async () => {
+    expect(await mistake(await newEmployee())).toBe(1)
+    await expect(mistake(await newEmployee(), `now() + interval '25 hours'`)).rejects.toThrow(/added more than a day ago/)
+    await expect(
+      run(
+        office(),
+        `INSERT INTO "Employee" (id, "companyId", "siteId", "firstName", "lastName", "displayName", "startDate", "endDate", status, "addedByMistakeAt") VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 'Test', 'Person', 'Test P.', '2020-01-06', '2020-01-06', 'LEFT', now())`,
+        companyA,
+        siteA1,
+      ),
+    ).rejects.toThrow(/"added by mistake" comes after/)
+
+    const gone = await newEmployee()
+    await leave(gone, dayFrom(-10))
+    await expect(run(office(), `UPDATE "Employee" SET "addedByMistakeAt" = now() WHERE id = $1::uuid`, gone)).rejects.toThrow(/their time of work is history/)
+    await stay(gone, '2020-01-06', dayFrom(-10), dayFrom(0))
+    await work(gone, dayFrom(0))
+    await expect(mistake(gone)).rejects.toThrow(/worked here before/)
+
+    // The seed's operator has a floor sign-in; one session, long closed, is enough.
+    const [operator] = await admin(`SELECT w.id::text AS worker, w."employeeId"::text AS employee FROM "Worker" w WHERE w.id = $1`, [key('worker:A1:operator')])
+    await admin('BEGIN')
+    try {
+      await admin(`SET LOCAL session_replication_role = 'replica'`)
+      await admin(`UPDATE "Employee" SET "createdAt" = now() WHERE id = $1`, [operator!.employee])
+      await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now(), now(), now(), 'SIGNED_OUT')`, [randomUUID(), core.tenantId, siteA1, tablet, operator!.worker, '0'.repeat(64)])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    await expect(mistake(String(operator!.employee))).rejects.toThrow(/signed in already/)
+  })
+})
+
 describe('people settings and the legal gate', () => {
   it('keeps the people settings inside the rules (groups of 3 at least, rounding 0, 5 or 15, role keys once)', async () => {
     const set = (assignments: string) => run(office(), `UPDATE "PeopleSettings" SET ${assignments} WHERE id = $1::uuid`, companyA)

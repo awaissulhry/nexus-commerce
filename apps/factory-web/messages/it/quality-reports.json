@@ -78,7 +78,7 @@
     "sparkLabel": "{label}, per settimana",
     "sparkEmpty": "Nessuna settimana con un dato",
     "held": {
-      "capaPage": "L'elenco delle azioni correttive arriva con la sua pagina.",
+      "capaPage": "Questo numero non ha un suo elenco.",
       "noList": "Il suo elenco non è nel tuo ruolo."
     }
   },
@@ -198,7 +198,7 @@
     "daysCell": "{days} (in attesa: {waiting})",
     "noLots": "Lotti ricevuti, respinti, Cr VI non conformi e giorni in quarantena richiedono la vista dei lotti.",
     "noInspections": "Le ispezioni in ingresso richiedono la loro vista.",
-    "rowHint": "Un fornitore apre la sua scheda; la scheda Qualità e valutazione arriva con il passo della scheda fornitore."
+    "rowHint": "Un fornitore apre la sua scheda."
   },
   "arrange": {
     "title": "Disponi i pannelli",

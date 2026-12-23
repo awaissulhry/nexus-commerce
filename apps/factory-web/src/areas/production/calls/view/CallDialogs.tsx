@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { CheckCheck, Wrench, X } from 'lucide-react'
+import { CheckCheck, MapPinCheck, Wrench, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -14,7 +14,7 @@ import { say, useCallsT } from './parts'
 /**
  * The page's dialogs (design production.calls: D "done with a resolution code", Cancel, "a machine call → Open a
  * maintenance job (plant.jobs)"): Solve one call or N selected (one resolution code and words for each; the calls a
- * write refused are said with why), Cancel a call (the reason is kept in the audit log), Open a maintenance job (the
+ * write refused are said with why), "I am here" at a person hurt (asked once), Cancel a call (the reason is kept in the audit log), Open a maintenance job (the
  * machine at the call's station, priority, the problem in words; the job is then linked as what the call led to). Each
  * held with its reason; the server's refusal in words inside the dialog.
  */
@@ -23,6 +23,7 @@ export function CallDialogs({ model, actions }: { model: CallsModel; actions?: C
   if (!dialog || dialog.kind === 'keys') return null
   if (dialog.kind === 'solve') return <SolveDialog model={model} dialog={dialog} actions={actions} />
   if (dialog.kind === 'cancel') return <CancelDialog model={model} dialog={dialog} actions={actions} />
+  if (dialog.kind === 'here') return <HereDialog model={model} dialog={dialog} actions={actions} />
   return <JobDialog model={model} dialog={dialog} actions={actions} />
 }
 
@@ -92,6 +93,37 @@ function CancelDialog({ model, dialog, actions }: { model: CallsModel; dialog: E
           <Textarea rows={3} value={dialog.reason} limit={CALL_LIMITS.reason} disabled={model.busy} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value, problem: null })} />
         </Field>
       </div>
+    </Modal>
+  )
+}
+
+function HereDialog({ model, dialog, actions }: { model: CallsModel; dialog: Extract<CallDialog, { kind: 'here' }>; actions?: CallsActions }) {
+  const t = useCallsT()
+  return (
+    <Modal
+      open
+      onClose={() => actions?.onDialog?.(null)}
+      title={t('here.title')}
+      size="sm"
+      footer={
+        <>
+          <Button autoFocus onClick={() => actions?.onDialog?.(null)}>
+            {t('here.no')}
+          </Button>
+          <Button
+            variant="primary"
+            heldReason={model.busy ? t('held.busy') : null}
+            onClick={() => {
+              actions?.onDialog?.(null)
+              actions?.onHere?.(dialog.id)
+            }}
+          >
+            <MapPinCheck size={14} aria-hidden /> {t('here.do')}
+          </Button>
+        </>
+      }
+    >
+      <p className="fw-cl-text">{t('here.body')}</p>
     </Modal>
   )
 }

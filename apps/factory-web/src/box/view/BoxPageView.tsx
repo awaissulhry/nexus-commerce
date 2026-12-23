@@ -15,14 +15,14 @@ import '../box.css'
 /**
  * `/box/<code>` — what the QR on a box opens (Design 2, the phone page): which box of which shipment, what is in it by order, product
  * and size, and at the bottom of the phone the ONE button "Received". Received: the green head says when and by whom, the foot which
- * boxes are still to come, and "Undo". No price, no other customer.
+ * boxes are still to come, and "Undo"; marked by the scan itself, the foot says that too. No price, no other customer.
  */
 export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (act: BoxAct) => void }) {
   const t = useT(BOX_NS)
   const locale = useLocale()
   const kept = useKeptFocus<HTMLElement>(model.busy)
   const box = boxOf(model)
-  if (!box) return <BoxNotFoundView />
+  if (!box) return <BoxNotFoundView customer={model.door === 'portal'} />
   const { boxes, door } = model
   const act = rowAct(boxes, box)
   const why = heldWords(boxes, door, t)
@@ -58,7 +58,7 @@ export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (ac
       </div>
       <footer className="fw-boxpage-foot">
         {model.failure ? <Banner tone="danger" title={failureWords(model.failure, door, t)} /> : null}
-        {box.received ? <p>{toComeWords(boxes, locale, t)}</p> : null}
+        {box.received ? <p>{[model.byScan ? t('page.byScan') : null, toComeWords(boxes, locale, t)].filter(Boolean).join(' ')}</p> : null}
         {why ? <p>{why}</p> : null}
         {act ? (
           <Button className="fw-boxpage-act" size="lg" touch variant={act.kind === 'undo' ? 'secondary' : 'primary'} heldReason={saving} data-box-act={box.parcelId} onClick={() => press(act)}>
@@ -73,13 +73,14 @@ export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (ac
   )
 }
 
-/** A wrong code, and a box of somebody else: the same words. */
-export function BoxNotFoundView() {
+/** A wrong code, a box of somebody else and, for a customer, a box that has not left yet: the same words, so nobody learns which. */
+export function BoxNotFoundView({ customer = false }: { customer?: boolean }) {
   const t = useT(BOX_NS)
   return (
     <main id="main-content" className="fw-boxpage is-plain">
       <h1>{t('notFound.title')}</h1>
       <p>{t('notFound.text')}</p>
+      {customer ? <p>{t('notFound.notLeft')}</p> : null}
     </main>
   )
 }

@@ -481,12 +481,7 @@
       "hint": "Fori, cicatrici, vene e marchi a fuoco, e dove sono.",
       "field": "Difetti e posizione",
       "placeholder": "Due fori di zecca vicino alla schiena; una vena sul collo",
-      "overviewLink": "Difetti e foto di questa pelle",
-      "map": {
-        "title": "Mappa dei difetti",
-        "later": "Arriva in un’ondata successiva",
-        "body": "Segni e zone di qualità disegnati sulla foto della pelle (SCM-251). Aspetta i segni che il controllo in arrivo registra su ogni pelle."
-      }
+      "overviewLink": "Difetti e foto di questa pelle"
     },
     "photos": {
       "title": "Foto · {count}",
@@ -822,7 +817,7 @@
       "where": "Rilascio, blocco, rifiuto e il risultato Cr VI si decidono in Conformità › Test e sostanze.",
       "holdsTitle": "Blocchi e ispezioni",
       "noRight": "Il tuo ruolo non vede i blocchi di qualità.",
-      "inspections": "Le ispezioni in accettazione del lotto arriveranno in una versione successiva.",
+      "inspections": "Guarda i controlli del lotto in Qualità › Ispezioni.",
       "noHolds": "Nessun blocco",
       "noHoldsBody": "Nessun blocco di qualità ha nominato questo lotto o le sue pelli.",
       "holdsMore": "Qui si vedono solo i 200 blocchi più recenti: possono esisterne di più vecchi.",

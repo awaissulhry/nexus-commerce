@@ -31,6 +31,7 @@ import {
   personPhrase,
   responseRows,
   routingRows,
+  isMoved,
   rowHeld,
   solveTargets,
   TILES,
@@ -61,6 +62,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 export type CallDialog =
   | { kind: 'solve'; ids: readonly string[]; draft: SolveDraft; problem: Phrase | null }
   | { kind: 'cancel'; id: string; reason: string; problem: Phrase | null }
+  /** A person hurt: "I am here" is asked once, because the call is quiet after it. */
+  | { kind: 'here'; id: string }
   | { kind: 'job'; id: string; machines: Loaded<readonly StationMachine[]>; draft: JobDraft; problem: Phrase | null }
   | { kind: 'keys' }
 
@@ -102,6 +105,9 @@ export interface CallsActions {
   onChartBy?: (by: ChartBy) => void
   onAcknowledge?: (ids: readonly string[]) => void
   onComing?: (id: string) => void
+  /** A person hurt: the reader is there; the reader cannot come after all. */
+  onHere?: (id: string) => void
+  onCannotCome?: (id: string) => void
   onDialog?: (dialog: CallDialog | null) => void
   onSolveOpen?: (ids: readonly string[]) => void
   onJobOpen?: (id: string) => void
@@ -122,15 +128,15 @@ export interface CallsActions {
  * times by kind beside it) and Who is called (type · group · members count, read here; "Edit who is called" in Floor rules & codes).
  * Response times per call, kind and line only: never a person's (Owner F2).
  */
-export function CallsView({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+export function CallsView({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; /** The phones that ring (../phones), under the calls. */ phones?: ReactNode }) {
   return (
     <WithMessages namespaces={CALLS_NAMESPACES}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} phones={phones} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; phones?: ReactNode }) {
   const t = useCallsT()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -197,6 +203,8 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
       <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
         <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
       </section>
+
+      {phones}
 
       <section aria-label={t('tiles.label')}>
         <MetricStrip
@@ -418,7 +426,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span className="fw-cl-ellipsis">{data.station.code}</span>
-          <span className="fw-cl-sub fw-cl-ellipsis">{data.station.name}</span>
+          <span className="fw-cl-sub fw-cl-ellipsis">{[data.calledBy, data.station.name].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const WorkCell = ({ data }: ICellRendererParams<Call>) =>
@@ -443,7 +451,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span className="fw-cl-num">{formatTime(data.sentAt, place)}</span>
-          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-cl-sub">{t(`status.${data.status}`)}</span>}
+          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-cl-sub">{t(data.lapsed ? 'status.LAPSED' : `status.${data.status}`)}</span>}
         </span>
       ) : null
     const TeamCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.responderTeam ? data.responderTeam.name : t('routing.leaders')}</span> : null)
@@ -451,7 +459,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span>
-            <StatusPill status={data.status} />
+            <StatusPill status={data.status} lapsed={data.lapsed} moved={isMoved(data)} />
           </span>
           {data.waitingBooked && (
             <span>

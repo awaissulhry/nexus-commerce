@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { addDropped, contentTypeOf, draftOfRecordFile, kindOf, sendable, sendAtOnceStep, trayHeld, uploadAudience, type DraftFile, type RecordFile } from '../../../lib/record-thread/attachments/model'
+import { addDropped, contentTypeOf, draftOfRecordFile, kindOf, dropPreview, previewOf, sendable, uploadAudience, type DraftFile, type RecordFile } from '../../../lib/record-thread/attachments/model'
 import { messageLink, type CardMessage } from '../../../lib/record-thread/card/model'
 // tw- W1.4 (THE THREAD REBUILD): Reply on every message keeps the audience (D4), its bar's words; the jump's pages, words and flash.
 import { excerptOf, replyWay } from '../../../lib/record-thread/card/model'
@@ -14,7 +14,8 @@ import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1
 import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
-import { heldReason, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { wentAlready } from '../../../lib/record-thread/partner/kept-box'
+import { composerModes, startDraft, switchMode, withAsk, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
 // owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
@@ -27,6 +28,7 @@ import type { RecordThreadActions, RecordThreadModel } from '../../../lib/record
 import { classify, cleanAddress, defaultSubject, defaultTo, sendBody, type CheckState, type Contact, type Recipient } from '../../../lib/record-thread/send-check/model'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix, companyPrefixOf } from '../../../lib/session/session'
+import { CHAT_SWITCHES } from '@nexus/factory-domain/threads/chat/waiting'
 import { isDesigner } from '../../../lib/session/designer' // the designer's wall
 import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile } from '../../../record-panels/api'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -34,17 +36,19 @@ import { liveParts } from '../../../record-panels/model'
 import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-panels/store'
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
-import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
+import { takeBackMail, type MessageLinks } from './api'
+import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
+import { backInBox } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
-import { announceVoice, postFloorNote } from './api'
-import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
+import { announceVoice, answerFloorAsk, postFloorNote } from './api'
+import { deletedHere, floorMoved, sendRefusalKey } from './chat-sends'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
 import { officeDeleteRight } from '../../../lib/record-thread/card/model'
 import { floorPriceRefused, NOT_SHAREABLE_TYPES, portalRefusal, undoRefusalKey } from './state'
 import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/amount'
 import { correctionWay } from '../../../lib/record-thread/card/model'
-import { answersFloor, floorLocked, type ComposerMode, type DraftLink } from '../../../lib/record-thread/composer/model'
+import { answersFloor, floorLocked, floorToOf, withoutCrossed, type ComposerMode, type DraftLink, type VoiceAudience } from '../../../lib/record-thread/composer/model'
 // F-SA-282a (B-SA-073): the API held a portal text that names another customer: the box holds it with the tick, then it goes again.
 import { heldForNamesOther, namesNoOtherCustomerOf } from '../../../lib/record-thread/composer/model'
 // F-CP-147 (B-CP-020): words that look like a price are held once with a warning; "Send anyway" sends them with pricesInWordsOk.
@@ -53,13 +57,14 @@ import { namesPriceRefused } from '../../../lib/record-thread/send-check/model'
 import { refusalCode } from './state'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { chatFloorApiOf } from '../../../lib/chat-panel/api' // session 5 N23 N24
-import { roomDraft, trayModeOf } from '../../../lib/record-thread/composer/model'
+import { trayModeOf } from '../../../lib/record-thread/composer/model'
 import { designerContactApiOf } from '../../../lib/designer-contact/api' // the designer's wall: what waits for the office
 import { wallChanged } from '../../../lib/designer-contact/bus'
 import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
-import { untouchedStart } from './state' // owr-s1-13
+import { emptyBox, nothingInBox, readerOfDoor, untouchedStart } from './state' // owr-s1-13
+import { onFloorStart, takeFloorStart, type AskToAnswer } from '../../../lib/record-frame/chat-start'
 // B-TH-229: the person's own read mark (B-TH-027).
 import { markThreadRead } from './api'
 import { readMarker } from './state'
@@ -70,7 +75,9 @@ import { pinRefusalKey } from './state'
 import { discardServerDraft, readServerDraft, saveServerDraft } from './api'
 import { draftFromServer, draftToSave, DRAFT_SAVE_MS, newerCopy, type DraftSaved } from '../../../lib/record-thread/composer/server-draft'
 // B-TH-289: "Remind me in 3 days if no answer" (B-TH-096) — the person's own reminder on the message that went.
-import { followUpAt, followUpOffered } from '../../../lib/record-thread/helpers/model'
+import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
+import { offersOk, oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
+import { FOLLOW_UP_DAYS, followUpAt, followUpOffered } from '../../../lib/record-thread/helpers/model'
 import { removeReminder, setReminder, type Reminder } from '../../../shell/panels/remind-me/api'
 import { rightRef } from '../../../lib/i18n/rights'
 import { formatDate } from '../../../lib/i18n/format'
@@ -137,6 +144,11 @@ export interface RecordThreadBase {
   readonly prefix: string
 }
 
+/** Why the box for the floor is held, by what the server says of the order's work. */
+const FLOOR_HELD = { NOT_STARTED: 'notStarted', OVER: 'over', RUNS: null } as const
+/** Done words over the chat ("Pinned for everyone") leave by themselves. */
+const DONE_MS = 4000
+
 const EMPTY_WORK = (draft: ComposerDraft = { mode: 'note', body: '', forFloor: false }): Work => ({ draft, notes: [], files: [], to: [], cc: [], subject: '', outbox: [] })
 
 export function useRecordThread(host: RecordThreadHost): { model: RecordThreadModel; actions: RecordThreadActions; kept: LocalDraft | null; guard: { ask: (leave: () => void) => boolean }; base: RecordThreadBase } {
@@ -181,12 +193,28 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [tellsCustomer, passesOn, work.draft.mode])
   // owr-s1-13: the column said it stands in the chat panel (onChatStart): Discard starts the box there again on "Customer sees it".
   const inChat = useRef(false)
+  // The chat was opened beside a worker's question: an empty box turns to "For the floor" and answers that question (typed words keep who
+  // they are for; words for the floor answer it too).
+  const toFloorRef = useRef<() => void>(() => undefined)
+  toFloorRef.current = () => {
+    const start = takeFloorStart(key)
+    if (!start) return
+    inChat.current = true
+    setWork((now) => {
+      if (emptyBox(now)) return { ...now, draft: startDraft(context, { chat: true, floor: true, ask: start.ask }), notes: [] }
+      return start.ask && now.draft.forFloor && !now.draft.link ? { ...now, draft: withAsk(now.draft, start.ask) } : now
+    })
+  }
+  useEffect(() => onFloorStart(key, () => toFloorRef.current()), [key])
   const [sending, setSending] = useState(false)
-  // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
-  const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
   const [check, setCheck] = useState<{ state: CheckState; outside: boolean } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  useEffect(() => {
+    if (notice?.tone !== 'success') return
+    const id = setTimeout(() => setNotice((now) => (now === notice ? null : now)), DONE_MS)
+    return () => clearTimeout(id)
+  }, [notice])
   const [offline, setOffline] = useState<{ since: string } | null>(null)
   const [kept, setKept] = useState<LocalDraft | null>(null)
   // B-TH-229: the reader's reading as it was on arrival (the feed's line); reset with the record.
@@ -195,6 +223,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // The message a link names (`?message=<id>`), read from the address once on arrival.
   const [anchor, setAnchor] = useState<string | null>(null)
   useEffect(() => setAnchor(anchorOf(window.location.search)), [])
+  /** The message one came from (a notice, a task, a search), until the box started where it stands (`readerOfDoor`). */
+  const [cameTo, setCameTo] = useState<string | null>(null)
+  const doorIsOffice = useRef(false)
+  useEffect(() => {
+    doorIsOffice.current = false
+    setCameTo(anchorOf(window.location.search))
+  }, [key])
   // ---- B-TH-237: the API said nobody of the customer reads this record in the portal (NO_PORTAL): the choice goes for this record.
   const [portalRefused, setPortalRefused] = useState(false)
   useEffect(() => setPortalRefused(false), [key])
@@ -215,10 +250,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const uploads = useRef(new Map<string, File>())
   const workRef = useRef(work)
   workRef.current = work
-  // owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141, core.js:602-605): the files chosen with the paperclip's Document · Photos
-  // or the camera, waiting for their upload to end; then the message goes at once, as the Send button would send it.
-  const sendAtOnce = useRef(new Set<string>())
-
   const party = host.party ?? null
   const partyId = party?.id ?? server.thread?.partyId ?? null
 
@@ -230,7 +261,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // B-TH-229: the reading on arrival draws "New since your last visit" for the whole visit (marking read does not move it).
       setArrival((seen) => seen ?? { firstNewId: page.reading?.firstNewMessageId ?? null, newCount: page.reading?.newCount ?? 0 })
       setServer((current) => {
-        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}) })
+        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}), waiting: (page.waiting ?? []).map((item) => waitingFrom(item)) })
         setWork((now) => afterRead(now, next))
         return next
       })
@@ -382,22 +413,35 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
   const personId = session.user.id
+  /**
+   * A text kept for the customer, read back before this box can offer the customer (who it is comes a moment later): it stands as a note until then, is
+   * saved nowhere as one, and goes back to the customer once the box can (below). Null: nothing waits; a press of the writer's own ends the wait too.
+   */
+  const offersCustomer = () => composerModes(contextRef.current).includes('portal')
+  const keptForCustomer = useRef<string | null>(null)
+  const waitsForCustomer = (draft: Pick<ComposerDraft, 'mode' | 'body' | 'forFloor'>) => keptForCustomer.current !== null && draft.mode === 'note' && !draft.forFloor && draft.body === keptForCustomer.current
   useEffect(() => {
     const now = Date.now()
     const note = readDraft(storage(), draftKey(personId, key, 'note'), now)
     const reply = note ? null : readDraft(storage(), draftKey(personId, key, 'reply'), now)
-    // B-TH-237: a message for the portal kept on this device comes back as an office note (the box always starts there).
+    // What was written for the customer comes back for the customer: from an office note it would never reach them, and nobody would see that.
     const portal = note || reply ? null : readDraft(storage(), draftKey(personId, key, 'portal'), now)
     const found = note ?? reply ?? portal
     arrivalLocal.current = found // B-TH-287: compared with the server's draft when it is read
     if (!found) return
     setKept(found)
-    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : 'note', body: found.text } } : latest))
+    const forCustomer = portal !== null && offersCustomer()
+    keptForCustomer.current = portal && !forCustomer ? portal.text : null
+    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : forCustomer ? 'portal' : 'note', body: found.text } } : latest))
     // Only on arrival: the record's draft.
   }, [personId, key])
   useEffect(() => {
     const id = setTimeout(() => {
       const now = Date.now()
+      if (waitsForCustomer(work.draft)) return
+      // A text read back is no new text: its own time stays, so the server's copy with its files is not taken for the older one.
+      const same = readDraft(storage(), draftKey(personId, key, work.draft.mode), now)
+      if (same && same.text === work.draft.body) return setKept(same)
       // The other audiences' drafts are forgotten (the text survives a switch); B-TH-237: three audiences.
       for (const other of (['note', 'reply', 'portal'] as const).filter((mode) => mode !== work.draft.mode)) writeDraft(storage(), draftKey(personId, key, other), '', now)
       setKept(writeDraft(storage(), draftKey(personId, key, work.draft.mode), work.draft.body, now))
@@ -512,7 +556,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         const now = workRef.current
         const untouched = (now.draft.body === '' || now.draft.body === (local?.text ?? '')) && now.files.length === 0
         if (found && choice === 'server' && untouched) {
-          const parts = draftFromServer(found, { reply: canReplyRef.current })
+          const parts = draftFromServer(found, { reply: canReplyRef.current, portal: offersCustomer() })
+          keptForCustomer.current = found.audience === 'PARTNER' && found.fields.mode === 'portal' && parts.mode === 'note' ? parts.draft.body : null
           setWork((latest) => ({ ...latest, draft: parts.draft, notes: [], to: [...parts.to], cc: [...parts.cc], subject: parts.subject, files: [...parts.files] }))
           const restored = draftToSave(parts)
           lastSaved.current = restored ? JSON.stringify(restored) : ''
@@ -533,7 +578,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const draftFiles = work.files.filter((file) => file.phase === 'done' && file.fileId).map((file) => `${file.fileId}:${file.audience}`).join(',')
   const draftLines = [...work.to, ...work.cc].map((item) => item.address).join(',')
   useEffect(() => {
-    if (!draftReady.current || !can.post) return
+    if (!draftReady.current || !can.post || waitsForCustomer(workRef.current.draft)) return
     scheduleSave()
     // The box's own fields: scheduleSave reads the newest work.
   }, [work.draft.body, work.draft.mode, work.draft.forFloor, work.draft.link?.messageId, work.subject, draftLines, draftFiles, can.post])
@@ -630,6 +675,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     () => server.messages.map((message) => ({ ...cardOf(message, { emails, deliveries, names, taskHref: (taskId) => `${prefix}/home/tasks?open=${encodeURIComponent(taskId)}`, me: session.user.id, undo: undoable }), ...cardDepth(message), ...(pinnedIds.has(message.id) ? { pinned: true } : {}) /* B-TH-286 */, ...(room ? { room } : {}) /* session 5 N24 */ })),
     [server.messages, emails, deliveries, names, prefix, session.user.id, undoable, pinnedIds, room],
   )
+  // The reader's own words for the customer in their ten seconds, at the end of the chat: only they see them, with Undo (./waiting.ts).
+  const waitingCards = useMemo<CardMessage[]>(() => (server.waiting ?? []).map((item) => ({ ...waitingCard(item, { id: session.user.id, name: session.user.displayName }, { emails, deliveries, names, me: session.user.id }), ...(item.replyToMessageId ? quotedIn(cards, item.replyToMessageId) : {}) })), [server.waiting, cards, emails, deliveries, names, session.user.id, session.user.displayName])
+  // The newest message of somebody else offers "OK" by itself, while this person may write here and has nothing of their own on its way.
+  const offered = can.post && waitingCards.length === 0 ? offersOk(cards.map((card) => ({ id: card.id, mine: Boolean(card.mine), quiet: Boolean(card.event || card.deleted || card.erased), oks: card.oks }))) : null
   const tones = useMemo(() => tonesFor(cards.map((card) => card.senderKey)), [cards]) // tw- fx2 (G-7)
   const closed = server.thread?.status === 'CLOSED' ? closedBy(changes, names) : null
   const lastSubject = useMemo(() => {
@@ -659,12 +708,24 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
-    ...(isDesigner(session.permissions) && server.contact === 'WRITE' ? { sharesOwn: true } : {}),
+    // A designer's own files go by the office's look, or with their own words; everybody else needs the right to share files, or the factory's word for it.
+    ...(can.share || isDesigner(session.permissions) || CHAT_SWITCHES.writerSendsOwnFiles ? {} : { showsFiles: false }),
+    // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
+    ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
+  const contextRef = useRef(context)
+  contextRef.current = context
+  // The box can offer the customer now: the text that waited for it (keptForCustomer) goes back to the customer, whichever copy it came from.
+  const customerOffered = context.portal === true
+  useEffect(() => {
+    if (!customerOffered || !waitsForCustomer(work.draft)) return
+    keptForCustomer.current = null
+    setWork((now) => ({ ...now, draft: { ...now.draft, mode: 'portal' } }))
+  }, [customerOffered, work.draft])
   const feed: FeedModel = {
     state: server.status,
     ...(server.status === 'forbidden' && server.stepUp ? { forbiddenWhy: 'stepUp' as const } : {}), // tw- W2.4 (B6)
-    messages: withOutbox(cards, work.outbox),
+    messages: withOutbox([...cards.map((card) => (card.id === offered ? { ...card, offerOk: true } : card)), ...waitingCards], work.outbox),
     events: changes.filter(feedShowsChange).map((entry) => eventOf(entry, names)),
     context: {
       partyName: party?.name ?? null,
@@ -722,7 +783,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       followUp: !passesOn && followUpOffered(work.draft.mode, { remind: true })
         ? { on: work.followUp === true, held: !held.has('home.view') ? { key: 'followUp.held', params: { right: rightRef('home.view') } } : offline ? { key: 'followUp.offline' } : null, party: party?.name ?? host.prospect?.name ?? '' }
         : null,
-      floorPick: floorPick ? floorPick.options : null, // owr-s1-5 (5.5)
     },
     pickerOpen,
     check,
@@ -782,8 +842,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
 
-  const addFiles = (dropped: File[], sheet = false, atOnce = false) => {
-    const audience = uploadAudience(trayModeOf(context, workRef.current.draft.mode), can.share, partyId !== null)
+  // Photos and files stand in the box first, with their look: words beside them, more of them, one taken off; then one Send.
+  const addFiles = (dropped: File[], sheet = false) => {
+    const audience = uploadAudience(trayModeOf(workRef.current.draft.mode), can.share, partyId !== null)
     let current = workRef.current.files
     let leftOut = 0
     const added: Array<[DraftFile, File]> = []
@@ -791,14 +852,12 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       const result = addDropped(current, [{ name: file.name || 'Pasted image.png', type: file.type, size: file.size }], audience, () => `up-${newIdempotencyKey()}`, sheet)
       leftOut += result.leftOut
       current = result.files
-      for (const row of result.added) added.push([row, file])
+      for (const row of result.added) added.push([row.phase === 'uploading' ? { ...row, ...previewOf(file) } : row, file])
     }
     setWork((latest) => ({ ...latest, files: [...latest.files, ...added.map(([row]) => row)] }))
     if (leftOut > 0) setNotice({ ns: 'record-thread-attach', key: 'notice.leftOut', params: { count: leftOut }, tone: 'warning' })
     for (const [row, file] of added) {
       if (row.phase !== 'uploading') continue
-      // owr-s1-c1: a chat message's file, chosen to go at once, is sent when its upload is done (never an e-mail's: To + the check).
-      if (atOnce && !sheet && workRef.current.draft.mode !== 'reply') sendAtOnce.current.add(row.key)
       uploads.current.set(row.key, file)
       void upload(row, file)
     }
@@ -822,7 +881,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     try {
       const messageId = await postNoteKeyed(api, key, { body: item.body, mentions: item.mentions, attachments: item.attachments, forFloor: item.forFloor, amount: item.amount ?? null, ...item.links, ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */ }, item.idempotencyKey)
       setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
-      if (!room) setNotice({ ns: 'record-thread', key: item.forFloor ? 'notice.noteAddedFloor' : 'notice.noteAdded', tone: 'success' }) // session 5 N24: a room is a plain chat
       void loadThread()
       void loadTimeline()
     } catch (error) {
@@ -848,14 +906,47 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   // ---- B-TH-237 (B-TH-044): a message the customer reads in its portal, no e-mail -------------------------------------------------
+  // What stood in the box when a waiting message was sent: Undo puts exactly that back (a page opened again has the server's words and files).
+  const waitingWork = useRef(new Map<string, Work>())
+  const waitingMoved = (item: WaitingMessage) => {
+    setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], item) }))
+    if (item.state !== 'SENT') return
+    // The server set the reminder with the message (also with this page closed); an answer of the customer stops it.
+    if (item.messageId && item.remindInDays !== undefined) setNotice({ ns: 'record-thread-helpers', key: 'followUp.set', params: { date: formatDate(followUpAt(Date.now()), { locale }) }, tone: 'success' })
+    for (const file of waitingWork.current.get(item.id)?.files ?? []) dropPreview(file)
+    waitingWork.current.delete(item.id)
+    void loadThread()
+  }
+  useWaitingClock(server.waiting ?? [], (id) => sendWaiting(api, id), waitingMoved)
+  /** Undo, or "Back to the box" for one that could not go: it never goes; its words and files stand in the box, before what was typed since. */
+  const linkedOf = (messageId: string | null | undefined): LinkedMessage | null => {
+    const message = messageId ? server.messages.find((item) => item.id === messageId) : undefined
+    const card = message ? cards.find((item) => item.id === message.id) : undefined
+    if (!message || !card) return messageId ? { at: new Date().toISOString(), who: party?.name ?? null } : null
+    const who = message.authorHidden ? null : message.author.name
+    return { at: message.at, who, quote: { name: who, ...(card.mine ? { you: true } : {}), tone: (card.senderKey ? tones.get(card.senderKey) : undefined) ?? senderTone(card.senderKey), line: excerptOf(card.body) } }
+  }
+  const undoWaiting = async (id: string) => {
+    try {
+      const taken = await takeBackWaiting(api, id, `undo-${id}`)
+      const kept = waitingWork.current.get(id)
+      waitingWork.current.delete(id)
+      setServer((now) => ({ ...now, waiting: (now.waiting ?? []).filter((item) => item.id !== id) }))
+      setWork((now) => ({ ...backInBox(now, kept ?? { draft: draftOfTaken(taken, linkedOf(taken.correctsMessageId ?? taken.replyToMessageId)), files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }), ...(taken.remindInDays !== undefined ? { followUp: true } : {}) }))
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: refusalCode(error) === 'ALREADY_WENT' ? 'refusal.ALREADY_WENT' : 'refusal.undo', tone: 'warning' })
+      void loadThread()
+    }
+  }
+
   const sendPortal = async (item: { key: string; idempotencyKey: string; body: string; attachments: string[]; links?: MessageLinks; snapshot: Work; /* F-SA-282a */ namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] }) => {
     setSending(true)
     try {
-      const messageId = await postPortalReplyKeyed(api, key, { body: item.body, attachments: item.attachments, ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
-      setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
-      setNotice({ ns: 'record-thread', key: 'notice.portalPosted', tone: 'success' })
-      if (item.snapshot.followUp && item.snapshot.draft.mode === 'portal') void setFollowUp(messageId) // B-TH-289
-      void loadThread()
+      // Checked now, then it waits ten seconds on the server with Undo.
+      const waiting = await writeToCustomer(api, key, { body: item.body, attachments: item.attachments, ...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {}), ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
+      waitingWork.current.set(waiting.id, item.snapshot)
+      setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], waiting) }))
+      setWork((now) => ({ ...now, outbox: now.outbox.filter((entry) => entry.key !== item.key) }))
     } catch (error) {
       // ---- F-CP-147 (B-CP-020): the words look like a price — back into the box, warned, the audience kept ("Send anyway").
       if (namesPriceRefused(refusalCode(error))) {
@@ -889,41 +980,65 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // tw- W1.4: a message on its way is the reader's own — on the right, in their run.
   const mineOf = { mine: true, senderKey: `USER:${session.user.id}` } as const
 
-  // ---- owr-s1-5 (5.5; S1-contract § 4): a floor note on an ORDER goes to its work order's thread (floor-notes); several open work orders →
-  // "Which work order?" from the answer's issues, then again with the one picked. Refusals in words (NO_WORK_ORDER, FLOOR_PRICE).
-  // An answer to a floor message (`answers`) goes where that message stands: the server finds its work order and basket, nobody picks one.
-  const sendFloor = async (body: string, attachments: readonly string[], workOrderId?: string, answers?: string) => {
+  // ---- a message for the floor of an ORDER stands in the chat of the work that is being made (floor-notes): everybody on the order, one work's
+  // people, or one basket's — as the box says it. An answer (`answers`) goes where the message it answers stands: nobody picks one.
+  const sendFloor = async (now: Work, answers?: string) => {
     setSending(true)
+    const to = floorToOf(now.draft, contextRef.current)
     try {
-      await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}), ...(answers ? { replyToMessageId: answers } : {}) }, newIdempotencyKey())
-      setFloorPick(null)
-      // owr-s1-14 (prototype chat.js:131 `UI.thread` stays as chosen after `chatPost`): the box stays on "For the floor" after the send.
-      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))
+      await postFloorNote(api, key.id, { body: bodyWithAbout(now.draft), attachments: sendable(now.files).map((file) => file.fileId as string), ...(answers ? { replyToMessageId: answers } : (to ?? {})) }, newIdempotencyKey())
+      // The box stays on the floor, to the same people.
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true, ...(now.draft.floorTo ? { floorTo: now.draft.floorTo } : {}) }, notes: [], files: [] }))
       forgetDraft()
       void loadThread()
     } catch (error) {
-      const options = floorPickOf(error)
-      if (options) setFloorPick({ options, body, attachments })
-      else {
-        setFloorPick(null)
-        setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
-      }
+      // The work changed since the page was read (another one started, this one is over): read again — the box asks whom, or says why not.
+      if (floorMoved(error)) {
+        patch({ draft: { ...workRef.current.draft, floorTo: undefined } })
+        void loadThread()
+      } else setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+    } finally {
+      setSending(false)
+    }
+  }
+  // The answer to a worker's question: on the basket it was asked for (one press for one answer: pressed again after a lost answer, one thing).
+  const askKey = useRef<{ readonly of: Work; readonly key: string } | null>(null)
+  const sendAnswer = async (now: Work, ask: AskToAnswer) => {
+    if (askKey.current?.of !== now) askKey.current = { of: now, key: newIdempotencyKey() }
+    setSending(true)
+    try {
+      await answerFloorAsk(api, key.id, ask.callId, { answer: now.draft.body.trim(), fileIds: sendable(now.files).map((file) => file.fileId as string) }, askKey.current.key)
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))
+      forgetDraft()
+      setNotice({ ns: 'record-thread-composer', key: ask.basket ? 'ask.sent' : 'ask.sentPlain', params: { basket: ask.basket ?? '' }, tone: 'success' })
+      void loadThread()
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
     } finally {
       setSending(false)
     }
   }
   // ---- owr-s1-5 (5.2; S1-contract § 4): a voice note — announced on the chat's voice route (its length only for the server's check, never
   // stored; the audience is the chip's), stored, completed, then sent as an office note or in the portal with the file alone.
-  const sendVoice = async (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => {
+  const sendVoice = async (take: VoiceTake, audience: VoiceAudience) => {
     setSending(true)
     try {
       const bytes = await take.blob.arrayBuffer()
       const contentType = voiceContentType(take.type)
-      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })
+      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience: 'OFFICE' })
       await putToStore(announced.upload, new Blob([bytes], { type: contentType }))
       const { file } = await completeUpload(api, announced.file.id)
       if (file.status !== 'AVAILABLE') throw new Error('not available')
-      if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
+      if (audience === 'FLOOR') {
+        // To the same people the box names, as its words go (the server shows the file to that floor alone).
+        const draft = workRef.current.draft
+        await postFloorNote(api, key.id, { body: '', attachments: [file.id], ...(answersFloor(draft) && draft.link ? { replyToMessageId: draft.link.messageId } : (floorToOf(draft, contextRef.current) ?? {})) }, newIdempotencyKey())
+      } else if (audience === 'PARTNER') {
+        // Shown to the customer when it goes: until then it is the office's own.
+        const waiting = await writeToCustomer(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
+        setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], waiting) }))
+        return
+      }
       else await postNoteKeyed(api, key, { body: '', mentions: [], attachments: [file.id], forFloor: false, amount: null }, newIdempotencyKey())
       void loadThread()
     } catch (error) {
@@ -953,14 +1068,19 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   const send = () => {
-    const now = workRef.current
+    // "You wrote this for the office. Send it to …?" was answered with yes by the press itself.
+    const now = { ...workRef.current, draft: withoutCrossed(workRef.current.draft) }
     if (now.draft.mode === 'reply') {
       runCheck()
       return
     }
     // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
+    if (key.type === 'SalesOrder' && now.draft.mode === 'note' && now.draft.forFloor && now.draft.ask) {
+      void sendAnswer(now, now.draft.ask)
+      return
+    }
     if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
-      void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string), undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
+      void sendFloor(now, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
       return
     }
     if (now.draft.mode === 'portal' && passesOn) {
@@ -1031,7 +1151,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         if (snapshot.followUp) void setFollowUp(messageId) // B-TH-289
         // B-TH-236 (B-TH-048): "Sending to <customer>… · Undo" from the answer, before the next read of the mail list.
         if (email?.undoUntil) setUndoable((known) => new Map(known).set(messageId, { emailId: email.id, until: email.undoUntil! }))
-        setNotice({ ns: 'record-thread', key: 'notice.emailQueued', tone: 'success' })
         void loadThread()
         void loadEmails()
       } catch (error) {
@@ -1054,22 +1173,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     forgetDraft()
     void go()
   }
-
-  // owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141 "Send a photo" / "Send a file (PDF, Excel)", core.js:602-605 chatPost):
-  // in a chat (to the customer, an office note, for the floor) a file chosen with the paperclip's Document · Photos or the camera does
-  // not wait in the tray — when every such upload has ended, the message goes at once with the chip that is on and the words typed
-  // (P: a photo's caption). The same holds as the Send button's (offline, sending, too long, a price in a floor note, a file this
-  // audience may not get: trayHeld): then the files stay in the tray and the box says why. A failed upload stays in the tray too.
-  // An e-mail (Reply) keeps its tray: it needs To and the send check.
-  // Runs on the files' phases only: send() reads the latest work itself.
-  useEffect(() => {
-    const step = sendAtOnceStep(work.files, sendAtOnce.current)
-    if (step === 'none' || step === 'wait') return
-    sendAtOnce.current.clear()
-    if (step === 'stop' || work.draft.mode === 'reply') return
-    if (heldReason(roomDraft(context, work.draft), context, { sending, hasFiles: true }) || trayHeld(work.files, trayModeOf(context, work.draft.mode))) return
-    send()
-  }, [work.files])
 
   // ── B-TH-229 (T1-F04): reading marks the thread read for this person, forward only and once per message; the server's own mark
   // is known first, so an older message never sends. Office people only (this container); never the floor; no "seen by" list.
@@ -1141,6 +1244,18 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   // ---- tw- W1.4 (D4, Z12, P15, R4): Reply on EVERY message keeps the audience of what it answers (`replyWay`); Reply privately is an
   // office note that quotes the customer's message. The box names the message it answers (its bar: name, colour, one line).
+  /** One tap under a message: it reads so at once, then as the server says; it could not be said: as it was. */
+  const okMessage = async (messageId: string, word: 'OK' | 'LATER' | null) => {
+    const was = server.messages.find((message) => message.id === messageId)?.oks ?? null
+    const show = (oks: MessageOks | null) => setServer((current) => ({ ...current, messages: withOksOf(current.messages, messageId, oks) }))
+    show(oksAfter(was, word))
+    try {
+      show(await sayOk(api, 'office', messageId, word, newIdempotencyKey()))
+    } catch {
+      show(was)
+      setNotice({ ns: 'record-thread', key: 'notice.failed', tone: 'warning' })
+    }
+  }
   const answer = (messageId: string, privately: boolean) => {
     const card = cards.find((item) => item.id === messageId)
     const message = server.messages.find((item) => item.id === messageId)
@@ -1171,6 +1286,33 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       to: way === 'reply' && contact ? [{ address: contact.email.toLowerCase(), name: contact.name, kind: 'PARTY', organisation: party?.name ?? null } satisfies Recipient] : way === 'reply' && mail ? mail.to.map((address) => ({ address, name: null, kind: null, organisation: null }) satisfies Recipient) : now.to,
     }))
   }
+  // Words kept on this device that went all the same (the page closed in that moment, an answer lost): out of the box once the chat is read.
+  const lookedBack = useRef<string | null>(null)
+  useEffect(() => {
+    const at = `${key.type}:${key.id}`
+    if (server.status !== 'ready' || lookedBack.current === at) return
+    lookedBack.current = at
+    const kept = arrivalLocal.current
+    if (!kept || workRef.current.draft.body !== kept.text || workRef.current.files.length > 0) return
+    const mine = feed.messages.filter((message) => message.mine && !message.outbox).map((message) => ({ body: message.body, at: message.at }))
+    if (!wentAlready({ draft: kept.text, savedAt: kept.savedAt }, mine)) return
+    forgetDraft()
+    setWork((now) => (now.draft.body === kept.text ? { ...now, draft: { ...now.draft, body: '', link: undefined } } : now))
+  }, [server.status, server.messages, key])
+  // The door: once the message one came from is read, an empty box starts with that message's reader; what somebody typed stays.
+  useEffect(() => {
+    if (cameTo === null || server.status !== 'ready') return
+    const card = cards.find((item) => item.id === cameTo)
+    const message = server.messages.find((item) => item.id === cameTo)
+    if (!card || !message) return
+    setCameTo(null)
+    const reader = nothingInBox(workRef.current) ? readerOfDoor(key, message, card.kind) : null
+    if (reader === 'floor') answer(cameTo, false)
+    else if (reader === 'office') {
+      doorIsOffice.current = true
+      setWork((now) => (nothingInBox(now) ? { ...now, draft: { ...now.draft, mode: 'note' } } : now))
+    }
+  }, [cameTo, server.status, server.messages, cards, key])
   // ---- end B-TH-288
 
   const showFile = async (fileId: string, to: 'brand' | 'floor') => {
@@ -1201,7 +1343,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   const actions: RecordThreadActions = {
     onSeen,
-    onDraft: (draft, notes) => patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }), // session 5 N24: composer/model roomDraft
+    onDraft: (draft, notes) => {
+      keptForCustomer.current = null
+      patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }) // session 5 N24: composer/model roomDraft
+    },
     // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it); who
     // may press it is the server's word on each file (`mayShow`: the owner, Sales), so the act is given to every reader of the chat.
     ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to), onHideFile: (fileId: string, from: 'brand' | 'floor') => void hideFile(fileId, from) } : {}),
@@ -1214,17 +1359,15 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onSend: send,
     // ---- owr-s1-5 (5.2, 5.5)
     onVoice: (take, audience) => void sendVoice(take, audience),
-    onFloorPick: (workOrderId) => {
-      if (floorPick) void sendFloor(floorPick.body, floorPick.attachments, workOrderId)
-    },
-    onFloorPickCancel: () => setFloorPick(null),
     // ---- end owr-s1-5
     // owr-s1-13 (look r8; prototype core.js defaultUI `thread:'customer'`): the column stands in the chat panel — a box nobody has
     // touched yet (Office note, no words, no files, no reply, no About, no amount) starts on the design's "Customer sees it": the portal
     // when it is offered (startDraft). A kept or server draft, Reply and Discuss keep theirs.
     onChatStart: () => {
       inChat.current = true
+      if (doorIsOffice.current) return // one came from an office note: the box stands on it
       setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
+      toFloorRef.current()
     },
     onReopen: async () => {
       if (!server.thread) return
@@ -1240,9 +1383,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     },
     onMakeCustomer: host.onMakeCustomer,
     onFiles: addFiles,
-    onFilesNow: (files: File[]) => addFiles(files, false, true), // owr-s1-c1
     onRemoveFile: (fileKey) => {
       uploads.current.delete(fileKey)
+      dropPreview(workRef.current.files.find((file) => file.key === fileKey))
       setWork((now) => ({ ...now, files: now.files.filter((file) => file.key !== fileKey) }))
     },
     onRetryFile: (fileKey) => {
@@ -1288,6 +1431,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // ---- tw- W1.4: Reply on every message, Reply privately, and the doors of a quote / "Correction of" / "Corrected" (a pane host has no
     // View: the docked host puts its View back to All first, jumpInView).
     onReply: (messageId) => answer(messageId, false),
+    onCameTo: (messageId) => setCameTo(messageId),
+    onOk: offline === null && can.post ? (messageId, word) => void okMessage(messageId, word) : undefined,
     onReplyPrivately: (messageId) => answer(messageId, true),
     onJump: (messageId) => void jumpTo(messageId),
     // ---- B-TH-236 (B-TH-050): Correct — a new message linked to the old one, the way it went (never an edit).
@@ -1316,6 +1461,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     },
     // ---- B-TH-236 (B-TH-048): Undo in the mail's 10 seconds — taken back, its text, recipients, files and link come back into the box.
     onUndo: async (messageId) => {
+      const waitId = waitingIdOf(messageId)
+      if (waitId) return undoWaiting(waitId)
       const emailId = undoable.get(messageId)?.emailId ?? emails.get(messageId)?.id
       if (!emailId) return
       try {
@@ -1412,3 +1559,9 @@ function linksOf(link: DraftLink | undefined): MessageLinks {
 
 /** owr-s1-c2 (S5's look18 N10): a message of the record's OWN thread (one shown from another thread — a work order's floor note — is not). */
 export const ownThreadMessage = (message: { readonly threadId?: string | undefined }, threadId: string | undefined): boolean => message.threadId === undefined || message.threadId === threadId
+
+/** The quote of a waiting answer, from the message it answers (on this page; else none: the message itself will have it). */
+function quotedIn(cards: readonly CardMessage[], messageId: string): Pick<CardMessage, 'replyTo'> {
+  const card = cards.find((one) => one.id === messageId)
+  return card ? { replyTo: { id: card.id, author: card.author, excerpt: excerptOf(card.body), at: card.at, ...(card.senderKey ? { senderKey: card.senderKey } : {}), ...(card.mine ? { mine: true } : {}) } } : {}
+}

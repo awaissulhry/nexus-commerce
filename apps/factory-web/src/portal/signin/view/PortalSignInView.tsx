@@ -713,7 +713,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   // "Send a new code" counts down to an instant: drawn in the browser only (its words are the browser's clock).
   const browser = useInBrowser()
   const problem = model.code ?? null
-  const fieldHeld = model.offline ? t('code.offline') : problem?.kind === 'triedOut' ? t('code.triedOut') : problem?.kind === 'expired' ? t('code.expired') : held
+  const fieldHeld = model.offline ? t('code.offline') : problem?.kind === 'triedOut' ? t('code.triedOut') : problem?.kind === 'expired' ? t('code.expired') : problem?.kind === 'useLink' ? t('code.useLink') : held
   const busy = Boolean(model.busy || model.checking)
   // "I forgot my password": the code and the new password go together, by the button.
   const reset = screen.reset === true

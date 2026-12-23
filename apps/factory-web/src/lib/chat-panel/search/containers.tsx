@@ -129,6 +129,7 @@ function SearchBody({
         onClear: () => setCriteria(NO_SEARCH),
         onKind: (kind: SearchKind) => setCriteria({ ...criteria, kind }),
         onFrom: (key) => setCriteria({ ...criteria, from: key ? (options.find((option) => option.key === key) ?? { key, name: factory }) : null }),
+        onPerson: (key) => setCriteria({ ...NO_SEARCH, from: options.find((option) => option.key === key) ?? null }),
         onOpenChat: openChat,
         onOpenHit: openHit,
         onMore: more,

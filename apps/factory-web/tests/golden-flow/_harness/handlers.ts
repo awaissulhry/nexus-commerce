@@ -2,6 +2,7 @@ import { costingHandlers } from '../../../../factory-api/src/modules/costing/act
 import { startOnIssueHandler } from '../../../../factory-api/src/modules/inventory/issue/start'
 import { floorMoveValuationHandler } from '../../../../factory-api/src/modules/inventory/ledger/valuation'
 import { invoiceFilesHandler } from '../../../../factory-api/src/modules/invoicing/invoice-files'
+import { pressHandlers } from '../../../../factory-api/src/modules/invoicing/presses/go'
 import { sdiArchiveHandler } from '../../../../factory-api/src/modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from '../../../../factory-api/src/modules/invoicing/sdi/copy'
 import { sdiPollHandler } from '../../../../factory-api/src/modules/invoicing/sdi/poll'
@@ -18,14 +19,16 @@ import { importHandlers } from '../../../../factory-api/src/platform/imports/wor
 import { inboundHandler } from '../../../../factory-api/src/platform/inbound/process'
 import type { EventHandler } from '../../../../factory-api/src/platform/outbox/dispatch'
 import { printDispatchHandler } from '../../../../factory-api/src/platform/print/handler'
+import { chatWaitHandler } from '../../../../factory-api/src/platform/threads/chat/waiting'
 
 /**
  * The worker's handlers for the stack (stack.ts), built from the same factories as src/background.ts HANDLERS, in the
  * same order. The stack compares HANDLER_FACTORIES with background.ts at start: a handler the worker gains stops the
- * browser golden flow until it is added here too.
+ * browser golden flow until it is added here too. `pressHandlers` (background.ts MONEY_PRESS_HANDLERS) carries out "Invoice and send" when
+ * its seconds are over.
  */
 export function handlers(): readonly EventHandler[] {
-  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers(), ...pressHandlers()]
 }
 
-export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
+export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'chatWaitHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']

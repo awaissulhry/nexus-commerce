@@ -34,7 +34,7 @@ export async function findBeyond(caller: CommandCaller, ask: { readonly term: st
   const out = await caller.withClient((client) => hidesAndBaskets(caller, client, ask))
   // The search of the shipments takes a connection of its own: never while this one is held.
   if (holds(actorOf(officeContextOf(caller)), SHIPPING_VIEW)) {
-    const { shipments } = await searchShipments(caller, { q: ask.term, siteId: ask.siteId, limit: EACH })
+    const { shipments } = await searchShipments(caller, { q: ask.term, siteId: ask.siteId, companyId: officeContextOf(caller).companyId, limit: EACH })
     for (const row of shipments) out.push({ kind: 'BOX', id: row.id, number: row.number, customer: row.partyName, orderNumber: row.salesOrderNumber, boxes: row.parcels, status: row.status, left: row.shippedAt, carrier: row.carrierName })
   }
   return out
@@ -43,10 +43,13 @@ export async function findBeyond(caller: CommandCaller, ask: { readonly term: st
 async function hidesAndBaskets(caller: CommandCaller, client: FactoryClient, ask: { readonly term: string; readonly siteId?: string | undefined }): Promise<Beyond[]> {
   const actor = actorOf(officeContextOf(caller))
   const has = (value: string) => ({ contains: value, mode: 'insensitive' as const })
+  // One plant, else every plant of the company the screen works in.
+  const { companyId } = officeContextOf(caller)
   const site = ask.siteId ? { siteId: ask.siteId } : {}
+  const own = !ask.siteId && companyId ? { is: { companyId } } : undefined
   const out: Beyond[] = []
 
-  const hides = await client.hide.findMany({ where: { AND: [{ lot: { is: scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LotWhereInput } }, site, { code: has(ask.term) }, { state: { notIn: ['CONSUMED', 'SCRAPPED', 'RETURNED'] } }] }, orderBy: { code: 'asc' }, take: EACH, select: { id: true, code: true, siteId: true, lot: { select: { item: { select: { name: true, baseUom: true } } } } } })
+  const hides = await client.hide.findMany({ where: { AND: [{ lot: { is: scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LotWhereInput } }, site, own ? { lot: own } : {}, { code: has(ask.term) }, { state: { notIn: ['CONSUMED', 'SCRAPPED', 'RETURNED'] } }] }, orderBy: { code: 'asc' }, take: EACH, select: { id: true, code: true, siteId: true, lot: { select: { item: { select: { name: true, baseUom: true } } } } } })
   for (const siteId of new Set(hides.map((hide) => hide.siteId))) {
     const lying = await lyingAt(client, siteId, { hideId: { in: hides.filter((hide) => hide.siteId === siteId).map((hide) => hide.id) } })
     for (const hide of hides.filter((row) => row.siteId === siteId)) {
@@ -59,7 +62,7 @@ async function hidesAndBaskets(caller: CommandCaller, client: FactoryClient, ask
     const order = { salesOrderLine: { is: { order: { is: { OR: [{ number: has(ask.term) }, { customerRef: has(ask.term) }] } } } } }
     const { facts } = await basketFacts(
       client,
-      { AND: [{ workOrder: { is: workOrderWhere(actor, WORKORDERS_VIEW) } }, site, { OR: [{ code: has(codeSearchOf(ask.term)) }, { workOrder: { is: { number: has(ask.term) } } }, { workOrderSize: { is: order } }] }] },
+      { AND: [{ workOrder: { is: workOrderWhere(actor, WORKORDERS_VIEW) } }, site, own ? { workOrder: own } : {}, { OR: [{ code: has(codeSearchOf(ask.term)) }, { workOrder: { is: { number: has(ask.term) } } }, { workOrderSize: { is: order } }] }] },
       serverClock.now(),
     )
     const shown = facts.slice(0, EACH)

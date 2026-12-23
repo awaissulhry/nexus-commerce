@@ -4,12 +4,14 @@ import {
   applyMovesContract,
   archiveAreaContract,
   archiveTeamContract,
+  bringPeopleContract,
   createAreaContract,
   createLoanContract,
   createTeamContract,
   endLoanContract,
   listLoansContract,
   listTeamsContract,
+  makeTeamContract,
   myTeamsContract,
   orgTreeContract,
   previewMovesContract,
@@ -23,6 +25,7 @@ import {
 import { createLoan, endLoan, listLoans, removeLoan } from './loans'
 import { manifest } from './manifest'
 import { archiveArea, createArea, orgTree, setLineArea, updateArea } from './org'
+import { bringPeople, makeTeam } from './people'
 import { applyMoves, archiveTeam, createTeam, listTeams, myTeams, previewMoves, setLead, teamRecord, updateTeam } from './teams'
 
 /** Lines, teams and leads (./teams.ts), loans (./loans.ts), the org tree (./org.ts). Each write is one command with an Idempotency-Key. */
@@ -34,6 +37,11 @@ export default defineRoutes('people.teams', manifest, async (app) => {
     const { replayed, ...answer } = await createTeam(request, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)
   })
+  app.post('/people/teams/with-people', { schema: makeTeamContract }, async (request, reply) => {
+    const { replayed, ...answer } = await makeTeam(request, request.body, idempotencyKeyFrom(request))
+    return reply.code(replayed ? 200 : 201).send(answer)
+  })
+  app.post('/people/teams/:teamId/people', { schema: bringPeopleContract }, async (request) => bringPeople(request, request.params.teamId, request.body, idempotencyKeyFrom(request)))
   app.patch('/people/teams/:teamId', { schema: updateTeamContract }, async (request) => updateTeam(request, request.params.teamId, request.body, idempotencyKeyFrom(request)))
   app.post('/people/teams/:teamId/archive', { schema: archiveTeamContract }, async (request) => archiveTeam(request, request.params.teamId, request.body, idempotencyKeyFrom(request)))
   app.put('/people/teams/:teamId/lead', { schema: setLeadContract }, async (request) => setLead(request, request.params.teamId, request.body, idempotencyKeyFrom(request)))

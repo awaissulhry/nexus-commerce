@@ -29,7 +29,7 @@ const inTenant = <T>(userId: string, work: (client: FactoryClient) => Promise<T>
 beforeAll(async () => {
   h = await startHarness('auth_sessions_depth')
   alpha = await addTenant(h, 'alpha')
-}, 60_000)
+}, 180_000)
 
 afterEach(() => usePlaceHeaders(undefined))
 

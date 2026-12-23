@@ -129,7 +129,7 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     expect((kept[0] as unknown[])[3]).toEqual(note)
     const api = src('./basket/api.ts')
     // owr-s5-ov-c2a (pin moved; C35): reportDone also takes the page's client id (a refused Done is sent again under it).
-    expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {')
+    expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number; readonly scrap?: readonly unknown[]; readonly rework?: readonly unknown[] }, note?: SentNote, clientEventId?: string) {')
     // pin moved (fix round 21 Dec, FR-5 R3 #1): + `after` — the send back follows the basket's ticks kept on the phone.
     expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote, after?: (item: QueueItem) => boolean) {')
     // the Done's note as it is; a move's once the office answered (owr-s5-26 step 12: only when every basket moved)

@@ -13,6 +13,7 @@ import { askChatInfo, groupVersionOf, onChatInfoAsk, onPeopleChanged, peopleChan
 import { ChatInfo, PersonProfile } from './containers'
 import { DEMO_PEOPLE, designScreen, HIDDEN, officeFace, type ProfileCase } from './fixtures'
 import {
+  alsoReadsLine,
   candidatesOf,
   changeRefusalKey,
   doorKey,
@@ -107,15 +108,26 @@ describe('the info, pure', () => {
     expect(doorKey('portal', 'info', 'add')).toBe('info.portal.add')
     expect(doorKey('floor', 'info', 'add')).toBe('info.office.add')
   })
+  it('"Also reads it": by what people do, never a name; the customer reads of the factory only that it reads', () => {
+    const info = (caseOf('group-office-owner') as Extract<ProfileCase, { kind: 'info' }>).model.info as ChatInfoAnswer
+    const alsoReads = { office: [{ en: 'Owner', it: 'Titolare' }, { en: 'Sales', it: 'Vendite' }], officeReads: true, customer: [{ en: 'Buyer', it: 'Acquisti' }] }
+    const party = { id: 'p', name: BRAND_BETA.tradeName }
+    const t = (locale: 'en' | 'it') => createTranslator(locale, CATALOGUE[locale]['chat-profile'] ?? {})
+    expect(alsoReadsLine({ ...info, party, alsoReads }, 'office', 'en', t('en'))).toBe(`Also reads it: Owner, Sales. At ${BRAND_BETA.tradeName}: Buyer.`)
+    expect(alsoReadsLine({ ...info, party, alsoReads }, 'office', 'it', t('it'))).toBe(`La legge anche: Titolare, Vendite. Di ${BRAND_BETA.tradeName}: Acquisti.`)
+    expect(alsoReadsLine({ ...info, party: null, alsoReads: { ...alsoReads, office: [] } }, 'portal', 'en', t('en'))).toBe('The factory reads it too. Also in your team: Buyer.')
+    expect(alsoReadsLine({ ...info, alsoReads: { office: [], officeReads: false, customer: [] } }, 'portal', 'en', t('en'))).toBeNull()
+    expect(alsoReadsLine({ ...info, alsoReads: undefined }, 'office', 'en', t('en'))).toBeNull() // an older server
+  })
   it('the hero says what the chat head says (web A’s titleOf / subOf)', () => {
     const portalOrder = caseOf('order-portal-add') as Extract<ProfileCase, { kind: 'info' }>
     const hero = heroOf(portalOrder.model.info as ChatInfoAnswer, 'portal', 4, words('en'))
-    expect(hero.title).toBe('Your order 14 · Race suits 2027')
-    expect(hero.sub).toBe('Confirmed')
+    expect(hero.title).toBe('Race suits 2027')
+    expect(hero.sub).toBe('Your order 14 · Confirmed')
     const officeOrder = caseOf('order-office-add') as Extract<ProfileCase, { kind: 'info' }>
     const office = heroOf(officeOrder.model.info as ChatInfoAnswer, 'office', 4, words('en'))
-    expect(office.title).toBe(`${BRAND_BETA.numbers.order} · Race suits 2027`)
-    expect(office.sub).toBe(`${BRAND_BETA.tradeName} · Confirmed`)
+    expect(office.title).toBe('Race suits 2027')
+    expect(office.sub).toBe(`${BRAND_BETA.numbers.order} · ${BRAND_BETA.tradeName} · Confirmed`)
     const group = caseOf('group-office-owner') as Extract<ProfileCase, { kind: 'info' }>
     expect(heroOf(group.model.info as ChatInfoAnswer, 'office', 4, words('en')).sub).toContain('4 people')
     expect(heroOf(group.model.info as ChatInfoAnswer, 'office', 4, words('en')).sub).toContain(BRAND_BETA.tradeName)
@@ -253,7 +265,7 @@ describe('the info, drawn (SCR-006-profile)', () => {
   it('r22 — the buyer’s order: "4 people on this order" + Close; the dashed box with + Add; its lock note; Open the order', () => {
     const words = text('order-portal-add')
     expect(words).toContain('Order chat info')
-    expect(words).toContain('Your order 14 · Race suits 2027')
+    expect(words).toContain('Race suits 2027 Your order 14 · Confirmed')
     expect(words).toContain('4 people on this order')
     expect(words).toContain('Close')
     expect(words).toContain('Open the order')
@@ -313,7 +325,8 @@ describe('a person’s profile, drawn', () => {
     expect(words).toContain('Profile')
     expect(words).toContain('All messages of Sam')
     expect(words).toContain('5 chats with this person')
-    expect(words).toContain('Your order 14 · Race suits 2027')
+    expect(words).toContain('Race suits 2027')
+    expect(words).toContain('Your order 14')
   })
   it('r20 — "The factory": F on slate, the lock note, no chats, no All messages, no id', () => {
     const page = html('person-portal-hidden')

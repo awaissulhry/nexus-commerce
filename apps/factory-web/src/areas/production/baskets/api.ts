@@ -79,6 +79,10 @@ export const cardSchema = z.object({
   late: z.object({ days: z.number(), reason: z.string(), state: z.string() }).nullable().optional(),
   /** Late by the one rule: its promised day is over, or the floor says it will be. */
   lateBy: lateSchema.nullable().optional(),
+  /** The size of its garments, its promised day, and whether it waits with nobody to work on it (an older answer says none of them). */
+  size: z.string().optional(),
+  due: z.string().nullable().optional(),
+  nobody: z.boolean().optional(),
   /** The order of the basket (asked of server B: "Open the order"). */
   salesOrderId: z.string().nullable().optional(),
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
@@ -138,7 +142,7 @@ export const basketSchema = z.object({
     salesOrderNumber: z.string().nullable().optional(),
     customerCode: z.string().nullable().optional(),
     /** owb-fl-lm3b: the card's words (fl1's read): label, size, leather; and the due day. */
-    words: z.object({ size: z.string().nullable().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),
+    words: z.object({ size: z.string().nullable().optional(), toMeasure: z.boolean().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),
     due: z.string().nullable().optional(),
   }),
   picture: pictureSchema.optional(),

@@ -1,5 +1,7 @@
-import type { GarmentTracking, LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
+import { labelledOf, labelledThen, openFailures, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
+import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
+import { derivedId } from '../../inventory/unplanned/store'
 import type { Reader } from './store'
 
 /**
@@ -12,7 +14,7 @@ import type { Reader } from './store'
 
 export interface LabelLogDraft {
   readonly id: string
-  readonly kind: LabelLogKind
+  readonly kind: LabelLogKind | LabelNoteKind
   readonly tracking: GarmentTracking
   readonly companyId: string
   readonly siteId: string
@@ -27,7 +29,7 @@ export interface LabelLogDraft {
   readonly deviceId: string | null
   /** The office user, or the worker where the site names workers; null at a station site. */
   readonly createdById: string | null
-  /** REPRINT: why (required). */
+  /** REPRINT, and a note (ELSEWHERE, MISSING): why (required). */
   readonly reason: string | null
 }
 
@@ -80,16 +82,16 @@ export async function recordLabelLog(tools: CommandTools, draft: LabelLogDraft):
   })
 }
 
-/** The work order's entries the reader may see, oldest first (inside a command: after the cells' label locks). */
+/** The work order's prints and prints again the reader may see, oldest first (inside a command: after the cells' label locks). */
 export async function readLabelLog(db: Reader, workOrderId: string): Promise<LabelLogEntry[]> {
   const rows = await db.garmentLabelPrint.findMany({
-    where: { workOrderId },
+    where: { workOrderId, kind: { in: [...LABEL_LOG_KINDS] } },
     select: { id: true, kind: true, tracking: true, workOrderId: true, workOrderSizeId: true, quantity: true, batchNumber: true, serialIds: true, reason: true, printerId: true, deviceId: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   return rows.map((row) => ({
     id: row.id,
-    kind: row.kind,
+    kind: row.kind as LabelLogKind,
     tracking: row.tracking,
     workOrderId: row.workOrderId,
     cellId: row.workOrderSizeId,
@@ -102,6 +104,87 @@ export async function readLabelLog(db: Reader, workOrderId: string): Promise<Lab
     at: row.createdAt,
     postedBy: row.deviceId ? 'FLOOR' : 'OFFICE',
   }))
+}
+
+// ---- the garments that have their label -------------------------------------------------------------------------------------------
+
+/** The print jobs of a cell's own labels, as serials/labels queues them. */
+export const CELL_JOBS = { recordType: 'WorkOrderSize', labelKind: 'GARMENT' } as const
+/** A job that failed and that nobody printed again from the printer's own list. */
+export const FAILED_JOB = { status: 'FAILED', reprints: { none: { status: { not: 'FAILED' } } } } as const
+
+/** From when each cell's garments are owed a label (WorkOrderSize.labelsCountedFrom); a cell that is not in it counts every garment. */
+export async function countedFrom(db: Reader, cellIds: readonly string[]): Promise<Map<string, Date>> {
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: [...cellIds] }, labelsCountedFrom: { not: null } }, select: { id: true, labelsCountedFrom: true } })
+  return new Map(cells.map((cell) => [cell.id, cell.labelsCountedFrom!]))
+}
+
+/** Per cell counted from a moment: what counts as labelled from the time before it (factory-domain labelledThen). */
+async function labelledUntil(db: Reader, since: ReadonlyMap<string, Date>): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (since.size === 0) return out
+  const latest = new Date(Math.max(...[...since.values()].map((at) => at.getTime())))
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...since.keys()] }, releasedAt: { lt: latest } }, select: { workOrderSizeId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true, reversedAt: true } } } })
+  const prints = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...since.keys()] }, kind: 'PRINT', createdAt: { lt: latest } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  for (const [id, from] of since) {
+    const own = releases.filter((row) => row.workOrderSizeId === id && row.releasedAt < from)
+    const net = (until: Date | null) => own.reduce((sum, row) => sum + row.quantity - row.reversals.reduce((back, entry) => (until === null || entry.reversedAt < until ? back + entry.quantity : back), 0), 0)
+    out.set(id, labelledThen({ released: net(null), releasedThen: net(from), printed: prints.filter((row) => row.workOrderSizeId === id && row.createdAt < from).reduce((sum, row) => sum + row.quantity, 0) }))
+  }
+  return out
+}
+
+/** The note that says that a new print paid for a failed job: once for each job, found by its id. */
+const failureNoteId = (jobId: string): string => derivedId(`label-job|${jobId}`)
+
+/**
+ * What a BATCH style's label log and its print jobs say of each cell (factory-domain production/serials/owed). A cell that was there before
+ * labels were counted here: its log and its jobs from that moment on, and what stood until then.
+ */
+export async function labelTallies(db: Reader, cellIds: readonly string[]): Promise<Map<string, LabelTally>> {
+  const ids = [...new Set(cellIds)]
+  if (ids.length === 0) return new Map()
+  const since = await countedFrom(db, ids)
+  const counts = (cellId: string, at: Date) => at >= (since.get(cellId) ?? at)
+  const then = await labelledUntil(db, since)
+  const log = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
+  const noted = new Set(log.filter((row) => row.kind === 'MISSING').map((row) => row.id))
+  const jobs = (await db.printJob.findMany({ where: { ...CELL_JOBS, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true, status: true, reprints: { where: { status: { not: 'FAILED' } }, select: { id: true }, take: 1 } } })).filter((job) => counts(job.recordId, job.createdAt))
+  // A failed job that a new print paid for: its labels were missing from its own moment on.
+  const paidAt = new Map(jobs.filter((job) => noted.has(failureNoteId(job.id))).map((job) => [failureNoteId(job.id), job.createdAt.getTime()]))
+  const failed = jobs.filter((job) => job.status === 'FAILED' && job.reprints.length === 0 && !noted.has(failureNoteId(job.id)))
+  return new Map(
+    ids.map((id) => {
+      const own = log.filter((row) => row.workOrderSizeId === id)
+      const sum = (kind: LabelLogKind | LabelNoteKind) => own.filter((row) => row.kind === kind).reduce((total, row) => total + row.quantity, 0)
+      return [
+        id,
+        {
+          printed: sum('PRINT'),
+          again: own.filter((row) => row.kind === 'REPRINT').map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })),
+          failed: failed.filter((job) => job.recordId === id).map((job) => ({ id: job.id, at: job.createdAt.getTime(), quantity: job.copies })),
+          elsewhere: sum('ELSEWHERE'),
+          missing: sum('MISSING'),
+          then: then.get(id) ?? 0,
+          log: own.filter((row) => row.kind !== 'REPRINT').map((row) => ({ at: paidAt.get(row.id) ?? row.createdAt.getTime(), quantity: row.kind === 'MISSING' ? -row.quantity : row.quantity })),
+        },
+      ]
+    }),
+  )
+}
+
+/** Per cell of a BATCH style: the garments that have their label, printed here or from elsewhere. */
+export async function labelledPerCell(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
+  return new Map([...(await labelTallies(db, cellIds))].map(([id, tally]) => [id, labelledOf(tally)]))
+}
+
+/**
+ * Before new labels of a cell are printed (inside the command, the cell's labels locked): each failed job that stands open is paid for by them,
+ * and the log says so. The job counts no more, also when somebody sends it again: a failure is never paid twice.
+ */
+export async function payFailedPrints(tools: CommandTools, draft: Omit<LabelLogDraft, 'id' | 'kind' | 'quantity' | 'reason' | 'serialIds' | 'tracking'>): Promise<void> {
+  const tally = (await labelTallies(tools.tx, [draft.cellId])).get(draft.cellId)!
+  for (const job of openFailures(tally)) await recordLabelLog(tools, { ...draft, id: failureNoteId(job.id), kind: 'MISSING', tracking: 'BATCH', quantity: job.quantity, serialIds: [], reason: 'The printer did not print them: they are printed anew.' })
 }
 
 // ---- B-W2b-259 (MES-140): labels of a print that did not end on a garment ------------------------------------------------

@@ -51,7 +51,7 @@
   },
   "lines": {
     "invoice": "Supplier invoice",
-    "invoiceWhere": "Matched with this receipt in Finance, on the supplier invoices page (it comes with the supplier invoice screens).",
+    "invoiceWhere": "Matched with this receipt in Finance › Supplier invoices.",
     "discrepancies": "Discrepancies",
     "discrepanciesValue": "{count} recorded · {open} not closed",
     "rowMenu": "Actions for line {seq}",

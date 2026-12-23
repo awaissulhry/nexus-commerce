@@ -6,7 +6,8 @@ import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/bask
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
-import { forYouCallView } from './contract'
+import { forYouCallView, toMeasureView } from './contract'
+import { basketPictureView } from './pictures-contract'
 import { lateView } from '../late-view'
 
 /**
@@ -33,8 +34,8 @@ const teamLook = output({ id: id(), name: z.string(), pictureKind: z.string(), p
 export const basketRow = output({
   bundleId: id(),
   code: z.string(),
-  /** The order's picture as the reader may see it (the small preview); null: none. */
-  picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+  /** The picture of its own line (./pictures.ts); null: none. */
+  picture: basketPictureView.nullable(),
   customerCode: z.string().nullable(),
   step: output({ operationId: id().nullable(), department: departmentLook.nullable() }),
   state: z.enum(['WAITING', 'WORKING', 'PAUSED']),
@@ -50,6 +51,8 @@ export const basketRow = output({
   label: z.string().nullable(),
   /** The size of its garments. */
   size: z.string(),
+  /** Made to one person's measures: `size` is only where the pattern starts. The same shape as on the basket's page and its design. */
+  toMeasure: toMeasureView.nullable(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**
@@ -88,6 +91,10 @@ export const basketCard = basketRow.extend({
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
   /** Late by the one rule every page asks (`flags.late` = this is not null): the promised day is over, or the floor says it will be. */
   lateBy: lateView.nullable(),
+  /** The promised day that rule asks (the order's, else its work order's); null: none. */
+  due: businessDate().nullable(),
+  /** The office: it waits and nobody has it, at a site where a basket is given to a person; the floor's board says no (it knows its own gives). */
+  nobody: z.boolean(),
   /**
    * owb-fl-lm11 (look rows 26, 28; P/ui.js basketCard `.bs` "customer · leather"): what the basket is made of — its cell's colourway's
    * name, as the order page says a line's Material; null: it names nothing (the card says "Leather not decided"). Never a price.
@@ -155,6 +162,12 @@ export const boardContract = defineContract({
   },
 })
 
+/** The baskets of a printed design page (GET /production/baskets/of-page, ./of-page.ts): its code is the work order's number. */
+export const ofPageContract = defineContract({
+  querystring: input({ number: z.string().trim().min(1).max(60) }),
+  response: { 200: output({ number: z.string(), baskets: z.array(basketRow) }) },
+})
+
 /** owb-fl-lm9: the office menu's number on Baskets board (GET /production/baskets/board/count, ./board.ts basketsOnBoard). */
 export const boardCountContract = defineContract({
   response: {
@@ -172,8 +185,8 @@ const forYouItem = output({
   code: z.string().nullable(),
   words: z.string(),
   at: instant(),
-  /** owb-fl-lm8 (look rows 1, 17): the basket's picture (its order's, as the reader may see it); null: none, or no basket. */
-  picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+  /** owb-fl-lm8 (look rows 1, 17): the basket's picture (./pictures.ts); null: none, or no basket. */
+  picture: basketPictureView.nullable(),
   /** owr-s5-14 (W-83, W-19): a PROBLEM or ASK line's help call, so the leader answers it on the line (./contract.ts forYouCallView); null on a HANDOVER line. */
   call: forYouCallView.nullable(),
   /** owr-s5-19 step 12 (W-82 (1)): a CHANGED_DESIGN line's note id (the device's "Got it" hides the line; ./contract.ts homeView). */
@@ -197,11 +210,13 @@ export const teamContract = defineContract({
         output({
           salesOrderId: id().nullable(),
           customerCode: z.string().nullable(),
-          picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+          picture: basketPictureView.nullable(),
           baskets: z.array(teamBasketRow),
           subject: z.string().nullable(),
           number: z.string().nullable(),
           due: businessDate().nullable(),
+          /** No team has this order: every team leader of the site lists it and may give its baskets. */
+          noTeam: z.boolean(),
         }),
       ),
       /**
@@ -292,8 +307,9 @@ export const sharePhotoContract = defineContract({
   response: { 201: sharePhotoAnswer, 200: sharePhotoAnswer },
 })
 
+/** The answer to "will be late": KEPT the date holds, CHANGED the promise moved, also as a second answer; OPEN takes the answer back. */
 export const lateAnswerContract = defineContract({
   params: input({ id: id() }),
-  body: input({ state: z.enum(['KEPT', 'CHANGED']), version: z.number().int().min(1).optional() }),
-  response: { 200: output({ late: output({ id: id(), state: z.enum(LATE_STATES), answeredAt: instant() }), replayed: z.boolean() }) },
+  body: input({ state: z.enum(LATE_STATES), version: z.number().int().min(1).optional() }),
+  response: { 200: output({ late: output({ id: id(), state: z.enum(LATE_STATES), answeredAt: instant().nullable() }), replayed: z.boolean() }) },
 })

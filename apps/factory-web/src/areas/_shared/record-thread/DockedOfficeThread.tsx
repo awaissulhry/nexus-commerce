@@ -1,5 +1,6 @@
 'use client'
 
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy } from 'lucide-react'
 import { KIND_RULES, ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
@@ -96,6 +97,7 @@ import { replyLanguageOf } from '../../../lib/record-thread/helpers/model'
 // B-TH-288: Done (B-TH-093) and search in the thread (B-TH-097), office only.
 import { searchThread, setThreadDone } from './api'
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
+import { cursorInBox } from '../../../lib/record-thread/jump'
 import { searchReady, type ThreadSearchModel } from '../../../lib/record-thread/head/model'
 
 /** What the docked thread needs of its record beyond RecordThread v1's host (B-TH-300). */
@@ -602,7 +604,7 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
     const { composer, onDraft: setDraft } = latestBox.current
     const next = withAbout(composer.draft, discussAsk.about, composer.context.people)
     setDraft?.(next.draft, next.notes)
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.fw-rcf-dock .fw-rt-composer textarea')?.focus())
+    cursorInBox()
   }, [discussAsk, clearDiscuss, key])
   const showAsk = frame?.showAsk ?? null
   const clearShow = frame?.clearShow
@@ -647,7 +649,10 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
   const clearCompose = frame?.clearCompose
   const feedReady = model.feed.state === 'ready'
   // owr-s1-7: a search hit of the chat panel opens this chat AT its message (jumpInView: the View back to All when it hides it).
-  useJumpAsk(key, feedReady, jumpInView)
+  useJumpAsk(key, feedReady, (messageId) => {
+    actions.onCameTo?.(messageId)
+    return jumpInView(messageId)
+  })
   const latestCompose = useRef({ onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages })
   latestCompose.current = { onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages }
   useEffect(() => {
@@ -661,14 +666,14 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
       const switched = switchMode(composer.draft, 'note', composer.context.people)
       setDraft?.(switched.draft, switched.notes)
     }
-    if (messageId) {
-      const reached = jumpTo(messageId) // tw- W1.4: jumpInView (the View back to All when it hides it)
+    const reached = messageId ? jumpTo(messageId) : null // tw- W1.4: jumpInView (the View back to All when it hides it)
+    if (messageId && reached) {
       // F-OP-207: Answer on a line of All of <customer> — a message beyond the first page is read first, then answered (the box names
       // the message it answers, "Replying to …", as the card's own Reply does).
       if (reply && messages.some((message) => message.id === messageId)) onReply?.(messageId)
       else if (reply) void reached.then(() => requestAnimationFrame(() => latestCompose.current.onReply?.(messageId)))
     }
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.fw-rcf-dock .fw-rt-composer textarea')?.focus())
+    cursorInBox(reached)
   }, [composeAsk, clearCompose, feedReady, key])
   // ---- end F-OP-212
   // ---- F-SA-279: whether the box holds a draft, told to a host that keeps it in words when its dock moves on.
@@ -769,7 +774,7 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
   const counts: HeadModel['counts'] = {}
   if (tasks) counts.tasks = { kind: 'tasks', count: tasks.length, lines: tasks.map((task) => ({ id: task.id, label: task.title, meta: [task.assignee?.name, task.dueDate ? formatDate(task.dueDate, { locale }) : null].filter(Boolean).join(' · ') || null })) }
   const requests = approvals.model?.read.status === 'ready' ? approvals.model.read.requests.filter((request) => request.status === 'OPEN') : null
-  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: request.question || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
+  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: inLanguage(request.question, locale) || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
   const live = shares.model?.read.status === 'ready' ? shares.model.read.data.shares.filter((share) => share.state === 'LIVE') : null
   if (live) counts.partners = { kind: 'partners', count: live.length, lines: live.map((share) => ({ id: share.id, label: share.contact?.name ?? share.email, meta: formatDate(share.expiresAt, { locale }) })) }
   if (followers.data) counts.followers = { kind: 'followers', count: followers.data.count, lines: followers.data.followers.map((entry) => ({ id: entry.userId, label: entry.name, meta: tr(followReasonKey(entry.reason)) })) } satisfies CountPopoverModel

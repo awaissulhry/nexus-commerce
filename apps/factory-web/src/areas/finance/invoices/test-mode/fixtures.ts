@@ -3,6 +3,7 @@ import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { inShell, PREFIX, type Role } from '../../_demo/fixtures'
 import { NewMenu } from '../debit-note/view/NewMenu'
 import { designScreen as listScreen } from '../list/fixtures'
+import { DeskView, type DeskModel } from '../desk/view/DeskView'
 import { InvoicesListView } from '../list/view/InvoicesListView'
 import { designScreen as recordScreen } from '../record/fixtures'
 import { InvoiceRecordView } from '../record/view/InvoiceRecordView'
@@ -36,16 +37,25 @@ function PageDesign({ model }: { model: PageCase }) {
     const depth = { banner, more: found.record.invoice.status === 'ready' && found.record.invoice.value.status !== 'DRAFT' ? [{ id: 'debit', label: createElement(DepthWord, { k: 'debit.menu' }) }] : [] }
     return inShell(`/finance/invoices/${found.record.invoice.status === 'ready' ? found.record.invoice.value.id : 'x'}`, createElement(InvoiceRecordView, { model: { ...found.record, can: financeCanOf(model.role) }, depth }), model.role)
   }
-  const list = listScreen.cases.find((item) => item.id === (model.role === 'sales' ? 'sales-read-only' : 'finance'))!.model
-  const depth = {
-    banner,
-    newMenu: createElement(NewMenu, { can: financeCanOf(model.role), paymentsHref: `${PREFIX}/finance/payments?new=1` }),
-    more: [
-      { id: 'run', label: createElement(DepthWord, { k: 'more.run' }) },
-      { id: 'stamp', label: createElement(DepthWord, { k: 'more.stamp' }) },
-    ],
-  }
-  return inShell('/finance/invoices', createElement(InvoicesListView, { model: list.list, depth }), model.role)
+  const can = financeCanOf(model.role)
+  const view: DeskModel = { prefix: PREFIX, numbers: null, tab: 'all', byCustomer: false, groups: [], problem: null, waiting: 0, notPaid: null, pick: null, ticked: new Set(), picks: { invoices: 0, reminders: 0 }, mayPrice: can.price, mayManage: can.manageInvoices, remindersOff: null, remindHref: null, busy: false, q: '', notice: null, undoing: null }
+  return inShell(
+    '/finance/invoices',
+    createElement(DeskView, {
+      model: view,
+      banner,
+      newMenu: createElement(NewMenu, { can, paymentsHref: `${PREFIX}/finance/payments?new=1` }),
+      more: [
+        { id: 'run', label: createElement(DepthWord, { k: 'more.run' }) },
+        { id: 'stamp', label: createElement(DepthWord, { k: 'more.stamp' }) },
+      ],
+      tickable: () => false,
+      side: null,
+      papers: null,
+      list: createElement(InvoicesListView, { model: listScreen.cases.find((item) => item.id === (model.role === 'sales' ? 'sales-read-only' : 'finance'))!.model.list }),
+    }),
+    model.role,
+  )
 }
 
 export const designScreen = defineDesignScreen<PageCase>({

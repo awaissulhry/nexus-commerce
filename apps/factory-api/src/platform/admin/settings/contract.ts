@@ -1,0 +1,36 @@
+import { z } from 'zod'
+import { defineContract, id, instant, output } from '@nexus/factory-domain/core/contracts'
+
+/**
+ * The facts of the page Settings that no other read gives in few words: what is set, what is missing, how many. A part is null when it
+ * is not the reader's to know; `may` says whether they may change it. Never a value of its own: no bank account, no e-mail address, no
+ * name of a person.
+ */
+
+export const MAIL_STATES = ['WORKS', 'TEST', 'PAUSED', 'NONE'] as const
+
+const count = () => z.number().int().min(0)
+const company = { companyId: id(), name: z.string() }
+
+export const settingsFacts = output({
+  /** The active companies, and whether each has a bank account for its customers to pay to. */
+  bank: z.array(output({ ...company, set: z.boolean(), may: z.boolean() })).nullable(),
+  /**
+   * What happens to a mail of each active company: WORKS · TEST (its service is in test mode: nothing reaches anybody) · PAUSED ·
+   * NONE (no sending address that is ready).
+   */
+  mail: z.array(output({ ...company, state: z.enum(MAIL_STATES) })).nullable(),
+  /** The office's own people: who may sign in, how many did in the last seven days, how many never used their invitation. */
+  office: output({ people: count(), thisWeek: count(), waiting: count() }).nullable(),
+  /** The roles of the office and the floor in use, and how many of them the factory made itself. */
+  roles: output({ all: count(), own: count() }).nullable(),
+  /** The active companies, and what stands on their papers: a logo, a look of its own. */
+  papers: z.array(output({ ...company, logo: z.boolean(), look: z.boolean(), may: z.boolean() })).nullable(),
+  /** The languages the workers can choose, over the active sites. */
+  floorLanguages: z.array(z.string()).nullable(),
+  /** The last print that came out, and how many of the last seven days did not. */
+  prints: output({ lastAt: instant().nullable(), failed: count() }).nullable(),
+})
+export type SettingsFacts = z.infer<typeof settingsFacts>
+
+export const settingsFactsContract = defineContract({ response: { 200: settingsFacts } })

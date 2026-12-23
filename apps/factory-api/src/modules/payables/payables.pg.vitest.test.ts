@@ -247,6 +247,12 @@ describe('from SDI: picked up, mapped to the order, matched when the goods arriv
     let { invoice } = await ok('approver', 'GET', url(invoiceId))
     expect(invoice.matchStatus).toBe('MATCHED')
     expect(invoice.matches[0]).toMatchObject({ verdict: 'WITHIN', receivedQuantity: '24', withinTolerance: true, differenceAmount: 0, words: { en: 'Matched' } })
+    expect(invoice.matches[0].notGood).toEqual([])
+    // What came with it and is not good stands beside what arrived, until it is settled; the match and the money stay as they are.
+    const [line] = receipt.receipt.lines as Json[]
+    await admin(`INSERT INTO "ReceiptDiscrepancy" (id, "tenantId", "siteId", "receiptId", "receiptLineId", seq, "supplierId", kind, quantity, uom, "updatedAt") SELECT gen_random_uuid(), "tenantId", "siteId", id, $2, 1, "supplierId", 'DAMAGED', 3, 'PCS', now() FROM "GoodsReceipt" WHERE id = $1`, [receipt.receipt.id, line!.id])
+    ;({ invoice } = await ok('approver', 'GET', url(invoiceId)))
+    expect(invoice.matches[0]).toMatchObject({ verdict: 'WITHIN', differenceAmount: 0, notGood: [{ receiptNumber: receipt.receipt.number, kind: 'DAMAGED', quantity: '3.0000', uom: 'PCS' }] })
     expect(invoice.approval.ready).toBe(true)
     expect((await ok('clerk', 'GET', `/payables/invoices/counts?companyId=${A.company}`)).toApprove).toBe(1)
     ;({ invoice } = await ok('approver', 'POST', url(invoiceId, '/approve'), { version: invoice.version, note: 'Protectors received in full.' }))
@@ -368,6 +374,94 @@ describe('typed from the PDF ("Add foreign invoice"), separation of duties', () 
     expect(invoice).toMatchObject({ status: 'VOIDED', voided: { reason: 'Sent twice by e-mail.' } })
     const locked = await refused('clerk', 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'MANUAL', number: 'RE-2026-090', issueDate: '2026-09-10', receivedOn: '2026-09-15', lines: [{ description: 'Settembre', netAmount: 100, vatRatePct: '0', vatNature: 'N2.1' }] }, 409)
     expect(locked.message).toMatch(/closed for good/)
+  })
+})
+
+describe('to pay: what waits, several paid with one press, a wrong "paid" taken back', () => {
+  const typed = async (number: string, net: number, dueDate: string = TODAY): Promise<{ id: string; version: number }> => {
+    const { invoice } = await ok('clerk', 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'MANUAL', number, issueDate: TODAY, dueDate, lines: [{ description: `Testarbeit ${number}`, quantity: '1', unitPrice: (net / 100).toFixed(2), netAmount: net, vatRatePct: '0', vatNature: 'N2.1' }] }, 201)
+    return ok('clerk', 'POST', url(invoice.id, '/without-order'), { version: invoice.version }).then((answer) => ({ id: answer.invoice.id, version: answer.invoice.version }))
+  }
+  const listed = async (session: string): Promise<Json> => ok(session, 'GET', `/payables/to-pay?companyId=${A.company}`)
+  const rowOf = (list: Json, id: string) => list.rows.find((row: Json) => row.id === id)
+  let first: { id: string; version: number }
+  let second: { id: string; version: number }
+  let large: { id: string; version: number }
+
+  it('says where each one stands, what it is for and who typed it in; no amount without the cost grain', async () => {
+    first = await typed('RE-PAY-1', 23_000)
+    second = await typed('RE-PAY-2', 41_000)
+    large = await typed('RE-PAY-3', 1_500_000)
+    const list = await listed('clerk')
+    expect(rowOf(list, first.id)).toMatchObject({ number: 'RE-PAY-1', what: 'Testarbeit RE-PAY-1', orders: [], amount: 23_000, state: 'SAY_YES', part: 'LOOK', difference: null, yes: null, mine: true, account: null, inList: null })
+    expect(rowOf(await listed('approver'), first.id).mine).toBe(false)
+    const plain = await listed('viewer')
+    expect(rowOf(plain, first.id)).toMatchObject({ number: 'RE-PAY-1', state: 'SAY_YES' })
+    for (const name of ['amount', 'difference']) expect(keysOf(plain)).not.toContain(name)
+    expect((await listed('otherSupplier')).rows).toEqual([])
+  })
+
+  it('one that has no yes is refused and the approved one is paid; two people cannot pay it twice', async () => {
+    const yes = (await ok('approver', 'POST', url(first.id, '/approve'), { version: first.version })).invoice
+    expect(rowOf(await listed('approver'), first.id)).toMatchObject({ state: 'RIGHT', part: 'WEEK', yes: { id: APPROVER } })
+    const press = async () => (await app.inject({ method: 'POST', url: '/payables/invoices/pay', headers: { 'x-test-session': 'approver', 'idempotency-key': `one-press-${first.id}` }, payload: { items: [{ id: first.id, version: yes.version }, { id: second.id, version: second.version }], paidOn: TODAY } })).json()
+    const answer = await press()
+    // The answer was lost and the same press comes again: the same answer, not "it has no yes yet".
+    expect(await press()).toEqual(answer)
+    expect(answer).toMatchObject({ paid: 1, refused: 1, results: [{ id: first.id, paid: true, status: 'PAID', refusals: [] }, { id: second.id, paid: false, refusals: [{ code: 'NOT_APPROVED' }] }] })
+    const list = await listed('approver')
+    expect(rowOf(list, first.id)).toBeUndefined()
+    // Without the bank's words the payment has a reference of its own, which is no word of the bank.
+    expect(list.paid.find((row: Json) => row.id === first.id)).toMatchObject({ paidOn: TODAY, words: null, amount: 23_000 })
+    expect((await admin(`SELECT "paymentRef" FROM "SupplierInvoice" WHERE id = $1`, [first.id]))[0]!.paymentRef).toMatch(/^APP-[0-9A-F]{12}$/)
+    expect(await ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id: first.id, version: yes.version }], paidOn: TODAY, paymentRef: 'CRO-2' })).toMatchObject({ paid: 0, refused: 1 })
+    await refused('clerk', 'POST', '/payables/invoices/pay', { items: [{ id: first.id, version: yes.version }], paidOn: TODAY }, 403)
+  })
+
+  it('a wrong "paid" is taken back with why: to pay again, its yes stays; once only', async () => {
+    const paid = (await listed('approver')).paid.find((row: Json) => row.id === first.id)
+    expect((await ok('clerk', 'GET', url(first.id))).invoice.status).toBe('PAID')
+    await refused('clerk', 'POST', '/payables/invoices/take-back', { items: [{ id: first.id, version: paid.version }], reason: 'Not mine' }, 403)
+    await refused('approver', 'POST', '/payables/invoices/take-back', { items: [{ id: first.id, version: paid.version }], reason: ' ' }, 400)
+    expect(await ok('approver', 'POST', '/payables/invoices/take-back', { items: [{ id: first.id, version: paid.version }], reason: 'The bank sent it back' })).toMatchObject({ takenBack: 1, refused: 0, results: [{ takenBack: true, status: 'APPROVED' }] })
+    expect(rowOf(await listed('approver'), first.id)).toMatchObject({ state: 'RIGHT', yes: { id: APPROVER } })
+    expect(await admin(`SELECT reason FROM "AuditLog" WHERE action = 'payables.takeBackPaid' AND "recordId" = $1`, [first.id])).toEqual([{ reason: 'The bank sent it back' }])
+    const version = rowOf(await listed('approver'), first.id).version
+    expect(await ok('approver', 'POST', '/payables/invoices/take-back', { items: [{ id: first.id, version }], reason: 'Once more' })).toMatchObject({ takenBack: 0, results: [{ refusals: [{ code: 'NOT_PAID' }] }] })
+    // The database holds it: nothing but what the payment wrote changes on the way back.
+    await ok('approver', 'POST', url(first.id, '/pay'), { version, paidOn: TODAY, paymentRef: 'CRO-3' })
+    await expect(admin(`UPDATE "SupplierInvoice" SET status = 'APPROVED', "paidOn" = NULL, "paymentRef" = NULL, "approvalNote" = 'other' WHERE id = $1`, [first.id])).rejects.toThrow(/never changes/)
+  })
+
+  it('a credit note for a bill comes off what is transferred; without its yes the bill waits, or is paid whole', async () => {
+    const pay = (id: string, version: number, more: Json = {}) => ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id, version }], paidOn: TODAY, ...more })
+    const credited = async (number: string, net: number, of: string): Promise<{ id: string; version: number }> => {
+      const { invoice } = await ok('clerk', 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'MANUAL', kind: 'CREDIT_NOTE', creditOfId: of, number, issueDate: TODAY, dueDate: TODAY, lines: [{ description: `Gutschrift ${number}`, quantity: '1', unitPrice: (net / 100).toFixed(2), netAmount: net, vatRatePct: '0', vatNature: 'N2.1' }] }, 201)
+      return ok('clerk', 'POST', url(invoice.id, '/without-order'), { version: invoice.version }).then((answer) => ({ id: answer.invoice.id, version: answer.invoice.version }))
+    }
+    const bill = await typed('RE-PAY-7', 100_000)
+    const note = await credited('GS-7', 20_000, bill.id)
+    const yes = (await ok('approver', 'POST', url(bill.id, '/approve'), { version: bill.version })).invoice
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ amount: 100_000, transfer: 100_000, creditNotes: [{ number: 'GS-7', amount: 20_000, hasYes: false }] })
+    expect(await pay(bill.id, yes.version)).toMatchObject({ paid: 0, results: [{ refusals: [{ code: 'CREDIT_NOTE_WAITS' }] }] })
+    await ok('approver', 'POST', url(note.id, '/approve'), { version: note.version })
+    const row = rowOf(await listed('approver'), bill.id)
+    expect(row).toMatchObject({ amount: 100_000, transfer: 80_000, creditNotes: [{ hasYes: true }] })
+    expect(await pay(bill.id, row.version)).toMatchObject({ paid: 1 })
+    const both = () => admin(`SELECT number, status::text AS status, "paidOn"::text AS on FROM "SupplierInvoice" WHERE id = ANY($1::uuid[]) ORDER BY number`, [[bill.id, note.id]])
+    expect(await both()).toEqual([{ number: 'GS-7', status: 'PAID', on: TODAY }, { number: 'RE-PAY-7', status: 'PAID', on: TODAY }])
+    // Taken back: both are open again.
+    const paid = (await listed('approver')).paid.find((entry: Json) => entry.id === bill.id)
+    expect(await ok('approver', 'POST', '/payables/invoices/take-back', { items: [{ id: bill.id, version: paid.version }], reason: 'The wrong bill' })).toMatchObject({ takenBack: 1 })
+    expect(await both()).toEqual([{ number: 'GS-7', status: 'APPROVED', on: null }, { number: 'RE-PAY-7', status: 'APPROVED', on: null }])
+    // The person pays it whole: the credit note stays open, for the next bill.
+    expect(await pay(bill.id, rowOf(await listed('approver'), bill.id).version, { whole: true })).toMatchObject({ paid: 1 })
+    expect(await both()).toEqual([{ number: 'GS-7', status: 'APPROVED', on: null }, { number: 'RE-PAY-7', status: 'PAID', on: TODAY }])
+  })
+
+  it('a large one needs two people: the first yes is said', async () => {
+    await ok('approver', 'POST', url(large.id, '/approve'), { version: large.version })
+    expect(rowOf(await listed('approver'), large.id)).toMatchObject({ state: 'SECOND_YES', part: 'LOOK', yes: { id: APPROVER } })
   })
 })
 

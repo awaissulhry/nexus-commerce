@@ -455,7 +455,7 @@
       "searchStylesHint": "I modelli di questo cliente e la nostra collezione, cercati sul server",
       "info": {
         "what": "Requisiti: le regole del marchio per imballo, etichette, documenti, spedizione, qualità e fatturazione. Una regola non si modifica: un cambio termina la vecchia e inizia una nuova versione in un solo passo.",
-        "where": "Oggi solo le regole di spedizione arrivano su carta (le note del documento di trasporto). Le schermate di preventivo, ordine, prelievo e imballo, checklist e fattura le leggeranno in un lavoro successivo.",
+        "where": "Solo le regole di spedizione stanno su un documento: nelle note del documento di trasporto. Preventivo, ordine, imballo e fattura non mostrano le regole: leggile qui.",
         "styles": "Una regola nomina solo modelli di questo cliente o della nostra collezione."
       }
     },

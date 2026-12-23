@@ -5,7 +5,7 @@ import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
 import { MAIL_MAX, mailBytes, trayHeld, type DraftFile, type RecordFile } from './attachments/model'
-import { composerModes, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote } from './composer/model'
+import { composerModes, filesStay, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote, type VoiceAudience } from './composer/model'
 import { Composer } from './composer/view/Composer'
 import { LeaveConfirm } from './popups/view/Confirms'
 import { DraftLine } from './helpers/view/SavedReplies'
@@ -51,8 +51,6 @@ export interface ThreadComposerModel {
   contacts: readonly Contact[]
   /** B-TH-289 (B-TH-096): the follow-up tick on a message to the customer; null or absent: not offered (an office note). */
   followUp?: FollowUpModel | null
-  /** owr-s1-5 (5.5): an order with several open work orders — "Which work order?" for the floor note waiting; null: none. */
-  floorPick?: readonly { readonly id: string; readonly label: string }[] | null
 }
 
 export interface RecordThreadModel {
@@ -78,17 +76,11 @@ export interface RecordThreadModel {
 export interface RecordThreadActions extends FeedActions {
   onDraft: (draft: ComposerDraft, notes: readonly SwitchNote[]) => void
   onSend: () => void
-  /** owr-s1-5 (5.2): a voice note recorded in the box, for the chip's audience (OFFICE · PARTNER). Absent: no mic. */
-  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
-  /** owr-s1-5 (5.5): the work order picked for the floor note that waits; and letting it go. */
-  onFloorPick?: (workOrderId: string) => void
-  onFloorPickCancel?: () => void
+  /** A voice message recorded in the box, for its reader (the office · the customer · the floor). Absent: no mic. */
+  onVoice?: (take: VoiceTake, audience: VoiceAudience) => void
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
-  /** owr-s1-c1 (finish audit CHAT row 1): a file chosen with the paperclip's Document · Photos or the camera — sent at once in a chat
-   * (the e-mail keeps its tray); absent: the same as onFiles (the tray). */
-  onFilesNow?: (files: File[]) => void
   /** B-TH-283: files that go up as measurement sheets (the paper clip's "Measurement sheet…", the box's measurement side). */
   onSheets?: (files: File[]) => void
   onRemoveFile: (key: string) => void
@@ -115,6 +107,8 @@ export interface RecordThreadActions extends FeedActions {
    * design's "Customer sees it" (the portal, when offered). Absent: the box keeps the container's start.
    */
   onChatStart?: () => void
+  /** One came to this chat from this message (a search): an empty box starts with that message's reader. */
+  onCameTo?: (messageId: string) => void
 }
 
 /**
@@ -166,10 +160,13 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const { composer } = model
   const party = composer.context.party?.name ?? composer.context.prospect?.name ?? ''
   const mode = composer.draft.mode
-  const trayMode = trayModeOf(composer.context, mode) // the designer's wall
+  const trayMode = trayModeOf(mode)
   const tray = trayHeld(composer.files, trayMode)
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
-  const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
+  // Own files that cannot go to the customer: said here before Send, never by the server after it.
+  const stay = filesStay(composer.draft, composer.context)
+  const staying = stay && composer.files.some((file) => file.phase === 'done' && file.audience === 'OFFICE')
+  const extraHeld = tray ? attach(tray.key, tray.params) : staying ? attach('held.stay', { party }) : lines ? send(lines.key, lines.params) : null
   const focusBox = () => requestAnimationFrame(() => column.current?.querySelector<HTMLTextAreaElement>('.fw-rt-cx-text')?.focus())
   // ---- owr-s1-4: the panel place (null outside the chat panel: today's column, node for node) and the face → profile door.
   const place = useHostedPanelPlace(column)
@@ -269,19 +266,17 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             extraHeld={extraHeld}
             now={model.feed.now}
             recipients={<Recipients to={composer.to} cc={composer.cc} subject={composer.subject} contacts={composer.contacts} partyName={party} onChange={actions.onLines} />}
-            tray={<AttachmentTray files={composer.files} partyName={party} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
+            tray={<AttachmentTray files={composer.files} partyName={party} mode={trayMode} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
             lines={<AttachmentLines files={composer.files} mode={trayMode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
             // tw- W2.3: the "+" — the files' rows, then the composer's own (Saved replies · Amount · For the floor).
-            plus={(more) => <ClipMenu canUpload={composer.canUpload} canPick={composer.canPick} onFiles={actions.onFilesNow ?? actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
+            plus={(more) => <ClipMenu canUpload={composer.canUpload} stay={stay} canPick={composer.canPick} onFiles={actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
             onDraft={actions.onDraft}
             onSend={actions.onSend}
             onReopen={actions.onReopen}
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
             onFiles={composer.canUpload ? actions.onFiles : undefined}
-            onFilesNow={composer.canUpload ? (actions.onFilesNow ?? actions.onFiles) : undefined /* owr-s1-c1: the camera */}
             {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
-            floorPick={composer.floorPick && actions.onFloorPick ? { options: composer.floorPick, onPick: actions.onFloorPick, onCancel: () => actions.onFloorPickCancel?.() } : null}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
             helpers={slots?.helpers}

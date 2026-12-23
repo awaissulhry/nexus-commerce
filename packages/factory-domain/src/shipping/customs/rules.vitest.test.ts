@@ -40,14 +40,14 @@ const SOURCE: CommercialInvoiceSource = {
 
 describe('where a shipment goes', () => {
   it('tells Italy, another member state and outside the EU apart', () => {
-    expect(destinationClassOf('IT')).toBe('DOMESTIC')
-    expect(destinationClassOf('de')).toBe('EU')
-    expect(destinationClassOf('GR')).toBe('EU')
-    expect(destinationClassOf('CH')).toBe('EXPORT')
-    expect(destinationClassOf('GB')).toBe('EXPORT')
-    expect(destinationClassOf('NO')).toBe('EXPORT')
-    expect(destinationClassOf(null)).toBeNull()
-    expect(destinationClassOf('Italy')).toBeNull()
+    expect(destinationClassOf('IT', 'IT')).toBe('DOMESTIC')
+    expect(destinationClassOf('de', 'IT')).toBe('EU')
+    expect(destinationClassOf('GR', 'IT')).toBe('EU')
+    expect(destinationClassOf('CH', 'IT')).toBe('EXPORT')
+    expect(destinationClassOf('GB', 'IT')).toBe('EXPORT')
+    expect(destinationClassOf('NO', 'IT')).toBe('EXPORT')
+    expect(destinationClassOf(null, 'IT')).toBeNull()
+    expect(destinationClassOf('Italy', 'IT')).toBeNull()
   })
 })
 

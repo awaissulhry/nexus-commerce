@@ -3,16 +3,19 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
+import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { artworkOf } from '../../sales/configurator/artwork'
+import { lineDesigns } from '../../sales/configurator/artwork'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
+import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
 import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
@@ -77,13 +80,7 @@ export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLi
 
 /** Each line's design page: its newest AVAILABLE artwork file (a PDF or a picture), or none. */
 export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
-  const out = new Map<string, { fileId: string; contentType: string }>()
-  for (const line of lines) {
-    const files = await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    const file = files.find((entry) => entry.status === 'AVAILABLE' && (entry.contentType === 'application/pdf' || entry.contentType.startsWith('image/')))
-    if (file) out.set(line.id, { fileId: file.fileId, contentType: file.contentType })
-  }
-  return out
+  return new Map([...(await lineDesigns(db, lines))].map(([lineId, file]) => [lineId, { fileId: file.fileId, contentType: file.contentType }]))
 }
 
 /**
@@ -92,7 +89,7 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
  * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
  * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
  */
-export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function measurementFilesOf(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (lines.length === 0) return out
   const rows = await db.storedFile.findMany({
@@ -107,10 +104,22 @@ export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]
 /**
  * owr-s3-25 (25A, the Owner's yes of 2026-12-02 02:59; prototype ui.js:220 qrLayer `${officeNo(o)}-${i + 1}`): the number under a page's
  * scan code. The paper prints the line's WORK ORDER number (the page's code is that number, ../prints/sheet). Before the print it is
- * known for sure only when that work order is made already (`workOrderNumber`); else the design's form — the order's number and the
- * line's place among its goods lines ("SO-2026-0004-1") — which the print replaces with the work order's number.
+ * known for sure only when that work order is made already; else the design's form — the order's number and the
+ * line's place among its goods lines ("SO-2026-0004-1") — which the print replaces with the page's own code. `codeWords`: codeWordsOf.
  */
-export const codeNumberOf = (orderNumber: string, place: number, workOrderNumber: string | null): string => workOrderNumber ?? `${orderNumber}-${place}`
+export const codeNumberOf = (orderNumber: string, place: number, codeWords: string | null): string => codeWords ?? `${orderNumber}-${place}`
+
+/**
+ * What stands under each line's page code (factory-domain print-start/page-code), as far as it is known: once its baskets are made at the
+ * print, theirs; a work order still a DRAFT where the site makes its baskets at the print names nothing yet (its baskets' codes come then).
+ */
+export async function codeWordsOf(db: Reader, lines: readonly PrintLine[], workOrders: readonly OrderWorkOrder[]): Promise<Map<string, string>> {
+  if (workOrders.length === 0) return new Map()
+  const baskets = await db.bundle.findMany({ where: { workOrderId: { in: workOrders.map((workOrder) => workOrder.id) }, madeAtPrint: true }, select: { code: true, workOrderSizeId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const atPrint = await basketsAtPrintBySite(db, workOrders.map((workOrder) => workOrder.siteId))
+  const known = workOrders.filter((workOrder) => workOrder.status !== 'DRAFT' || !atPrint.get(workOrder.siteId))
+  return new Map([...pageCodesOf({ lines, workOrders: known, baskets, nameOf: basketNameOfCode })].map(([lineId, code]) => [lineId, code.words]))
+}
 
 /** A garment whose picture is asked: its style, revision and colour version, and the company and tenant it is made for. */
 export interface GarmentAsk {
@@ -262,6 +271,28 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
 export async function priceYesProblems(db: Reader, orderId: string): Promise<ExtraProblem[]> {
   const open = await priceYesOpen(db, orderId)
   return open === null ? [] : [{ ...PRICE_YES_WORDS[open], workOrderNumber: null, override: PRICE_YES_WORDS[open].code }]
+}
+
+/** The wishes of the customer that would change what these orders make and that nobody settled: asked, or answered with another offer. */
+export async function openAsksOf(db: Reader, orderIds: readonly string[]): Promise<Map<string, (OpenAsk & { readonly id: string })[]>> {
+  const found = new Map<string, (OpenAsk & { readonly id: string })[]>()
+  if (orderIds.length === 0) return found
+  const asked = await db.orderChangeRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: { in: ['OPEN', 'COUNTERED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, orderId: true, kind: true, status: true } })
+  const cells = asked.length === 0 ? [] : await db.orderChangeRequestLine.findMany({ where: { requestId: { in: asked.map((row) => row.id) } }, select: { requestId: true, orderLineId: true, size: true } })
+  for (const row of asked) {
+    const own = cells.filter((cell) => cell.requestId === row.id)
+    const ask = { id: row.id, kind: row.kind, sizes: own.filter((cell) => cell.size !== null).length, lines: new Set(own.map((cell) => cell.orderLineId)).size, countered: row.status === 'COUNTERED' }
+    if (askStopsPrint(ask)) found.set(row.orderId, [...(found.get(row.orderId) ?? []), ask])
+  }
+  return found
+}
+
+/** What the customer asked and nobody settled: the print waits for the answer; whoever goes on all the same writes why. */
+export async function customerAsksProblems(db: Reader, orderId: string): Promise<ExtraProblem[]> {
+  return ((await openAsksOf(db, [orderId])).get(orderId) ?? []).map((ask) => {
+    const said = askWords(ask)
+    return { code: 'CUSTOMER_ASKS', override: 'CUSTOMER_ASKS', workOrderNumber: null, words: said.en, said, params: { orderId, requestId: ask.id } }
+  })
 }
 
 /** "Is it printed?": the first print of an order that STANDS (none took it back). Every read asks it with this, never `kind: 'FIRST'` alone. */

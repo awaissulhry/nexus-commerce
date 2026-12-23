@@ -10,7 +10,9 @@ import type { Clock } from '../../core/time'
 import type { AuthMailer, AuthMessage } from '../auth/sessions/mail'
 import { companyLegalOf } from '../documents/documents'
 import { systemContext } from '../outbox/system'
-import { deliverOutbound } from './outbound'
+import { deliverOutbound, suppressedAmong } from './outbound'
+import { mailboxOf } from './mailbox/account'
+import { tooManyAsked } from './mailbox/queue'
 import { processEmail, type EmailRuntime } from './service'
 
 /**
@@ -64,7 +66,7 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
 
   return {
     /** owr-b-95: the same sender deliver picks below (a ready default identity), or none: then no sign-in mail can go. */
-    async canDeliver(tenantId: string): Promise<boolean> {
+    async canDeliver(tenantId: string, to?: string): Promise<boolean> {
       const caller = callerFor(options.database, systemContext(tenantId, newId()))
       const identities = await caller.withClient((client) =>
         client.emailIdentity.findMany({
@@ -72,7 +74,15 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
           select: IDENTITY,
         }),
       )
-      return identities.some((entry) => identityReady(entry))
+      if (!identities.some((entry) => identityReady(entry))) return false
+      if (to === undefined) return true
+      const address = to.trim().toLowerCase()
+      return caller.withClient(async (client) => {
+        if ((await suppressedAmong(client, [address])).size > 0) return false
+        // Somebody asked for this person's codes too often today: no more goes to them, so the office gives a link by hand.
+        const mailbox = await mailboxOf(client)
+        return !mailbox || mailbox.status === 'DISABLED' || !(await tooManyAsked(client, { id: null, templateKey: 'auth.portal_sign_in', to: [address], createdById: null }, clock.now()))
+      })
     },
     async deliver(message: AuthMessage): Promise<void> {
       const runtime = runtimeOf()
@@ -130,6 +140,8 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
             queuedAt: now,
             createdAt: now,
             updatedAt: now,
+            // Who of the office sent it: such a mail is not one that somebody without a login asked for (mailbox/queue.ts).
+            createdById: message.kind === 'password_reset' ? (message.sentById ?? null) : null,
           },
           select: { id: true },
         })

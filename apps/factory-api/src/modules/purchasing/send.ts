@@ -13,6 +13,7 @@ import { purchaseOrderDocument, purchaseOrderDocumentNumber, purchaseOrderMail, 
 import { newLinkProblem, supplierLanguageOf, type PurchaseOrderStatus, type SendCheck } from '@nexus/factory-domain/purchasing/orders'
 import { CONFIRM_DAYS, confirmByProblem, defaultConfirmBy } from '@nexus/factory-domain/purchasing/orders/delivery'
 // B-W2b-377: the confirm-by hours of the company's purchasing settings.
+import { tellAskers } from './ask-to-buy/convert'
 import { defaultConfirmByFor } from './reminders/chase'
 import { MAX_CHANGE_NOTE, revisionMailOpening } from '@nexus/factory-domain/purchasing/revisions/revisions'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -495,6 +496,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
         siteId: current.siteId,
         payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}) },
       })
+      await tellAskers(tools, current)
       // owr-ov-fmig (BLOCKS F12, F13): goods received while this revision was changed — the order's progress again, from its receipts
       // (PARTLY_RECEIVED or RECEIVED; nothing received: SENT as it is).
       await refreshReceiptProgress(tools, current.id)

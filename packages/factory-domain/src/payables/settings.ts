@@ -79,6 +79,11 @@ export function effectivePayablesSettings(company: PayablesSettingsRow | null, t
   }
 }
 
+/** The limits above which somebody has to say yes: a higher one lets more of a supplier's invoice through unseen. */
+const LIMITS = ['quantityTolerancePct', 'priceTolerancePct', 'differenceToleranceAmount'] as const satisfies readonly PayablesSettingField[]
+export type PayablesLimit = (typeof LIMITS)[number]
+export const limitsRaised = (before: EffectivePayablesSettings, after: EffectivePayablesSettings): PayablesLimit[] => LIMITS.filter((limit) => new Dec(after[limit]).greaterThan(before[limit]))
+
 const basisWords = (basis: MatchBasis) => (basis === 'ORDERED' ? { en: 'what was ordered', it: "quanto ordinato" } : { en: 'what was received', it: 'quanto ricevuto' })
 
 /** The three-way match's settings from the payables settings (the words say what applies and whether it is decided). */

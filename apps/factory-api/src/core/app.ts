@@ -18,6 +18,7 @@ import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
 import { installReadLog } from '../platform/audit/reads/hooks'
+import { installTokenGate, noSession, settleTokens } from '../platform/auth/token-gate'
 import { installSecurityEvents } from '../platform/audit/security-events/hooks'
 import { CORE_MANIFEST, defineRoutes, installRouteManifest, isRoutesPlugin, manifestOfRoutes, RouteManifestError, undeclaredPermissions } from './manifest'
 import { requestLimitsOf } from './rate-limit'
@@ -49,10 +50,11 @@ export interface AppConfig {
   /** Signs cookies (@fastify/cookie). */
   readonly cookieSecret: string
   /**
-   * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per client address without a session), `perAddressMax`
-   * per client address over every request (left out: ten times `max`). Left out: the Owner's 300 and 3000 a minute.
+   * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per caller without a session), `perAddressMax`
+   * per caller over every request (left out: ten times `max`), `houseMax` per network (ten times that). Left out: the Owner's 1500 a
+   * person, 300 without a session, 3000 a caller and 30000 a network, each a minute.
    */
-  readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number }
+  readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number; readonly houseMax?: number }
   /** FACTORY_QUEUE_PREFIX: the rate-limit counters sit under it (rateLimitNamespace). Default `factory`. */
   readonly queuePrefix?: string
 }
@@ -180,8 +182,18 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     },
   })
   await app.register(cookie, { secret: config.cookieSecret })
+  // A session is checked before its scope is opened (platform/auth/token-gate.ts).
+  installTokenGate(app, config.cookieSecret)
   // B-W2b-GF6: the request budget counts once the access check knows the session (the person, else the address).
-  installRouteManifest(app, authenticate, limiter.budget)
+  const session: Authenticator = async (request) => {
+    const found = await authenticate(request)
+    if (!found) noSession(request)
+    return found
+  }
+  installRouteManifest(app, session, async (request, reply) => {
+    settleTokens(request, reply)
+    await limiter.budget(request, reply)
+  })
   installGrainFilter(app)
   // B-W2b-399: the security events (refusals; the request's address for its commands' events) and the read log.
   installSecurityEvents(app)

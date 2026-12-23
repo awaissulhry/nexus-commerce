@@ -18,7 +18,7 @@ import { SENT_TERM, sentIdsOfAddress, sentLineOf, sentSubjectOf } from './sheet/
 import { SentLine } from './sheet/view/SheetParts'
 
 /**
- * owr-portal-fa — the portal's finish-audit rows H1, H2, H3 and L2, L3, L6, L11 (design-finish-audit 2026-12-03 PORTAL.md; prototype
+ * owr-portal-fa — the portal's finish-audit rows H1, H2 and L2, L3, L6, L11 (design-finish-audit 2026-12-03 PORTAL.md; prototype
  * js/portal.js, sheet.js, app.js): the green line after the New order window's Send, the Designer's New order and Send…, the "Delete this
  * draft?" window, the green line's words, the remake card, Review and send, the drafts' rows. Made-up data only.
  */
@@ -143,33 +143,6 @@ describe('H2 (the lead\u2019s fix) — a reader who may not order never gets a l
     expect(page).toContain("else if (act === 'send') void openReview([row.id])")
     expect(page).toContain('run: (keys: readonly string[]) => void openReview(keys) }] : []),')
     expect(page.match(/sendDraft\(|bulkSend\(/g)?.length).toBe(2) // both inside sendReviewed, the window's own Send
-  })
-})
-
-describe('H3 — deleting a draft asks in the design’s window "Delete this draft?", not a yellow banner', () => {
-  it('the row’s bin and "Delete the drafts" open the window; the banner is gone', () => {
-    const page = source('./OrdersPage.tsx')
-    expect(page).toContain('<DeleteDraftsWindow')
-    expect(page).not.toContain('ordersSheet.deleteAll')
-    expect(page).toContain("else if (act === 'deleteDraft') setAskDelete([row.id])")
-    const win = source('./sheet/view/DeleteDraftsWindow.tsx')
-    expect(win).toContain('<WindowShell')
-    expect(win).toContain('width={520}')
-    expect(win).toContain('icon={Trash2}')
-    expect(win).toContain('tone="red"')
-    expect(win).toContain('danger: true')
-  })
-
-  it('the design’s words, one and several, in both languages', () => {
-    const en = tp('en')
-    expect(en('ordersSheet.del.title', { count: 1 })).toBe('Delete this draft?')
-    expect(en('ordersSheet.del.body', { count: 1 })).toBe('The draft was never sent: the factory does not work on it. You cannot get it back.')
-    expect(en('ordersSheet.del.go', { count: 1 })).toBe('Delete the draft')
-    expect(en('ordersSheet.del.title', { count: 2 })).toBe('Delete the selected drafts?')
-    expect(en('ordersSheet.del.body', { count: 2 })).toBe('Only drafts are deleted. They were never sent. Sent orders stay.')
-    expect(en('ordersSheet.del.go', { count: 2 })).toBe('Delete the drafts')
-    expect(tp('it')('ordersSheet.del.title', { count: 1 })).toBe('Eliminare questa bozza?')
-    expect(tp('it')('ordersSheet.del.go', { count: 2 })).toBe('Eliminate le bozze')
   })
 })
 

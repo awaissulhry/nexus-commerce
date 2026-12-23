@@ -6,7 +6,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { readScan } from './scan/scan-model'
 import { taskForScan } from './tasks/routes'
-import { enrolmentCodeOf, floorLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
+import { enrolmentCodeOf, floorLocale, signedOutLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
 
 const OPERATOR = ['floor.work', 'print.view', 'print.labels', 'inventory.locations.view', 'inventory.transfer', 'inventory.issue', 'production.cut', 'production.bundles', 'production.scan', 'shipping.pack']
 
@@ -125,6 +125,20 @@ describe('the home tiles: mode AND permission, fail closed, only built pages ope
     expect(taskForScan('inspection', readScan('WO-0042', tag), bench)).toBe('final')
   })
 
+  // 2026-12-22: a factory that was just made has no station at all.
+  it('a tablet, a line tablet and a phone without a station pack too, for whoever may; page one of a warehouse tablet stays as it was', () => {
+    const roleOf = (key: string) => [...templateOf(key)!.permissions] as string[]
+    for (const device of [null, 'STATION', 'LINE', 'PHONE']) {
+      const keys = (permissions: readonly string[]) => homeTiles(modeOf(null, device), permissions, false, device).map((tile) => tile.key)
+      expect(keys(['floor.work', 'shipping.pack']), String(device)).toContain('pack')
+      expect(keys(['floor.work']), String(device)).not.toContain('pack')
+    }
+    const lead = tilePage(homeTiles('warehouse', roleOf('team_leader'), false), 1).tiles.map((tile) => tile.key)
+    expect(lead).toContain('pack')
+    expect(tilePage(homeTiles('warehouse', roleOf('team_leader'), false), 0).tiles.map((tile) => tile.key)).not.toContain('pack')
+    expect(homeTiles('sewing', ['floor.work', 'shipping.pack'], false).map((tile) => tile.key)).not.toContain('pack')
+  })
+
   // B-W2b-F50: the Owner's answer of 2026-11-15 to B-W2b-437's question 1 (B: the packing bench's own jobs on page one).
   it('at the packing bench an operator\'s first page is My work, Garment labels, Pack, Report an incident, Scan + More; a team leader\'s My work, Garment labels', () => {
     const roleOf = (key: string) => [...templateOf(key)!.permissions] as string[]
@@ -199,7 +213,7 @@ describe('the home tiles: mode AND permission, fail closed, only built pages ope
 
   it('drops a tile whose permission the person lacks (Receive needs an office permission)', () => {
     // B-W2b-308: My work (the task inbox) and Move & put away at the warehouse. B-W2b-F37: Pick & issue before Move & put away.
-    expect(homeTiles('warehouse', OPERATOR, false).map((tile) => tile.key)).toEqual(['mywork', /* B-W2b-F37 */ 'pick', 'move', 'clock', 'training', 'help', 'incident', 'scan'])
+    expect(homeTiles('warehouse', OPERATOR, false).map((tile) => tile.key)).toEqual(['mywork', /* B-W2b-F37 */ 'pick', /* 2026-12-22: no station is needed to pack */ 'pack', 'move', 'clock', 'training', 'help', 'incident', 'scan'])
     expect(homeTiles('packing', ['floor.work', 'print.labels'], false).map((tile) => tile.key)).toEqual(['mywork', 'clock', 'training', 'help', 'incident', 'scan'])
     expect(homeTiles('packing', ['floor.work', 'production.serials'], false).map((tile) => tile.key)).toEqual(['mywork', 'labels', 'clock', 'training', 'help', 'incident', 'scan'])
     // A subcontract station: Scan only.
@@ -228,7 +242,7 @@ describe('the home tiles: mode AND permission, fail closed, only built pages ope
   it('B-W2a-73: Machine problem at every station mode for whoever may report (plant.report), never held by the worker notice', () => {
     const reporter = [...OPERATOR, 'plant.report']
     expect(homeTiles('sewing', reporter, false).map((tile) => tile.key)).toEqual(['mywork', 'operation', 'machine', 'clock', 'myday', 'training', /* B-W2b-232 */ 'instructions', 'help', 'incident', 'scan'])
-    expect(homeTiles('warehouse', reporter, false).map((tile) => tile.key)).toEqual([/* B-W2b-308 */ 'mywork', /* B-W2b-F37 */ 'pick', 'move', 'machine', 'clock', 'training', 'help', 'incident', 'scan'])
+    expect(homeTiles('warehouse', reporter, false).map((tile) => tile.key)).toEqual([/* B-W2b-308 */ 'mywork', /* B-W2b-F37 */ 'pick', /* 2026-12-22 */ 'pack', 'move', 'machine', 'clock', 'training', 'help', 'incident', 'scan'])
     // A safety report never waits for the privacy notice (the station is named instead of the worker).
     expect(homeTiles('cutting', reporter, true).find((tile) => tile.key === 'machine')).toEqual({ key: 'machine', held: null })
     // A subcontract station (no floor mode): Scan only; without plant.report: no tile.
@@ -259,6 +273,22 @@ describe('the screen\'s language (PLT-062)', () => {
     expect(floorLocale({ picked: 'en', tenant: 'it' })).toBe('en')
     expect(floorLocale({ tenant: 'it-IT' })).toBe('it')
     expect(floorLocale({})).toBe('it')
+  })
+
+  it('nobody signed in: an own phone speaks its person\'s language, a new phone its own, a shared tablet the factory\'s', () => {
+    const site = ['it', 'en', 'ur']
+    // Every morning on the own phone: Urdu for who reads Urdu, whatever this browser was used in before.
+    expect(signedOutLocale({ own: 'ur', used: 'it', phone: ['en-GB'], tenant: 'it', site })).toBe('ur')
+    // Chosen on the screen now: that one.
+    expect(signedOutLocale({ chosen: 'en', own: 'ur', tenant: 'it', site })).toBe('en')
+    // Not enrolled yet: the phone's own language, else the factory's; one we do not speak is passed over.
+    expect(signedOutLocale({ used: 'it', phone: ['ur-PK', 'en'], site: null })).toBe('ur')
+    expect(signedOutLocale({ phone: ['pa', 'en-GB'], site: null })).toBe('en')
+    expect(signedOutLocale({ phone: ['pa'], site: null })).toBe('it')
+    // A shared tablet: the phone's own language says nothing about who comes next.
+    expect(signedOutLocale({ phone: ['ur-PK'], tenant: 'en', site })).toBe('en')
+    // Urdu only where the site has it.
+    expect(signedOutLocale({ own: 'ur', tenant: 'en', site: ['it', 'en'] })).toBe('en')
   })
 })
 

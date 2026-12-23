@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Copy, MoreHorizontal, Plus, X } from 'lucide-react'
-import { Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { Copy, Plus, X } from 'lucide-react'
+import { Card, EmptyState, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
@@ -205,7 +205,6 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           <Freshness asOf={model.asOf} live={model.live} />
         </div>
         <div className="fw-svc-actions">
-          <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('list.more') }} items={[{ id: 'terms', label: t('list.termsLater'), disabled: true, description: t('list.termsLaterHint') }]} />
           {newButton}
         </div>
       </div>

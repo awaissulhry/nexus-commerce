@@ -134,8 +134,8 @@
     "noAgainTo": "Scegli chi viene avvisato la seconda volta",
     "allOn": "Ogni regola scelta è già attiva",
     "allOff": "Ogni regola scelta è già spenta",
-    "h1Lock": "Vale la risposta H1 del titolare: chiunque alla postazione blocca",
-    "h1SignSafe": "Vale la risposta H1 del titolare: solo un tecnico firma la sicurezza",
+    "h1Lock": "Regola di sicurezza: chiunque in reparto blocca una macchina",
+    "h1SignSafe": "Regola di sicurezza: solo un tecnico firma una macchina sicura",
     "noChecks": "I tipi di verifica li gestisce un ruolo che gestisce le verifiche obbligatorie su ogni azienda",
     "typeTaken": "Il gruppo ha già un tipo di verifica con questo codice",
     "noTypeWords": "Indica la verifica in italiano e in inglese",
@@ -409,7 +409,7 @@
     "title": "Blocco per macchina non sicura",
     "purpose": "Chi può bloccare una macchina come non sicura, e chi ne firma di nuovo la sicurezza.",
     "lawPlain": "Le attrezzature di lavoro devono essere sicure: una macchina non sicura non si usa finché non è controllata e messa a posto.",
-    "defaults": "Per questo stabilimento non è ancora salvato nulla: valgono i valori predefiniti (risposta H1 del titolare).",
+    "defaults": "Per questo stabilimento non è ancora salvato niente: adesso funziona così.",
     "readOnly": "Puoi vedere, non cambiare: il blocco lo tiene un ruolo che gestisce le impostazioni dello stabilimento.",
     "lockBy": "Chi può bloccare una macchina come non sicura",
     "by": {
@@ -423,17 +423,15 @@
       "TECHNICIANSHint": "Solo un tecnico che l’ha controllata firma la sicurezza della macchina; l’ufficio chiede un codice nuovo.",
       "TECHNICIANS_AND_SAFETY_OFFICER": "Un tecnico o il responsabile della sicurezza"
     },
-    "heldByH1": "Fermato dalla risposta H1 del titolare: non disponibile finché il titolare non decide.",
-    "h1Title": "Vale la risposta H1 del titolare",
-    "h1Body": "Chiunque alla postazione blocca subito una macchina non sicura, e solo un tecnico ne firma di nuovo la sicurezza. Le altre scelte aspettano la parola del titolare.",
     "hazard": "Un blocco chiede una segnalazione di pericolo",
     "hazardHint": "Ogni blocco apre una segnalazione di pericolo negli Incidenti dello stabilimento, con la macchina e la richiesta.",
     "looserTitle": "Questo allenta una regola di sicurezza",
-    "looserBody": "Senza la segnalazione di pericolo un blocco non lascia traccia negli Incidenti. Nexus chiede il codice dell’app di autenticazione quando applichi.",
+    "looserBody": "Senza la segnalazione di pericolo un blocco non lascia traccia negli Incidenti. Quando salvi, l’app chiede il codice di autenticazione.",
     "unsaved_one": "{count} modifica non salvata",
     "unsaved_other": "{count} modifiche non salvate",
-    "apply": "Applica",
-    "applyWithCode": "Applica con il tuo codice"
+    "apply": "Salva",
+    "applyWithCode": "Salva con il tuo codice",
+    "always": "Sempre così, in ogni stabilimento"
   },
   "checks": {
     "title": "Tipi di verifica periodica obbligatoria",
@@ -574,6 +572,7 @@
     "photosValue_one": "Fino a {count} foto, entro {minutes} minuti dalla segnalazione",
     "photosValue_other": "Fino a {count} foto, entro {minutes} minuti dalla segnalazione",
     "emergency": "Numero di emergenza sul tablet",
+    "emergencyHint": "Il numero che la pagina rossa di tablet e telefoni mostra in grande quando qualcuno si fa molto male. Si cambia nella pagina della sede, in Calendari.",
     "people": "I dati dell’infortunio sono dati protetti: ogni consultazione viene registrata.",
     "peoplePlain": "I dati sulla salute sono una categoria particolare di dati personali: li vede solo chi ne ha bisogno, e ogni consultazione viene registrata."
   },
@@ -638,7 +637,7 @@
   "stepUp": {
     "title": "Conferma che sei tu",
     "lock": "Spegnere la segnalazione di pericolo allenta una regola di sicurezza: scrivi il codice dell’app di autenticazione.",
-    "confirm": "Conferma e applica",
+    "confirm": "Conferma e salva",
     "problem": {
       "wrong": "Il codice è sbagliato o già usato: scrivi quello nuovo.",
       "locked": "Troppi tentativi: aspetta un minuto e riprova.",
@@ -646,7 +645,7 @@
     }
   },
   "refusal": {
-    "H1_HELD": "Vale la risposta H1 del titolare: chiunque alla postazione blocca subito una macchina non sicura, e solo un tecnico ne firma di nuovo la sicurezza.",
+    "H1_HELD": "Non si può cambiare: chiunque in reparto blocca subito una macchina non sicura, e solo un tecnico la firma di nuovo sicura.",
     "ORDER_INCOMPLETE": "Le regole sono cambiate mentre le spostavi: l’elenco è stato riletto; spostale di nuovo.",
     "TYPE_TAKEN": "Il gruppo ha già un tipo di verifica con questo codice (forse dismesso: riattivalo invece).",
     "TOO_MANY_TYPES": "Il gruppo ha già il numero massimo di tipi di verifica: dismetti prima quelli non più usati."

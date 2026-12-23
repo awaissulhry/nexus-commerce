@@ -28,7 +28,7 @@ import { freshGuard, mailedCode, portalBrowser } from '../../platform/auth/porta
 import type { Answer } from '../../platform/auth/sessions/testing/harness'
 import { notificationsHandler } from '../../platform/notifications/fan-out'
 import type { EventHandler } from '../../platform/outbox/dispatch'
-import { partnerNotificationsHandler } from '../../platform/portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from '../../platform/portal/notifications/fan-out'
 import { announce, drain, pdf, type World } from '../testing/world'
 
 /**
@@ -488,7 +488,7 @@ beforeAll(async () => {
   world = await urgencyWorld('sa89_golden_sales', NS, { clockBehindMs: 8 * 60_000 })
   await seedSubcontract({ db: world.h.database, namespace: NS })
   worker = { h: world.h, tenant: world.tenant, retried: [] as string[] } as unknown as World
-  handlers = [orderChangeNotesHandler(), notificationsHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock }), supervisorFollowsHandler(), brandKeeperHandler(), issueAnsweredHandler()]
+  handlers = [orderChangeNotesHandler(), notificationsHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock }), partnerInstantMailHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock }), supervisorFollowsHandler(), brandKeeperHandler(), issueAnsweredHandler()]
   G.privateStyle = seedUuid(NS, 'production:style:JKT-02')
   G.lines = []
   G.floorNotes = []

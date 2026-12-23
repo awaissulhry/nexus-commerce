@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -58,10 +58,12 @@ export const previewSchema = z.object({
       workOrderNumber: z.string().nullable().optional(),
       /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
       codeNumber: z.string().optional(),
-      /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+      /** The picture its basket cards carry (the design of the line, else the order's picture, else the product's front); null: none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),
+  /** The files the floor gets with this print, and why one stays in the office. */
+  floorFiles: z.array(z.object({ fileId: z.string(), name: z.string().nullable(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(z.string()), stays: z.enum(['PRICES', 'OTHER']).nullable() })).default([]),
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
@@ -71,6 +73,8 @@ export const previewSchema = z.object({
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
+  /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
+  onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
@@ -123,6 +127,8 @@ export interface StartBody {
   readonly version: number
   /** Every stop the person goes past: `ticked` those with a tick, the others with the words. */
   readonly override?: { readonly reason: string; readonly codes: readonly string[]; readonly ticked?: readonly string[] }
+  /** Not to the preview's `onlyTeam`: the order stays without a team. */
+  readonly noTeam?: true
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })
@@ -169,8 +175,10 @@ export const sheetPageSchema = z.object({
   fileId: z.string(),
   page: z.number(),
   contentType: z.string(),
-  /** The work order number (the traveller's QR form). */
+  /** What the page's code says: its own basket's code, else the work order's number. */
   qr: z.string(),
+  /** The number under the code: the basket's name, else the code (an older server: the work order's number). */
+  codeWords: z.string().optional(),
   workOrderNumber: z.string(),
   /** null: the usual place (top right, 12.5 % of the page's width: the design's, place/model usualPlaceOf). */
   placement: z.object({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),
@@ -183,6 +191,8 @@ export const sheetCardSchema = z.object({
   pieces: z.number(),
   styleCode: z.string(),
   label: z.string(),
+  /** Made to one person's measures: the label holds no size, the card says it in words. */
+  toMeasure: z.boolean().optional(),
   pictureFileId: z.string().nullable(),
   /** owb-ss-f1d (fix list 2): the picture's content type — a PDF picture is drawn from its first page. */
   pictureContentType: z.string().nullable().optional(),
@@ -213,8 +223,9 @@ export type SheetCard = PrintSheetAnswer['cards'][number]
  * The print sheet of a print. Without `printId` (Print again's list of cards): the order's first print, as the server picks it — an
  * ask to the server (the Shape names `printId` only).
  */
-export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal): Promise<PrintSheetAnswer> {
-  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined }, schema: sheetSchema, signal })
+/** `firstPieceId`: the papers of the one piece that is made first (its order is not printed yet). */
+export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal, firstPieceId?: string | null): Promise<PrintSheetAnswer> {
+  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined, firstPieceId: firstPieceId ?? undefined }, schema: sheetSchema, signal })
 }
 
 /** A stored file's bytes (a mockup PDF): the generic files route (files.read), then the store. */

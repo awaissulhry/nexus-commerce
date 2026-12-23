@@ -46,6 +46,18 @@ import {
   type ShipmentsRead,
 } from './api'
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
+import { lifeOfStatus } from '../../../lib/order-cells/model'
+import { useToast } from '@nexus/ui/components'
+import { useUndo } from '../../../lib/undo/use-undo'
+import { withdrawAsk as withdrawLineAsk } from './lines/api'
+import type { ActId, ActTarget } from './acts/model'
+import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
+import { actMenuItems } from './acts/view/RowActs'
+import { askDoorsOf, type DoorId } from './ask-doors'
+import { asksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
+import { useAnswers } from '../answers/use-answers'
+import { useAnswerWords } from '../answers/words'
+import { useWork } from './use-work'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { browserClipboard, tryCopy } from './copy-text' // FR-3 (R1 CUS-08): a copy says whether it copied
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
@@ -59,11 +71,7 @@ import {
   cancelBodyOf,
   cancelHeld,
   cancellableLines,
-  changeBodyOf,
-  changedCells,
-  changeHeld,
   EMPTY_CANCEL,
-  EMPTY_CHANGE,
   isFinal,
   NAV_KEY,
   neighbourOf,
@@ -75,11 +83,9 @@ import {
   reconfirmHeld,
   reconfirmProblem,
   recordHref,
-  shipToLines,
   tabOf,
   // B-TH-275
   type CancelDraft,
-  type ChangeDraft,
   type ReconfirmDecision,
 } from './model'
 import { Closed } from './OrdersPage'
@@ -98,11 +104,11 @@ import { qualityShared } from '../production/model'
 // ---- end F-PR-12c
 // ---- F-PR-13: the Ask dialog (B-PR-25: the production asks the customer's limits open, the impact before Send)
 import { fetchImpact, type AskBody, type ImpactRead } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, isAskKind, isProductionKind, productionAskRefusal, type AskDraft, type AskKind, type AskPick, type ImpactView } from './ask-model'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, nothingToSay, isAskKind, productionAskRefusal, type AskDraft, type AskKind, type ImpactView, type StepKind } from './ask-model'
 // ---- end F-PR-13
 // ---- F-SA-246 (R6): the design change — its lines, words and files (from the device through the order's conversation, or already on it)
 import { fetchOrderFiles, type PortalOrderFiles } from './api'
-import { availableIdsOf, designAskRefusal, designBodyOf, designFilesOf, designProblem, scanningUploadsOf, sentUploadsOf, takesSteps } from './ask-model'
+import { availableIdsOf, designAskRefusal, designBodyOf, designFilesOf, designProblem, scanningUploadsOf, sentUploadsOf } from './ask-model'
 import { useDesignUploads } from './hooks'
 import { uploading } from '../../../lib/request-compose/files'
 import { COMPOSE_NS } from '../../../lib/request-compose/model'
@@ -145,6 +151,8 @@ import { orderTasksOf } from './order-tasks'
 // ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
 import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
 import type { ClaimKind, ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33 (W-14f): the ONE window of both doors
+import { ComposeFiles } from '../../../lib/request-compose/view/ComposeFiles'
+import { useClaimPhotos } from './claim-photos'
 import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its words ("size 52")
 // ---- end owr-s2-6
 // B-W2b-374: the lines' options and artwork.
@@ -161,7 +169,7 @@ import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
 import { askJump } from '../../../lib/chat-panel/search/jump-ask'
 import { pictureSetSeen } from '../../../lib/record-picture/changed'
 import { markMenuItem } from './mark-item'
-import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
+import { portalWaitDoorsOf, usePortalOrderPage, type YesTogether } from './use-order-page'
 // ---- end Session 3 PR 2
 // ---- F-PR-24: Report a problem (the dialog My production opens too), the chip of the problems reported, the order's files card
 import { NS as PRODUCTION_NS, rowName } from '../production/model'
@@ -181,7 +189,7 @@ import { useProductionPageWords } from '../production/words'
  */
 export function CustomerOrderPage({ id }: { id: string }) {
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS /* the boxes of a shipment */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS /* the boxes of a shipment */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, ACTS_NS, ANSWERS_NS, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
       <Suspense fallback={null}>
         <OrderRoute id={id} />
       </Suspense>
@@ -198,18 +206,16 @@ function OrderRoute({ id }: { id: string }) {
 
 // F-PR-13: the impact read before Send (change, cancel and the production asks), and the Ask dialog's own state.
 type ImpactPart = { state: 'loading' | 'error' | 'ready'; view: ImpactView | null }
-type ChangeState = { kind: 'change'; draft: ChangeDraft; busy: boolean; problem: string | null; discard: boolean; impact?: ImpactPart | null; /** pp-fx4 (W-05): Discard goes back to step 1, not out. */ discardTo?: 'what' }
 type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem: string | null; impact?: ImpactPart | null }
 type AskState = {
   kind: 'ask'
-  step: 'what' | 'details' | 'impact'
+  step: 'details' | 'impact'
   /** owr-s2-6 (P2): an ask, or "Report a problem" (step 1's last choice; Next opens its own window). */
-  ask: AskPick | null
+  ask: StepKind
   draft: AskDraft
   impact: ImpactPart | null
   busy: boolean
   problem: string | null
-  withdrawing: string | null
   /** F-SA-246: a design change — the order's shared files (the ones it may name; a clean upload of ours is listed there). */
   orderFiles?: { state: 'loading' | 'error' | 'ready'; read: PortalOrderFiles | null }
 }
@@ -219,7 +225,7 @@ type PreviewState = { kind: 'preview'; fileId: string; title: string; state: 'lo
 // F-PR-12c: a final inspection's report PDF (read once for the viewer) and a shared photo full size (an object URL of its bytes).
 type ReportState = { kind: 'report'; inspectionId: string; title: string; fileName: string; state: 'loading' | 'error' | 'ready'; bytes: Uint8Array | null; problem: string | null }
 type PhotoState = { kind: 'photo'; photos: readonly QualityPhoto[]; index: number; state: 'loading' | 'error' | 'ready'; src: string | null; problem: string | null }
-type DialogState = ChangeState | CancelState | ReconfirmState | PayState | PreviewState | ReportState | PhotoState | AskState /* F-PR-13 */ | null
+type DialogState = CancelState | ReconfirmState | PayState | PreviewState | ReportState | PhotoState | AskState /* F-PR-13 */ | null
 
 type Part<T> = { state: 'loading' | 'error' | 'ready'; read: T | null }
 const loading = <T,>(): Part<T> => ({ state: 'loading', read: null })
@@ -602,14 +608,6 @@ function OrderContainer({ id }: { id: string }) {
 
   // ── what the band and the parts may do now ──────────────────────────────────────────────────────────────────────────
   const facts = { mayAsk: mayAsk && !preview, preview, offline, busy: false }
-  const askHeldWords = (verdict: { possible: boolean; words: { it: string; en: string } } | null, extraPossible = false): string | null => {
-    if (preview) return t('held.preview')
-    if (!mayAsk) return t('held.mayAsk')
-    if (verdict && !verdict.possible && !extraPossible) return verdict.words[locale]
-    if (offline) return t('held.offline')
-    return null
-  }
-  const changeHeldWords = askHeldWords(rules.read?.change ?? null)
   const reconfirmHeldKey = reconfirmHeld(revision.page, { preview, mayApprove, offline })
   const pay = useMemo(() => {
     const out: Record<string, { held: string | null }> = {}
@@ -625,11 +623,6 @@ function OrderContainer({ id }: { id: string }) {
   const fileHeld = preview ? t('held.previewFiles') : offline ? t('held.offline') : null
 
   // ── the pop-ups ────────────────────────────────────────────────────────────────────────────────────────────────────
-  const openChange = (focusLine: string | null = null) => {
-    writeKey.current = null
-    setDialog({ kind: 'change', draft: { ...EMPTY_CHANGE, focusLine }, busy: false, problem: null, discard: false })
-    void loadRules()
-  }
   const openCancel = (lineIds: readonly string[] = []) => {
     writeKey.current = null
     setDialog({ kind: 'cancel', draft: { ...EMPTY_CANCEL, lineIds: [...lineIds], scope: lineIds.length > 0 || (rules.read && !rules.read.cancel.possible && cancellableLines(rules.read).length > 0) ? 'LINES' : 'ORDER' }, busy: false, problem: null })
@@ -674,12 +667,11 @@ function OrderContainer({ id }: { id: string }) {
    * the line ⋯ "Ask for a change on this line" opens the same dialog at Change, at that line (`line`).
    */
   /** pp-fx4 (walk W-05): the Ask at its step 1, a kind already chosen (Back from a change's sizes). */
-  const askAtWhat = (kind: AskKind | null): AskState => ({ kind: 'ask', step: 'what', ask: kind, draft: EMPTY_ASK, impact: null, busy: false, problem: null, withdrawing: null })
-  const openAsk = (kind: AskKind | null = null, line: string | null = null) => {
-    if (kind === 'CHANGE') return openChange(line)
+  const openAsk = (kind: AskKind) => {
+    if (kind === 'CHANGE') return router.push(recordHref(frame.prefix, id, 'lines')) // a change is typed in the lines
     if (kind === 'CANCEL') return openCancel()
     writeKey.current = null
-    setDialog({ kind: 'ask', step: kind ? 'details' : 'what', ask: kind, draft: EMPTY_ASK, impact: null, busy: false, problem: null, withdrawing: null })
+    setDialog({ kind: 'ask', step: 'details', ask: kind, draft: EMPTY_ASK, impact: null, busy: false, problem: null })
     designUploads.clear() // F-SA-246: a new ask starts with no file of the device
     void loadRules()
     void loadRequests()
@@ -697,24 +689,29 @@ function OrderContainer({ id }: { id: string }) {
 
   /** The impact of what is asked, read again for every body (the newest answer wins); a failure says so with Try again. */
   const impactSeq = useRef(0)
-  const readImpact = (kind: AskKind, body: AskBody, sizesAsked: boolean) => {
+  /** Read before an ask goes. What came: the view; 'no' the ask itself was refused (said in the window); null it could not be read. */
+  const readImpact = (kind: AskKind, body: AskBody): Promise<ImpactView | 'no' | null> => {
     const seq = ++impactSeq.current
-    const put = (part: ImpactPart) => setDialog((current) => (seq !== impactSeq.current || !current || (current.kind !== 'ask' && current.kind !== 'change' && current.kind !== 'cancel') ? current : { ...current, impact: part }))
+    const put = (part: ImpactPart) => setDialog((current) => (seq !== impactSeq.current || !current || (current.kind !== 'ask' && current.kind !== 'cancel') ? current : { ...current, impact: part }))
     put({ state: 'loading', view: null })
-    fetchImpact(api, id, body)
+    return fetchImpact(api, id, body)
       .then((read: ImpactRead) => {
         const fee = read.cancelFee?.totalFee ?? null
-        put({ state: 'ready', view: impactViewOf(kind, read.impact, { seesPrices, fee, money: (minor) => words.money(minor, read.cancelFee?.currency ?? record?.order.currency ?? null), sizesAsked }) })
+        const view = impactViewOf(kind, read.impact, { seesPrices, fee, money: (minor) => words.money(minor, read.cancelFee?.currency ?? record?.order.currency ?? null), sizesAsked: false })
+        put({ state: 'ready', view })
+        return view
       })
       .catch((error: unknown) => {
         // A refusal of the ask itself (closed, held): said in the dialog, the rules read again; anything else: the impact failed.
         // F-SA-246: a design change's file the order does not hold as theirs ("File not found.", 404) is said too, the files read again.
         const design = kind === 'DESIGN' ? designAskRefusal(error) : null
         const refusal = design ?? productionAskRefusal(error)
-        if (isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid' || design?.files === true)) setDialog((current) => (seq === impactSeq.current && current && (current.kind === 'ask' || current.kind === 'change' || current.kind === 'cancel') ? { ...current, problem: refusal.key } : current))
+        const said = isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid' || design?.files === true)
+        if (said) setDialog((current) => (seq === impactSeq.current && current && (current.kind === 'ask' || current.kind === 'cancel') ? { ...current, problem: refusal.key } : current))
         put({ state: 'error', view: null })
         if (design?.files) void loadDesignFiles()
         if (refusal.reread) void loadRules()
+        return said ? 'no' : null
       })
   }
   const askFacts = (busy: boolean) => ({ ...facts, busy })
@@ -726,98 +723,49 @@ function OrderContainer({ id }: { id: string }) {
     return impact ? { key: impact, field: null } : null
   }
   const askNextHeld = (state: AskState): string | null => {
-    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy), reportFacts !== null) // owr-s2-6 (P2): + Report a problem
-    if (held || !rules.read || !state.ask || !takesSteps(state.ask) || state.step === 'what') return held
+    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy))
+    if (held || !rules.read) return held
     // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading; then what it means.
     if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: sentUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
     return askProblem(state.ask, rules.read, state.draft, today) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
   }
-  const askNext = () => {
-    if (dialog?.kind !== 'ask' || askHeld(dialog.ask, rules.read, choices, askFacts(dialog.busy), reportFacts !== null)) return
-    // owr-s2-6 (P2): "Report a problem" goes on in its own window (the dialog My production opens too); nothing was asked here.
-    if (dialog.ask === 'PROBLEM') {
-      setDialog(null)
-      return openProblem()
-    }
-    // Change and cancel go on in their own pop-ups (the size grid; the lines and the reasons), each with the same step 3.
-    if (dialog.ask === 'CHANGE') return openChange()
-    if (dialog.ask === 'CANCEL') return openCancel()
-    setDialog({ ...dialog, step: 'details', problem: null })
-    if (dialog.ask === 'DESIGN') void loadDesignFiles() // F-SA-246
-  }
-  // ---- F-SA-246: a design change's body (the uploads as they are now: a clean one of ours goes, one held for the scan stays on the
-  // order); the order's shared files read before the impact, so an upload the scan cleared meanwhile goes with it.
+  // ---- F-SA-246: a design change's body (the uploads as they are now: a clean one of ours goes, one held for the scan stays on the order)
   const designBody = (draft: AskDraft) => designBodyOf(rules.read ?? { lines: [] }, draft, sentUploadsOf(designUploads.current()))
-  const reviewDesign = () => {
-    if (dialog?.kind !== 'ask' || dialog.ask !== 'DESIGN' || !rules.read || askNextHeld(dialog)) return
-    const draft = dialog.draft
-    setDialog({ ...dialog, step: 'impact', problem: null, impact: { state: 'loading', view: null } })
-    void loadDesignFiles().then(() => readImpact('DESIGN', designBody(draft), false))
-  }
-  const sendDesign = () => {
-    if (dialog?.kind !== 'ask' || dialog.ask !== 'DESIGN' || !rules.read || dialog.step !== 'impact' || askNextHeld(dialog)) return
-    const body = designBody(dialog.draft)
-    setDialog({ ...dialog, busy: true, problem: null })
+  const askBody = (state: AskState): AskBody | null =>
+    !rules.read ? null : state.ask === 'DESIGN' ? designBody(state.draft) : askBodyOf(state.ask, rules.read, state.draft)
+  /** The ask goes; a refusal is said over the form, which stays as typed. */
+  const postAsk = (kind: AskKind, body: AskBody) => {
+    setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: true, problem: null } : current))
     askRequest(api, id, body, keyFor(body))
-      .then(() => {
-        designUploads.clear()
-        sent('ask.design.sent')
+      .then(({ request }) => {
+        if (kind === 'DESIGN') designUploads.clear()
+        sent(request)
       })
       .catch((error: unknown) => {
-        const refusal = designAskRefusal(error)
-        setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, problem: refusal.key, step: refusal.reread ? 'what' : refusal.files ? 'details' : current.step } : current))
-        if (refusal.files) void loadDesignFiles()
-        if (refusal.reread) {
-          void loadRules()
-          void loadRequests()
-        }
+        const design = kind === 'DESIGN' ? designAskRefusal(error) : null
+        const refusal = design ?? productionAskRefusal(error)
+        setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, problem: refusal.key, step: refusal.reread || design?.files ? 'details' : current.step } : current))
+        if (design?.files) void loadDesignFiles()
+        if (refusal.reread) readAsks()
       })
   }
-  // ---- end F-SA-246
-  const askReview = () => {
-    if (dialog?.kind === 'ask' && dialog.ask === 'DESIGN') return reviewDesign() // F-SA-246
-    if (dialog?.kind !== 'ask' || !rules.read || !dialog.ask || !isProductionKind(dialog.ask) || askNextHeld(dialog)) return
-    const body = askBodyOf(dialog.ask, rules.read, dialog.draft)
-    setDialog({ ...dialog, step: 'impact', problem: null })
-    readImpact(dialog.ask, body, false)
+  /** "Ask the factory" under the form: what it means is read first. With nothing to say (no cost, nothing fixed) it goes at once; else that is shown before. */
+  const askNow = async () => {
+    if (dialog?.kind !== 'ask' || dialog.busy || askNextHeld(dialog)) return
+    const { ask } = dialog
+    setDialog({ ...dialog, busy: true, problem: null })
+    if (ask === 'DESIGN') await loadDesignFiles()
+    const body = askBody(dialog)
+    if (!body) return
+    const view = await readImpact(ask, body)
+    if (view !== 'no' && view && nothingToSay(view)) return postAsk(ask, body)
+    setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, step: view === 'no' ? 'details' : 'impact' } : current))
   }
   const sendAsk = () => {
-    if (dialog?.kind === 'ask' && dialog.ask === 'DESIGN') return sendDesign() // F-SA-246
-    if (dialog?.kind !== 'ask' || !rules.read || !dialog.ask || !isProductionKind(dialog.ask) || dialog.step !== 'impact' || askNextHeld(dialog)) return
-    const body = askBodyOf(dialog.ask, rules.read, dialog.draft)
-    setDialog({ ...dialog, busy: true, problem: null })
-    askRequest(api, id, body, keyFor(body))
-      .then(() => sent('ask.sent'))
-      .catch((error: unknown) => {
-        const refusal = productionAskRefusal(error)
-        setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, problem: refusal.key, step: refusal.reread ? 'what' : current.step } : current))
-        if (refusal.reread) {
-          void loadRules()
-          void loadRequests()
-        }
-      })
+    if (dialog?.kind !== 'ask' || dialog.busy || dialog.step !== 'impact' || askNextHeld(dialog)) return
+    const body = askBody(dialog)
+    if (body) postAsk(dialog.ask, body)
   }
-  /** Withdraw a request that waits (from step 1): its version from the requests read. */
-  const withdrawAsk = (requestId: string) => {
-    const request = requests.items.find((item) => item.id === requestId)
-    if (dialog?.kind !== 'ask' || dialog.withdrawing) return
-    if (!request) {
-      // The requests were not read (or changed since): read them again, and say so.
-      setDialog({ ...dialog, problem: 'problem.changed' })
-      void loadRequests()
-      return
-    }
-    setDialog({ ...dialog, withdrawing: requestId, problem: null })
-    withdrawRequest(api, id, request.id, request.version)
-      .then(() => {
-        setDialog((current) => (current?.kind === 'ask' ? { ...current, withdrawing: null } : current))
-        setNotice({ tone: 'info', key: 'notice.withdrawn' })
-        void loadRequests()
-        void loadRules()
-      })
-      .catch((error: unknown) => setDialog((current) => (current?.kind === 'ask' ? { ...current, withdrawing: null, problem: askRefusal(error).key } : current)))
-  }
-  // ---- end F-PR-13
   const openReconfirm = async () => {
     const requestId = revision.page?.request.id
     if (!requestId) return
@@ -836,51 +784,65 @@ function OrderContainer({ id }: { id: string }) {
     setDialog({ kind: 'pay', depositId, method: methods[0] ?? null, phase: 'idle', secret: null, intent: null, problem: null })
   }
 
-  const changeDirty = dialog?.kind === 'change' && rules.read ? changedCells(rules.read, dialog.draft).length > 0 || dialog.draft.requestedDate !== '' || dialog.draft.shipToAddressId !== '' || dialog.draft.note.trim() !== '' : false
-  usePortalUnsaved(`order-change:${id}`, { dirty: changeDirty, what: t('unsaved.change') })
-
-  const sent = (key: string) => {
-    setDialog(null)
-    setNotice({ tone: 'success', key })
-    writeKey.current = null
+  const pageT = usePageWords()
+  const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
+  const readAsks = () => {
     void loadRequests()
     void loadRules()
+  }
+  /**
+   * An ask went: said at the foot of the page, and it can be taken back at once (later: "Take it back" on the card). One that took the
+   * place of a change that waited is only said: its take-back would take back both.
+   */
+  const asked = ({ request, made }: { readonly request: ChangeRequest | null; readonly made: readonly { readonly id: string; readonly version: number }[] }) => {
+    if (request?.addsToId) toast(pageT('askFactory.asked'), 'success')
+    else
+      doneWithUndo({
+        message: pageT('askFactory.asked'),
+        undone: pageT('askFactory.undone'),
+        undo: async () => {
+          if (request) await withdrawRequest(api, id, request.id, request.version)
+          for (const row of made) await withdrawLineAsk(api, id, row)
+        },
+        onAnswer: () => {
+          readAsks()
+          void load()
+        },
+      })
+    readAsks()
     void load()
     frame.refreshTasks()
   }
-
-  const sendChange = () => {
-    if (dialog?.kind !== 'change' || !rules.read || dialog.busy) return
-    const draft = dialog.draft
-    if (changeHeld(rules.read, draft, { ...facts, busy: dialog.busy }) || impactHeld(dialog.impact ?? null)) return // F-PR-13
-    const body = changeBodyOf(rules.read, draft)
-    setDialog({ ...dialog, busy: true, problem: null })
-    askRequest(api, id, body, keyFor(body))
-      .then(() => sent('notice.changeSent'))
-      .catch((error: unknown) => {
-        const refusal = productionAskRefusal(error) // F-PR-13: a part frozen since is said too
-        setDialog((current) => (current?.kind === 'change' ? { ...current, busy: false, problem: refusal.key, draft: refusal.reread ? { ...current.draft, step: 'edit' } : current.draft } : current))
-        if (refusal.reread) void loadRules()
-      })
+  const sent = (request: ChangeRequest) => {
+    setDialog(null)
+    writeKey.current = null
+    asked({ request, made: [] })
   }
 
-  const sendCancel = () => {
-    if (dialog?.kind !== 'cancel' || !rules.read || dialog.busy) return
-    const held = cancelHeld(rules.read, dialog.draft, { ...facts, busy: dialog.busy })
-    if (held) {
-      setDialog({ ...dialog, draft: { ...dialog.draft, tried: true, step: 'edit' } })
-      return
-    }
-    if (dialog.draft.step !== 'review' || impactHeld(dialog.impact ?? null)) return // F-PR-13: Send after what it means
-    const body = cancelBodyOf(rules.read, dialog.draft)
-    setDialog({ ...dialog, busy: true, problem: null })
+  const postCancel = (body: AskBody) => {
+    setDialog((current) => (current?.kind === 'cancel' ? { ...current, busy: true, problem: null } : current))
     askRequest(api, id, body, keyFor(body))
-      .then(() => sent('notice.cancelSent'))
+      .then(({ request }) => sent(request))
       .catch((error: unknown) => {
         const refusal = askRefusal(error)
         setDialog((current) => (current?.kind === 'cancel' ? { ...current, busy: false, problem: refusal.key } : current))
         if (refusal.reread) void loadRules()
       })
+  }
+  /** As "Ask the factory" of the other asks: with nothing to say it goes at once, else what it means is shown before. */
+  const cancelNow = async () => {
+    if (dialog?.kind !== 'cancel' || !rules.read || dialog.busy) return
+    if (cancelHeld(rules.read, dialog.draft, facts)) return setDialog({ ...dialog, draft: { ...dialog.draft, tried: true } })
+    const body = cancelBodyOf(rules.read, dialog.draft)
+    setDialog({ ...dialog, busy: true, problem: null })
+    const view = await readImpact('CANCEL', body)
+    if (view !== 'no' && view && nothingToSay(view)) return postCancel(body)
+    setDialog((current) => (current?.kind === 'cancel' ? { ...current, busy: false, draft: { ...current.draft, step: view === 'no' ? 'edit' : 'review' } } : current))
+  }
+  const sendCancel = () => {
+    if (dialog?.kind !== 'cancel' || !rules.read || dialog.busy || dialog.draft.step !== 'review' || impactHeld(dialog.impact ?? null)) return
+    postCancel(cancelBodyOf(rules.read, dialog.draft))
   }
 
   const withdraw = (request: ChangeRequest) => {
@@ -1083,7 +1045,6 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
-  const pageT = usePageWords()
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
   // each in Asks & changes, in place of the generic "We are waiting for you on this order".
@@ -1205,6 +1166,7 @@ function OrderContainer({ id }: { id: string }) {
   const claimDoor = can('portal.returns.view') && pageBuilt('returns')
   type ClaimState = { kind: ClaimKind; pieceKey: string; reasonCode: string; text: string; busy: boolean; failed: string | null; read: Part<ReturnableRead> }
   const [claim, setClaim] = useState<ClaimState | null>(null)
+  const claimPhotos = useClaimPhotos()
   const loadClaimPieces = () => {
     setClaim((now) => (now ? { ...now, read: { state: 'loading', read: now.read.read } } : now))
     fetchReturnable(api, id)
@@ -1213,6 +1175,7 @@ function OrderContainer({ id }: { id: string }) {
   }
   const openClaim = () => {
     writeKey.current = null
+    claimPhotos.clear()
     setClaim({ kind: 'COMPLAINT', pieceKey: '', reasonCode: '', text: '', busy: false, failed: null, read: { state: 'loading', read: null } })
     loadClaimPieces()
   }
@@ -1253,7 +1216,8 @@ function OrderContainer({ id }: { id: string }) {
     }
     const item = claimPieceOf(claim)
     const words = claim.text.trim()
-    let written: Promise<unknown>
+    let written: Promise<{ readonly id: string }>
+    const type = claim.kind
     if (claim.kind === 'COMPLAINT') {
       if (!record) return
       setClaim({ ...claim, busy: true, failed: null })
@@ -1267,10 +1231,12 @@ function OrderContainer({ id }: { id: string }) {
       written = requestReturn(api, body, keyFor(body))
     }
     written
-      .then(() => {
+      .then(async (made) => {
         writeKey.current = null
+        // The photos go to the case that is there now; one that does not go never takes it back.
+        const missing = await claimPhotos.send(api, type, made.id)
         setClaim(null)
-        setNotice({ tone: 'success', key: 'notice.claimSent' })
+        setNotice(missing > 0 ? { tone: 'warning', key: 'notice.claimPhotosMissing' } : { tone: 'success', key: 'notice.claimSent' })
         void loadShipments()
       })
       .catch((error: unknown) => setClaim((now) => (now ? { ...now, busy: false, failed: pageT(isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict') ? 'claim.refused' : 'claim.failed') } : now)))
@@ -1286,6 +1252,13 @@ function OrderContainer({ id }: { id: string }) {
           reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
           reasonCode: claim.reasonCode,
           text: claim.text,
+          photos: mayUpload ? (
+            <ComposeFiles
+              title={false}
+              model={{ open: claim.read.read?.mayUpload ?? true, closedWords: null, held: claimPhotos.held, leftOut: claimPhotos.leftOut, when: 'hold', readOnly: preview || offline || claim.busy, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : null }}
+              actions={{ onDrop: claimPhotos.add, onRemove: claimPhotos.remove }}
+            />
+          ) : null,
           held: claimHeld(claim),
           busy: claim.busy,
           failed: claim.failed,
@@ -1321,6 +1294,35 @@ function OrderContainer({ id }: { id: string }) {
     openChat()
   }
   const acceptId = revision.page?.request.id ?? null
+  // Every yes of this person on this order: the same window as on Home and in the list, answered here, with its seconds to take it back.
+  const work = useWork(api, { board: seesProduction, approvals: readsApprovals })
+  const answerWords = useAnswerWords()
+  const answers = useAnswers({
+    held: preview ? t('held.preview') : offline ? t('held.offline') : null,
+    onChanged: () => {
+      void load()
+      void work.reload()
+      frame.refreshTasks()
+    },
+  })
+  const yesAsks = useMemo(() => asksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
+  const yesTo = (approvalId: string | null | undefined): (() => void) | null => {
+    const ask = yesAsks.find((one) => one.id === approvalId)
+    return ask ? () => answers.open([ask]) : null
+  }
+  // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
+  // ask is read before the yes.
+  const looks = yesAsks.filter((ask) => isLook(ask.kind))
+  const together: YesTogether | null =
+    looks.length > 1
+      ? {
+          ids: new Set(looks.map((ask) => ask.id)),
+          words: answerWords.t(`strip.${nounOf(looks.map((ask) => ask.kind))}`, { count: looks.length }),
+          under: answerWords.t('strip.waits'),
+          act: answerWords.t('strip.lookAll', { count: looks.length }),
+          onOpen: () => answers.open(looks),
+        }
+      : null
   const page = usePortalOrderPage({
     kind: 'ORDER',
     id,
@@ -1331,6 +1333,7 @@ function OrderContainer({ id }: { id: string }) {
       tab: (to, anchor) => (to === 'money' && !record?.seesPrices ? null : `${recordHref(frame.prefix, id, to)}${anchor ? `#${anchor}` : ''}`),
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
+      yes: yesTo,
       design: { id: record?.order.designApproval?.requestId ?? null, open: design.open },
       accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
       tasks: orderTasks,
@@ -1340,9 +1343,76 @@ function OrderContainer({ id }: { id: string }) {
       changes: () => setChangesOpen(true),
     }),
     chat: can('threads.read') ? openChat : null,
+    together,
     onAllChanges: () => setChangesOpen(true),
   })
   const mt = useMessageWords()
+
+  // ── what can be done with this order: the same list as on its card and its row ──────────────────────────────────────────────────────────
+  const orderActs = useOrderActs({
+    read: work.board,
+    nameOf: () => (record ? orderNameOf(record.order, locale, t) : ''),
+    draftVersionOf: () => null,
+    onChanged: () => {
+      void load()
+      void loadProduction()
+      void loadRules()
+      void work.reload()
+    },
+    onSend: () => undefined,
+    onTakeBack: () => undefined,
+  })
+  const tActs = useT(ACTS_NS)
+  const life = record ? lifeOfStatus(record.order.status).life : null
+  const target: ActTarget | null = record && life ? { id, kind: 'ORDER', life, row: work.board?.items.find((row) => row.id === id) ?? null } : null
+  /** What is wrong: in work a problem the factory answers; once it left, a complaint with this order filled in. */
+  const mayTell = record !== null && (mayAskChangeOf(record.order.status) ? reportFacts !== null : claimDoor)
+  const tellWrong = () => (record && mayAskChangeOf(record.order.status) ? openProblem() : openClaim())
+  const onAct = (act: ActId) => {
+    if (!target) return
+    if (act === 'WAIT') openAsk('HOLD')
+    else if (act === 'GO_ON') openAsk('RESUME')
+    else if (act === 'WRONG') tellWrong()
+    else orderActs.run(act, target)
+  }
+  const acts = target ? orderActs.actsOf(target).filter((act) => act.id !== 'WRONG' || mayTell) : []
+  const onDoor = (door: DoorId) => {
+    setAskChangeOpen(false)
+    if (door === 'LINE') return // a link: the lines of this order open
+    if (door === 'WRONG') tellWrong()
+    else if (door === 'CHAT') openChat()
+    else if (door === 'RUSH' && target && acts.some((act) => act.id === 'SOONER' && act.why === null)) orderActs.run('SOONER', target)
+    else if (door === 'CANCEL') openAsk('CANCEL')
+    else openAsk(door)
+  }
+  const openAskWindow = () => {
+    setAskChangeOpen(true)
+    if (mayAsk) {
+      void loadRules()
+      void loadRequests()
+    }
+  }
+  const [takingBack, setTakingBack] = useState<string | null>(null)
+  const takeAskBack = (requestId: string) => {
+    const request = requests.items.find((item) => item.id === requestId)
+    if (!request || takingBack) return
+    setTakingBack(requestId)
+    withdrawRequest(api, id, request.id, request.version)
+      .catch((error: unknown) => setNotice({ tone: 'danger', key: askRefusal(error).key }))
+      .finally(() => {
+        setTakingBack(null)
+        void loadRequests()
+        void loadRules()
+      })
+  }
+  // `?wrong=1` (a card's or a row's "Something is wrong…" on an order that left): the window opens once.
+  const wrongAsked = search?.get('wrong') === '1'
+  const wrongOpened = useRef(false)
+  useEffect(() => {
+    if (wrongOpened.current || !wrongAsked || !record || !mayTell || preview) return
+    wrongOpened.current = true
+    tellWrong()
+  }, [wrongAsked, record, mayTell, preview])
 
   // ── the band ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const ready = state === 'ready' && record
@@ -1363,12 +1433,14 @@ function OrderContainer({ id }: { id: string }) {
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
           },
-          onAsk: () => setAskChangeOpen(true),
+          onAsk: openAskWindow,
+          ...(mayTell ? { onWrong: tellWrong } : {}),
+          ...(acts.some((act) => act.id === 'AGAIN') ? { onAgain: () => onAct('AGAIN') } : {}),
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
           lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={page.waits.onShow} />,
-          more: page.mark && !page.message.model ? [markMenuItem(page, mt)] : [],
+          more: [...actMenuItems(tActs, acts, onAct), ...(page.mark && !page.message.model ? [markMenuItem(page, mt)] : [])],
         })
       : { title: state === 'missing' ? t('record.missing') : t('list.title'), back: { href: `${frame.prefix}/orders`, label: t('list.title') } },
   )
@@ -1381,27 +1453,7 @@ function OrderContainer({ id }: { id: string }) {
     ? { kind: 'design', model: designModel }
     : !record || !dialog
     ? null
-    : dialog.kind === 'change'
-      ? {
-          kind: 'change',
-          model: {
-            state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
-            // B-TH-275: the customer's own reference (#12), never the office's SO- series.
-            number: orderNameOf(record.order, locale, t), // pp-fx4 (walk W-17): the band's name, "Your order 12", in every pop-up
-            rules: rules.read,
-            draft: dialog.draft,
-            // F-PR-13: Send waits for what it means (read, nothing blocked).
-            held: changeHeld(rules.read, dialog.draft, { ...facts, busy: dialog.busy }) ?? (dialog.draft.step === 'review' ? impactHeld(dialog.impact ?? null) : null),
-            busy: dialog.busy,
-            problem: dialog.problem,
-            discard: dialog.discard,
-            shipTo: shipToLines(record.order.shipTo),
-            shipToHidden: isHiddenAddress(record.order.shipTo), // N22 (session 6)
-            today,
-            impact: dialog.draft.step === 'review' ? (dialog.impact ?? null) : null,
-          },
-        }
-      : dialog.kind === 'cancel'
+    : dialog.kind === 'cancel'
         ? {
             kind: 'cancel',
             // F-PR-13: Send waits for what it means (read, nothing blocked).
@@ -1411,22 +1463,16 @@ function OrderContainer({ id }: { id: string }) {
           ? {
               kind: 'ask',
               model: {
-                // owr-s2-6 (P2): a person who may report but not ask reads no rules: step 1 holds "Report a problem" alone.
-                state: !mayAsk ? 'ready' : rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
+                state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
                 number: orderNameOf(record.order, locale, t), // pp-fx4 (walk W-17): the band's name, "Your order 12", in every pop-up
-                rules: mayAsk ? rules.read : null,
+                rules: rules.read,
                 step: dialog.step,
                 kind: dialog.ask,
-                choices,
-                reportProblem: reportFacts !== null, // owr-s2-6 (P2): F-PR-24's door, the last choice
                 draft: dialog.draft,
                 held: askNextHeld(dialog),
                 impact: dialog.step === 'impact' ? dialog.impact : null,
                 busy: dialog.busy,
                 problem: dialog.problem,
-                waitingHref: waitingHrefOf(frame.prefix),
-                withdrawHeld: preview ? t('held.preview') : !mayAsk ? t('held.mayAsk') : offline ? t('held.offline') : null,
-                withdrawing: dialog.withdrawing,
                 today,
                 // F-SA-246: a design change's files (the device's through the order's conversation; the order's own shared ones).
                 design:
@@ -1498,7 +1544,6 @@ function OrderContainer({ id }: { id: string }) {
         progress: shared ? progress : { state: 'hidden', read: null },
         requests,
         withdrawHeld: preview ? t('held.preview') : !mayAsk ? t('held.mayAsk') : offline ? t('held.offline') : null,
-        changeHeld: changeHeldWords,
         pay,
         shipments,
         files: { ...orderFiles.model, ...fileTiles.model, viewer: fileViewer.model }, // F-SA-238; owr-s1-f14a: + the ONE viewer; s3-files: + the list's own
@@ -1522,7 +1567,12 @@ function OrderContainer({ id }: { id: string }) {
               ownPort,
               refreshKey: loadedAt ?? '',
               reread: () => Promise.all([load(), loadRules()]),
-              onAsked: sent,
+              onAsked: (key: string) => {
+                setNotice({ tone: 'success', key })
+                readAsks()
+                void load()
+              },
+              onSent: asked,
               onTakeOutLines: openCancel,
               ...(mayColumns && record.order.status !== 'CANCELLED' ? { onColumns: openColumns } : {}), // Add a column…
               onFiles: () => router.push(recordHref(frame.prefix, id, 'files')),
@@ -1560,10 +1610,17 @@ function OrderContainer({ id }: { id: string }) {
         noticeWindow,
         claimDoor, // owb-po6.3 + owr-s2-6 (P7)
         claim: claimModel, // owr-s2-6 (P7)
-        // owr-s2-17 (look S2-6): the band's "Ask for a change…" window — Change a line (this order's lines) · Ask a question · Ask to cancel
+        // "Ask the factory": every ask that is open now, a door each
         askChange:
           askChangeOpen && record
-            ? { open: true, subtitle: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, linesHref: recordHref(frame.prefix, record.order.id, 'lines'), askHeld: mayAsk ? null : t('held.mayAsk'), cancelHeld: null }
+            ? {
+                open: true,
+                subtitle: orderTitleOf(record.order, locale, t),
+                linesHref: recordHref(frame.prefix, record.order.id, 'lines'),
+                state: !mayAsk || rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
+                doors: askDoorsOf({ choices, mayAsk, mayReport: mayTell, mayChat: can('threads.read') }),
+                takingBack,
+              }
             : null,
         // owr-s2-6 (walks 7 + 119): "Asks & changes" (was "All changes": the log alone) — its foot asks while the order may be asked.
         changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && mayAskChangeOf(record.order.status) /* owr-s2-36 step 4: P/rec.js:603, never on a Sent order */ } : null,
@@ -1585,9 +1642,9 @@ function OrderContainer({ id }: { id: string }) {
           setShipments(loading())
           void loadShipments()
         },
-        onReconfirm: () => void openReconfirm(),
+        onReconfirm: () => (yesTo(acceptId) ?? (() => void openReconfirm()))(),
         // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes first: one window at a time).
-        ...(design.open ? { onDesign: () => { setChangesOpen(false); design.open?.() } } : {}),
+        ...(design.open ? { onDesign: () => { setChangesOpen(false); (yesTo(record?.order.designApproval?.requestId) ?? design.open)?.() } } : {}),
         onPay: openPay,
         onWithdraw: withdraw,
         onLine: (lineId) => setOpenLine(lineId),
@@ -1664,19 +1721,19 @@ function OrderContainer({ id }: { id: string }) {
         onChangesClose: () => setChangesOpen(false), // owr-s2-6 (walks 7 + 119)
         onAskChange: () => {
           setChangesOpen(false)
-          setAskChangeOpen(true) // owr-s2-17: the same window as the band's
+          openAskWindow() // the same window as the band's
         },
         askChange: {
           onClose: () => setAskChangeOpen(false),
-          onLines: () => setAskChangeOpen(false),
-          onChat: () => {
+          onDoor,
+          onTakeBack: takeAskBack,
+          onSuggested: () => {
             setAskChangeOpen(false)
-            if (record) frame.ask({ type: 'SalesOrder', id: record.order.id, label: orderNameOf(record.order, locale, t) })
+            const suggestion = yesAsks.find((ask) => ask.kind === 'COUNTER_OFFER')
+            if (suggestion) answers.open([suggestion])
+            else router.push(waitingHrefOf(frame.prefix))
           },
-          onCancel: () => {
-            setAskChangeOpen(false)
-            openAsk('CANCEL')
-          },
+          onRetry: () => void loadRules(),
         },
         claim: {
           onKind: (kind) => setClaim((now) => (now && !now.busy ? { ...now, kind, pieceKey: '', failed: null } : now)),
@@ -1692,72 +1749,37 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.actions,
         // ---- end F-PR-24
         dialog: {
-          change: {
-            onCells: (lineId, sizes) => setDialog((current) => (current?.kind === 'change' ? { ...current, problem: null, draft: { ...current.draft, cells: { ...current.draft.cells, [lineId]: sizes } } } : current)),
-            onDate: (day) => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, requestedDate: day } } : current)),
-            onShipTo: (addressId) => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, shipToAddressId: addressId } } : current)),
-            onNote: (note) => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, note } } : current)),
-            // F-PR-23b (B-PR-27a): a line in another colourway of its style ('' keeps its own).
-            onColourway: (lineId, colourwayId) =>
-              setDialog((current) => (current?.kind === 'change' ? { ...current, problem: null, draft: { ...current.draft, colourways: { ...(current.draft.colourways ?? {}), [lineId]: colourwayId } } } : current)),
-            onReview: () => {
-              if (dialog?.kind !== 'change' || !rules.read || changeHeld(rules.read, dialog.draft, facts)) return
-              setDialog({ ...dialog, problem: null, draft: { ...dialog.draft, step: 'review' } })
-              // F-PR-13: what it means, before Send.
-              const body = changeBodyOf(rules.read, dialog.draft)
-              readImpact('CHANGE', body, body.cells.length > 0)
-            },
-            onRetryImpact: () => {
-              if (dialog?.kind !== 'change' || !rules.read) return
-              const body = changeBodyOf(rules.read, dialog.draft)
-              readImpact('CHANGE', body, body.cells.length > 0) // F-PR-13
-            },
-            onBack: () => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, step: 'edit' } } : current)),
-            onSend: sendChange,
-            onClose: () => setDialog((current) => (current?.kind === 'change' && !current.busy ? (changeDirty ? { ...current, discard: true } : null) : current)),
-            onDiscard: () => setDialog((current) => (current?.kind === 'change' && current.discardTo === 'what' ? askAtWhat('CHANGE') : null)),
-            onStay: () => setDialog((current) => (current?.kind === 'change' ? { ...current, discard: false, discardTo: undefined } : current)),
-            // pp-fx4 (walk W-05): the change is steps 2 and 3 of the ONE Ask: Back on its sizes returns to "What you would like" (a typed
-            // change asks first).
-            onWhat: () => setDialog((current) => (current?.kind !== 'change' || current.busy ? current : changeDirty ? { ...current, discard: true, discardTo: 'what' } : askAtWhat('CHANGE'))),
-            onRetry: () => void loadRules(),
-          },
           cancel: {
             onDraft: (draft) => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft, problem: null } : current)),
             onSend: sendCancel,
-            // ---- F-PR-13: edit → what it means → Send
-            onReview: () => {
-              if (dialog?.kind !== 'cancel' || !rules.read) return
-              if (cancelHeld(rules.read, dialog.draft, facts)) return setDialog({ ...dialog, draft: { ...dialog.draft, tried: true } })
-              setDialog({ ...dialog, problem: null, draft: { ...dialog.draft, step: 'review' } })
-              readImpact('CANCEL', cancelBodyOf(rules.read, dialog.draft), false)
-            },
+            onReview: () => void cancelNow(),
             onBack: () => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft: { ...current.draft, step: 'edit' } } : current)),
-            onRetryImpact: () => (dialog?.kind === 'cancel' && rules.read ? readImpact('CANCEL', cancelBodyOf(rules.read, dialog.draft), false) : undefined),
+            onRetryImpact: () => (dialog?.kind === 'cancel' && rules.read ? void readImpact('CANCEL', cancelBodyOf(rules.read, dialog.draft)) : undefined),
             // ---- end F-PR-13
             onClose: () => setDialog((current) => (current?.kind === 'cancel' && current.busy ? current : null)),
             onRetry: () => void loadRules(),
           },
           // ---- F-PR-13: the Ask dialog
           ask: {
-            onKind: (kind) => setDialog((current) => (current?.kind === 'ask' ? { ...current, ask: kind, problem: null } : current)),
-            onNext: askNext,
-            onBack: () => setDialog((current) => (current?.kind === 'ask' && !current.busy ? { ...current, step: current.step === 'impact' ? 'details' : 'what', problem: null } : current)),
-            onReview: askReview,
+            // From what it means back to the form; from the form back to every ask.
+            onBack: () => {
+              if (dialog?.kind !== 'ask' || dialog.busy) return
+              if (dialog.step === 'impact') return setDialog({ ...dialog, step: 'details', problem: null })
+              setDialog(null)
+              openAskWindow()
+            },
+            onReview: () => void askNow(),
             onSend: sendAsk,
             onDraft: (draft) => setDialog((current) => (current?.kind === 'ask' ? { ...current, draft, problem: null } : current)),
-            onWithdraw: withdrawAsk,
             onClose: () => setDialog((current) => (current?.kind === 'ask' && current.busy ? current : null)),
             onRetry: () => {
               void loadRules()
               void loadRequests()
             },
-            onRetryImpact: () =>
-              dialog?.kind === 'ask' && dialog.ask === 'DESIGN' && rules.read // F-SA-246
-                ? readImpact('DESIGN', designBody(dialog.draft), false)
-                : dialog?.kind === 'ask' && rules.read && dialog.ask && isProductionKind(dialog.ask)
-                  ? readImpact(dialog.ask, askBodyOf(dialog.ask, rules.read, dialog.draft), false)
-                  : undefined,
+            onRetryImpact: () => {
+              const body = dialog?.kind === 'ask' ? askBody(dialog) : null
+              if (dialog?.kind === 'ask' && body) void readImpact(dialog.ask, body)
+            },
             // ---- F-SA-246: a design change's files from the device, and the order's files read again
             onUpload: (files) => designUploads.add(files),
             onUploadRemove: (key) => designUploads.remove(key),
@@ -1855,6 +1877,8 @@ function OrderContainer({ id }: { id: string }) {
         actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
       />
     ) : null}
+    {orderActs.windows}
+    {answers.window}
     </>
   )
 }

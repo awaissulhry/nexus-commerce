@@ -6,6 +6,7 @@ import { defineManifest, PUBLIC } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'POST /auth/invitations': { audiences: ['office'], permission: 'users.invite', scope: 'tenant' },
+  'POST /auth/invitations/:invitationId/again': { audiences: ['office'], permission: 'users.invite', scope: 'tenant' },
   'POST /auth/invitations/:invitationId/revoke': { audiences: ['office'], permission: 'users.invite', scope: 'tenant' },
   'POST /auth/invitations/preview': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /auth/invitations/accept': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },

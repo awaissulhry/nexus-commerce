@@ -1,0 +1,17 @@
+{
+  "title": "Qualcuno si è fatto male",
+  "where": "Dove: {place}",
+  "unknown": "Non si sa ancora dove. Chiedi in reparto.",
+  "who": "Ha chiamato {name}.",
+  "since": "Nessuno risponde da {time}.",
+  "sinceThere": "Qualcuno ha detto che viene. Non c’è ancora nessuno.",
+  "come": "Sto arrivando",
+  "open": "Apri la chiamata",
+  "close": "Chiudi qui",
+  "closeHint": "In reparto resta aperta.",
+  "how": "Fai clic sul pulsante, oppure aspetta un secondo e premi Tab.",
+  "sound": "Nessun suono? Premi una volta in un punto qualsiasi della pagina.",
+  "failed": "Non è partita. Premi di nuovo.",
+  "call": "Ferita grave? Chiama prima il {number}.",
+  "busy": "Invio…"
+}

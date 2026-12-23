@@ -48,7 +48,7 @@ export interface NeedFacts {
   /** B-W2b-GF2: the ship-to's postal code and town (a special fiscal territory is told apart by them). */
   readonly shipToPostalCode?: string | null
   readonly shipToCity?: string | null
-  /** The seller's country (Company.country). */
+  /** The country the goods leave from (their site's; customs/rules homeCountryOf). */
   readonly companyCountry: string
 }
 
@@ -57,6 +57,7 @@ export function evidenceNeed(facts: NeedFacts): { readonly needed: boolean; read
   const to = facts.shipToCountry?.trim().toUpperCase() ?? ''
   const from = facts.companyCountry.trim().toUpperCase()
   if (facts.taxMode !== 'EU_B2B' && facts.taxMode !== null) return { needed: false, words: 'Not a zero-rated intra-EU sale: no transport evidence is needed.' }
+  if (!isEuCountry(from)) return { needed: false, words: `The goods leave from ${from || 'an unknown country'}, outside the EU: art. 41 does not apply.` }
   // B-W2b-GF2: a special fiscal territory outside the EU's VAT area is an export, never an intra-EU supply.
   const territory = specialTerritoryOf({ country: to, postalCode: facts.shipToPostalCode, city: facts.shipToCity })
   if (territory?.vat === 'OUTSIDE') return { needed: false, words: `The goods go to ${territory.words.en}, outside the EU's VAT area: art. 41 does not apply (an export has its own proof of exit; ${territory.law}).` }

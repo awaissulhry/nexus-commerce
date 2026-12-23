@@ -51,7 +51,7 @@
       "act": "Send on",
       "anyway": "Send it anyway",
       "line": "The garments leave {place} for the customer’s address.",
-      "ddt": "A sale transport document (DDT) to the customer’s address travels with it: issue it in Warehouse first, unless this shipment travels without one."
+      "ddt": "A delivery note of the sale, to the customer’s address, travels with it: make it in Warehouse first, unless this shipment travels without one."
     },
     "readFailed": "The shipment could not be read",
     "none": {
@@ -85,7 +85,8 @@
     "transferWhy": "Goods to our own warehouse travel as a transfer.",
     "done": {
       "arrived": "It is at the warehouse.",
-      "sendOn": "Sent on to the customer."
+      "sendOn": "Sent on to the customer.",
+      "sendOnEu": "Sent on. It goes to {country}: keep the proof that it arrived there."
     },
     "paymentDue": {
       "title": "A payment that is due is still open",
@@ -93,11 +94,12 @@
     },
     "refused": {
       "NO_SALE_DDT": {
-        "title": "No sale DDT yet",
-        "body": "Goods to the customer travel with a sale transport document (DDT). Issue it in Warehouse, then send it on.",
+        "title": "No delivery note of the sale yet",
+        "body": "Goods to the customer travel with a delivery note of the sale. Make it in Warehouse, then send it on.",
         "link": "Open its documents in Warehouse"
       }
-    }
+    },
+    "lawMissing": "It can not go to the customer yet: a paper of the law is missing."
   },
   "warning": {
     "paymentDueAtShip": "A payment due before shipping is still open"

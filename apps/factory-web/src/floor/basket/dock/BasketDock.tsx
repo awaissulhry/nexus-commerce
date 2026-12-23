@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -35,10 +35,12 @@ import '../check/check.css'
  * the place of Ask your team leader; above the held acts of a work order on hold), "Run on, first piece pending…" for a first piece. It
  * opens the floor's "Do it anyway" window over the page (../anyway.ts).
  * The final check: for who checks and releases, the last tick turns Passed into "Passed and release" (their PIN signs it), and "Not good"
- * (red) stands beside Pause; a checked basket whose release waits has "Next basket".
+ * (red) stands beside Pause; a checked basket whose release waits has "Next basket". While a paper is missing, or another person releases
+ * it, the button says "Passed": the press does not release then. No word on it is ever cut: the next department's pill goes under the
+ * word where the row is narrow.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'nextBasket'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -196,7 +198,9 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       break
     case 'working': {
       const notGood = dock.notGood === true
-      const beside = Number(operation !== null) + Number(dock.pause) + Number(notGood)
+      // A worker's basket: one bad garment is told here, beside Done (Quality has its own Not good, packing counts nothing).
+      const counts = dock.main === 'done' && !notGood
+      const beside = Number(operation !== null) + Number(dock.pause) + Number(notGood) + Number(counts)
       two = beside === 1
       three = beside === 2
       four = beside === 3
@@ -214,12 +218,17 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
               {fw('dock.notGood')}
             </FloorButton>
           ) : null}
+          {counts ? (
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-red" icon={<TriangleAlert />} heldReason={held} aria-haspopup="dialog" onClick={() => onAction('notAllGood')}>
+              {fw('dock.notAllGood')}
+            </FloorButton>
+          ) : null}
           {release ? (
             <FloorButton size="lg" variant="success" className="fw-bk-dock-main fw-bk-dock-release" icon={beside < 2 ? <ShieldCheck /> : undefined} heldReason={held} onClick={() => onAction('release')}>
-              <span className="fw-bk-dock-word">{fw('dock.release')}</span>
+              <span className="fw-bk-dock-word">{fw(dock.waits ? 'dock.passed' : 'dock.release')}</span>
             </FloorButton>
           ) : (
-            <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
+            <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={beside > 1 ? undefined : dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
               <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
               {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
               <DockChip dept={model.next} ready={tb('state.READY')} />

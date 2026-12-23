@@ -29,6 +29,7 @@ import { absencesFor, ATTENDANCE_CLOSED_WORDS, type Absences } from './attendanc
 import { blocking, rosterCheck, type WarningOut } from './checks'
 import type { AssignBody, CopyBody, ShiftSet } from './contract'
 import { employmentIssue, fullName, peopleFacts, planningFor, type PlannedCell, type PlannedOvertime, type PlannedPerson, type Planning } from './planner'
+import { workedBetween } from '../employees/stays'
 
 /**
  * The roster sheet (B-W2b-32; MES-218; design people.shifts "Range and people", "Roster", pop-ups "Assign shifts", "Copy
@@ -115,7 +116,7 @@ async function selectPeople(client: Client, context: OfficeContext, selection: S
     AND: [
       rosterWall(actor),
       bar,
-      { startDate: { lte: dateOf(selection.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(selection.from) } }] },
+      workedBetween(dateOf(selection.from), dateOf(selection.to)),
       selection.siteId ? { siteId: selection.siteId } : {},
       selection.lineId ? onLines([selection.lineId]) : {},
       selection.teamId ? { teamMemberships: { some: { ...current, teamId: selection.teamId } } } : {},

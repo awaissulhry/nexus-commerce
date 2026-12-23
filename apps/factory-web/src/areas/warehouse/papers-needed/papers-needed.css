@@ -1,0 +1,34 @@
+/* The papers of a shipment (`fw-pnd-`): layout only, DS tokens only. On a phone the act goes under the words. */
+.fw-pnd {
+  display: flex;
+  flex-direction: column;
+}
+.fw-pnd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-10) 0;
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-pnd-row:first-child {
+  border-top: 0;
+}
+.fw-pnd-row > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-pnd-row.is-stop > svg {
+  color: var(--nds-danger);
+}
+.fw-pnd-main {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-pnd-main small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}

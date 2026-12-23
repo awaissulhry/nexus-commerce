@@ -1,3 +1,4 @@
+import { toleranceInForce } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import type { Reader } from '../store'
 
 /**
@@ -39,12 +40,13 @@ export const underpaymentWrittenOff = async (db: Reader, invoiceId: string): Pro
 
 /**
  * The write-off tolerance in force for a company (minor units): its receivables settings row's, else the tenant-wide
- * row's (the database's factory_bank_write_off_tolerance); null when neither sets one (nothing is written off).
+ * row's (the database's factory_bank_write_off_tolerance), never above the most; null when neither sets one (nothing is
+ * written off).
  */
 export async function toleranceOf(db: Reader, companyId: string): Promise<{ amount: number | null; source: 'COMPANY' | 'TENANT' | null }> {
   const rows = await db.receivablesSettings.findMany({ where: { OR: [{ companyId }, { companyId: null }] }, select: { companyId: true, writeOffToleranceAmount: true } })
   const own = rows.find((row) => row.companyId === companyId)?.writeOffToleranceAmount ?? null
-  if (own !== null) return { amount: own, source: 'COMPANY' }
+  if (own !== null) return { amount: toleranceInForce(own), source: 'COMPANY' }
   const tenant = rows.find((row) => row.companyId === null)?.writeOffToleranceAmount ?? null
-  return tenant !== null ? { amount: tenant, source: 'TENANT' } : { amount: null, source: null }
+  return tenant !== null ? { amount: toleranceInForce(tenant), source: 'TENANT' } : { amount: null, source: null }
 }

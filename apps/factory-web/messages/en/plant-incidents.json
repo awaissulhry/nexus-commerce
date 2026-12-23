@@ -265,7 +265,7 @@
       "when": "Say when it happened."
     },
     "saving": "Saving…",
-    "trainingLater": "Plan training needs the safety courses: they come with the Safety training page."
+    "trainingLater": "There is no page for safety training to open."
   },
   "involvement": {
     "INJURED": "Hurt",
@@ -508,7 +508,10 @@
     "STAYS_INJURY": "It stays an injury while a person is hurt in it.",
     "TRAINER_NOT_ACTIVE": "The trainer is a person of the company who works there now, or an outside trainer by name.",
     "WHERE_MISSING": "Say where it happened: a station, a machine or a place in words.",
-    "WHERE_OTHER_SITE": "The station or machine is one of this site’s."
+    "WHERE_OTHER_SITE": "The station or machine is one of this site’s.",
+    "CALL_HAS_REPORT": "This call has its report already.",
+    "HAS_OTHER_CALL": "This report came from another call.",
+    "CALL_OPEN": "The call is still open: first somebody goes there."
   },
   "reopen": {
     "body": "It becomes open again: actions and filings can change.",
@@ -666,6 +669,54 @@
     "title": "What happened",
     "what": "What",
     "when": "When",
-    "where": "Where"
+    "where": "Where",
+    "fromCall": "Came from",
+    "calledAt": "A call for help on {at}"
+  },
+  "hurtCall": {
+    "title": "{count, plural, one {A call for a hurt person has no report yet} other {# calls for a hurt person have no report yet}}",
+    "calledAt": "Called on {at} · {place}",
+    "called": "Called on {at}",
+    "late": "Late",
+    "dueLaw": "Report by {at} (24 hours: {law})",
+    "dueOwn": "Report by {at} (24 hours: the factory’s own rule)",
+    "make": "Make the report…",
+    "is": "It is {number}",
+    "none": "No report…",
+    "noneOf": "No report for the call of {at}: say why",
+    "reason": {
+      "NOBODY_HURT": "Nobody was hurt",
+      "BY_MISTAKE": "Called by mistake",
+      "NOT_FROM_WORK": "It did not come from the work",
+      "REPORTED_ELSEWHERE": "Reported outside this system"
+    },
+    "more": "There are more: the oldest stand here first.",
+    "saidNone": "No report for this call.",
+    "saidIs": "{number} is the report of this call.",
+    "callerHurt": "The one who called was hurt",
+    "callerHurtHint": "Their name goes into the report from the call. It is not shown here.",
+    "byNobody": "Nobody closed it",
+    "calledOff": "Somebody else closed it as a mistake",
+    "came": "Came: {people}",
+    "cameAt": "{name} {at}",
+    "cameThere": "{name} {at} (there {there})",
+    "officePerson": "somebody of the office",
+    "floorPerson": "somebody of the floor",
+    "cameInReport": "Came to help: {people}.",
+    "takenBack": "Taken back after help came",
+    "open": "Who called and what was said",
+    "openTitle": "The call for a hurt person",
+    "close": "Close",
+    "reading": "Reading the call…",
+    "who": "Who called",
+    "nobodySignedIn": "Nobody was signed in on the tablet",
+    "words": "What they wrote",
+    "answer": "What was answered",
+    "files": "Photos and voice notes",
+    "photo": "Photo {n}",
+    "voice": "Voice note {n}",
+    "erased": "Who called and the words were erased after their time.",
+    "recorded": "This opening was recorded.",
+    "nothingLeft": "Nothing is left to read."
   }
 }

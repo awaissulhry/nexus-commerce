@@ -16,7 +16,7 @@ export const isChatRecordType = (value: unknown): value is ChatRecordType => typ
 export const CHAT_KINDS = ['ORDER', 'GENERAL', 'GROUP'] as const
 export type ChatKind = (typeof CHAT_KINDS)[number]
 
-export const CHAT_TABS = ['ALL', 'UNREAD', 'ORDERS', 'GROUPS'] as const
+export const CHAT_TABS = ['ALL', 'UNREAD', 'ORDERS', 'GROUPS', 'FLOOR'] as const
 export type ChatTab = (typeof CHAT_TABS)[number]
 
 /** The design's group tones and icons (BASE's ChatGroup_guard lists, lowercase). */
@@ -52,6 +52,7 @@ export function tabShows(tab: ChatTab, recordType: ChatRecordType): boolean {
   const kind = kindOfChat(recordType)
   if (tab === 'ORDERS') return kind === 'ORDER'
   if (tab === 'GROUPS') return kind !== 'ORDER'
+  if (tab === 'FLOOR') return kind === 'GROUP' // the ones the office opened with the floor: the reader of the list picks them out
   return true
 }
 

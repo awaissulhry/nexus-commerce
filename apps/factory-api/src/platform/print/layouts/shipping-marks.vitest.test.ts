@@ -73,7 +73,7 @@ describe('where the parts of a box label go (design 2)', () => {
     expect(pieces.baseline).toBeLessThan(tile!.y + tile!.height)
     expect(pieces.x).toBeGreaterThan(tile!.x + tile!.width)
     expect(textOf(items, 'Deliver to').size).toBeLessThan(textOf(items, 'Seed Customer One').size)
-    expect(texts(items)).toEqual(expect.arrayContaining(['Via Demo 1, 20100 Milano, Italy', 'JKT-02 Racing jacket, Black', 'M', '4', 'L', '6', 'XL', 'PO', 'SEED-PO-78', 'Season', 'SS27', 'Keep dry. Max 5 boxes high.']))
+    expect(texts(items)).toEqual(expect.arrayContaining(['Via Demo 1', '20100 Milano', 'ITALY', 'JKT-02 Racing jacket, Black', 'M', '4', 'L', '6', 'XL', 'PO', 'SEED-PO-78', 'Season', 'SS27', 'Keep dry. Max 5 boxes high.']))
     // PO and Season side by side; the default name of Sizes is not printed.
     expect(textOf(items, 'PO').baseline).toBe(textOf(items, 'Season').baseline)
     expect(texts(items)).not.toContain('Sizes')
@@ -189,8 +189,60 @@ describe('where the parts of a box label go (design 2)', () => {
     expect(lines[2]).toMatch(/…$/)
     expect(wrapped(pen, 'W'.repeat(100), 13, false, 296).every((line) => pen.measure(line, 13, false) <= 296)).toBe(true)
     expect(wrapped(pen, 'short', 13, false, 296)).toEqual(['short'])
-    const items = place(marksOf(ROWS, { shipTo: { name: 'Seed Customer '.repeat(14), line1: 'Via Demo 1' } }))
-    expect(texts(items).filter((value) => value.startsWith('Seed Customer') || value.startsWith('Customer'))).toHaveLength(3)
+    const items = place(marksOf(ROWS, { customerOrder: 'SEED PO '.repeat(60).trim() }))
+    expect(texts(items).filter((value) => /^(SEED|PO) /.test(value))).toHaveLength(3)
+  })
+
+  describe('the address to deliver to: name, street, place, country, each whole on a line of its own', () => {
+    const LONG = { name: 'Seed Motorcycle Clothing and Racing Equipment Trading Company of the Northern Harbour', line1: 'Seed Harbour Industrial Estate, Building 14, Second Entrance, Gate C, Loading Bay 27', line2: 'Care of the Goods Office', postalCode: 'SE12 9XY', city: 'Seedbridge upon the Long River', province: 'SD' }
+    const COUNTRIES = [['DE', 'GERMANY'], ['PK', 'PAKISTAN'], ['US', 'UNITED STATES'], ['IT', 'ITALY']] as const
+    /** The lines from the address's name down to its country, as they stand. */
+    const addressOf = (items: readonly Item[], first: string, country: string) => {
+      const all = items.filter((item): item is Extract<Item, { kind: 'text' }> => item.kind === 'text')
+      const [from, to] = [all.findIndex((item) => first.startsWith(item.value)), all.findIndex((item) => item.value === country)]
+      if (from === -1 || to === -1) throw new Error(`No address on the label: ${texts(items).join(' | ')}`)
+      return all.slice(from, to + 1)
+    }
+    for (const big of [true, false]) {
+      it(`${big ? 'a large row' : 'a small row'}: nothing is cut, however long, in any country; what follows stands under it`, () => {
+        for (const [country, printed] of COUNTRIES) {
+          const items = place(marksOf([BOX, PIECES, field('SHIP_TO', { big }), field('CUSTOMER_ORDER'), field('SIZES')], { shipTo: { ...LONG, country } }))
+          const lines = addressOf(items, LONG.name, printed)
+          expect(lines.map((line) => line.value).join(' ')).toBe([LONG.name, LONG.line1, LONG.line2, 'SE12 9XY Seedbridge upon the Long River (SD)', printed].join(' '))
+          expect(lines.every((line) => line.x === lines[0]!.x && pen.measure(line.value, line.size, line.bold) <= line.width)).toBe(true)
+          expect(lines.map((line) => line.baseline)).toEqual([...lines.map((line) => line.baseline)].sort((a, b) => a - b))
+          expect(new Set(lines.map((line) => line.baseline)).size).toBe(lines.length)
+          expect(textOf(items, 'SEED-PO-78').baseline).toBeGreaterThan(lines.at(-1)!.baseline)
+        }
+      })
+    }
+    it('stands larger while there is room, never so large that a line breaks for it; on a full label as before', () => {
+      const small = field('SHIP_TO')
+      const roomy = place(marksOf([small, field('CUSTOMER_ORDER')]))
+      expect(textOf(roomy, 'ITALY').size).toBeGreaterThan(textOf(roomy, 'SEED-PO-78').size)
+      expect(texts(roomy)).toContain('20100 Milano')
+      const full = place(marksOf([BOX, PIECES, DELIVER, field('SIZES'), ...Array.from({ length: 12 }, (_, at) => own(`own-${at}`, { text: `Own text ${at}` }))]))
+      expect(textOf(full, 'ITALY').size).toBeLessThanOrEqual(13)
+    })
+    it('is never left off, whatever else is on the label', () => {
+      const items = place(marksOf([DELIVER, field('SIZES'), ...Array.from({ length: 30 }, (_, at) => own(`own-${at}`, { text: `Own text ${at}` }))], { shipTo: { ...LONG, country: 'PK' } }))
+      expect(texts(items)).toEqual(expect.arrayContaining(['…', 'PAKISTAN']))
+      expect(addressOf(items, LONG.name, 'PAKISTAN').at(-1)!.value).toBe('PAKISTAN')
+    })
+    it('on 4 × 6 inch, A6 and the smallest label: on the paper, above the code, no two lines on each other', () => {
+      for (const stock of [{ dpi: 203, widthMm: 102, heightMm: 152 }, { dpi: 203, widthMm: 105, heightMm: 148 }, { dpi: 203, widthMm: 76, heightMm: 90 }]) {
+        const zpl = marksZpl(marksOf([field('SHIP_TO'), field('CUSTOMER_ORDER', { name: 'PO' }), field('COLOUR'), field('SIZES')], { shipTo: { ...LONG, country: 'DE' } }), stock)
+        const written = [...zpl.matchAll(/\^FO(\d+),(\d+)\^A0N,(\d+),\d+[^\n]*\^FD([^\n]*)\^FS/g)].map(([, x, y, height, value]) => ({ x: Number(x), y: Number(y), height: Number(height), value: value! }))
+        const from = written.findIndex((entry) => entry.value === 'Seed Motorcycle Clothing and Racing' || LONG.name.startsWith(entry.value))
+        const to = written.findIndex((entry) => entry.value === 'GERMANY')
+        expect(from, zpl).toBeGreaterThan(-1)
+        const lines = written.slice(from, to + 1)
+        expect(lines.map((entry) => entry.value).join(' ')).toContain('Loading Bay 27 Care of the Goods Office SE12 9XY Seedbridge')
+        lines.forEach((entry, at) => at > 0 && expect(entry.y).toBeGreaterThanOrEqual(lines[at - 1]!.y + lines[at - 1]!.height * 0.95))
+        const code = Number(zpl.match(/\^FO\d+,(\d+)\^BQN/)![1])
+        expect(lines.at(-1)!.y + lines.at(-1)!.height).toBeLessThan(code)
+      }
+    })
   })
 
   it('too many rows: the last ones go, with "…"', () => {

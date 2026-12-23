@@ -35,26 +35,35 @@ export interface AuthRateLimit {
 
 /** Per client address, on top of the app's global limit (A1 §3.10: rate limits on every public route). */
 export interface AuthRateLimits {
-  /** Sign-in: guessing across accounts from one address. */
+  /**
+   * Sign-in: tries for one e-mail from one network. The network as a whole: SIGN_IN_PEOPLE_OF_A_NETWORK times as many. The account itself
+   * locks after a few wrong passwords, wherever they come from (factory-domain auth/lockout).
+   */
   readonly signIn: AuthRateLimit
   /** Asking for a reset link (each one may mean an email). */
   readonly resetRequest: AuthRateLimit
-  /** Using a link: accept an invitation, set a new password, preview. */
+  /** Using a link or an enrolment code (long random tokens): accept an invitation, set a new password, preview, set up a tablet. */
   readonly tokenUse: AuthRateLimit
-  /** Step-up and two-factor codes of a signed-in session. */
+  /** Step-up and two-factor codes: per signed-in person, over all their sessions. */
   readonly codes: AuthRateLimit
-  /** Opening and answering a one-off link (platform/links): a token tried from one address. */
+  /** Opening and answering a one-off link (a long random token), a sign-in page's head and its short check: a house opens them at one time. */
   readonly linkUse: AuthRateLimit
   /** Floor sign-in, switch and PIN change: per enrolled device (a plant's tablets may share one address). */
   readonly floorSignIn: AuthRateLimit
 }
 
+/**
+ * How many times `signIn` a network has as a whole: 12 × 10 = 120 a minute. A person with an authenticator asks twice (the password, then
+ * the code), so a house of sixty comes in within one minute.
+ */
+export const SIGN_IN_PEOPLE_OF_A_NETWORK = 12
+
 export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   signIn: { max: 10, timeWindowMs: 60_000 },
   resetRequest: { max: 5, timeWindowMs: 15 * 60_000 },
-  tokenUse: { max: 20, timeWindowMs: 15 * 60_000 },
+  tokenUse: { max: 120, timeWindowMs: 15 * 60_000 },
   codes: { max: 10, timeWindowMs: 5 * 60_000 },
-  linkUse: { max: 30, timeWindowMs: 60_000 },
+  linkUse: { max: 120, timeWindowMs: 60_000 },
   floorSignIn: { max: 30, timeWindowMs: 60_000 },
 })
 
@@ -113,9 +122,10 @@ export interface OfficeAuth {
   deliver(message: AuthMessage, log: FastifyBaseLogger): Promise<boolean>
   /**
    * owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): whether a sign-in mail of this tenant can go now. False on an own
-   * server before its mail: then an invitation and an administrator's new sign-in link answer the link once instead.
+   * server before its mail: then an invitation and an administrator's new sign-in link answer the link once instead. With `to`: can
+   * it reach that address too? False while the address is blocked (it came back, "spam", or we stopped it): the same link by hand.
    */
-  mailReady(tenantId: string): Promise<boolean>
+  mailReady(tenantId: string, to?: string): Promise<boolean>
   /** Work that must not delay the answer (so its time says nothing); a failure is logged. */
   afterAnswer(work: () => Promise<void>, log: FastifyBaseLogger): void
   /** Resolves when all `afterAnswer` work has ended (tests). */
@@ -149,7 +159,7 @@ export function createOfficeAuth(options: OfficeAuthOptions): OfficeAuth {
     command: (context, spec, work) => runCommand(callerFor(options.database, context), spec, work, settings),
     contextFor: (request, tenantId, userId, grants = []) => ({ audience: 'office', tenantId, actorId: userId, grants, requestId: String(request.id) }),
     link: (path, token) => `${origin}${path}#token=${encodeURIComponent(token)}`,
-    mailReady: (tenantId) => (mailer.canDeliver ? mailer.canDeliver(tenantId) : Promise.resolve(true)),
+    mailReady: (tenantId, to) => (mailer.canDeliver ? mailer.canDeliver(tenantId, to) : Promise.resolve(true)),
     async deliver(message, log) {
       try {
         await mailer.deliver(message)

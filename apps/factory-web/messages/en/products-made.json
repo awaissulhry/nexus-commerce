@@ -1,0 +1,189 @@
+{
+  "failed": "It did not go. Nothing is changed. Try again.",
+  "lost": "No answer yet. Press again: it is never done twice.",
+  "newer": "Somebody changed this product in between. Look at it, then press again.",
+  "rowRefused": "{name}: the server does not take it like this. Look at its amount and its unit.",
+  "routeRefused": "The route is not taken like this. Look at the new department: it needs its own work in the library.",
+  "failedRead": "This could not be read.",
+  "retry": "Try again",
+  "reading": "Reading…",
+  "busy": "One moment, it is being saved.",
+  "none": "This product has no version yet.",
+  "save": "Save and use it",
+  "keep": "Save it, do not use it yet",
+  "sendOn": "Save and ask to use it",
+  "use": "Use it",
+  "again": "Go back to this one",
+  "againOf": "Go back to version {version}",
+  "ask": "Look at the new version of {name} and use it",
+  "note": {
+    "again": "Version {version} again"
+  },
+  "said": {
+    "saved": "Saved. Version {version} is in use.",
+    "orders_one": "{count} order that is not printed yet takes it.",
+    "orders_other": "{count} orders that are not printed yet take it.",
+    "again": "Version {version} is in use again. Its new number is {now}.",
+    "asked": "Version {version} is saved. {name} has a card to use it.",
+    "kept": "Version {version} is saved. Nobody uses it yet.",
+    "stayed_one": "{count} order keeps its version: {orders}.",
+    "stayed_other": "{count} orders keep their version: {orders}.",
+    "check": "{name} has a card to check the certificate.",
+    "checkNobody": "The check of the certificate waits for somebody who may do it.",
+    "checkFailed": "The card for the check of the certificate was not made: tell Quality."
+  },
+  "old": {
+    "title": "Version {version} is not in use any more",
+    "body": "You see how it was made then. Nothing is changed here."
+  },
+  "place": {
+    "label": {
+      "made": "Parts of how it is made",
+      "papers": "Papers"
+    },
+    "made": "On one page",
+    "routing": "The route in full",
+    "bom": "The materials in full",
+    "patterns": "Patterns",
+    "compliance": "Certificates and labels",
+    "techpack": "Tech pack"
+  },
+  "route": {
+    "title": "Route",
+    "ready": "Take a ready route…",
+    "noReady": "No ready route yet",
+    "add": "Add",
+    "addLabel": "Add a department to the route",
+    "tile": "{name}, place {place} of {count}",
+    "takeOut": "Take out",
+    "takeOutOne": "Take {name} out of the route",
+    "earlier": "Earlier",
+    "later": "Later",
+    "isFirst": "It is the first one.",
+    "isLast": "It is the last one.",
+    "hint": "Drag a department to another place. The baskets of a new print take this route.",
+    "keys": "Press a department, then the arrow keys: it moves. The Delete key takes it out.",
+    "empty": "No route yet: it takes the normal one.",
+    "emptyEdit": "No route yet: it takes the normal one. Add the departments, or take a ready route.",
+    "outside": "Some work of this product is done outside. Change its route here:"
+  },
+  "materials": {
+    "title": "Materials",
+    "add": "Add a material",
+    "addIt": "Add",
+    "new": "new",
+    "main": "main",
+    "goesOut": "goes out",
+    "byColour": "by colour",
+    "col": {
+      "material": "Material",
+      "colour": "Colour",
+      "for": "For",
+      "amount": "For one piece",
+      "supplier": "Supplier",
+      "more": "More"
+    },
+    "empty": "No material yet.",
+    "emptyEdit": "No material yet. Add the first one.",
+    "more_one": "{count} more material",
+    "more_other": "{count} more materials",
+    "details": "See all about it",
+    "takeOut": "Take out",
+    "keep": "Keep it",
+    "moreOf": "More about {name}",
+    "amountOf": "{name}, for one piece",
+    "sizesOf": "{name}, for each size",
+    "dropNew": "Do not add {name}",
+    "findIt": "Type a name or a code",
+    "where": "front, sleeve…",
+    "unit": "Unit",
+    "notFound": "No material has this name.",
+    "makeNew": "Make a new material",
+    "held": {
+      "name": "Type a material first.",
+      "pick": "Pick a material from the list.",
+      "amount": "Type how much one piece needs."
+    }
+  },
+  "patterns": {
+    "title": "Patterns",
+    "add": "Add…",
+    "none": "No pattern file yet.",
+    "sizes": "Pattern, size {sizes}",
+    "all": "Pattern, all sizes",
+    "look": "Look"
+  },
+  "who": {
+    "title": "Who gets the change",
+    "next": "Every new print",
+    "fromNow": "from now on",
+    "nextOrders_one": "{count} order that is not printed yet takes it too",
+    "nextOrders_other": "{count} orders that are not printed yet take it too",
+    "nobody": "No order is in work now.",
+    "inWork_one": "{count} order in work keeps the old way",
+    "inWork_other": "{count} orders in work keep the old way",
+    "more": "and {count} more",
+    "oneBasket": "Change one basket on Production now",
+    "waiting_one": "{count} order that is not printed yet",
+    "waiting_other": "{count} orders that are not printed yet",
+    "certificate": "This changes what certificate {numbers} covers",
+    "checker": "{name} gets a card to check it. Until then the label is refused, and the print asks first.",
+    "noChecker": "Quality must check it. Until then the label is refused, and the print asks first."
+  },
+  "bar": {
+    "label": "Your changes",
+    "changes_one": "{count} change",
+    "changes_other": "{count} changes",
+    "none": "Nothing is changed.",
+    "started": "Version {version} is started. Nobody uses it yet.",
+    "startedToo": "They go into version {version}, which is started already.",
+    "undoAll": "Undo all",
+    "take_one": "{count} order that is not printed yet takes it.",
+    "take_other": "{count} orders that are not printed yet take it.",
+    "stay_one": "{count} order keeps its version.",
+    "stay_other": "{count} orders keep their version.",
+    "certificate": "It changes what certificate {numbers} covers: somebody must check it.",
+    "lookFirst": "Look at who gets the change, then press again.",
+    "certificateOrders_one": "It changes what certificate {numbers} covers: {count} order waits for the check.",
+    "certificateOrders_other": "It changes what certificate {numbers} covers: {count} orders wait for the check.",
+    "who": "Which ones?"
+  },
+  "held": {
+    "wrong": "An amount is not a number above 0."
+  },
+  "change": {
+    "departmentIn": "{name} is new",
+    "departmentOut": "{name} goes out",
+    "order": "another order",
+    "amount": "{name} {from} → {to}",
+    "sizes": "{name}: sizes {sizes}",
+    "materialIn": "{name} is new",
+    "materialOut": "{name} goes out"
+  },
+  "more": {
+    "label": "All about how it is made",
+    "routing": {
+      "title": "The route in full",
+      "body": "Minutes, work outside, routes for one customer"
+    },
+    "bom": {
+      "title": "The materials in full",
+      "body": "Sizes, colours, what to buy, the material list as a file"
+    },
+    "patterns": {
+      "title": "Patterns in full",
+      "body": "Pattern files and pieces"
+    }
+  },
+  "checkAsk": "Check the certificate: the new version of {name} changes what it covers",
+  "checkAskAgain": "Check the certificate: version {version} is in use again",
+  "stay": {
+    "YES": "The customer said yes to version {version}.",
+    "SHIPPED": "A part of it left already. The rest is made like it: version {version}.",
+    "PRINTED_ROUTE": "It is printed, with its own route. It stays on version {version}.",
+    "ROUTE_GONE": "Its own route is not in the new version. It stays on version {version}.",
+    "PLANNED": "Its work is planned already. It stays on version {version}.",
+    "TOGETHER": "Its work is prepared together with an order that stays. It stays on version {version}.",
+    "LEFT": "It stays on version {version}."
+  }
+}

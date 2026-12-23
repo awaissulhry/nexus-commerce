@@ -18,7 +18,6 @@
     "label": "Your orders at a glance",
     "work": "In work",
     "shipped": "Shipped",
-    "waiting": "Waiting for you",
     "delivered": "Delivered"
   },
   "work": {
@@ -26,12 +25,17 @@
     "newOrder": "New order",
     "yourOrder": "Your order",
     "draft": "Draft",
+    "newest": "Your newest order: {name}",
     "noSubject": "No subject yet",
     "late": "Late",
     "empty": "No order in work.",
     "failed": "Your orders could not be read.",
     "titleFirst": "Your orders",
-    "emptyFirst": "No order yet. Your first one stands here, with its picture and its place in the factory."
+    "emptyFirst": "No order yet. Your first one stands here, with its picture and its place in the factory.",
+    "drafts_one": "{count} draft",
+    "drafts_other": "{count} drafts",
+    "all_one": "All: {count} order",
+    "all_other": "All {count} orders"
   },
   "waiting": {
     "title": "Waiting for you",
@@ -39,9 +43,8 @@
     "count_other": "{count} things wait for you",
     "more_one": "{count} more thing waits for you",
     "more_other": "{count} more things wait for you",
-    "leather": "{what}: tell us the leather",
-    "sizes": "{what}: send the sizes",
-    "line": "Line {n}",
+    "leather": "{what}: which leather?",
+    "sizes": "{what}: which sizes?",
     "laterTitle": "Can wait: tell us when you can",
     "later": "You can do it later. The work goes on.",
     "order": "Your order {n}",
@@ -54,7 +57,17 @@
     "undo": "Undo",
     "undoing": "Taking it back…",
     "empty": "Nothing waits for you.",
-    "failed": "Not everything that waits for you could be read."
+    "failed": "Not everything that waits for you could be read.",
+    "leatherMany_one": "{count} product: which leather?",
+    "leatherMany_other": "{count} products: which leather?",
+    "sizesMany_one": "{count} product: which sizes?",
+    "sizesMany_other": "{count} products: which sizes?",
+    "inWork_one": "The factory is working on {count} order.",
+    "inWork_other": "The factory is working on {count} orders.",
+    "prices_one": "{count} new price for {year}",
+    "prices_other": "{count} new prices for {year}",
+    "pricesWhat": "The factory waits for your yes.",
+    "deposit": "The deposit is open"
   },
   "verb": {
     "APPROVE": "Approve",
@@ -243,5 +256,18 @@
     "chatHint": "The chat is open.",
     "people": "Add a colleague",
     "peopleHint": "You choose what they see."
+  },
+  "act": {
+    "open": "Open",
+    "leather": "Choose the leather",
+    "sizes": "Tell the sizes",
+    "label": "Send the label",
+    "prices": "Look at the prices",
+    "pay": "Open the payment",
+    "leatherShort": "Choose",
+    "sizesShort": "Tell",
+    "labelShort": "Send",
+    "pricesShort": "Look",
+    "payShort": "Pay"
   }
 }

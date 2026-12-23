@@ -117,6 +117,7 @@ describe('owr-s2-18 — look round 2 (S2-23 / C-O12; prototype rec.js:232): the 
   it('the tab: the answer line first, then the faces; the facts + chips (what waits on us) open the closed "More", before the table', () => {
     const tab = readFileSync(new URL('../view/people/PeopleTab.tsx', import.meta.url), 'utf8')
     const at = (part: string) => tab.indexOf(part)
+    // The line speaks of everybody; the faces below leave out who stands on a card of their own.
     expect(at('<PeopleLine faces={all} byCustomerHref={byCustomerHref} />')).toBeGreaterThan(-1)
     expect(at('<PeopleLine')).toBeLessThan(at('<PeopleFaces'))
     expect(at('<Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more"')).toBeLessThan(at('<PeopleAnswer answer={model.answer}'))

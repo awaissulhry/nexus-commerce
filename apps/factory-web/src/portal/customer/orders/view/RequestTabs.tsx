@@ -155,7 +155,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
       {closed ? <ClosedLine frame={frame} newOrderHref={look.newOrderHref ?? null} {...(actions?.onWrite ? { onWrite: actions.onWrite } : {})} /> : null}
-      {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The designer waits for your approval of the design." with
+      {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The factory waits for your approval of the design." with
           "The work goes on. Your approval makes it sure." and "Look at the design" (the design window). */}
       {!closed && look.designWaits && actions?.onDesign ? (
         <AnswerLine

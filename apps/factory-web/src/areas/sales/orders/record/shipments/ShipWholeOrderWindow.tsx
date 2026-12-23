@@ -17,6 +17,7 @@ import { shipmentHref } from './view/hrefs'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // F1 (owr-f1-a): the customer's SHORT name (ONE rule)
 import { defaultSiteOf, joinableIds, piecesOf, SHIP_WAYS, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type ShipWay, type WarehouseChoice, type WaysChoice } from './ways/model'
+import { PackWindow } from '../../../../warehouse/pack-window/PackWindow'
 import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
 
 /**
@@ -71,6 +72,9 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipWaysViewModel['writeProblem']>(null)
   const [made, setMade] = useState<ShipWaysViewModel['made']>(null)
+  // Who packs goes on at once: the shipment made here opens in "Pack…" (who only plans reads where it is).
+  const packs = rights.send && session.permissions.includes('shipping.pack')
+  const [packing, setPacking] = useState<{ readonly shipmentId: string; readonly name: string } | null>(null)
   // owr-gh-s2-ship-anyway (glitch hunt F6): a stop the person may pass (409 override/*, e.g. overs SHIP_OVER_ORDERED) opens "Do it
   // anyway…" for the way pressed; its press makes the same shipment with the reason.
   const [anyway, setAnyway] = useState<{ readonly way: ShipWay; readonly warnings: readonly OverrideWarning[]; readonly pieces: number } | null>(null)
@@ -123,6 +127,7 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
     setProblem(null)
     try {
       const shipment = await createShipment(api, body, key.current.key)
+      if (packs) setPacking({ shipmentId: shipment.id, name: shipment.number })
       setMade({ number: shipment.number, href: shipmentHref(prefix, shipment.companyId || companyId, { id: shipment.id, number: shipment.number }), way })
       setAnyway(null)
       onMade?.() // owr-gh-s2-order-reads (F4)
@@ -156,6 +161,7 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
     made,
     pictures,
   }
+  if (packing) return <PackWindow target={{ kind: 'shipment', ...packing }} onClose={onClose} {...(onMade ? { onDone: onMade } : {})} />
   return (
     <>
       <ShipWaysView

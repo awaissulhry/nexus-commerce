@@ -57,15 +57,15 @@ export type { OrderRecordActions, OrderRecordModel } from '../../model'
  * view), each mail's delivery is on its thread card. ONE notice in the body column, the rest behind "N more notices".
  */
 // B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
-export function OrderRecordView({ model, actions, thread, fields, invoices }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /** B-TH-280: the custom fields (Lines only). */ fields?: ReactNode; /** B-W2a-81: the Invoices tab (Finance's; absent without payables.view: no tab). */ invoices?: ReactNode }) {
+export function OrderRecordView({ model, actions, thread, fields, invoices, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /** The mail that carried the order waits, or did not go. */ mailState?: ReactNode; /** B-TH-280: the custom fields (Lines only). */ fields?: ReactNode; /** B-W2a-81: the Invoices tab (Finance's; absent without payables.view: no tab). */ invoices?: ReactNode }) {
   return (
     <WithMessages namespaces={['buying', 'purchasing-orders', DEPTH, 'calendar-kit', 'lists', 'records', 'send']}>
-      <OrderRecord model={model} actions={actions} thread={thread} fields={fields} invoices={invoices} />
+      <OrderRecord model={model} actions={actions} thread={thread} fields={fields} invoices={invoices} mailState={mailState} />
     </WithMessages>
   )
 }
 
-function OrderRecord({ model, actions, thread, fields, invoices }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; fields?: ReactNode; invoices?: ReactNode }) {
+function OrderRecord({ model, actions, thread, fields, invoices, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; fields?: ReactNode; invoices?: ReactNode; mailState?: ReactNode }) {
   const t = useT('buying')
   const listHref = `${model.prefix}/purchasing/orders`
   const loaded = model.order
@@ -113,10 +113,10 @@ function OrderRecord({ model, actions, thread, fields, invoices }: { model: Orde
       </RecordFrame>
     )
   }
-  return <ReadyOrder order={loaded.value} model={model} actions={actions} thread={thread} fields={fields} invoices={invoices} />
+  return <ReadyOrder order={loaded.value} model={model} actions={actions} thread={thread} fields={fields} invoices={invoices} mailState={mailState} />
 }
 
-function ReadyOrder({ order, model, actions, thread, fields, invoices }: { order: PurchaseOrder; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; fields?: ReactNode; invoices?: ReactNode }) {
+function ReadyOrder({ order, model, actions, thread, fields, invoices, mailState }: { order: PurchaseOrder; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; fields?: ReactNode; invoices?: ReactNode; mailState?: ReactNode }) {
   const t = useT('buying')
   const td = useT('purchasing-orders')
   const say = useSay()
@@ -281,6 +281,7 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices }: { order
               }
             />
           )}
+          {mailState}
           {/* B-W2b-333: the send's approval (waiting for a yes, approved, refused) — B-W2b-305's API. */}
           {depth && <ApprovalBanner order={order} model={depth} actions={actions?.depth} prefix={model.prefix} />}
           {order.status === 'CHANGES_PROPOSED' && model.tab !== 'answer' && (

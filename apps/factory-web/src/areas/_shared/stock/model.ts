@@ -105,6 +105,9 @@ export function writeProblem(error: unknown, own?: (paths: readonly string[], er
   if (!isApiError(error)) return phrase('problem.write')
   const mine = own?.(error.issues.map(issuePath), error)
   if (mine) return mine
+  // Goods without a lot at a hold place: a correction or a way back takes them off there only by Quality.
+  if (error.issues.map(issuePath).includes('warehouse/HOLD_PLACE')) return phrase('problem.holdPlace')
+  if (error.issues.map(issuePath).includes('refusal/HOLD_GOODS_THERE')) return phrase('problem.holdGoodsThere')
   switch (error.kind) {
     case 'conflict':
       // 409: below zero (the stock is not there any more: the issues name the stock), a state that does not allow it, or
@@ -253,13 +256,14 @@ export function lotWaitKey(lot: { qualityStatus: QualityStatus; crVi: { required
 /** An issue to a work order, or what came back from it (whole, or a part of a hide): its reversal is the work order's own (`reversePicked`). */
 export const isWorkOrderMove = (move: Pick<LedgerRow, 'reason'>): boolean => move.reason === 'ISSUE' || move.reason === 'RETURN' || move.reason === 'REMNANT'
 
-/** Moves that cannot be reversed from the ledger (a receipt: with its receipt; an opening; a reversal, or one reversed already). */
-export function reverseHeldKey(move: Pick<LedgerRow, 'reason' | 'reversalOfId' | 'reversedById'>, can: Pick<StockCan, 'reverse'>): string | null {
+/** Moves that cannot be reversed from the ledger (a receipt: with its receipt; an opening; a reversal, or one reversed already; a count two people said yes to: Stock › History). */
+export function reverseHeldKey(move: Pick<LedgerRow, 'reason' | 'reversalOfId' | 'reversedById' | 'needsTwo'>, can: Pick<StockCan, 'reverse'>): string | null {
   if (!can.reverse) return 'held.noReverse'
   if (move.reversalOfId) return 'held.isReversal'
   if (move.reversedById) return 'held.alreadyReversed'
   if (move.reason === 'RECEIPT') return 'held.fromReceipt'
   if (move.reason === 'OPENING') return 'held.opening'
+  if (move.needsTwo) return 'held.countOfTwo'
   return null
 }
 

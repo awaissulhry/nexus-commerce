@@ -195,11 +195,24 @@ describe('the brand\'s own boxes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(JSON.stringify(read.body)).not.toContain(officePerson)
   })
 
-  it('the last box delivers the shipment; taking it back is the factory\'s (409 in words)', async () => {
+  it('the last box delivers the shipment; who pressed takes box and delivery back with one Undo; the other box stays received', async () => {
     const all = await browsers.buyer.post(`${boxesUrl()}/received`, {})
     expect(all.status, JSON.stringify(all.body)).toBe(200)
-    expect(all.body).toMatchObject({ state: 'DELIVERED', received: 2, may: { undoHeld: 'DELIVERED' } })
+    expect(all.body).toMatchObject({ state: 'DELIVERED', received: 2, may: { undoHeld: null } })
     expect(await statusOf()).toBe('DELIVERED')
+    const back = await browsers.buyer.post(`${boxesUrl()}/${await parcelOf(1)}/received/undo`, {})
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect(back.body).toMatchObject({ state: 'ON_THE_WAY', received: 1, may: { held: null, undoHeld: null } })
+    expect(back.body.boxes.map((box: Json) => box.received !== null)).toEqual([false, true])
+    expect(await one(`SELECT status::text AS status, "deliveredAt" FROM "Shipment" WHERE id = $1`, [sh1()])).toEqual({ status: 'SHIPPED', deliveredAt: null })
+    // The history says it with its reason, in the person's name.
+    expect(await one(`SELECT reason, "actorId" = (SELECT id FROM "User" WHERE email = $2) AS own FROM "AuditLog" WHERE action = 'shipping.deliveryUndone' AND "recordId" = $1`, [sh1(), people.buyer])).toEqual({ reason: expect.stringMatching(/errore|mistake/), own: true })
+  })
+
+  it('a minute later taking it back is the factory\'s (409 in words)', async () => {
+    expect((await browsers.buyer.post(`${boxesUrl()}/received`, {})).body).toMatchObject({ state: 'DELIVERED', received: 2 })
+    h.clock.advance(61_000)
+    expect((await browsers.buyer.get(`${CODE}SEED-SH-0001-1`)).body.boxes.may.undoHeld).toBe('DELIVERED')
     const undo = await browsers.buyer.post(`${boxesUrl()}/${await parcelOf(1)}/received/undo`, {})
     expect(undo.status).toBe(409)
     expect(undo.body.error.issues[0].path).toBe('refusal/DELIVERED')

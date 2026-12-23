@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Plus } from 'lucide-react'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError } from '../../../lib/api/errors'
 import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
@@ -9,8 +11,13 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 import { usePortalTasks } from '../../shell/PortalShell'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
-import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead } from './api'
-import { answerProblem, answerRefusal, approvalIds, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workCardsOf } from './model'
+import { asksOf, isTyped, NS as ANSWERS_NS, type Ask } from '../answers/model'
+import { useAnswers } from '../answers/use-answers'
+import { fetchOpenItems, type OpenItemsRead } from '../documents/api'
+import { decideOf } from '../waiting/model'
+import { fetchWaiting, type WaitingApproval } from '../waiting/api'
+import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchNewPrices, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead, type NewPrices } from './api'
+import { answerProblem, answerRefusal, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, newestOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workOf } from './model'
 import { homeBandOf, hourIn } from './band'
 import { HomePackages } from '../packages/HomePackages'
 import { CustomerHomeView } from './view/CustomerHomeView'
@@ -18,16 +25,16 @@ import type { ApproveDialogModel } from './view/ApproveDialog'
 import { useHomeWords } from './words'
 
 /**
- * `/p/<party>` for a customer (owb-po-lm1 — the prototype's `portalHome()`; design portal.customer.home): the band "Good morning,
- * <first name>", the four tiles, Your orders in work and Waiting for you, all from TWO reads — the customer's own orders sheet (GET
- * /portal/sales-orders/sheet, chip ALL, its drafts for who keeps drafts; pictures through the portal's batch read) and the frame's ONE
- * task list (`usePortalTasks`) — read again on the live channel. An approval row opens the Approve pop-up (answered here, the same
- * command as the Approve link); a request with no answer of its own is marked done in place. No price, no worker, no office series.
- * Search is the top bar's; Documents, drafts and the conversations live on their own pages (Documents, Orders, the top bar's Chat).
+ * `/p/<party>` for a customer, and `/p/<party>/waiting`: what waits for the customer stands first and is answered here (the designs that need
+ * a yes together, each question, new prices, an open deposit, a package the factory changed, what an order still needs), then how many orders
+ * are in work, shipped and delivered, then the orders in work. The reads: the customer's own orders sheet, the frame's ONE task list, what the
+ * factory asks a yes to (with its pictures), and, only for who may see them, the open deposits and the new prices; all again on the live
+ * channel. A yes goes with one press and can be taken back for some seconds (../answers); what the law wants signed keeps its own window with
+ * the typed name. `?decide=<id>` (a mail, the bell) opens the window on that one. No price, no worker, no office series.
  */
 export function CustomerHome() {
   return (
-    <WithMessages namespaces={[NS, 'portal', 'shell', 'ds-words']}>
+    <WithMessages namespaces={[NS, ANSWERS_NS, 'portal', 'shell', 'ds-words']}>
       <HomeContainer />
     </WithMessages>
   )
@@ -63,7 +70,11 @@ function HomeContainer() {
   const mayDraft = can('portal.orderDrafts.edit')
   const buyer = can('portal.orderRequests.manage')
   const preview = frame.me.preview
+  const seesPayments = can('portal.payments.view')
+  const seesPrices = frame.access?.role?.seesPrices === true
   const pictures = useMemo(() => pictureReader(api), [api])
+  const router = useRouter()
+  const search = useSearchParams()
 
   // ── the customer's own orders (one read: the tiles, the cards and what the orders need) ──
   const [orders, setOrders] = useState<{ state: Async; value: HomeOrdersRead | null }>({ state: seesOrders ? 'loading' : 'ready', value: null })
@@ -96,12 +107,38 @@ function HomeContainer() {
     return () => reading.current?.abort()
   }, [readOrders])
 
+  // ── what the factory asks a yes to, with its pictures ──
+  const [approvals, setApprovals] = useState<{ state: Async; items: readonly WaitingApproval[] }>({ state: seesApprovals ? 'loading' : 'ready', items: [] })
+  const readApprovals = useCallback(() => {
+    if (!seesApprovals) return
+    fetchWaiting(api).then(
+      ({ items }) => setApprovals({ state: 'ready', items }),
+      () => setApprovals((current) => (current.state === 'ready' ? current : { state: 'error', items: [] })),
+    )
+  }, [api, seesApprovals])
+  useEffect(() => readApprovals(), [readApprovals])
+
+  // ── the open deposits and the new prices: only for who may see them; a failed read says nothing (its page says it) ──
+  const [items, setItems] = useState<OpenItemsRead | null>(null)
+  const [newPrices, setNewPrices] = useState<NewPrices | null>(null)
+  const readMoney = useCallback(() => {
+    if (seesPayments) fetchOpenItems(api).then(setItems, () => undefined)
+    if (seesPrices && seesOrders) fetchNewPrices(api).then(setNewPrices, () => undefined)
+  }, [api, seesPayments, seesPrices, seesOrders])
+  useEffect(() => readMoney(), [readMoney])
+
   // An order, a request or a task of this customer moved: the page follows in place.
   const live = usePortalLive({
     onChange: (change) => {
       if (orders.value?.live.events.includes(change.type) || change.type.startsWith('partner_task.') || change.type.startsWith('inquiry.')) readOrders()
+      if (change.type.startsWith('approval_request.') || change.type.startsWith('partner_task.') || change.type === 'partner_notification.created') readApprovals()
+      if (change.type.startsWith('payment') || change.type.startsWith('deposit') || change.type.startsWith('agreed_price.')) readMoney()
     },
-    onReconnect: readOrders,
+    onReconnect: () => {
+      readOrders()
+      readApprovals()
+      readMoney()
+    },
   })
   const offline = useOffline(live)
 
@@ -117,7 +154,7 @@ function HomeContainer() {
     return () => window.clearTimeout(timer)
   }, [anyLoading])
 
-  // ── the Approve pop-up ──
+  // ── the pop-up with the typed name: a concession, a signature ──
   const [approve, setApprove] = useState<(Omit<ApproveDialogModel, 'held' | 'position'> & { queue: string[] }) | null>(null)
   const filePicture = useRef<string | null>(null)
   const dropFile = () => {
@@ -157,6 +194,7 @@ function HomeContainer() {
         setApprove((now) => (now?.requestId === page.request.id ? { ...now, page: answered, answer: 'done' } : now))
         frame.refreshTasks()
         readOrders()
+        readApprovals()
       })
       .catch((error: unknown) => {
         const refusal = answerRefusal(isApiError(error) ? error.kind : null)
@@ -191,45 +229,76 @@ function HomeContainer() {
   const closeApproval = () => {
     dropFile()
     setApprove(null)
+    leaveDecide()
   }
   useEffect(() => () => dropFile(), [])
 
-  // ── the band: "Good morning, <first name>" ──
+  // ── the window with one yes for all ──
+  const asks = useMemo(() => asksOf(approvals.items, locale), [approvals.items, locale])
+  const answers = useAnswers({
+    held: preview ? t('held.preview') : offline ? t('held.offline') : null,
+    onChanged: () => {
+      readApprovals()
+      readOrders()
+      frame.refreshTasks()
+    },
+    onClose: () => leaveDecide(),
+  })
+  const openAsk = (ask: Ask) => (isTyped(ask.kind) ? readApproval(ask.id, asks.filter((other) => isTyped(other.kind)).map((other) => other.id)) : answers.open([ask]))
+
+  // `?decide=<id>`: where a mail, the bell and a task lead. The window opens once the asks are read; closed, the address is Home's own.
+  const decide = decideOf(search)
+  const decided = useRef<string | null>(null)
+  const leaveDecide = () => (decide ? router.replace(prefix, { scroll: false }) : undefined)
+  useEffect(() => {
+    if (!decide || decided.current === decide || approvals.state !== 'ready') return
+    decided.current = decide
+    const ask = asks.find((entry) => entry.id.toLowerCase() === decide.toLowerCase())
+    // One that is not theirs to answer, or no longer waits: the reading window says so in words.
+    if (ask) openAsk(ask)
+    else readApproval(decide, [decide])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [decide, approvals.state])
+
+  // ── the band: "Good morning, <first name>" with New order ──
   const ordersBuilt = pageBuilt('orders.list') && seesOrders
-  usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), DEFAULT_TIME_ZONE), ordersKey: ordersBuilt }))
+  // New order for who may order and for who keeps drafts (the brand's Designer starts one there); nothing is sent from a preview.
+  const newOrderHref = (buyer || mayDraft) && pageBuilt('orders.new') && !preview ? `${prefix}/orders/new` : null
 
   // ── the model ──
-  const queue = approvalIds(tasks.model.groups)
-  // N14 (owner round 2026-12-17, Session 3): ONE number — the orders' windows, the lists and Home count the same things.
-  const { rows: waitingRows, count: waitingCount } = homeWaitsOf({
+  const [packages, setPackages] = useState(0)
+  const waits = homeWaitsOf({
     orders: seesOrders ? orders.value : null,
     tasks: tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null),
+    ...(seesApprovals && approvals.state === 'ready' ? { asks, about: approvals.items.flatMap((row) => (row.order ? [row.order.id] : [])) } : {}),
+    prices: newPrices,
+    deposits: items?.deposits ?? [],
     prefix,
     locale,
     allOrders,
   })
-  const waitingState: Async = tasks.model.state === 'loading' || (seesOrders && orders.state === 'loading') ? 'loading' : tasks.model.state === 'error' || (seesOrders && orders.state === 'error') ? 'error' : 'ready'
-  // New order for who may order and for who keeps drafts (the brand's Designer starts one there); nothing is sent from a preview.
-  const newOrderHref = (buyer || mayDraft) && pageBuilt('orders.new') && !preview ? `${prefix}/orders/new` : null
+  const states: readonly Async[] = [tasks.model.state, orders.state, approvals.state]
+  const waitingState: Async = states.includes('loading') ? 'loading' : states.includes('error') ? 'error' : 'ready'
+  const work = workOf(seesOrders ? orders.value : null, prefix, locale)
+  const waitingRows = waits.rows
 
   // The first day: nothing was ever ordered and nothing waits. A preview shows the office the ordinary page.
-  const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 ? { newOrderHref, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
+  const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 && waits.looks.length === 0 ? { newOrderHref, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
+
+  // On the first day the first door is the first order: no second button for it.
+  usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), DEFAULT_TIME_ZONE), ordersKey: ordersBuilt, newOrder: newOrderHref && !start ? { href: newOrderHref, icon: <Plus size={16} aria-hidden /> } : null }))
 
   return (
     <CustomerHomeView
-      packages={<HomePackages />}
+      packages={<HomePackages onCount={setPackages} />}
+      answers={answers}
       model={{
         prefix,
         start,
-        tiles: seesOrders
-          ? {
-              state: orders.state === 'loading' || tasks.model.state === 'loading' ? 'loading' : orders.state,
-              items: tilesOf({ counts: orderCountsOf(orders.value), waiting: waitingState === 'ready' ? waitingCount : null, ordersHref: ordersBuilt ? `${prefix}/orders` : null }),
-            }
-          : null,
-        work: seesOrders ? { state: orders.state, items: workCardsOf(orders.value, prefix, locale), newOrderHref } : null,
-        // owr-s2-3 (P5; prototype portal.js:40): the Waiting for you card has no "All waiting" door (the page stays in the menu, pick F).
-        waiting: { state: waitingState, items: waitingRows, count: waitingCount },
+        tiles: seesOrders ? { state: orders.state, items: tilesOf({ counts: orderCountsOf(orders.value), ordersHref: ordersBuilt ? `${prefix}/orders` : null }) } : null,
+        newest: seesOrders ? newestOf(orders.value, prefix, locale) : null,
+        work: seesOrders ? { state: orders.state, items: work.cards, all: work.all, drafts: mayDraft ? work.drafts : 0, ordersHref: ordersBuilt ? `${prefix}/orders` : null } : null,
+        waiting: { state: waitingState, looks: waits.looks, items: waitingRows, count: waits.count + packages, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
         pictures,
         slow,
         approve: approve
@@ -252,8 +321,12 @@ function HomeContainer() {
             setOrders({ state: 'loading', value: null })
             readOrders()
           }
+          if (approvals.state === 'error') {
+            setApprovals({ state: 'loading', items: [] })
+            readApprovals()
+          }
         },
-        ...(seesApprovals ? { onApprove: (requestId: string) => readApproval(requestId, queue) } : {}),
+        onAsk: openAsk,
         onDone: tasks.onDone,
         onUndo: tasks.onUndo,
         approve: {

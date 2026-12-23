@@ -1,0 +1,344 @@
+{
+  "home": {
+    "title": "Colli da imballare",
+    "pack_one": "Imballa {count} capo",
+    "pack_other": "Imballa {count} capi",
+    "goOn": "Continua: {packed} di {pieces} dentro",
+    "open": "Apri il collo di {customer}",
+    "package": "Pacco {seq}",
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "more_one": "+{count} altro",
+    "more_other": "+{count} altri",
+    "waits_one": "{count} aspetta fino al {day}",
+    "waits_other": "{count} aspettano fino al {day}",
+    "notReady_one": "{count} non è pronto",
+    "notReady_other": "{count} non sono pronti",
+    "paper": "Manca un documento: {name}",
+    "paperOffice": "Manca un documento: ufficio",
+    "paperWaits": "Tutto dentro. Il documento lo fa {name}",
+    "paperWaitsOffice": "Tutto dentro. Il documento lo fa l'ufficio",
+    "hold": "In attesa",
+    "packs": "{name} lo sta imballando",
+    "packsHidden": "Qualcuno lo sta imballando",
+    "packedHead": "Imballati, aspettano il corriere",
+    "manyMore": "Ci sono altri colli. Scansiona l'etichetta di un collo per aprirlo.",
+    "empty": "Nessun collo da imballare ora",
+    "emptyHow": "Un collo arriva qui quando l'ufficio lo prepara e la Qualità ha approvato i capi.",
+    "baskets": "Ai cesti",
+    "wait_one": "{count} collo da imballare",
+    "wait_other": "{count} colli da imballare",
+    "waitAll": "Vedi tutti e {count}"
+  },
+  "day": {
+    "today": "Oggi",
+    "late": "In ritardo: {day}"
+  },
+  "way": {
+    "COURIER": "corriere",
+    "DRIVER": "nostro autista",
+    "COLLECTS": "ritira il cliente"
+  },
+  "size": "Taglia",
+  "madeToMeasure": "su misura",
+  "box": {
+    "in": "{packed} di {pieces} dentro",
+    "progress": "{packed} di {pieces} capi sono nel collo",
+    "pieces": "Capi di questo collo",
+    "show": "Mostra il cartellino del cesto",
+    "wait": "Un momento…",
+    "type": "Niente fotocamera? Scrivi il numero",
+    "got": "{name}, taglia {size}: nel collo",
+    "gotPlain": "{name}: nel collo",
+    "gotMany": "{count} × {name}: nel collo",
+    "saved": "Salvato su questo telefono",
+    "savedHow": "Parte quando torna la rete.",
+    "look": "Cerca {codes}",
+    "inside": "Dentro: {codes}",
+    "nextNo": "Collo {n}",
+    "closeNo": "Chiudi il collo {n}",
+    "left_one": "Ancora {count} da scansionare",
+    "left_other": "Ancora {count} da scansionare",
+    "weigh": "Pesa e chiudi",
+    "firstClosed": "Il collo {box} è chiuso. L'etichetta si stampa. Continua con il collo {next}.",
+    "oldLabel": "Questo collo aveva un'etichetta. Buttala: ne esce una nuova quando chiudi il collo.",
+    "shutWith": "Il collo {box} è chiuso con {kg} kg",
+    "shutOther": "Hai scritto {typed} kg. È giusto? Allora riapri il collo.",
+    "tap": "{name}: cosa c'è nel collo",
+    "waitsUntil": "Aspetta fino al {day}. Concordato.",
+    "waitsAgreed": "Aspetta finché è pronto. Concordato.",
+    "at": "A {where}",
+    "waitsOpen": "Quello che è pronto è dentro. Il collo aspetta qui, aperto.",
+    "gun": "Scansiona, o scrivi il numero",
+    "into": "I capi vanno in"
+  },
+  "wrong": {
+    "other": {
+      "title": "Non è per questo collo",
+      "body": "Rimettilo a posto. Scansiona il prossimo."
+    },
+    "BASKET_IN_CARTON": {
+      "title": "È già nel collo",
+      "body": "Scansiona il prossimo."
+    },
+    "ALREADY_PACKED": {
+      "title": "È già nel collo",
+      "body": "Scansiona il prossimo."
+    },
+    "BASKET_ELSEWHERE": {
+      "title": "È in un altro collo",
+      "body": "Guarda prima negli altri colli."
+    },
+    "OTHER_SHIPMENT": {
+      "title": "È in un altro collo",
+      "body": "Guarda prima negli altri colli."
+    },
+    "NOT_RELEASED": {
+      "title": "La Qualità non l'ha ancora approvato",
+      "body": "Portalo alla Qualità."
+    },
+    "BEYOND_RELEASE": {
+      "title": "La Qualità non l'ha ancora approvato",
+      "body": "Portalo alla Qualità."
+    },
+    "QUALITY_HOLD": {
+      "title": "La Qualità lo trattiene",
+      "body": "Lascialo fuori dal collo. Chiedi alla Qualità."
+    },
+    "UNKNOWN_CODE": {
+      "title": "Non è un nostro cartellino",
+      "body": "Scansiona il cartellino del cesto."
+    },
+    "EXTRA_PIECE": {
+      "title": "Uno di troppo",
+      "body": "I capi come questo sono già tutti dentro. Rimettilo a posto."
+    },
+    "SERIAL_NEEDED": {
+      "title": "Serve la sua etichetta",
+      "body": "Scansiona l'etichetta sul capo. Non c'è? Si stampa alla Qualità."
+    },
+    "SIZE_NEEDED": {
+      "title": "Che taglia è?",
+      "body": "Tocca la taglia nella lista."
+    },
+    "ON_HOLD": {
+      "title": "Questo collo è in attesa",
+      "body": "Ora non entra niente. Prendi il prossimo collo."
+    },
+    "NOT_DRAFT": {
+      "title": "Questo collo è imballato",
+      "body": "Prima riapri il collo."
+    },
+    "CARTON_LABELLED": {
+      "title": "Ha già l'etichetta del corriere",
+      "body": "Chiedi all'ufficio prima di cambiarlo."
+    },
+    "offline": {
+      "title": "Niente rete",
+      "body": "Riprova quando torna."
+    },
+    "unavailable": {
+      "title": "L'ufficio non ha risposto",
+      "body": "Riprova."
+    },
+    "next": "Scansiona il prossimo",
+    "useSame": "Stesso capo: usalo",
+    "useOther": "Chiedi all'ufficio",
+    "SAME": {
+      "title": "È di un altro ordine",
+      "body": "È lo stesso capo. Puoi usarlo qui."
+    },
+    "OTHER": {
+      "title": "Nessuno ha chiesto questo",
+      "body": "Chiedi all'ufficio di usarlo, o rimettilo a posto."
+    },
+    "CARD_NEEDED": {
+      "title": "È solo il cartellino del capo",
+      "body": "Scansiona il cartellino del cesto. Non c'è? Premi il capo nella lista."
+    },
+    "CARTON_CLOSED": {
+      "title": "Quel collo è chiuso",
+      "body": "Riaprilo, o scansiona ancora il capo per il prossimo collo."
+    },
+    "LABEL": {
+      "title": "È l'etichetta di un altro collo",
+      "body": "Questo collo non è ancora pronto."
+    },
+    "openLabel": "Vai a quel collo"
+  },
+  "weight": {
+    "title_one": "È dentro. Quanto pesa?",
+    "title_other": "Tutti e {count} dentro. Quanto pesa?",
+    "some_one": "{count} capo in questo collo. Quanto pesa?",
+    "some_other": "{count} capi in questo collo. Quanto pesa?",
+    "value": "Peso in chilogrammi",
+    "kg": "kg",
+    "back": "Cancella l'ultima cifra",
+    "size": "Scatola",
+    "other": "Altra…",
+    "heavy": "Questa scatola porta al massimo {max} kg. Prendine una più grande, o continua.",
+    "points": "Con questo tasto dici: ogni capo ha",
+    "tag": "Cartellino",
+    "user": "Foglio d'uso",
+    "bag": "Busta",
+    "close": "Chiudi e stampa",
+    "held": "Prima scrivi il peso",
+    "heldSize": "Prima scegli la scatola",
+    "offline": "Serve la rete. I capi restano nel collo.",
+    "kept_one": "{count} scansione è ancora su questo telefono. Parte prima.",
+    "kept_other": "{count} scansioni sono ancora su questo telefono. Partono prima.",
+    "clear": "Cancella",
+    "range": "Da 0,01 a 999 kg",
+    "scanned": "Quella scansione non è stata presa. Prima chiudi questo collo.",
+    "own": "Altra misura",
+    "ownHead": "Peso e misura di questo collo",
+    "ownHint": "La misura serve al corriere. Non hai il metro? Lasciala vuota.",
+    "kgShort": "Peso, kg",
+    "cm": "cm",
+    "side": {
+      "lengthCm": "Lunghezza, cm",
+      "widthCm": "Larghezza, cm",
+      "heightCm": "Altezza, cm"
+    },
+    "heldSides": "Scrivi tutti e tre i lati",
+    "rangeCm": "Da 1 a 300 cm"
+  },
+  "done": {
+    "title": "Il collo è chiuso",
+    "put": "Metti sopra questa etichetta.",
+    "boxOf": "Collo {box} di {boxes}",
+    "label": "Etichetta del collo",
+    "labelNo": "Etichetta del collo {box}",
+    "printing": "In stampa…",
+    "printed": "Stampata",
+    "slow": "Aspetta alla stampante. È accesa?",
+    "sent": "Inviata alla stampante. Non è uscito niente? Stampala di nuovo.",
+    "failed": "Non è stata stampata",
+    "again": "Di nuovo",
+    "print": "Stampa",
+    "pdf": "Come PDF",
+    "note": "Documento di trasporto",
+    "noteBoth": "{name} lo stampa e spedisce il collo.",
+    "noteTwo": "{prints} lo stampa. {sends} spedisce il collo.",
+    "noteOffice": "L'ufficio lo stampa e spedisce il collo.",
+    "noteNone": "Non serve. {name} spedisce il collo.",
+    "noteNo": "N. {number}",
+    "number": "Numero {courier}",
+    "numberPlain": "Numero del corriere",
+    "numberHint": "Sull'adesivo del corriere",
+    "scanIt": "Scansiona",
+    "photo": "Foto del collo",
+    "photoHint": "Se qualcuno dice: “non c'era”",
+    "photos_one": "{count} foto. L'ufficio la vede.",
+    "photos_other": "{count} foto. L'ufficio le vede.",
+    "packed": "{customer} è imballato",
+    "closedNo": "Il collo {box} è chiuso",
+    "undo": "Annulla",
+    "next": "Prossimo collo: {customer}",
+    "list": "Alla lista",
+    "waitsDriver": "Aspetta il corriere",
+    "openAgain": "Riapri il collo",
+    "openAgainNo": "Riapri il collo {box}",
+    "openAgainHint": "La vecchia etichetta non vale più. Buttala.",
+    "held": {
+      "NOTE_MADE": "Il documento di trasporto è fatto. Prima lo annulla l'ufficio.",
+      "COURIER_LABEL": "L'etichetta del corriere è comprata. Prima la annulla l'ufficio.",
+      "LEFT": "Questo collo è già partito.",
+      "NOT_CLOSED": "Questo collo è aperto."
+    },
+    "basketOpen": "{code}: il passo Imballaggio resta aperto. {words}",
+    "notPacked": "Non ancora imballato: {words}",
+    "gone": "Questo collo è già partito",
+    "labelAgain": "L'etichetta del collo {box} si stampa di nuovo: ora i colli sono di più. Mettila sopra la vecchia.",
+    "courierLabel": "Etichetta {courier}",
+    "courierLabelPlain": "Etichetta del corriere",
+    "courierPut_one": "L'ha comprata l'ufficio. Mettila sul collo.",
+    "courierPut_other": "L'ufficio ne ha comprate {count}. Una su ogni collo.",
+    "courierTest": "Etichetta di PROVA. Non spedire il collo con questa.",
+    "sentToPrinter": "Inviato alla stampante.",
+    "tell": "L'ufficio non sa ancora che è imballato",
+    "tellHow": "Tutti i colli sono chiusi. Premi una volta, poi l'ufficio spedisce.",
+    "tellDo": "È imballato",
+    "why": {
+      "validation_failed": "Non è stata stampata: qui non c'è una stampante di etichette, o le etichette sono troppo piccole. Fai un PDF.",
+      "invalid_state": "Non è stata stampata: la stampante ora non prende niente. Fai un PDF, o riprova dopo.",
+      "forbidden": "Non è stata stampata: il tuo ruolo qui non stampa etichette. Chiedi al capo squadra.",
+      "conflict": "Non è stata stampata: il collo è cambiato. Stampala di nuovo.",
+      "other": "Non è stata stampata. Stampala di nuovo, o fai un PDF."
+    },
+    "photoBack": "Togli l'ultima foto",
+    "photoBackHint": "Per un'ora. Poi lo fa l'ufficio."
+  },
+  "courier": {
+    "title": "Scansiona l'adesivo del corriere",
+    "hint": "Il numero lungo sotto le barre.",
+    "type": "Scrivi il numero",
+    "OWN_LABEL": "Questa è la nostra etichetta. Scansiona l'adesivo del corriere.",
+    "NOT_A_NUMBER": "Non è un numero del corriere. Prova con l'altro codice.",
+    "failed": "Non è stato salvato. Riprova."
+  },
+  "paper": {
+    "title": "Manca un documento: lo fa {name}",
+    "titleOffice": "Manca un documento: lo fa l'ufficio",
+    "body": "Manca: {papers}. Il collo non può partire prima. È la legge.",
+    "DECLARATION": "dichiarazione di conformità",
+    "LEAFLET": "foglio per chi la usa",
+    "stay": "Il collo può aspettare qui, aperto."
+  },
+  "taken": {
+    "title": "{name} lo sta imballando",
+    "hidden": "Qualcuno lo sta imballando",
+    "body": "Dalle {time}. In due su un collo si fanno due etichette.",
+    "take": "Lo prendo io"
+  },
+  "hold": {
+    "title": "Questo collo è in attesa",
+    "body": "Non entra niente e non parte finché l'ufficio non lo sblocca."
+  },
+  "other": {
+    "button": "Altro capo…",
+    "title": "Cosa mettiamo dentro?",
+    "forPiece": "Per: {name}, taglia {size}",
+    "forPlain": "Per: {name}",
+    "same": "Lo stesso capo",
+    "sameHint": "Pronto. Entra subito",
+    "office": "Questi passano prima dall'ufficio",
+    "ready": "Pronto · stessa taglia",
+    "without": "Spedisci senza",
+    "withoutHint": "Va in un altro collo.",
+    "wait": "Lascia aspettare il collo",
+    "waitHint": "Resta qui, aperto. Non si chiede a nessuno.",
+    "asked": "Chiesto",
+    "OFFICE": "Ce l'ha l'ufficio",
+    "CUSTOMER": "Si chiede al cliente",
+    "hear": "La risposta la vedi qui. Vai avanti con il prossimo collo.",
+    "sent": "Chiesto all'ufficio",
+    "swapped": "Al suo posto va {name}",
+    "failed": "Non è stato inviato. Riprova."
+  },
+  "put": {
+    "title": "{name}, taglia {size}",
+    "look": "Guarda la taglia sul capo. È questo? Allora premi.",
+    "lookPlain": "Guarda il capo. È questo? Allora premi.",
+    "basket_one": "Mettilo dentro: {code}",
+    "basket_other": "Metti dentro {count}: {code}",
+    "noCard": "Senza cartellino? Mettine dentro 1",
+    "ownLabel": "Ogni capo ha la sua etichetta. Scansiona l'etichetta.",
+    "nothing": "Non è ancora qui."
+  },
+  "out": {
+    "title": "{name} in questo collo",
+    "do": "Togli {code}",
+    "none": "Il suo cartellino non è stato scansionato qui. Togli il capo e scansiona la sua etichetta.",
+    "done": "{code} è fuori dal collo"
+  },
+  "state": {
+    "loading": "Lettura del collo…",
+    "loadingList": "Lettura dei colli…",
+    "offline": "Niente rete. Il collo si vede quando torna.",
+    "unavailable": "Non è stato possibile leggere il collo.",
+    "notFound": "Questo collo non è nella tua sede.",
+    "retry": "Riprova",
+    "noPermission": "Imballare non è nel tuo ruolo. Chiedi al capo squadra."
+  }
+}

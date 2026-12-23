@@ -4,7 +4,7 @@ import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { followersOf } from '../../threads/followers'
 import { recordLabelOf } from '../../threads/labels'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
-import { mayOnThread } from '../../threads/records'
+import { mayOnConversation, officeReaderOf } from '../../threads/order-wall'
 import { readsMessage } from '../../threads/designer-wall' // the designer's wall
 import { wallScopeOf } from '../../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's thread is told through its customer
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
@@ -94,13 +94,27 @@ async function changeFaceOf(context: RuleContext, thread: { readonly recordType:
 
 export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
   {
+    // What they wrote for the customer could not go (platform/threads/chat/waiting.ts): its writer alone, at its words in the chat.
+    name: 'threads.notSent',
+    events: ['thread.message_not_sent'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { waitId } = payloadOf('thread.message_not_sent').parse(raw) as unknown as { waitId: string }
+      const row = await context.tx.chatWait.findUnique({ where: { id: waitId }, select: { id: true, state: true, fromPortal: true, authorId: true, companyId: true, recordType: true, recordId: true } })
+      // Taken back already, before they were told: nothing waits for them.
+      if (!row || row.fromPortal || row.state !== 'FAILED' || !(await context.reader(row.authorId))) return []
+      const label = await recordLabelOf(context.tx, row.recordType, row.recordId)
+      if (label === null) return []
+      return [{ userId: row.authorId, category: 'ASSIGNMENT', record: { type: row.recordType, id: row.recordId, label }, companyId: row.companyId, anchor: `message:wait:${row.id}`, messageKey: 'notifications.chatNotSent', params: {}, actorId: null }]
+    },
+  },
+  {
     name: 'threads.mentioned',
     events: ['thread.user_mentioned'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = payloadOf('thread.user_mentioned').parse(raw) as unknown as { threadId: string; messageId: string; userId: string; authorId: string | null; batchId?: string }
       const thread = await threadOf(context, payload.threadId)
       const reader = thread ? await context.reader(payload.userId) : null
-      if (!thread || !reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, await wallScopeOf(context.tx, thread))) return []
+      if (!thread || !reader || !(await mayOnConversation(context.tx, officeReaderOf(reader.actor, payload.userId), THREADS_READ, { type: thread.recordType, id: thread.recordId }, await wallScopeOf(context.tx, thread)))) return []
       const label = await recordLabelOf(context.tx, thread.recordType, thread.recordId)
       if (label === null) return []
       // ---- B-CP-079 (lead pick B6): the note of a customer's ask (its own shape) reads "<customer> asks you, the factory designer, on
@@ -154,7 +168,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
         if (payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
         if (told?.has(userId)) continue // owr-s3-asks
         const reader = await context.reader(userId)
-        if (!reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, scope)) continue
+        if (!reader || !(await mayOnConversation(context.tx, officeReaderOf(reader.actor, userId), THREADS_READ, { type: thread.recordType, id: thread.recordId }, scope))) continue
         if (!readsMessage(reader.actor, thread.recordType, scope, message)) continue // the designer's wall: the customer's words are not told
         drafts.push({
           userId,

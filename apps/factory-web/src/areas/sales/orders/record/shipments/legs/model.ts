@@ -114,13 +114,14 @@ export function overridesSeen(leg: Pick<Leg, 'paymentDue'>, seen: boolean, warni
 /**
  * What a press of It arrived / Send on does (design `ship.js` arrive, `core.js` sendOn: the act at once, a toast): ONE shipment fits →
  * the act at once, no window · several fit → the window, the person picks one · none fits, or the read failed → the window says why.
- * A press that was refused or warned opens the window with the words.
+ * A press that was refused or warned opens the window with the words. Goods that cross a customs border open it first: its papers are said
+ * before they are on their way.
  */
 export type PressPath = 'wait' | 'now' | 'window'
 
-export function pressPathOf(state: 'reading' | 'failed' | 'none' | 'ready', fitting: number, tried: boolean): PressPath {
+export function pressPathOf(state: 'reading' | 'failed' | 'none' | 'ready', fitting: number, tried: boolean, crossesBorder = false): PressPath {
   if (state === 'reading') return 'wait'
-  if (state === 'ready' && fitting === 1 && !tried) return 'now'
+  if (state === 'ready' && fitting === 1 && !tried && !crossesBorder) return 'now'
   return 'window'
 }
 
