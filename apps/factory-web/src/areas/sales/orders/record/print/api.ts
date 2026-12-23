@@ -106,6 +106,7 @@ export const materialsSchema = z.object({
       lines: z.array(z.number()),
     }),
   ),
+  notCounted: z.array(z.object({ id: z.string(), name: z.string() })),
 })
 export type MaterialsRead = z.infer<typeof materialsSchema>
 export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })

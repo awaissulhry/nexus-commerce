@@ -89,6 +89,8 @@ export const materialsAtPrintContract = defineContract({
       missing: z.array(
         output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
       ),
+      /** On its list and not counted for orders (planning/counted). */
+      notCounted: z.array(output({ id: id(), name: z.string() })),
     }),
   },
 })

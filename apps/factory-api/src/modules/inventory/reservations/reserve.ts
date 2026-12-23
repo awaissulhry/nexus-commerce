@@ -33,7 +33,7 @@ import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
 import { asksOneShadePerOrder, shadeRefusal, type ShadeFacts } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from './shade'
-import { demandWords, lockReservations, otherWorkFor, ownersOf, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
+import { demandWords, lockReservations, otherWorkFor, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
 import { walledLotIds } from '../trace/wall' // FR-1g
 
 /**
@@ -276,10 +276,7 @@ export async function reserveInCommand(
 ): Promise<{ reservations: ReservationView[] }> {
   const demand = await readDemand(tools, site, body)
   const { resolved, problems } = await resolveLines(tools, site.id, body.lines, actorOf(context))
-  const owners = await ownersOf(tools.tx, resolved.map((line) => line.lot?.id ?? null))
   for (const line of resolved) {
-    const owner = line.lot ? owners.get(line.lot.id) : undefined
-    if (owner && owner !== demand.customer) problems.push({ path: `body/lines/${line.index}/lotId`, message: 'Not a lot of this site.' })
     if (demand.planned && !demand.planned.has(`${line.item.id}|${line.itemColourId ?? '-'}`)) {
       problems.push({ path: `body/lines/${line.index}/itemId`, message: `${demand.words} does not plan ${line.item.code} in this colour: reserve what it uses.` })
     }

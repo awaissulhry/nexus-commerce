@@ -1013,8 +1013,8 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     expect(await free()).toBe(ours)
     const keep = (quantity: string, over: Json = {}) => ({ siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ itemId: ZIP, quantity, ...over }] })
     await refused('receiver', 'POST', '/inventory/reservations', keep(String(ours + 1)), 409)
-    // Another customer's lot, named: nobody knows it here.
-    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 400)
+    // Another customer's lot, named: the reason is said to who reaches them both.
+    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 409)
     const kept = await ok('receiver', 'POST', '/inventory/reservations', keep(String(ours)))
     // All of ours is kept for that order: this one gets none of it, only its own five.
     await refused('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { code: mine!.code, fromLocationId: A3, quantity: '7' }, 409)

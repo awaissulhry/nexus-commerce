@@ -276,6 +276,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
       expect(row.lines.length, JSON.stringify(row)).toBeGreaterThan(0)
       expect(seqs).toEqual(expect.arrayContaining(row.lines))
     }
+    expect(read.notCounted).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
     expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)

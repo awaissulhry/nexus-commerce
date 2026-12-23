@@ -830,9 +830,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   no number, value or reservation of ours (domain `availabilityOf`: ours alone, unless `customer` or the lot is named), goes to their own work first when
   it can be given now (`issue.ts theirLot`), and is taken in, sent back, planned and counted under one lock per customer (`customer-materials/store.ts
   lockGoodsOf`: after the order's row, before any stock).
-- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, label or box that is not kept by the piece; unless somebody wrote a number on
-  it, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and no release and no kit waits for it. Whoever compares a
-  list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
+- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, hardware or packaging not kept by the piece or the box; never a certified part, a
+  label, what we make, or a material somebody wrote a number on, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and
+  no release and no kit waits for it. It is SAID: `missingFor` answers `notCounted` by name (the print's window), `GET /purchasing/requests/not-counted` beside
+  "To buy" (with what a plan of the last 7 days still asked of it). Whoever compares a list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
 - A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
 - A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 
