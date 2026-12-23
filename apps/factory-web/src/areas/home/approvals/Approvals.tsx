@@ -401,7 +401,8 @@ export function Approvals() {
     } catch (error) {
       setDialog((current) => (current?.kind === 'reject' ? { ...current, reasons: { status: 'error', problem: readProblem(error) } } : current))
     }
-  }, [api])
+    // The question belongs to the open request (useStateOf above): without it this one would speak for the request before.
+  }, [api, openId, target])
   const rejectNow = async (reasonCode: string, reason: string) => {
     if (!task) return
     setBusy(true)

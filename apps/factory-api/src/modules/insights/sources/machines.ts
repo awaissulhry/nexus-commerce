@@ -1,22 +1,29 @@
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { machineBrokenWords } from '@nexus/factory-domain/insights/words'
 import { PLANT_JOBS_WORK } from '@nexus/factory-domain/plant/permissions'
+import { KEEPS_ROLES, officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { listRepairs } from '../../plant/repairs/read'
 import type { Source } from './common'
 
 /**
  * The floor calls: a machine that is reported broken, or a call for help about one, while nobody goes there (modules/plant/repairs, the
  * same list and walls as Machines & safety › Repairs). Gone with "I go". Who only sorts the reports has it until a job is made of it: from then
- * on it is for who repairs. The machine, its place and what is wrong; never a person.
+ * on it is for who repairs. Where nobody of the office repairs at that site (who keeps the roles does not count), it stays with who sorts: a
+ * machine that is not safe is never nobody's. The machine, its place and what is wrong; never a person.
  */
 export const machinesBroken: Source = async ({ caller, viewer }) => {
   const { repairs, more } = await listRepairs(caller, { doneDays: 0 })
+  type Place = { readonly companyId: string; readonly siteId: string }
+  const repairsAt = (actor: Actor, { companyId, siteId }: Place) => can(actor, PLANT_JOBS_WORK, { companyId, siteId })
+  const sorted = repairs.filter((repair) => repair.job !== null && (repair.state === 'REPORTED' || repair.state === 'CALLED') && !repairsAt(viewer.actor, repair))
+  const { tenantId } = viewer.actor
+  const others = sorted.length === 0 || !tenantId ? {} : await caller.withClient((client) => officePeopleWhoEach(client, tenantId, Object.fromEntries(sorted.map((repair) => [repair.siteId, (person: Actor) => repairsAt(person, repair) && !can(person, KEEPS_ROLES)])), viewer.now))
   const candidates: AttentionCandidate[] = repairs.flatMap((repair) => {
     if (repair.state !== 'REPORTED' && repair.state !== 'CALLED') return []
     // A job somebody planned for a day is no call of the floor.
     if (repair.state === 'REPORTED' && repair.requestId === null) return []
-    if (repair.job !== null && !can(viewer.actor, PLANT_JOBS_WORK, { companyId: repair.companyId, siteId: repair.siteId })) return []
+    if ((others[repair.siteId]?.length ?? 0) > 0 && sorted.includes(repair)) return []
     const state = repair.state === 'CALLED' ? ('CALLED' as const) : repair.notSafe ? ('NOT_SAFE' as const) : ('REPORTED' as const)
     const machine = repair.machine?.assetNumber ?? repair.station?.name ?? repair.siteCode
     const stands = repair.standsSince !== null

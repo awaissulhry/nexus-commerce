@@ -271,7 +271,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
         setBusy(false)
       }
     },
-    [busy, input],
+    [busy, id, input],
   )
 
   const version = () => orderRef.current?.version ?? 1

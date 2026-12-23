@@ -311,10 +311,16 @@ body:has(.fw-office) > .fw-skip {
     padding-inline: var(--nds-space-8);
   }
   .fw-office-subheader .nds-workspace-subheader-toggle .nds-tbtn::after {
-    content: var(--fw-area-name) / '';
+    content: var(--fw-area-name);
     font-size: var(--nds-font-size-sm);
     font-weight: var(--nds-font-weight-medium);
     white-space: nowrap;
+  }
+  /* The button has its own name for a screen reader: the drawn one is not read twice, where the browser knows how to say so. */
+  @supports (content: 'a' / '') {
+    .fw-office-subheader .nds-workspace-subheader-toggle .nds-tbtn::after {
+      content: var(--fw-area-name) / '';
+    }
   }
 }
 

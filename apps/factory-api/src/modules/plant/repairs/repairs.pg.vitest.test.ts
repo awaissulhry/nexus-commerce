@@ -72,6 +72,7 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office(['plant.view']),
   techToday: office([...TECHNICIAN, 'home.view']),
   leaderToday: office(['home.view', 'plant.view', 'plant.requests.triage', 'production.calls.view']),
+  leaderNoCalls: office(['home.view', 'plant.view', 'plant.requests.triage']),
   station: floor(['floor.work', 'plant.report'], idOf('worker:A1:operator'), A.sewTablet),
 }
 
@@ -177,6 +178,15 @@ describe('one row from broken to works again', () => {
     const leader = await rows('leaderToday')
     expect(leader).toContain(request)
     for (const id of withJob) expect(leader).not.toContain(id)
+    // Nobody of the office repairs here any more: the machine stays with who sorts, and is never nobody's.
+    const status = (to: string) => admin(`UPDATE "User" u SET status = $2::text::"UserStatus" FROM "RoleAssignment" r JOIN "Role" o ON o.id = r."roleId" WHERE r."userId" = u.id AND u."tenantId" = $1 AND o.key = 'maintenance'`, [A.tenant, to])
+    await status('SUSPENDED')
+    expect(await rows('leaderToday')).toEqual(expect.arrayContaining([request, ...withJob]))
+    await status('ACTIVE')
+    expect(await rows('leaderToday')).toEqual(leader)
+    // A call for help is only for who may see the calls.
+    expect(leader).toContain(andon.callIds[1])
+    expect(await rows('leaderNoCalls')).not.toContain(andon.callIds[1])
   })
 
   it('"I go" says seen and on the way in one press; taking it back leaves the report as nobody had touched it', async () => {

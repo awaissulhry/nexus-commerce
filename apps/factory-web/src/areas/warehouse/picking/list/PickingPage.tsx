@@ -160,7 +160,7 @@ function PickingContainer() {
         setKitBusy(false)
       }
     },
-    [sheet, kitBusy, kitAnswered, refreshTiles, readSheet],
+    [openId, sheet, kitBusy, kitAnswered, refreshTiles, readSheet],
   )
 
   // B-W2b-320: the substitutes' tile and list (`?subs=1`, or `?substitution=<id>` from Home › Approvals), and the dialog.

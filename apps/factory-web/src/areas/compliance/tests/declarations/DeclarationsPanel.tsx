@@ -90,11 +90,12 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   const [record, setRecord] = useState<Read<DeclarationRecord>>(reading())
   const [pdf, setPdf] = useState<Read<string | Uint8Array> | null>(null)
   // What is typed, chosen or attached belongs to the request that is open.
-  const [lines, setLines] = useStateOf<readonly LineDraft[] | null>([address.open], null)
-  const [answer, setAnswer] = useStateOf<AnswerDraft | null>([address.open], null)
-  const [answerFile, setAnswerFile] = useStateOf<File | null>([address.open], null)
-  const [validTo, setValidTo] = useStateOf([address.open], '')
-  const [reason, setReason] = useStateOf([address.open], '')
+  const openId = address.open
+  const [lines, setLines] = useStateOf<readonly LineDraft[] | null>([openId], null)
+  const [answer, setAnswer] = useStateOf<AnswerDraft | null>([openId], null)
+  const [answerFile, setAnswerFile] = useStateOf<File | null>([openId], null)
+  const [validTo, setValidTo] = useStateOf([openId], '')
+  const [reason, setReason] = useStateOf([openId], '')
   const [recordProblem, setRecordProblem] = useState<string | null>(null)
   const [ask, setAsk] = useState<Omit<AskModel, 'today'> | null>(null)
   const turns = useRef({ list: 0, record: 0 })
@@ -148,7 +149,6 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   }, [readList, words])
 
   // ---- the record -----------------------------------------------------------------------------------------------------------
-  const openId = address.open
   const readRecord = useCallback(async () => {
     if (!openId || !can.view) return
     const turn = ++turns.current.record
