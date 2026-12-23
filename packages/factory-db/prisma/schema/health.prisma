@@ -317,6 +317,8 @@ model Incident {
   reportedById         String?              @db.Uuid
   /// The tablet it was sent from (FLOOR, with a name).
   deviceId             String?              @db.Uuid
+  /// Sent from somebody's own phone, as the phone was that day: its name is the person's, so the reads do not say it.
+  fromOwnPhone         Boolean              @default(false)
   /// "Seen by safety": when and by whom it was first opened by a safety role; written once.
   seenAt               DateTime?            @db.Timestamptz(3)
   seenById             String?              @db.Uuid
@@ -397,6 +399,8 @@ model IncidentPerson {
   employeeId     String?               @db.Uuid
   /// … or someone from outside, by name.
   outsideName    String?
+  /// Somebody of the factory, not from outside: named by hand (no staff record), or not named yet. `outsideName` holds the name.
+  colleague      Boolean               @default(false)
   /// INJURED only: the parts hurt (each once), the side, the nature of the injury.
   bodyParts      IncidentBodyPart[]    @default([])
   bodySide       IncidentBodySide?

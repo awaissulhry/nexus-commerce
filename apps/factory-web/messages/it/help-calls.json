@@ -231,7 +231,9 @@
     "cameOnly": "Lo ha detto alle {time}",
     "cameNot": "Lo ha detto alle {time}, poi non ha potuto",
     "healthHidden": "Lo legge solo chi segue la sicurezza: riguarda la salute di una persona.",
-    "report": "Segnalazione {number}"
+    "report": "Segnalazione {number}",
+    "openHealth": "Chi ha chiamato e cosa ha detto",
+    "openHealthHint": "Ogni apertura è registrata."
   },
   "step": {
     "SENT": "Inviata",

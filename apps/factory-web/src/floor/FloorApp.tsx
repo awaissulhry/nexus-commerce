@@ -59,6 +59,7 @@ import { guardSamePlace } from './frame/same-place'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
+import { forgetIncidentStart } from './tasks/incident/starts'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
 import { FloorChatHost } from './chat/FloorChatHost'
@@ -437,6 +438,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       setSessionLocale(null)
       forgetSessionLocales(sessionMemory) // owr-s5-f4 (N6): never kept after sign-out
       forgetAllDepartments() // N27: a leader's All departments, never kept after sign-out
+      forgetIncidentStart() // the names of the people of the site
       setSwitched(null)
       setArriving(false)
       setCrewStep(null)

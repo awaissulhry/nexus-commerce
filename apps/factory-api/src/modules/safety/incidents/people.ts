@@ -25,6 +25,7 @@ export interface PersonFields {
   readonly involvement: Involvement
   readonly employeeId?: string | null | undefined
   readonly outsideName?: string | null | undefined
+  readonly colleague?: boolean | undefined
   readonly bodyParts?: readonly BodyPart[] | undefined
   readonly bodySide?: BodySide | null | undefined
   readonly nature?: InjuryNature | null | undefined
@@ -60,10 +61,12 @@ async function checkPerson(tx: CommandTx, incident: Incident, fields: PersonFiel
   }
 }
 
-const rowData = (fields: PersonFields) => ({
+/** `colleague`: what the row says already; it stays until the person has a staff record. */
+const rowData = (fields: PersonFields, colleague = false) => ({
   involvement: fields.involvement,
   employeeId: fields.employeeId ?? null,
   outsideName: fields.outsideName?.trim().slice(0, INCIDENT_LIMITS.outsideName) || null,
+  colleague: !fields.employeeId && (fields.colleague ?? colleague),
   bodyParts: fields.involvement === 'INJURED' ? [...(fields.bodyParts ?? [])] : [],
   bodySide: fields.involvement === 'INJURED' ? (fields.bodySide ?? null) : null,
   nature: fields.involvement === 'INJURED' ? (fields.nature ?? null) : null,
@@ -92,7 +95,7 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
     const incident = await lockedOpen(tools.tx, incidentId)
     await checkPerson(tools.tx, incident, body, null)
     await tools.tx.incidentPerson.create({ data: { id, siteId: incident.siteId, incidentId, ...rowData(body), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) }, select: { id: true } })
-    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : 'OUTSIDE' } })
+    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : body.colleague ? 'COLLEAGUE' : 'OUTSIDE' } })
     peopleChanged(tools, incident)
     return { person: { id, version: 1 } }
   })
@@ -107,11 +110,11 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
   if (problems.length > 0) throw problemsError(problems.map((problem) => ({ ...problem, path: problem.path.replace(/^person\//, '') })), 'The person is not valid.')
   const { result, replayed } = await command(caller, { name: 'safety.editIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
-    const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
+    const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, colleague: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
     if (!before) throw new NotFoundError('Person not found.')
     assertVersion('person', before.version, body.version)
     await checkPerson(tools.tx, incident, body, personId)
-    const data = rowData(body)
+    const data = rowData(body, before.colleague)
     // A filing names an injured person of the company: they stay that while it does (the filing's own guard reads them at insert only).
     if (before._count.inailFilings > 0 && (data.involvement !== 'INJURED' || data.employeeId !== before.employeeId)) refuse(refusalOf('PERSON_HAS_FILING', 'involvement'))
     const changedFields = (Object.keys(data) as (keyof typeof data)[]).filter((field) => JSON.stringify(data[field]) !== JSON.stringify((before as Record<string, unknown>)[field]))

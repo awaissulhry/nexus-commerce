@@ -1175,7 +1175,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onTakeBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             void run(async () => {
-              setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId)))
+              setWentOut(leftWith((await takeBackDocument(api, styleId, documentId, fileId)).wentOut))
               await again()
             }).then((went) => {
               if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => {
@@ -1187,12 +1187,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onAddPapers: () => setAddingPapers(true),
           onPutBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            let inForce = true
             void run(async () => {
-              await takeBackDocument(api, styleId, documentId, fileId, true)
+              inForce = (await takeBackDocument(api, styleId, documentId, fileId, true)).inForce
               setWentOut(null)
               await again()
             }).then((put) => {
-              if (put) doneWithUndo({ message: t('compliance.docs.putBackDone'), undo: async (key) => setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId, false, key))), onAnswer: () => void again() })
+              if (put) doneWithUndo({ message: t(inForce ? 'compliance.docs.putBackDone' : 'compliance.docs.putBackOld'), undo: async (key) => setWentOut(leftWith((await takeBackDocument(api, styleId, documentId, fileId, false, key)).wentOut)), onAnswer: () => void again() })
             })
           },
           onDownload: (documentId, fileId) => {

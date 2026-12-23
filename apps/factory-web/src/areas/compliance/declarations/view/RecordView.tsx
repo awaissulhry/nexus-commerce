@@ -129,7 +129,7 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
         // owr-b-6b (R3, R4): ONE pill — the status —, the chips outlined in their own tone (band-chip.ts). owr-b-22b (B2/B3; brief
         // owr-b-22): at most two state flags, each while true — "draft until checked" and the translation while it waits (ready to
         // check, in translation; "Checked" is no flag: Languages says it). The style and the origin left the band: Content's facts.
-        status: <StatusPill status={row.status} flag />,
+        status: <StatusPill status={row.status} fileMissing={row.fileMissing} flag />,
         meta: (
           <>
             {record.generated && row.status === 'DRAFT' && (

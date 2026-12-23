@@ -153,7 +153,7 @@ export function ReportDialog({ model, state, actions }: { model: IncidentsPageMo
             <PersonCard key={person.key} n={index + 1} person={person} kind={draft.kind} state={state} canPick={model.can.pickPeople} actions={actions} at={at} />
           ))}
           <span>
-            <Button size="sm" heldReason={draft.people.length >= 20 ? t('held.report.people') : null} onClick={() => actions?.onReportPerson?.(newPersonDraft(`p${Date.now()}`, draft.kind), undefined)}>
+            <Button size="sm" heldReason={draft.people.length >= 20 ? t('held.report.people') : null} onClick={() => actions?.onReportPerson?.(newPersonDraft(`p${Date.now()}`, draft.kind, model.can.pickPeople), undefined)}>
               <UserPlus size={14} aria-hidden /> {t('report.addPerson')}
             </Button>
           </span>
@@ -168,7 +168,8 @@ function PersonCard({ n, person, kind, state, canPick, actions, at }: { n: numbe
   const update = (change: Partial<PersonDraft>) => actions?.onReportPerson?.({ ...person, ...change }, person.key)
   const injured = person.involvement === 'INJURED'
   const people = state.people?.status === 'ready' ? state.people.value.people : []
-  const who = canPick ? person.who : 'OUTSIDE'
+  // Without the staff list somebody of the factory is written by hand: never as from outside.
+  const who = canPick || person.who !== 'EMPLOYEE' ? person.who : 'COLLEAGUE'
   return (
     <div className="fw-inc-person" role="group" aria-label={t('report.personN', { n })}>
       <div className="fw-inc-head">
@@ -183,9 +184,10 @@ function PersonCard({ n, person, kind, state, canPick, actions, at }: { n: numbe
             size="sm"
             ariaLabel={t('report.who')}
             value={who}
-            onChange={(value) => update({ who: value === 'OUTSIDE' ? 'OUTSIDE' : 'EMPLOYEE' })}
+            onChange={(value) => update({ who: value as PersonDraft['who'] })}
             options={[
               { value: 'EMPLOYEE', label: t('report.employee'), disabled: !canPick },
+              { value: 'COLLEAGUE', label: t('report.colleague') },
               { value: 'OUTSIDE', label: t('report.outside') },
             ]}
           />
@@ -215,7 +217,7 @@ function PersonCard({ n, person, kind, state, canPick, actions, at }: { n: numbe
             {state.people?.status === 'error' ? <span className="fw-inc-warn">{t('report.peopleFailed')}</span> : null}
           </Field>
         ) : (
-          <Field label={t('report.outsideName')} required error={at('outsideName')}>
+          <Field label={t('report.outsideName')} required={who === 'OUTSIDE'} hint={who === 'COLLEAGUE' ? t('report.colleagueHint') : undefined} error={at('outsideName')}>
             <Input value={person.outsideName} onChange={(event) => update({ outsideName: event.target.value })} maxLength={200} />
           </Field>
         )}

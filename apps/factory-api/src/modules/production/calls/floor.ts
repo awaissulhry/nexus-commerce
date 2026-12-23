@@ -213,7 +213,7 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
       select: { id: true, siteId: true, status: true, workerId: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, askTo: true, type: { select: { code: true } }, station: { select: { companyId: true } } },
     })
     // A closed call for a person hurt: its answer and its files are for safety and the caller.
-    const health = new Set(rows.filter((row) => readsHealthOfCall(actorOf(context), { companyId: row.station.companyId, siteId: row.siteId }, { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)).map((row) => row.id))
+    const health = new Set(rows.filter((row) => readsHealthOfCall(actorOf(context), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)).map((row) => row.id))
     const ids = [...health]
     const files = ids.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'HelpCall', recordId: { in: ids }, kind: { in: ['PHOTO', 'AUDIO'] }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, kind: true } })
     return {

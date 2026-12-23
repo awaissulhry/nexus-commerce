@@ -51,11 +51,13 @@ export function useLanguage(): (tag: string) => string {
 }
 
 // owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
-export function StatusPill({ status, flag = false }: { status: DocStatus; flag?: boolean }) {
+// `fileMissing`: issued, and no signed file of it is in force: said instead of "Issued".
+export function StatusPill({ status, fileMissing = false, flag = false }: { status: DocStatus; fileMissing?: boolean; flag?: boolean }) {
   const t = useWords()
+  const tone = fileMissing ? 'warning' : STATUS_TONE[status]
   return (
-    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
-      {t(`status.${status}`)}
+    <Pill tone={tone} dot className={flag ? chipClassOf(tone) : undefined}>
+      {t(fileMissing ? 'status.NO_FILE' : `status.${status}`)}
     </Pill>
   )
 }
