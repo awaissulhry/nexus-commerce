@@ -63,7 +63,7 @@ describe('the release gate', () => {
     const byCode = new Map(releaseChecks(refused).map((check) => [check.code, check]))
     expect(byCode.get('QUANTITY')!.message).toBe('The inspection judged a lot of 6; 4 garment(s) of it are left to release (a reversed garment is released again only from a new inspection). 5 asked.')
     // 3 printed, 2 released, 5 asked: 7 needed, 4 more labels.
-    expect(byCode.get('LABELS')!.message).toBe('BLK 52 has 3 garment label(s) printed and 2 garment(s) released: 5 can be released until 4 more label(s) are printed (QHS-051: labels before packing).')
+    expect(byCode.get('LABELS')!.message).toBe('BLK 52 has 3 garment label(s) printed and 2 garment(s) released: 5 can be released until 4 more label(s) are printed.')
     expect(byCode.get('LOTS')!.message).toBe('Material lot(s) on hold: L-0231 failed chromium VI. Garments made from them are not released.')
     expect(releaseSummary(releaseChecks(refused))).toBe('Release · 7 checks open')
     expect(releaseRefusalIssues(releaseChecks(refused)).slice(0, 2)).toEqual([
@@ -83,6 +83,15 @@ describe('the release gate', () => {
     expect(releasable(facts({ inspection: { label: 'WO-0007 · inspection 1', status: 'FAILED', lotSize: 6, releasedFrom: 0 } }))).toBe(0)
     expect(releasable(facts({ inspection: null }))).toBe(0)
     expect(open(facts({ inspection: null }))).toEqual(['INSPECTION', 'QUANTITY'])
+  })
+
+  it('a lot that names its baskets releases what it looked at of this colour and size, and nothing of another', () => {
+    const lot = (looked: { garments: number; released: number } | undefined) => facts({ inspection: { label: 'INS-9', status: 'PASSED', lotSize: 6, releasedFrom: 0, looked } })
+    expect([lot(undefined), lot({ garments: 6, released: 0 }), lot({ garments: 2, released: 1 }), lot({ garments: 0, released: 0 })].map(releasable)).toEqual([6, 6, 1, 0])
+    expect(open(lot({ garments: 2, released: 1 }))).toEqual(['QUANTITY'])
+    expect(releaseChecks(lot({ garments: 2, released: 1 })).find((check) => check.code === 'QUANTITY')!.message).toBe('This inspection looked at 2 garment(s) of BLK 52; 1 of them are left to release. 3 asked.')
+    // Nobody passes that as overproduction.
+    expect(releaseStops(releaseChecks(lot({ garments: 0, released: 0 })), { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops.map((check) => check.code)).toEqual(['QUANTITY'])
   })
 
   it('a check of ONE basket that no longer speaks of it releases nothing, and nobody passes that with a reason', () => {
@@ -112,7 +121,7 @@ describe('the release gate', () => {
     for (const status of ['OPEN', 'FAILED']) {
       const checks = releaseChecks(facts({ inspection: inspection(status) }))
       expect(checks.find((check) => check.code === 'INSPECTION')!.override).toBe(RELEASE_WITHOUT_PASSED)
-      expect(releaseStops(checks, all)).toEqual({ stops: [], warnings: [{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: `WO-0007 · inspection 1 is ${status}: only a PASSED inspection releases garments (QHS-058).`, overridable: true }] })
+      expect(releaseStops(checks, all)).toEqual({ stops: [], warnings: [{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: `WO-0007 · inspection 1 is ${status}: only a PASSED inspection releases garments.`, overridable: true }] })
       expect(releaseStops(checks, { ...all, unpassed: false }).stops.map((check) => check.code)).toEqual(['INSPECTION'])
     }
     const cancelled = releaseChecks(facts({ inspection: inspection('CANCELLED') }))
@@ -222,6 +231,16 @@ describe('goods on hold (Owner answer Q3 (a))', () => {
     expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b1', workOrderSizeId: 'c1', lotSize: 1 })])).toBe(false)
     expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b9', workOrderSizeId: 'c2', lotSize: 1 })])).toBe(false)
     expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b2', workOrderSizeId: 'c1', lotSize: 1 })])).toBe(true)
+  })
+
+  it('a check of a lot that names its baskets lifts the hold of those, never of another one', () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 10, n, 10))
+    const lot = (n: number, ...ids: string[]): DecidedCheck => ({ id: `i${n}`, status: 'PASSED', decidedAt: day(n), bundleId: null, lotSize: 4 * ids.length, baskets: ids.map((bundleId) => ({ bundleId, workOrderSizeId: 'c1', garments: 4 })) })
+    const basket = { since: day(2), bundleId: 'b1', garments: 4 }
+    expect([judgedAgain(basket, [lot(3, 'b2')]), judgedAgain(basket, [lot(3, 'b2', 'b1')])]).toEqual([false, true])
+    // The failed lot of b1 and b2: both are looked at again, in one inspection or in two; b3 is as many garments, and answers for none of them.
+    const failed = { since: day(2), bundleId: null, garments: 8, baskets: ['b1', 'b2'] }
+    expect([[lot(3, 'b3', 'b4')], [lot(3, 'b1')], [lot(3, 'b1'), lot(4, 'b2')], [lot(3, 'b1', 'b2')]].map((checks) => judgedAgain(failed, checks))).toEqual([false, false, true, true])
   })
 
   it('the release of one basket is taken back whole, or what no shipment holds of it', () => {

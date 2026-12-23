@@ -187,7 +187,7 @@ beforeAll(async () => {
   const step = (read.route.steps as Json[]).find((one) => one.state === 'HERE')
   expect(step?.department?.id, 'bundle 1 stands at a step of a department').toBeTruthy()
   basketStep = step!.operationId
-  await admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3 WHERE id = ANY($1::uuid[])', [[A.phoneSession, A.otherPhoneSession], step!.department.id, A.sew1])
+  await admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3, "placeToldAt" = now() WHERE id = ANY($1::uuid[])', [[A.phoneSession, A.otherPhoneSession], step!.department.id, A.sew1])
   // The order is restricted on the floor: only the team leader and the people given its baskets open them (need to know).
   await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
 }, 600_000)

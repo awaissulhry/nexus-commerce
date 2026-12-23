@@ -27,7 +27,8 @@ import '../check/check.css'
  * owr-a-ns5 (no-stops S5; BLOCKS C33): for a reader the read allows (`can.noPhoto`, the team leader) and online, each open photo step has
  * a low line under the grid, "No photo possible: ‹step›…" (one tap: the floor's "Do it anyway…", then the person's own PIN).
  * The final check in one place: the points of the garment check are tiles too (Zips, Labels, Armour; at Packing the hang tag, the paper
- * for the user, the bag, each with its point's own words on it: one tap). A tile of the garment check opens its points (../check/PointSheet) before the tick; a plain one is ticked by its tap. A done
+ * for the user, the bag, each with its point's own words on it: one tap). A tile of the garment check has its points written on it, and one
+ * tap says that all of them are good; "Not on it" beside it opens them one by one (../check/PointSheet). A done
  * tile stays a button: tapped again, its tick comes off (until the basket is passed). "Not good" then stands in the dock.
  */
 export interface QcCardModel {
@@ -136,6 +137,33 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
                     {tb('check.notOnItShort')}
                   </FloorButton>
                 )}
+              </span>
+            )
+          }
+          const points = pointsOf(step)
+          if (model.tiles && !step.photo && !step.done && points.length > 0) {
+            // The points stand on the tile, so one tap on it says that each of them was looked at and is good. What this garment does not
+            // have is said in the sheet beside it (a tile of one point: at once).
+            return (
+              <span key={step.code} className="fw-ck-packrow">
+                <FloorButton size="md" variant="secondary" className="fw-bk-qc-tile is-row" icon={<Icon />} aria-pressed={false} heldReason={held} onClick={() => onAction({ type: 'tick', code: step.code, marks: marksOf(step, []), notOnIt: [] })}>
+                  <span>
+                    {words}
+                    <span className="fw-ck-point-sub">{points.map((point) => item(`item.${point.code}`)).join(' · ')}</span>
+                    {step.ticked ? <span className="fw-ck-point-sub">{tb('check.pointsOther')}</span> : null}
+                  </span>
+                </FloorButton>
+                <FloorButton
+                  size="md"
+                  variant="secondary"
+                  className="fw-bk-inl"
+                  heldReason={held}
+                  {...(points.length === 1 ? {} : { 'aria-haspopup': 'dialog' as const })}
+                  aria-label={tb('check.notOnItFor', { point: words })}
+                  onClick={() => onAction(points.length === 1 ? { type: 'tick', code: step.code, marks: marksOf(step, [points[0]!.code]), notOnIt: [points[0]!.code] } : { type: 'points', code: step.code })}
+                >
+                  {tb('check.notOnItShort')}
+                </FloorButton>
               </span>
             )
           }

@@ -728,7 +728,7 @@ export function planDecisionProblems(ask: PlanDecisionAsk): Issue[] {
   if (ask.decision === 'PASS') {
     if (ask.checks.mandatoryMissing.length > 0) problems.push(issue('checks', `Answer every mandatory check before signing a PASS: ${ask.checks.mandatoryMissing.join(', ')}.`))
     if (ask.photos.mandatoryMissing.length > 0) problems.push(issue('photos', `The photo set is not complete: ${ask.photos.mandatoryMissing.join(', ')}.`))
-    if (!ask.identity.done) problems.push(issue('identity', `Finish the serial or batch check first (QHS-052): ${ask.identity.words}`))
+    if (!ask.identity.done) problems.push(issue('identity', `Finish the serial or batch check first: ${ask.identity.words}`))
     if (ask.inspected < ask.sampleSize) problems.push(issue('inspected', `A PASS needs the whole sample inspected: ${ask.inspected} of ${ask.sampleSize}.`))
     return problems
   }

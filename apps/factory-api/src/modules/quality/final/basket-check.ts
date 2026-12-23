@@ -2,6 +2,8 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import type { ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { answersPackaging, checkedBasketOf, leavesPackaging, type CheckedBasket } from '@nexus/factory-domain/quality/final/tiles'
 import { checkSignedRefusal, releasedBasketRefusal, type PageWhy } from '@nexus/factory-domain/quality/release/basket'
+import type { OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
+import type { LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import { applicablePlans } from '@nexus/factory-domain/quality/final/plan'
 import { readEdits, readMoves } from '../../production/baskets/store'
 import { readOperationsOf } from '../../production/scans/store'
@@ -27,21 +29,31 @@ import type { Reader } from './store'
 
 export type CheckWay = { readonly way: 'TILES' } | { readonly way: 'PAGE'; readonly why: PageWhy; readonly inspectionId: string | null }
 
-/** A sampling plan applies to the final check of this work order. */
-export async function planApplies(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'companyId'>): Promise<boolean> {
-  const plans = await finalPlans(db, header.companyId)
-  return plans.length > 0 && applicablePlans(plans, (await workOrderFacts(db, header)).facts).suggestedId !== null
-}
-
-/** The check of the whole lot that is under way: open, or passed with garments of it still to release. Null: none. */
-export async function lotCheckOf(db: Reader, workOrderId: string): Promise<{ readonly why: 'OPEN_CHECK' | 'PASSED_CHECK'; readonly inspectionId: string } | null> {
-  const lots = await db.inspection.findMany({ where: { workOrderId, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
-  const open = lots.find((row) => row.status === 'OPEN')
-  if (open) return { why: 'OPEN_CHECK', inspectionId: open.id }
-  if (lots.length === 0) return null
-  const released = new Map((await db.qualityRelease.groupBy({ by: ['inspectionId'], where: { inspectionId: { in: lots.map((row) => row.id) } }, _sum: { quantity: true } })).map((row) => [row.inspectionId, row._sum.quantity ?? 0]))
-  const left = lots.find((row) => row.lotSize > (released.get(row.id) ?? 0))
-  return left ? { why: 'PASSED_CHECK', inspectionId: left.id } : null
+/**
+ * The work orders whose garments are not checked on the basket, each with how: the check of the whole order that is under way (the newest open one, else one
+ * that passed with garments still to release), or their plan. For many at once: a page over every order on the floor asks it (./waits-inspection.ts).
+ */
+export async function orderChecksOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, OrderCheck>> {
+  const found = new Map<string, OrderCheck>()
+  const lots = await db.inspection.findMany({ where: { workOrderId: { in: [...workOrderIds] }, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true, workOrderId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const done = lots.length === 0 ? [] : await db.qualityRelease.groupBy({ by: ['inspectionId'], where: { inspectionId: { in: lots.map((lot) => lot.id) } }, _sum: { quantity: true } })
+  for (const lot of lots) {
+    // One whose garments are all released is over: more garments of the order need a check of their own.
+    if (lot.status === 'PASSED' && lot.lotSize <= (done.find((row) => row.inspectionId === lot.id)?._sum.quantity ?? 0)) continue
+    const before = found.get(lot.workOrderId)
+    if (!before || (before.why === 'PASSED_CHECK' && lot.status === 'OPEN')) found.set(lot.workOrderId, { why: lot.status === 'OPEN' ? 'OPEN_CHECK' : 'PASSED_CHECK', inspectionId: lot.id })
+  }
+  const rest = workOrderIds.filter((id) => !found.has(id))
+  if (rest.length === 0) return found
+  const orders = await db.workOrder.findMany({ where: { id: { in: rest } }, select: { id: true, styleId: true, companyId: true } })
+  for (const companyId of new Set(orders.map((order) => order.companyId))) {
+    const plans = await finalPlans(db, companyId)
+    if (plans.length === 0) continue
+    for (const order of orders.filter((one) => one.companyId === companyId)) {
+      if (applicablePlans(plans, (await workOrderFacts(db, order)).facts).suggestedId !== null) found.set(order.id, { why: 'PLAN', inspectionId: null })
+    }
+  }
+  return found
 }
 
 /**
@@ -81,11 +93,11 @@ export async function oldReleasesOf(db: Reader, workOrderId: string): Promise<Ma
 
 /** How the garments of a work order are checked; `bundleId`: this basket of it. */
 export async function checkWayOf(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'companyId'>, bundleId?: string): Promise<CheckWay> {
-  const lot = await lotCheckOf(db, header.id)
-  if (lot) return { way: 'PAGE', ...lot }
+  const check = (await orderChecksOf(db, [header.id])).get(header.id)
+  if (check && check.inspectionId !== null) return { way: 'PAGE', ...check }
   const old = bundleId === undefined ? undefined : (await oldReleasesOf(db, header.id)).get(bundleId)
   if (old) return { way: 'PAGE', why: 'OLD_RELEASE', inspectionId: old }
-  return (await planApplies(db, header)) ? { way: 'PAGE', why: 'PLAN', inspectionId: null } : { way: 'TILES' }
+  return check ? { way: 'PAGE', ...check } : { way: 'TILES' }
 }
 
 export interface StandingCheck {
@@ -137,12 +149,28 @@ export async function standingChecksOf(db: Reader, baskets: readonly CheckedBask
 
 /** The same for baskets whose route and moves the caller has not read. */
 export async function standingChecksOfBaskets(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<Map<string, StandingCheck>> {
-  if (baskets.length === 0) return new Map()
+  return baskets.length === 0 ? new Map() : standingChecksOf(db, await checkedBasketsOf(db, baskets))
+}
+
+async function checkedBasketsOf(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<CheckedBasket[]> {
   const ids = baskets.map((basket) => basket.bundleId)
   const moves = await readMoves(db, ids)
   const edits = await readEdits(db, ids)
   const operations = await readOperationsOf(db, baskets.map((basket) => basket.workOrderId))
-  return standingChecksOf(db, baskets.map(({ bundleId, workOrderId }) => checkedBasketOf(bundleId, basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? []), moves.get(bundleId) ?? [])))
+  return baskets.map(({ bundleId, workOrderId }) => checkedBasketOf(bundleId, basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? []), moves.get(bundleId) ?? []))
+}
+
+/** Of the baskets an inspection of a lot named, the ones that did not go back since it was opened, and of which no report was taken back: what it looked at still stands. */
+export async function stillAsThen(db: Reader, workOrderId: string, lot: readonly LotBasket[]): Promise<LotBasket[]> {
+  if (lot.length === 0) return []
+  const baskets = new Map((await checkedBasketsOf(db, lot.map(({ bundleId }) => ({ bundleId, workOrderId })))).map((basket) => [basket.bundleId, basket]))
+  const undone = await db.operationScan.findMany({ where: { kind: 'UNDO', bundleId: { in: [...baskets.keys()] } }, select: { bundleId: true, workOrderOperationId: true, serverTime: true } })
+  return lot.filter(({ bundleId, at }) => {
+    const basket = baskets.get(bundleId)
+    const then = Date.parse(at)
+    if (!basket || basket.passStepId === null || (basket.since !== null && then <= basket.since.getTime())) return false
+    return !undone.some((row) => row.bundleId === bundleId && basket.upTo.includes(row.workOrderOperationId) && row.serverTime.getTime() > then)
+  })
 }
 
 /** The code of the basket a signed check of ONE basket no longer speaks of; null: it still does, or it is a check of the whole lot. */

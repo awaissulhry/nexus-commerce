@@ -1,10 +1,35 @@
-import { unreleasedBasketsOf } from '../../production/baskets/order-check'
-import type { Reader } from '../../production/scans/store'
+import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
+import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { checkedOperationOf, standingKey, standingScans, stepsFromChecked, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { waitingBaskets, type OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
+import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
+import { afterPass, lookedAt, lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
+import { readEdits, readMoves } from '../../production/baskets/store'
+import { bundleFlowsOf } from '../../production/bundles/flow'
+import { readOperationsOf } from '../../production/scans/store'
+import { checkWayOf, orderChecksOf, standingChecksOf, type CheckWay } from './basket-check'
+import type { Reader } from './store'
 
 /**
- * "This basket waits for its final inspection": the ONE answer of every screen. A product with a sampling plan (or an order whose whole-order check
- * is under way) is not checked with the points on the basket's page but on the inspection's own page, a lot at a time: its baskets come to the
- * quality step and wait there. Garments that went past that step with no check are counted (`past`). An order with neither is left out.
+ * "This basket waits for its final inspection": the ONE answer of every screen (the basket's page, its card, Quality check, Today), of the inspection
+ * itself and of a basket's Done.
+ *
+ * A product with a sampling plan (or an order whose whole-order check is under way) is not checked with the points on the basket's page but on the
+ * inspection's own page, a lot at a time. Its baskets come to the quality step and WAIT there:
+ *
+ *   the inspection   counts the garments that stand at the quality step as finished: they are what it looks at (./inspections.ts, ./bench.ts)
+ *   opened           it keeps which baskets it looks at (./lot-baskets.ts): one that comes later waits for its own
+ *   passed           it writes the Done of those baskets itself (production/baskets/passed-lot.ts): they go on with its result, and wait for their
+ *                    release (`toRelease`)
+ *   a Done before    is refused in words (production/scans/hooks/checklist.ts), and Packing takes no basket whose quality step nobody did
+ *
+ * A look is over, and the basket waits for a new one, when it went back since, when its Done was taken back, or when garments of it were released and
+ * that release was taken back.
+ *
+ * Baskets that were pressed Done at the quality step before this rule stand further on: their garments count as finished as they always did, so
+ * the inspection of their order opens for them as before (`gone`), and nothing is locked. One that a hand moved past the quality step with no Done there
+ * (`carried`) waits too, and is brought back to be looked at.
  */
 export interface WaitingBasket {
   readonly bundleId: string
@@ -16,27 +41,163 @@ export interface WaitingBasket {
   readonly garments: number
   /** It had passed the quality step before and came back: those garments are counted as finished already. */
   readonly cameBack: boolean
+  /** Until when no look at it counts: it was sent back to be mended, or its Done was taken back. Null: never. */
+  readonly since: Date | null
+}
+
+interface PastBasket {
+  readonly bundleId: string
+  readonly code: string
+  readonly garments: number
 }
 
 export interface WaitingOrder {
   readonly workOrderId: string
   /** Its baskets at the quality step, the oldest first. */
   readonly baskets: readonly WaitingBasket[]
-  /** Garments that passed the quality step with no inspection that looked at them. */
+  /** The baskets that passed the checked step with no inspection or check that looked at them. */
+  readonly gone: readonly PastBasket[]
+  /** The garments of those. */
   readonly past: number
+  /** The baskets that stand past the quality step though nobody reported them there. */
+  readonly carried: readonly PastBasket[]
+  /** The baskets a passed inspection looked at whose release is still to come, with that inspection. */
+  readonly toRelease: readonly { readonly bundleId: string; readonly inspectionId: string }[]
 }
 
-/** What of these work orders waits for a final inspection on its own page: its baskets at the quality step, and what went past it unchecked. */
-export async function waitForInspection(db: Reader, workOrderIds: readonly string[]): Promise<WaitingOrder[]> {
-  const rows = (await unreleasedBasketsOf(db, workOrderIds)).filter((row) => row.check.why !== 'PASSED_CHECK')
-  if (rows.length === 0) return []
-  const here = rows.flatMap((row) => (row.past || row.operationId === null ? [] : [{ ...row, passStepId: row.operationId }]))
-  const done = await db.operationScan.findMany({ where: { bundleId: { in: here.map((row) => row.bundleId) }, workOrderOperationId: { in: [...new Set(here.map((row) => row.passStepId))] }, kind: 'REPORT' }, select: { bundleId: true } })
-  return [...new Set(rows.map((row) => row.workOrderId))].map((workOrderId) => ({
-    workOrderId,
-    baskets: here
-      .filter((row) => row.workOrderId === workOrderId)
-      .map(({ bundleId, code, workOrderSizeId, passStepId, garments }) => ({ bundleId, code, workOrderId, workOrderSizeId, passStepId, garments, cameBack: done.some((scan) => scan.bundleId === bundleId) })),
-    past: rows.filter((row) => row.workOrderId === workOrderId && row.past).reduce((sum, row) => sum + row.garments, 0),
-  }))
+const COUNTS = { id: true, kind: true, bundleId: true, workOrderOperationId: true, correctsId: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true, workerId: true, stationId: true, deviceId: true, clientScanId: true, deviceTime: true, serverTime: true } as const
+
+/** The whole baskets of these work orders, the oldest first, with where they stand and what of them is good at the step an inspection looks at. */
+async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
+  const bundles = await db.bundle.findMany({ where: { workOrderId: { in: [...workOrderIds] }, status: 'ACTIVE', part: null }, select: { id: true, code: true, quantity: true, workOrderId: true, workOrderSizeId: true, parentBundleId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  if (bundles.length === 0) return []
+  const ids = bundles.map((bundle) => bundle.id)
+  const operations = await readOperationsOf(db, [...workOrderIds])
+  const edits = await readEdits(db, ids)
+  const moves = await readMoves(db, ids)
+  const scans = (await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]
+  const standing = standingScans(scans)
+  const flows = await bundleFlowsOf(db, bundles, operations, standing)
+  const undoneOf = new Map<string, ScanFact[]>()
+  for (const scan of scans) if (scan.kind === 'UNDO') undoneOf.set(scan.bundleId, [...(undoneOf.get(scan.bundleId) ?? []), scan])
+  return bundles.map((bundle) => {
+    const route = basketRoute(operations.get(bundle.workOrderId) ?? [], edits.get(bundle.id) ?? [])
+    const own = moves.get(bundle.id) ?? []
+    // On a routing with no quality step the garments good at its last step are what an inspection looks at: such a basket waits nowhere.
+    const step = checkedOperationOf(route)
+    const checked = checkedBasketOf(bundle.id, route, own, step)
+    const waitsAt = passStepOf(route)
+    const place = basketPlace(route, standing, bundle.id, own).operationId
+    const placeSeq = place === null ? Number.POSITIVE_INFINITY : (route.find((operation) => operation.id === place)?.seq ?? 0)
+    // Good at the latest of the steps from the checked one: what was lost after it is off. A routing nobody scans counts as made.
+    const after = stepsFromChecked(route).flatMap((operation) => standing.get(standingKey(bundle.id, operation.id)) ?? [])
+    const undone = (undoneOf.get(bundle.id) ?? []).flatMap((scan) => (checked.upTo.includes(scan.workOrderOperationId) ? [scan.serverTime.getTime()] : []))
+    const over = Math.max(...undone, checked.since?.getTime() ?? 0)
+    return {
+      bundle,
+      passStepId: waitsAt?.id ?? null,
+      single: { ...checked, passStepId: waitsAt?.id ?? null },
+      since: over > 0 ? new Date(over) : null,
+      reported: step ? (standing.get(standingKey(bundle.id, step.id)) ?? null) : null,
+      here: waitsAt !== null && place === waitsAt.id,
+      beyond: step === null || placeSeq > step.seq,
+      garments: step ? garmentsAt(bundle, route, step.id, flows.get(bundle.id)!) : bundle.quantity,
+      good: step ? (after.at(-1)?.goodQuantity ?? 0) : bundle.quantity,
+    }
+  })
+}
+
+/** The passed inspections of whole lots, the newest first, each with what was released from it and taken back again, by cell. */
+async function passedLots(db: Reader, workOrderIds: readonly string[]) {
+  const lots = await db.inspection.findMany({ where: { workOrderId: { in: [...workOrderIds] }, bundleId: null, status: 'PASSED' }, select: { id: true, workOrderId: true, lotSize: true, lotBaskets: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }] })
+  const releases = lots.length === 0 ? [] : await db.qualityRelease.findMany({ where: { inspectionId: { in: lots.map((lot) => lot.id) }, bundleId: null }, select: { inspectionId: true, workOrderSizeId: true, quantity: true, reversals: { select: { quantity: true } } } })
+  return lots.map((lot) => {
+    const own = releases.filter((release) => release.inspectionId === lot.id)
+    const sums = (cellId?: string) =>
+      own.filter((release) => cellId === undefined || release.workOrderSizeId === cellId).reduce((sum, release) => ({ released: sum.released + release.quantity, takenBack: sum.takenBack + release.reversals.reduce((back, row) => back + row.quantity, 0) }), { released: 0, takenBack: 0 })
+    return { id: lot.id, workOrderId: lot.workOrderId, lotSize: lot.lotSize, baskets: lotBasketsOf(lot.lotBaskets), sums }
+  })
+}
+
+/** The garments that stand at the quality step of a work order and were never reported there: the inspection may look at them. */
+export async function garmentsAtQuality(db: Reader, workOrderId: string): Promise<number> {
+  return (await basketsOf(db, [workOrderId])).reduce((sum, row) => sum + (row.here && row.reported === null ? row.garments : 0), 0)
+}
+
+/** What of these work orders waits for a final inspection on its own page, or for the release after it. An order that is checked on its baskets is left out. */
+export async function waitForInspection(db: Reader, workOrderIds: readonly string[]): Promise<(WaitingOrder & { readonly check: OrderCheck })[]> {
+  const checks = await orderChecksOf(db, workOrderIds)
+  const orders = await atQuality(db, [...checks.keys()])
+  return orders.filter((order) => order.baskets.length + order.gone.length + order.carried.length + order.toRelease.length > 0).map((order) => ({ ...order, check: checks.get(order.workOrderId)! }))
+}
+
+/** The same of any work order, also one that no plan names: what an inspection of a lot opened now can look at. */
+export async function atQuality(db: Reader, workOrderIds: readonly string[]): Promise<WaitingOrder[]> {
+  if (workOrderIds.length === 0) return []
+  const rows = await basketsOf(db, workOrderIds)
+  const lots = await passedLots(db, workOrderIds)
+  // Checked on the basket's own page: that check speaks of it.
+  const alone = await standingChecksOf(db, rows.flatMap((row) => (row.passStepId === null ? [] : [row.single])))
+  return workOrderIds.map((workOrderId) => {
+    const own = rows.filter((row) => row.bundle.workOrderId === workOrderId)
+    const passed = lots.filter((lot) => lot.workOrderId === workOrderId)
+    // The newest passed inspection that looked at each basket as it stands now, and what became of its garments since.
+    const lookOf = new Map(own.flatMap((row) => {
+      const lot = passed.find((one) => lookedAt(one.baskets, { bundleId: row.bundle.id, garments: row.here ? row.garments : row.good, since: row.since }))
+      return lot ? [[row.bundle.id, lot.id] as const] : []
+    }))
+    const stateOf = new Map(
+      passed.flatMap((lot) =>
+        [...new Set(own.map((row) => row.bundle.workOrderSizeId))].flatMap((cellId) => {
+          const looked = own.filter((row) => row.bundle.workOrderSizeId === cellId && lookOf.get(row.bundle.id) === lot.id)
+          return [...afterPass(looked.map((row) => ({ bundleId: row.bundle.id, garments: row.here ? row.garments : row.good })), lot.sums(cellId))]
+        }),
+      ),
+    )
+    const seen = (bundleId: string) => (lookOf.has(bundleId) && stateOf.get(bundleId) !== 'AGAIN') || alone.has(bundleId)
+    const baskets = own
+      .filter((row) => row.here && row.garments > 0 && !seen(row.bundle.id))
+      .map((row): WaitingBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, workOrderId, workOrderSizeId: row.bundle.workOrderSizeId, passStepId: row.passStepId!, garments: row.garments, cameBack: row.reported !== null, since: row.since }))
+    const past = (row: (typeof own)[number], garments: number): PastBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, garments })
+    // Went on with no inspection that named them: less what older inspections looked at by number alone (the oldest baskets first).
+    const numbered = passed.map((lot) => ({ ...lot, byNumber: Math.max(0, lot.lotSize - lot.baskets.reduce((named, basket) => named + basket.garments, 0)) })).filter((lot) => lot.byNumber > 0)
+    let left = numbered.reduce((sum, lot) => sum + lot.byNumber, 0)
+    const counted: (typeof own)[number][] = []
+    const gone = own.flatMap((row) => {
+      if (row.here || !row.beyond || row.good <= 0 || seen(row.bundle.id)) return []
+      const taken = Math.min(left, row.good)
+      left -= taken
+      if (taken > 0) counted.push(row)
+      return taken < row.good ? [past(row, row.good - taken)] : []
+    })
+    const open = numbered.find((lot) => lot.lotSize > lot.sums().released)
+    const byNumber = open ? [...new Set(counted.map((row) => row.bundle.workOrderSizeId))].flatMap((cellId) => waitingBaskets(counted.filter((row) => row.bundle.workOrderSizeId === cellId).map((row) => ({ bundleId: row.bundle.id, garments: row.good })), numbered.reduce((sum, lot) => sum + lot.sums(cellId).released - lot.sums(cellId).takenBack, 0))) : []
+    return {
+      workOrderId,
+      baskets,
+      gone,
+      past: gone.reduce((sum, basket) => sum + basket.garments, 0),
+      carried: own.filter((row) => !row.here && row.beyond && row.good <= 0 && row.reported === null && row.garments > 0 && !seen(row.bundle.id)).map((row) => past(row, row.garments)),
+      toRelease: [...[...stateOf].flatMap(([bundleId, state]) => (state === 'RELEASE' ? [{ bundleId, inspectionId: lookOf.get(bundleId)! }] : [])), ...byNumber.map((bundleId) => ({ bundleId, inspectionId: open!.id }))],
+    }
+  })
+}
+
+/**
+ * How a basket at `operationId` stands to the final inspection of its order: WAITS at the quality step for it; NOT_CHECKED behind that step, which
+ * nobody did (moved past it by hand); null: neither, or its garments are checked on the basket's own page. `way`: how it is checked, when the
+ * caller read it already (production/checklists/tiles.ts).
+ */
+export async function inspectionStateOf(db: Reader, basket: { readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }; readonly bundleId: string; readonly route: readonly ScanOperation[]; readonly operationId: string; readonly way: CheckWay | null }): Promise<'WAITS' | 'NOT_CHECKED' | null> {
+  if (basket.way !== null) {
+    if (basket.way.way !== 'PAGE' || basket.way.why === 'PART') return null
+    return (await waitForInspection(db, [basket.workOrder.id])).some((order) => order.baskets.some((row) => row.bundleId === basket.bundleId)) ? 'WAITS' : null
+  }
+  const passStep = passStepOf(basket.route)
+  const step = basket.route.find((operation) => operation.id === basket.operationId)
+  if (!passStep || !step || step.seq <= passStep.seq) return null
+  const bundle = await db.bundle.findUnique({ where: { id: basket.bundleId }, select: { part: true } })
+  if (!bundle || bundle.part || (await checkWayOf(db, basket.workOrder, basket.bundleId)).way !== 'PAGE') return null
+  const scans = (await db.operationScan.findMany({ where: { bundleId: basket.bundleId, workOrderOperationId: passStep.id, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]
+  return standingScans(scans).size === 0 ? 'NOT_CHECKED' : null
 }

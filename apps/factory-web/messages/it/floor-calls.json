@@ -48,6 +48,7 @@
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
   "numberToo": "È grave? Chiama anche il {number}.",
+  "ambulanceToo": "È grave? Chiama anche l’ambulanza.",
   "callAgain": "Chiama di nuovo: suona ancora una volta",
   "alone": {
     "called": "L’aiuto è stato chiamato.",
@@ -64,6 +65,7 @@
   "notSent": {
     "title": "NON ANCORA INVIATO",
     "do": "Chiama il {number}. Grida aiuto.",
+    "doAmbulance": "Chiama l’ambulanza. Grida aiuto.",
     "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
   },
   "closed": {
@@ -107,6 +109,7 @@
     "noPhone": "Nessun telefono è stato raggiunto.",
     "comes": "{name} sta arrivando.",
     "comesSomeone": "Qualcuno sta arrivando.",
-    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}."
+    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
+    "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza."
   }
 }

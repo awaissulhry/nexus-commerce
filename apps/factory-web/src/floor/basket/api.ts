@@ -91,6 +91,9 @@ export type WorkState = (typeof WORK_STATES)[number]
 const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), heard: heardSchema.nullable().optional(), mine: z.boolean().optional() })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
+const countWaitsSchema = z.object({ requestId: z.string(), version: z.number().int(), good: z.number().int(), scrap: z.number().int(), rework: z.number().int(), lines: z.array(z.object({ kind: z.enum(['SCRAP', 'REWORK']), reason: z.string(), quantity: z.number().int() })), mine: z.boolean() })
+export type CountWaits = z.infer<typeof countWaitsSchema>
+
 const qualityStepSchema = z.object({
   code: z.string(),
   words: z.string(),
@@ -241,7 +244,15 @@ export const basketReadSchema = z.object({
   /** Optional (no default): an older server, or a reader who may not read inspections. */
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
+  /** Its product is checked by a final inspection on a page of its own: it WAITS for it here, or it is NOT_CHECKED behind the quality step. */
+  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable().optional(),
+  /** Another team's, and this person helps that team today. */
+  helpsTeam: z.boolean().optional(),
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
+  /** Its new count at this step waits for the team leader's yes: it stays until then. `mine`: asked here. Optional: an older server sends none. */
+  countWaits: countWaitsSchema.nullable().optional(),
+  /** The team leader said no to the new count. */
+  countRefused: z.boolean().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
@@ -329,6 +340,8 @@ export const basketHomeSchema = z.object({
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
+  /** The team this person helps today (its baskets are in the lists). */
+  helpsTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** How many baskets stand here that only the people they were given to may open. Optional (no default), as `worker`. */
   onlyNamed: z.number().int().optional(),
 })
@@ -344,9 +357,10 @@ export type DepartmentPicked = z.infer<typeof departmentPickedSchema>
 
 /**
  * `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). owr-s5-11:
- * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move.
+ * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move. `countAsked`: something in a
+ * basket that came back is bad: the team leader has the new count, the basket stays until their yes.
  */
-const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional() })
+const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional(), countAsked: z.boolean().optional() })
 export type ReportAnswer = z.infer<typeof reportAnswerSchema>
 
 /** `POST /production/baskets/move` (fl2): how many moved, how many stay and why. */

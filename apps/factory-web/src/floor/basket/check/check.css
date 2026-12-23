@@ -99,6 +99,32 @@
   width: 100%;
   min-height: 4.5rem;
 }
+.fw-ck-fault .nds-floor-btn-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  align-items: center;
+}
+/* Who mends it: the whole name, never cut */
+.fw-ck-fault .nds-floor-btn-label,
+.fw-ck-fault .fw-bk-nx {
+  max-width: 100%;
+}
+.fw-ck-fault .fw-bk-nx {
+  flex: none;
+  margin: 0;
+}
+.fw-ck-fault .fw-bk-nx-name {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.fw-ck-menders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
 .fw-ck-head {
   margin: 0;
   color: var(--nds-text);
@@ -265,8 +291,11 @@ section > .fw-ck-head {
 /* Made to measure: the words in the place of the number, with the ruler (never colour alone) */
 .fw-ck-size[data-measure='true'] {
   align-items: center;
+  max-width: 100%;
   font-size: var(--nds-density-font-label);
   line-height: 1.2;
+  /* one line in the head of a basket: what stands beside it goes under it, and no word runs over the frame */
+  white-space: nowrap;
 }
 .fw-ck-size[data-measure='true'] > svg {
   flex: none;
@@ -274,6 +303,7 @@ section > .fw-ck-head {
   height: 1.5rem;
 }
 .fw-ck-size[data-measure='true'][data-stacked='true'] {
+  white-space: normal;
   gap: var(--nds-space-4);
   max-width: 5.5rem;
   font-size: var(--nds-font-size-sm);

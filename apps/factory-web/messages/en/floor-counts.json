@@ -13,6 +13,7 @@
   "note": {
     "goes": "goes to {dept}",
     "ready": "ready to ship",
+    "stays": "stay here until the team leader says yes",
     "bad": "cannot be used",
     "repair": "can be made good",
     "sent": "you sent {count}"
@@ -41,6 +42,27 @@
   },
   "send": "Send {count}",
   "sendNone": "Tell your team leader: none is good",
+  "goodNow": {
+    "title": "Is it good now?",
+    "body": "You told your team leader that something is wrong with this basket. Is every garment good now?",
+    "yes": "Yes, all good",
+    "no": "Not yet"
+  },
+  "sendBack": "Send to the team leader",
+  "cameBack": "This basket came back. Say what is bad: your team leader says yes, then the good ones go on.",
+  "waits": {
+    "title": "The new count waits for your team leader",
+    "yours": "A new count waits for your yes",
+    "line": "The basket stays here until they say yes. Then it goes on by itself.",
+    "good_one": "{count} good",
+    "good_other": "{count} good",
+    "bad": "{count} bad",
+    "repair": "{count} to repair",
+    "yes": "Yes, it is right",
+    "no": "No",
+    "pin": "Your PIN is needed. Press again.",
+    "taken": "The next step counted more garments than this. Correct that count first, then press Yes here."
+  },
   "sending": "Sending…",
   "noReasons": "The reasons are not here yet. They need the network once.",
   "correct": {
@@ -57,6 +79,9 @@
     "send": "Send to your team leader",
     "leader": "Your team leader says yes or no. The old count stays in the history.",
     "kept": "No network: it is kept here and goes when the network is back.",
+    "waits": "Not sent yet",
+    "refused": "The office did not take it.",
+    "refusedFix": "Tell your team leader the right count.",
     "other": "Another one",
     "sent": "Sent to your team leader",
     "stays": "The old count stays until they say yes.",
@@ -71,6 +96,8 @@
     "repair": "Can be made good",
     "bad": "Cannot be used",
     "noCall": "Nothing here can call your team leader. Go to them.",
+    "saved": "Not sent yet: no network. Go to your team leader.",
+    "notAdded": "They know of this basket already, but not this reason. Tell your team leader.",
     "office": {
       "repair": "To repair",
       "bad": "Cannot be used"

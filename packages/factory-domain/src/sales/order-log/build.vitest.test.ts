@@ -96,6 +96,16 @@ describe('owr-s2-32 step 2 — a basket\'s code and its departments, ONLY for a 
     expect(byId.get(other.id)).toMatchObject({ subject: { kind: 'ORDER', label: 'not this' }, from: { kind: 'DATE', date: '2026-12-01' }, to: { kind: 'DATE', date: '2026-12-10' } })
   })
 
+  it('sent back to be worked again: its own word, with the reason, for the office only; moved back by mistake is a move', () => {
+    const sentBack = row({ id: '0195f5d0-0000-7000-8000-0000000000b4', at: '2026-11-30T09:03:00.000Z', action: BASKET_MOVE_ACTION, audience: 'FLOOR', actorId: 'worker-1', reason: 'Zips', after: { bundleId: 'b1', code: 'B-0408', kind: 'BACK', reason: 'REDO', by: 'QUALITY', from: STEP.packing, to: STEP.stitching } })
+    const mistake = row({ id: '0195f5d0-0000-7000-8000-0000000000b5', at: '2026-11-30T09:04:00.000Z', action: BASKET_MOVE_ACTION, audience: 'FLOOR', actorId: 'worker-1', after: { bundleId: 'b1', code: 'B-0408', kind: 'BACK', reason: 'MISTAKE', from: STEP.packing, to: STEP.stitching } })
+    const said = new Map(buildOrderLog([sentBack, mistake], office).map((entry) => [entry.id, entry]))
+    expect(said.get(sentBack.id)).toMatchObject({ action: 'SENT_BACK_ON_FLOOR', icon: 'factory', reason: 'Zips' })
+    expect(said.get(mistake.id)).toMatchObject({ action: 'CHANGED_ON_FLOOR' })
+    // The customer reads neither row, nor a word of it.
+    expect(buildOrderLog([sentBack, mistake], { ...base, door: 'portal' as const, gate: { workerNamesOpen: false } })).toEqual([])
+  })
+
   it('NOT asked (the order\'s own log, the portal, every other reader): the very same answer as before — no label, no from → to', () => {
     const before = buildOrderLog([move, back, other], office)
     for (const entry of before.filter((item) => item.action === 'CHANGED_ON_FLOOR')) expect([entry.subject.label, entry.from, entry.to]).toEqual(['SO-2026-0042', null, null]) // the record's label, as before

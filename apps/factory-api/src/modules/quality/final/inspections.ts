@@ -1,3 +1,4 @@
+import { lotBasketsOf, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -54,6 +55,8 @@ import {
   samplingChanges,
   type ChecklistEntry,
 } from '@nexus/factory-domain/quality/final/plan'
+import { lotBasketsFor } from './lot-baskets'
+import { garmentsAtQuality } from './waits-inspection'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
 // owr-ov-d1 (BLOCKS D2): the override kit — a lot above the garments scanned as finished is a warning passed with a reason.
@@ -180,13 +183,16 @@ export async function callerIdentity(caller: CommandCaller): Promise<Identity> {
   return reader.withClient((client) => identityOf(client, signerOf(context)))
 }
 
-/** The finished garments of the work order (good at the checked operation, scans/rules checkedOperationOf; null: no scanned operation). */
+/**
+ * The finished garments of the work order: good at the checked operation (scans/rules checkedOperationOf), and those that stand at the quality step
+ * now, waiting for this very inspection (./waits-inspection.ts); null: no scanned operation.
+ */
 async function finishedOf(db: Reader, header: LabelHeader): Promise<number | null> {
   const progress = await scanProgressOf(db, header)
   const values = [...progress.values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
   const good = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-  return Math.max(0, good - (await stillMade(db, header.id)))
+  return Math.max(0, good - (await stillMade(db, header.id))) + (await garmentsAtQuality(db, header.id))
 }
 
 /** Garments the quality step calls good whose basket has a step of making added after it that nobody did yet: they are not finished. */
@@ -257,7 +263,7 @@ export const planOf = (row: InspectionRow): SamplingPlan => ({
 })
 
 /** One inspection as every screen shows it: its plan, checklist, defects, the result now (computed) and the decision. */
-export function inspectionView(row: InspectionRow, defects: readonly DefectRow[], context: { readonly number: string; readonly seq: number; readonly names?: ReadonlyMap<string, string>; readonly now?: Date; readonly planned?: PlannedView | null }) {
+export function inspectionView(row: InspectionRow, defects: readonly DefectRow[], context: { readonly number: string; readonly seq: number; readonly names?: ReadonlyMap<string, string>; readonly baskets?: ReadonlyMap<string, string>; readonly now?: Date; readonly planned?: PlannedView | null }) {
   const plan = planOf(row)
   // B-W2b-97: on a plan, the checks' answers are the results (written into `checklist` at the decision).
   const checklist = context.planned && row.status === 'OPEN' ? checklistAnswers(context.planned.checklist) : checklistAnswers(row.checklist)
@@ -289,6 +295,8 @@ export function inspectionView(row: InspectionRow, defects: readonly DefectRow[]
     /** W2a: who it is assigned to (inside one inspection a worker is named). */
     assigned: assignedView(row, context.names, true),
     /** B-W2b-17: by when it is due (the office sets it while OPEN) and whether it is past it. */
+    /** The baskets it looks at (a lot): they go on when it passes. */
+    baskets: lotBasketsOf(row.lotBaskets).map(({ bundleId, garments }) => ({ bundleId, code: context.baskets?.get(bundleId) ?? null, garments })),
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
     overdue: inspectionOverdue(row, context.now ?? new Date()),
     notMakerStatement: row.notMakerStatement,
@@ -321,7 +329,9 @@ export async function plannedOf(db: Reader, row: InspectionRow): Promise<Planned
 }
 
 async function viewOf(db: Reader, row: InspectionRow, number: string) {
-  return inspectionView(row, await readDefects(db, [row.id]), { number, seq: await seqOf(db, row), names: await assigneeNames(db, [row]), planned: await plannedOf(db, row) })
+  const ids = lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId)
+  const baskets = new Map((ids.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, code: true } })).map((bundle) => [bundle.id, bundle.code]))
+  return inspectionView(row, await readDefects(db, [row.id]), { baskets, number, seq: await seqOf(db, row), names: await assigneeNames(db, [row]), planned: await plannedOf(db, row) })
 }
 
 // ---- open --------------------------------------------------------------------------------------------------------------------------
@@ -345,6 +355,8 @@ export async function qualityNumber(tools: CommandTools, kind: 'INSPECTION' | 'R
 export interface OpenBody extends Partial<SamplingPlan> {
   readonly workOrderId: string
   readonly lotSize: number
+  /** The baskets it looks at (./lot-baskets.ts); left out: all that wait, when the lot is as many. */
+  readonly basketIds?: readonly string[] | undefined
   readonly note?: string | null | undefined
   /** W2a: the office assigns it at once (never a maker; ./assign.ts). */
   readonly assigneeId?: string | null | undefined
@@ -477,6 +489,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
   const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
   await passChecks(tools, lotCheck ? [lotCheck] : [], override)
+  const looks = work.bundleId ? null : await lotBasketsFor(tx, { workOrderId: header.id, lotSize: sampling.plan.lotSize, named: body.basketIds, now })
   const signer = signerOf(context)
   const id = newId()
   const number = await qualityNumber(tools, 'INSPECTION', header.companyId, { type: 'Inspection', id })
@@ -507,6 +520,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
       assignedInspectorWorkerId: assignee.workerId,
       dueAt,
       bundleId: work.bundleId ?? null,
+      ...(looks && looks.kept.length > 0 ? { lotBaskets: looks.kept as unknown as Prisma.InputJsonValue } : {}),
       note: body.note?.trim() || null,
       createdAt: now,
       updatedAt: now,
@@ -526,6 +540,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
       number,
       workOrderId: header.id,
       ...(work.bundleId ? { bundleId: work.bundleId } : {}),
+      ...(looks && looks.codes.length > 0 ? { baskets: looks.codes } : {}),
       status: 'OPEN',
       inspector: postedBy(context),
       ...(isAssigned(assignee) ? { assigned: assignee } : {}),
@@ -544,6 +559,8 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
 
 export interface UpdateBody extends Partial<SamplingPlan> {
   readonly version: number
+  /** Other baskets than the ones it was opened for (./lot-baskets.ts). */
+  readonly basketIds?: readonly string[] | undefined
   readonly checklist?: readonly ChecklistAnswer[] | undefined
   readonly note?: string | null | undefined
   readonly notMakerStatement?: boolean | undefined
@@ -594,6 +611,7 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     ]
     if (problems.length > 0) throw invalid('The inspection is not valid.', problems)
     await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
+    const looks = before.bundleId === null && (body.basketIds !== undefined || plan.lotSize !== was.lotSize) ? await lotBasketsFor(tx, { workOrderId: header.id, lotSize: plan.lotSize, named: body.basketIds, now }) : null
     const data: Prisma.InspectionUpdateInput = {
       lotSize: plan.lotSize,
       sampleSize: plan.sampleSize,
@@ -605,6 +623,7 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
       ...(body.checklist ? { checklist: checklistOf(body.checklist) } : {}),
       ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}),
       ...(body.notMakerStatement !== undefined ? { notMakerStatement: body.notMakerStatement } : {}),
+      ...(looks ? { lotBaskets: looks.kept as unknown as Prisma.InputJsonValue } : {}),
       ...takeOver(context, before),
       version: { increment: 1 },
       updatedAt: now,
@@ -748,7 +767,13 @@ async function planDecision(db: Reader, row: InspectionRow, header: LabelHeader,
   return { checklist, problems, digest, inspected }
 }
 
-export async function decideInspection(caller: CommandCaller, inspectionId: string, body: DecideBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
+export async function decideInspection(
+  caller: CommandCaller,
+  inspectionId: string,
+  body: DecideBody,
+  /** `passed`: what follows a whole lot that passed, in the same command (production/baskets/passed-lot.ts: its baskets go on). */
+  options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined; readonly passed?: ((context: Inspector, header: LabelHeader, lot: { readonly id: string; readonly baskets: readonly LotBasket[] }) => Promise<(tools: CommandTools) => Promise<() => Promise<void>>>) | undefined },
+) {
   const context = inspectorOf(caller)
   const { inspection, header } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
   assertOwnInspection(context, inspection)
@@ -774,7 +799,13 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
   if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues)
   const identity = await callerIdentity(caller)
   await options.sign()
-  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, (tools) => decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body))
+  const goesOn = body.result === 'PASS' && inspection.bundleId === null ? await options.passed?.(context, header, { id: inspection.id, baskets: lotBasketsOf(inspection.lotBaskets) }) : undefined
+  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
+    const goOn = await goesOn?.(tools)
+    const signed = await decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body)
+    await goOn?.()
+    return signed
+  })
   return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
 }
 
