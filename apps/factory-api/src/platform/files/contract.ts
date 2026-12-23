@@ -1,3 +1,4 @@
+import { overrideField } from '@nexus/factory-domain/core/contracts'
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { FILE_AUDIENCES, FILE_KINDS, FILE_SCAN_STATUSES, FILE_STATUSES, QUARANTINE_REASONS, RECORD_TYPE } from './rules'
@@ -76,6 +77,8 @@ export const useOnContract = defineContract({
     recordId: id(),
     /** Default office only. Shared outside: only with the target record's own customer or supplier. */
     visibility: z.array(z.enum(FILE_AUDIENCES)).max(FILE_AUDIENCES.length).optional(),
+    /** A person's yes to a file the factory has already (409 override/SAME_FILE_KNOWN without it). */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ file: fileView }) },
 })
@@ -131,6 +134,8 @@ export const requestUploadContract = defineContract({
     measurementSheet: z.boolean().optional(),
     /** B-CP-014: "This file shows prices" — then only people who see prices open it (never for a floor). */
     priced: notMoney(z.boolean()).optional(),
+    /** A person's yes to a file the factory has already (409 override/SAME_FILE_KNOWN without it). */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ file: fileView, upload: presignedView }) },
 })
@@ -153,6 +158,8 @@ export const setVisibilityContract = defineContract({
     floorSiteId: id().nullable().optional(),
     partyId: id().nullable().optional(),
     version: version(),
+    /** A person's yes to a file the factory has already (409 override/SAME_FILE_KNOWN without it). */
+    override: overrideField().optional(),
   }),
   response: one,
 })

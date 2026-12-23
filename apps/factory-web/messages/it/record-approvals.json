@@ -82,8 +82,10 @@
       "notFound": "Questo record non c'è più.",
       "rateLimited": "Troppi tentativi. Aspettate qualche minuto e riprovate.",
       "unavailable": "Il servizio non risponde. Riprovate tra poco.",
-      "failed": "Non siamo riusciti a fare la richiesta. Riprovate."
-    }
+      "failed": "Non siamo riusciti a fare la richiesta. Riprovate.",
+      "sameFile": "Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Prendetene un altro, o chiedete a un collega che può condividere i file."
+    },
+    "replaces": "Una dello stesso tipo aspetta già la loro risposta: questa prende il suo posto, e rispondono solo a questa."
   },
   "link": {
     "title": "Il link per {label}",

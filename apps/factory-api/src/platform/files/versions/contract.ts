@@ -1,3 +1,4 @@
+import { overrideField } from '@nexus/factory-domain/core/contracts'
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { fileView, presignedView } from '../contract'
@@ -23,6 +24,8 @@ export const requestVersionContract = defineContract({
     visibility: z.array(z.enum(FILE_AUDIENCES)).max(FILE_AUDIENCES.length).optional(),
     floorSiteId: id().nullable().optional(),
     partyId: id().nullable().optional(),
+    /** A person's yes to a file the factory has already (409 override/SAME_FILE_KNOWN without it). */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ file: fileView, upload: presignedView }) },
 })

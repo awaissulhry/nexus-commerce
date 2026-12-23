@@ -163,6 +163,8 @@
   },
   "refusal": {
     "NAMES_OTHER_CUSTOMER": "Queste parole nominano un altro cliente. Cambiale, o inviale lo stesso.",
+    "SAME_FILE_ASK": "Lo stesso file è già in fabbrica. È giusto per {customer}?",
+    "SAME_FILE_HERE": "Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Chiedi a un collega che può condividere i file.",
     "NAMES_A_PRICE": "Queste parole sembrano un prezzo. Cambiale, o inviale lo stesso.",
     "NO_PORTAL": "Nessuno di {customer} legge questo ordine nel portale: scrivi un’e-mail.",
     "changed": "Nel frattempo è già stata data una risposta, o è stato ripreso.",

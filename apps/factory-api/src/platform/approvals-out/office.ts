@@ -24,13 +24,13 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
+import { passKnownContent } from '../files/known-content'
 import { takeQuestionFilesBack } from '../files/question-files'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
-import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
@@ -534,7 +534,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
 
   const facts = await request.withClient(async (client) => {
     const allowed = await adapter.fileRecords(client, body.recordId)
-    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
+    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, sha256: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
     const contact = body.contactId ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
@@ -592,7 +592,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // owr-ov-a7 (BLOCKS A47, the override kit): one of the same kind waits — passed with the reason (ONE passChecks), it is
       // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
-      await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
+      // The same picture may lie on another customer's record: a copy names its source, a second upload does not (../files/known-content.ts).
+      await passKnownContent(tools, facts.files, partyId, body.override, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [])
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
       // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.

@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { pricedFileProblem } from '@nexus/factory-domain/files/priced'
 import { hideAnswer, showAnswer, type ShowTo } from '@nexus/factory-domain/threads/chat/floor-bridge'
@@ -34,7 +35,7 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
  *   twice    shown already (also by a press at the same moment): the same answer, nothing written. Changed by somebody in between and
  *            still waiting: the usual version conflict
  */
-export async function showBridgeFile(caller: CommandCaller, groupId: string, fileId: string, input: { readonly to: ShowTo; readonly version: number }, idempotencyKey?: string): Promise<FileView> {
+export async function showBridgeFile(caller: CommandCaller, groupId: string, fileId: string, input: { readonly to: ShowTo; readonly version: number; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<FileView> {
   const { bridge, file } = await bridgeFileOf(caller, groupId, fileId)
 
   const answer = showAnswer(file, input.to)
@@ -56,7 +57,7 @@ export async function showBridgeFile(caller: CommandCaller, groupId: string, fil
     partyId: input.to === 'brand' ? bridge.partyId : file.partyId,
   })
   try {
-    return await writeSharing(caller, file, sharing, { name: 'threads.chatBridge.showFile', input: { groupId: bridge.groupId, fileId: file.id, ...input }, version: input.version, idempotencyKey })
+    return await writeSharing(caller, file, sharing, { name: 'threads.chatBridge.showFile', input: { groupId: bridge.groupId, fileId: file.id, ...input }, version: input.version, idempotencyKey, override: input.override })
   } catch (error) {
     if (!(error instanceof StaleVersionError)) throw error
     const now = await readOfficeReached(caller, file.id)

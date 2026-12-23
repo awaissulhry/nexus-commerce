@@ -31,6 +31,8 @@
     "floorPrice": "“{found}” sembra un prezzo. Il reparto non legge mai i prezzi.",
     "floorOver": "Questo lavoro è finito: il reparto non legge più note nuove. Togli la risposta per scrivere al lavoro ancora in corso",
     "namesOther": "Il testo nomina un altro cliente: cambialo, oppure spunta «Questo testo non nomina altri clienti».",
+    "sameFile": "Lo stesso file è già in fabbrica. È giusto per {party}?",
+    "sameFileStays": "Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Toglilo, o chiedi a un collega che può condividere i file.",
     "crossed": {
       "office": "L’hai scritto per l’ufficio. Lo invii a {party}?",
       "floor": "L’hai scritto per il reparto. Lo invii a {party}?"
@@ -88,6 +90,9 @@
   },
   "amount": {
     "add": "Importo"
+  },
+  "sameFile": {
+    "tick": "Sì, è giusto per {party}"
   },
   "namesOther": {
     "tick": "Questo testo non nomina altri clienti",

@@ -1,11 +1,13 @@
 'use client'
 
 import { KIND_RULES, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
+import { REPLACES_WAITING } from '@nexus/factory-domain/approvals-out/rules'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select } from '@nexus/ui/primitives'
 import { DateTimeField, Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { LOCALE_NAMES, LOCALES } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { ASK_LIMITS, latestDueAt, type ApprovalsPanelActions, type ApprovalsPanelModel } from '../model'
 
 /**
@@ -106,6 +108,12 @@ export function AskDialog({ model, actions }: { model: ApprovalsPanelModel; acti
           </Select>
         </Field>
       </div>
+      <DoItAnywayWindow
+        open={(ask.warnings ?? null) !== null}
+        onClose={() => actions?.onWarningsClose?.()}
+        warnings={(ask.warnings ?? []).map((warning) => (warning.code === REPLACES_WAITING ? { ...warning, words: t('ask.replaces') } : warning))}
+        act={{ words: t(draft.send ? 'ask.goMail' : 'ask.goLink'), run: (override) => actions?.onSend?.(override), busy: model.busy }}
+      />
     </Modal>
   )
 }
