@@ -230,7 +230,8 @@ export async function portalStatement(request: FastifyRequest, query: StatementQ
     })),
     openItems: data.openItems.map((invoice) => {
       const dueDate = firstOpenDueDate(invoice.instalments) ?? invoice.issueDate
-      return { invoiceId: invoice.id, number: invoice.number, dueDate, open: asMoney('price', invoice.instalments.reduce((sum, entry) => sum + entry.open, 0)), daysLate: Math.max(0, daysBetween(dueDate, statement.to)) }
+      // Nobody agreed on a day: none is said, and nothing is late.
+      return { invoiceId: invoice.id, number: invoice.number, dueDate: invoice.dueDateKnown ? dueDate : null, open: asMoney('price', invoice.instalments.reduce((sum, entry) => sum + entry.open, 0)), daysLate: invoice.dueDateKnown ? Math.max(0, daysBetween(dueDate, statement.to)) : 0 }
     }),
   }
 }
@@ -244,7 +245,7 @@ export async function portalStatementPdf(request: FastifyRequest, query: Stateme
     customer: { name: data.customer.legalName, code: data.customer.code, address: addressOf(data.customer.address), vatNumber: data.customer.vatNumber },
     currency: data.currency,
     statement: data.statement,
-    open: data.ageing,
+    open: data.paper,
     printedOn: businessDate(now),
     note: null,
   })

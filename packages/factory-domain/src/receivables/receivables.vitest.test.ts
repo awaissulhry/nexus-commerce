@@ -8,7 +8,7 @@ import { effectiveSettings, interestProblems, ladderJson, ladderOf, ladderProble
 import { addToAgeing, bucketOf, emptyAgeing, firstOpenDueDate, instalmentsOf, openInstalments, statementOf, type Movement } from './ledger'
 import { RECEIVABLES_PERMISSIONS } from './permissions'
 import { halfYearStartOf, missingHalfYears, rateProblems, statutoryInterest, statutoryRateOf, statutoryRateWords, type ReferenceRate } from './interest'
-import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
+import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice, askedAlready, HEARD_REASON } from './reminders'
 import { reminderLanguageOf, reminderText } from './wording'
 
 const LADDER: LadderStep[] = [
@@ -126,6 +126,28 @@ describe('the reminder ladder', () => {
     expect(said(passOn('2026-11-12', { leftOn: '2026-10-20' }))).toEqual([[3], []])
     expect(said(passOn('2026-10-20', { mail: 'NOT_HEARD' }))).toEqual([[2], []])
     expect(coveredLevel('a', [{ ...reminder('r1', 2, 'SENT', ['a'], 400), mail: 'NOT_HEARD' }])).toBe(0)
+  })
+
+  it('takes back a prepared step whose earlier mail goes after all; one written by hand only when that mail left after it', () => {
+    const said = (sent: Partial<KnownReminder>, open: Partial<KnownReminder> = {}, invoices = [invoice('a', '2026-10-01', 400)]) =>
+      planLadder({ ladder: LADDER, today: '2026-10-20', invoices, reminders: [{ ...reminder('r1', 2, 'SENT', ['a'], 400), preparedOn: '2026-10-09', ...sent }, { ...reminder('r2', 2, 'PREPARED', invoices.map((row) => row.id), invoices.length * 400), preparedOn: '2026-10-12', ...open }], minimumAmount: null, interest: { mode: 'NONE', agreedPct: null }, prepare: false }).cancel.map((entry) => entry.reason)
+    expect(said({ mail: 'NOT_HEARD' })).toEqual([])
+    expect(said({ mail: 'WAITS' })).toEqual([HEARD_REASON])
+    expect(said({})).toEqual([HEARD_REASON])
+    // Another step, or an invoice the first one did not name: both have something to say.
+    expect(said({ level: 1 })).toEqual([])
+    expect(said({}, {}, [invoice('a', '2026-10-01', 400), invoice('b', '2026-10-01', 400)])).toEqual([])
+    // A person wrote the second one: their word stands, unless the first one left after they wrote it.
+    const written = { byHand: true, preparedOn: '2026-10-18' }
+    expect(said({ sentOn: '2026-10-10' }, written)).toEqual([])
+    expect(said({ sentOn: '2026-10-10', leftOn: '2026-10-19' }, written)).toEqual([HEARD_REASON])
+    expect(said({ mail: 'WAITS' }, written)).toEqual([HEARD_REASON])
+    // Its own mail failed and another one was pressed that day or later: sending the failed one again would be the second.
+    const failed = { ...reminder('r2', 2, 'SENT', ['a'], 400), byHand: true, preparedOn: '2026-10-12', sentOn: '2026-10-13' }
+    const other = (sentOn: string) => [{ ...reminder('r3', 2, 'SENT', ['a'], 400), byHand: true, preparedOn: '2026-10-12', sentOn }]
+    const byId = new Map([['a', invoice('a', '2026-10-01', 400)]])
+    expect(askedAlready(failed, other('2026-10-13'), byId, LADDER)).toBe(true)
+    expect(askedAlready(failed, other('2026-10-11'), byId, LADDER)).toBe(false)
   })
 
   it('prepares one reminder per level due when a timer fires, jumping the levels passed; timers for what comes next', () => {
