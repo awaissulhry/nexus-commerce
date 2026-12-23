@@ -21,6 +21,9 @@ interface Parsed {
 }
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^'"]*?\sfrom\s*)?['"](\.[^'"]+)['"]/gm
 
+/** The code without its comments (a quote mark in one would hide what stands after it); what stands in quotes stays as it is. */
+const withoutComments = (text: string): string => text.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (_all, quoted: string | undefined) => quoted ?? '')
+
 export function readProgramLists(src: string): { readonly of: (entries: readonly string[]) => ReadonlySet<string>; readonly unknown: readonly string[] } {
   const parsed = new Map<string, Parsed>()
   const fileOf = new Map<string, string | null>()
@@ -33,7 +36,7 @@ export function readProgramLists(src: string): { readonly of: (entries: readonly
   const parse = (file: string): Parsed => {
     let known = parsed.get(file)
     if (!known) {
-      const text = readFileSync(file, 'utf8')
+      const text = withoutComments(readFileSync(file, 'utf8'))
       const imports = [...text.matchAll(IMPORT)].flatMap((hit) => find(file, hit[1]!) ?? [])
       const names = [...text.matchAll(/^readsLists\(([^)]*)\)/gm)].flatMap((hit) => hit[1]!.split(',').map((one) => one.trim()).filter(Boolean))
       parsed.set(file, (known = { imports, names, text }))

@@ -68,8 +68,8 @@ describe('owb-po-lm5 — the top bar', () => {
 
 describe('owb-po-lm5 — the teal accent (design `.app.portal.brand`), DS tokens only', () => {
   it('the portal’s primary is teal while it is shown — the rail’s active tile, the primary buttons, the logo tile', () => {
-    expect(css).toMatch(/:root:has\(\.fw-portal\) \{\s*--nds-primary: color-mix\(in srgb, var\(--nds-cyan-700\), var\(--nds-green-700\)\);/)
-    expect(css).toMatch(/\.dark:has\(\.fw-portal\) \{\s*--nds-primary:/)
+    expect(css).toMatch(/:root\[data-fw-door='portal'\] \{\s*--nds-primary: color-mix\(in srgb, var\(--nds-cyan-700\), var\(--nds-green-700\)\);/)
+    expect(css).toMatch(/\.dark\[data-fw-door='portal'\] \{\s*--nds-primary:/)
     expect(css).toMatch(/\.fw-ptop-mark \{[^}]*background: var\(--nds-primary\);/)
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })

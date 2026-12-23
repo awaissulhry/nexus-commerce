@@ -411,7 +411,7 @@ describe('who has the month after its export', () => {
 
   it('the office reads by name who has it on their page; with nobody, that it hands the files over itself', () => {
     expect(made(['Marta Esempio', 'Ugo Esempio'], 'en')).toContain('On the accountant&#x27;s page now, and told: Marta Esempio and Ugo Esempio.')
-    expect(made(['Marta Esempio'], 'it')).toContain('Già sulla pagina del commercialista, e avvisati: Marta Esempio.')
+    expect(made(['Marta Esempio'], 'it')).toContain('Già sulla pagina del commercialista. Avvisati: Marta Esempio.')
     expect(made([], 'en')).toContain('Download the files and hand them to the accountant')
   })
 })

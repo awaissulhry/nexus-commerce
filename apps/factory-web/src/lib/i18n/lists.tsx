@@ -71,11 +71,14 @@ export function useListsNamed(lists: readonly string[]): void {
   if (named) for (const name of listNames(language, lists)) named.add(name)
 }
 
-/** False while one of the lists is on its way; the part draws again when all are here. */
-export function useListsHere(language: Locale | FloorLocale, lists: readonly string[]): boolean {
+/**
+ * False while one of the lists is on its way; the part draws again when all are here. With them come the lists that the page's programs read by
+ * themselves; `alone`: not those, for one list in a language that is not the page's (words-in.ts).
+ */
+export function useListsHere(language: Locale | FloorLocale, lists: readonly string[], { alone = false }: { readonly alone?: boolean } = {}): boolean {
   // The programs that are here when it is drawn first; one that comes later has its own parts, which bring theirs.
   const [programs] = useState(programLists)
-  const names = listNames(language, [...lists, ...programs])
+  const names = listNames(language, alone ? lists : [...lists, ...programs])
   // The page being made now: what it reads from here on is noted as its own.
   noteListsInto(useContext(Named))
   const takingOver = useTakingOver()

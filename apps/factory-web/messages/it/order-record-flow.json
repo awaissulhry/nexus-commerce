@@ -42,6 +42,8 @@
   },
   "mockup": {
     "alt": "Il mockup di {number}",
+    "approvedTitle": "La grafica approvata non è ancora su nessuna riga",
+    "approvedSub": "Allega la sua pagina alla riga: solo allora la pagina si stampa.",
     "noneTitle": "Nessun mockup ancora",
     "noneSub": "Un PDF A4, un JPG o un PNG. Può arrivare più tardi.",
     "attach": "Allega un mockup"
@@ -166,6 +168,7 @@
       "words": "La grafica e il modello possono iniziare."
     },
     "stopAsk": "Questo non lo puoi decidere tu. Chiedi a chi può.",
+    "stopAskWho": "Questo non lo puoi decidere tu. Chiedi a {who}.",
     "size": {
       "title": "Riga {line} · Quale taglia?",
       "words": "Il cliente ha scritto “{words}”. Non è una delle nostre taglie.",
@@ -275,7 +278,7 @@
     "becomesMeasured": {
       "title_one": "Riga {seqs}: un capo si fa su misura",
       "title_other": "Righe {seqs}: dei capi si fanno su misura",
-      "words": "La loro persona ha mandato un foglio di misure. Ognuno ha una riga propria e si taglia secondo quel foglio."
+      "words": "Abbiamo il foglio di misure della persona. Ogni capo ha una riga propria e si taglia secondo quel foglio."
     },
     "yesWhenPriced": {
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
@@ -936,6 +939,7 @@
       "CONFIRMED": "Confermato",
       "PRINTED": "Stampato",
       "IN_PRODUCTION": "In produzione",
+      "part": "{step}: {count} di {of}",
       "QUALITY": "Controllo qualità",
       "PACKED": "Imballato",
       "SHIPPED": "Spedito"

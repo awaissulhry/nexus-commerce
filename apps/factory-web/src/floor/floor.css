@@ -4,6 +4,17 @@
  * the floor kit paints it (`--nds-<tone>-text` on `--nds-<tone>-soft`, the stripe in `--nds-<tone>`). No raw colour.
  */
 
+/* ── the head with the red Help never leaves the screen ───────────────────────────────────────────────────────────────
+   Only the middle of the frame scrolls. A text that is hidden for the eye stands `absolute`: without this it belonged to the frame and not to the
+   middle that scrolls, so it made the page itself longer than the screen, and a jump to a field pushed the head out of it, for good.
+   1. what stands in the middle belongs to the middle; 2. the frame that fills the screen shows nothing outside itself, so nothing can move it. */
+.nds-floor-frame-main {
+  position: relative;
+}
+.nds-floor-frame[data-fill='true'] {
+  overflow: clip;
+}
+
 /* ── header: the brand before a sign-in, the title with the station under it ─────────────────────────────────────── */
 .fw-floor-brand {
   display: inline-flex;

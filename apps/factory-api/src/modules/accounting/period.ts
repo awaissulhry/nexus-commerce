@@ -104,7 +104,10 @@ function totalsOf(pkg: AccountingPackage, facts: PeriodFacts) {
     case 'YEAR_END_STOCK': {
       const by = new Map<string | null, number>()
       for (const row of facts.yearEnd?.valuation ?? []) by.set(row.currency, (by.get(row.currency) ?? 0) + row.value)
-      return { priceTotals: [], costTotals: [...by.entries()].map(([currency, value]) => cost('VALUE', currency, value)) }
+      // Broken goods whose money came back: said beside the total, never in it.
+      const apart = new Map<string | null, number>()
+      for (const row of facts.yearEnd?.valuation ?? []) if (row.moneyBack) apart.set(row.currency, (apart.get(row.currency) ?? 0) + row.moneyBack.value)
+      return { priceTotals: [], costTotals: [...[...by.entries()].map(([currency, value]) => cost('VALUE', currency, value)), ...[...apart.entries()].map(([currency, value]) => cost('MONEY_BACK', currency, value))] }
     }
     // B-W2b-408: per kind (COST_OF_SALES, VARIANCE, PPV) and currency; the VAT registers' VAT of sales, of purchases and due.
     case 'COST_OF_SALES':

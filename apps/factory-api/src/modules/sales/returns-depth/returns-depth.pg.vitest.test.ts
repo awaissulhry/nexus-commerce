@@ -254,7 +254,11 @@ describe('serial, size and lot on every return line, from the shipment (SAL-336)
   it('the dock scans the garment’s serial label: its line gets the serial and the lot (no price in the answer)', async () => {
     const current = await depthOf(redRma.id)
     expect((await refused('dock', 'POST', `/sales/returns/${redRma.id}/garments/scan`, { version: current.version, code: 'NOT-A-SERIAL' }, 404)).message).toBe('Serial NOT-A-SERIAL is not a garment of this return: put it aside and tell customer service.')
+    // Two garments of one size are two rows: the one above names another garment already, so this one goes to the row that names none yet.
+    const twin = newId()
+    await force(`INSERT INTO "ReturnLine" SELECT * FROM jsonb_populate_record(NULL::"ReturnLine", (SELECT to_jsonb(l) || $1::jsonb FROM "ReturnLine" l WHERE l.id = $2))`, [JSON.stringify({ id: twin, seq: 5, garmentSerial: 'ANOTHER-SERIAL' }), redLine.id])
     const scanned = await ok('dock', 'POST', `/sales/returns/${redRma.id}/garments/scan`, { version: current.version, code: serial })
+    await force('DELETE FROM "ReturnLine" WHERE id = $1', [twin])
     expect(scanned).toEqual({ line: { id: redLine.id, seq: 10, garmentSerial: serial, garmentBatch: 'SEED-BT-0001' }, named: 'SERIAL_AND_LOT', words: `Line 10: serial ${serial}, batch SEED-BT-0001.`, changed: true, version: current.version + 1 })
     expect((await events('return.garment_named', redRma.id)).at(-1)?.payload).toMatchObject({ via: 'DOCK', lineIds: [redLine.id] })
   })

@@ -44,6 +44,8 @@ export interface MissingNames {
   readonly certificates?: readonly string[]
   /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
   readonly planned?: boolean
+  /** false: this person reads no money, so no price that is missing either (it stops no print). */
+  readonly readsMoney?: boolean
   /** How many materials the read of the stock names as short. */
   readonly short?: number
 }
@@ -65,7 +67,7 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
   if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
-  const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
+  const price: MissingRow[] = names.readsMoney !== false && open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   // The customer's wish is read first.
   const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
   return [...[...byCode.values()].sort((a, b) => place(a) - place(b)), ...price]

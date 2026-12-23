@@ -382,6 +382,7 @@
       },
       "payables": {
         "yesAsked": "La fattura {record} di {title} aspetta il tuo sì",
+        "claimSettled": "Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso",
         "yesSaid": "{actor} ha detto sì alla fattura {record} di {title}: si può pagare",
         "noSaid": "{actor} ha detto no alla fattura {record} di {title}: il motivo è lì"
       },
@@ -540,7 +541,8 @@
       "returns": {
         "here": "{customer}: la merce del reso {record} è arrivata ({pieces})",
         "notHere": "{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})",
-        "customerAsks": "{customer} vuole restituire qualcosa: {record}"
+        "customerAsks": "{customer} vuole restituire qualcosa: {record}",
+        "customerSent": "{customer} ha rispedito la merce: {record} è in viaggio"
       }
     },
     "fallback": "Novità su {record}",

@@ -83,7 +83,8 @@
     "size": "{size} × {count}",
     "more_one": "and {count} more size",
     "more_other": "and {count} more sizes",
-    "sheet": "{file} came. Fill the lines from it.",
+    "sheet_one": "{files} came. Fill the lines from it.",
+    "sheet_other": "{count} sheets of measures came: {files}. Fill the lines from them.",
     "change": "Change…",
     "fill": "Fill the lines…"
   },

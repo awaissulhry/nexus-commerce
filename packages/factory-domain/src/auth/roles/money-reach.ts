@@ -100,7 +100,8 @@ export function moneyReachIssues(path: string, names: MoneyReachNames, more = 0)
     { path: `${at}/grains`, message: names.grains.join(' ') },
     { path: `${at}/limited`, message: names.limited.name, label: names.limited.key },
     { path: `${at}/wider`, message: names.wider.name, label: names.wider.key },
-    ...(names.person === undefined ? [] : [{ path: `${at}/person`, message: names.person }, { path: `${at}/more`, message: String(more) }]),
+    ...(names.person === undefined ? [] : [{ path: `${at}/person`, message: names.person }]),
+    ...(names.person === undefined && more === 0 ? [] : [{ path: `${at}/more`, message: String(more) }]),
   ]
 }
 

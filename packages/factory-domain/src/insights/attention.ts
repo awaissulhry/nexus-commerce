@@ -1,5 +1,5 @@
 import { ACCOUNTING_EXPORT } from '../accounting/permissions'
-import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -22,7 +22,7 @@ import type { BusinessDate } from '../core/time'
 import type { EventType } from '../events/catalogue'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '../invoicing/permissions'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '../privacy/permissions'
-import { PRIVACY_REQUESTS_MANAGE } from '../privacy/retention/permissions'
+import { PRIVACY_REQUESTS_MANAGE, PRIVACY_REQUESTS_VIEW } from '../privacy/retention/permissions'
 import { PRODUCT_BOM_RELEASE } from '../product/bom/permissions'
 import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
@@ -98,6 +98,8 @@ export const ATTENTION_KINDS = [
   // B-W2b-190 (SAL-074 "portal orders arrive as requests"): order requests customers sent from the portal, waiting for the
   // office to make the order or a quote from them, or to refuse them; in the Approvals tile, decided on the request's record.
   'PORTAL_ORDER_REQUEST',
+  // A return a customer asked for (from the portal or a claim link) that nobody answered: for who answers their returns, until our yes or no.
+  'RETURN_REQUEST',
   // B-W2b-183 (design home.approvals "every request that needs my yes", portal.customer.orders conn "the change request
   // lands" in the office): a customer's change or cancel request from the portal, waiting for the office's answer.
   'ORDER_CHANGE_REQUEST',
@@ -169,6 +171,9 @@ export const ATTENTION_KINDS = [
   // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
   // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
   'SUPPLIER_INVOICES',
+  // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
+  // they do.
+  'DATA_ASKED',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -259,11 +264,11 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   INVOICE_SDI: rule({
     kind: 'INVOICE_SDI',
     category: 'ALERT',
-    label: 'Invoices SDI rejected or did not take, not delivered, or without their files',
+    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued',
     view: INVOICES_VIEW,
     act: [INVOICES_ISSUE],
     decide: 'OPEN',
-    live: ['invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
+    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
   }),
   QUOTE_APPROVAL: rule({
     kind: 'QUOTE_APPROVAL',
@@ -333,9 +338,9 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Companies with privacy duties open',
     view: PRIVACY_VIEW,
-    act: [PRIVACY_MANAGE, PRIVACY_REQUESTS_MANAGE],
+    act: [PRIVACY_MANAGE],
     decide: 'OPEN',
-    live: ['privacy.notice_published', 'privacy.dpia_stored', 'privacy.request_changed'],
+    live: ['privacy.notice_published', 'privacy.dpia_stored'],
   }),
   STYLE_COMPLIANCE: rule({
     kind: 'STYLE_COMPLIANCE',
@@ -411,6 +416,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
     live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.open_again', 'portal_order_request.withdrawn'],
+  }),
+  // A customer's return that waits for our yes or no (modules/insights/sources/return-requests.ts); answered on the return.
+  RETURN_REQUEST: rule({
+    kind: 'RETURN_REQUEST',
+    category: 'APPROVAL',
+    label: 'Returns customers asked for, to answer',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_MANAGE],
+    decide: 'OPEN',
+    live: ['return_request.sent', 'return.authorised', 'return.status_changed'],
   }),
   // B-W2b-183: a customer's change or cancel request from the portal (modules/insights/sources/portal-change-requests.ts),
   // answered on the order (accept: the amendment or the cancel; refuse with words) by whoever manages the customer's orders.
@@ -580,6 +595,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [RECEIVABLES_REMINDERS_MANAGE],
     decide: 'OPEN',
     live: ['invoice.issued', 'payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'payment_reminder.prepared', 'payment_reminder.sent', 'payment_reminder.skipped', 'payment_reminder.cancelled', 'reminder_stop.changed'],
+  }),
+  // Work with an answer, not an alert for everybody: it stands in "Needs you" of whoever may give it (modules/insights/sources/data-asked.ts).
+  DATA_ASKED: rule({
+    kind: 'DATA_ASKED',
+    category: 'APPROVAL',
+    label: 'People who asked about their own data and wait for your answer',
+    view: PRIVACY_REQUESTS_VIEW,
+    act: [PRIVACY_REQUESTS_MANAGE],
+    decide: 'OPEN',
+    live: ['privacy.request_changed'],
   }),
   // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
   // so it is theirs alone (APPROVAL), never an alert for everybody. A purchase order left alone is also for who may send it.

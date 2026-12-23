@@ -46,6 +46,8 @@ export interface MockupPagesProps {
    * for its mockup (WhereCard); null or absent: not for this reader, or no line waits.
    */
   readonly attach?: ((file: File) => void) | null
+  /** The customer said yes to the order's design (MockupViewer). */
+  readonly approved?: boolean
 }
 
 /** owr-buildc-f5f6s (row 21): how many lines have their mockup — a new one (an attach, the order read again) draws the viewer anew. */
@@ -54,7 +56,7 @@ const mockupsOf = (lines: MockupPagesProps['lines']): number => lines.filter((li
 export function MockupPages(props: MockupPagesProps): ReactElement {
   const read = props.pagesRead ?? null
   const answer = read?.answer ?? null
-  if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} />
+  if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} approved={props.approved === true} />
   return <Pages {...props} pages={read.pages} drawn={read.drawn} placements={answer.placements} onPlaced={read.again} download={read.download} />
 }
 

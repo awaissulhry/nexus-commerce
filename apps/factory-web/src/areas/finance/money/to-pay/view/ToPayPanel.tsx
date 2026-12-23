@@ -10,6 +10,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, money, unitPrice } from '../../../_shared/model'
 import type { InvoiceMatch, SupplierInvoice } from '../../../payables/api'
+import { claimWords } from '../../../payables/claims/words'
 import { invoiceHref, refusalPhrase, type PayablesCan } from '../../../payables/model'
 import type { ToPayRow } from '../api'
 
@@ -74,6 +75,20 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
           <p className="fw-fin-hint" role="status">
             <Spinner size={14} /> {t('pay.reading')}
           </p>
+        )}
+        {row && row.claims.length > 0 && (
+          <Banner tone="warning" title={p('claims.title')}>
+            <ul className="fw-fin-list">
+              {row.claims.map((claim) => (
+                <li key={claim.id}>
+                  {claimWords(claim, row.currency, locale, p)}{' '}
+                  <Link className="fw-fin-link" href={`${prefix}/purchasing/claims/${claim.id}`}>
+                    {p('claims.open', { number: claim.number })}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Banner>
         )}
         {invoice?.dispute && <Banner tone="warning" title={t('look.youSaidNo')}>{invoice.dispute.reason}</Banner>}
         {invoice && (

@@ -1065,10 +1065,14 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   tests hold all). `WithMessages` names those a part draws with. **A file that reads words by itself** (`catalogueFor`, `messagesFor`, `CATALOGUE[…]`) says
   so at its top: `readsLists('change-log')` (`program-lists.ts`; a written name or a constant). The build reads that and the server names those lists in
   every page whose program imports the file (`page-lists-build.ts`), so a press finds its words, also when the network is gone. Never read words while a file
-  loads, and never those of one fixed language (`CATALOGUE.en`, `…WordsFor('it')`): a page in the other one has not got them. Words of another language (a
-  question to a customer in theirs) are brought in the press, before the act: `bringWordLists(language, lists)` (`bring.ts`). A list the floor draws belongs
+  loads, and never those of one fixed language (`CATALOGUE.en`, `…WordsFor('it')`): a page in the other one has not got them. A part that draws
+  in another language (a label in its customer's) takes `useWordsIn(language, list)` (`words-in.ts`); a press that writes in one (a question to a customer)
+  brings them before the act: `bringWordLists(language, lists)` (`bring.ts`). A list the floor draws belongs
   to `FLOOR_NAMESPACES` or `FLOOR_SHARED_LISTS` (`src/floor/tasks/routes.ts`): the phone holds them. `word-lists.vitest.test.ts` and
   `page-lists.vitest.test.ts` name the file that forgets; the console line `words: "…" was read before it came` turns the browser golden flow red.
+- **No rule asks the top of the page what is inside** (`:root:has(…)`, `body:has(…)`, `.fw-office-body:has(…)`): each part that comes or goes would make the
+  browser style the whole page again. For a rule that must also reach a window drawn at the body: the mark on the document, `[data-fw-door='office']`
+  (`src/lib/door-mark`; its test refuses the others; `@media print` is free).
 - A list whose rows open one kind of page names it with `<BringNext>` (`src/lib/next-page/`): its program and words come while the person reads.
 - Italian register: the office says "tu", the portal and the link pages say "voi" (#1618). A key only portal or link pages
   read is written in voi in its own catalogue. A key office screens read too keeps the office's word, and its portal word goes

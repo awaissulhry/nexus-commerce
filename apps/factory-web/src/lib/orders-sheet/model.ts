@@ -99,6 +99,8 @@ export interface OrdersSheetLine {
   leather?: { readonly options: readonly string[]; readonly picked: string | null } | null
   /** Row 39 (prototype sheet.js:100): the line's size file, its name and version — a chip that opens it. Absent or null: as before. */
   sizeFile?: { readonly id: string; readonly name: string; readonly version: number } | null
+  /** Every size file of the line, and the person it is of (absent: only `sizeFile`). */
+  sizeFiles?: readonly { readonly id: string; readonly name: string; readonly version: number; readonly of: string | null }[]
   /** Row 39 (prototype sheet.js:99-101): the reader may attach a size file (the paperclip) and take it out (×). Absent: neither. */
   attachSize?: boolean
   /** Row 41 (prototype sheet.js:128): the line's picture is a door "Open the mockup" (`mockup:<lineKey>`). Absent: the picture only. */

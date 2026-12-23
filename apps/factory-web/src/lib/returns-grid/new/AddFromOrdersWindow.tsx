@@ -8,12 +8,13 @@ import { Modal } from '../../i18n/ds-parts'
 import type { Locale } from '../../i18n/locales'
 import type { Translate } from '../../i18n/messages'
 import { say, type Door } from '../model'
+import { leftWords } from './cells'
 import { orderGroupsOf, type DeliveredItem, type DraftRow } from './model'
 import type { DeliveredRead } from './use-return-draft'
 
 /**
  * s4 (N29) — "Add from orders…": what was delivered, by order, ticked in one go from as many orders as needed; each ticked item becomes one
- * row with all the pieces that may still come back. An item asked already, or in a row already, stays in the list and says so.
+ * row with all the pieces that may still come back. An item asked already, or whole in other rows already, stays in the list and says so.
  */
 export interface AddFromOrdersWindowProps {
   readonly door: Door
@@ -86,11 +87,11 @@ export function AddFromOrdersWindow({ door, t, locale, delivered, rows, find = '
               <legend>
                 <Checkbox checked={all} disabled={free.length === 0} aria-label={t('new.pick.group', { order })} label={order} onChange={(event) => tick(free, event.target.checked)} />
               </legend>
-              {group.items.map(({ item, takenBy, free: can }) => (
+              {group.items.map(({ item, free: can }) => (
                 <div key={item.key} className={can ? 'fw-rgr-from-item' : 'fw-rgr-from-item is-held'}>
                   <Checkbox checked={ticked.has(item.key)} disabled={!can} label={item.size ? `${item.description} · ${item.size}` : item.description} onChange={(event) => tick([item.key], event.target.checked)} />
                   <span className="fw-rgr-from-facts">
-                    {takenBy !== null ? t('new.pick.inRow', { row: takenBy }) : item.canReturn < 1 ? t('new.pick.asked') : t('new.pick.left', { count: item.canReturn })}
+                    {leftWords(t, item, rows, null)}
                     {item.deliveredOn && <span className="fw-prs-muted"> · {t('new.pick.delivered', { date: formatDate(item.deliveredOn, { locale }) })}</span>}
                     {can && item.warning && <span className="fw-rgr-from-warn">{t(`new.pick.late.${door}`)}</span>}
                   </span>

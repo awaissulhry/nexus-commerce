@@ -337,6 +337,9 @@ describe('B-TH-273 — record pages without Messages: the conversation docks in 
   it('mail for messages says "as it happens" is the default beside its setting; a locked topic says why it is locked instead', () => {
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: false })).toBe('email.defaultInstant')
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: true })).toBeNull()
+    expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false })).toBe('email.returnsAtOnce')
+    expect(CATALOGUE.en.portal!['email.returnsAtOnce']).toContain('comes at once')
+    expect(CATALOGUE.it.portal!['email.returnsAtOnce']).toBeTruthy()
     expect(emailTopicNoteKey({ topic: 'DATES', locked: false })).toBeNull()
     expect(emailTopicNoteKey({ topic: 'NOT_A_TOPIC', locked: false })).toBeNull()
     expect(CATALOGUE.en.portal!['email.defaultInstant']).toContain('As it happens by default')

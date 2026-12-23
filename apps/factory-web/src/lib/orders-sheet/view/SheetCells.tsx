@@ -24,7 +24,7 @@ import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + bac
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
 import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, markOfferedOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
-import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
+import { lineTargetOf, sizeFilesOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
 import { productFaceOf } from '../../product-cell/model'
@@ -224,14 +224,21 @@ function MockupDoor({ line, words, onOpen, children }: { line: OrdersSheetLine |
  */
 function SizeFileParts({ line, t, onOpen, onSizeFile }: { line: OrdersSheetLine; t: Translate; onOpen: (target: string) => void; onSizeFile: ((lineKey: string, file: File) => void) | undefined }) {
   const input = useRef<HTMLInputElement>(null)
-  if (line.sizeFile) {
-    const file = line.sizeFile
+  const files = sizeFilesOf(line)
+  if (files.length > 0) {
+    // Of several, each says whose it is (its file's name stands in its words); they are taken out where the people are.
+    const several = files.length > 1
     return (
       <span className="fw-osh-sizefile">
-        <Pill tone="neutral" icon={<FileText size={11} aria-hidden />} title={t('part.sizeFileOpen', { name: file.name })} aria-label={t('part.sizeFileOpen', { name: file.name })} onClick={() => onOpen(lineTargetOf('sizeFile', line.key))}>
-          {file.name}
-        </Pill>
-        {line.attachSize && (
+        {files.map((file) => {
+          const words = t('part.sizeFileOpen', { name: file.of ? `${file.name} (${file.of})` : file.name })
+          return (
+            <Pill key={file.id} tone="neutral" icon={<FileText size={11} aria-hidden />} title={words} aria-label={words} onClick={() => onOpen(lineTargetOf('sizeFile', line.key, file.id))}>
+              {several && file.of ? file.of : file.name}
+            </Pill>
+          )
+        })}
+        {line.attachSize && !several && line.sizeFile && (
           <Button size="sm" variant="quiet" aria-label={t('part.sizeFileRemove')} title={t('part.sizeFileRemove')} onClick={() => onOpen(lineTargetOf('removeSize', line.key))}>
             <X size={14} aria-hidden />
           </Button>
@@ -608,7 +615,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       )
     case 'sizes':
       // owr-s5-f1011 (row 39): the size file's chip (and ×) when the door names it; else the sizes, and the paperclip for a reader who may.
-      if (line.sizeFile) {
+      if (sizeFilesOf(line).length > 0) {
         return (
           <span className="fw-osh-cellrow">
             <SizeFileParts line={line} t={t} onOpen={ctx.onOpen} onSizeFile={ctx.onSizeFile} />

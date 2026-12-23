@@ -350,7 +350,7 @@ describe('owr-b-12 B-1 — the office top bar and head as the design draws them'
     expect(draw('owner', { locale: 'it' })).toContain('<a href="#main-content" class="fw-skip">Vai al contenuto</a>')
     expect(en.indexOf('class="fw-skip"')).toBeLessThan(en.indexOf('<header'))
     expect(draw('window')).toContain('<a href="#main-content" class="fw-skip">Skip to content</a>')
-    expect(css).toMatch(/body:has\(\.fw-office\) > \.fw-skip \{\s*display: none;/)
+    expect(css).toMatch(/\[data-fw-door='office'\] body > \.fw-skip \{\s*display: none;/)
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].shell!['a11y.skipToContent'], locale).toBeTruthy()
   })
 })

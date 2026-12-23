@@ -12,6 +12,7 @@ import { kindOf } from '../../../platform/approvals/kinds'
 import { CREDIT_WITHOUT_RETURN_RECORD, creditChanges, withAskedCredit } from '../../../platform/approvals/kinds/credit-without-return'
 import { officeReturn } from '../returns/access'
 import { lockReturn, takenOutWords } from '../returns/rma'
+import { creditedBefore } from '../returns/before'
 import { currencyOf, LINE_COLUMNS, lineKeyOf, lineValue, soldFactsOf, type LineRow, type Reader } from '../returns/store'
 // s4 (N28, D6): the credit starts from the amount both sides agreed when it is not above the value.
 import { checkOfLines, proposalsOf } from '../returns/amounts-store'
@@ -59,7 +60,7 @@ async function lineFacts(db: Reader, returnId: string, lineId: string): Promise<
   if (line.removedAt !== null) throw new InvalidStateError(takenOutWords(line.seq))
   const sold = (await soldFactsOf(db, [line])).get(lineKeyOf(line))
   const task = await db.approvalTask.findFirst({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: CREDIT_WITHOUT_RETURN_RECORD, recordId: line.id, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, requestedAt: true } })
-  const value = lineValue(sold, line.quantity)
+  const value = lineValue(sold, line.quantity, (await creditedBefore(db, [line])).get(line.id))
   const agreed = checkOfLines([{ id: line.id, value }], (await proposalsOf(db, [returnId])).filter((row) => row.returnLineId === line.id)).get(line.id)
   const agreedAmount = agreed && value !== null && !agreed.aboveValue ? agreed.agreedAmount : null
   return { line, value, currency: currencyOf(sold), waiting: task ? { taskId: task.id, requestedAt: task.requestedAt } : null, agreed: agreedAmount }

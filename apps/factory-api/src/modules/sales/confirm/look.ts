@@ -8,7 +8,10 @@ import type { AddressShown } from '@nexus/factory-domain/parties/address-approva
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { officePeopleWho } from '../../../platform/auth/who-may'
+import { officePeopleWho, officePeopleWhoEach } from '../../../platform/auth/who-may'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
+import { ORDER_STOP_RIGHTS, type OrderStopCode } from '@nexus/factory-domain/sales/orders/order-stops'
 import { serverClock } from '../../../core/time'
 import { NAMES_MAX, setsPrices } from '../order-price/read'
 import { confirmStops, leatherAhead, printStops, type Ahead } from './ahead'
@@ -47,6 +50,9 @@ export function questionsOf(checks: readonly CheckResult[]): { readonly question
   }
 }
 
+/** The right that passes a stop, or that takes away what stops: a product that is not ready is made ready by who keeps the products. */
+const rightOf = (code: string) => (code === 'STYLE_ARCHIVED' || code === 'COLOURWAY_NOT_ACTIVE' || code === 'SIZE_NOT_OFFERED' ? PRODUCT_STYLES_MANAGE : (ORDER_STOP_RIGHTS[code as OrderStopCode] ?? null))
+
 /**
  * POST /sales/order-requests/:requestId/confirm/look — everything the Confirm would ask, BEFORE the press, for the same body: the Confirm's own
  * steps run in one transaction that is always rolled back (portal-ordering/office lookAtConfirmIn), so the window and the press never disagree.
@@ -61,11 +67,14 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
   const { questions, priceLater } = questionsOf(met.checks)
   const now = serverClock.now()
   return caller.withClient(async (client) => {
+    // What this person may not decide says who may.
+    const rights = new Map(questions.flatMap((question) => { const right = question.answer === 'STOP' ? rightOf(question.code) : null; return right ? [[question.code, right] as const] : [] }))
+    const deciders = rights.size > 0 ? await officePeopleWhoEach(client, context.tenantId, Object.fromEntries([...rights].map(([code, right]) => [code, (actor: Actor) => can(actor, right, scope)])), now) : {}
     const later = priceLater && !met.waits.some((wait) => wait.code === 'WAITS_YES') ? await askedWhenPriced(client, scope, context, now) : null
     return {
       usualDay: await usualDayFor(client, scope, now),
       sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
-      questions,
+      questions: questions.map((question) => (deciders[question.code] ? { ...question, who: deciders[question.code]!.slice(0, NAMES_MAX).map((person) => person.name) } : question)),
       notes: [
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
         ...(later ? [later] : []),

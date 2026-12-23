@@ -115,7 +115,8 @@
     "partly": "{count} arrivati prima",
     "waiting": "Atteso",
     "countLabel": "{counted} di {expected} in questo collo",
-    "full": "Ogni pezzo atteso è contato"
+    "full": "Ogni pezzo atteso è contato",
+    "ppeUnknown": "Non si sa: trattarlo come capo di protezione"
   },
   "keys": {
     "count": "Conta uno in più sulla riga"
@@ -157,7 +158,8 @@
     "photos_other": "{count} foto con il giudizio",
     "noPhotos": "Nessuna foto (facoltativa)",
     "waiting_one": "{count} capo attende il giudizio",
-    "waiting_other": "{count} capi attendono il giudizio"
+    "waiting_other": "{count} capi attendono il giudizio",
+    "suggestNone": "Ancora nessun suggerimento: l’ufficio dice prima quale capo è."
   },
   "outcome": {
     "RESTOCK": "di nuovo a magazzino",
@@ -168,9 +170,11 @@
     "BACK_TO_CUSTOMER": "di nuovo al cliente"
   },
   "restockHeld": {
-    "safety": "Un capo di protezione reso per un difetto torna sul mercato solo dopo una verifica di sicurezza: riparazione, quarantena o scarto.",
+    "safety": "Un capo di protezione con un difetto torna sul mercato solo dopo una verifica di sicurezza: riparazione, quarantena o scarto.",
     "usedPpe": "Un capo di protezione usato non torna mai a magazzino come nuovo.",
-    "notNew": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo."
+    "notNew": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo.",
+    "fault": "È stato indicato un difetto: non torna a magazzino senza un motivo.",
+    "look": "Un capo di protezione: qualcuno dice prima che non ha difetti, o perché torna a magazzino."
   },
   "route": {
     "type": "Dove va",

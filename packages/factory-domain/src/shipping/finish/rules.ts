@@ -50,7 +50,7 @@ export interface FinishBox {
 /** The phone counts a box piece by piece: one it has begun is finished there, or emptied there. The office can not say the rest of it. */
 export const phoneBeganWords = (boxes: readonly { readonly seq: number; readonly scanned: number; readonly pieces: number }[]): { readonly en: string; readonly it: string } => ({
   en: `The phone has begun ${boxes.map((box) => `box ${box.seq}: ${box.scanned} of ${box.pieces} scanned`).join(', ')}. Finish it on the phone, or empty the box there.`,
-  it: `Il telefono ha iniziato ${boxes.map((box) => `la scatola ${box.seq}: ${box.scanned} di ${box.pieces} letti`).join(', ')}. Finiscila sul telefono, o svuotala lì.`,
+  it: `Il telefono ha iniziato ${boxes.map((box) => `la scatola ${box.seq}: ${box.scanned} di ${box.pieces} letti`).join(', ')}. ${boxes.length === 1 ? 'Finiscila sul telefono, o svuotala lì.' : 'Finiscile sul telefono, o svuotale lì.'}`,
 })
 
 const sumOf = (contents: ReadonlyMap<string, number>): number => [...contents.values()].reduce((sum, quantity) => sum + quantity, 0)

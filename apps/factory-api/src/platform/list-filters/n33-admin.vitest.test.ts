@@ -58,8 +58,9 @@ describe('N33 — the admin lists', () => {
     expect(rows).toMatch(/"viewPermission" = ANY\(.*e\."status" IN \(\$\d+\).*e\."companyId"::text IN \(\$\d+\) AND e\."recordType" IN \(\$\d+, \$\d+\)/s)
     expect(counts).toMatch(/e\."status" IN .* GROUP BY/s)
     expect(counts).not.toMatch(/"recordType" IN/)
-    expect(rows).toContain(`e."recordType" <> 'Message'`)
-    expect((await sql('type:SalesOrder', 'Message'))[0]).not.toContain(`<> 'Message'`)
+    // The wall around some conversations names messages too, in brackets of its own: only the plain word leaves all of them out.
+    expect(rows).toMatch(/AND e\."recordType" <> 'Message'(?! OR)/)
+    expect((await sql('type:SalesOrder', 'Message'))[0]).not.toMatch(/AND e\."recordType" <> 'Message'(?! OR)/)
   })
 
   it('the bar names every surface and kind the logs keep', () => {

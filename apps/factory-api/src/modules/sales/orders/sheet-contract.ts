@@ -76,6 +76,8 @@ const sheetLine = output({
    * version) — under the same wall: only to a reader of measurements over the customer (sales.measurements.view; body data). null: none.
    */
   sizeFile: output({ id: id(), name: z.string(), version: z.number().int() }).nullable().optional(),
+  /** Every size sheet of the line, and whose it is where a person of the row has it (their name); behind the same wall. Absent: none. */
+  sizeFiles: z.array(output({ id: id(), name: z.string(), version: z.number().int(), of: z.string().nullable() })).optional(),
   /**
    * Row 38 (prototype sheet.js:98 + :117; the lead's Q1): the leather select of a line the office types as a draft's (a Draft or Sent order
    * with orders.manage: the row's `may.editLines` DRAFT) — the leathers it may pick (its Material choice's, else its product's, else for a

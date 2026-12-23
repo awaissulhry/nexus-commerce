@@ -262,6 +262,13 @@ model ReturnLine {
   /// s4 (N29): what the customer would like for this row (REPLACE, REPAIR, CREDIT, REMAKE, or NOTICE_ONLY "Only tell us":
   /// no goods back); null: "Let us decide". Changes only before the goods arrive.
   outcomeWanted      ReturnOutcomeWanted?
+  /// Whether a free row is a protective garment, as the office answered once (null: nobody said yet, and it is treated as one until
+  /// somebody does). A row that names what was sold asks nobody: its product says it. Until the row is decided.
+  /// @internal
+  protective         Boolean?
+  /// Why the goods went back into stock although a fault was named (1 to 500 characters); only with the outcome RESTOCK.
+  /// @internal
+  outcomeReason      String?
   /// s4 (N28): taken out, never deleted: when and by whom (an office user or a portal person: no reference, as
   /// createdById), both or neither; only before the goods arrive, with nothing received, inspected, decided or credited
   /// without the goods and no amount in force. Put back: the three back to null. A taken-out row counts in no sum of what

@@ -12,15 +12,15 @@ import { say, useWords } from '../../view/parts'
 /**
  * Add lines (B-W2b-16; design rma.lines "Add lines by picking from the customer's invoiced lines"): on an open RMA, before
  * the goods arrive, more of what the customer may send back — the same rows as New return (sold, left, the pieces never
- * above what is left, the reason, the customer's words); a line already on the return says its number (its pieces change
- * on the Lines tab). Add N lines (⌘↵) is held with the first thing missing; a refusal is said by place. Esc closes.
+ * above what is left, the reason, the customer's words); a line already on the return says its number (one more of
+ * the same item, with another fault, is a line of its own). Add N lines (⌘↵) is held with the first thing missing; a refusal is said by place. Esc closes.
  */
 export function AddLinesModal({ model, add, actions }: { model: RmaModel; add: AddLinesModel; actions?: RmaActions }) {
   const t = useWords()
   const { rma } = model
   const taken = takenOf(rma)
   const returnable = add.returnable.value
-  const problems = addLinesProblems(add.lines, returnable?.lines ?? null, taken)
+  const problems = addLinesProblems(add.lines, returnable?.lines ?? null)
   const count = Object.values(add.lines).filter((line) => line.quantity.trim() !== '' && line.quantity.trim() !== '0').length
   const refused = add.problem ? [add.problem] : []
   const held = add.busy ? t('quality:common.working') : model.offline ? t('held.offline') : problems[0] ? say(t, problems[0]) : null
