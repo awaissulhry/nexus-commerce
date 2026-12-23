@@ -5,7 +5,8 @@ import type { StyleUsedView } from '@nexus/factory-domain/product/styles/contrac
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandTx } from '../../../core/command'
 import { readPeople } from '../../sales/portal-ordering/store'
-import { DRAFT_REQUEST, LISTED_REQUEST, orderSubjects } from '../../sales/portal-orders/store'
+import { DRAFT_REQUEST, LISTED_REQUEST } from '../../sales/portal-orders/request-states'
+import { orderSubjects } from '../../sales/portal-orders/store'
 
 /**
  * owr-s5-f5a (PRODUCTS row 7; design prototype prod.js:34 `prodOrders`, :52 the list's Orders, :80 Overview › Where it is used, :85 the

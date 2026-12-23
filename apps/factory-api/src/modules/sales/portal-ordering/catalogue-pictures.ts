@@ -11,7 +11,7 @@ import { processFiles } from '../../../platform/files/service'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { smallAddresses, type PresignFile } from '../../product/images/small-pictures'
 import { portalReader } from '../portal-orders/access'
-import { DRAFT_REQUEST, LISTED_REQUEST } from '../portal-orders/store'
+import { DRAFT_REQUEST, LISTED_REQUEST } from '../portal-orders/request-states'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
 import { LIVE_LINE } from './store'
 
