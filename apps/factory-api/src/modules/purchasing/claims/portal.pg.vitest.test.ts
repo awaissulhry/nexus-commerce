@@ -215,6 +215,9 @@ describe('our claim in the supplier’s portal', () => {
 
   it('new goods in place of the credit, with a picture: the office reads who comes with what and by when, and expects no credit any more', async () => {
     const fileId = await uploaded(anna, claim.id, 'new-roll.jpg')
+    // Chosen, never sent: nobody else's, neither the office's nor a colleague's.
+    await uploaded(anna, claim.id, 'wrong-picture.jpg')
+    expect((await as(vito, 'GET', `/portal/claims/${claim.id}`)).claim.files).toEqual([])
     const by = addDays(today(), 12)
     const seen = (await as(anna, 'POST', `/portal/claims/${claim.id}/answer`, { version: claim.version, answer: 'REPLACEMENT', by, words: 'A new roll leaves on Monday (made-up).', fileIds: [fileId] })).claim
     expect(seen).toMatchObject({ state: 'YOU_SAID_YES', canAnswer: false, answer: { said: 'REPLACEMENT', by, words: 'A new roll leaves on Monday (made-up).' }, files: [{ id: fileId, name: 'new-roll.jpg', kind: 'YOURS' }] })

@@ -340,6 +340,9 @@ describe('every design case draws in both languages with no key left on screen',
     expect(html('dialog-send', 'it')).toContain('Invia al fornitore')
     expect(html('dialog-goods-back', 'en')).toContain('Send 3 lines back')
     expect(html('return-refused', 'en')).toContain('release that reservation first')
+    // What the supplier answered in its portal: by when, in its words, with its file to open.
+    for (const text of ['New goods come by', 'La pelle nuova parte lunedì.', 'What the supplier sent', 'pelle-nuova-demo.jpg']) expect(html('record-claim-portal', 'en'), text).toContain(text)
+    expect(html('record-claim-accepted', 'en')).not.toContain('What the supplier sent')
   })
 
   it('has words for every state, kind, view, tile, remedy and found-at in both languages', () => {

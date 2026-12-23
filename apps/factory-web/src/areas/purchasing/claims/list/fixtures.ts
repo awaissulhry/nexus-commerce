@@ -119,6 +119,7 @@ const RETURN_DONE = claim('RETURN', 'SENT', { returned: 3 })
 const CLAIM_DRAFT = claim('CLAIM', 'DRAFT')
 const CLAIM_SENT = claim('CLAIM', 'SENT')
 const CLAIM_ACCEPTED = claim('CLAIM', 'ACCEPTED')
+const CLAIM_FROM_PORTAL = claim('CLAIM', 'ACCEPTED', { remedy: 'REPLACEMENT', expectedCreditAmount: null, supplierAnswer: 'La pelle nuova parte lunedì.', supplierBy: '2026-12-04', supplierFiles: [{ ...CLAIM_PHOTOS[0]!, id: '00000000-0000-4000-8000-000000007575', originalName: 'pelle-nuova-demo.jpg', createdById: null }] })
 const editing = { ...formOf(CLAIM_DRAFT), reasonCode: 'OTHER', reasonNote: '' }
 // B-W2b-14: a claim with its evidence (photos, the discrepancy's photo, two letter versions) and one from an NCR.
 const EVIDENCE_DRAFT = { ...CLAIM_DRAFT, photos: CLAIM_PHOTOS, discrepancyPhotos: DISCREPANCY_PHOTOS, letters: LETTERS }
@@ -180,6 +181,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'record-goods', label: 'Goods & credit: three hides out of N-STORE with DDT 146/2026 (its PDF), then the credit', model: recordCase('warehouse', RETURN_DONE, { tab: 'goods' }) },
     { id: 'record-goods-not-yet', label: 'Goods & credit: a return sent, nothing gone yet', model: recordCase('warehouse', RETURN_SENT, { tab: 'goods' }) },
     { id: 'record-goods-claim', label: 'Goods & credit on a claim: nothing returned — claim only; the credit expected', model: recordCase('buyer', CLAIM_SENT, { tab: 'goods' }) },
+    { id: 'record-claim-portal', label: 'The supplier answered in its portal: new goods, by when, with its words and a file', model: recordCase('buyer', CLAIM_FROM_PORTAL) },
     { id: 'record-credit', label: 'Goods & credit: the credit expected beside the credit note Finance matches', model: recordCase('buyer', CLAIM_ACCEPTED, { tab: 'goods' }) },
     { id: 'record-credit-replacement', label: 'Goods & credit for a replacement: no credit expected', model: recordCase('buyer', claim('RETURN', 'ACCEPTED', { remedy: 'REPLACEMENT' }), { tab: 'goods' }) },
     { id: 'record-credit-no-cost', label: 'Goods & credit without the cost grain (warehouse): the amounts are not drawn', model: recordCase('warehouse', RETURN_DONE, { tab: 'goods' }) },
