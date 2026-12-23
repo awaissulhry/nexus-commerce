@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
@@ -93,5 +94,12 @@ describe('what is sent', () => {
     ])
     expect(still.lines.map((entry) => entry.id)).toEqual(['b'])
     expect(still.gone).toEqual(['c', 'd'])
+  })
+
+  it('asked before each press too: the page may have read itself again behind the window, and then the server would take it', () => {
+    const source = readFileSync(new URL('./RmaRecord.tsx', import.meta.url), 'utf8')
+    const submit = source.slice(source.indexOf('const submitDialog = async'))
+    expect(submit.indexOf('if (leaveOut(current)) return')).toBeGreaterThan(0)
+    expect(submit.indexOf('if (leaveOut(current)) return')).toBeLessThan(submit.indexOf('await gradeReturn('))
   })
 })

@@ -204,7 +204,14 @@ const POINT_CODE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/
  * profile), a note of one line (1 to 500); at most 60 points. Returns the stored form ({ code: { change, unit, note? } }) and the
  * problems at body/pointChanges/<code>/….
  */
-export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>, measured: Readonly<Record<string, { readonly value: string; readonly unit: string }>>): { changes: Record<string, PointChange>; problems: Issue[] } {
+/**
+ * How much of the measure a fitting may change: a quarter of it, half when the garment is made again. More is no change: somebody wrote the new
+ * measure ("102" for a chest of 100), and it would be sewn from.
+ */
+export const mostOfMeasure = (verdict: FittingVerdict): number => (verdict === 'REMAKE' ? 0.5 : 0.25)
+export const tooMuchChange = (change: string, measure: string, verdict: FittingVerdict): boolean => Number(measure) > 0 && Math.abs(Number(change)) > Number(measure) * mostOfMeasure(verdict)
+
+export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>, measured: Readonly<Record<string, { readonly value: string; readonly unit: string }>>, verdict: FittingVerdict = 'ALTER'): { changes: Record<string, PointChange>; problems: Issue[] } {
   const changes: Record<string, PointChange> = {}
   const problems: Issue[] = []
   const entries = Object.entries(asked)
@@ -222,6 +229,7 @@ export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>
     }
     const change = entry.change.trim()
     if (!CHANGE.test(change) || Number(change) === 0) problems.push({ path: `${at}/change`, message: `The change of ${code} is a signed number, not zero, of up to 4 digits and 2 decimals ("+2.0", "-1.5").` })
+    else if (tooMuchChange(change, measure.value, verdict)) problems.push({ path: `${at}/change`, message: `${change} at ${code} is too much for a measure of ${measure.value}: write what to change ("+2.0"), not the new measure.` })
     const measuredUnit = measure.unit.toLowerCase()
     const unit = (entry.unit ?? measuredUnit).toLowerCase()
     if (!(POINT_UNITS as readonly string[]).includes(unit)) problems.push({ path: `${at}/unit`, message: `The change of ${code} is in cm or mm.` })

@@ -906,13 +906,16 @@ export function simpleHeld(dialog: ClaimDialog, claim: Claim, can: ClaimsCan): W
 }
 
 /** A dialog's write refused, in our words. */
-export function dialogRefusal(dialog: ClaimDialog['kind'], error: unknown): Words {
+export function dialogRefusal(open: ClaimDialog, error: unknown, claim: Pick<Claim, 'photos'>): Words {
+  const dialog = open.kind
   if (dialog === 'returnGoods') return returnRefusal(error)
   if (dialog === 'removePhoto') return evidenceRefusal(error)
   const paths = pathsOf(error)
   if (dialog === 'send') {
     if (has(paths, 'remedy')) return words('send.held.remedy')
-    if (paths.some((path) => path.startsWith('body/photoIds'))) return words('send.refused.photos')
+    // Which photo, by the number it has in the window, and why (the API's code).
+    const [, at, why] = paths.map((path) => /^body\/photoIds\/(\d+)\/([A-Z_]+)$/.exec(path)).find((found) => found !== null) ?? []
+    if (at !== undefined && open.kind === 'send') return words(`send.refused.photo.${why}`, { n: photosToOffer(claim, { files: true }).findIndex((photo) => photo.id === open.draft.photoIds[Number(at)]) + 1 })
     if (has(paths, 'contactIds') || has(paths, 'mail')) return words('send.refused.mail')
     if (has(paths, 'cc')) return words('send.held.cc', { list: '' })
   }

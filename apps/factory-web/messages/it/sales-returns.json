@@ -988,7 +988,7 @@
       "note": "Nota",
       "when": "Quando"
     },
-    "estimateLater": "Non c’è un preventivo: scrivi il prezzo e il sì del cliente nella nota.",
+    "estimateLater": "Paga il cliente? Fai il preventivo nella sua scheda: lì dice di sì. Se paghiamo noi, crea subito l’ordine di lavoro.",
     "from": "{from} → {to}",
     "history": "Storico delle fasi",
     "moves": "Fasi della riparazione",
@@ -1085,6 +1085,10 @@
     "language": "Lingua della scheda",
     "it": "Italiano",
     "en": "Inglese",
-    "go": "Stampa"
+    "go": "Stampa",
+    "noSerial": "Questo capo non ha un numero. Scrivi {number} sul capo, così due capi non si scambiano mai la scheda.",
+    "noted": "chi ha fatto la prova ha annotato qualcosa qui",
+    "untaken": "Di quello che non usi la scheda dice solo: «Qui chi ha fatto la prova ha annotato qualcosa. Chiedi all’ufficio prima di tagliare.»",
+    "tooLong": "Al massimo {count} caratteri: accorcia."
   }
 }

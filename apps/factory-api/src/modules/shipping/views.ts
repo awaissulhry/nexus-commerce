@@ -127,6 +127,8 @@ export const shipmentSchema = output({
   invoiceTravels: z.boolean().optional(),
   /** Each time its leaving was taken back: when, the moment it had left, and why. */
   cameBack: z.array(output({ at: instant(), leftAt: instant().nullable(), reason: z.string().nullable() })).optional(),
+  /** Each time it was packed before and opened again: its history keeps the first packing. */
+  openedAgain: z.array(output({ packedAt: instant().nullable(), at: instant() })).optional(),
   /** Packed, and its note says another day than today at the site: a new one is offered when it leaves. */
   noteDay: z.string().nullable().optional(),
   /** B-W2a-48 (LOG-105): the freight charged to the customer, in the order's currency (minor units). */

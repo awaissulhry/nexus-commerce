@@ -242,6 +242,16 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
 const PHOTOS_AT_MOST = 5
 const PHOTO_BYTES = 8 * 1024 * 1024
 
+/** Why a photo a person ticked cannot go, in the path of its refusal (`body/photoIds/<which>/<why>`). */
+const PHOTO_REFUSALS = {
+  NOT_HERE: 'This photo is not on the claim any more, or it is still being checked.',
+  OTHER_CUSTOMER: 'This photo came from the record of a customer: it does not go to a supplier.',
+  SHOWS_PRICES: 'This photo shows prices: it does not go to a supplier.',
+  NOT_OPEN: 'This photo does not open.',
+  TOO_BIG: 'With this one the photos are too big together.',
+} as const
+type PhotoRefusal = keyof typeof PHOTO_REFUSALS
+
 /** A photo made for the supplier, and the photo of ours it was made from (for our own record of what travelled). */
 type PhotoForSupplier = PreparedGeneratedFile & { readonly madeFromFileId: string }
 
@@ -253,18 +263,22 @@ type PhotoForSupplier = PreparedGeneratedFile & { readonly madeFromFileId: strin
  * `chosen`: a person ticked exactly these, so one that cannot go is said (400), never left out in silence.
  */
 async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow, chosen: readonly string[] | null = null): Promise<PhotoForSupplier[]> {
-  const refuse = (id: string, message: string) => new ValidationError(message, [{ path: `body/photoIds/${chosen!.indexOf(id)}`, message }])
+  const refuse = (id: string, why: PhotoRefusal) => new ValidationError(PHOTO_REFUSALS[why], [{ path: `body/photoIds/${chosen!.indexOf(id)}/${why}`, message: PHOTO_REFUSALS[why] }])
   if (chosen && chosen.length > PHOTOS_AT_MOST) throw new ValidationError(`At most ${PHOTOS_AT_MOST} photos go to the supplier.`, [{ path: 'body/photoIds', message: `At most ${PHOTOS_AT_MOST} photos go to the supplier.` }])
   const { rows, walled } = await caller.withClient(async (client) => {
     const found = await client.storedFile.findMany({
-      where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE', priced: false, ...(chosen ? { id: { in: chosen.filter(isUuid) } } : {}) },
-      select: { id: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
+      where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE', ...(chosen ? { id: { in: chosen.filter(isUuid) } } : { priced: false }) },
+      select: { id: true, priced: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
     return { rows: found, walled: await contentWalledFor(client, claim.partyId, found.map((row) => row.id)) }
   })
-  const lost = chosen?.find((id) => walled.has(id) || !rows.some((row) => row.id === id))
-  if (lost) throw refuse(lost, 'This photo cannot go to the supplier.')
+  for (const id of chosen ?? []) {
+    const row = rows.find((entry) => entry.id === id)
+    if (!row) throw refuse(id, 'NOT_HERE')
+    if (walled.has(id)) throw refuse(id, 'OTHER_CUSTOMER')
+    if (row.priced) throw refuse(id, 'SHOWS_PRICES')
+  }
   const photos: PhotoForSupplier[] = []
   let bytes = 0
   for (const row of rows) {
@@ -272,8 +286,8 @@ async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: C
     const ours = await readStoredFile(files, caller, row, row.sizeBytes)
     if (createHash('sha256').update(ours).digest('hex') !== row.sha256) throw new ConflictError('A photo in the file store is not the one that was added; nothing was sent.')
     const body = await plainPhoto(ours)
-    if (chosen && !body) throw refuse(row.id, 'This photo does not open, so it cannot go to the supplier.')
-    if (chosen && bytes + body!.length > PHOTO_BYTES) throw refuse(row.id, 'These photos are too big together: choose fewer.')
+    if (chosen && !body) throw refuse(row.id, 'NOT_OPEN')
+    if (chosen && bytes + body!.length > PHOTO_BYTES) throw refuse(row.id, 'TOO_BIG')
     if (!body || bytes + body.length > PHOTO_BYTES) continue
     bytes += body.length
     const made = await putGeneratedFile(files, caller, { companyId: claim.companyId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'ATTACHMENT', originalName: `photo-${photos.length + 1}.jpg`, contentType: 'image/jpeg', body, visibility: ['OFFICE', 'PARTNER'], partyId: claim.partyId })
