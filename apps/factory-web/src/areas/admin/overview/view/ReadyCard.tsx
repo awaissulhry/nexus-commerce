@@ -25,6 +25,8 @@ interface PointActions {
   onNumberRight?: (site: EmergencySite) => void
   onNumberChange?: (site: EmergencySite) => void
   onPackages?: (company: PackagesOf, on: boolean) => void
+  /** The button of a point was pressed: its page opens. */
+  onGo?: (point: Point) => void
 }
 
 export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void } & PointActions) {
@@ -96,7 +98,7 @@ function languageNames(codes: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code))
 }
 
-function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }: { point: Point } & PointActions) {
+function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages, onGo }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
@@ -135,7 +137,7 @@ function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }:
         </Button>
       ) : point.action ? (
         <Button size="sm" asChild>
-          <Link href={point.action.href}>
+          <Link href={point.action.href} onClick={() => onGo?.(point)}>
             {t(`act.${point.action.label}`)}
             <span className="nds-vh"> {name}</span>
           </Link>

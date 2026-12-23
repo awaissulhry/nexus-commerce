@@ -28,6 +28,13 @@
     "open": "Apri…",
     "switchOn": "Attiva"
   },
+  "next": {
+    "done": "{point}: fatto",
+    "more": "{point}: ce n’è un’altra da guardare",
+    "all": "{point}: fatto. Tutti i punti sono fatti",
+    "to": "Avanti: {point}",
+    "close": "Chiudi questa riga"
+  },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
     "site": "Stabilimento",

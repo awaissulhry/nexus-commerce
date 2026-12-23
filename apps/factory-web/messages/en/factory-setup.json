@@ -28,6 +28,13 @@
     "open": "Open…",
     "switchOn": "Switch on"
   },
+  "next": {
+    "done": "{point}: done",
+    "more": "{point}: there is one more to look at",
+    "all": "{point}: done. Every point is done",
+    "to": "Next: {point}",
+    "close": "Close this line"
+  },
   "point": {
     "company": "Company, and what its papers need",
     "site": "Site",

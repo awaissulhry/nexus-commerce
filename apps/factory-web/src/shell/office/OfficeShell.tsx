@@ -57,6 +57,8 @@ import { setPageTimeZone } from '../../lib/i18n/clock'
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
 
+const ReadyNext = lazy(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => ({ default: module.ReadyNext })))
+
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
  * does not: the address (company and page), client-side navigation, the remembered site and company (per person,
@@ -275,6 +277,12 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
               <MailNowProvider value={mailNow}>{children}</MailNowProvider>
             </ListFilterProvider>
           </ListToolsProvider>
+          {/* "Get the factory ready": the way from a point that is done to the next one. */}
+          {session.permissions.includes('companies.manage') && (
+            <Suspense fallback={null}>
+              <ReadyNext />
+            </Suspense>
+          )}
           {/* A person is hurt on the floor and nobody answers: over whatever page is open. */}
           <HurtScreen />
         </OfficeScopeProvider>
