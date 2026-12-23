@@ -43,6 +43,8 @@ export interface ReleaseCheck {
   readonly state: CheckState
   /** What is true, in words. */
   readonly message: string
+  /** The same for the bench in Italian, of an OPEN check (./checks-it.ts); absent: not said. */
+  readonly messageIt?: string
   /** OPEN: ONE thing to do about it; else null. */
   readonly fix: string | null
   /**
@@ -349,15 +351,34 @@ function releasedBefore(cell: ReleaseFacts['cell'], lotRoom: number, inspection:
   return cell.looked && cell.netReleased > 0 && onceRoomOf(cell) === lotRoom ? { garments: cell.looked.garments, released: cell.netReleased, release: cell.looked.release } : null
 }
 
+/** Why no more garments of the size can go, as facts: every language says it from here (the English below, the Italian in ./checks-it.ts). */
+export type QuantityWhy =
+  | { readonly kind: 'BEFORE'; readonly garments: number; readonly released: number; readonly release: string | null; readonly left: number }
+  | { readonly kind: 'CELL'; readonly left: number }
+  | { readonly kind: 'NOTHING' }
+  | { readonly kind: 'LOOKED'; readonly garments: number; readonly left: number }
+  | { readonly kind: 'LOT'; readonly lot: number; readonly left: number }
+
+function whyOf(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): QuantityWhy {
+  const before = releasedBefore(cell, lotRoom, inspection)
+  if (before) return { kind: 'BEFORE', ...before, left: lotRoom }
+  if (cellRoom <= lotRoom) return { kind: 'CELL', left: cellRoom }
+  const looked = inspection?.looked
+  if (looked?.nothing) return { kind: 'NOTHING' }
+  if (inspection && looked && looked.garments - looked.released < inspection.lotSize - inspection.releasedFrom) return { kind: 'LOOKED', garments: looked.garments, left: lotRoom }
+  return { kind: 'LOT', lot: inspection?.lotSize ?? 0, left: lotRoom }
+}
+export const quantityWhy = (facts: Pick<ReleaseFacts, 'cell' | 'inspection'>): QuantityWhy =>
+  whyOf(facts.cell, Math.max(0, facts.cell.pieces - facts.cell.netReleased), facts.inspection ? lotRoomOf(facts.inspection, facts.cell) : 0, facts.inspection)
+
 function quantityWords(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
   const { label } = cell
-  const before = releasedBefore(cell, lotRoom, inspection)
-  if (before) return `${before.garments} garment(s) of ${label} were looked at, and ${before.released} are released already${before.release ? ` (${before.release})` : ''}: ${lotRoom} more can go. A garment is released once.`
-  if (cellRoom <= lotRoom) return `${label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals).`
-  const looked = inspection?.looked
-  if (looked?.nothing) return 'This inspection names no basket, so nobody can say which garments it looked at: it releases nothing.'
-  if (inspection && looked && looked.garments - looked.released < inspection.lotSize - inspection.releasedFrom) return `This inspection looked at ${looked.garments} garment(s) of ${label}; ${lotRoom} of them are left to release.`
-  return `The inspection judged a lot of ${inspection?.lotSize ?? 0}; ${lotRoom} garment(s) of it are left to release (a reversed garment is released again only from a new inspection).`
+  const why = whyOf(cell, cellRoom, lotRoom, inspection)
+  if (why.kind === 'BEFORE') return `${why.garments} garment(s) of ${label} were looked at, and ${why.released} are released already${why.release ? ` (${why.release})` : ''}: ${lotRoom} more can go. A garment is released once.`
+  if (why.kind === 'CELL') return `${label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals).`
+  if (why.kind === 'NOTHING') return 'This inspection names no basket, so nobody can say which garments it looked at: it releases nothing.'
+  if (why.kind === 'LOOKED') return `This inspection looked at ${why.garments} garment(s) of ${label}; ${lotRoom} of them are left to release.`
+  return `The inspection judged a lot of ${why.lot}; ${lotRoom} garment(s) of it are left to release (a reversed garment is released again only from a new inspection).`
 }
 function quantityFix(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
   const before = releasedBefore(cell, lotRoom, inspection)
@@ -417,7 +438,7 @@ export function releaseStops(
 
 /** The 409's issues of a refused release: `checks/<CODE>` with the words, then its fix. */
 export function releaseRefusalIssues(checks: readonly ReleaseCheck[]): Issue[] {
-  return openChecks(checks).flatMap((check) => [{ path: `checks/${check.code}`, message: check.message }, { path: `checks/${check.code}/fix`, message: check.fix ?? '' }])
+  return openChecks(checks).flatMap((check) => [{ path: `checks/${check.code}`, message: check.message, ...(check.messageIt ? { words: { en: check.message, it: check.messageIt } } : {}) }, { path: `checks/${check.code}/fix`, message: check.fix ?? '' }])
 }
 
 /** "Release · 2 checks open" / "Ready to release". */

@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { Check, CheckCheck, CircleAlert, CloudOff, Info, Loader, Lock, RotateCcw, Undo2, WifiOff } from 'lucide-react'
 import { DetailPopover } from '@nexus/ui/components'
 import { FloorButton, PinPad, type FloorTone } from '@nexus/ui/floor'
@@ -215,8 +215,14 @@ export type PinProblem = 'wrong' | 'locked' | 'unavailable' | 'offline' | null
 
 export function PinSign({ title, meaning, summary, onPin, busy, problem }: { title: string; meaning: string; summary?: ReactNode; onPin: (pin: string) => void; busy?: boolean; problem?: PinProblem }) {
   const t = useT('floor-tasks')
+  // On a phone the pad would open under the edge of the screen: the page goes to its end once, when it opens.
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // In braces: a browser may give back a promise here, and an effect returns nothing but its cleanup.
+    section.current?.scrollIntoView({ block: 'end' })
+  }, [])
   return (
-    <section className="fw-task-pin" aria-labelledby="fw-task-pin-title">
+    <section ref={section} className="fw-task-pin" aria-labelledby="fw-task-pin-title">
       <h2 id="fw-task-pin-title" className="fw-floor-section-title">
         <span className="fw-floor-inline-icon" aria-hidden="true">
           <Lock />
