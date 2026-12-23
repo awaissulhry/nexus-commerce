@@ -554,8 +554,8 @@
       "allLinesCount": "All {count} lines",
       "inWork_one": "{count} piece in work, {ready} ready.",
       "inWork_other": "{count} pieces in work, {ready} ready.",
-      "partly_one": "{count} of {total} left",
-      "partly_other": "{count} of {total} left",
+      "partly_one": "{count} of {total} has left",
+      "partly_other": "{count} of {total} have left",
       "stillHere_one": "{count} is still here.",
       "stillHere_other": "{count} are still here."
     },
