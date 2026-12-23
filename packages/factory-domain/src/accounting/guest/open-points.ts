@@ -1,27 +1,32 @@
 import { CHECK_CODES, type CheckCode, type StoredCheck } from '../checks'
+import { businessDate } from '../../core/time'
 import { monthLabel, type Month, type PeriodLanguage } from '../periods'
 
 /**
  * What is still open in a month the accountant holds, in the office's own words. A check that fails does not stop an export: a person explains it "in
  * words the accountant reads" (AccountingExport.checks). These are those words, beside the month on the accountant's page and in the zip of the period.
- * The batch's own note stays inside: nobody was told that the accountant reads it. Pure.
+ * The batch's own note stays inside: nobody was told that the accountant reads it.
+ *
+ * A word is as old as its export, and an export is only made when a document changed: a point may be closed long before the next one. So each word says
+ * its day. That the month was not over is no news once it is. Pure.
  */
 
 export interface OpenPoint {
   readonly code: CheckCode
   readonly count: number
   readonly explanation: string
-  /** The export it was written for. */
+  /** The export it was written for, and when that was made (an ISO instant). */
   readonly number: string
+  readonly writtenAt: string
 }
 
 /** The points still open after these exports of one month, oldest first: of each check the newest word counts, and one that passes since is closed. */
-export function openPoints(batches: readonly { readonly number: string; readonly checks: readonly StoredCheck[] }[]): OpenPoint[] {
+export function openPoints(batches: readonly { readonly number: string; readonly exportedAt: string; readonly checks: readonly StoredCheck[] }[], /** the month is over by now */ over: boolean): OpenPoint[] {
   const newest = new Map<CheckCode, OpenPoint | null>()
   for (const batch of batches) {
-    for (const check of batch.checks) newest.set(check.code, check.passed || !check.explanation?.trim() ? null : { code: check.code, count: check.count, explanation: check.explanation.trim(), number: batch.number })
+    for (const check of batch.checks) newest.set(check.code, check.passed || !check.explanation?.trim() ? null : { code: check.code, count: check.count, explanation: check.explanation.trim(), number: batch.number, writtenAt: batch.exportedAt })
   }
-  return CHECK_CODES.flatMap((code) => newest.get(code) ?? [])
+  return CHECK_CODES.flatMap((code) => (over && code === 'PERIOD_ENDED' ? [] : (newest.get(code) ?? [])))
 }
 
 type Words = readonly [one: string, many: string]
@@ -56,10 +61,13 @@ const FILE = {
   it: { name: 'cosa-resta-aperto.txt', title: (company: string) => `Che cosa resta aperto, nelle parole di ${company}` },
 } as const
 
+/** The day a word was written, as the accountant's page writes days (31/10/2026). */
+const dayOf = (at: string): string => businessDate(new Date(at)).split('-').reverse().join('/')
+
 /** The same words as a text file of the period's zip, or null: nothing is open. */
 export function openPointsFile(months: readonly { readonly month: Month; readonly points: readonly OpenPoint[] }[], company: string, language: PeriodLanguage): { readonly name: string; readonly text: string } | null {
   const open = months.filter((entry) => entry.points.length > 0)
   if (open.length === 0) return null
-  const lines = open.flatMap((entry) => ['', monthLabel(entry.month, language), ...entry.points.flatMap((point) => [`- ${openPointWords(point, language)} (${point.number})`, ...point.explanation.split(/\r?\n/).map((line) => `  ${line}`)])])
+  const lines = open.flatMap((entry) => ['', monthLabel(entry.month, language), ...entry.points.flatMap((point) => [`- ${openPointWords(point, language)} (${point.number}, ${dayOf(point.writtenAt)})`, ...point.explanation.split(/\r?\n/).map((line) => `  ${line}`)])])
   return { name: FILE[language].name, text: `\uFEFF${[FILE[language].title(company), ...lines].join('\r\n')}\r\n` }
 }

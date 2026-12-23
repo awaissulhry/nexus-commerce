@@ -58,6 +58,8 @@ export const noticeSchema = z.object({
   channel: z.enum(AUTHORITY_CHANNELS),
   decision: z.enum(NOTICE_DECISIONS),
   words: z.record(z.string(), z.string()),
+  /** The finding began with a customer: their words belong inside, so the entry and this draft are read before it goes. */
+  customerSpoke: z.boolean().default(false),
   status: z.enum(NOTICE_STATUSES),
   sentAt: z.string().nullable(),
   sentBy: person,
