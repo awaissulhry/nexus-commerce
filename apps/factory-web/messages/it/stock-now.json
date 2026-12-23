@@ -439,7 +439,7 @@
     "needed": "serve",
     "missing": "manca",
     "free": "libero",
-    "notCounted": "Nessun ordine lo conta, perché non si gestisce a pezzi. Vuoi saperlo prima che finisca? Premi “Ne vuoi sempre …” nel suo menu.",
+    "notCounted": "Nessun ordine lo conta: nessuno registra quanto ne prende un capo. Vuoi saperlo prima che finisca? Premi “Ne vuoi sempre …” nel suo menu.",
     "needs": "L’ordine {order} ne ha bisogno il {day}.",
     "needsStep": "L’ordine {order} ne ha bisogno in {step} il {day}.",
     "comes": "{quantity} in arrivo il {day} ({order}).",
@@ -581,7 +581,8 @@
     },
     "held": {
       "place": "Di’ quale posto.",
-      "other": "Il conteggio {number} non è finito e ne conta una parte. Finisci prima quello.",
+      "counts_one": "Il conteggio {number} non è finito e ne conta una parte. Finisci prima quello.",
+      "counts_other": "I conteggi {number} non sono finiti e ne contano una parte. Finisci prima quelli.",
       "many": "Qui c’è troppo per una volta sola. Conta un posto più piccolo, o fai un conteggio nella sua pagina.",
       "number": "Di’ quanti ne conti di {thing}: un numero, oppure 0.",
       "nothing": "Qui non c’è nulla da contare."

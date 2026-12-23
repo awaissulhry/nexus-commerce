@@ -297,6 +297,7 @@
     "noColour": "Senza colore",
     "hide": "Pelle {code}",
     "lot": "Lotto {code}",
+    "owner": "è di {name}",
     "hideArea": "Area pelle {area}",
     "byYou": "Tu",
     "byTeam": "La squadra di conta",

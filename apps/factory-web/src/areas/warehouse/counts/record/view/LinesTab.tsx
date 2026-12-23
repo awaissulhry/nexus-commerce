@@ -194,6 +194,7 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
         <span className="fw-st-cell">
           <span className="fw-cn-code">{data.hide ? data.hide.code : (data.lot?.code ?? '—')}</span>
           {data.hide && data.lot && <span className="fw-st-sub">{t('line.lot', { code: data.lot.code })}</span>}
+          {data.owner && <span className="fw-st-sub">{t('line.owner', { name: data.owner })}</span>}
         </span>
       ) : null
     const ExpectedCell = ({ data }: ICellRendererParams<CountLine>) => (data ? <Qty value={data.expected} uom={data.item.uom} decimals={4} /> : null)

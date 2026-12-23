@@ -1023,6 +1023,13 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     expect(Number(own.facts.free)).toBe(5)
     await ok('receiver', 'POST', '/inventory/reservations/release', { reservations: kept.reservations.map((row: Json) => ({ id: row.id, version: row.version })), reason: 'Made-up.' }, 200)
     await buyer(mine!.party)
+
+    // Two of theirs are not found: it has no cost of ours, so a second person is asked, and they read whose it is.
+    const counted = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: B1, lines: ((await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${B1}`)).lines as Json[]).map((entry) => ({ locationId: B1, itemId: entry.item.id, itemColourId: null, lotId: entry.lot.id, hideId: null, says: entry.says, counted: entry.lot.id === five.id ? '3' : entry.says })) })
+    expect((await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}`)).count.status).toBe('SUBMITTED')
+    const { lines: read } = await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}/lines`)
+    expect((read as Json[]).map((entry) => [entry.lot.code, typeof entry.owner]).sort()).toEqual(expect.arrayContaining([[five.code, 'string']]))
+    expect((read as Json[]).find((entry) => entry.lot.id === five.id)!.owner).toBe((await admin<{ name: string }>(`SELECT coalesce("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [mine!.party]))[0]!.name)
   })
 })
 
