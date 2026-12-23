@@ -1,4 +1,4 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf, notLooked } from '@nexus/factory-domain/sales/returns/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { problemKey, type Tone } from '../../quality/_shared/model'
 // F-CP-160: the money wall's hold of a return's credit decision (the API's B-CP-026).
@@ -412,17 +412,24 @@ function placeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome'
   return id ? { toLocationId: id } : {}
 }
 
+/** A protective garment on its way to the market (second quality, or back to the customer): what was found is said first. */
+export function needsCause(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'ppe' | 'cause' | 'safety'>): boolean {
+  const outcome = outcomeOf(draft, line)
+  return !line.safety && outcome !== null && asksCause(line, outcome)
+}
+
 /** Back into stock although a fault was named: the decision asks why. */
 export const asksWhy = (draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'restockAsksWhy'>): boolean => line.restockAsksWhy === true && outcomeOf(draft, line) === 'RESTOCK'
 
 /** What the preview refuses, in words that say what to do. */
-export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind' | 'ppe'>[]): Words[] {
+export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind' | 'ppe' | 'cause'>[]): Words[] {
   return (preview?.lines ?? []).flatMap((line) =>
     line.problems.map((problem): Words => {
       const params = { seq: line.seq }
+      if (problem.path.endsWith('/cause')) return { key: 'decide.problem.cause', params }
       if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
       const row = lines.find((entry) => entry.id === line.lineId)
-      if (problem.path.endsWith('/outcomeReason')) return { key: row?.ppe ? 'decide.problem.look' : 'decide.problem.why', params }
+      if (problem.path.endsWith('/outcomeReason')) return { key: row && notLooked(row) ? 'decide.problem.look' : 'decide.problem.why', params }
       if (row?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
       return { key: 'decide.problem.line', params }
     }),
@@ -446,7 +453,8 @@ export function decisionDraftProblems(drafts: Readonly<Record<string, DecisionDr
     const draft = drafts[line.id]
     if (!draft || !draft.disposition) continue
     if (draft.disposition === 'SIZE_EXCHANGE' && !draft.exchangeSize) out.push({ key: 'depth:exchange.pickSize', params: { seq: line.seq } })
-    if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: line.ppe ? 'decide.problem.look' : 'decide.problem.why', params: { seq: line.seq } })
+    if (needsCause(draft, line)) out.push({ key: 'decide.problem.cause', params: { seq: line.seq } })
+    if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: notLooked(line) ? 'decide.problem.look' : 'decide.problem.why', params: { seq: line.seq } })
     // F-CP-160: a credit is an amount this reader cannot see (B-CP-026): a credit-only line is decided by a price holder.
     if (creditsBlind(draft, price)) out.push({ key: BLIND_PRICE_KEY })
     if (price && draft.credit.trim() !== '') {

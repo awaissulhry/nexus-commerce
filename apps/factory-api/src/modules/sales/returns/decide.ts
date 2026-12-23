@@ -34,7 +34,7 @@ import { decisionFees } from '../returns-depth/fees'
 import { exchangeProblemsFor } from '../returns-outcomes/exchange'
 import { officeReturn } from './access'
 import { creditedBefore, sourceOf } from './before'
-import { goodsPlaces, lastSecondPlace, type GoodsPlace } from './goods-places'
+import { goodsPlaces, isShelf, lastSecondPlace, type GoodsPlace } from './goods-places'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockReturn, recordOf, touchReturn } from './rma'
 import { currencyOf, gradedOf, LINE_COLUMNS, lineKeyOf, lineValue, moveKeyPrefix, readLines, soldFactsOf, type LineRow, type Reader, type ReturnView, type RmaRow, type SoldFacts } from './store'
@@ -169,8 +169,8 @@ async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLoc
   // Second quality: the place named, else where it went the last time.
   const named = toLocationId ?? (await lastSecondPlace(db, siteId))
   const place = named && isUuid(named) ? await db.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
-  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || place.kind === 'SUBCONTRACTOR') return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
-  if ((await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: `${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.` }] }
+  if (place && (await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: `${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.` }] }
+  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || !isShelf(place.kind)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
 

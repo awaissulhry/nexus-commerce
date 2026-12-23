@@ -32,6 +32,18 @@ describe('back into stock with a named fault', () => {
   })
 })
 
+describe('a protective garment on its way to the market', () => {
+  it('waits for what was found, for second quality and for the way back to the customer', () => {
+    const worn = { ...seam, ppe: true, safety: false, cause: null, restockAsksWhy: false }
+    const asked = [{ key: 'decide.problem.cause', params: { seq: line.seq } }]
+    expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [worn], true)).toEqual(asked)
+    expect(decisionDraftProblems({ [line.id]: draft({ disposition: 'RETURN_UNCHANGED' }) }, [worn], true)).toEqual(asked)
+    for (const free of [{ ...worn, cause: 'WEAR' as const }, { ...worn, ppe: false }]) expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SECOND_QUALITY' }) }, [free], true)).toEqual([])
+    expect(decisionDraftProblems({ [line.id]: draft({ outcome: 'SCRAP' }) }, [worn], true)).toEqual([])
+    expect(previewProblemsOf({ lines: [{ lineId: line.id, seq: 20, problems: [{ path: 'body/lines/0/cause', message: 'x' }] }] } as never, [worn]).map((words) => words.key)).toEqual(['decide.problem.cause'])
+  })
+})
+
 describe('the place of the goods', () => {
   it('is sent for the outcome it was picked for; without one the page says which place, or that the site has none', () => {
     const second = draft({ outcome: 'SECOND_QUALITY', places: { SECOND_QUALITY: 'shelf', RESTOCK: 'other' } })

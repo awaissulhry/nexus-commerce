@@ -6,6 +6,7 @@ import { Check, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { noFaultOpens } from '@nexus/factory-domain/sales/returns/rules'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -476,7 +477,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
     >
       <div className="fw-q-stack">
         <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
-        {line.safety && !line.asksWhich && <Banner tone="warning" title={t('inspect.safety')} />}
+        {line.safety && !line.asksWhich && <Banner tone="warning" title={noFaultOpens(line) && !decided ? `${t('inspect.safety')} ${t('inspect.safetyOut')}` : t('inspect.safety')} />}
         <WhichGarment line={line} model={model} actions={actions} />
         <KeyValue
           columns={3}

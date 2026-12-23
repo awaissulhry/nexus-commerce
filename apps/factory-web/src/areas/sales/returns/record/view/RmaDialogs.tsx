@@ -147,7 +147,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
                     ))}
                   </Select>
                 </Field>
-                <Field label={t('inspect.cause')}>
+                <Field label={t('inspect.cause')} hint={line.ppe && draft.cause === '' ? t('grade.causeAsked') : undefined}>
                   <Select value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value })} aria-label={t('grade.causeOf', { seq: line.seq })}>
                     <option value="">{t('grade.noCause')}</option>
                     {RETURN_CAUSES.map((value) => (
