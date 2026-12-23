@@ -481,7 +481,8 @@ model ReturnReceipt {
 }
 
 /// An arrival that was said by mistake: whoever said it took it back a moment later. The receipt itself never changes; with this row it counts
-/// nowhere any more. Append only.
+/// nowhere any more.
+/// @append-only
 model ReturnReceiptBack {
   id        String   @id @db.Uuid
   tenantId  String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
