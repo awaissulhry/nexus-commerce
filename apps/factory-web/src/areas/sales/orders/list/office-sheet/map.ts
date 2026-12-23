@@ -157,7 +157,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
   // (`uploads`; the server checks both again over the order's customer); every line's picture a door to its mockup (`mockup`).
   const attachSize = uploads && row.kind === 'REQUEST' && row.may.editLines === 'DRAFT'
   // owr-s5-f1011 (F11 row 40): + the line's own place as the read gives it (an ORDER line's; null: no basket — absent: the order's chip).
-  const cellsOf = (line: SheetLineRead) => ({ ...(line.leather !== undefined ? { leather: line.leather } : {}), ...(line.sizeFile ? { sizeFile: line.sizeFile } : {}), ...(attachSize ? { attachSize: true } : {}), mockup: true, ...(line.place !== undefined ? { place: line.place } : {}) })
+  const cellsOf = (line: SheetLineRead) => ({ ...(line.leather !== undefined ? { leather: line.leather } : {}), ...(line.sizeFile ? { sizeFile: line.sizeFile } : {}), ...(line.sizeFiles ? { sizeFiles: line.sizeFiles } : {}), ...(attachSize ? { attachSize: true } : {}), mockup: true, ...(line.place !== undefined ? { place: line.place } : {}) })
   return {
     key,
     record: { kind: row.kind, id: row.id, version: row.version },
