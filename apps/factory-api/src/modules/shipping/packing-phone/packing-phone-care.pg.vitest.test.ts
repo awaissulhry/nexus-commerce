@@ -235,12 +235,13 @@ describe('three boxes, three labels', () => {
     const moved = look.boxes.map((box: Json, index: number) => ({ parcelId: box.parcelId, contents: [{ cellId: box.contents[0].cellId, quantity: index === 0 ? 2 : 1 }] }))
     await w.refusedFor('warehouse', 'POST', finish(paper.id), body(look, moved), 'PACKED_ALREADY')
     const same = look.boxes.map((box: Json) => ({ parcelId: box.parcelId, contents: box.contents, grossWeightKg: '1.5' }))
-    expect(await w.ok('warehouse', 'POST', finish(paper.id), body(look, same))).toMatchObject({ shipment: { status: 'PACKED' }, note: { state: 'MADE' } })
+    expect(await w.ok('warehouse', 'POST', finish(paper.id), body(look, same))).toMatchObject({ shipment: { status: 'PACKED' }, note: { state: 'MADE' }, labels: { due: false, there: false } })
     expect((await w.ok('warehouse', 'GET', finish(paper.id))).boxes.map((box: Json) => box.contents)).toEqual(look.boxes.map((box: Json) => box.contents))
-    // "Make paper, and it leaves".
+    // "Make paper, and it leaves"; and the printer said "printed" of all three labels: no paper brings them again. Above it said nothing yet.
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" IN (SELECT id FROM "Parcel" WHERE "shipmentId" = $1)`, [leaves.id])
     const last = await w.ok('warehouse', 'GET', finish(leaves.id))
     const gone = await w.ok('warehouse', 'POST', finish(leaves.id), { ...body(last, weights(last)), leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] } })
-    expect(gone).toMatchObject({ shipment: { status: 'SHIPPED' }, note: { state: 'MADE' } })
+    expect(gone).toMatchObject({ shipment: { status: 'SHIPPED' }, note: { state: 'MADE' }, labels: { due: false, there: true } })
     // One label a box all the while: the weight did not change.
     expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = ANY ($1::uuid[]) GROUP BY p.id`, [[paper.id, leaves.id]])).map((row) => row.n)).toEqual([1, 1, 1, 1, 1, 1])
   })

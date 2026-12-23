@@ -108,6 +108,17 @@ export async function boxesWithoutPaper<Box extends { readonly id: string; reado
   return printed.filter((box) => notOnPaper(jobs, box, now))
 }
 
+/** The printer said "printed" of the label the box carries now. Made as a PDF since, or sent with no answer yet: nobody said it. */
+export function saidPrinted(jobs: readonly PrintedJob[], box: { readonly id: string; readonly marksPrintedAt: Date | null }): boolean {
+  const [newest] = jobs.filter((job) => job.recordId === box.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+  return box.marksPrintedAt !== null && newest !== undefined && newest.status === 'PRINTED' && newest.createdAt >= box.marksPrintedAt
+}
+/** Every one of these boxes has its label from the printer already: no paper brings it a second one. */
+export async function labelsSaidPrinted(db: CommandTx, shipmentNumber: string, boxes: readonly { readonly id: string; readonly marksPrintedAt: Date | null }[]): Promise<boolean> {
+  const jobs = await printsOf(db, shipmentNumber, boxes.map((box) => box.id))
+  return boxes.length > 0 && boxes.every((box) => saidPrinted(jobs, box))
+}
+
 /** What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out. */
 export async function atPrinter(db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
   const jobs = (await printsOf(db, shipmentNumber, boxIds)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())

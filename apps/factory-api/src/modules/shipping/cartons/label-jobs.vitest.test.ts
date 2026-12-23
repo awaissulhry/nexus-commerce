@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TAKEN_BACK } from '../../../platform/print/rules'
-import { notOnPaper, oldLabelIsOn, type LabelMade } from './label-jobs'
+import { notOnPaper, oldLabelIsOn, saidPrinted, type LabelMade } from './label-jobs'
 
 /** A label of a box, printed so many seconds ago; the last print is the newest. */
 const at = (seconds: number) => new Date(1_000_000 - seconds * 1_000)
@@ -45,5 +45,17 @@ describe('whether the label on the box may be an old one', () => {
   it('"Box 1" and "Box 1 of 3" are the same label; "of 2" and "of 3" are not; two copies on another printer are', () => {
     const then = (before: number | null, now: number | null) => oldLabelIsOn([label(90, 'YES', 'one', 'm1', before), label(1, 'NO', 'other paper', 'm1', now)])
     expect([then(null, 3), then(3, 3), then(3, null), then(2, 3)]).toEqual([false, false, false, true])
+  })
+})
+
+describe('whether the printer said "printed" of the label the box carries now', () => {
+  const box = (seconds: number | null) => ({ id: 'box', marksPrintedAt: seconds === null ? null : at(seconds) })
+  it('only then no paper brings it again', () => {
+    expect(saidPrinted([job(40, 'PRINTED')], box(40))).toBe(true)
+    expect(saidPrinted([job(90, 'FAILED', 'paper out'), job(40, 'PRINTED')], box(40))).toBe(true)
+  })
+  it('one only sent, one that failed, one of another box, one made as a PDF since, or a label that is due again is nobody’s word', () => {
+    expect([[job(5, 'QUEUED')], [job(5, 'SENT')], [job(5, 'FAILED', 'paper out')], [job(40, 'PRINTED'), job(5, 'SENT')], []].map((jobs) => saidPrinted(jobs, box(40)))).toEqual([false, false, false, false, false])
+    expect([saidPrinted([{ ...job(40, 'PRINTED'), recordId: 'other' }], box(40)), saidPrinted([job(40, 'PRINTED')], box(5)), saidPrinted([job(40, 'PRINTED')], box(null))]).toEqual([false, false, false])
   })
 })
