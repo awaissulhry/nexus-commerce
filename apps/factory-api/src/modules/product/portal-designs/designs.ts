@@ -56,7 +56,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
   // s2-grid (the Owner's plan item 3): the kind is one of the window's six, or one of the factory's OWN product types (its defaults).
   if ((body.kind === undefined) === (body.productTypeId === undefined)) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NO_KIND[locale], [{ path: 'body/kind', message: NEW_DESIGN_PICTURE_WORDS.NO_KIND[locale] }])
   // s2-grid: the picture asked is one of the customer's own drafts' pictures (checked before anything is made: 400, nothing written).
-  const picture = body.pictureFileId === undefined ? null : await draftPictureOf(request, partyId, body.pictureFileId)
+  const picture = body.pictureFileId === undefined ? null : await draftPictureOf(request, { partyId, companyId, seesPrices: reader.seesPrices }, body.pictureFileId)
   if (body.pictureFileId !== undefined && picture === null) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale], [{ path: 'body/pictureFileId', message: NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale] }])
 
   // The factory's own type of the kind (its size scale), else the first size scale the company may use: a draft's sizes come later.
@@ -117,12 +117,13 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
 
 /**
  * A picture of one of the customer's own drafts: its file AVAILABLE, of its party, on one of its draft orders or their lines, a JPEG, PNG
- * or WebP, never a measurement sheet (body data). Read in the portal's own scope (another customer's file is not found). Null: not one.
+ * or WebP, never a measurement sheet (body data), never one that shows prices to who sees none. Read in the portal's own scope (another customer's file is not found). Null: not one.
  */
-async function draftPictureOf(request: FastifyRequest, partyId: string, fileId: string): Promise<{ id: string; originalName: string; visibility: string[] } | null> {
+async function draftPictureOf(request: FastifyRequest, reader: { readonly partyId: string; readonly companyId: string; readonly seesPrices: boolean }, fileId: string): Promise<{ id: string; originalName: string; visibility: string[] } | null> {
   if (!isUuid(fileId)) return null
+  const { partyId, companyId } = reader
   const file = await request.withClient((client) =>
-    client.storedFile.findFirst({ where: { id: fileId, partyId, status: 'AVAILABLE', recordType: { in: ['PortalOrderRequest', 'PortalOrderRequestLine'] }, OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }, select: { id: true, originalName: true, visibility: true, contentType: true, recordType: true, recordId: true } }),
+    client.storedFile.findFirst({ where: { id: fileId, partyId, companyId, ...(reader.seesPrices ? {} : { priced: false }), status: 'AVAILABLE', recordType: { in: ['PortalOrderRequest', 'PortalOrderRequestLine'] }, OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }, select: { id: true, originalName: true, visibility: true, contentType: true, recordType: true, recordId: true } }),
   )
   if (!file || !isPictureType(file.contentType)) return null
   const own =
