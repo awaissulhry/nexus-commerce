@@ -57,7 +57,10 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
   }, [api, q, companyId, t, searching])
 
   // A new customer calls: made in their own window, then chosen here; "Start the order" is the press that makes the draft.
-  const newcomer = useNewCustomer((customer) => void readChosenCustomer(api, customer.id, new AbortController().signal).then((read) => read && setChosen(read)))
+  const newcomer = useNewCustomer(companyId || null, {
+    made: (customer) => void readChosenCustomer(api, customer.id, new AbortController().signal).then((read) => read && setChosen(read)),
+    takenBack: (id) => setChosen((now) => (now.state === 'found' && now.party.id === id ? { state: 'none' } : now)),
+  })
   const start = async (customer: PartyRow) => {
     setBusy(true)
     setProblem(null)
@@ -91,7 +94,7 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
   return (
     <>
     {newcomer.window}
-    <Modal open={!newcomer.isOpen} onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={footer}>
+    <Modal open={!newcomer.isBusy} onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={footer}>
       {problem && <Banner tone="danger" title={problem} />}
       {chosen.state === 'reading' ? (
         <p className="fw-osp-muted">{t('office.reading')}</p>

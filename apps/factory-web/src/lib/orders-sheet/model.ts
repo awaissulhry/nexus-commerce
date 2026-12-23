@@ -149,6 +149,8 @@ export interface OrdersSheetOrder {
   beingPacked?: boolean | undefined
   /** Some of its pieces left, the others are still here: the chip says how many of how many. */
   partly?: { shipped: number; of: number } | null
+  /** A draft that a person of the office started. */
+  ours?: boolean
   picture: { fileId: string; contentType: string; small: boolean } | null
   /**
    * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else its first line's page with "+n"): the pair the row's

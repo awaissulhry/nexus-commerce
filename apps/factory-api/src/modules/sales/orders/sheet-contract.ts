@@ -102,6 +102,8 @@ const sheetRow = output({
   beingPacked: z.boolean().default(false),
   /** ORDER only: some of its pieces left and the others are still here ("Shipped 3 of 7", never "Shipped" alone); null: all, or none. */
   partly: output({ shipped: z.number().int(), of: z.number().int() }).nullable().default(null),
+  /** REQUEST only: a person of the office started it (a draft of ours waits for us). */
+  ours: z.boolean().default(false),
   /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),

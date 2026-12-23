@@ -262,10 +262,16 @@ function OfficeDraftContainer() {
     void read()
   }, [draftId, read])
   // A customer who is not in the list is made here, and the order goes on with them.
-  const newcomer = useNewCustomer((customer) => {
-    setCustomers((now) => ({ ...now, rows: [...now.rows.filter((row) => row.id !== customer.id), { id: customer.id, label: customer.name }] }))
-    setPartyId(customer.id)
-    setStyles(null)
+  const newcomer = useNewCustomer(companyId, {
+    made: (customer) => {
+      setCustomers((now) => ({ ...now, rows: [...now.rows.filter((row) => row.id !== customer.id), { id: customer.id, label: customer.name }] }))
+      setPartyId(customer.id)
+      setStyles(null)
+    },
+    takenBack: (id) => {
+      setCustomers((now) => ({ ...now, rows: now.rows.filter((row) => row.id !== id) }))
+      setPartyId((now) => (now === id ? null : now))
+    },
   })
   // The start: the company's customers (as New request picks them).
   useEffect(() => {

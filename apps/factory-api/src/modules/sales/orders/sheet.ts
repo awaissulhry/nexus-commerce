@@ -56,6 +56,7 @@ import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
 import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
 import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
 import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
+import { officeStartedIds } from '../portal-ordering/requests'
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -152,6 +153,7 @@ const ORDER_ROW = {
 
 const REQUEST_ROW = {
   id: true,
+  createdById: true,
   number: true,
   version: true,
   companyId: true,
@@ -302,6 +304,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
   const orderFacts = await orderFactsOf(client, context, actor, own, orderRows, today)
   const requestFacts = await requestFactsOf(client, actor, requestRows, today)
+  const startedByUs = await officeStartedIds(client, requestRows.map((row) => row.createdById))
   const floor = await floorSaysOf(client, orderRows.map((row) => row.id))
   const scopes = unique(page.map((entry) => `${entry.row.partyId}|${entry.row.companyId}`))
   const onHold = new Set<string>()
@@ -362,6 +365,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         beingPacked: facts.beingPacked,
         partly: facts.partly,
+        ours: false,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
@@ -415,6 +419,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       factStatus: null,
       beingPacked: false, // nothing of it is made yet
       partly: null,
+      ours: row.createdById !== null && startedByUs.has(row.createdById),
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,

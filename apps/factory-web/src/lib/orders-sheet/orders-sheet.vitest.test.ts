@@ -214,7 +214,9 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
     expect(mainActOf(DRAFT, 'office')).toEqual({ act: 'confirm', primary: true })
     // Nothing is ordered on it yet: its lines, never a Confirm that can only say no.
     const blank = { ...DRAFT.lines[0]!, product: null, text: ' ' }
-    expect([mainActOf({ ...DRAFT, lines: [] }, 'office'), mainActOf({ ...DRAFT, lines: [blank] }, 'office')]).toEqual([{ act: 'addLine', primary: true }, { act: 'addLine', primary: true }])
+    expect([mainActOf({ ...DRAFT, ours: true, lines: [] }, 'office'), mainActOf({ ...DRAFT, ours: true, lines: [blank] }, 'office')]).toEqual([{ act: 'addLine', primary: true }, { act: 'addLine', primary: true }])
+    // The customer's own empty draft waits for the customer.
+    expect(mainActOf({ ...DRAFT, ours: false, lines: [] }, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf(SENT_TEXT, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf({ ...DRAFT, may: { ...DRAFT.may, confirm: false } }, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf(IN_PRODUCTION, 'office')).toEqual({ act: 'open', primary: false })

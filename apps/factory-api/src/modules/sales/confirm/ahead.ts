@@ -63,10 +63,12 @@ export async function printStops(tx: CommandTx, request: { readonly id: string; 
 export async function leatherAhead(tx: CommandTx, request: { readonly id: string }, planned: readonly Pick<PlannedLine, 'requestLineId' | 'styleId'>[]): Promise<Ahead[]> {
   const lines = await readLines(tx, [request.id])
   const leathers = await requestLineLeathersOf(tx, lines)
-  // The products it is made of: the row's own, or the one the office picks in this window (the leather then in the customer's words).
+  // The products it is made of: those this Confirm makes (one the office picks in the window: the leather then in the customer's words); while
+  // nothing can be planned yet, the row's own.
   const picked = lines.flatMap((line): PickedLeather[] => {
     const own = leathers.get(line.id)
-    const styles = new Set([...planned.filter((made) => made.requestLineId === line.id).map((made) => made.styleId), ...(line.styleId !== null ? [line.styleId] : [])])
+    const made = planned.filter((entry) => entry.requestLineId === line.id).map((entry) => entry.styleId)
+    const styles = new Set(made.length > 0 ? made : line.styleId !== null ? [line.styleId] : [])
     return [...styles].flatMap((styleId): PickedLeather[] => {
       if (own && (styleId === line.styleId || line.kind === 'CATALOGUE')) return [{ styleId, valueId: own.valueId }]
       const words = pickedLeatherWord(line.choices)

@@ -73,7 +73,7 @@ describe('SH-1 one list over both records', () => {
     // `late`: late by the one rule of Sales; null: it is not.
     // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
     // `waitsFor`: whose yes a waiting order waits for (who manages it); `measuresToReview`: the reader looks at the rider's measures.
-    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'ours', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
@@ -320,6 +320,9 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     expect(order!.partly.shipped).toBeGreaterThan(0)
     expect(order!.partly.shipped).toBeLessThan(stored!.total)
     expect(page.rows.filter((row) => row.kind === 'REQUEST').every((row) => row.partly === null)).toBe(true)
+    // A draft says who started it: ours waits for our lines, the customer's for the customer.
+    const starters = new Map((await w.admin<{ id: string; ours: boolean }>(`SELECT r.id, coalesce(u.audience::text = 'OFFICE', false) AS ours FROM "PortalOrderRequest" r LEFT JOIN "User" u ON u.id = r."createdById" WHERE r."tenantId" = $1`, [w.tenant])).map((row) => [row.id, row.ours]))
+    for (const row of page.rows) expect(row.ours, row.id).toBe(row.kind === 'REQUEST' && starters.get(row.id) === true)
     expect(lineOf(order, F.blk)!.place).toEqual({ departmentNo: expected!.departmentNo, problem: true })
     expect((order!.departments as Json[]).map((step) => step.no)).toContain(expected!.departmentNo)
     if (F.red) expect(lineOf(order, F.red)!.place).toBeNull()

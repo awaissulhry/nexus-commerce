@@ -364,13 +364,16 @@ export function parseTarget(target: string): { readonly act: string; readonly ke
 }
 
 /**
- * The act column's main button: Confirm (office; "Fill the lines" while it is empty) / Send… (customer) on a draft the person may, else Open. owr-s2-15 (prototype
+ * The act column's main button: Confirm (office; "Fill the lines" on an empty one of ours) / Send… (customer) on a draft the person may, else Open. owr-s2-15 (prototype
  * sheet.js:91 `main = o.life === 'draft' ? … : Open›`): a Sent order's main button is Open, also in the office — its Confirm is the blue
  * "Confirm" chip in Waits · news (and the bulk band's Confirm).
  */
 export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly act: SheetAct; readonly primary: boolean } {
-  // Nothing is ordered on it yet: its lines come first, there is nothing to confirm.
-  if (kind === 'office' && order.life === 'DRAFT' && order.may.confirm) return order.lines.some((line) => line.product !== null || !!line.text?.trim()) ? { act: 'confirm', primary: true } : { act: 'addLine', primary: true }
+  if (kind === 'office' && order.life === 'DRAFT' && order.may.confirm) {
+    if (order.lines.some((line) => line.product !== null || !!line.text?.trim())) return { act: 'confirm', primary: true }
+    // Nothing is ordered on it yet, so there is nothing to confirm: ours waits for its lines, the customer's for the customer.
+    return order.ours ? { act: 'addLine', primary: true } : { act: 'open', primary: false }
+  }
   if (kind === 'portal' && order.life === 'DRAFT' && order.may.send) return { act: 'send', primary: true }
   return { act: 'open', primary: false }
 }
