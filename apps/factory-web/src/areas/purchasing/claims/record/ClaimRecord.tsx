@@ -40,8 +40,8 @@ import {
 import { ClaimRecordView } from './view/ClaimRecordView'
 // ---- B-TH-263: the docked thread on the claim (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/purchasing/claims/<id>` (SCR-131 record; `?tab=claim|goods`, the old credit and activity land on their merged tab —
@@ -316,7 +316,7 @@ function Container({ claimId }: { claimId: string }) {
     [api],
   )
 
-  const model: ClaimRecordModel = { prefix, can, tab, claim, live, personId: session.user.id /* B-TH-263 */, changed, notice, busy, dialog, dialogProblem, form, formProblem, saving, reasons, timeZone: TIME_ZONE, photos, photoStep, uploading }
+  const model: ClaimRecordModel = { prefix, can, tab, claim, live, personId: session.user.id /* B-TH-263 */, changed, notice, busy, dialog, dialogProblem, form, formProblem, saving, reasons, timeZone: pageTimeZone(), photos, photoStep, uploading }
   // B-TH-263: the docked thread (Head with Activity's doors, files line, Files view, feed, box), the claim's own supplier only.
   const record = value ? { type: 'SupplierClaim', id: value.id, companyId: value.companyId, siteId: value.site.id } : null
   const title = value ? `${value.number} · ${value.supplier.name}` : ''

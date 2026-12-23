@@ -4,10 +4,11 @@ import { permissionCheck } from '../../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER } from '../../../../shell/design-data'
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
-import { at, COLOURS, ITEMS, LOCATIONS, LOTS, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, TIME_ZONE, uid } from '../../../_shared/stock/fixtures'
+import { at, COLOURS, ITEMS, LOCATIONS, LOTS, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, uid } from '../../../_shared/stock/fixtures'
 import type { CreateResult, PickRow, PickSheet, PickTiles, ReadinessMaterial, SheetLine } from '../api'
 import { addressOf, createChoices, pickingCan, type PickingCan } from '../model'
 import type { CreateModel, PickingListModel, PrintModel, SheetModel } from '../view-model'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Made-up data for Warehouse › Picking & kits' design cases (SCR-237, SCR-237-print): the invented company and site of the
@@ -16,7 +17,7 @@ import type { CreateModel, PickingListModel, PrintModel, SheetModel } from '../v
  * work order or number. Design-only.
  */
 
-export { NOW, PREFIX, TIME_ZONE }
+export { NOW, PREFIX, DEFAULT_TIME_ZONE }
 
 // ---- roles -----------------------------------------------------------------------------------------------------------------
 
@@ -266,7 +267,7 @@ export function listModel(role: PickRole, over: Partial<PickingListModel> = {}):
     asOf: NOW,
     live: 'live',
     updates: 0,
-    timeZone: TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     sheet: null,
     create: null,
     notice: null,
@@ -276,5 +277,5 @@ export function listModel(role: PickRole, over: Partial<PickingListModel> = {}):
 
 export function printModel(over: Partial<PrintModel> = {}): PrintModel {
   const sheets = [pickSheet(PICK_ROWS[0]!), pickSheet(PICK_ROWS[1]!, { lines: SHEET_LINES.slice(0, 1) })]
-  return { company: DEMO_COMPANIES[0].name, ids: sheets.map((sheet) => sheet.workOrder.id), sheets: { value: sheets, problem: null }, readAt: NOW, timeZone: TIME_ZONE, allowed: true, ...over }
+  return { company: DEMO_COMPANIES[0].name, ids: sheets.map((sheet) => sheet.workOrder.id), sheets: { value: sheets, problem: null }, readAt: NOW, timeZone: DEFAULT_TIME_ZONE, allowed: true, ...over }
 }

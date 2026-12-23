@@ -9,10 +9,10 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { TIME_ZONE } from '../../../_shared/model'
 import { useWords } from '../../../_shared/parts'
 import type { Overview } from '../../api'
 import { lineLabel, minutesText, overviewNotes, percentText, type EfficiencyProblem } from '../../model'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../efficiency.css'
 
 /** SCR-161-print — the line report on paper: one view model, nothing fetched. */
@@ -40,7 +40,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
   const people = useWords()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const value = model.read.value
   const problem = model.read.problem
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, place)

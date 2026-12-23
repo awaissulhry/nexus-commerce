@@ -15,6 +15,7 @@ import type { BackPlace } from '../../../lib/record-frame/back'
 // N33: the filter bar above every grid of the list.
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -298,7 +299,7 @@ export const carrierKey = (row: Pick<ShipmentRow, 'transportBy' | 'carrierCode'>
  * The cut-off cards of the open shipments, a card per carrier (own van and customer pickup their own), by the earliest
  * cut-off, then by name. `cutOffs` maps a site to its HH:MM (the site's zone); `today` is that zone's date.
  */
-export function cutOffCards(open: readonly ShipmentRow[], cutOffs: ReadonlyMap<string, string>, today: string, timeZone = 'Europe/Rome'): CutOffCard[] {
+export function cutOffCards(open: readonly ShipmentRow[], cutOffs: ReadonlyMap<string, string>, today: string, timeZone = pageTimeZone()): CutOffCard[] {
   const cards = new Map<string, CutOffCard>()
   for (const row of open) {
     if (row.status !== 'DRAFT' && row.status !== 'PACKED') continue
@@ -331,7 +332,7 @@ export function cutOffsBySite(sites: readonly SiteSettings[] | null): Map<string
  * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z). Pure:
  * the zone's offset at that moment is read with Intl, twice, so a day that changes its clock lands right.
  */
-export function zonedInstant(day: string, time: string, timeZone = 'Europe/Rome'): string | null {
+export function zonedInstant(day: string, time: string, timeZone = pageTimeZone()): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
   const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
   if (!match || !clock) return null
@@ -351,7 +352,7 @@ export function zonedInstant(day: string, time: string, timeZone = 'Europe/Rome'
 }
 
 /** Today in a zone (YYYY-MM-DD). */
-export function zonedToday(now: Date = new Date(), timeZone = 'Europe/Rome'): string {
+export function zonedToday(now: Date = new Date(), timeZone = SERVER_DAY_ZONE): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((part) => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
 }

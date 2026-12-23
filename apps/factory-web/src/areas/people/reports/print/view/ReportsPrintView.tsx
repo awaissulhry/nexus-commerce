@@ -9,10 +9,10 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { TIME_ZONE } from '../../../_shared/model'
 import { useWords } from '../../../_shared/parts'
 import type { AttendanceReport, EarningsReport } from '../../api'
 import { absenceCodes, absenceMinutes, amountText, groupLabel, hours, lineRows, matchWords, monthRows, monthText, piecesText, shareText, type ReportsAddress, type ReportsCan, type ReportsProblem } from '../../model'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../../efficiency/efficiency.css'
 
 export interface PrintRead<T> {
@@ -48,7 +48,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const people = useWords()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const { can, attendance, earnings } = model
   // gh-b-23 (VS9): neither report is the role's — the one refusal in words, not a bare "No access" under "Printed by …" and Print.
   if (!can.attendance && !(can.earnings && can.pay)) return <PrintRefused />

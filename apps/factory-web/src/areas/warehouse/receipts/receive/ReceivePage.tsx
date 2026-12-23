@@ -22,8 +22,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useT } from '../../../../lib/i18n/provider'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/warehouse/receipts/new` (`?order=<id>`, `?lines=<order line ids>`): the order lines still to receive
@@ -106,7 +106,7 @@ function ReceiveContainer() {
     setPosting(true)
     setProblem(null)
     try {
-      const answer = await recordReceipt(api, { ...receiptBody(draft, TIME_ZONE), ...(passed ? { override: passed } : {}) }, key.current)
+      const answer = await recordReceipt(api, { ...receiptBody(draft, pageTimeZone()), ...(passed ? { override: passed } : {}) }, key.current)
       dirty.current = false
       setOverride(null)
       setResult(answer)
@@ -164,7 +164,7 @@ function ReceiveContainer() {
     receipt: result && result.held.length > 0 ? recorded : null,
     held: result?.held ?? [],
     prefix,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     receive: can.receive,
     approvalsView: session.permissions.includes('approvals.view'),
     offline: live === 'offline',
@@ -175,7 +175,7 @@ function ReceiveContainer() {
   return (
     <>
       <ReceiveView
-        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: TIME_ZONE, today: todayIn(TIME_ZONE), held: held.model }}
+        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: pageTimeZone(), today: todayIn(SERVER_DAY_ZONE), held: held.model }}
         actions={{
           onPickOrder: (id) => router.push(`${prefix}/warehouse/receipts/new?order=${encodeURIComponent(id)}`),
           onChange: (next) => {

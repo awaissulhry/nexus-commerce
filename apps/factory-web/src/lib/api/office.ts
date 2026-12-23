@@ -8,9 +8,9 @@ import type { ApiClient } from './client'
 export const officeMeSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), displayName: z.string(), locale: z.string() }),
   tenant: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
-  company: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string().optional() }).nullable(),
+  company: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string().optional(), timeZone: z.string().optional() }).nullable(),
   /** The active companies the person's live roles reach, by code (before two-factor is proved too). */
-  companies: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string().optional() })).default([]),
+  companies: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string().optional(), timeZone: z.string().optional() })).default([]),
   /** B-W2b-05: the screen company's active sites the person's roles reach (the top bar's switcher), and whether that is every site. */
   sites: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).optional(),
   allSites: z.boolean().optional(),

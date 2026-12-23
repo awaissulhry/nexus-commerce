@@ -5,12 +5,12 @@ import { EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
 import { dayText, minutesText, rateText } from '../../model'
 import type { Read } from '../../view-model'
 import { PieceMessages, ReadBlock, usePieceWords } from '../../view/parts'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 export interface SheetTable {
   key: string
@@ -69,7 +69,7 @@ function Sheet({ model }: { model: RateSheetModel }) {
         <span>
           <h1 className="fw-pr8-h2">{model.site ? t('sheet.title', { site: model.site }) : t('sheet.titleNoSite')}</h1>
           <p className="fw-pr8-hint" suppressHydrationWarning>
-            {model.company} · {t('sheet.printed', { when: formatDateTime(model.printedAt, { locale, timeZone: TIME_ZONE }) })}
+            {model.company} · {t('sheet.printed', { when: formatDateTime(model.printedAt, { locale, timeZone: pageTimeZone() }) })}
           </p>
         </span>
         <Button className="fw-pr8-noprint" size="sm" variant="primary" heldReason={printHeld ? t(printHeld) : null} onClick={() => window.print()}>

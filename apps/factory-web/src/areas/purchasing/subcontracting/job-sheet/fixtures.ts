@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { inShell, order, TIME_ZONE, withoutFees } from '../demo/fixtures'
+import { inShell, order, withoutFees } from '../demo/fixtures'
 import type { JobSheetModel } from './view/JobSheetView'
 import { JobSheetView } from './view/JobSheetView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-128-job-sheet — the job sheet of a subcontract order (design tab:job-sheet, "printed and sent with the kit"), with
@@ -11,7 +12,7 @@ import { JobSheetView } from './view/JobSheetView'
  */
 
 const issued = withoutFees(order('ISSUED'))
-const base: JobSheetModel = { company: 'Officina Demo S.r.l.', person: 'Utente Demo', readAt: '2026-11-18T09:30:00.000Z', order: { value: issued, problem: null }, timeZone: TIME_ZONE }
+const base: JobSheetModel = { company: 'Officina Demo S.r.l.', person: 'Utente Demo', readAt: '2026-11-18T09:30:00.000Z', order: { value: issued, problem: null }, timeZone: DEFAULT_TIME_ZONE }
 
 function SheetDesign({ model }: { model: JobSheetModel }) {
   return inShell(`/purchasing/subcontracting/${issued.id}/job-sheet`, createElement(JobSheetView, { model }), 'buyer')

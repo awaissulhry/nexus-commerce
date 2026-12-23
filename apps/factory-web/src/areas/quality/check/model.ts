@@ -1,10 +1,10 @@
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
 import { LABEL_POINTS, notOnIt } from '@nexus/factory-domain/quality/final/tiles'
 import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import { asksNoLabelPoints } from '@nexus/factory-domain/production/serials/owed'
 import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The Quality check page's rules, without React or the network.
@@ -82,9 +82,9 @@ export function groupsOf<Row extends Pick<WaitingRow, 'customer' | 'orderNumber'
 /** Since when: today its time, yesterday the word, before that the day. */
 export function sinceOf(at: string | null, now: Date): { readonly kind: 'none' | 'time' | 'yesterday' | 'date' } {
   if (!at) return { kind: 'none' }
-  const day = businessDate(new Date(at))
-  if (day === businessDate(now)) return { kind: 'time' }
-  return { kind: day === businessDate(new Date(now.getTime() - 24 * 60 * 60 * 1000)) ? 'yesterday' : 'date' }
+  const day = pageDayOf(at)
+  if (day === pageDayOf(now)) return { kind: 'time' }
+  return { kind: day === pageDayOf(now.getTime() - 24 * 60 * 60 * 1000) ? 'yesterday' : 'date' }
 }
 
 // ---- the choice -------------------------------------------------------------------------------------------------------------------

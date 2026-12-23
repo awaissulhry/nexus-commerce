@@ -12,6 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { DueCellValue } from '../api'
 import { LIMITS } from '../constants'
 import { dueValueOf, isShaded, type TrainingProblem } from '../model'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../training.css'
 
 /**
@@ -28,12 +29,12 @@ export function useTrainingWords(): Translate {
 
 export function useDay(): (day: string | null | undefined) => string {
   const locale = useLocale()
-  return useMemo(() => (day) => (day ? formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale, timeZone: 'Europe/Rome' }) : '—'), [locale])
+  return useMemo(() => (day) => (day ? formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale, timeZone: pageTimeZone() }) : '—'), [locale])
 }
 
 export function useWhen(): (at: string | null | undefined) => string {
   const locale = useLocale()
-  return useMemo(() => (at) => (at ? formatDateTime(at, { locale, timeZone: 'Europe/Rome' }) : '—'), [locale])
+  return useMemo(() => (at) => (at ? formatDateTime(at, { locale, timeZone: pageTimeZone() }) : '—'), [locale])
 }
 
 export function SectionLoading({ rows = 4 }: { rows?: number }) {

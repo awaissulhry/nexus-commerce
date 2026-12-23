@@ -3,6 +3,7 @@ import { isoWeekKey, weekStart } from '@nexus/factory-domain/planning/settings/b
 import { mondayOfWeek, weekOf, type ProductionAnswer, type ProductionAnswerBody } from '@nexus/factory-domain/sales/inquiries/production-answer'
 import type { InquiryRow, InquiryView, ProductionSuggestion } from './api'
 import { refusalPhrase, type Loaded, type Notice, type Phrase, type Tone } from './model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * B-TH-290 (threads plan TH-9, on the API's B-TH-094; N17, X-G04; features O-SAL-INQ-LIST.list-F10 "a 'Production' column with his
@@ -20,7 +21,7 @@ export type { ProductionAnswer }
 // ---- the chip and the cell ------------------------------------------------------------------------------------------------
 
 /** Today in the company's time zone (YYYY-MM-DD): the weeks offered and "week 2 of 2027" are counted from it, as the API counts them. */
-export function companyToday(now: Date = new Date(), timeZone = 'Europe/Rome'): string {
+export function companyToday(now: Date = new Date(), timeZone = SERVER_DAY_ZONE): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 

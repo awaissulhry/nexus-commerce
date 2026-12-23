@@ -7,12 +7,12 @@ import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { AuditEntry } from '../../depth-api'
 import { historyWords } from '../../depth-model'
 import type { Section, SiteChoice } from '../../depth-view-model'
 import { PLANT_SETTINGS_NAMESPACES } from '../../model'
 import { SectionState, useSettingsWords } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../settings.css'
 
 export interface HistoryModel {
@@ -42,7 +42,7 @@ function Log({ model, onRetry }: { model: HistoryModel; onRetry?: (() => void) |
   const locale = useLocale()
   const columns = useMemo<ColDef<AuditEntry>[]>(() => {
     return [
-      { colId: 'when', headerName: t('history.when'), minWidth: 170, flex: 0.9, valueGetter: (params) => (params.data ? formatDateTime(params.data.at, { locale, timeZone: TIME_ZONE }) : '') },
+      { colId: 'when', headerName: t('history.when'), minWidth: 170, flex: 0.9, valueGetter: (params) => (params.data ? formatDateTime(params.data.at, { locale, timeZone: pageTimeZone() }) : '') },
       { colId: 'who', headerName: t('history.who'), minWidth: 160, flex: 0.9, valueGetter: (params) => (params.data ? (params.data.actorName ?? t('history.system')) : '') },
       {
         colId: 'what',

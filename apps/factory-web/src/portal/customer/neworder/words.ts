@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS, pieces, priceText } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The words of New order & reorder and the Catalogue (`portal-ordering`, B-W2b-194) and the pages' writers of days, times,
@@ -22,15 +23,15 @@ export interface OrderingWords {
   readonly pieces: (n: number) => string
 }
 
-export const dayWriter = (locale: Locale) => (iso: string) => (iso.length === 10 ? formatDate(`${iso}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale, timeZone: DEFAULT_TIME_ZONE }))
+export const dayWriter = (locale: Locale) => (iso: string) => (iso.length === 10 ? formatDate(`${iso}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale, timeZone: pageTimeZone() }))
 
 export function orderingWordsFor(t: OrderingWords['t'], locale: Locale): OrderingWords {
   return {
     t,
     locale,
     day: dayWriter(locale),
-    at: (iso) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
-    time: (iso) => formatTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
+    time: (iso) => formatTime(iso, { locale, timeZone: pageTimeZone() }),
     price: (value, currency) => priceText(value, currency, locale),
     pieces: (n) => pieces(n, locale),
   }

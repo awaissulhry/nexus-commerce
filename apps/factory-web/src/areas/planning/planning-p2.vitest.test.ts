@@ -44,6 +44,6 @@ describe('gh-s4 — planning says true things', () => {
     for (const path of ['./mrp/PlanPage.tsx', './exceptions/ExceptionsPage.tsx', './leather/LeatherPage.tsx']) expect(read(path), path).not.toContain('new Date().toISOString().slice(0, 10)')
     const plan = read('./mrp/PlanPage.tsx')
     expect(plan).toContain("phrase('mrp:notice.moved', { material: line.item.code, date: formatDate(dialog.date, { locale }) })")
-    expect(plan).toContain('moveFirmProblem(line, dialog.date, todayIn(DEFAULT_TIME_ZONE))')
+    expect(plan).toContain('moveFirmProblem(line, dialog.date, todayIn(SERVER_DAY_ZONE))')
   })
 })

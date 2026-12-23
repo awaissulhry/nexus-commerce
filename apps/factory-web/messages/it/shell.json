@@ -1,4 +1,7 @@
 {
+  "clock": {
+    "note": "Gli orari qui sono di {city} ({offset})."
+  },
   "problem": {
     "errorTitle": "Questa pagina non si è potuta mostrare",
     "errorBody": "Qualcosa è andato storto mentre veniva disegnata. Niente di ciò che hai salvato è perso. Riprova, oppure torna all'inizio.",

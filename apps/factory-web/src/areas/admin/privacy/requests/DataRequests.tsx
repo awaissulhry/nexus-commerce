@@ -51,8 +51,8 @@ import {
   type RequestsViewModel,
 } from './model'
 import { RequestsView } from './view/RequestsView'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 /** While a package is being collected and the live stream is away, the open request is read again this often. */
 const COLLECT_POLL_MS = 5000
 
@@ -286,7 +286,7 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
       forget('new')
       mine.current.set(created.id, Date.now())
       setCreating(null)
-      setNotice({ tone: 'success', key: 'dp.done.created', params: { due: formatDate(created.dueAt, { locale, timeZone: TIME_ZONE }) } })
+      setNotice({ tone: 'success', key: 'dp.done.created', params: { due: formatDate(created.dueAt, { locale, timeZone: pageTimeZone() }) } })
       go({ creating: false, request: created.id, view: 'open', kind: null })
       void load()
     } catch (error) {
@@ -306,7 +306,7 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
     selected,
     updates,
     now,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     dialog,
     creating,
     erase,
@@ -322,7 +322,7 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
         onBar: (term) => go(REQUESTS_BAR.change(address, term)),
         onOpen: (requestId) => go({ request: requestId }),
         onSelect: setSelected,
-        onExport: (ids) => downloadText(`data-requests-${todayIn(TIME_ZONE)}.csv`, requestsCsv((list.value?.requests ?? []).filter((row) => ids.includes(row.id)))),
+        onExport: (ids) => downloadText(`data-requests-${todayIn(SERVER_DAY_ZONE)}.csv`, requestsCsv((list.value?.requests ?? []).filter((row) => ids.includes(row.id)))),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),
         onDismissNotice: () => setNotice(null),

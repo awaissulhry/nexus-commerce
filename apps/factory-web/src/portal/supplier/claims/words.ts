@@ -2,12 +2,13 @@
 
 import { useMemo } from 'react'
 import { uomText } from '@nexus/factory-domain/purchasing/document'
-import { DEFAULT_TIME_ZONE, formatDateTime } from '../../../lib/i18n/format'
+import { formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { shown } from '../deliveries/model'
 import { dayWriter } from '../orders/words'
 import { NS, type Words } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
@@ -25,7 +26,7 @@ export const claimWordsOf = (t: Translate, locale: Locale): ClaimWords => ({
   t,
   locale,
   day: dayWriter(locale),
-  at: (iso) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+  at: (iso) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
   qty: (value, uom) => `${shown(value, locale)} ${uomText(uom, locale === 'it' ? 'it' : 'en')}`,
   say: (words) => t(words.key, words.params),
 })

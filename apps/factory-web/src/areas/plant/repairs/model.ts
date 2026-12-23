@@ -2,8 +2,9 @@ import type { RepairAct } from '@nexus/factory-domain/plant/repairs/rules'
 import { isApiError } from '../../../lib/api/errors'
 import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import { TIME_ZONE, type Tone } from '../_shared/model'
+import { type Tone } from '../_shared/model'
 import type { Repair } from './api'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** Machines & safety › Repairs: what the page reads from a row, without React. */
 
@@ -40,8 +41,8 @@ export const mayOrder = (repair: Pick<Repair, 'acts'>, askToBuy: boolean): boole
 
 /** "09:12" today, "yesterday's day and time" before. */
 export function whenOf(at: string, asOf: string, locale: Locale): string {
-  const day = (value: string) => formatDate(value, { locale, timeZone: TIME_ZONE })
-  return day(at) === day(asOf) ? formatTime(at, { locale, timeZone: TIME_ZONE }) : formatDateTime(at, { locale, timeZone: TIME_ZONE })
+  const day = (value: string) => formatDate(value, { locale, timeZone: pageTimeZone() })
+  return day(at) === day(asOf) ? formatTime(at, { locale, timeZone: pageTimeZone() }) : formatDateTime(at, { locale, timeZone: pageTimeZone() })
 }
 
 export const minutesFrom = (since: string | null, asOf: string): number | null => (since === null ? null : Math.max(0, Math.floor((new Date(asOf).getTime() - new Date(since).getTime()) / 60_000)))

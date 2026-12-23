@@ -4,13 +4,13 @@ import { formatTime } from '../i18n/format'
 import { INTL_LOCALE, type Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import type { Box, BoxAct, BoxDoor, Boxes, BoxProduct } from './api'
+import { pageTimeZone } from '../i18n/clock'
 
 /** The rules of the box page and the box lists without a screen. Words: `messages/<locale>/box-receipt.json`. */
 
 export const BOX_NS = 'box-receipt'
 /** The rows of a list show this many lines of contents; longer ones fold behind "Show all". */
 export const LINES_SHOWN = 4
-const TIME_ZONE = 'Europe/Rome'
 
 /** What went wrong with a press: the API's refusal by its code, else that it was not saved. */
 export type BoxFailure = BoxRefusalCode | 'failed'
@@ -42,7 +42,7 @@ export function contentLines(box: Pick<Box, 'contents'>, t: Translate, locale: L
   )
 }
 
-const dayOf = (iso: string, locale: Locale): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: 'numeric', month: 'short', timeZone: TIME_ZONE }).format(new Date(iso))
+const dayOf = (iso: string, locale: Locale): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: 'numeric', month: 'short', timeZone: pageTimeZone() }).format(new Date(iso))
 
 /** Who received it, as its reader reads it: a name, else "the factory" for the brand; null: not known. */
 export function receiverOf(received: NonNullable<Box['received']>, door: BoxDoor, t: Translate): string | null {

@@ -7,11 +7,11 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../_shared/model'
 import { blockingLimit, checkWords, dayLong, ENTRY_TONE, hoursWords, LIMIT_LAW, toneOf } from '../model'
 import type { AttendanceActions, EntryState } from '../view-model'
 import { Footer, Form, Problem } from './DayDialogs'
 import { said, useAttendanceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 const REASON_MIN = 3
 
@@ -24,7 +24,7 @@ export function EntryDetail({ state, ids, prefix, actions, canPeople }: { state:
   const t = useAttendanceWords()
   const ds = useDsWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const value = state.loaded.status === 'ready' ? state.loaded.value : null
   const held = value ? (value.holds[0] ? t(`hold.entry.${value.holds[0].code}`) : !value.actions.approve ? t('held.noReview') : state.busy ? t('held.working') : null) : t('held.notRead')
   const problem = state.loaded.status === 'error' ? t(state.loaded.problem) : state.loaded.status === 'notFound' ? t('problem.notFound') : state.loaded.status === 'forbidden' ? t('problem.forbidden') : undefined

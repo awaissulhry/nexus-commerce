@@ -9,7 +9,7 @@ import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hoo
 import { listLocations, type SiteLocations } from '../../../_shared/stock/api'
 import { csvOf } from '../../../_shared/stock/model'
 import { countSheets, countTiles, createCount, findMaterials, listCounts, lotsOf, type CountRow, type CountTiles, type NewCountBody } from '../api'
-import { addressOf, addressText, COUNT_BAR, COUNT_CSV_COLUMNS, countProblem, countsCan, isCountEvent, readProblem, TIME_ZONE, viewQuery, yearEndChoices, type CountsAddress } from '../model'
+import { addressOf, addressText, COUNT_BAR, COUNT_CSV_COLUMNS, countProblem, countsCan, isCountEvent, readProblem, viewQuery, yearEndChoices, type CountsAddress } from '../model'
 import { CountsMessages, scopeText, useWords } from '../parts'
 import type { CountsListModel, NewCountDraft, NewCountModel, Notice, PlaceChoice, SiteChoice } from '../view-model'
 import { openPdf } from '../papers'
@@ -17,6 +17,7 @@ import { CountsListView } from './view/CountsListView'
 // B-W2b-320: the count schedules (Due counts, the tile, Count schedule, Start count), the freeze and class of New count.
 import { useCountSchedules } from '../depth/use-count-schedules'
 import { todayIn } from '../../lots/depth/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/counts` (SCR-132): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
@@ -121,7 +122,7 @@ function CountsContainer() {
     siteId,
     can,
     locations: can.locations,
-    today: todayIn(TIME_ZONE),
+    today: todayIn(SERVER_DAY_ZONE),
     onStarted: (countId) => router.push(`${prefix}/warehouse/counts/${encodeURIComponent(countId)}`),
     onChanged: () => void load(),
   })
@@ -267,7 +268,7 @@ function CountsContainer() {
   )
 
   const formSite = schedules.model.dialog?.form?.siteId ?? null
-  const model: CountsListModel = { prefix, can, view, q, filter: COUNT_BAR.term(address), sites, siteId, rows, tiles, asOf, live, updates, timeZone: TIME_ZONE, newCount, notice, schedules: schedules.model, schedulePlaces: formSite ? placesOf(trees.find((site) => site.id === formSite)) : null }
+  const model: CountsListModel = { prefix, can, view, q, filter: COUNT_BAR.term(address), sites, siteId, rows, tiles, asOf, live, updates, timeZone: pageTimeZone(), newCount, notice, schedules: schedules.model, schedulePlaces: formSite ? placesOf(trees.find((site) => site.id === formSite)) : null }
 
   return (
     <CountsListView

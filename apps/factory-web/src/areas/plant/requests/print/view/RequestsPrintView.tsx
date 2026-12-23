@@ -6,8 +6,9 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { MaintenanceRequest } from '../../../_shared/api'
-import { ageWords, labelOf, personWords, TIME_ZONE } from '../../../_shared/model'
+import { ageWords, labelOf, personWords } from '../../../_shared/model'
 import { PlantMessages, useWords } from '../../../_shared/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-148-print — the open machine requests on paper for the technician's shift: one view model, nothing fetched. */
 export interface RequestsPrintModel {
@@ -38,7 +39,7 @@ export function RequestsPrintView({ model }: { model: RequestsPrintModel }) {
 function RequestsPrint({ model }: { model: RequestsPrintModel }) {
   const t = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const rows = model.requests.value
   return (
     <article className="fw-pl-print">

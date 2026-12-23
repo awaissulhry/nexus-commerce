@@ -17,6 +17,7 @@ import type { VersionBoard } from '../api'
 import { DEPTH_NAMESPACE, drawVersion, spanWords, versionBand, type DepthWords } from '../model'
 import '../../board.css'
 import '../depth.css'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** The published version tab (design tab:version "Published version v12 (read-only)", SCR-408; B-W2b-337 on B-W2b-329). */
 export interface VersionTabModel {
@@ -56,7 +57,7 @@ function VersionBody({ model, actions }: { model: VersionTabModel; actions?: Ver
   const locale = useLocale()
   const kit = useBoardWords()
   const board = model.read.status === 'ready' ? model.read.value : null
-  const words = useMemo<DepthWords>(() => ({ t, locale, timeZone: board?.site.timeZone ?? 'Europe/Rome' }), [t, locale, board?.site.timeZone])
+  const words = useMemo<DepthWords>(() => ({ t, locale, timeZone: board?.site.timeZone ?? pageTimeZone() }), [t, locale, board?.site.timeZone])
   const drawn = useMemo(() => (board ? drawVersion(board, model.today ?? board.version.coversFrom, words) : null), [board, model.today, words])
   const band = board ? versionBand(board, words) : null
   const exportHeld = !model.mayExport ? t('version.exportHeld') : model.offline ? t('held.offline') : !board ? t('held.reading') : null

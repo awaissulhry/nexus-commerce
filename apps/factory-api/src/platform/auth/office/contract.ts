@@ -49,13 +49,13 @@ export const meContract = defineContract({
     200: output({
       user: sessionUser,
       tenant: output({ id: id(), slug: z.string(), name: z.string() }),
-      company: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }).nullable(),
+      company: output({ id: id(), code: z.string(), name: z.string(), country: z.string(), timeZone: z.string() }).nullable(),
       /**
        * The active companies the person's live roles reach, by code (the sign-in opens one of them; the company
        * switcher offers them). Listed before two-factor is proved too: the person must reach their own profile to set
        * it up. Empty for a person with no role.
        */
-      companies: z.array(output({ id: id(), code: z.string(), name: z.string(), country: z.string() })),
+      companies: z.array(output({ id: id(), code: z.string(), name: z.string(), country: z.string(), timeZone: z.string() })),
       /**
        * B-W2b-05 (PLT-008): the active sites of the screen's company that the person's live roles reach (the top bar's
        * switcher offers them), by code; empty without a company.

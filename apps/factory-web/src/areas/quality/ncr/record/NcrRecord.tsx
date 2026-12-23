@@ -76,7 +76,6 @@ import {
   carryKindOf,
   minorOf,
   NO_COST,
-  TIME_ZONE,
   type CostModel,
   type CellState,
   type Choices,
@@ -90,6 +89,7 @@ import {
 import { NcrRecordView } from './view/NcrRecordView'
 // ---- B-TH-266: the docked thread on the NCR (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/quality/ncr/<id>` (SCR-145; `?tab=problem|containment|disposition|cost|linked` — the old activity lands on Problem &
@@ -334,7 +334,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
   const save = useCallback(async () => {
     const now = current.current
     if (!now || !draft || saving) return
-    const body = changesOf(now.ncr, draft, TIME_ZONE)
+    const body = changesOf(now.ncr, draft, pageTimeZone())
     if (Object.keys(body).length === 0) {
       setDraft(null)
       return
@@ -383,7 +383,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
               kind: draftAction.kind,
               description: draftAction.description.trim() || null,
               ownerId: draftAction.ownerId || null,
-              dueAt: instantOf(draftAction.dueAt, TIME_ZONE),
+              dueAt: instantOf(draftAction.dueAt, pageTimeZone()),
               ...(hold ? { hold } : {}),
             }),
           )
@@ -464,7 +464,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
           break
         case 'answerConcession': {
           const concession = now.concessions.find((entry) => entry.id === open.concessionId)
-          const answeredAt = instantOf(open.draft.answeredAt, TIME_ZONE)
+          const answeredAt = instantOf(open.draft.answeredAt, pageTimeZone())
           if (!concession || !answeredAt) break
           const fileId = concessionFile.current ? await uploadConcessionFile(api, { companyId: ncr.companyId, concessionId: concession.id }, concessionFile.current, concessionFile.current.name) : null
           take(await answerConcession(api, ncr.id, concession.id, { version: concession.version, status: open.draft.status, answer: open.draft.answer.trim() || null, answeredBy: open.draft.answeredBy.trim(), answeredAt, ...(fileId ? { answerFileId: fileId } : {}) }))
@@ -590,7 +590,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
     onReload: () => void load(),
     onDraft: (patch) => {
       if (!record) return
-      setDraft((now) => ({ ...(now ?? draftOf(record.ncr, TIME_ZONE)), ...patch }))
+      setDraft((now) => ({ ...(now ?? draftOf(record.ncr, pageTimeZone())), ...patch }))
     },
     onDiscard: () => setDraft(null),
     onSave: () => void save(),
@@ -753,7 +753,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
     can,
     tab,
     loaded,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     now: asOf ?? opened,
     live,
     people,

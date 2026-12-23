@@ -9,7 +9,7 @@ import { RecordCustomFields } from '../../../../record-panels/custom-fields/Reco
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
 import { lotRecord, readLedger, stockOverview, type LotRecord as LotRecordValue } from '../../../_shared/stock/api'
-import { readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
+import { readProblem, stockCan } from '../../../_shared/stock/model'
 import { availability, listHolds, listReservations, readTrace, type Trace } from '../../stock/daily/api'
 import { holdsBySubject } from '../../stock/daily/model'
 import { useWriteOff } from '../../stock/daily/useWriteOff'
@@ -25,6 +25,7 @@ import { useLotDepth } from '../depth/use-lot-depth'
 import { useLocale } from '../../../../lib/i18n/provider'
 // ---- B-TH-264: the lot on RecordFrame (the docked thread beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The lot record container (`/w/<company>/warehouse/lots/<lotId>?tab=overview|trace|moves`, SCR-201-record; B-TH-264: an old
@@ -68,7 +69,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
   const [holdReasons, setHoldReasons] = useState<PickerReason[]>([])
   const asked = useRef({ figures: false, trace: false, holds: false })
   const locale = useLocale()
-  const depth = useLotDepth(api, lotId, session.permissions, { timeZone: TIME_ZONE, language: locale === 'en' ? 'en' : 'it', traceOpen: tab === 'trace', onChanged: () => reread() })
+  const depth = useLotDepth(api, lotId, session.permissions, { timeZone: pageTimeZone(), language: locale === 'en' ? 'en' : 'it', traceOpen: tab === 'trace', onChanged: () => reread() })
 
   const load = useCallback(async () => {
     if (!can.stockView) {
@@ -255,7 +256,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
 
   return (
     <LotRecordView
-      model={{ prefix, can, tab, record, checklist, moves, live, asOf, changed: null, personId: session.user.id, timeZone: TIME_ZONE, daily, figures, trace, holds, holdReasons, writeOff: writeOff.model, find: find.model, depth: depth.model }}
+      model={{ prefix, can, tab, record, checklist, moves, live, asOf, changed: null, personId: session.user.id, timeZone: pageTimeZone(), daily, figures, trace, holds, holdReasons, writeOff: writeOff.model, find: find.model, depth: depth.model }}
       thread={thread}
       // B-TH-280: the lot's custom fields at the end of its first tab (Overview & quality), as the old panels drew them above theirs.
       fields={value && tab === 'overview' ? <RecordCustomFields record={{ type: 'Lot', id: value.lot.id }} title={value.lot.code} /> : null}

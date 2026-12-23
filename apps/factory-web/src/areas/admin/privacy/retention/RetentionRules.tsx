@@ -11,8 +11,8 @@ import { problemOf } from '../requests/model'
 import { changeRule, createRule, listRetention, listSweeps, setRuleActive, setRuleApply, sweepNow, type RetentionList, type Rule } from './api'
 import { changeAsksCode, draftOfRule, monthsOf, newRuleDraft, retentionCan, ruleDraftHeld, rulePatch, type RetentionDialog, type RetentionViewModel } from './model'
 import { RetentionView } from './view/RetentionView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /**
  * Admin › Privacy › Retention rules, live (B-W2b-414 on B-W2b-405's API): the rules of the page's company and the group's, the
@@ -159,7 +159,7 @@ export function RetentionRules({ companyId, companies }: { companyId: string | n
 
   if (!can.view) return null
 
-  const model: RetentionViewModel = { can, companyId, companies, list, selected, busyRule, updates, timeZone: TIME_ZONE, dialog, stepUp: fresh.stepUp, notice }
+  const model: RetentionViewModel = { can, companyId, companies, list, selected, busyRule, updates, timeZone: pageTimeZone(), dialog, stepUp: fresh.stepUp, notice }
 
   return (
     <RetentionView

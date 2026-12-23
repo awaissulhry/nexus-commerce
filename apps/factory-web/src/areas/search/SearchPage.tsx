@@ -10,6 +10,7 @@ import { searchRecords, type SearchAnswer } from './api'
 import { canSearchSomething, companyCodeOf, readTerms, resultHref, rowsAfterMore, SEARCH_BAR, termsQuery, type SearchTerms } from './model'
 import { areaOfResult } from './labels/area'
 import { SearchResultsView, type SearchResultRow, type SearchResultsViewModel } from './view/SearchResultsView'
+import { pageTimeZone } from '../../lib/i18n/clock'
 
 /**
  * The All results page's container (`/w/<company>/search?q=&type=&f=`; SCR-248; B-W2a-32): reads the address's terms,
@@ -19,7 +20,6 @@ import { SearchResultsView, type SearchResultRow, type SearchResultsViewModel } 
  */
 
 const SLOW_MS = 1_000
-const TIME_ZONE = 'Europe/Rome'
 
 type State = SearchResultsViewModel['state']
 
@@ -126,7 +126,7 @@ export function SearchPage() {
     more: answer?.nextOffset !== null && answer?.nextOffset !== undefined,
     loadingMore,
     asOf: answer?.asOf ?? null,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     notice,
   }
 

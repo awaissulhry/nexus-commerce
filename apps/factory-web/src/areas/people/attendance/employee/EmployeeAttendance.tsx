@@ -6,12 +6,13 @@ import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
-import { TIME_ZONE, todayIn } from '../../_shared/model'
+import { todayIn } from '../../_shared/model'
 import { readAbsenceCodes, readEmployeeDays, readPersonMonth, readSight, type AbsenceCode, type EmployeeDays, type PersonMonth } from '../api'
 import { attendanceCan, isGateClosed, monthOfDay, monthRange, readProblem, type ManualReason } from '../model'
 import { useDayRecord } from '../use-day'
 import { EmployeeAttendanceView, type EmployeeAttendanceModel } from './view/EmployeeAttendanceView'
 import { readsLists } from '../../../../lib/i18n/program-lists'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 readsLists('attendance')
 
@@ -29,7 +30,7 @@ export function EmployeeAttendance({ employeeId, siteId }: { employeeId: string;
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => attendanceCan(session.permissions), [session.permissions])
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
   const asked = params?.get('month') ?? ''
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : monthOfDay(today)
   const dayId = params?.get('day') || null

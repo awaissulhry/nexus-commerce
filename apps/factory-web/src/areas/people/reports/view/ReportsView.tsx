@@ -17,7 +17,6 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { OfficeScope } from '../../../../shell/scope/scope-model'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { NoPeopleAccess, useWords } from '../../_shared/parts'
-import { TIME_ZONE } from '../../_shared/model'
 import { ArrangeDialog } from '../../efficiency/view/ArrangeDialog'
 import { REPORT_GROUPS, type AttendanceReport, type AttendanceSight, type DayRecord, type Differences, type EarningsReport, type EarningsWorkers, type GroupRow, type ReportGroup } from '../api'
 import {
@@ -54,6 +53,7 @@ import {
 } from '../model'
 import '../../efficiency/efficiency.css'
 import '../reports.css'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 export type ReportRead<T> = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: ReportsProblem }
 
@@ -451,7 +451,7 @@ function DayDialog({ read, prefix, actions }: { read: ReportRead<DayRecord>; pre
             columns={[t('day.when'), t('day.who'), t('day.change'), t('day.why')]}
             align={[undefined, undefined, undefined, 'left']}
             stackOnPhone
-            rows={day.corrections.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: TIME_ZONE }), entry.by ?? '—', `${hours(entry.minutesBefore, locale)} → ${hours(entry.minutesAfter, locale)}`, entry.reason] }))}
+            rows={day.corrections.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: pageTimeZone() }), entry.by ?? '—', `${hours(entry.minutesBefore, locale)} → ${hours(entry.minutesAfter, locale)}`, entry.reason] }))}
           />
         </div>
       )}

@@ -15,6 +15,7 @@ import type {
   RequestDueState,
   Surveillance,
 } from './api'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * The register in depth without React or the API (B-W2b-271; design compliance.register W2b parts: Register entry ›
@@ -134,7 +135,7 @@ export const readerChain = (locale: string): string[] => [...new Set([locale, 'e
 
 /** Today's business day in Rome as `YYYY-MM-DD`. */
 export function romeDay(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /**

@@ -20,6 +20,7 @@ import { TimePhasedGrid } from './TimePhasedGrid'
 import '../demand.css'
 
 export type { DemandActions, DemandModel } from '../view-model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-374 — Planning › Long range › Demand & forecast (design planning.demand, a workspace list; the plan's SCR-201 is Lots &
@@ -59,7 +60,7 @@ function DemandScreen({ model, actions }: { model: DemandModel; actions?: Demand
   const weeks = model.controls.weeks ?? demand?.horizon.weeks ?? null
   const weekChoices = [...new Set([...WEEK_CHOICES, ...(weeks ? [weeks] : [])])].sort((a, b) => a - b)
   const tiles = demand ? tilesInOrder(demand.tiles) : tilesInOrder([])
-  const place = { locale, timeZone: demand?.site.timeZone ?? 'Europe/Rome' }
+  const place = { locale, timeZone: demand?.site.timeZone ?? pageTimeZone() }
   // N33: ONE bar above the tiles, the weeks and the rows: all three are the same demand. The answer names its choices itself.
   const bar = listFilter(DEMAND_FILTERS, {
     term: model.controls.f,

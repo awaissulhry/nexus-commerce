@@ -6,6 +6,7 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { pressTile, tileOn } from './bar-tile'
 import { addressBar, termOfAddress, type AddressRules } from '../../../list-frame/filters/model'
 import type { JobMove, JobStatus, MachineAfter, MachineStatus, MaintenanceJob, Person, Priority, RequestStatus } from './api'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The rules every Plant maintenance page shares (B-W2a-53; SCR-148 Machine requests, SCR-149 Maintenance jobs, SCR-150
@@ -16,7 +17,6 @@ import type { JobMove, JobStatus, MachineAfter, MachineStatus, MaintenanceJob, P
  * Statuto dei Lavoratori art. 4 (Owner answers W1, F2): no figure here is per person.
  */
 
-export const TIME_ZONE = 'Europe/Rome'
 
 // ---- what a person may do -------------------------------------------------------------------------------------------------
 
@@ -525,7 +525,7 @@ export function csvText(header: readonly string[], lines: readonly (readonly (st
 export const minorText = (minor: number | null | undefined): string => (minor === null || minor === undefined ? '' : (minor / 100).toFixed(2))
 
 /** A date-time input's value (`YYYY-MM-DDTHH:mm`, the site's zone) → an ISO instant; '' → null. */
-export function instantOf(local: string, timeZone: string = TIME_ZONE): string | null {
+export function instantOf(local: string, timeZone: string = pageTimeZone()): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null
   const [date, time] = local.split('T') as [string, string]
   const [year, month, day] = date.split('-').map(Number) as [number, number, number]
@@ -536,7 +536,7 @@ export function instantOf(local: string, timeZone: string = TIME_ZONE): string |
 }
 
 /** An ISO instant → the date-time input's value in the site's zone. */
-export function localOf(instant: string | null | undefined, timeZone: string = TIME_ZONE): string {
+export function localOf(instant: string | null | undefined, timeZone: string = pageTimeZone()): string {
   if (!instant) return ''
   const date = new Date(instant)
   if (Number.isNaN(date.getTime())) return ''

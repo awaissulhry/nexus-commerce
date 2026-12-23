@@ -7,7 +7,6 @@ import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { Loaded } from '../../../_shared/parts'
 import type { TimesheetRecord } from '../../api'
 import { dayShort, hoursWords, monthWords, TIMESHEET_TONE, timeOf, type AttendanceCan, type Words } from '../../model'
@@ -16,6 +15,7 @@ import { AttendanceMessages, DayPill, GateHeld, said, useAttendanceWords, type A
 // ---- owr-b-6c (plan § 3 D12, pattern M): the timesheet on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 const REASON_MIN = 3
 
@@ -57,7 +57,7 @@ export function TimesheetView({ model, actions }: { model: TimesheetModel; actio
 function Sheet({ model, actions }: { model: TimesheetModel; actions?: TimesheetActions | undefined }) {
   const t = useAttendanceWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 41, BASE lead answer 3): the timesheet moves onto the shared record frame —
   // its band in the shell's band row (the design band, prototype ui.js:164-168), with the way back it lacked (‹ Timesheets: the section of
   // Attendance that lists them). The states before the read draw the same band with today's card.

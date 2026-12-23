@@ -1,5 +1,6 @@
 import { accidentNeeded, intakeProblems, SAFETY_LIMITS, type IntakeFacts } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { issuePath, isApiError } from '../api/errors'
+import { SERVER_DAY_ZONE } from '../i18n/clock'
 
 /**
  * A product-safety report as a person types it (B-W2b-357 on B-W2b-351's API; SAL-414, SAL-415; design links.doc "Report a
@@ -233,5 +234,5 @@ export const LIMITS = Object.freeze({ whatHappened: SAFETY_LIMITS.whatHappened, 
 
 /** Today in Rome (the site's day), `YYYY-MM-DD`: the latest day a report may name. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }

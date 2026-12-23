@@ -1,9 +1,10 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canOf, inShell, PREFIX, TIME_ZONE, type Role } from '../../../_shared/buying/fixtures'
+import { canOf, inShell, PREFIX, type Role } from '../../../_shared/buying/fixtures'
 import { EXPECTED, LOTS, receipt, typedDraft } from '../demo/fixtures'
 import type { ReceiveModel } from '../model'
 import { ReceiveView } from './view/ReceiveView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-061 — hides one by one (B-W1-32 part 2, in the receiving of goods against a purchase order) with made-up data only:
@@ -21,7 +22,7 @@ export interface ReceiveCase {
 }
 
 function receiveCase(role: Role, over: Partial<ReceiveModel> = {}): ReceiveCase {
-  return { role, model: { prefix: PREFIX, can: canOf(role), orders: { status: 'ready', value: EXPECTED }, draft: typedDraft('typed'), posting: false, problem: null, result: null, timeZone: TIME_ZONE, today: '2026-10-29', ...over } }
+  return { role, model: { prefix: PREFIX, can: canOf(role), orders: { status: 'ready', value: EXPECTED }, draft: typedDraft('typed'), posting: false, problem: null, result: null, timeZone: DEFAULT_TIME_ZONE, today: '2026-10-29', ...over } }
 }
 
 function ReceiveDesign({ model }: { model: ReceiveCase }) {

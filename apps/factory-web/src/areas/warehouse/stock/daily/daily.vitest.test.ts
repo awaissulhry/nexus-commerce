@@ -27,28 +27,28 @@ import {
   type ReservableLine,
   type WriteOffTarget,
 } from './model'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /** The warehouse's every-day rules (B-W2a-64): pure, no React, made-up data only. */
 
-const ROME = 'Europe/Rome'
 const reason = (code: string, needsDetail = false): PickerReason => ({ id: code, list: 'WRITE_OFF', code, labelIt: `${code} it`, labelEn: `${code} en`, labelI18n: {}, icon: null, colour: null, needsDetail, sortOrder: 0 })
 
 describe('stock as of a date (design st-asof)', () => {
   it('means the last millisecond of the minute in the site zone, summer and winter time', () => {
-    expect(asOfInstant('2026-09-30', '23:59', ROME)).toBe('2026-09-30T21:59:59.999Z')
-    expect(asOfInstant('2026-12-31', '23:59', ROME)).toBe('2026-12-31T22:59:59.999Z')
+    expect(asOfInstant('2026-09-30', '23:59', DEFAULT_TIME_ZONE)).toBe('2026-09-30T21:59:59.999Z')
+    expect(asOfInstant('2026-12-31', '23:59', DEFAULT_TIME_ZONE)).toBe('2026-12-31T22:59:59.999Z')
     // The night the clocks go back (25 Oct 2026): after 03:00 the zone is UTC+1.
-    expect(asOfInstant('2026-10-25', '23:59', ROME)).toBe('2026-10-25T22:59:59.999Z')
-    expect(asOfInstant('2026-03-29', '12:00', ROME)).toBe('2026-03-29T10:00:59.999Z')
+    expect(asOfInstant('2026-10-25', '23:59', DEFAULT_TIME_ZONE)).toBe('2026-10-25T22:59:59.999Z')
+    expect(asOfInstant('2026-03-29', '12:00', DEFAULT_TIME_ZONE)).toBe('2026-03-29T10:00:59.999Z')
   })
   it('refuses a day or time that is not one, and a moment that has not come yet', () => {
-    expect(asOfInstant('2026-02-30', '23:59', ROME)).toBeNull()
-    expect(asOfInstant('2026-09-30', '24:00', ROME)).toBeNull()
+    expect(asOfInstant('2026-02-30', '23:59', DEFAULT_TIME_ZONE)).toBeNull()
+    expect(asOfInstant('2026-09-30', '24:00', DEFAULT_TIME_ZONE)).toBeNull()
     const now = Date.parse('2026-10-30T09:00:00.000Z')
-    expect(asOfHeldKey('', '23:59', now, ROME)).toBe('asof.held.day')
-    expect(asOfHeldKey('2026-10-31', '23:59', now, ROME)).toBe('asof.held.future')
-    expect(asOfHeldKey('2026-10-30', '10:00', now, ROME)).toBeNull()
-    expect(asOfHeldKey('2026-09-30', '', now, ROME)).toBeNull()
+    expect(asOfHeldKey('', '23:59', now, DEFAULT_TIME_ZONE)).toBe('asof.held.day')
+    expect(asOfHeldKey('2026-10-31', '23:59', now, DEFAULT_TIME_ZONE)).toBe('asof.held.future')
+    expect(asOfHeldKey('2026-10-30', '10:00', now, DEFAULT_TIME_ZONE)).toBeNull()
+    expect(asOfHeldKey('2026-09-30', '', now, DEFAULT_TIME_ZONE)).toBeNull()
   })
 })
 

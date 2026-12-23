@@ -10,11 +10,11 @@ import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { CODE_LIMITS } from '@nexus/factory-domain/people/payroll/codes'
-import { TIME_ZONE } from '../../_shared/model'
 import type { CodeRow } from '../api'
 import { codeKey, meaningOf } from '../model'
 import type { PayrollActions, PayrollModel, WizardModel } from '../view-model'
 import { SectionLoading, usePayrollWords, useSaid } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /** Printable keys stay the list's keys (j, k, x …): Enter or a click opens the cell. While editing the grid hears everything. */
 const typingKeys = (params: { event: KeyboardEvent; editing: boolean }) => !params.editing && !params.event.metaKey && !params.event.ctrlKey && !params.event.altKey && params.event.key.length === 1 && params.event.key !== ' '
@@ -45,7 +45,7 @@ export function MappingStep({ model, wizard, actions }: { model: PayrollModel; w
   const t = usePayrollWords()
   const said = useSaid()
   const locale = useLocale()
-  const place = useMemo(() => ({ locale, timeZone: TIME_ZONE }), [locale])
+  const place = useMemo(() => ({ locale, timeZone: pageTimeZone() }), [locale])
   const codes = wizard.codes
   const rows = codes.status === 'ready' ? codes.value.rows : null
   const latest = useRef({ actions, marks: wizard.marks })

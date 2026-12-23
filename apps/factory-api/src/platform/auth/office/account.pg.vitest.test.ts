@@ -137,6 +137,8 @@ describe('the page a person begins with ("Start with this page")', () => {
 describe('the companies a person may open (SCR-001 sign-in, SCR-002 switcher)', () => {
   it('lists the active companies their roles reach, before two-factor is proved too; none without a role', async () => {
     h.clock.set(START)
+    // The second company works in Lahore: its pages show its own clock, not the first one's.
+    await h.db.admin.query(`UPDATE "Company" SET timezone = 'Asia/Karachi' WHERE id = $1`, [group.companies[1]!.id])
     // An owner: every company, two-factor required and not set up (their permissions wait; their companies do not).
     const owner = await addUser(h, group, { email: 'owner@example.com' })
     await addRole(h, group, owner.id, 'owner')
@@ -145,7 +147,7 @@ describe('the companies a person may open (SCR-001 sign-in, SCR-002 switcher)', 
     const me = await browser.get('/auth/office/me')
     expect(me.status).toBe(200)
     expect(me.body).toMatchObject({ company: null, mfa: { required: true, satisfied: false }, permissions: [] })
-    expect(me.body.companies).toEqual(group.companies.map((company) => ({ id: company.id, code: company.code, name: `Test company ${company.code}`, country: 'IT' })))
+    expect(me.body.companies).toEqual(group.companies.map((company, index) => ({ id: company.id, code: company.code, name: `Test company ${company.code}`, country: 'IT', timeZone: index === 1 ? 'Asia/Karachi' : 'Europe/Rome' })))
 
     // One company only.
     const clerk = await addUser(h, group, { email: 'clerk@example.com' })

@@ -7,8 +7,9 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { JobRecord } from '../../../_shared/api'
-import { assigneeWords, labelOf, personWords, TIME_ZONE } from '../../../_shared/model'
+import { assigneeWords, labelOf, personWords } from '../../../_shared/model'
 import { PlantMessages, useWords } from '../../../_shared/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-149-sheet — a maintenance job on paper for the technician: one view model, nothing fetched. */
 export interface JobSheetModel {
@@ -36,7 +37,7 @@ export function JobSheetView({ model }: { model: JobSheetModel }) {
 function JobSheet({ model }: { model: JobSheetModel }) {
   const t = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const value = model.job.value
   const job = value?.job ?? null
   return (

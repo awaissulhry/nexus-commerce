@@ -13,6 +13,7 @@ import { MOVE_FILTERS, MOVE_TILE_FIELDS } from '@nexus/factory-domain/views/filt
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { parseTerm } from '@nexus/factory-domain/views/filters/term'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** A ledger row with its posting day (B-W2b-314's fields; absent in older fixtures). */
 export type MoveRow = LedgerRow & Partial<Pick<PostedLedgerRow, 'postingDate' | 'postingDay'>>
@@ -162,7 +163,7 @@ export function movesQueryString(address: MovesAddress): string {
  * posting day the period is `postedFrom` (Rome) instead, and `dated` asks only moves dated apart (or none of them); the
  * ledger then answers no running balance.
  */
-export function ledgerQueryOf(address: MovesAddress, now: Date, cursor: string | null, limit = 500, timeZone = 'Europe/Rome'): PostedLedgerQuery {
+export function ledgerQueryOf(address: MovesAddress, now: Date, cursor: string | null, limit = 500, timeZone = pageTimeZone()): PostedLedgerQuery {
   const days = address.period === 'all' ? null : DAYS[address.period]
   const byPosting = address.by === 'posting'
   return {
@@ -226,7 +227,7 @@ export function tileCount(tile: MoveTile, counts: LedgerCounts | null): number |
 }
 
 /** The first day of the address's period (Rome), for the balance bridge; null: the whole ledger. */
-export const periodStartOf = (address: Pick<MovesAddress, 'period'>, now: Date, timeZone = 'Europe/Rome'): string | null => periodFromDay(address.period === 'all' ? null : DAYS[address.period], now, timeZone)
+export const periodStartOf = (address: Pick<MovesAddress, 'period'>, now: Date, timeZone = pageTimeZone()): string | null => periodFromDay(address.period === 'all' ? null : DAYS[address.period], now, timeZone)
 
 /** The balance after each row (newest first): the balance now, less the deltas of the rows above it. */
 export function runningBalances(rows: readonly LedgerRow[], closing: string | null): Map<string, number> | null {

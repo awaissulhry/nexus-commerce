@@ -13,8 +13,9 @@ import { SKILL_MATRIX_FILTERS } from '@nexus/factory-domain/views/filters/lists/
 import { filteredBy } from '../../../_shared/model'
 import { useWords } from '../../../_shared/parts'
 import type { Matrix } from '../../api'
-import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_BAR, SKILLS_NAMESPACES, skillName, TIME_ZONE, trainingOf, type SkillsAddress } from '../../model'
+import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_BAR, SKILLS_NAMESPACES, skillName, trainingOf, type SkillsAddress } from '../../model'
 import { courseName } from '../../training/model'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../skills.css'
 
 /** SCR-160-print — the matrix on paper: one view model, nothing fetched. */
@@ -46,7 +47,7 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
   const training = useT('people-training')
   const people = useWords()
   const locale = useLocale()
-  const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: TIME_ZONE })
+  const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: pageTimeZone() })
   const value = model.matrix.value
   const columns = value ? matrixColumns(value, model.address.show) : []
   const bar = SKILLS_BAR.term(model.address)
@@ -70,7 +71,7 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
         <div>
           <h1>{t('print.title')}</h1>
           <p>{filters.join(' · ')}</p>
-          <p suppressHydrationWarning>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }) })}</p>
+          <p suppressHydrationWarning>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: pageTimeZone() }) })}</p>
         </div>
         <Button size="sm" className="fw-sk-noprint" onClick={() => window.print()}>
           <Printer size={14} aria-hidden /> {t('print.print')}

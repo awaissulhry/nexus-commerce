@@ -22,8 +22,9 @@ import { addThing, historyOf, otherLanguage, problemWords, redone, refusedWords,
 import type { DesignerModel, SaveState, UseDialog } from './state'
 import { DesignerView } from './view/DesignerView'
 import { customerOf, whomChoices } from './view/UseDialog'
+import { SERVER_DAY_ZONE } from '../../../../../lib/i18n/clock'
 
-const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE }).format(new Date())
 /** A change is sent this long after the last one. */
 const SAVE_AFTER = 700
 

@@ -12,11 +12,11 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listFilter, rowChoices, valuesIn } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
-import { TIME_ZONE } from '../../_shared/model'
 import type { ExportRow } from '../api'
 import { EXPORTS_BAR, exportYears, fileHref, monthName, monthWords, recordHref, rowCorrectHeld, sealShort, sendRowHeld } from '../model'
 import type { PayrollActions, PayrollModel } from '../view-model'
 import { LayoutTag, STATUS_TONE, usePayrollWords, useSaid } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Exports (design people.payroll sec:past): every file made, with what changed since the previous one: period, company, format,
@@ -30,7 +30,7 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
   const [selectedOwn, setSelected] = useState<string[]>([])
   const selected = model.selected ? [...model.selected] : selectedOwn
   const rows = model.exports.rows
-  const place = useMemo(() => ({ locale, timeZone: TIME_ZONE }), [locale])
+  const place = useMemo(() => ({ locale, timeZone: pageTimeZone() }), [locale])
   const act = useRef(actions)
   act.current = actions
 

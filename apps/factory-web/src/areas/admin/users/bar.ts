@@ -1,9 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { FLOOR_USER_FILTERS, OFFICE_USER_FILTERS, PARTNER_USER_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin'
 import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import type { User, Worker } from '../shared/api'
 import type { Organisation } from './partners/api'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * N33 — the filter bars of Admin › Users: office people, floor workers, partner people, each list read whole by the page, so each bar
@@ -43,7 +43,7 @@ export const PARTNER_BAR = addressBar<typeof PARTNER_USER_FILTERS, TileAddress>(
   },
 })
 
-const day = (instant: string | null | undefined): string | null => (instant ? businessDate(new Date(instant)) : null)
+const day = (instant: string | null | undefined): string | null => (instant ? pageDayOf(instant) : null)
 
 /** What a bar asks of a row; `anyStatus`: it asks the state, so the people who left show too. */
 export interface BarTest<Row> {
@@ -67,7 +67,7 @@ export function officeTest(address: TileAddress, companyIds: readonly string[], 
         company: (user) => user.roles.flatMap((role) => (role.allCompanies ? companyIds : role.companyIds)),
         lastSignIn: (user) => day(user.lastSignInAt),
       },
-      businessDate(now),
+      pageDayOf(now),
     ),
   }
 }
@@ -86,7 +86,7 @@ export function floorTest(address: TileAddress): BarTest<Worker> {
         pin: (worker) => (worker.pinMustChange ? 'MUST_CHANGE' : worker.hasPin ? 'SET' : 'NONE'),
         language: (worker) => worker.locale,
       },
-      businessDate(new Date()),
+      pageDayOf(new Date()),
     ),
   }
 }
@@ -111,7 +111,7 @@ export function partnerTest(address: TileAddress, organisations: readonly Pick<O
         accessEnds: (user) => ({ day: day(user.accessUntil), open: user.status !== 'DEACTIVATED' }),
         lastSignIn: (user) => day(user.lastSignInAt),
       },
-      businessDate(now),
+      pageDayOf(now),
     ),
   }
 }

@@ -10,6 +10,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { SupplyLate } from '../api'
 import { boardHref, chaseHref, checkHeld, orderHref, planHref, purchaseOrderOf, repromiseHeld, repromiseHref, riskTone, supplierHref, SUPPLY_LATE_NAMESPACE, type Place } from '../model'
 import type { SupplyLateActions, SupplyLateSlot } from '../use-supply-late'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../supply-late.css'
 
 const day = (value: string | null, locale: Locale): string => {
@@ -19,7 +20,7 @@ const day = (value: string | null, locale: Locale): string => {
 }
 
 /** An instant as the site's day in the same words as the others ("16 nov 2026"). */
-const instantDay = (value: string, locale: Locale, timeZone = 'Europe/Rome'): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+const instantDay = (value: string, locale: Locale, timeZone = pageTimeZone()): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
 
 /**
  * The fixes of a supply too late (design planning.exceptions pop:detail "Fixes: chase PO-0091 · move WO-0221 on the board · buy
