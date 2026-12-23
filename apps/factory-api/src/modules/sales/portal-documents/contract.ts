@@ -33,6 +33,8 @@ const document = output({
     type: z.string(),
     id: id(),
     label: z.string().nullable(),
+    /** The label in both languages, when it holds a word of its own (a shipment: its delivery note). */
+    words: words.optional(),
     // fix-portal-numbers-1 (B-TH-303, plan §0.5): the order as the customer reads it — its PO and ITS OWN number ("Your order 12"),
     // never the office's series (SO-…), which counts every customer's orders; the label names it the same way ("#12").
     order: ownOrder.nullable(),

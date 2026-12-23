@@ -41,6 +41,9 @@ const DOC_IT = document(2, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Decla
 const DOC_EN = document(3, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 revision 3 (en)', style: STYLE, language: 'en', originalName: 'EU Declaration of Conformity DEMO-JKT-01 rev. 3 (en).pdf' })
 const INFO_EN = document(4, { kind: 'USER_INFORMATION', title: 'User information, DEMO-JKT-01 revision 3 (en)', style: STYLE, language: 'en', originalName: 'User information DEMO-JKT-01 rev. 3 (en).pdf' })
 
+/** Wrong, and taken back after the goods left with it: the right one stands before it. */
+const OLD_IT = document(5, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 revision 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione vecchia.pdf', replacedOn: '2026-11-20' })
+
 const linkDocuments = (over: Partial<LinkDocuments> = {}): LinkDocuments => ({
   shipment: { number: 'SH-26-0042', status: 'SHIPPED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: null },
   link: { expiresAt: '2027-11-12T15:05:00.000Z', usesLeft: 98 },
@@ -73,6 +76,7 @@ export const designScreen = defineDesignScreen<DocumentLinkViewModel>({
     },
     { id: 'doc-chosen', label: 'The Declaration of Conformity chosen: Italian, also in English', model: docChosen() },
     { id: 'doc-english', label: 'The Declaration of Conformity in English (the other language picked)', model: base({ chosen: DOC_EN.fileId, pdf: { fileId: DOC_EN.fileId, state: 'ready', data: DOC_PDF } }) },
+    { id: 'doc-replaced', label: 'A paper that was wrong and was replaced: last in the list, marked; the right one stands before it', model: base({ documents: linkDocuments({ documents: [DDT, OLD_IT, DOC_IT, DOC_EN, INFO_EN] }), chosen: OLD_IT.fileId, pdf: { fileId: OLD_IT.fileId, state: 'ready', data: DOC_PDF } }) },
     { id: 'info-fallback', label: 'The user information: available in English only (the buyer reads Italian)', model: base({ chosen: INFO_EN.fileId, pdf: { fileId: INFO_EN.fileId, state: 'ready', data: DOC_PDF } }) },
     { id: 'one-document', label: 'One document only (the DDT)', model: base({ documents: linkDocuments({ documents: [DDT] }) }) },
     { id: 'delivered', label: 'Delivered: the shipment says when', model: base({ documents: linkDocuments({ shipment: { number: 'SH-26-0042', status: 'DELIVERED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: '2026-11-14T09:40:00.000Z' } }) }) },
