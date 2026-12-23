@@ -178,7 +178,7 @@ export async function teamHome(caller: CommandCaller) {
     const givenTo = givenRowsOf(gives, placed)
     // The restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts). The team's own; and those of an order no team has,
     // which no leader's list shows (the office names its team): here too only the code is said, so that its checks can be named meanwhile.
-    const teamless = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }, now)
+    const teamless = await basketFacts(db, await stillHere(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }), now)
     const restricted = [...own, ...teamless.facts].filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
     // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
     const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
