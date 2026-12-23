@@ -24,6 +24,7 @@ import { requestYourNumber } from '../../../../modules/sales/portal-ordering/you
  * th2-backend step 7 (threads plan §0.5, counts do not leak): the customer reads only its own number — the notice's record chip is
  * "#7" (customerRefOf), the sentence "your request 7" in the reader's language; never the office's series (INQ-…).
  *   portal_order_request.refused   a catalogue order we did not accept (its words are on its page), to who may order
+ *   portal_order_request.send_asked   a colleague who may not order filled a draft: whoever may order reads who asks, while it is still a draft
  *   portal_order_request.open_again   the same people, when that no is taken back and they had been told of it
  */
 
@@ -32,6 +33,7 @@ const received = payloadOf<{ inquiryId: string; source: string; partyId: string 
 const changed = payloadOf<{ inquiryId: string; status: string; change: string; partyId: string | null }>(inquiryEvents, 'inquiry.changed')
 const closed = payloadOf<{ inquiryId: string; status: string; partyId: string | null; declineReason: string | null }>(inquiryEvents, 'inquiry.closed')
 const refused = payloadOf<{ requestId: string; number: string; partyId: string }>(portalOrderingEvents, 'portal_order_request.refused')
+const sendAsked = payloadOf<{ requestId: string; partyId: string; askedById: string }>(portalOrderingEvents, 'portal_order_request.send_asked')
 const openAgain = payloadOf<{ requestId: string; number: string; partyId: string }>(portalOrderingEvents, 'portal_order_request.open_again')
 
 type RequestKey = 'portal.request.received' | 'portal.request.need_info' | 'portal.request.declined'
@@ -90,6 +92,29 @@ export const REQUEST_NEWS_RULES: readonly PartnerRule[] = Object.freeze([
       // Taken back and refused once more: the second no tells it, so the customer hears it once.
       if (!row || row.status !== 'REFUSED' || isLaterAct(row.decidedAt, context.event)) return []
       return [sentOrderNews(row, 'portal.order_request.refused')]
+    },
+  },
+  {
+    name: 'portalNews.orderRequestSendAsked',
+    events: ['portal_order_request.send_asked'],
+    async drafts(context, raw) {
+      const event = sendAsked(raw)
+      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, companyId: true, partyId: true, status: true, subject: true, customerRef: true, discardAt: true } })
+      const asker = await context.tx.user.findUnique({ where: { id: event.askedById }, select: { displayName: true, partyId: true } })
+      if (!row || row.status !== 'DRAFT' || row.discardAt !== null || !asker || asker.partyId !== row.partyId) return []
+      const place = { companyId: row.companyId, partyId: row.partyId }
+      const name = row.subject ?? row.customerRef
+      return [
+        {
+          ...place,
+          record: { type: 'PortalOrderRequest', id: row.id, label: name ?? 'without a name' },
+          ...(name === null ? { labels: { it: 'senza nome', en: 'without a name' } } : {}),
+          messageKey: 'portal.order_request.ask_to_send',
+          params: { who: asker.displayName },
+          anchor: null,
+          forReader: (reader) => reader.personId !== event.askedById && can(reader.actor, PORTAL_HOME_VIEW, place) && can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, place),
+        },
+      ]
     },
   },
   // The no taken back: told only to a customer who was told of the no, and only while the order still waits for our answer.

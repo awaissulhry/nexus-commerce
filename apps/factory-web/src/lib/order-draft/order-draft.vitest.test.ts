@@ -143,7 +143,7 @@ describe('Send is never held by a missing cell', () => {
     expect(places).toEqual({ TOO_MANY_LINES: 'lines', DATE_PAST: 'date', SHIP_TO_ARCHIVED: 'address', STYLE_NOT_SOLD: 'product', COLOUR_DISCONTINUED: 'colour', PRICE_CHANGED: 'price:factory', SIZES_NOT_TOTAL: 'pieces', MTM_CLOSED: 'size', GARMENT_TYPE_GONE: 'size' })
     // The window draws this line IN PLACE OF "Only a subject is needed. Nothing else is required."
     const win = readFileSync(new URL('./view/DraftWindow.tsx', import.meta.url), 'utf8')
-    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? t\('window\.readyToSend'\) : t\('window\.only'\)\}<\/span>\}/)
+    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? \(model\.asks\?\.who \?\? t\('window\.readyToSend'\)\) : t\('window\.only'\)\}<\/span>\}/)
   })
 
   it('the first problem, then how many more; offline says why; prices no longer today’s are taken right there', () => {

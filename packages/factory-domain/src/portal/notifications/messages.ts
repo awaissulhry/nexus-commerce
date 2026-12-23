@@ -29,6 +29,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // The yes of an order the customer was told is confirmed was taken back: it waits for our yes again. "confirmed" follows the new yes.
   // A cancel the customer had asked for and was told of, and a no they were told of: taken back, it goes on.
   'portal.order.goes_on': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} goes on: it is not cancelled', it: '{Yours} va avanti: non è annullato' },
+  // A colleague who fills orders but may not send them asks the ones who may.
+  'portal.order_request.ask_to_send': { topic: 'ORDERS', category: 'ASSIGNMENT', en: '{who} asks you: read the order {label} and send it to the factory', it: '{who} vi chiede: leggete l’ordine {label} e inviatelo alla fabbrica' },
   'portal.order_request.open_again': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We are looking at your order {label} again', it: 'Stiamo guardando di nuovo il vostro ordine {label}' },
   'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again: please pay nothing yet', it: '{Yours} è di nuovo in attesa della nostra conferma: per ora non pagate nulla' },
   'portal.order.dates_changed': { topic: 'DATES', category: 'FOLLOWING', en: 'The delivery date of {yours} changed{due}', it: 'Nuova data di consegna per {yours}{due}' },

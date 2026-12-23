@@ -594,6 +594,8 @@ export const holdDiscardContract = defineContract({ body: bulkBody, response: { 
 export const bringBackContract = defineContract({ body: input({ ids: z.array(id()).min(1).max(BULK_MAX) }), response: { 200: bulkAnswer } })
 // "Change it and send again" (./again.ts): the new draft, and how many files stay with the first order.
 export const againContract = defineContract({ params: requestParams, response: { 201: record.extend({ filesLeft: z.number().int().min(0) }) } })
+// Who fills a draft and may not send it asks the colleagues who may (./ask-to-send.ts): who reads it now; `again`: they were asked a moment ago.
+export const askToSendContract = defineContract({ params: requestParams, response: { 200: output({ names: z.array(z.string()), again: z.boolean() }) } })
 // owb- po1.2 (order workflow, "Take it back"): a SENT request back to its DRAFT, its number kept (409 in words when answered or started).
 export const takeBackContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
 
