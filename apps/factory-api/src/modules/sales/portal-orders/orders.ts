@@ -727,7 +727,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const waitingApproval = designAsks.find((ask) => !changed.has(ask.id)) ?? null
     const waiting = waitingApproval ? 1 : 0
     // Their yes is given and still in its seconds of Undo, or it stands: nobody works on the design, and no help with it is offered.
-    const answered = readsApprovals && waiting === 0 && (await client.approvalRequest.count({ where: { partyId, status: 'OPEN', answerHolds: { some: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] } })) > 0
+    const answered = readsApprovals && waiting === 0 && (await client.approvalRequest.count({ where: { partyId, status: 'OPEN', answerHolds: { some: { state: 'WAITING', decision: { in: ['APPROVED', 'APPROVED_WITH_CHANGES'] } } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] } })) > 0
     const designApproved = waiting === 0 && (answered || (await designApprovedOf(client, [order.id])).has(order.id))
     // Who may only look reads whose yes it waits for, never "your approval".
     const place = { companyId: order.companyId, partyId }

@@ -85,9 +85,13 @@ export const viaKey = (via: string): string => ((VIA_CODES as readonly string[])
 const SHOWN: Readonly<Record<ReturnMilestone['state'], MilestoneStep['state']>> = { DONE: 'done', CURRENT: 'current', TODO: 'todo', SKIPPED: 'skipped' }
 
 /** A return's five steps for the DS MilestoneTracker: Asked · Decided · Back with us · Inspected · Outcome, each with its day. */
-/** `saidSent`: they told us that the goods left. While the goods are not here the step never says "back with us": it says whose move it is. */
-export function returnSteps(milestones: readonly ReturnMilestone[], t: Translate, at: (iso: string) => string, saidSent = false): MilestoneStep[] {
-  const words = (step: ReturnMilestone): string => (step.step === 'BACK_WITH_US' && step.state === 'CURRENT' ? (saidSent ? 'step.ON_ITS_WAY' : 'step.SEND_IT_BACK') : `step.${step.step}`)
+/** Where the goods of a return are while it is approved: still to be sent, or on their way as the customer told us. In every other state they are here, or none are expected: null. */
+export const goodsAwayOf = (record: Pick<ReturnRecord, 'status' | 'progress'>): 'SEND_IT_BACK' | 'ON_ITS_WAY' | null =>
+  record.status !== 'AUTHORISED' || !record.progress.instructions ? null : record.progress.saidSent ? 'ON_ITS_WAY' : 'SEND_IT_BACK'
+
+/** `away`: while the goods are not here their step never says "Back with us", it says what they wait for (goodsAwayOf). */
+export function returnSteps(milestones: readonly ReturnMilestone[], t: Translate, at: (iso: string) => string, away: 'SEND_IT_BACK' | 'ON_ITS_WAY' | null = null): MilestoneStep[] {
+  const words = (step: ReturnMilestone): string => (away && step.step === 'BACK_WITH_US' && step.state === 'CURRENT' ? `step.${away}` : `step.${step.step}`)
   return milestones.map((step) => ({ id: step.step, label: t(words(step)), state: SHOWN[step.state], current: step.state === 'CURRENT', date: step.at ? at(step.at) : null }))
 }
 

@@ -896,7 +896,7 @@
       "productionStatus": "The factory makes your pieces.",
       "ready": "The factory ships it.",
       "shipped": "The carrier brings it.",
-      "shippedPartly": "The carrier brings what left. The factory sends the rest.",
+      "shippedPartly": "Part of it left. The factory sends the rest.",
       "delivered": "It is delivered.",
       "gone": "Nothing more: it is cancelled."
     },

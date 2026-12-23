@@ -260,6 +260,9 @@ describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_
       expect(await order()).toMatchObject({ design: 'WAITING_YOU', designApproved: false })
       await planted([{ sql: `INSERT INTO "ApprovalAnswerHold" (id, "tenantId", "companyId", "partyId", "requestId", decision, "heldById", "signedAs", "requestVersion", "finalAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, 'APPROVED', $3, 'Made up', version, now() + interval '9 seconds', now() FROM "ApprovalRequest" WHERE id = $2`, values: [hold, ask, OFFICE.sales] }])
       expect(await order()).toMatchObject({ design: null, designApproved: true })
+      // A no that can still be undone is no yes.
+      await planted([{ sql: `UPDATE "ApprovalAnswerHold" SET decision = 'REFUSED', answer = 'Made up: larger, please' WHERE id = $1`, values: [hold] }])
+      expect(await order()).toMatchObject({ design: 'HELP', designApproved: false })
       await planted([{ sql: `DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, values: [hold] }, { sql: `UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, values: [ask] }])
       expect(await order()).toMatchObject({ design: null, designApproved: true })
       await planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'REFUSED' WHERE id = $1`, values: [ask] }])
