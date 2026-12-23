@@ -265,12 +265,17 @@ describe('B-OM-012 move a due day; B-OM-013 ask again after a waive', () => {
     await as('POST', `${orderUrl(order.id)}/schedule/${deposit.id}/waive`, { version: deposit.version, reason: 'Made-up: agreed by phone.' })
     const waived = (await planOf(order.id)).steps.find((step: Json) => step.id === deposit.id)
     expect(waived.status).toBe('WAIVED')
+    expect((await planOf(order.id)).steps.filter((step: Json) => step.status === 'OPEN').reduce((sum: number, step: Json) => sum + step.amount, 0)).toBe(plan.steps.filter((step: Json) => step.status === 'OPEN').reduce((sum: number, step: Json) => sum + step.amount, 0))
     const day = addDays(TODAY, 7)
     const answer = await ok('finance', 'POST', planUrl(order.id), { act: 'ASK_AGAIN', milestoneId: deposit.id, version: waived.version, dueDate: day, reason: 'Made-up: the customer will pay it after all.' })
     const deposits = (answer.steps as Json[]).filter((step) => step.kind === 'DEPOSIT')
     expect(deposits.map((step) => step.status).sort()).toEqual(['OPEN', 'WAIVED'])
     const asked = deposits.find((step) => step.status === 'OPEN')!
     expect(asked).toMatchObject({ amount: deposit.amount, dueDate: day, byHand: { act: 'ASK_AGAIN' } })
+    // While it was waived the balance asked it too; now it asks its own part again.
+    const open = (steps: Json[]) => steps.filter((step) => step.status === 'OPEN' && step.kind !== 'DEPOSIT').reduce((sum, step) => sum + step.amount, 0)
+    expect(open(answer.steps)).toBe(open(plan.steps))
+    expect(open((await planOf(order.id)).steps)).toBe(open(plan.steps))
     expect(requestOf(answer, asked.depositRequestId)).toMatchObject({ status: 'OPEN', amount: deposit.amount })
     expect(requestOf(answer, deposit.depositRequestId)).toMatchObject({ status: 'WAIVED', replacedBy: asked.depositRequestId })
     // The release's deposit gate reads the live requests: one OPEN, so production waits again.

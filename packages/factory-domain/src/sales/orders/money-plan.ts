@@ -488,7 +488,8 @@ export function planByHand(facts: PlannerFacts, action: MoneyPlanAction): MoneyP
         const ref = newRequest({ kind: waived?.kind ?? 'ACCONTO', amount: step.amount, dueDate: action.dueDate, stepKind: step.kind as 'DEPOSIT' | 'BEFORE_SHIPPING' })
         if (waived) replacements.push({ from: waived.id, to: ref })
         steps.push({ id: null, seq: nextSeq(), kind: step.kind, status: 'OPEN', amount: step.amount, sharePct: step.sharePct ?? sharePctOf(step.amount, gross), dueDate: action.dueDate, label: step.label, statusNote: null, request: ref })
-        return result()
+        // Its money stood on the steps that were left: they are shared again without it.
+        return result({ remake: true })
       }
       const request = requestOf(action.requestId)
       if (!request || request.status !== 'WAIVED') return refuse('NOT_WAIVED')

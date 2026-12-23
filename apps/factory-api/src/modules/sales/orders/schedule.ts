@@ -11,7 +11,7 @@ import { command, StaleVersionError, type CommandCaller, type CommandTools, type
 import { lockAll } from '../../payments/locks'
 import { quotePartyOf } from '../quotes/store'
 import { officeOrder } from './moves'
-import { asDay, dayOf, dayOrNull, lockOrder, type OrderRow, type Reader } from './store'
+import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 // B-OM-004 (order money tab M4-B1, B12, M3 §2c): the plan read — paid per step, ON_* covered, hand tags, payments per request.
@@ -24,7 +24,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
 import { orderMoneyFactsOf } from './later-columns'
 // B-OM-024 (order money tab W-01, W-02): a request short, within the company's write-off tolerance (the rule ACCEPT_SHORT uses).
-import { beyondToleranceOf, shortOf } from '@nexus/factory-domain/sales/orders/money-plan'
+import { beyondToleranceOf, sharePctOf, shortOf } from '@nexus/factory-domain/sales/orders/money-plan'
 import { toleranceOf } from '../../payments/write-offs/sums'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 // B-OM-027 (order money tab W-14): the TD02 issued for each payment (the issuing rule), its number for invoices.view.
@@ -611,6 +611,8 @@ export interface WaiveBody {
   readonly version: number
   /** Why it is waived (stays on the step and the request). */
   readonly reason: string
+  /** Who asks the money now: the steps that are left (the default), or the invoice of the goods. */
+  readonly rest?: 'STEPS' | 'INVOICE' | undefined
 }
 
 /** What can be waived: an advance (the deposit, a balance before shipping), not a step that falls due with the invoice. */
@@ -625,7 +627,8 @@ const WAIVABLE_KINDS = ['DEPOSIT', 'BEFORE_SHIPPING'] as const
  * request at its version; what payments placed on the request read under the lock: nothing (a part-paid request is
  * refused in words: the rest is billed on the goods' invoice); the step OPEN → WAIVED and its OPEN request → WAIVED, both
  * with the reason (statusNote; the database wants it). A waived deposit lets production start (the release's deposit
- * gate takes PAID or WAIVED); a waived balance is billed on the goods' invoice. Events sales_order.schedule_changed
+ * gate takes PAID or WAIVED). What was waived is still owed: the steps that are left are made again with it, or, when none is
+ * left, a step on the goods' invoice (`remakeScheduleInCommand`). Events sales_order.schedule_changed
  * WAIVED (a step) and deposit_request.waived (a request); audit rows on the order and the request.
  */
 export async function waiveDeposit(
@@ -647,7 +650,9 @@ export async function waiveDeposit(
     if ('milestoneId' in target && !seenStep) throw new NotFoundError('Payment schedule step not found on this order.')
     const requestId = 'requestId' in target ? target.requestId : (seenStep?.depositRequestId ?? null)
     // The request's money lock before the order's row (a payment takes them in that order).
-    if (requestId !== null && isUuid(requestId)) await lockAll(tx, tools.context, 'deposit', [requestId])
+    // With them the requests of the steps that are left: the waived money is asked with those.
+    const others = await tx.salesOrderMilestone.findMany({ where: { orderId: order.id, kind: 'BEFORE_SHIPPING', status: 'OPEN', depositRequestId: { not: null } }, select: { depositRequestId: true } })
+    await lockAll(tx, tools.context, 'deposit', [...new Set([...(requestId !== null && isUuid(requestId) ? [requestId] : []), ...others.map((row) => row.depositRequestId!)])])
     const locked = await lockOrder(tx, order.id)
     const request = requestId !== null && isUuid(requestId) ? await tx.depositRequest.findFirst({ where: { id: requestId, orderId: order.id }, select: { id: true, status: true, version: true } }) : null
     if ('requestId' in target && !request) throw new NotFoundError('Deposit request not found on this order.')
@@ -689,6 +694,15 @@ export async function waiveDeposit(
       reason,
     })
     if (steps.length > 0) tools.emit({ type: 'sales_order.schedule_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'WAIVED', milestoneIds: steps.map((entry) => entry.id), partyId: order.partyId /* B-SA-001 */ } })
+    // It is still owed: the steps that are left ask it (none left: the invoice), or, when the person says so, a step on the invoice of its own.
+    const fresh = (await readOrder(tx, order.id))!
+    const waived = steps.reduce((sum, entry) => sum + entry.amount, 0)
+    if (steps.length > 0 && body.rest === 'INVOICE') {
+      const last = await tx.salesOrderMilestone.findFirst({ where: { orderId: order.id }, orderBy: { seq: 'desc' }, select: { seq: true } })
+      const [added] = await insertSteps(tools, fresh, [{ seq: (last?.seq ?? 0) + 10, kind: 'ON_INVOICE', sharePct: sharePctOf(waived, fresh.grossAmount), amount: waived, dueDate: null, depositRequestId: null }])
+      // Set by hand: an amendment shares the rest again and keeps this one.
+      tools.audit({ action: PLAN_BY_HAND_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { act: 'ADD_STEP', milestoneIds: [added!], depositRequestIds: [], replacements: [], steps: markMoney('price', [{ milestoneId: added!, kind: 'ON_INVOICE', status: 'OPEN', amount: waived }]) }, reason })
+    } else if (steps.length > 0) await remakeScheduleInCommand(tools, fresh, fresh.grossAmount, null, { note: 'An advance was waived: its money is asked with the steps that are left.' })
     return { milestoneIds: steps.map((entry) => entry.id), depositRequestId: waivedRequest }
   })
   return { ...(await getSchedule(caller, order.id)), waived: result }
