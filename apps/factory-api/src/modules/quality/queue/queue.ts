@@ -19,7 +19,7 @@ import {
 } from '@nexus/factory-domain/quality/queue/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
-import { benchWorkOrders } from '../final/bench'
+import { benchOf } from '../final/bench'
 import { closedWorkOrders } from '../final/named-only'
 import { PERMISSIONS, may, scopeOf, viewerOf, type Viewer } from './access'
 import { actorOf } from '../../../core/context'
@@ -102,13 +102,7 @@ function rowOf(base: Omit<QueueRow, 'kindWords' | 'waiting' | 'overdue'>, now: D
 
 // ---- final inspections, and garments that wait for one -----------------------------------------------------------------------------
 
-async function finalRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
-  const rows = await caller.withClient((db) => finalRowsIn(db, viewer, query, now, today))
-  if (viewer.context.audience !== 'floor') return rows
-  // A restricted order is only for who the team leader names today (../final/named-only.ts).
-  const closed = await closedWorkOrders(caller, viewer.context, rows.flatMap((row) => (row.workOrder ? [row.workOrder.id] : [])))
-  return rows.filter((row) => !row.workOrder || !closed.has(row.workOrder.id))
-}
+const finalRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> => caller.withClient((db) => finalRowsIn(db, viewer, query, now, today))
 
 async function finalRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
   const rows = await db.inspection.findMany({
@@ -191,13 +185,13 @@ async function waitingSinceOf(db: FactoryClient, covered: ReadonlyMap<string, nu
   return since
 }
 
-async function dueRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
-  const bench = (await benchWorkOrders(caller, { limit: DUE_WORK_ORDERS })).workOrders.filter((order) => order.ready && (!query.siteId || order.siteId === query.siteId))
-  if (bench.length === 0) return []
-  return caller.withClient((db) => dueRowsIn(db, bench, viewer, query, now, today))
+async function dueRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<{ readonly rows: QueueRow[]; readonly closed: readonly string[] }> {
+  const { workOrders, closed } = await benchOf(caller, { limit: DUE_WORK_ORDERS })
+  const bench = workOrders.filter((order) => order.ready && (!query.siteId || order.siteId === query.siteId))
+  return { rows: bench.length === 0 ? [] : await caller.withClient((db) => dueRowsIn(db, bench, viewer, query, now, today)), closed }
 }
 
-type BenchRow = Awaited<ReturnType<typeof benchWorkOrders>>['workOrders'][number]
+type BenchRow = Awaited<ReturnType<typeof benchOf>>['workOrders'][number]
 
 async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
   const ids = bench.map((order) => order.id)
@@ -407,24 +401,29 @@ async function checkRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery,
 // ---- the queue --------------------------------------------------------------------------------------------------------------------------
 
 /** Every row of the viewer's queue, sorted (scope and kind applied), before the limit. */
-export async function queueRows(caller: CommandCaller, query: QueueQuery): Promise<{ viewer: Viewer; rows: QueueRow[]; now: Date }> {
+export async function queueRows(caller: CommandCaller, query: QueueQuery): Promise<{ viewer: Viewer; rows: QueueRow[]; now: Date; onlyNamed: number }> {
   const viewer = viewerOf(caller)
   const now = new Date()
   const today = businessDate(now)
   const wants = (kinds: readonly QueueKind[]) => !query.kind || kinds.includes(query.kind)
-  const rows = [
+  const due = viewer.views.final && wants(['FINAL_DUE']) ? await dueRows(caller, viewer, query, now, today) : { rows: [], closed: [] }
+  const all = [
     ...(viewer.views.final && wants(['FINAL']) ? await finalRows(caller, viewer, query, now, today) : []),
-    ...(viewer.views.final && wants(['FINAL_DUE']) ? await dueRows(caller, viewer, query, now, today) : []),
+    ...due.rows,
     ...(viewer.views.incoming && wants(['INCOMING']) ? await incomingRows(caller, viewer, query, now, today) : []),
     ...(viewer.views.inprocess && wants(['FIRST_PIECE', 'CUTTING', 'ROVING', 'END_OF_LINE']) ? await checkRows(caller, viewer, query, now, today) : []),
   ]
+  // A restricted order is only for who is named today (../final/named-only.ts): it is no row, and the number of them is said.
+  const checked = all.filter((row) => row.kind !== 'INCOMING').flatMap((row) => (row.workOrder ? [row.workOrder.id] : []))
+  const closed = viewer.context.audience === 'floor' ? await closedWorkOrders(caller, viewer.context, [...new Set(checked)]) : new Set<string>()
+  const rows = all.filter((row) => row.kind === 'INCOMING' || !row.workOrder || !closed.has(row.workOrder.id))
   const kept = rows.filter((row) => (!query.kind || row.kind === query.kind) && (query.scope === 'all' || isMine(row.taken)))
   const sorted = queueOrder(kept.map((row) => ({ key: row.key, block: row.blocks, dueAt: row.dueAt, waitingSince: row.waitingSince, row }))).map((entry) => entry.row)
-  return { viewer, rows: sorted, now }
+  return { viewer, rows: sorted, now, onlyNamed: new Set([...closed, ...due.closed]).size }
 }
 
 /** GET /quality/queue */
 export async function readQueue(caller: CommandCaller, query: QueueQuery) {
-  const { rows, now } = await queueRows(caller, query)
-  return { asOf: toUtcIso(now), scope: query.scope, rows: rows.slice(0, query.limit), capped: rows.length > query.limit }
+  const { rows, now, onlyNamed } = await queueRows(caller, query)
+  return { asOf: toUtcIso(now), scope: query.scope, onlyNamed, rows: rows.slice(0, query.limit), capped: rows.length > query.limit }
 }

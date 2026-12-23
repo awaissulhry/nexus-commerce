@@ -34,6 +34,7 @@ interface CaseInput {
   offline?: boolean
   keysOpen?: boolean
   closed?: boolean
+  elsewhere?: boolean
   shell?: Partial<PortalShellViewModel>
 }
 
@@ -68,6 +69,7 @@ function caseOf(input: CaseInput = {}): AccountantCaseBuilder {
             }
           : null,
       read: { state: readState, refusal: input.refusal ?? null },
+      elsewhere: input.elsewhere ?? false,
       lists: {
         state: input.listState ?? (readState === 'error' ? 'error' : readState === 'ready' ? 'ready' : 'loading'),
         exports: read ? exportRowsOf(read) : null,
@@ -139,6 +141,7 @@ export const designScreen = defineDesignScreen<AccountantCaseBuilder>({
     { id: 'ends-soon', label: 'Access ends soon', model: caseOf({ overview: overviewOf({ accessUntil: at(24 * 4 + 6), endsSoon: true }) }), note: 'The panel turns to a warning with the time left (Countdown).' },
     { id: 'none-yet', label: 'Nothing handed over yet', model: caseOf({ overview: overviewOf({ months: [] }), period: null, read: null }), note: 'No period to choose: “A month appears here once finance has made its accounting export.” Ask finance stays.' },
     { id: 'not-handed-over', label: 'A period not handed over (a typed address)', model: caseOf({ period: '2026-11', read: null, readState: 'refused', refusal: 'refusal.PERIOD_NOT_SHARED' }), note: 'Nothing is read: the API refuses a month with no accounting export.' },
+    { id: 'elsewhere', label: 'A notice of another company', model: caseOf({ period: null, read: null, elsewhere: true }), note: 'Nothing is chosen: the files of one company are never taken for the other’s.' },
     { id: 'loading', label: 'Loading', model: caseOf({ state: 'loading', read: null }) },
     { id: 'loading-slow', label: 'Still loading', model: caseOf({ state: 'loading', slow: true, read: null }) },
     { id: 'error', label: 'The room could not be read', model: caseOf({ state: 'error', read: null }), note: 'A failed read is never drawn as an empty room: Try again.' },

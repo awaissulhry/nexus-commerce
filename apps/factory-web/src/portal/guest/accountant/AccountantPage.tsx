@@ -20,6 +20,7 @@ import {
   choicesOf,
   chosenPeriod,
   dayWords,
+  exportElsewhere,
   exportOf,
   exportRowsOf,
   invoiceFileIds,
@@ -89,7 +90,9 @@ function Container() {
   const [offline, setOffline] = useState(false)
   const [now] = useState(() => Date.now())
   const reading = useRef<AbortController | null>(null)
-  const shown = chosenPeriod(address, overview.value, exportOf(params))
+  const opened = exportOf(params)
+  const shown = chosenPeriod(address, overview.value, opened)
+  const elsewhere = exportElsewhere(address, overview.value, opened)
 
   const readOverview = useCallback(async () => {
     try {
@@ -231,9 +234,10 @@ function Container() {
       if (shown) void zip({ period: shown, what: 'XML' }, 'XML')
     },
     onDismissNotice: () => setNotice(null),
+    onOwnMonths: () => go(null),
   }
 
-  const files = period.state === 'ready' && period.value ? period.value.counts.files : period.state === 'refused' ? 0 : null
+  const files = elsewhere ? 0 : period.state === 'ready' && period.value ? period.value.counts.files : period.state === 'refused' ? 0 : null
   const zipHold = periodZipHeld({ ...facts, files })
   const value = overview.value
   const until = value?.access.accessUntil && !preview ? dayWords(value.access.accessUntil, locale) : null
@@ -267,6 +271,7 @@ function Container() {
           }
         : null,
     read: { state: period.state, refusal: period.refusal },
+    elsewhere,
     lists: {
       state: period.state === 'error' ? 'error' : period.state === 'ready' ? 'ready' : 'loading',
       ...lists,

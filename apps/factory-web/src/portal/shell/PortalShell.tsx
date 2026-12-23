@@ -1,5 +1,6 @@
 'use client'
 
+import { finishBeforeSignOut } from './before-sign-out'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
@@ -102,6 +103,8 @@ import { FilterHostProvider } from '../../list-frame/filters/HostProvider'
 import { findProducts } from './search-products'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
+import { DoorMark } from '../../lib/door-mark/DoorMark'
+import { personToneOf } from '../../lib/people-picture/model'
 
 /**
  * The live portal frame (B-W2b-173): the signed-in partner (from the layout) → the frame's view model, and everything the
@@ -428,7 +431,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   // To sign in and back here; `ended` (B-W2b-164's banner) when the session ended rather than the person choosing to leave.
   const goSignIn = useCallback(
     (ended: SessionEnd | null) => {
-      void signOutPortal(api)
+      void finishBeforeSignOut()
+        .then(() => signOutPortal(api))
         .catch(() => undefined)
         .finally(() => window.location.assign(signInHref(`${window.location.pathname}${window.location.search}`, ended)))
     },
@@ -452,7 +456,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   // ── sign out ──
   const signOut = () =>
     leaveTo(null, () => {
-      void signOutPortal(api)
+      void finishBeforeSignOut()
+        .then(() => signOutPortal(api))
         .catch(() => undefined)
         .finally(() => window.location.assign(signInHref(null)))
     })
@@ -793,6 +798,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         <PortalGuardProvider registry={registry}>
           <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current(), askAct: askActFor, onAsk: (taskId, after) => void openAsk(taskId, after) }}>
             {moneyEye && <MoneyMask person={me.user.id} />}
+            <DoorMark door="portal" person={personToneOf(me.user.displayName)} />
             <PortalShellView
               model={{
                 brand,

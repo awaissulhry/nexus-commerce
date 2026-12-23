@@ -1,7 +1,8 @@
-import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
+import { sendToOf } from './send-facts'
+import { namedFor, type ReaderLocale, linesWordedFor } from '../../../platform/portal/product-name'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
-import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade } from '@nexus/factory-domain/sales/returns/rules'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import type { CapaStatus, CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import {
@@ -13,7 +14,7 @@ import {
   COMPLAINT_STATE_WORDS,
   decisionWords,
   disciplinesOf,
-  DISPOSITION_WORDS,
+  dispositionWordsOf,
   GRADE_WORDS,
   isOpenReturn,
   OUTCOME_WANTED_WORDS,
@@ -39,6 +40,8 @@ import {
   isoOrNull,
   LINE_RECORD,
   openTasksOn,
+  readStatusOf,
+  saidSentKey,
   readComplaints,
   readLines,
   readReturns,
@@ -84,8 +87,8 @@ const complaintRef = (row: CaseComplaint) => ({ type: COMPLAINT_RECORD, id: row.
 
 /** A return in the cases list. */
 function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null) {
-  const status = row.status as ReturnStatus
-  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+  const status = readStatusOf(row, tasks)
+  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
   const open = isOpenReturn(status)
   return {
     type: 'RETURN' as const,
@@ -146,7 +149,7 @@ export async function stylesOf(db: Reader, ids: readonly (string | null)[], part
 export async function listCases(db: Reader, place: Place, options: ViewOptions, only?: ReadonlySet<string>) {
   const rmas = (await readReturns(db, place)).filter((row) => !only || only.has(`${RETURN_RECORD}:${row.id}`))
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
-  const lines = await readLines(db, rmas.map((row) => row.id))
+  const lines = await linesWordedFor(db, await readLines(db, rmas.map((row) => row.id)), options.locale)
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
   const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, options.locale)
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
@@ -185,18 +188,18 @@ export async function returnReasons(db: Reader) {
 
 /** One return as the customer reads it: Request and Status (design rec Return). */
 export async function returnRecord(db: Reader, place: Place, row: CaseRma, options: ViewOptions & { readonly mayRequest: boolean; readonly mayUpload: boolean }) {
-  const status = row.status as ReturnStatus
-  const lines = await readLines(db, [row.id])
+  const lines = await linesWordedFor(db, await readLines(db, [row.id]), options.locale)
   const reasons = await reasonWords(db, RETURN_REASON_LIST)
   const tasks = await openTasksOn(db, place.partyId, [rmaRef(row)])
+  const status = readStatusOf(row, tasks)
   const files = await sharedFilesOf(db, place.partyId, [rmaRef(row), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])
-  const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id, back: null /* not one said by mistake */ }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const credits = options.seesPrices ? await creditNotesOf(db, lines.map((line) => line.id)) : []
   const replacement = row.replacementOrderId ? await db.salesOrder.findUnique({ where: { id: row.replacementOrderId }, select: { id: true, customerSeq: true, status: true } }) : null
-  const site = await db.site.findUnique({ where: { id: row.siteId }, select: { name: true } })
+  const [sendTo, sendToEn] = [await sendToOf(db, row.siteId, 'it'), await sendToOf(db, row.siteId, 'en')]
   const answerBy = status === 'REQUESTED' ? await answerByFor(db, place.companyId, options.now) : null
   const dispositions = lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : []))
-  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), dispositions })
+  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions })
   const cancel = cancelHeld(status)
   const takesPhotos = returnTakesPhotos(status)
   const reasonOf = (code: string): Words => {
@@ -237,7 +240,9 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       milestones: returnMilestones({ status, requestedAt: iso(row.requestedAt), authorisedAt: isoOrNull(row.authorisedAt), receivedAt: isoOrNull(row.receivedAt), inspectedAt: isoOrNull(row.inspectedAt), closedAt: isoOrNull(row.closedAt) }),
       decision: decisionWords({ status, goodsDueBy: dayOrNull(row.goodsDueBy), rejectReason: status === 'REJECTED' ? row.statusReason : null, authorised: row.authorisedAt !== null }),
       goodsDueBy: dayOrNull(row.goodsDueBy),
-      sendTo: site?.name ?? null,
+      sendTo: sendTo?.name ?? null,
+      /** Its address in one line, in both languages (null: not kept, ask us), while the goods are still to be sent. */
+      sendToAddress: status === 'AUTHORISED' && sendTo?.address && sendToEn?.address ? { it: sendTo.address, en: sendToEn.address } : null,
       /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. s4 (review #10): only when a row expects goods back. */
       instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
@@ -248,7 +253,7 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
           seq: line.seq,
           received: line.receivedQuantity,
           grade: line.grade ? { code: line.grade, words: GRADE_WORDS[line.grade as ReturnGrade] } : null,
-          outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: DISPOSITION_WORDS[w2aDispositionOf(line.disposition)!] } : null,
+          outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: dispositionWordsOf(w2aDispositionOf(line.disposition)!, [line.exchangeSize]) } : null,
         })),
       creditNotes: credits,
       replacementOrder: replacement ? { id: replacement.id, number: customerRefOrDash('ORDER', replacement.customerSeq) } : null,

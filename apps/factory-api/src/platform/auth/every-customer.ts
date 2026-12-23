@@ -12,3 +12,6 @@ import { actorOf, requireContext } from '../../core/context'
 export function assertEveryCustomer(request: FastifyRequest, permission: Permission): void {
   if (!reachesEveryParty(actorOf(requireContext(request)), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
 }
+
+/** Whether an answer may say a person's name beside their roles: who reads people and roles for every customer (the same two rules as their pages). */
+export const readsPeopleWithRoles = (request: FastifyRequest): boolean => (['users.view', 'roles.view'] as const).every((permission) => reachesEveryParty(actorOf(requireContext(request)), permission))

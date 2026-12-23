@@ -326,6 +326,7 @@ async function inLineAnswer(caller: CommandCaller, viewer: Viewer, found: Found)
   if (!viewer.views.inprocess) return none({ it: 'Non hai i controlli in linea.', en: 'You do not hold in-process checks.' })
   const workOrderId = found.workOrderIds?.[0]
   if (!workOrderId) return none(unknownCodeWords(found.code))
+  if (viewer.context.audience === 'floor' && (await closedWorkOrders(caller, viewer.context, [workOrderId])).size > 0) return none(NAMED_ONLY_WORDS)
   const rows = await caller.withClient((db) =>
     db.inProcessCheck.findMany({ where: { status: 'OPEN', ...(found.bundleId ? { bundleId: found.bundleId } : { workOrderId }) }, select: { id: true, kind: true, inspectorWorkerId: true, inspectorUserId: true, version: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
   )

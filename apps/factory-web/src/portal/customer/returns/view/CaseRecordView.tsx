@@ -241,6 +241,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
           <Card padded className="fw-pret-labelcard">
             <p className="fw-pret-strong">{progress.goodsDueBy ? t('status.sendBy', { date: day(progress.goodsDueBy) }) : t('status.sendBack')}</p>
             {progress.sendTo ? <p className="fw-pret-hint">{t('status.sendTo', { site: progress.sendTo })}</p> : null}
+            {progress.sendToAddress !== undefined && record.status === 'AUTHORISED' ? <p className="fw-pret-hint">{progress.sendToAddress?.[locale] ?? t('status.askAddress')}</p> : null}
             <p className="fw-pret-hint">{t('status.labelHint')}</p>
             {model.labelHref ? (
               <div className="fw-pret-buttons">

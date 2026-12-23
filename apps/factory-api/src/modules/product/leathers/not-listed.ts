@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { listSaysInstead, type ListedMaterial } from '@nexus/factory-domain/product/leathers/not-listed'
+import { cutFrom, listSaysInstead, type ListedMaterial } from '@nexus/factory-domain/product/leathers/not-listed'
+import { itemsOfValues } from '@nexus/factory-domain/product/leathers/rules'
 import type { CommandTx } from '../../../core/command'
 import { namesOf } from '../options/store'
 
@@ -11,38 +12,66 @@ export interface LeatherNotListed {
   readonly listed: readonly string[]
 }
 
+type Db = FactoryClient | CommandTx
+
 /** The leather a line is ordered in: a choice of its product, or the customer's own words for it. */
 export type PickedLeather = { readonly styleId: string } & ({ readonly valueId: string } | { readonly words: string })
 
 /**
- * The leathers picked for these products that no list of materials holds and nothing puts in, each product and leather once. The list is that of the
- * version in use (the newest one of a product that has none yet). Names only: never a cost.
+ * Of these leathers of one product, the ones its list of materials (that of this version) does not follow, with what the list says in their place
+ * (empty: it names no leather), by the choice's id, or by the customer's own words (`words`). The one question of the order's Confirm, the print and the product's page. Names only: never a cost.
  */
-export async function leathersNotListed(db: FactoryClient | CommandTx, picked: readonly PickedLeather[]): Promise<LeatherNotListed[]> {
+export async function listedInstead(db: Db, styleId: string, revisionId: string, valueIds: readonly string[], words: readonly string[] = []): Promise<Map<string, readonly string[]>> {
+  const out = new Map<string, readonly string[]>()
+  if (valueIds.length + words.length === 0) return out
+  const lines = await db.bomLine.findMany({ where: { revisionId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { itemId: true, isMain: true, optionValueId: true, item: { select: { code: true, name: true, nameI18n: true, kind: true } } } })
+  const list = lines.map((line): ListedMaterial => ({ code: line.item.code, names: allNames(line.item), kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId }))
+  const asked = await db.optionValue.findMany({ where: { id: { in: [...valueIds] } }, select: { id: true, groupId: true, code: true, name: true, nameI18n: true } })
+  // The material a leather stands for is worked out from its whole group (rules.ts itemsOfValues), as the product's page does.
+  const groupIds = [...new Set(asked.map((value) => value.groupId))]
+  const values = await db.optionValue.findMany({ where: { groupId: { in: groupIds } }, select: { id: true, groupId: true, code: true, status: true }, orderBy: [{ seq: 'asc' }, { code: 'asc' }, { id: 'asc' }] })
+  const effects = await db.optionEffect.findMany({ where: { valueId: { in: values.map((value) => value.id) }, kind: { in: ['BOM_ADD', 'BOM_REPLACE'] } }, select: { id: true, valueId: true, kind: true, itemId: true, targetItemId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const offers = new Map((await db.styleOptionGroup.findMany({ where: { styleId, groupId: { in: groupIds } }, select: { groupId: true, defaultValueId: true } })).map((offer) => [offer.groupId, offer.defaultValueId]))
+  const items = await db.item.findMany({ where: { OR: [{ id: { in: effects.flatMap((effect) => [effect.itemId, effect.targetItemId].filter((id) => id !== null)) } }, { code: { in: values.map((value) => value.code) } }] }, select: { id: true, code: true, kind: true } })
+  const itemOf = new Map(items.map((item) => [item.id, item]))
+  const replaces = effects.filter((effect) => effect.kind === 'BOM_REPLACE')
+  const byCode = new Map(items.map((item) => [item.code, item.id]))
+  const standsFor = new Map(groupIds.flatMap((groupId) => [...itemsOfValues(values.filter((value) => value.groupId === groupId), replaces, offers.get(groupId) ?? null, byCode)]))
+  // What takes the place of the material the garment is cut from; a leather that is only added changes nothing of it, unless the list has none.
+  const cut = cutFrom(lines.map((line) => ({ itemId: line.itemId, kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId })))
+  const puts = new Set(effects.filter((effect) => effect.itemId !== null && (effect.kind === 'BOM_ADD' ? !cut.leather && itemOf.get(effect.itemId)?.kind === 'LEATHER' : cut.lines.some((line) => line.itemId === effect.targetItemId))).map((effect) => effect.valueId))
+  for (const value of asked) {
+    // Its own effect names its material, else its own code does; what the others take the place of says it only for a standard leather without either.
+    const own = replaces.find((effect) => effect.valueId === value.id && effect.itemId !== null)?.itemId
+    const itemId = own ?? byCode.get(value.code) ?? standsFor.get(value.id) ?? null
+    const listed = listSaysInstead({ valueId: value.id, code: value.code, names: allNames(value), itemCode: itemId === null ? null : (itemOf.get(itemId)?.code ?? null), isDefault: offers.get(value.groupId) === value.id }, list, puts)
+    if (listed) out.set(value.id, listed)
+  }
+  for (const said of words) {
+    const listed = listSaysInstead({ valueId: '', code: '', names: [said], inWords: true }, list, puts)
+    if (listed) out.set(said, listed)
+  }
+  return out
+}
+
+/**
+ * The leathers picked for these products that their list of materials does not hold and nothing puts in, each product and leather once. The list is
+ * that of the version in use (the newest one of a product that has none yet); one that names no leather at all is another stop of its own.
+ */
+export async function leathersNotListed(db: Db, picked: readonly PickedLeather[]): Promise<LeatherNotListed[]> {
   if (picked.length === 0) return []
   const styleIds = [...new Set(picked.map((pick) => pick.styleId))]
-  const valueIds = [...new Set(picked.flatMap((pick) => ('valueId' in pick ? [pick.valueId] : [])))]
   const styles = new Map((await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style]))
-  const values = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, code: true, name: true, nameI18n: true } })).map((value) => [value.id, value]))
-  const puts = new Set((await db.optionEffect.findMany({ where: { valueId: { in: valueIds }, kind: { in: ['BOM_ADD', 'BOM_REPLACE'] }, itemId: { not: null } }, select: { valueId: true } })).map((row) => row.valueId))
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: [...new Set(picked.flatMap((pick) => ('valueId' in pick ? [pick.valueId] : [])))] } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
   const out: LeatherNotListed[] = []
   for (const styleId of styleIds) {
     const style = styles.get(styleId)
     const own = { styleId, status: 'RELEASED' as const }
     const revision = (await db.styleRevision.findFirst({ where: own, orderBy: { revision: 'desc' }, select: { id: true } })) ?? (await db.styleRevision.findFirst({ where: { styleId }, orderBy: { revision: 'desc' }, select: { id: true } }))
     if (!style || !revision) continue
-    const lines = await db.bomLine.findMany({ where: { revisionId: revision.id }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { isMain: true, optionValueId: true, item: { select: { code: true, name: true, nameI18n: true, kind: true } } } })
-    const list = lines.map((line): ListedMaterial => ({ code: line.item.code, names: allNames(line.item), kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId }))
-    const ordered = new Map<string, Parameters<typeof listSaysInstead>[0] & { readonly name: string }>()
-    for (const pick of picked.filter((entry) => entry.styleId === styleId)) {
-      const value = 'valueId' in pick ? values.get(pick.valueId) : undefined
-      if (value) ordered.set(value.id, { valueId: value.id, code: value.code, names: allNames(value), name: value.name })
-      else if ('words' in pick) ordered.set(pick.words.trim().toLocaleLowerCase('en'), { valueId: '', code: '', names: [pick.words], name: pick.words.trim() })
-    }
-    for (const leather of ordered.values()) {
-      const listed = listSaysInstead(leather, list, puts)
-      if (listed) out.push({ style, ordered: leather.name, listed })
-    }
+    const mine = picked.filter((pick) => pick.styleId === styleId)
+    const instead = await listedInstead(db, styleId, revision.id, [...new Set(mine.flatMap((pick) => ('valueId' in pick ? [pick.valueId] : [])))], [...new Set(mine.flatMap((pick) => ('words' in pick ? [pick.words.trim()] : [])))])
+    for (const [leather, listed] of instead) if (listed.length > 0) out.push({ style, ordered: names.get(leather) ?? leather, listed })
   }
   return out
 }

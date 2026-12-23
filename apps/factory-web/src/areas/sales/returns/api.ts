@@ -208,6 +208,13 @@ export const returnLineSchema = z.object({
   stock: z.array(z.object({ moveId: z.string(), locationId: z.string().nullable(), locationCode: z.string().nullable(), quantity: z.string() })),
   replacementLineId: z.string().nullable(),
   version: z.number(),
+  /** No product is known (the customer's own words, a line billed without one): what the office said of it, and whether it is still to be asked. */
+  kind: z.enum(['SOLD', 'FREE']).optional(),
+  protective: z.boolean().nullable().optional(),
+  asksWhich: z.boolean().optional(),
+  /** A fault was named: back into stock only with a reason; the reason it was decided with. */
+  restockAsksWhy: z.boolean().optional(),
+  outcomeReason: z.string().nullable().optional(),
 })
 export type ReturnLine = z.infer<typeof returnLineSchema>
 
@@ -223,6 +230,8 @@ export type PolicyView = z.infer<typeof policyView>
 export const returnSchema = z.object({
   id: z.string(),
   number: z.string(),
+  /** The customer's own number ("#4"): what stands on the parcel (absent on an older answer). */
+  customerNumber: z.string().nullable().optional(),
   companyId: z.string(),
   company: ref.nullable(),
   siteId: z.string(),
@@ -336,6 +345,8 @@ export interface NewReturnBody {
   ownerId?: string | null
   internalNote?: string | null
   goodsDueBy?: string | null
+  /** The parcel lies here already: the customer is not asked to send it. */
+  goodsHere?: boolean
   lines: NewReturnLine[]
 }
 
@@ -370,6 +381,24 @@ export const changeReturnLine = (api: ApiClient, rma: Versioned, lineId: string,
 
 export const removeReturnLine = (api: ApiClient, rma: Versioned, lineId: string) =>
   api.request('DELETE', `/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}`, { query: { version: rma.version }, schema: oneReturn, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.return)
+
+/** A free row linked to what was sold: its product says from then on what it is. Once, never back. */
+export const linkReturnLine = (api: ApiClient, rma: Versioned, lineId: string, sold: Pick<ReturnableLine, 'invoiceLineId' | 'salesOrderLineId' | 'size'>, idempotencyKey: string) =>
+  api
+    .post(`/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}/link`, {
+      body: { version: rma.version, ...(sold.invoiceLineId ? { invoiceLineId: sold.invoiceLineId } : { salesOrderLineId: sold.salesOrderLineId, size: sold.size }) },
+      schema: oneReturn,
+      idempotencyKey,
+    })
+    .then((answer) => answer.return)
+
+/** A row without a known product: a protective garment, or not (then why); null takes the answer back. */
+export const sayProtective = (api: ApiClient, rma: Versioned, lineId: string, protective: boolean | null, reason: string | null, idempotencyKey: string) =>
+  api.post(`/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}/protective`, {
+    body: { version: rma.version, protective, ...(reason ? { reason } : {}) },
+    schema: z.object({ return: returnSchema, registerEntries: z.array(z.object({ lineId: z.string(), entryId: z.string().nullable() })) }),
+    idempotencyKey,
+  })
 
 export const cancelReturn = (api: ApiClient, rma: Versioned, reason: string) =>
   api.post(`/sales/returns/${seg(rma.id)}/cancel`, { body: { version: rma.version, reason }, schema: oneReturn, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.return)
@@ -418,6 +447,8 @@ export interface DecisionLine {
   toLocationId?: string | null
   /** B-W2b-346 (SIZE_EXCHANGE): the size the customer gets instead. */
   exchangeSize?: string | null
+  /** Why goods with a named fault go back into stock all the same. */
+  outcomeReason?: string | null
 }
 
 const decisionPreviewSchema = z.object({
@@ -436,6 +467,8 @@ const decisionPreviewSchema = z.object({
       followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
       options: z.array(z.object({ disposition: z.enum(RETURN_DISPOSITIONS), outcomes: z.array(z.object({ outcome: z.enum(GOODS_OUTCOMES), held: z.string().nullable() })), defaultCredit: z.number().optional() })),
       problems: z.array(issue),
+      /** The places of the site these goods may go to; none: the site has no such place yet. */
+      places: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).optional(),
     }),
   ),
 })
@@ -585,6 +618,8 @@ export const repairSchema = z.object({
   internalNote: z.string().nullable(),
   /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
   customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
+  /** How many people of the customer hear that the garment goes back; null: it went, or ended (absent on an older answer). */
+  hearsOfIt: z.looseObject({ people: z.number(), inPortal: z.number() }).nullable().optional(),
   /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
   fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable(), points: z.array(z.object({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(['it', 'en']) }).nullable().optional(),
   createdAt: z.string(),

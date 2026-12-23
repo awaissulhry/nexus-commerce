@@ -199,4 +199,38 @@ describe('who holds two such roles already', () => {
     expect(away.status, JSON.stringify(away.body)).toBe(200)
     expect(away.body.stillShows).toMatchObject({ person: 'Made-up Berta', wider: { name: 'Reads every order' }, more: 1 })
   })
+
+  it('the name of who still sees it is only for who reads people and their roles for every customer', async () => {
+    const wide = await roleMade('Every price of the back desk', { permissions: ['orders.view'], grains: ['price'], requireMfa: true })
+    const some = await somebody('Made-up Dario')
+    await hadBefore(some, prices, { partyIds: [PARTY] })
+    await hadBefore(some, reader)
+    await hadBefore(some, wide.id)
+    // Somebody who changes roles, for every customer, and does not read people.
+    const maker = await addUser(h, tenant, { email: 'maker@example.com' })
+    const making = await roleMade('Makes roles', { permissions: ['roles.view', 'roles.manage', 'roles.assign', 'orders.view', 'parties.view', 'quotes.view'], grains: ['price'], requireMfa: true })
+    await hadBefore(maker.id, making.id)
+    const browser = new Browser(h.app)
+    expect((await browser.signIn('reach', maker.email, maker.password)).body.status).toBe('signed_in')
+    const code = await enrolTotp(h, browser)
+    const roles = async () => (await browser.get('/auth/roles')).body.roles as Json[]
+    const edit = async (body: Json, roleId = wide.id as string) => {
+      await stepUp(h, browser, code)
+      return browser.send('PATCH' as never, `/auth/roles/${roleId}`, { version: (await roles()).find((role) => role.id === roleId)!.version, ...body })
+    }
+    const lowered = await edit({ grains: [] })
+    expect(lowered.status, JSON.stringify(lowered.body)).toBe(200)
+    expect(lowered.body.stillShows).toMatchObject({ grains: ['price'], limited: { name: 'Prices of some' }, person: null, more: 0 })
+    expect(JSON.stringify(lowered.body)).not.toContain('Dario')
+    // The refusal of an edit under many people counts them, and names nobody either.
+    const under = await roleMade('Reads some orders', { permissions: ['orders.view'], grains: [] })
+    for (const name of ['Made-up Elsa', 'Made-up Fabio']) {
+      const id = await somebody(name)
+      await hadBefore(id, prices, { partyIds: [PARTY] })
+      await hadBefore(id, under.id)
+    }
+    const refused = await edit({ permissions: ['orders.view', 'parties.view'] }, under.id)
+    expect(refusedAt(refused)).toEqual({ status: 409, path: 'body/moneyReachesFurther', names: { grains: ['price'], limited: 'Prices of some', wider: 'Reads some orders', more: 1 } })
+    expect(JSON.stringify(refused.body)).not.toMatch(/Elsa|Fabio/)
+  })
 })

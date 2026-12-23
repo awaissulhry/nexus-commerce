@@ -5,7 +5,7 @@ import type { GridListOption, RowCells, RowResult, RowWrite } from '../../lines-
 import { plainNumber } from '../../lines-grid/numbers'
 import { AMOUNT_MAX, WISHES, amountText, amountTyped, say, type Door, type ReasonOption, type Wish } from '../model'
 import { unclearWords } from '../words'
-import { NEW_LIMITS, blankRow, changedRow, refusalOfChange, withRow, type CellChange, type DeliveredItem, type DraftItem, type DraftRow, type ReturnDraft } from './model'
+import { NEW_LIMITS, blankRow, changedRow, comesOver, refusalOfChange, standsIn, withRow, type CellChange, type DeliveredItem, type DraftItem, type DraftRow, type ReturnDraft } from './model'
 
 /**
  * s4 (N29) — the rows of "New return or claim" on session 2's lines grid, the pure part: what each list offers (the delivered items, the
@@ -35,12 +35,19 @@ const sold = (item: DeliveredItem): DraftItem => ({ kind: 'SOLD', item })
 
 // ---- the lists ---------------------------------------------------------------------------------------------------------------------------
 
+/** How much of a delivered item may still come back, and the row that has some of it already. */
+export function leftWords(t: Translate, item: DeliveredItem, rows: readonly DraftRow[], rowKey: string | null): string {
+  const { takenBy, left } = standsIn(item, rows, rowKey)
+  if (item.canReturn < 1) return t('new.pick.asked')
+  if (takenBy === null) return t('new.pick.left', { count: left })
+  return left < 1 ? t('new.pick.inRow', { row: takenBy }) : `${t('new.pick.left', { count: left })} · ${t('new.pick.inRow', { row: takenBy })}`
+}
+
 /** What was delivered, each with its order and how much may come back; one that cannot be picked says why, and the pick says it again. */
 export function itemOptions(rows: readonly DraftRow[], rowKey: string | null, { door, t, locale, items }: CellHost): GridListOption[] {
-  const rowOf = new Map(rows.flatMap((row, index) => (row.key !== rowKey && row.item?.kind === 'SOLD' ? [[row.item.item.key, index + 1] as const] : [])))
   return items.map((item) => {
-    const row = rowOf.get(item.key)
-    const left = row !== undefined ? t('new.pick.inRow', { row }) : item.canReturn < 1 ? t('new.pick.asked') : t('new.pick.left', { count: item.canReturn })
+    const over = item.canReturn > 0 && comesOver(rows, rowKey ?? '', item)
+    const left = over ? t('new.pick.fromRow', { row: standsIn(item, rows, rowKey).takenBy ?? 1 }) : leftWords(t, item, rows, rowKey)
     return {
       value: item.key,
       label: itemWords(sold(item)),

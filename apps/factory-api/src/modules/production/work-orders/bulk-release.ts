@@ -71,7 +71,7 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
       if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) {
         const facts = await readReleaseFacts(client, await readBasics(client, row), today, plans)
         const checklist = checklistOf(facts, null)
-        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, today)).checks
+        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, context, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, today)).checks
         blocking = blockingCodes(checklist.checks)
         // owr-ov-b2 (BLOCKS B19): held only by stops this person passes with a reason (a short material has its own: not passable here).
         const sorted = releaseOverrides(checklist, releaseRightsOf(context, row.companyId))

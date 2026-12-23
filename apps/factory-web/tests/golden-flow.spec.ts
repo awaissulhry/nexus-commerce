@@ -91,6 +91,8 @@ const THREADS_STAGES: readonly (readonly [string, string, () => Promise<ThreadsS
   // ---- end B-TH-281
   // The customer's portal on a phone, measured: every button of its bars is on the screen and free.
   ['phone-frame', 'the portal on a phone', () => import('./golden-flow/phone-frame') as Promise<ThreadsStage>],
+  // The head of the floor with the red Help, measured: no jump moves it off the screen.
+  ['floor-head', 'the floor on a phone', () => import('./golden-flow/floor-head') as Promise<ThreadsStage>],
 ]
 for (const [name, slice, load] of THREADS_STAGES) {
   test(name, async () => {

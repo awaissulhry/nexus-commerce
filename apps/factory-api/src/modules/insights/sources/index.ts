@@ -4,6 +4,7 @@ import { missingPapers } from './missing-papers'
 import { registerDuty, styleHold } from './compliance'
 import { invoiceSdi, invoiceToIssue } from './invoicing'
 import { mailToSort } from './mail'
+import { dataAsked } from './data-asked'
 import { privacyDuty } from './privacy'
 import { scanCorrection, scanRefusal, workOrderHeld } from './production'
 import { poNotConfirmed, poProposal } from './purchasing'
@@ -14,6 +15,7 @@ import { ruleAlerts } from './alerts'
 import { ncrDecision } from './ncr-decisions'
 // B-W2b-190: order requests customers sent from the portal.
 import { portalOrderRequest } from './portal-order-requests'
+import { returnRequests } from './return-requests'
 import { portalChangeRequests } from './portal-change-requests'
 // B-W2b-189: what suppliers sent in the portal that waits for a check (profile changes, documents).
 import { supplierChange, supplierDocument } from './supplier-changes'
@@ -30,15 +32,18 @@ import { inquiryWaiting } from './inquiries'
 import { shipmentsAtRisk } from './shipments-at-risk'
 // B-W2b-388: my reminders that came back.
 import { reminders } from './reminders'
+import { repairChecks } from './repair-checks'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
+import { outsideAsks } from './outside-asks'
 import { floorAsks } from './floor-asks'
 import { accidentsReported, inailDeadlines } from './accidents'
 import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { returnsToInspect } from './returns-to-inspect'
 import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
@@ -69,6 +74,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   NCR_DECISION: ncrDecision,
   // B-W2b-190: order requests from the customer portal waiting for a decision (the Approvals tile).
   PORTAL_ORDER_REQUEST: portalOrderRequest,
+  // A return a customer asked for, until our yes or no (the Approvals tile).
+  RETURN_REQUEST: returnRequests,
   // B-W2b-183: customers' change and cancel requests from the portal waiting for an answer (the Approvals tile).
   ORDER_CHANGE_REQUEST: portalChangeRequests,
   // B-W2b-189: suppliers' changes of addresses and contacts, and their documents, waiting for a check (the Approvals tile).
@@ -91,6 +98,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   WORK_ORDER_CHANGE: workOrderChanges,
   // The designer's wall: what waits for one press of the office (the Approvals tile; opened in the order's chat).
   DESIGNER_WAITS: designerWaits,
+  OUTSIDE_ASKS: outsideAsks,
   // A worker's question to the designer (the Approvals tile; answered or given to a designer on the row).
   FLOOR_ASK: floorAsks,
   // The floor calls: broken machines nobody goes to yet.
@@ -101,11 +109,15 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  // Repaired protective garments that wait for their safety check.
+  REPAIR_TO_CHECK: repairChecks,
+  RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
   // A customer late with their money whom nobody reminds.
   CUSTOMER_LATE: customersLate,
+  DATA_ASKED: dataAsked,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.

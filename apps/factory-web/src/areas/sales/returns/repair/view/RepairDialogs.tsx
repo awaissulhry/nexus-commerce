@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import { ddtProblems, MOVE_OF, noteKeyOf } from '../../model'
 import type { RepairActions, RepairDialog, RepairModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
@@ -168,6 +169,16 @@ function ShipDialog({ model, dialog, actions }: { model: RepairModel; dialog: Ex
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('send.body')}</p>
+        <Banner tone="info" title={t('send.stays')} />
+        {model.repair.hearsOfIt &&
+          (model.repair.hearsOfIt.people > 0 ? (
+            <>
+              <p className="fw-q-hint">{t('send.told', { count: model.repair.hearsOfIt.people, customer: model.repair.party.legalName })}</p>
+              <MailNowLine hand="message" quiet />
+            </>
+          ) : (
+            <Banner tone="warning" title={t(model.repair.hearsOfIt.inPortal > 0 ? 'send.nobodyReads' : 'send.nobody', { customer: model.repair.party.legalName })} />
+          ))}
         {unrepairedPpe && <Banner tone="warning" title={t('send.unrepairedPpe')} />}
         {live && <Checkbox checked={dialog.useLive} onChange={(event) => actions?.onDialog?.({ ...dialog, useLive: event.target.checked })} label={t('send.useLive', { number: live.number })} />}
         {!dialog.useLive && (

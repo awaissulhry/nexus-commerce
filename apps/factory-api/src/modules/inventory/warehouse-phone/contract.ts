@@ -209,3 +209,16 @@ export const cameContract = defineContract({
   },
 })
 export const transferBackContract = defineContract({ params: transferParams, body: input({}), response: { 200: said } })
+
+// ---- a customer's return at the door -------------------------------------------------------------------------------------------------------
+
+const returnParams = input({ returnId: id() })
+/** By the customer's own number and what is in it: never by the customer's name. */
+const returnCard = output({ id: id(), number: z.string(), customerRef: z.string().nullable(), first: z.string(), things: z.number().int(), pieces: z.number().int(), due: businessDate().nullable(), late: z.boolean(), cameBefore: z.boolean() })
+export const returnsContract = defineContract({ querystring: input({ code: z.string().trim().min(1).max(60).optional() }), response: { 200: output({ returns: z.array(returnCard), more: z.number().int() }) } })
+export const goodsHereContract = defineContract({
+  params: returnParams,
+  body: input({ version: z.number().int().min(1), parcels: z.number().int().min(1).max(99), parcelCondition: z.enum(['INTACT', 'DAMAGED', 'OPENED']), lines: z.array(input({ lineId: id(), quantity: z.number().int().min(1).max(100_000) })).min(1).max(200) }),
+  response: { 201: output({ returnId: id(), number: z.string(), receiptId: id(), pieces: z.number().int(), /** Pieces of it that still come. */ missing: z.number().int(), place: output({ id: id(), code: z.string(), name: z.string() }).nullable(), undoSeconds: z.number().int() }) },
+})
+export const goodsNotHereContract = defineContract({ params: returnParams, body: input({ receiptId: id() }), response: { 200: output({ returnId: id() }) } })

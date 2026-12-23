@@ -13,14 +13,15 @@ import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { textOf } from '../../../adapters/ses/fake'
 import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { systemContext } from '../../../platform/outbox/system'
-import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
-import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
 /**
@@ -307,7 +308,7 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
     const failing = (october.checks as Json[]).filter((check) => !check.passed)
     expect(failing.length).toBeGreaterThan(0)
-    expect(period.months[0].open).toEqual(failing.map((check) => ({ code: check.code, count: check.count, explanation: WORDS, number: octoberNumber })))
+    expect(period.months[0].open).toEqual(failing.map((check) => ({ code: check.code, count: check.count, explanation: WORDS, number: octoberNumber, writtenAt: october.exportedAt })))
   })
 
   it('N33 F4: the bar keeps the period’s e-invoices only — the exports, the registers, the counts and the zips stay the whole period’s', async () => {
@@ -416,6 +417,12 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
     const open = new Map((period.months[0].open as Json[]).map((point) => [point.code, point]))
     for (const check of explanations) expect(open.get(check.code)).toMatchObject({ explanation: 'It closes in November (made up).', number: again.number })
+
+    // Later the VAT registers, which no export of October carried yet: more files, and nothing they hold has changed.
+    const asked = (await ok(finance.get(`/accounting/periods/2026-10?companyId=${companyA}`))).checks as Json[]
+    const more = (await ok(finance.post('/accounting/exports', { companyId: companyA, month: '2026-10', packages: ['VAT_REGISTERS'], supersedesId: again.id, explanations: asked.filter((check) => !check.passed).map((check) => ({ code: check.code, explanation: 'As before (made up).' })) }), 201)).export
+    expect(await tell(more.id)).toBe(1)
+    expect((await subjectsTo(people.accountant))[2]).toMatch(new RegExp(`^Ci sono altri file per ottobre 2026: .* li ha aggiunti in ${more.number}$`))
   })
 
   it('another party’s person has no room; the accountant has no other portal page', async () => {
@@ -432,6 +439,66 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect((await accountant.get('/portal/purchase-orders')).status).toBeGreaterThanOrEqual(403)
     // The office's routes are not the accountant's.
     expect((await accountant.get(`/accounting/exports?companyId=${companyA}`)).status).toBeGreaterThanOrEqual(401)
+  })
+})
+
+describe('the accountant asks, and somebody hears it', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const system = () => callerFor(h.database, systemContext(T, `test-${newId()}`))
+  /** The worker's part, run here: each message once for the office, once for the portal. */
+  const heard = new Set<string>()
+  const told = async () => {
+    for (const event of await admin(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' ORDER BY id`, [T])) {
+      if (heard.has(event.id)) continue
+      heard.add(event.id)
+      const envelope = { eventId: event.id, type: event.type, tenantId: T, companyId: event.companyId, siteId: null, payload: event.payload } as never
+      await fanOut(system(), envelope)
+      await partnerFanOut(system(), envelope, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+  }
+  const bells = (email: string) => admin(`SELECT n."messageKey", n.anchor, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE u.email = $1 AND n."recordType" = 'Party' AND n."recordId" = $2 ORDER BY n."createdAt"`, [email, firmId])
+  const rowsOf = async (browser: Browser) => (await ok(browser.get(`/home/today?companyId=${companyA}`))).items.filter((item: Json) => item.kind === 'OUTSIDE_ASKS')
+  const chatsOf = async (browser: Browser) => (await ok(browser.get('/chat/conversations?tab=ALL'))).rows.map((chat: Json) => chat.key.recordId)
+  let sales: Browser
+
+  beforeAll(async () => {
+    const user = await addUser(h, TENANT, { email: 'sara.sales@example.com', role: 'sales' })
+    sales = new Browser(h.app)
+    await sales.signIn(NS, user.email, user.password)
+    await enrolTotp(h, sales) // without it their roles would hold nothing yet, and every wall below would be no proof
+    // The sign-ins above moved the test's clock on: the roles given by it are in force by the server's too.
+    await admin(`UPDATE "RoleAssignment" SET "validFrom" = now() - interval '1 day' WHERE "tenantId" = $1`, [T])
+  })
+
+  it('rings once for who answers it, stands on their Today and among their chats; nobody else sees it', async () => {
+    for (const body of ['Made-up: which month is next?', 'Made-up: and the registers?']) {
+      await ok(accountant.post(`/portal/threads/Party/${firmId}/messages`, { body }), 201)
+      await told()
+    }
+    // The Owner gave the access and follows the firm: the follower's own notice for each message, never this one too.
+    expect((await bells('olga.owner@example.com')).map((bell) => bell.messageKey)).toEqual(['notifications.following.mail_in', 'notifications.following.mail_in'])
+    expect(await bells('fiona.finance@example.com')).toEqual([expect.objectContaining({ messageKey: 'notifications.outsideAsks', anchor: expect.stringMatching(/^chat:/), params: expect.objectContaining({ title: 'Studio Prova' }) })])
+    expect([await bells('rita.reader@example.com'), await bells('sara.sales@example.com')]).toEqual([[], []])
+
+    for (const browser of [finance, owner]) {
+      expect(await rowsOf(browser)).toEqual([expect.objectContaining({ record: { type: 'Party', id: firmId, label: 'Studio Prova' }, state: 'OWN' })])
+      expect(await chatsOf(browser)).toContain(firmId)
+    }
+    // Who only reads the accounting reads it (and has no Today); without that right it is not there, by any door.
+    expect(await rowsOf(sales)).toEqual([])
+    expect([(await chatsOf(viewer)).includes(firmId), (await chatsOf(sales)).includes(firmId)]).toEqual([true, false])
+    expect([(await sales.get(`/threads/Party/${firmId}`)).status, (await sales.get(`/chat/threads/Party/${firmId}/people`)).status]).toEqual([404, 404])
+    expect((await sales.post(`/threads/Party/${firmId}/replies`, { body: 'Made-up' })).status).toBe(404)
+  })
+
+  it('the answer stands on the accountant’s page, rings there and goes by mail; the row is gone', async () => {
+    const mails = h.ses.mails.length
+    const sent = await finance.post(`/threads/Party/${firmId}/replies`, { body: 'Made-up: November comes on Monday.' })
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+    await told()
+    expect(JSON.stringify(await ok(accountant.get(`/portal/threads/Party/${firmId}`)))).toContain('November comes on Monday')
+    expect((await bells(people.accountant)).map((bell) => bell.messageKey)).toEqual(['portal.message.posted'])
+    expect(h.ses.mails.slice(mails).length).toBeGreaterThan(0)
+    expect([await rowsOf(finance), await rowsOf(owner)]).toEqual([[], []])
   })
 })
 

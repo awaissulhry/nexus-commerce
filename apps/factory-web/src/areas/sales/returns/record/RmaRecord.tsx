@@ -50,10 +50,10 @@ import {
   repairHref,
   returnsCan,
   romeToday,
-  takenOf,
   type DecisionDraft,
   type Words,
 } from '../model'
+import { useWhichGarment } from './use-which-garment'
 import { gradesOf, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
@@ -258,6 +258,18 @@ function Container({ returnId }: { returnId: string }) {
     onDone: (words, tone = 'success') => setReceipt({ tone, words }),
   })
   depthReload.current = depth.reload
+  const which = useWhichGarment({
+    api,
+    rma,
+    may: can.manage,
+    latest: () => latest.current,
+    onAnswer: (next) => {
+      latest.current = next
+      setRma(next)
+    },
+    onRefused: () => void load(),
+    onDone: (words) => setReceipt({ tone: 'success', words }),
+  })
   // B-W2b-368: the remake part, read while a line is decided or drafted Remake.
   const remakeLines = rma ? rma.lines.filter((line) => (line.disposition ?? decisions[line.id]?.disposition) === 'REMAKE').length : 0
   const remake = useRemakeOutcome({ api, returnId, version: rma?.version ?? null, remakeLines, permissions: session.permissions, offline, prefix, reload: () => void load() })
@@ -466,14 +478,13 @@ function Container({ returnId }: { returnId: string }) {
     const open = addLines
     if (!current || !open || open.busy) return
     const returnable = open.returnable.value?.lines ?? []
-    const taken = takenOf(current)
-    if (addLinesProblems(open.lines, returnable, taken).length > 0) {
+    if (addLinesProblems(open.lines, returnable).length > 0) {
       setAddLines({ ...open, showProblems: true })
       return
     }
     setAddLines({ ...open, busy: true, problem: null, showProblems: true })
     try {
-      const answer = await addReturnLines(api, current, addLinesBody(open.lines, returnable, taken), addKey.current)
+      const answer = await addReturnLines(api, current, addLinesBody(open.lines, returnable), addKey.current)
       setRma(answer.return)
       setAddLines(null)
       setReceipt({ tone: 'success', words: { key: 'addLines.done', params: { count: answer.lineIds.length } } })
@@ -541,6 +552,7 @@ function Container({ returnId }: { returnId: string }) {
     personId: session.user.id, // B-TH-259
     depth: depth.model,
     remakeLine: remake.lineOf, // B-W2b-368
+    which: which.model,
   }
 
   return (
@@ -582,6 +594,9 @@ function Container({ returnId }: { returnId: string }) {
         onDialogSubmit: () => void submitDialog(),
         onDecision: (lineId, patch) => setDecisions((current) => ({ ...current, [lineId]: { ...(current[lineId] ?? { disposition: '', outcome: '', credit: '' }), ...patch } })),
         onDecide: (lineIds) => void decide(lineIds),
+        onWhichGarment: which.onWhichGarment,
+        onProtective: which.onProtective,
+        onWhichAgain: which.onWhichAgain,
         onMakeRepair: (lineId) => void openRepair(lineId),
         onNewRepairDraft: (patch) => setNewRepair((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current)),
         onNewRepairSubmit: () => void submitRepair(),

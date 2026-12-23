@@ -8,7 +8,7 @@ import { TAKE_OVER_RUNNING } from '@nexus/factory-domain/production/terminal/rul
 import { useT } from '../../lib/i18n/provider'
 import { ActKeys } from '../../lib/team-hand/act-keys'
 import { handShortName } from '../../lib/team-hand/model'
-import { giveBasketRequest, giveOrderRequest, orderGivenCounts, widerOverride, type HandAssigned, type HandOrderGiven } from '../../lib/team-hand/requests'
+import { giveBasketRequest, giveOrderRequest, giveStepRequest, orderGivenCounts, widerOverride, type HandAssigned, type HandOrderGiven } from '../../lib/team-hand/requests'
 import { HAND_ACTS_NS } from '../../lib/team-hand/words'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import { useFloor } from '../FloorApp'
@@ -49,7 +49,7 @@ type Give = { readonly personKey: string } & ({ readonly kind: 'basket'; readonl
 /** The give the window holds, the warnings it asks now and what was passed before them. */
 type GiveAnyway = { readonly give: Give; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null }
 
-export function GiveWindow({ open, onClose, from, team: given, onChanged, namesOnly = false }: { /** People of another team: what they have now is not known, and nothing is said of it. */ readonly namesOnly?: boolean; readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
+export function GiveWindow({ open, onClose, from, team: given, onChanged, naming }: { /** Naming somebody of Quality (./day/to-name.ts): the give names this step whole and takes no basket; what these people have now is not known, and nothing is said of it. */ readonly naming?: { readonly operationId?: string | undefined; readonly title: string; readonly question: string; /** The work order's number, while nothing is cut: there is no basket to speak of. */ readonly called?: string | undefined } | undefined; readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
   const { api, me, sessionEnded, floorLocale: locale, online } = useFloor()
   const tb = useT(BASKET_NS)
   const tl = useT('floor-board')
@@ -94,7 +94,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
   if (!me || !from) return null
   const words = (n: number) => tb('give.person', { n })
   const rowOf = (bundleId: string) => team?.orders.flatMap((order) => order.baskets).find((row) => row.bundleId === bundleId) ?? null
-  const people = team && (from.kind === 'basket' || from.kind === 'order') ? givePeopleOf(team, from.kind === 'basket' ? from.code : null, me.worker.id).map((row) => (namesOnly ? { ...row, free: false, elsewhere: false } : row)) : null
+  const people = team && (from.kind === 'basket' || from.kind === 'order') ? givePeopleOf(team, from.kind === 'basket' ? from.code : null, me.worker.id).map((row) => (naming ? { ...row, free: false, elsewhere: false } : row)) : null
 
   /** One give, or the held give again with its reason: online only; the window that asked closes before the give ends. */
   const send = async (give: Give, override?: OverrideInput) => {
@@ -108,7 +108,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
     }
     setBusy(true)
     setSaid(null)
-    const basket = give.kind === 'basket' ? await sendHandOnce(api, keys.current, giveBasketRequest(give.personKey, [give.bundleId], override)) : null
+    const basket = give.kind === 'basket' ? await sendHandOnce(api, keys.current, naming?.operationId ? giveStepRequest(give.personKey, naming.operationId, override) : giveBasketRequest(give.personKey, [give.bundleId], override)) : null
     const order = give.kind === 'order' ? await sendHandOnce(api, keys.current, giveOrderRequest(give.salesOrderId, give.personKey, override)) : null
     setBusy(false)
     const failed = basket && !basket.ok ? basket.problem : order && !order.ok ? order.problem : null
@@ -135,13 +135,14 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
     if (!team) return
     feedback('success')
     // Back to the person the answer names; someone who worked on it without a give (paused for them now) gets it back too.
-    const holder = holderOf(team, bundleId)
+    const holder = naming ? null : holderOf(team, bundleId)
     const backTo = answer.value.backTo ?? (holder && holder.key !== person.key ? holder.key : null)
     const was = (backTo ? team.people.find((one) => one.key === backTo) : null) ?? null
     // The Undo asks the same again, but never pauses a person who started it since: that give stays, and says so.
     const codes = (passed?.codes ?? []).filter((one) => one !== TAKE_OVER_RUNNING)
     // owr-s5-f2 (FLOOR finish audit row 4; P fplus.js:229 "Given to · — → Petra Printer"): My record keeps the give, on this device only.
-    addSent(sentEntryOf(FLOOR_GIVE_KIND, { code }, answer.value.assignment.id, me.worker.id, new Date(), { code, givenTo: personLabel(person, index, words) }))
+    if (naming?.called) addSent(sentEntryOf(FLOOR_GIVE_KIND, {}, answer.value.assignment.id, me.worker.id, new Date(), { givenTo: personLabel(person, index, words) }))
+    else addSent(sentEntryOf(FLOOR_GIVE_KIND, { code }, answer.value.assignment.id, me.worker.id, new Date(), { code, givenTo: personLabel(person, index, words) }))
     undoStore.put(me.worker.id, {
       kind: 'give',
       code,
@@ -149,9 +150,11 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
       to: personLabel(person, index, words),
       assignment: { id: answer.value.assignment.id, version: answer.value.assignment.version },
       bundleId,
+      ...(naming?.operationId ? { wholeStep: true } : {}),
+      ...(naming?.called ? { called: naming.called } : {}),
       backTo,
       ...(passed && codes.length > 0 ? { passed: { ...passed, codes } } : {}),
-      pic: { id: bundleId, label: null, picture: rowOf(bundleId)?.picture ?? null, at: Date.now() },
+      pic: naming?.called ? null : { id: bundleId, label: null, picture: rowOf(bundleId)?.picture ?? null, at: Date.now() },
     })
     onChanged()
     onClose()
@@ -189,6 +192,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
     return person && team ? (person.name ? handShortName(person.name, team.people.map((one) => one.name)) : personLabel(person, team.people.indexOf(person), words)) : ''
   }
   const title = (): string => {
+    if (naming) return naming.title
     switch (from.kind) {
       case 'basket':
         return tl('give.title', { code: basketNameOf(from.code) })
@@ -216,7 +220,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, namesO
           open: open && anyway === null,
           title: title(),
           state,
-          question: from.kind === 'order' ? tb('give.whomOrder') : tb('give.whom'),
+          question: naming ? naming.question : from.kind === 'order' ? tb('give.whomOrder') : tb('give.whom'),
           people,
           baskets: team && from.kind === 'person' ? giveBasketsOf(team, from.key, locale) : null,
           orders: team && from.kind === 'personOrder' ? giveOrdersOf(team, from.key) : null,

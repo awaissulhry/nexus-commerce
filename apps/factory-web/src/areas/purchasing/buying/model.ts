@@ -1,4 +1,4 @@
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 import { orderChatText, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
@@ -263,7 +263,8 @@ export function joined(first: OverrideInput | undefined, second: OverrideInput |
   if (!first || !second) return second ?? first
   const ticks = (answer: OverrideInput): readonly string[] => answer.ticked ?? (answer.reason.trim() === '' ? answer.codes : [])
   const ticked = [...new Set([...ticks(first), ...ticks(second)])]
-  const reason = second.reason.trim() || first.reason.trim()
+  // Both were asked for words: both are kept, one after the other, as long as the history takes.
+  const reason = [...new Set([first.reason.trim(), second.reason.trim()])].filter(Boolean).join(' · ').slice(0, OVERRIDE_REASON.max)
   return { reason, codes: [...new Set([...first.codes, ...second.codes])], ...(reason !== '' && ticked.length > 0 ? { ticked } : {}) }
 }
 

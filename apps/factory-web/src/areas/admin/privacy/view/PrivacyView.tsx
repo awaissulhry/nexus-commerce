@@ -125,7 +125,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   // A link to one of the lists (All settings: "Paper on work data") lands on that list, once.
   const toLists = model.toLists === true && model.overview.value !== null
   useEffect(() => {
-    if (toLists) showLists()
+    if (toLists) return landOnLists()
   }, [toLists])
 
   useEffect(() => {
@@ -300,6 +300,24 @@ export function showLists(): void {
   const lists = document.getElementById(LISTS_ID)
   lists?.scrollIntoView({ block: 'start' })
   lists?.focus({ preventScroll: true })
+}
+
+/** Once there it stays there while what stands above and below is still read and pushes it away; the first press or turn of the reader ends it. */
+function landOnLists(): () => void {
+  showLists()
+  const page = document.getElementById(LISTS_ID)?.parentElement
+  if (!page) return () => {}
+  const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+  const watch = new ResizeObserver(() => document.getElementById(LISTS_ID)?.scrollIntoView({ block: 'start' }))
+  const end = () => {
+    watch.disconnect()
+    clearTimeout(late)
+    for (const move of moves) window.removeEventListener(move, end)
+  }
+  const late = setTimeout(end, 5000)
+  for (const move of moves) window.addEventListener(move, end, { passive: true })
+  watch.observe(page)
+  return end
 }
 
 function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewModel; overview: CompanyOverview; lines: readonly DutyLine[]; actions?: PrivacyActions; more?: ReactNode }) {

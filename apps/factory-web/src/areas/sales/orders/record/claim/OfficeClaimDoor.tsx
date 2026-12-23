@@ -109,6 +109,7 @@ export function OfficeClaimDoor({ order, subject, shipmentId, can, onDone, onClo
     reasonCode: state.reasonCode,
     channel: state.kind === 'COMPLAINT' ? { codes: OFFICE_CHANNELS, value: state.channel } : null,
     text: state.text,
+    here: state.kind === 'RETURN' && mayReturn ? state.here : null,
     held: held ? t(held) : null,
     busy: state.busy,
     failed: state.failed ? t(state.failed) : null,
@@ -122,6 +123,7 @@ export function OfficeClaimDoor({ order, subject, shipmentId, can, onDone, onClo
         onPiece: (key) => set({ pieceKey: key }),
         onReason: (code) => set({ reasonCode: code }),
         onText: (text) => set({ text }),
+        onHere: (here) => set({ here }),
         onSend: send,
         onRetry: () => setAttempt((count) => count + 1),
         onClose: () => {

@@ -148,6 +148,8 @@ async function alphaIds(): Promise<Record<string, string[]>> {
     purchaseOrderId: await ids(`SELECT id::text AS id FROM "PurchaseOrder" WHERE "partyId" <> $1 ORDER BY id LIMIT 2`, [P3()]),
     shipNoticeId: await ids(`SELECT id::text AS id FROM "ShipNotice" WHERE "partyId" <> $1 ORDER BY id LIMIT 2`, [P3()]),
     subcontractOrderId: await ids(`SELECT id::text AS id FROM "SubcontractOrder" WHERE "partyId" <> $1 ORDER BY id LIMIT 2`, [P3()]),
+    // A supplier's claim: every door of it, tried by a supplier, a workshop and customers, is modules/purchasing/claims/wall.pg.
+    claimId: await ids(`SELECT id::text AS id FROM "SupplierClaim" WHERE "partyId" <> $1 ORDER BY id LIMIT 2`, [P3()]),
     period: [today().slice(0, 7), today().slice(0, 4)],
     // B-TH-103: Brand Alpha's requests (GET /portal/inquiries/:inquiryId).
     inquiryId: await ids(`SELECT id::text AS id FROM "Inquiry" WHERE "partyId" = $1 ORDER BY id LIMIT 4`),

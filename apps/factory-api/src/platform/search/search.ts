@@ -1,3 +1,4 @@
+import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { Actor, Grant } from '@nexus/factory-domain/core/permissions'
@@ -5,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SearchAnswer, SearchMatch } from '@nexus/factory-domain/search/contracts'
 import { queryWords, SEARCH_LIMITS, type SearchQuery } from '@nexus/factory-domain/search/text'
+import { saidReturn } from '@nexus/factory-domain/sales/returns/find'
 import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -80,6 +82,9 @@ const SCOPE_COLUMNS = [
 /** An entry that is no message of an order's (or its request's) conversation. */
 const NOT_ORDER_TALK = `(e."recordType" <> 'Message' OR NOT EXISTS (SELECT 1 FROM "Message" om JOIN "Thread" ot ON ot."tenantId" = om."tenantId" AND ot.id = om."threadId" WHERE om.id = e."recordId" AND ot."recordType" IN (${[...ORDER_THREAD_TYPES].map((type) => `'${type}'`).join(', ')})))`
 
+/** An entry that is no message of an adviser's own conversation (the accountant's: threads/chat/account). */
+const NOT_ADVISER_TALK = `(e."recordType" <> 'Message' OR NOT EXISTS (SELECT 1 FROM "Message" am JOIN "Thread" ah ON ah."tenantId" = am."tenantId" AND ah.id = am."threadId" JOIN "Party" ap ON ap."tenantId" = ah."tenantId" AND ap.id = ah."recordId" WHERE am.id = e."recordId" AND ah."recordType" = 'Party' AND 'CONSULTANT' = ANY (ap."roles"::text[])))`
+
 /** The entries the reader may see: OR over their grants of (view permission held AND company, site, party reached). */
 function visibleSql(actor: Actor, values: Values): string | null {
   if (actor.audience !== 'office') return null
@@ -109,7 +114,9 @@ function visibleSql(actor: Actor, values: Values): string | null {
   // The order wall (threads/order-wall): who holds no right on any order finds no word of an order's conversation, nor how many there are.
   // Who sees some orders: messageRecords asks for each hit's own order.
   const noOrders = !actor.grants.some((grant) => grant.permissions.includes(ORDERS_VIEW) || grant.permissions.includes(ORDERS_VIEW_OWN))
-  return `(${clauses.join(' OR ')})${noOrders ? ` AND ${NOT_ORDER_TALK}` : ''}`
+  // So for the accountant's: who holds no right to the accounting finds none of it, nor how many there are.
+  const noBooks = !actor.grants.some((grant) => grant.permissions.includes(ACCOUNTING_VIEW))
+  return `(${clauses.join(' OR ')})${noOrders ? ` AND ${NOT_ORDER_TALK}` : ''}${noBooks ? ` AND ${NOT_ADVISER_TALK}` : ''}`
 }
 
 /** The match of the query's words and its number, and the expressions the order reads. */
@@ -123,7 +130,12 @@ function matchSql(query: SearchQuery, values: Values) {
   // Where in the text the words sit: the text starts with the number and the name, so a record found by its own name
   // comes before one that only names it among its other words (an order naming its customer).
   const position = words.map(({ at }) => `CASE WHEN strpos(${text}, ${at}) > 0 THEN strpos(${text}, ${at}) ELSE ${SEARCH_LIMITS.maxText} END`)
-  const exact = `(e."number" IS NOT NULL AND lower(e."number") = ${values.add(query.whole.toLowerCase())})`
+  // "Return #4", as a parcel says it, with or without the brand before it: the customer's own number, a word of its own in the return's text.
+  const said = saidReturn(query.whole)
+  const ofReturn = said
+    ? ` OR (e."recordType" = 'ReturnAuthorisation' AND strpos(' ' || ${text} || ' ', ${values.add(` ${said.seq} `)}) > 0${queryWords(said.before).words.map((word) => ` AND strpos(${text}, ${values.add(word)}) > 0`).join('')})`
+    : ''
+  const exact = `((e."number" IS NOT NULL AND lower(e."number") = ${values.add(query.whole.toLowerCase())})${ofReturn})`
   return {
     exact,
     inside: inside.length > 0 ? `(${inside.join(' AND ')})` : 'false',

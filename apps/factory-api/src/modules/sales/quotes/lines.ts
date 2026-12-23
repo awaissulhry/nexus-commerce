@@ -1,3 +1,4 @@
+import { namedFor, nobodyTyped } from '../../../platform/portal/product-name'
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
 import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
@@ -44,9 +45,10 @@ const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues
  * The style, colourway and revision a line names, checked against the quote's company, and the sizes offered. B-W2a-30:
  * also an order's new line (orders/pricing.ts: manual orders and amendments), read in a command or a preview.
  */
-export async function lineTarget(tx: Reader, companyId: string, wanted: { styleId: string; colourwayId: string; styleRevisionId: string | null | undefined }, currentRevisionId: string | null, at: string) {
-  const style = isUuid(wanted.styleId) ? await tx.style.findUnique({ where: { id: wanted.styleId }, select: { id: true, code: true, name: true, companyId: true, status: true, sizes: true } }) : null
-  if (!style || (style.companyId !== null && style.companyId !== companyId)) throw invalid([{ path: `${at}/styleId`, message: 'Not a style this company sells.' }])
+export async function lineTarget(tx: Reader, companyId: string, wanted: { styleId: string; colourwayId: string; styleRevisionId: string | null | undefined }, currentRevisionId: string | null, at: string, /** the papers' language: the name a line without words of its own is made from */ language?: string | null) {
+  const found = isUuid(wanted.styleId) ? await tx.style.findUnique({ where: { id: wanted.styleId }, select: { id: true, code: true, name: true, companyId: true, status: true, sizes: true } }) : null
+  if (!found || (found.companyId !== null && found.companyId !== companyId)) throw invalid([{ path: `${at}/styleId`, message: 'Not a style this company sells.' }])
+  const [style] = (await namedFor(tx, [found], language ? (language === 'it' ? 'it' : 'en') : null)) as [typeof found]
   if (style.status === 'ARCHIVED') throw invalid([{ path: `${at}/styleId`, message: `${style.code} is archived: it is not quoted.` }])
   const colourway = isUuid(wanted.colourwayId) ? await tx.colourway.findFirst({ where: { id: wanted.colourwayId, styleId: style.id }, select: { id: true, name: true, status: true } }) : null
   if (!colourway || colourway.status !== 'ACTIVE') throw invalid([{ path: `${at}/colourwayId`, message: 'Not an active colourway of this style.' }])
@@ -141,7 +143,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
     const stops = await targetStopIssues(tx, current.companyId, wanted, null)
     if (stops.length > 0) throw overrideNeededOf(stops)
-    const target = await lineTarget(tx, current.companyId, { styleId: body.styleId, colourwayId: body.colourwayId, styleRevisionId: body.styleRevisionId }, null, 'body')
+    const target = await lineTarget(tx, current.companyId, { styleId: body.styleId, colourwayId: body.colourwayId, styleRevisionId: body.styleRevisionId }, null, 'body', version.language)
     const sizes = sizeGrid(body.sizes, target.grid, 'body/sizes')
     // B-W2a-19 (SAL-165): the customer's list price, unless one is sent; the offered price follows it unless a price or
     // a discount is sent. The version keeps the list version the first time it reads one.
@@ -220,7 +222,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
     const stops = await targetStopIssues(tx, current.companyId, wanted, null)
     if (stops.length > 0) throw overrideNeededOf(stops)
-    const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body')
+    const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body', version.language)
     const sizes = sizeGrid(body.sizes ?? line.sizes, target.grid, 'body/sizes')
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }
     // B-W2a-19 (SAL-165): a new colourway reads its list price (when no list price is sent); a line offered at its old
@@ -249,7 +251,8 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     const gridKey = (rows: readonly SizeRow[]) => JSON.stringify([...rows].sort((a, b) => (a.size < b.size ? -1 : a.size > b.size ? 1 : 0)))
     const sameGrid = gridKey(grid) === gridKey(line.sizes)
     const recost = target.colourway.id !== line.colourwayId || target.revisionId !== line.styleRevisionId || !sameGrid
-    const description = body.description === undefined ? line.description : (blankToNull(body.description) ?? defaultLineDescription(target.style, target.colourway))
+    const another = target.colourway.id !== line.colourwayId && (await nobodyTyped(tx, line))
+    const description = body.description === undefined && !another ? line.description : (blankToNull(body.description) ?? defaultLineDescription(target.style, target.colourway))
     const note = body.note === undefined ? line.note : blankToNull(body.note)
     await tx.quoteLine.update({
       where: { id: line.id },

@@ -54,7 +54,7 @@
     "fillLines": "Compila le righe: che cosa ordinano e quanti capi.",
     "confirmOurs": "Controlla le righe, poi conferma l’ordine.",
     "SENT": "Leggilo e conferma l’ordine.",
-    "CONFIRMED": "Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+    "CONFIRMED": "Stampa e avvia il lavoro: le pagine e i cartellini dei cesti.",
     "IN_PRODUCTION": "Ogni cesto segue il percorso della sua riga.",
     "READY_TO_SHIP": "Scegli come spedirlo.",
     "SHIPPED": "Il corriere lo consegna.",
@@ -278,7 +278,7 @@
     "becomesMeasured": {
       "title_one": "Riga {seqs}: un capo si fa su misura",
       "title_other": "Righe {seqs}: dei capi si fanno su misura",
-      "words": "La loro persona ha mandato un foglio di misure. Ognuno ha una riga propria e si taglia secondo quel foglio."
+      "words": "Abbiamo il foglio di misure della persona. Ogni capo ha una riga propria e si taglia secondo quel foglio."
     },
     "yesWhenPriced": {
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
@@ -694,8 +694,8 @@
     },
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
-      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
-      "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
+      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e i cartellini dei cesti.",
+      "atCutting": "Stampato: in questo sito i cartellini dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "waitsRelease": "Ogni pezzo è fatto. Manca il rilascio della qualità.",
       "waitsFinal": "Tutti i capi sono fatti. Manca il controllo finale.",

@@ -101,7 +101,7 @@ export function FloorInline() {
   const loadOpen = useCallback(async () => {
     const answer = await fetchChecks(api, { kind: 'FIRST_PIECE', status: 'OPEN' })
     if (!answer.ok) return ended(answer.problem)
-    setStep((now) => (now.kind === 'kinds' ? { ...now, open: openFirstPieces(answer.value.checks) } : now))
+    setStep((now) => (now.kind === 'kinds' ? { ...now, open: openFirstPieces(answer.value.checks), onlyNamed: answer.value.onlyNamed } : now))
   }, [api, ended])
 
   const loadDhu = useCallback(async () => {

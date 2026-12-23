@@ -82,9 +82,11 @@ export async function measuresHere(caller: CommandCaller, floor: FloorContext, a
     }
   })
   const before = measuresStop({ ...facts, toMeasure: true, hasRecord: true })
-  if (before) return { stop: before, recordId: null }
+  if (before && before !== 'NOT_STARTED') return { stop: before, recordId: null }
   const cell = await systemView(caller).withClient((db: Reader) => db.workOrderSize.findUnique({ where: { id: asked.workOrderSizeId }, select: { measurementProfileId: true } }))
   const recordId = cell?.measurementProfileId ?? null
+  // Measures that came as a file are in no record: they do not open here once the basket is started either, so nobody is told to start it for them.
+  if (before) return { stop: recordId === null ? 'ON_PAPER' : before, recordId: null }
   return { stop: measuresStop({ ...facts, toMeasure: true, hasRecord: recordId !== null }), recordId }
 }
 

@@ -61,7 +61,8 @@ export const stillShowsView = output({
   limited: output({ key: z.string(), name: z.string() }),
   /** Reaches further, so that money shows there too. */
   wider: output({ key: z.string(), name: z.string() }),
-  person: z.string(),
+  /** null: the reader does not read people with their roles. */
+  person: z.string().nullable(),
   /** How many other people it is the same for. */
   more: z.number().int(),
 }).nullable()

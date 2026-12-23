@@ -91,7 +91,7 @@ export const APPLY_WORDS = {
           ? { en: `A new work order: ${cells}`, it: `Un nuovo ordine di lavoro: ${cells}` }
           : { en: `${who}: make more, ${cells}`, it: `${who}: produci di più, ${cells}` }
         : { en: `${who ?? 'A work order'}: make ${cells}`, it: `${who ?? 'Un ordine di lavoro'}: produci ${cells}` }
-    return extra > 0 ? join([base, { en: `${extra} extra pieces already cut`, it: `${extra} pezzi in più già tagliati` }]) : base
+    return extra > 0 ? join([base, { en: `${extra} extra pieces already in the works`, it: `${extra} pezzi in più già in lavorazione` }]) : base
   },
   workBefore: { en: 'After Accept it goes to planning: who manages the work order applies it', it: "Dopo l'accettazione va alla pianificazione: la applica chi gestisce l'ordine di lavoro" } as Words,
   workProposed: (person: string | null): Words => (person ? { en: `Sent to planning: ${person} decides`, it: `Inviato alla pianificazione: decide ${person}` } : { en: 'Sent to planning: who manages the work order decides', it: "Inviato alla pianificazione: decide chi gestisce l'ordine di lavoro" }),

@@ -90,6 +90,7 @@
     "called": "they asked"
   },
   "since": {
+    "now": "since just now",
     "minutes_one": "since {count} min",
     "minutes_other": "since {count} min",
     "time": "since {time}",
@@ -133,13 +134,21 @@
     "FIRST_CHANGE": "The customer wants a change",
     "FIRST_WAITS": "The first piece is made",
     "firstYes": "The first piece is good. The rest can be made",
-    "firstAsk": "Does the customer say yes?"
+    "firstAsk": "Does the customer say yes?",
+    "teamHas": "{team} has it",
+    "toGive_one": "{count} basket waits for the team leader",
+    "toGive_other": "{count} baskets wait for the team leader",
+    "leftOut_one": "{count} piece has no size yet",
+    "leftOut_other": "{count} pieces have no size yet",
+    "PART_LEFT_one": "{count} piece has no work yet",
+    "PART_LEFT_other": "{count} pieces have no work yet",
+    "partLeft": "The rest of the order was started"
   },
   "act": {
     "ANSWER": "Answer…",
     "START": "Print and start…",
     "SHIP": "Ship…",
-    "LET_GO": "Let it go on…",
+    "LET_GO": "Let it go on",
     "LATE": "Answer…",
     "ASK_SALES": "Ask Sales…",
     "TEAM": "Give to a team…",
@@ -148,7 +157,8 @@
     "of": "{act} {name}",
     "warehouse": "The warehouse sends it",
     "REST": "Make the rest",
-    "FIRST": "Answer…"
+    "FIRST": "Answer…",
+    "START_REST": "Start the rest"
   },
   "calm": {
     "title": "Nothing to do now",
@@ -372,5 +382,14 @@
     "others_one": "{count} other piece of this order does not wait for this.",
     "others_other": "{count} other pieces of this order do not wait for this.",
     "restAnyway": "Make the rest without a yes…"
+  },
+  "leftOut": {
+    "line_one": "It did not start with the others. Write its size, then start it.",
+    "line_other": "They did not start with the others. Write their sizes, then start them.",
+    "open": "Look at its lines"
+  },
+  "partLeft": {
+    "line_one": "It was left out when the others were started. One press starts it and prints its papers.",
+    "line_other": "They were left out when the others were started. One press starts them and prints their papers."
   }
 }

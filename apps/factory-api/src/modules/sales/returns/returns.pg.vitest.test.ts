@@ -210,7 +210,8 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_ITEM' }] }, 201)
     rma2 = made.return
     const line = rma2.lines[0]
-    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: false })
+    // Billed without a product: it counts as a protective garment until somebody says it.
+    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: true, asksWhich: true })
     // B-CP-011: the value is a price: the Owner reads it; Sales' answer holds none.
     expect(line).not.toHaveProperty('receivedValue')
     expect((await recordOf(rma2.id, 'owner')).lines[0].receivedValue).toBe(0)
@@ -513,6 +514,7 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     const { notice } = await ok('owner', 'POST', `/compliance/register/${decided.registerEntries[0].entryId}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
     expect(JSON.stringify(notice.words)).toContain('found our defect at the inspection.')
     expect(JSON.stringify(notice.words)).not.toMatch(/The customer:|Too small/)
+    expect(notice.customerSpoke).toBe(true)
   })
 
   it('an NCR of a return gives the register its finding, and the customer’s words behind their mark; what the office wrote itself stays', async () => {
@@ -523,6 +525,14 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
     const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
     expect(entry!.description).toBe(`Nonconformance ${record.ncr.number}: ${record.ncr.title}. The back panel is 2 cm short. The customer: It pulls at the back.`)
+
+    // A few words of theirs between two of ours stay in the finding: then the draft for an authority says that a customer spoke here.
+    ;({ record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201))
+    ;({ record } = await ok('owner', 'PATCH', `/quality/ncr/${record.ncr.id}`, { version: record.ncr.version, description: 'Seam open. It pulls. Lot 4.' }))
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const { notice } = await ok('owner', 'POST', `/compliance/register/${record.register.id}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
+    expect(JSON.stringify(notice.words)).not.toContain('The customer:')
+    expect(notice.customerSpoke).toBe(true)
   })
 
   it('a free row that is linked is named by the garment that was sold; what the customer typed stands behind their mark', async () => {
@@ -538,7 +548,7 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
     ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
     const [other] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
-    expect(withoutCustomerWords(other!.description, [])).toBe(`Nonconformance ${record.ncr.number}: Returned.`)
+    expect(withoutCustomerWords(other!.description, [])).toMatch(new RegExp(`^Nonconformance ${record.ncr.number}: Returned: .*, size 52\\.$`))
   })
 })
 

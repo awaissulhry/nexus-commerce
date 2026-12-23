@@ -778,10 +778,21 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     expect([fieldsOf(seen).includes('supplierId'), fieldsOf(hidden).includes('supplierId')]).toEqual([true, false])
 
     // A supplier's own papers: his name is another right of theirs (parties.view); which materials he sells us is not.
+    await planted(h, [
+      {
+        sql: `INSERT INTO "SupplierDocumentUpload" (id, "tenantId", "companyId", "partyId", "fileId", "recordType", "recordId", "recordLabel", category, "articleCodes", "lotCodes", note, "uploadedById", "uploadedByName", "receivedAt", "updatedAt")
+              VALUES ($1, $2, $3, $4, $5, 'Party', $4, 'Made-up Mills', 'TEST_REPORT', '{ART-WALL-1}', '{LOT-WALL-1}', 'For the red calf ART-WALL-1', $6, 'Made-up Person', now(), now())`,
+        values: [newId(), world.tenantId, world.companyA, supplier, newId(), newId()],
+      },
+    ])
     const vault = await designer.get(`/purchasing/suppliers/${supplier}/documents`)
     expect(vault.status, said(vault.body)).toBe(200)
     expect([(vault.body as Json).materials, (vault.body as Json).gateSentences, ((vault.body as Json).asked as Json[]).filter((ask) => ask.unlocks !== null)]).toEqual([[], [], []])
-    expect(((await office.get(`/purchasing/suppliers/${supplier}/documents`)).body as Json).materials.length).toBeGreaterThan(0)
+    const full = await office.get(`/purchasing/suppliers/${supplier}/documents`)
+    expect((full.body as Json).materials.length).toBeGreaterThan(0)
+    // What he wrote to a paper he sent, too: the paper is there, the articles it names are not.
+    expect([(vault.body as Json).review.uploads.length, JSON.stringify(vault.body).includes('ART-WALL-1'), JSON.stringify(vault.body).includes('LOT-WALL-1')]).toEqual([1, false, false])
+    expect(JSON.stringify(full.body)).toContain('For the red calf ART-WALL-1')
 
     // Every read of a product.
     for (const [param, id] of Object.entries({ styleId: style, revisionId: revision, lineId: line, materialId: item, itemId: item })) named(param, id)

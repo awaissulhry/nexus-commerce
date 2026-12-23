@@ -6,7 +6,7 @@ import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/erro
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { EITHER_SIDE_TYPES, onSide, typesOfSide, viewGateOf, type WaitingSide } from '@nexus/factory-domain/threads/view-gates'
+import { EITHER_SIDE_TYPES, onSide, sideGateOf, typesOfSide, viewGateOf, type WaitingSide } from '@nexus/factory-domain/threads/view-gates'
 import { amberOf, waitingOf } from '@nexus/factory-domain/threads/waiting'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
@@ -27,7 +27,7 @@ import { workerGatesFor } from '../../modules/people/privacy/worker-gate'
  * Conversations waiting on us across records (B-TH-047; threads plan TH-3, N10, N25, X-G06; design O-SAL-INQ-LIST.list-F05/F11/F14
  * "Customer replies", X-PUR-ORD-LIST.grid-F01 "Supplier replies"; wall W27, W30):
  *
- *   GET /threads/waiting?side=CUSTOMER|SUPPLIER   the open conversations whose newest SHARED message came from the customer or the
+ *   GET /threads/waiting?side=CUSTOMER|SUPPLIER|ADVISER   the open conversations whose newest SHARED message came from the customer or the
  *                                                 supplier (the one waiting rule, factory-domain threads/waiting: an office note
  *                                                 never flips it; our reply takes the row off), oldest first, paged.
  *
@@ -117,7 +117,7 @@ const after = (row: WaitingCandidate, cursor: { at: Date; threadId: string } | n
 function typesFor(actor: Actor, query: Pick<WaitingQuery, 'side' | 'recordType'>): string[] {
   if (grantsFor(actor, THREADS_READ).length === 0) return []
   // owb- po2.4 (R20): an order's conversation is also listed to a reader with orders.view.own (the rows it is on: the wall below).
-  const viewable = (type: string) => grantsFor(actor, viewGateOf(type)!).length > 0 || (ORDER_THREAD_TYPES.has(type) && grantsFor(actor, ORDERS_VIEW_OWN).length > 0)
+  const viewable = (type: string) => grantsFor(actor, sideGateOf(type, query.side)!).length > 0 || (ORDER_THREAD_TYPES.has(type) && grantsFor(actor, ORDERS_VIEW_OWN).length > 0)
   // Session 5 (N23's open point): + a floor bridge's chat group on the CUSTOMER side (the statement keeps a bridge's group only).
   const types = [...typesOfSide(query.side), ...(query.side === 'CUSTOMER' ? [CHAT_GROUP_RECORD] : [])]
   return types.filter((type) => (query.recordType === undefined || query.recordType === type) && viewable(type))
@@ -178,7 +178,7 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
   const rows = candidates.filter((row) => {
     if (!waitsOnSide(row.recordType, query.side, roles.get(row.partyId) ?? [])) return false // session 5: + a floor bridge
     const scope = scopeOf(row)
-    const gate = viewGateOf(row.recordType)
+    const gate = sideGateOf(row.recordType, query.side)
     // The designer's wall: what waits is the customer's words: a designer who does not read them has nothing that waits.
     if (gate === null || !mayOnThread(actor, THREADS_READ, row.recordType, scope) || !readsCustomerWords(actor, row.recordType, scope)) return false
     return ORDER_THREAD_TYPES.has(row.recordType) ? wall({ type: row.recordType, id: row.recordId }, scope) : can(actor, gate, scope)
