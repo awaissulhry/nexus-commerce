@@ -324,7 +324,7 @@ export async function completeDocumentFile(
         const previous = currentFileOf(files.filter((entry) => entry.id !== fileId))
         await keep()
         // The version before goes off the shipments that are still here: a customer never reads two. (An attach that runs meanwhile waits for this row.)
-        if (previous) await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${previous.id}::uuid FOR UPDATE`
+        if (previous) await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${previous.id}::uuid FOR NO KEY UPDATE`
         const off = previous && previous.sha256 !== file.sha256 ? await copiesOff(tools, actorOf(context), previous, { styleId, revision: document.revision }) : null
         audit({ action: 'product.compliance.replaceDocument', recordType: 'ComplianceDocument', recordId: documentId, companyId: document.companyId, before: { fileId: previous?.id ?? null }, after: { fileId, ...offOf(off) } })
         emit({ type: 'style.compliance_document_replaced', subject: documentId, companyId: document.companyId, payload: { ...common, previousFileId: previous?.id ?? null } })
