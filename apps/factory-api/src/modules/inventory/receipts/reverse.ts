@@ -17,7 +17,7 @@ import { blockersOf, reachesSupplier, receiptDetail } from './read'
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { lockOrder, sayAllInCommand } from './customer'
-import { recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
+import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 import { untoldGoesToo } from './untold'
 
 /**
@@ -87,6 +87,7 @@ export async function reverseReceiptInCommand(
   if (receipt.status !== 'POSTED') throw new InvalidStateError(STATE_WORDS[receipt.status])
   const order = receipt.purchaseOrderId ? await lockOrderForReceipt(tools, receipt.purchaseOrderId) : null
   const cameFor = receipt.purchaseOrderId ? null : await orderItCameFor(tools, receipt.id)
+  if (receipt.kind === 'CUSTOMER_SUPPLIED') await lockGoodsOf(tx, receipt.supplierId)
 
   // Untouched? Under the stock locks of what it brought, every other move of its lots and hides.
   const moves = await readReceiptMoves(tx, receipt.id)

@@ -16,7 +16,7 @@ import { listCompanies } from '../../shared/api'
 import { stepUpProblem } from '../../shared/model'
 import { listAccounts, setPaused, type IntegrationAccount } from '../api'
 import { listBlocked, unblockAddress, type BlockedAddress } from '../delivery/api'
-import { checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, setReturned, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
+import { blockAddress, checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, setReturned, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
 import { canAskReturned, checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
 import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
@@ -392,6 +392,20 @@ function Home({ view }: { readonly view: View }) {
     }
   }
 
+  const block = async (row: NotGoneMail) => {
+    setBusyMail(row.id)
+    try {
+      await blockAddress(api, row.id)
+      toast(t('said.blocked'), 'success')
+    } catch (error) {
+      toast(words(error), 'danger')
+    } finally {
+      setBusyMail(null)
+      void loadNotSent()
+      void loadBlocked()
+    }
+  }
+
   const let_ = async (row: BlockedAddress) => {
     setBusy(true)
     setRefused(null)
@@ -459,7 +473,7 @@ function Home({ view }: { readonly view: View }) {
         {view === 'not-sent' && (
           <NotSentList
             model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, blockedHref: hrefOf('blocked'), now, busy: busyMail }}
-            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
+            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onBlock: (row) => void block(row), onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
           />
         )}
         {view === 'blocked' && <BlockedList model={{ addresses: blocked.rows, canLet: blocked.canLet, problem: blocked.problem, now }} actions={{ onLet: (row) => (setRefused(null), setOpen({ kind: 'let', row })), onRetry: () => void loadBlocked() }} />}

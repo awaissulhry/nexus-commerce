@@ -24,8 +24,8 @@ import type { InboundProcessor, InboundReceipt } from '../inbound/providers'
 
 const [, statusChanged, addressSuppressed] = emailEvents
 
-/** Puts an address on the list, or renews its entry; answers the row's id. */
-export async function suppress(tools: CommandTools, address: string, reason: SuppressionReason, detail: string, at: Date, outboundId: string | null): Promise<string> {
+/** Puts an address on the list, or renews its entry; answers the row's id. `byId`: a person did it. */
+export async function suppress(tools: CommandTools, address: string, reason: SuppressionReason, detail: string, at: Date, outboundId: string | null, byId: string | null = null): Promise<string> {
   const { tx, now } = tools
   // B-W2b-24: the block IN FORCE is renewed; a lifted one stays as it was (a new bounce blocks the address in a new row).
   const existing = await tx.suppression.findFirst({ where: { address, liftedAt: null }, select: { id: true, reason: true, version: true } })
@@ -36,7 +36,7 @@ export async function suppress(tools: CommandTools, address: string, reason: Sup
     tools.audit({ action: 'email.suppress', recordType: 'Suppression', recordId: id, companyId: null, before: { reason: existing.reason }, after: { reason, detail } })
   } else {
     id = newId()
-    await tx.suppression.create({ data: { id, address, reason, detail, at, outboundId, createdAt: now, updatedAt: now }, select: { id: true } })
+    await tx.suppression.create({ data: { id, address, reason, detail, at, outboundId, createdAt: now, updatedAt: now, ...(byId ? { createdById: byId } : {}) }, select: { id: true } })
     tools.audit({ action: 'email.suppress', recordType: 'Suppression', recordId: id, companyId: null, after: { reason, detail } })
   }
   tools.emit(eventFor(addressSuppressed, { subject: id, companyId: null, payload: { suppressionId: id, reason, outboundId } }))

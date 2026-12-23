@@ -2841,7 +2841,7 @@
       },
       "refused": {
         "hide": "{material} si gestisce pelle per pelle: si riceve con un ricevimento d'acquisto, non come lotto del cliente.",
-        "lot": "{material} non si gestisce a lotti: non può essere un lotto del cliente.",
+        "lot": "{material} si gestisce pezzo per pezzo: non può entrare come merce del cliente.",
         "quantity": "{material}: una quantità sopra 0 con al massimo 4 decimali.",
         "place": "Quel posto ora non prende merce: scegline un altro.",
         "right": "Registrare la merce del cliente in questo stabilimento richiede il diritto di ricevere merce."

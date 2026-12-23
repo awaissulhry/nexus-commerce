@@ -240,6 +240,7 @@
     "changed": "Modificato altrove alle {time}",
     "reload": "Rileggi",
     "someone": "qualcuno",
+    "takenBackBanner": "Annullato da {name} il {date}: la giacenza è come prima di questo inventario",
     "cancelledBanner": "Annullato il {date}",
     "sentBackBanner": "Rimandato da {name} il {date}: riconta le righe",
     "moved_one": "Giacenza movimentata su {count} riga dopo la fotografia",
@@ -316,6 +317,7 @@
       "differs": "Differisce"
     },
     "problem": {
+    "TAKEN_BACK": "È stato annullato: le sue differenze non sono più nella giacenza.",
       "number": "Digita un numero (0 se non trovato).",
       "decimals": "Al massimo 4 decimali.",
       "hideArea": "Una pelle si conta per area: non più di quanto misurato.",

@@ -324,10 +324,12 @@ describe('the words', () => {
   it('has one for every reason a mail did not go or waits', () => {
     const Says = ({ say }: { say: string }) => useT('connections-home')(say)
     const t = (say: string) => draw(createElement(Says, { say }))
-    for (const code of EMAIL_FAILURE_CODES) expect(t(`why.${whyKey({ status: 'FAILED', code, waitingFor: null, back: null })}`), code).not.toContain('why.')
-    for (const reason of EMAIL_WAIT_REASONS) expect(t(`why.${whyKey({ status: 'QUEUED', code: null, waitingFor: reason, back: null })}`), reason).not.toContain('why.')
-    for (const back of RETURN_REASONS) expect(t(`why.${whyKey({ status: back === 'WRONG_ADDRESS' ? 'BOUNCED' : 'SENT', code: null, waitingFor: null, back })}`), back).toContain('It came back')
-    expect([whyKey({ status: 'COMPLAINED', code: null, waitingFor: null, back: 'WRONG_ADDRESS' }), whyKey({ status: 'FAILED', code: null, waitingFor: null, back: null })]).toEqual(['complained', 'unknown'])
+    for (const code of EMAIL_FAILURE_CODES) expect(t(`why.${whyKey({ status: 'FAILED', code, waitingFor: null, back: null, blocked: false })}`), code).not.toContain('why.')
+    for (const reason of EMAIL_WAIT_REASONS) expect(t(`why.${whyKey({ status: 'QUEUED', code: null, waitingFor: reason, back: null, blocked: false })}`), reason).not.toContain('why.')
+    for (const back of RETURN_REASONS) expect(t(`why.${whyKey({ status: back === 'WRONG_ADDRESS' ? 'BOUNCED' : 'SENT', code: null, waitingFor: null, back, blocked: true })}`), back).toContain('It came back')
+    // Another mail server said it: nothing says "blocked" that is not.
+    expect(t(`why.${whyKey({ status: 'BOUNCED', code: null, waitingFor: null, back: 'WRONG_ADDRESS', blocked: false })}`)).toContain('It is not blocked. Ask them.')
+    expect([whyKey({ status: 'COMPLAINED', code: null, waitingFor: null, back: 'WRONG_ADDRESS', blocked: true }), whyKey({ status: 'FAILED', code: null, waitingFor: null, back: null, blocked: false })]).toEqual(['complained', 'unknown'])
   })
 
   it('says in every window that sends from whose address it goes, or that it does not go and what to do', () => {

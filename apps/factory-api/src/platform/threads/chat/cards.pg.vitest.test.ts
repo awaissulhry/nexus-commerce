@@ -174,9 +174,11 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     const paper = (visibility: ('OFFICE' | 'PARTNER')[]) => requestUpload(processFiles(), files, { companyId: world.companyA, recordType: 'ApprovalRequest', recordId: id, kind: 'ATTACHMENT', originalName: 'Made-up mail.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64), visibility, partyId: visibility.includes('PARTNER') ? world.p1 : null })
     await expect(paper(['OFFICE', 'PARTNER'])).rejects.toThrow('ask again')
     await expect(deleteFile(processFiles(), files, shown.id, {})).rejects.toThrow('ask again')
-    await expect(setVisibility(files, shown.id, { visibility: ['OFFICE'], version: 1 })).rejects.toThrow('ask again')
     await expect(renameFile(processFiles(), files, shown.id, { version: 1, name: 'Another name.png' })).rejects.toThrow('ask again')
     expect(await paper(['OFFICE'])).toBeTruthy()
+    // A wrong picture is the office's again at once; it is never shown anew.
+    const { version } = await setVisibility(files, shown.id, { visibility: ['OFFICE'], version: 1 })
+    await expect(setVisibility(files, shown.id, { visibility: ['OFFICE', 'PARTNER'], partyId: world.p1, version })).rejects.toThrow('ask again')
     await gone(id)
   })
 

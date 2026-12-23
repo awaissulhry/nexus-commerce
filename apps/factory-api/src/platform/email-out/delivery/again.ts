@@ -11,7 +11,9 @@ import { isAddress, normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { bounceTaskDone } from '../delivery-status/tasks'
-import { movedOf, notTrueAnyMore, sentAnew, withMoved, type MovedAddress } from '../mailbox/still-true'
+import { officeAmong } from '../mailbox/returned'
+import { movedOf, notTrueAnyMore, placesOf, RETURNED_AT, sentAnew, withMoved, type MovedAddress } from '../mailbox/still-true'
+import { suppress } from '../notifications'
 import { sendEmail, sendingIdentity, suppressedAmong } from '../outbound'
 import { everyCustomerActor } from './log'
 
@@ -45,13 +47,52 @@ const sameAddresses = (seen: readonly string[], now: readonly string[]): boolean
 
 type CameBackRow = Pick<Prisma.EmailOutboundGetPayload<{ select: typeof ROW }>, 'id' | 'status' | 'messageId' | 'threadId' | 'recordType' | 'recordId' | 'to' | 'cc' | 'bcc' | 'queuedAt'>
 
+/** The addresses of a mail that came back which the letter called wrong. (A mail domain's service blocks them itself: then the block says it.) */
+async function wrongAddressesOf(db: FactoryClient | Prisma.TransactionClient, row: Pick<CameBackRow, 'id' | 'to' | 'cc' | 'bcc'>): Promise<ReadonlySet<string>> {
+  const places = placesOf(row)
+  const said = (await db.auditLog.findMany({ where: { recordType: 'EmailOutbound', recordId: row.id, action: RETURNED_AT }, select: { after: true } })).flatMap((entry) => (entry.after as { at?: string[] } | null)?.at ?? [])
+  if (said.length > 0) return new Set(places.filter((place) => said.includes(place.at)).map((place) => place.address))
+  const blocked = await db.suppression.findMany({ where: { address: { in: places.map((place) => place.address) }, reason: 'BOUNCE' }, select: { address: true } })
+  return new Set(blocked.map((entry) => entry.address))
+}
+
+/** What "Block this address" would block: wrong, not blocked yet, and nobody of our own office. */
+export async function toBlock(db: FactoryClient | Prisma.TransactionClient, row: Pick<CameBackRow, 'id' | 'status' | 'to' | 'cc' | 'bcc'>): Promise<readonly string[]> {
+  if (row.status !== 'BOUNCED') return []
+  const wrong = [...(await wrongAddressesOf(db, row))]
+  if (wrong.length === 0) return []
+  // One that was blocked before and let go by a person is not asked about again.
+  const known = new Set((await db.suppression.findMany({ where: { address: { in: wrong } }, select: { address: true } })).map((entry) => entry.address))
+  const ours = await officeAmong(db, wrong)
+  return wrong.filter((address) => !known.has(address) && !ours.has(address))
+}
+
+/**
+ * "Block this address" (POST /email/delivery/:mailId/block): another mail server said that the address is wrong, and a person believes it. No
+ * mail goes there any more until somebody lets it (Blocked addresses). Whoever may send mail for the company; the block names them.
+ */
+export async function blockWrongAddress(caller: CommandCaller, mailId: string, idempotencyKey?: string): Promise<{ id: string; blocked: number }> {
+  await mailFor(caller, mailId)
+  const { result } = await command(caller, { name: 'email.blockWrongAddress', idempotencyKey, input: { mailId } }, async (tools) => {
+    const { tx, now, context } = tools
+    if (context.audience !== 'office') throw new ForbiddenError()
+    await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${mailId}::uuid FOR UPDATE`
+    const row = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
+    const addresses = await toBlock(tx, row)
+    for (const address of addresses) await suppress(tools, address, 'MANUAL', 'came back', now, mailId, context.actorId)
+    tools.audit({ recordType: 'EmailOutbound', recordId: mailId, companyId: row.companyId, after: { blocked: addresses.length } })
+    return { id: mailId, blocked: addresses.length }
+  })
+  return result
+}
+
 /** Whose address came back and is another one now, of a mail that can go to the new one; none: nothing to send. */
 export async function movedAfterReturn(db: FactoryClient | Prisma.TransactionClient, row: CameBackRow): Promise<readonly MovedAddress[]> {
   if (row.status !== 'BOUNCED' || !row.messageId || !row.recordType || !row.recordId) return []
   const moved = await movedOf(db, row)
   if (moved.length === 0) return []
-  const blocked = new Set((await db.suppression.findMany({ where: { address: { in: moved.map((entry) => entry.from) }, reason: 'BOUNCE' }, select: { address: true } })).map((entry) => entry.address))
-  const theirs = moved.filter((entry) => blocked.has(entry.from))
+  const wrong = await wrongAddressesOf(db, row)
+  const theirs = moved.filter((entry) => wrong.has(entry.from))
   if (theirs.length === 0) return []
   const message = await db.message.findUnique({ where: { id: row.messageId }, select: { bodyText: true, attachmentFileIds: true } })
   // Its words are kept only when the worker made the mail from them; one with a link was made in memory and never had this event.

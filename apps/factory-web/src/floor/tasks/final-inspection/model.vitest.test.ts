@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKLIST_CODES, checklistProblems, planProblems } from '@nexus/factory-domain/quality/final/rules'
 import { designScreen } from './fixtures'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity } from './model'
+import { allTaken, assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped } from './model'
 
 /** SCR-097's rules without a screen: the checklist taps, the suggested plan, the defect of a failed check, the release's holds. */
 
@@ -146,5 +146,34 @@ describe('B-W2b-17: the bench list says who the open inspection is assigned to',
       const words = CATALOGUE[locale]['floor-final']!
       for (const key of ['pick.assigned.mine', 'pick.assigned.office', 'pick.assigned.officeUnnamed', 'pick.assigned.other', 'pick.overdue', 'pick.inspectionDue', 'pick.inspectionOverdue']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
+  })
+})
+
+describe('which baskets an inspection looks at', () => {
+  const row = { waiting: { baskets: [{ bundleId: 'a', code: 'B-1', garments: 10 }, { bundleId: 'b', code: 'B-2', garments: 12 }], past: 3 } }
+
+  it('all that wait stand ready; one tap takes one off, and the lot is what is left; the last one stays', () => {
+    const picks = lotPicksOf(row)
+    expect(picks.map((pick) => [pick.id, pick.garments])).toEqual([['a', 10], ['b', 12], [PAST, 3]])
+    const all = new Set(picks.map((pick) => pick.id))
+    expect(lotOfPicks(picks, all)).toEqual({ lotSize: 25, basketIds: ['a', 'b'] })
+    const one = pickTapped(pickTapped(all, PAST), 'a')
+    expect(lotOfPicks(picks, one)).toEqual({ lotSize: 12, basketIds: ['b'] })
+    expect(pickTapped(one, 'b')).toBe(one)
+    expect(lotOfPicks(picks, pickTapped(one, 'a'))).toEqual({ lotSize: 22, basketIds: ['a', 'b'] })
+  })
+
+  it('a basket that another inspection looks at is not picked by itself; one tap takes it', () => {
+    const picks = lotPicksOf({ waiting: { baskets: [{ bundleId: 'a', code: 'B-1', garments: 10, open: true }, { bundleId: 'b', code: 'B-2', garments: 12 }], past: 0 } })
+    expect([...firstPicked(picks)]).toEqual(['b'])
+    // Another inspection looks at the only one there: nothing is picked, and the page says so.
+    expect([[...firstPicked(picks.slice(0, 1))], allTaken(picks.slice(0, 1)), allTaken(picks), allTaken([])]).toEqual([[], true, false, false])
+  })
+
+  it('nothing known of baskets (an older office, or none waits): the lot is a number, as before', () => {
+    expect([lotPicksOf({}), lotPicksOf({ waiting: { baskets: [], past: 0 } })]).toEqual([[], []])
+    // Garments that went on with no inspection are one choice, and the opening names the baskets they are in.
+    const gone = lotPicksOf({ waiting: { baskets: [], past: 4, pastIds: ['g', 'h'] } })
+    expect(lotOfPicks(gone, firstPicked(gone))).toEqual({ lotSize: 4, basketIds: ['g', 'h'] })
   })
 })

@@ -307,7 +307,7 @@ async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['s
     { context, header, inspectionId: opened.id, binding: null, photoCounts: new Map(), identity, may: { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }, makers },
     { version, result: 'PASS', checklist: stage.answers.answers, ...(faults.length > 0 ? { overrideReason: faults.join(' · ') } : {}), ...(body.notMakerStatement !== undefined ? { notMakerStatement: body.notMakerStatement } : {}) },
   )
-  return { inspectionId: opened.id, scanId: 'moved' in report ? null : report.id }
+  return { inspectionId: opened.id, scanId: 'id' in report ? report.id : null }
 }
 
 async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndReleaseBody): Promise<Passed> {
@@ -464,14 +464,17 @@ async function pressed(caller: CommandCaller, context: Inspector, seen: Looked, 
   }
 }
 
+/** A check as most of them are: this person looked, every point is good or not on the garment, and nothing is passed with a reason. */
+const isNormalCheck = (seen: Looked, body: PassAndReleaseBody): boolean => seen.stage.kind === 'PASS' && seen.stage.answers.faults.length === 0 && !body.override
+
 /** POST /production/baskets/:bundleId/pass-and-release (see the file's head). */
-export async function passAndRelease(caller: CommandCaller, bundleId: string, body: PassAndReleaseBody, options: { readonly sign: Sign }): Promise<PassAndReleaseAnswer> {
+export async function passAndRelease(caller: CommandCaller, bundleId: string, body: PassAndReleaseBody, options: { readonly sign: Sign; /** The signature of a normal check (left out: as every other). */ readonly signCheck?: Sign }): Promise<PassAndReleaseAnswer> {
   const context = inspectorOf(caller)
   const key = keyOf(context, body.clientEventId)
   const before = await pressedBefore(caller, context, bundleId, key)
   if (before) return answerOf(caller, context, before, true)
   const seen = await look(caller, context, bundleId, body)
-  await options.sign()
+  await (isNormalCheck(seen, body) ? (options.signCheck ?? options.sign) : options.sign)()
   return pressed(caller, context, seen, body, key)
 }
 

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, ClipboardCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -40,7 +40,7 @@ import '../check/check.css'
  * word where the row is narrow.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket' | 'inspect'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -52,6 +52,8 @@ export interface BasketDockModel {
   readonly now?: Department | null
   /** fl8's ask window is built ("Ask your team leader"). */
   readonly canAsk: boolean
+  /** This person may open the final inspection. */
+  readonly inspects?: boolean
   readonly busy: boolean
   /** A refusal or a failure, in words. */
   readonly problem: string | null
@@ -120,6 +122,24 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       note = { words: tb(`needs.hold.${dock.hold}`), tone: 'warning' }
       // owr-s5-pr2a: who may pass the hold passes it (they are whom the ask would reach).
       row = pass ?? ask
+      break
+    case 'inspection':
+      two = dock.pause
+      row = (
+        <>
+          {dock.pause ? (
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
+              {fw('dock.pause')}
+            </FloorButton>
+          ) : null}
+          {model.inspects ? (
+            <FloorButton size="lg" variant="primary" className="fw-bk-dock-main" icon={<ClipboardCheck />} heldReason={held} onClick={() => onAction('inspect')}>
+              {fw('dock.inspect')}
+            </FloorButton>
+          ) : null}
+        </>
+      )
+      if (!model.inspects) note = { words: tb('dock.waitsInspection') }
       break
     case 'onHold': {
       // owr-s5-43 step 1 (look F5; P/fplus.js floorDock on a held order): the acts P draws there, HELD in the floor's words

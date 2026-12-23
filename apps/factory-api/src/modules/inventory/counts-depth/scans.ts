@@ -265,7 +265,7 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
     if (unit.code) await scanLock(tx, tenantId, count.id, unit.code.toUpperCase())
 
     // The line of the unit at this bin: its stock key (a lot's line for a roll or a lot label, a hide's own line for a hide or its remnant).
-    const key = { locationId: place.id, itemId: unit.itemId, lotId: item.tracking === 'NONE' ? null : unit.lotId, hideId: item.tracking === 'HIDE' ? unit.hideId : null }
+    const key = { locationId: place.id, itemId: unit.itemId, lotId: unit.lotId, hideId: item.tracking === 'HIDE' ? unit.hideId : null }
     let line = body.lineId && !body.code
       ? await tx.stockCountLine.findFirst({ where: { id: body.lineId, countId: count.id }, select: LINE_COLUMNS })
       : await tx.stockCountLine.findFirst({ where: { countId: count.id, ...key, ...(key.lotId === null && unit.itemColourId ? { itemColourId: unit.itemColourId } : {}) }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })

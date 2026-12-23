@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
 import { ORDER_RECORD, REQUEST_RECORD } from './on-the-order'
+import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /** The office gave the graphics of an order to a person (./designer.ts, its audit row). */
@@ -93,16 +94,20 @@ export async function designApprovedOf(client: Client, orderIds: readonly string
   const designRecords = await orderDesignRecords(client, ids)
   const approvals = await client.approvalRequest.findMany({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: designRecords.where },
-    select: { recordType: true, recordId: true, status: true },
+    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   const seen = new Set<string>()
+  const yeses = new Map<string, (typeof approvals)[number]>()
   for (const approval of approvals) {
     const orderId = designRecords.orderOf(approval)
     if (!orderId || seen.has(orderId)) continue
     seen.add(orderId)
-    if (approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES') out.add(orderId)
+    if (approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES') yeses.set(orderId, approval)
   }
+  // A yes for the picture before approves nothing of now.
+  const before = await yesesForBefore(client, [...yeses.values()])
+  for (const [orderId, approval] of yeses) if (!before.has(approval.id)) out.add(orderId)
   return out
 }
 

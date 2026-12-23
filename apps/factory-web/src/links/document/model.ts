@@ -44,13 +44,16 @@ export interface DocumentLinkActions {
   onAskNewLink?: () => void
 }
 
-/** The list's order: the DDT first (it travels with the goods; an annulled one at the end), then the declarations and leaflets per style, the rest. */
+/** The list's order: the DDT first (it travels with the goods; what counts no more at the end), then the declarations and leaflets per style, the rest. */
 const KIND_ORDER: Readonly<Record<LinkDocumentKind, number>> = { DDT: 0, DECLARATION_OF_CONFORMITY: 1, USER_INFORMATION: 2, OTHER: 3 }
+
+/** It does not count any more: a delivery note that was annulled, a paper that was replaced. */
+export const isOld = (document: Pick<LinkDocument, 'annulled' | 'replacedOn'>): boolean => document.annulled || document.replacedOn !== null
 
 export function sortedDocuments(documents: readonly LinkDocument[]): LinkDocument[] {
   return [...documents].sort(
     (a, b) =>
-      Number(a.annulled) - Number(b.annulled) ||
+      Number(isOld(a)) - Number(isOld(b)) ||
       KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
       (a.style?.code ?? '').localeCompare(b.style?.code ?? '') ||
       (b.style?.revision ?? 0) - (a.style?.revision ?? 0) ||
@@ -70,7 +73,7 @@ export function languageVersions(documents: readonly LinkDocument[], document: L
   if (document.kind === 'DDT' || document.kind === 'OTHER' || !document.style || !document.language) return [document]
   return sortedDocuments(
     documents.filter(
-      (other) => other.kind === document.kind && other.style?.code === document.style?.code && other.style?.revision === document.style?.revision && other.language !== null,
+      (other) => other.kind === document.kind && other.style?.code === document.style?.code && other.style?.revision === document.style?.revision && other.language !== null && isOld(other) === isOld(document),
     ),
   )
 }

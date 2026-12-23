@@ -45,14 +45,38 @@ describe('a warehouse without a label printer', () => {
     expect((await legOf(id)).newLabel).toMatchObject({ boxes: 1, missing: [{ seq: 1 }], prints: false })
     // The label on the box says our warehouse: who does not print a new one is asked, by the one question of the door.
     expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_AGAIN'])
+    // Its window prints this box, though it left the factory with a number.
+    expect((await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due).toEqual([expect.objectContaining({ number: 1 })])
     const gone = await sendOn(id, { printsLabels: true })
     expect(gone.status, gone.text).toBe(200)
-    expect(gone.body.newLabels).toMatchObject({ boxes: 1, missing: [{ seq: 1 }], problem: expect.stringContaining('printer') })
+    expect(gone.body.newLabels).toMatchObject({ boxes: 1, missing: [{ seq: 1 }], problem: expect.stringContaining('printer'), why: 'PRINTER' })
     // It is on its way all the same, and stands in the list until the label is on paper.
     expect(await missing(id)).toEqual([1])
     expect((await labels(id)).status).toBe(200)
     expect(await missing(id)).toEqual([])
     expect((await legOf(id)).newLabel).toMatchObject({ boxes: 1, missing: [] })
+  })
+
+  it('nothing stands in red that nobody can label any more: once it arrived, or sent on before there was such a label', async () => {
+    await goesTo(w.orders.alpha2, 'Alphaway 1')
+    const [gone, old] = [await boxWithLabel(), await boxWithLabel()]
+    for (const id of [gone, old]) expect((await sendOn(id, { printsLabels: true })).status).toBe(200)
+    // Sent on before this rule: no address was kept. There is nothing to measure a paper against.
+    await w.force(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = NULL WHERE "shipmentId" = $1`, [old])
+    expect([await missing(gone), await missing(old)]).toEqual([[1], []])
+    expect([(await legOf(gone)).newLabel.missing.length, (await legOf(old)).newLabel]).toEqual([1, null])
+    await w.force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [gone])
+    expect((await legOf(gone)).newLabel).toBeNull()
+  })
+
+  it('on the road the address is the one it was sent on to, whatever the order says since', async () => {
+    await goesTo(w.orders.alpha2, 'Alphaway 1')
+    const id = await boxWithLabel()
+    expect((await sendOn(id, { printsLabels: true })).status).toBe(200)
+    expect((await labels(id)).status).toBe(200)
+    await goesTo(w.orders.alpha2, 'Alphaway 9')
+    expect(await missing(id)).toEqual([])
+    expect((await legOf(id)).newLabel).toMatchObject({ missing: [] })
   })
 
   it('printed before the press it is not asked about; for another address since, it is', async () => {
@@ -98,7 +122,7 @@ describe('a warehouse with a label printer', () => {
     for (const [id, own, other] of [[mine, 'Alphaway 3', 'Betastreet 7'], [theirs, 'Betastreet 7', 'Alphaway 3']] as const) {
       const gone = await sendOn(id, { printsLabels: true })
       expect(gone.status, gone.text).toBe(200)
-      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], problem: null })
+      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], problem: null, why: null })
       const [job] = (await printed(id)).slice(-1)
       expect(job!.siteId).toBe(w.warehouseId)
       expect(job!.zpl).toContain(own)
@@ -108,6 +132,20 @@ describe('a warehouse with a label printer', () => {
     const code = async (id: string) => encodeURIComponent(`${await numberOf(id)}-1`)
     const opens = async (who: 'buyer' | 'other', id: string) => (await w.people[who].get(`/portal/boxes/by-code?code=${await code(id)}`)).status
     expect([await opens('buyer', mine), await opens('other', mine), await opens('buyer', theirs), await opens('other', theirs)]).toEqual([200, 404, 404, 200])
+  })
+
+  it('printed late, it says where the box went, not where the order goes since', async () => {
+    await goesTo(w.orders.alpha2, 'Alphaway 4')
+    const id = await boxWithLabel()
+    expect((await sendOn(id, { printsLabels: true })).status).toBe(200)
+    await w.force(`UPDATE "PrintJob" SET status = 'FAILED' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
+    await goesTo(w.orders.alpha2, 'Alphaway 5')
+    expect(await missing(id)).toEqual([1])
+    expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
+    const zpl = (await printed(id)).at(-1)!.zpl
+    expect([zpl.includes('Alphaway 4'), zpl.includes('Alphaway 5')]).toEqual([true, false])
+    expect(await missing(id)).toEqual([])
+    await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = '{"line1":"Elsewhere"}', version = version + 1 WHERE "shipmentId" = $1`, [id])).rejects.toThrow(/never changes/)
   })
 
   it('a label the printer never made stands in the list again', async () => {
