@@ -603,7 +603,7 @@ export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: s
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
   const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, /* who reads no money is not told of a payment */ deposits: page.can.price === false ? null : (order.chain?.depositRequests ?? null), locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, /* told to who reads money, and to who starts the work: the order may have to wait for it */ deposits: page.can.price === false && !page.can.printStart ? null : (order.chain?.depositRequests ?? null), locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
   const card = waitingCardOf(rows, read, page.page?.waits.rows ?? null) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }

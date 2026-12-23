@@ -225,9 +225,11 @@ describe('owr-s2-f3: ONE list — P\'s rows merge with today\'s; P\'s order and 
     expect(counts.onUs + counts.onCustomer + counts.still).toBe(2)
     expect(kinds(state.card.onUs)).toEqual(['FLOOR_ASK'])
     expect(kinds(state.card.onCustomer)).toEqual(['DEPOSIT'])
-    // Who reads no money is not told of the payment, and it is not counted for them.
+    // Who reads no money is not told of the payment, and it is not counted for them; who starts the work is: the order may have to wait.
     const noMoney = orderWaitingOf(order, { ...page, can: { ...page.can, price: false } }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>
     expect([kinds(noMoney.card.onCustomer), changesBadgeOf(noMoney.card)]).toEqual([[], 1])
+    const starts = orderWaitingOf(order, { ...page, can: { ...page.can, price: false, printStart: true } }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>
+    expect([kinds(starts.card.onCustomer), changesBadgeOf(starts.card)]).toEqual([['DEPOSIT'], 2])
     // Before the floor's asks are read (another tab first): one row, never a guess.
     expect(changesBadgeOf((orderWaitingOf(order, { ...page, floorAsks: null }, 'en') as Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>).card)).toBe(1)
   })
