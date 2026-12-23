@@ -58,7 +58,7 @@ export function useInvoiceFront({
   readonly stepUp: Pick<ReturnType<typeof useStepUp>, 'guard' | 'ensureFresh'>
   readonly onChanged: (next: Invoice) => void
   /** Everything about the invoice is read again. */
-  readonly onRead: () => void
+  readonly onRead: () => void | Promise<unknown>
   readonly onDialog: (kind: 'lines' | 'details' | 'credit' | 'fix' | 'send') => void
   /** Why the open window's press was refused. */
   readonly onDialogProblem: (words: ReturnType<typeof writeProblem>) => void
@@ -128,7 +128,7 @@ export function useInvoiceFront({
   useEffect(() => {
     if (!companyId || draft) return
     getMoneyTopics(api, companyId)
-      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
+      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
       .catch(() => undefined)
   }, [api, companyId, draft])
 

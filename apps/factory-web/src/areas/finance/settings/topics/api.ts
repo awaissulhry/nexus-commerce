@@ -16,7 +16,7 @@ export const topicsSchema = z.object({
     deposits: z.object({ defaultPct: z.string().nullable() }).nullable(),
     differences: z.object({ amount: z.number().nullable().optional() }).nullable(),
     tax: z.object({ codes: z.number(), reasons: z.number(), toConfirm: z.number() }),
-    taxOffice: z.object({ linked: z.boolean(), practice: z.boolean() }).nullable(),
+    taxOffice: z.object({ linked: z.boolean(), practice: z.boolean(), accountant: z.boolean().optional() }).nullable(),
     currencies: z.object({ base: z.string(), others: z.array(z.string()) }).nullable(),
     suppliers: z.object({ twoPeopleAbove: z.number().optional(), currency: z.string() }).nullable(),
   }),

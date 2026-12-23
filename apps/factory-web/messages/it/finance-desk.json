@@ -173,6 +173,7 @@
     "repair": "Fai prima quello che sta sopra il documento."
   },
   "late": {
+    "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
     "approved": "Qualcuno ha detto sì a questo sollecito. Parte quando i solleciti sono accesi.",
     "call": "Il prossimo passo è una telefonata. Scrivi cosa hanno detto nella pagina dei solleciti.",
     "days_one": "1 giorno di ritardo",
@@ -335,6 +336,7 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "accountant": "La manda al fisco il tuo commercialista. Trova il file della fattura elettronica sulla fattura.",
     "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
     "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
     "depositsWait": "Nessuno ha ancora inviato la fattura d’acconto {numbers} all’Agenzia delle Entrate.",

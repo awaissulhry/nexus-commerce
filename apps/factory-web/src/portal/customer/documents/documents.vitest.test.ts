@@ -168,7 +168,7 @@ describe('to pay', () => {
   it('the due date in words: overdue, today, a day', () => {
     expect(dueWords({ daysLate: 3, dueDate: '2026-11-05', dueDateKnown: true }, '2026-11-08')).toEqual({ key: 'due.overdue', params: { count: 3 }, tone: 'danger' })
     expect(dueWords({ daysLate: 0, dueDate: '2026-11-08', dueDateKnown: true }, '2026-11-08')).toMatchObject({ key: 'due.today', tone: 'warning' })
-    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', params: { date: '2026-11-30' }, tone: 'neutral' })
+    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', tone: 'neutral' })
   })
 
   it('Pay waits with the reason: a preview, a role that may not pay, offline, nothing open, no card offer, not euro', () => {

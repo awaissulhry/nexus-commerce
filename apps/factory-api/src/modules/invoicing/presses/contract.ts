@@ -103,7 +103,8 @@ export const checkInvoiceContract = defineContract({
       ready: z.boolean(),
       mail: output({ contacts: z.array(contactView), problem: mailProblem.nullable() }),
       /** `none`: no connection; `practice`: linked, nothing leaves; `linked`. Null: a company outside Italy, no file is made. */
-      taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+      /** `accountant`: the company's accountant gives the invoices in; nothing is asked for one invoice. */
+      taxOffice: z.enum(['accountant', 'none', 'practice', 'linked']).nullable(),
       /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
       depositsUnsent: z.array(z.string()),
       /** Those the tax office refused: a person repairs them first, and this invoice waits. */

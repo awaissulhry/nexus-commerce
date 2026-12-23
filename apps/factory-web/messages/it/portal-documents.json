@@ -191,7 +191,7 @@
     "was": "Scadenza {date}",
     "today": "Scade oggi",
     "on": "Scade il {date}",
-    "onIssue": "A vista ({date})"
+    "onIssue": "Nessun giorno concordato"
   },
   "pay": {
     "title": "Da pagare",

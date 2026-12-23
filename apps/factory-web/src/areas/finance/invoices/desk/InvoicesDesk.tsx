@@ -408,7 +408,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const close = () => go({ pick: 'none' })
 
   // Money that came in: written here, on the page where it is asked; the customer's "I paid" is answered with it.
-  const cameIn = useCameIn({ onBooked: () => void read() })
+  const cameIn = useCameIn({ onBooked: () => read() })
 
   const drawSide = () => {
     if (!picked) return null

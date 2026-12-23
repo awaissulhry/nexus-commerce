@@ -20,6 +20,7 @@ import { settingsRowOf, settingsRows } from '../receivables/store'
 import { toleranceOf } from '../payments/write-offs/sums'
 import { quoteRulesFor } from '../sales/quotes/rules'
 import { officeContextOf } from './store'
+import { taxOfficeOf } from './tax-office'
 
 /**
  * GET /invoicing/settings/topics?companyId (invoices.view over the company): what is set once about a company's money, one short
@@ -62,7 +63,7 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
     if (italian) {
       const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
       const only = accounts.length === 1 ? accounts[0]! : null
-      taxOffice = { linked: only !== null && only.status === 'ACTIVE', practice: only !== null && only.mode !== 'LIVE' }
+      taxOffice = { linked: only !== null && only.status === 'ACTIVE', practice: only !== null && only.mode !== 'LIVE', accountant: (await taxOfficeOf(db, company.id)) === 'accountant' }
     }
 
     const currencies = may(CURRENCIES_VIEW) ? { base: company.currency, others: (await db.currency.findMany({ where: { companyId: company.id, active: true, code: { not: company.currency } }, select: { code: true }, orderBy: { code: 'asc' } })).map((row) => row.code) } : null
