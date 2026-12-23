@@ -306,7 +306,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
-  const { order, ownFacts, toMeasure, person } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
+  const { order, ownFacts, toMeasure, person, repair, altered } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
     const orderFacts = await orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId })
     const madeTo = (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null
     // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
@@ -316,7 +316,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const fitted = floor ? await fittedProfileOf(db, workOrderId) : null
     const of = floor && ((madeTo && atMeasures) || fitted) ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId], fitted)).get(facts.own.workOrderSizeId) ?? null) : null
     const own = await lineOwnFactsOf(db, orderFacts)
-    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
+    const repair = await db.repairOrder.findFirst({ where: { workOrderId }, select: { number: true, problem: true, workWanted: true } })
+    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of, repair, altered: repair !== null && (fitted ?? (await fittedProfileOf(db, workOrderId))) !== null }
   })
   // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
   const holderName = !facts.holderId
@@ -501,6 +502,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
         return left ? { ...fact, value: text, nameLeftOut: true } : fact
       })
   const changed = designNote ? { words: said(designWordsOf(designNote.text)).text, at: designNote.at, seen: false } : null
+  const mend = (text: string | null | undefined) => (hidden || !text ? null : said(text).text)
+  const mended = repair ? { number: repair.number, problem: mend(repair.problem), /* What a fitting found are measures of a body: they stand on the alteration sheet only. */ workWanted: altered ? null : mend(repair.workWanted) } : null
   const written = notes.map((note) => ({ at: note.at, words: said(note.text).text, fileIds: [] }))
   const answerWords = answer ? said(answer.resolutionNote!.trim()).text : ''
   // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.
@@ -535,6 +538,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       toMeasure: hidden || !toMeasure ? null : { ...toMeasure, measures, nameLeftOut: nameLeft },
       // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
       restricted: order.floorRestricted,
+      repair: mended,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
       photos,
       // owr-s5-43 step 1 (F5): its work order is on hold — the head's ONE "On hold" chip in the place of the state (the rows' `onHold`).

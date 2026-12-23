@@ -72,6 +72,7 @@
     "showAll": "Mostra tutti gli ordini"
   },
   "row": {
+    "repair": "Riparazione",
     "noName": "Lavoro",
     "noOrder": "nessun ordine indicato"
   },
@@ -98,6 +99,8 @@
     "day": "dal {day}"
   },
   "why": {
+    "repairDone": "La riparazione è finita",
+    "repairNext": "Premi Completa nel suo ordine di lavoro: poi il controllo di sicurezza",
     "label": "Perché",
     "asks": "{name} chiede, {since}",
     "TO_START": "Confermato, non iniziato",

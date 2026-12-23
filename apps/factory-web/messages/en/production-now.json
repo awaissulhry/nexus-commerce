@@ -72,6 +72,7 @@
     "showAll": "Show all orders"
   },
   "row": {
+    "repair": "Repair",
     "noName": "Work",
     "noOrder": "no order named"
   },
@@ -98,6 +99,8 @@
     "day": "since {day}"
   },
   "why": {
+    "repairDone": "The repair is done",
+    "repairNext": "Press Complete on its work order: then the safety check",
     "label": "Why",
     "asks": "{name} asks, {since}",
     "TO_START": "Confirmed, not started",

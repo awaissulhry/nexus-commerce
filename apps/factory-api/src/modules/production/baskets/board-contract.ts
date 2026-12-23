@@ -66,6 +66,8 @@ export const basketRow = output({
   sentBack: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow `restrictedW`): its order is restricted on the floor (need to know): the row's chip. */
   restricted: z.boolean(),
+  /** A garment that came back and is mended: the row's "Repair" chip. */
+  repair: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold: ONE "On hold" chip in the place of the state (still not worked). */
   onHold: z.boolean(),
 })

@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { NOT_A_REPAIR } from '../work-orders/repair-basket'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { CUSTOMER_PAUSE_REASON } from '@nexus/factory-domain/production-brand/accept'
 import { PRODUCTION_HOLD_LIST } from '@nexus/factory-domain/production/holds/kinds'
@@ -70,7 +71,7 @@ export async function basketsNow(db: Reader, actor: Actor, sites: readonly SiteN
     AND: [
       { siteId: { in: sites.map((site) => site.id) } },
       { workOrder: { is: workOrderWhere(actor, WORKORDERS_VIEW) } },
-      { OR: [{ workOrder: { is: { status: { in: [...LIVE_WORK] } } } }, { workOrderSize: { is: { salesOrderLine: { is: { order: { is: { status: { in: [...OPEN_ORDERS] } } } } } } } }] },
+      { OR: [{ workOrder: { is: { status: { in: [...LIVE_WORK] } } } }, { AND: [NOT_A_REPAIR, { workOrderSize: { is: { salesOrderLine: { is: { order: { is: { status: { in: [...OPEN_ORDERS] } } } } } } } }] }] },
     ],
   }
   const read = await basketFacts(db, where, now, { profiles: true }, true)
@@ -104,7 +105,9 @@ export interface WorkNow {
   readonly siteId: string
   readonly status: string
   readonly version: number
+  /** The orders it makes; none for a repair: a garment that came back is no piece of the order it was sold on. */
   readonly orderIds: readonly string[]
+  readonly repair: boolean
 }
 
 /** The work under way of these orders, and of the baskets of no order. */
@@ -112,9 +115,9 @@ export async function workNow(db: Reader, actor: Actor, sites: readonly SiteNow[
   const rows = await db.workOrder.findMany({
     where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { siteId: { in: sites.map((site) => site.id) }, status: { in: [...LIVE_WORK] }, OR: [{ id: { in: [...workOrderIds] } }, { sizes: { some: { salesOrderLine: { is: { orderId: { in: [...orderIds] } } } } } }] }] },
     orderBy: [{ number: 'asc' }],
-    select: { id: true, number: true, siteId: true, status: true, version: true, sizes: { select: { salesOrderLine: { select: { orderId: true } } } } },
+    select: { id: true, number: true, siteId: true, status: true, version: true, kind: true, sizes: { select: { salesOrderLine: { select: { orderId: true } } } } },
   })
-  return rows.map(({ sizes, ...row }) => ({ ...row, orderIds: [...new Set(sizes.flatMap((cell) => (cell.salesOrderLine ? [cell.salesOrderLine.orderId] : [])))] }))
+  return rows.map(({ sizes, kind, ...row }) => ({ ...row, repair: kind === 'REPAIR', orderIds: kind === 'REPAIR' ? [] : [...new Set(sizes.flatMap((cell) => (cell.salesOrderLine ? [cell.salesOrderLine.orderId] : [])))] }))
 }
 
 export interface BothWords {

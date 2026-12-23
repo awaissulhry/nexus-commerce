@@ -48,6 +48,8 @@
     "late": "Late",
     "rush": "Rush",
     "mine": "Mine",
+    "repair": "Repair",
+    "repairDone": "Repair done",
     "restricted": "Restricted",
     "onHold": "On hold",
     "given": "Given",
@@ -100,6 +102,10 @@
     "pieces_other": "{count} pieces",
     "due": "Due {date}",
     "notDecided": "Not decided yet",
+    "repair": {
+      "problem": "What is wrong:",
+      "workWanted": "What to do:"
+    },
     "says": "The customer says:",
     "own": "{name}: {value}",
     "photos": "Photos"

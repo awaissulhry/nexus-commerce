@@ -112,6 +112,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, BasketPict
     worker,
     // owr-s5-6 (F5): the Restricted chip and ONE On hold chip in the place of the state.
     restricted: fact.restricted,
+    repair: fact.repair,
     onHold: fact.onHold,
   }
 }

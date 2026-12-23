@@ -94,7 +94,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
   if (orders.length === 0) return out
   const going = orders.filter((order) => !NO_BAR.has(order.status))
   const parties = [...new Set(going.map((order) => order.partyId))]
-  const { facts: whereTheyAre, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now) : { facts: [], departments: [] }
+  const { facts: whereTheyAre, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties }, kind: { not: 'REPAIR' } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now) : { facts: [], departments: [] }
   // The customer's bar never walks back: a basket that went back to be mended stays where it was.
   const facts = reader === 'customer' ? whereTheyAre.map((basket) => asCustomerSees(basket, departments)) : whereTheyAre
   const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))

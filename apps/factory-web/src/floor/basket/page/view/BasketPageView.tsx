@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -30,7 +30,7 @@ import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
 import { HelpsTeamLine } from '../../HelpsTeamLine'
 import { helpTakeHeld, takesToHelp } from '../../help-take'
-import { HoldFlag, RestrictedFlag } from '../../hold-flags'
+import { HoldFlag, RepairFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
@@ -321,9 +321,10 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           ) : null}
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
+            {view.basket.repair && !ready ? <RepairFlag /> : null}
             {view.basket.restricted ? <RestrictedFlag /> : null}
             {/* owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold): its work order on hold — ONE "On hold" chip in the place of the state */}
-            {view.basket.onHold === true && !ready ? <HoldFlag /> : <StateFlag state={ready ? 'READY' : view.work.state} />}
+            {view.basket.onHold === true && !ready ? <HoldFlag /> : ready && view.basket.repair ? <RepairFlag done /> : <StateFlag state={ready ? 'READY' : view.work.state} />}
             {/* owb-fl-lm6 row 12 (P fState): no Problem chip in the head — the red problem card says it */}
             <RowFlags rush={view.basket.rush} late={view.flags.late !== null} />
           </span>
@@ -747,6 +748,17 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             </li>
           ))}
       </ul>
+      {/* A garment that came back: what is wrong with it and what to do, before anything of its order. */}
+      {(['problem', 'workWanted'] as const).map((key) =>
+        basket.repair?.[key] ? (
+          <p key={key} className="fw-bk-says">
+            <Wrench aria-hidden="true" />
+            <span>
+              <b>{fw(`facts.repair.${key}`)}</b> <bdi>{basket.repair[key]}</bdi>
+            </span>
+          </p>
+        ) : null,
+      )}
       {says.map((fact) => (
         <p key={fact.columnId} className="fw-bk-says">
           <MessageSquare aria-hidden="true" />

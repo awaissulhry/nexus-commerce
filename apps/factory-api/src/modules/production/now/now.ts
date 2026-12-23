@@ -61,6 +61,9 @@ function notSpokenFor(lines: OrderNow['lines'], firsts: readonly { readonly sale
   return lines.filter((line) => !spoken.has(sameThing(line)))
 }
 
+/** The order whose piece a basket is; a repair is work of its own (its row says "Repair"), never a piece of the order the garment was sold on. */
+const orderOf = (fact: Pick<BasketFact, 'salesOrderId' | 'repair'>): string | null => (fact.repair ? null : fact.salesOrderId)
+
 /**
  * Of printed orders: the pieces no work was started for (../one-first/store linesWithoutWork) that can start now, and the ones that still have
  * no size. Only the orders that make less than they were ordered are looked at closer.
@@ -114,8 +117,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const { orders: listed, more: moreOrders } = await ordersNow(db, actor, sites)
     const { facts, departments, more: moreBaskets } = await basketsNow(db, actor, sites, now)
     const inList = new Set(listed.map((order) => order.id))
-    const orders = [...listed, ...(await ordersOfBaskets(db, [...new Set(facts.flatMap((fact) => (fact.salesOrderId && !inList.has(fact.salesOrderId) ? [fact.salesOrderId] : [])))]))]
-    const work = await workNow(db, actor, sites, orders.map((order) => order.id), [...new Set(facts.filter((fact) => fact.salesOrderId === null).map((fact) => fact.workOrderId))])
+    const orders = [...listed, ...(await ordersOfBaskets(db, [...new Set(facts.flatMap((fact) => { const orderId = orderOf(fact); return orderId && !inList.has(orderId) ? [orderId] : [] }))]))]
+    const work = await workNow(db, actor, sites, orders.map((order) => order.id), [...new Set(facts.filter((fact) => orderOf(fact) === null).map((fact) => fact.workOrderId))])
     const hands = await handsNow(db, siteIds, facts, now)
     const gates = await workerGatesFor(db, siteIds)
     const { holds: standing, reasons } = await holdsNow(db, work.map((row) => row.id), facts.map((fact) => fact.bundleId))
@@ -169,8 +172,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     // ---- the rows: the open orders, then the work of no order, then the calls that name no work ----
     const keyOfWork = new Map<string, string>()
     for (const row of work) keyOfWork.set(row.id, row.orderIds.length > 0 ? `order:${row.orderIds[0]!}` : `work:${row.id}`)
-    const keyOfBasket = new Map(facts.map((fact) => [fact.bundleId, fact.salesOrderId ? `order:${fact.salesOrderId}` : `work:${fact.workOrderId}`]))
-    const known = new Set([...orders.map((order) => `order:${order.id}`), ...facts.filter((fact) => fact.salesOrderId === null).map((fact) => `work:${fact.workOrderId}`)])
+    const keyOfBasket = new Map(facts.map((fact) => [fact.bundleId, orderOf(fact) ? `order:${orderOf(fact)}` : `work:${fact.workOrderId}`]))
+    const known = new Set([...orders.map((order) => `order:${order.id}`), ...facts.filter((fact) => orderOf(fact) === null).map((fact) => `work:${fact.workOrderId}`)])
     const keyOfCall = (call: (typeof calls)[number]): string => {
       const key = (call.bundleId ? keyOfBasket.get(call.bundleId) : undefined) ?? (call.workOrderId ? keyOfWork.get(call.workOrderId) : undefined)
       return key !== undefined && known.has(key) ? key : `call:${call.id}`
@@ -247,6 +250,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
       return {
         key,
         kind: order ? ('ORDER' as const) : ('WORK' as const),
+        repair: order === null && own.some((fact) => fact.repair),
         orderId: order?.id ?? null,
         number: order?.number ?? own[0]?.workOrderNumber ?? null,
         title: subject ?? own[0]?.label ?? order?.lines[0]?.style.name ?? null,
@@ -277,13 +281,13 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: Omit<ReturnType<typeof rowOf>, 'kind'> & { readonly kind: 'CALL' } } => {
       const view = callRow(call)
       const read = { reason: 'CALL' as const, act: 'ANSWER' as const, group: 'DO' as const, filters: ['ASKS' as const], about: [] }
-      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, leftOut: 0, toStart: 0, oneFirst: false, teams: [], workOrders: [] }
+      const row = { key: `call:${call.id}`, kind: 'CALL' as const, repair: false, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, leftOut: 0, toStart: 0, oneFirst: false, teams: [], workOrders: [] }
       return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row }
     }
 
     const rows = [
-      ...orders.map((order) => pieceOf(`order:${order.id}`, order, facts.filter((fact) => fact.salesOrderId === order.id), work.filter((row) => row.orderIds.includes(order.id)))),
-      ...work.filter((row) => row.orderIds.length === 0 && known.has(`work:${row.id}`)).map((row) => pieceOf(`work:${row.id}`, null, facts.filter((fact) => fact.salesOrderId === null && fact.workOrderId === row.id), [row])),
+      ...orders.map((order) => pieceOf(`order:${order.id}`, order, facts.filter((fact) => orderOf(fact) === order.id), work.filter((row) => row.orderIds.includes(order.id)))),
+      ...work.filter((row) => row.orderIds.length === 0 && known.has(`work:${row.id}`)).map((row) => pieceOf(`work:${row.id}`, null, facts.filter((fact) => orderOf(fact) === null && fact.workOrderId === row.id), [row])),
       ...calls.filter((call) => keyOfCall(call) === `call:${call.id}`).map(callAlone),
     ]
       .sort((a, b) => compareNow(a.place, b.place))
