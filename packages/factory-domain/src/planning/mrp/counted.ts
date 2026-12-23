@@ -10,7 +10,8 @@
  */
 export const SMALL_THINGS = ['THREAD', 'TRIM', 'HARDWARE', 'PACKAGING'] as const
 const SMALL: ReadonlySet<string> = new Set(SMALL_THINGS)
-const BY_THE_PIECE: ReadonlySet<string> = new Set(['PCS', 'PAIR', 'SET', 'BOX'])
+export const BY_THE_PIECE = ['PCS', 'PAIR', 'SET', 'BOX'] as const
+const PIECES: ReadonlySet<string> = new Set(BY_THE_PIECE)
 
 export interface CountedItem {
   readonly id: string
@@ -32,7 +33,7 @@ export interface CountedRule {
 const wished = (rule: CountedRule): boolean => rule.method !== 'ORDERS' || Number(rule.safetyStock ?? 0) > 0
 
 export const countedForOrders = (item: Omit<CountedItem, 'id'>, isWished: boolean): boolean =>
-  isWished || item.isPpeComponent || item.sourcing !== 'BUY' || !SMALL.has(item.kind) || (item.kind !== 'THREAD' && BY_THE_PIECE.has(item.baseUom))
+  isWished || item.isPpeComponent || item.sourcing !== 'BUY' || !SMALL.has(item.kind) || (item.kind !== 'THREAD' && PIECES.has(item.baseUom))
 
 /** The materials among these that are not counted for the orders of a site, by its rules. */
 export function uncountedOf(items: readonly CountedItem[], rules: readonly CountedRule[]): Set<string> {
