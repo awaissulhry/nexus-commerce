@@ -2841,7 +2841,7 @@
       },
       "refused": {
         "hide": "{material} is tracked hide by hide: it is received through a purchase receipt, not as the customer's lot.",
-        "lot": "{material} is not tracked by lot: it cannot be the customer's own lot.",
+        "lot": "{material} is kept piece by piece: it cannot come in as the customer's own.",
         "quantity": "{material}: a quantity above 0 with at most 4 decimals.",
         "place": "That place takes no stock now: pick another.",
         "right": "Recording the customer's goods at this site needs the right to receive goods."

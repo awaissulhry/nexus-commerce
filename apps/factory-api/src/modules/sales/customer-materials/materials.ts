@@ -6,7 +6,7 @@ import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import { officeOrder } from '../orders/moves'
 import type { OrderRow, Reader } from '../orders/store'
-import { expectedOfOrder, MATERIAL_COLUMNS, materialView, planInCommand, recountInCommand } from './store'
+import { expectedOfOrder, lockGoodsOf, MATERIAL_COLUMNS, materialView, planInCommand, recountInCommand } from './store'
 // B-SA-043: the extra pieces and the customer's material they took.
 import { officeContextOf } from '../orders/access'
 import { madeExtraOf, MADE_EXTRA_WORDS, materialUsedForExtra } from '../orders/made-extra'
@@ -95,6 +95,7 @@ export async function planCustomerMaterials(caller: CommandCaller, orderId: stri
   if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: its materials are no longer planned.`)
   const { result } = await command(caller, { name: 'orders.customerMaterials.plan', idempotencyKey, input: { orderId } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
+    await lockGoodsOf(tools.tx, order.partyId)
     const planned = await planInCommand(tools, order)
     const counted = await recountInCommand(tools, order.partyId)
     const rows = await tools.tx.customerMaterial.count({ where: { orderId: order.id } })

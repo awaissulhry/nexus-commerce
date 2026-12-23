@@ -294,6 +294,8 @@ export interface LineDraftFacts {
   readonly quantity: Decimal
   /** What the place holds of that stock key now (null: not read). */
   readonly available: Decimal | null
+  /** The lot is a customer's own goods (also of a thing we keep without lots). */
+  readonly lotOwned?: boolean
   /** A hide named on another line of a transfer that has not left. */
   readonly hideElsewhere: boolean
 }
@@ -302,7 +304,7 @@ export interface LineDraftFacts {
 export function lineProblems(facts: LineDraftFacts): TransferProblem[] {
   const problems: TransferProblem[] = []
   const lots = facts.tracking === 'LOT' || facts.tracking === 'HIDE'
-  if (!lots && (facts.lotId || facts.hideId)) problems.push(problem('NOT_TRACKED'))
+  if (!lots && ((facts.lotId && !facts.lotOwned) || facts.hideId)) problems.push(problem('NOT_TRACKED'))
   if (lots && !facts.lotId) problems.push(problem(facts.tracking === 'HIDE' ? 'HIDE_REQUIRED' : 'LOT_REQUIRED'))
   if (facts.tracking === 'HIDE' && facts.lotId && !facts.hideId) problems.push(problem('HIDE_REQUIRED'))
   if (facts.lotStatus === 'BLOCKED' || facts.lotStatus === 'REJECTED') problems.push(problem('LOT_NOT_SENT'))
