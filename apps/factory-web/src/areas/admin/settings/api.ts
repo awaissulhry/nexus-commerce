@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 const company = { companyId: z.string(), name: z.string() }
 const factsSchema = z.object({
   bank: z.array(z.object({ ...company, set: z.boolean(), may: z.boolean() })).nullable(),
-  mail: z.array(z.object({ ...company, state: z.enum(['WORKS', 'TEST', 'PAUSED', 'NONE']) })).nullable(),
+  mail: z.array(z.object({ ...company, state: z.enum(['WORKS', 'TEST', 'PAUSED', 'STOPPED', 'NONE']) })).nullable(),
   office: z.object({ people: z.number(), thisWeek: z.number(), waiting: z.number() }).nullable(),
   roles: z.object({ all: z.number(), own: z.number() }).nullable(),
   papers: z.array(z.object({ ...company, logo: z.boolean(), look: z.boolean(), may: z.boolean() })).nullable(),

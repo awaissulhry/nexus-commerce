@@ -33,18 +33,17 @@ export interface CancelDialogModel {
   held: { key: string; field: 'scope' | 'reason' | 'note' | null } | null
   busy: boolean
   problem: string | null
-  /** F-PR-13: the impact read for the review step (null / absent: not read). */
+  /** What it means, under the form; null: nothing to know. */
   impact?: AskImpactModel | null
 }
 
 export interface CancelDialogActions {
+  /** Back to every ask of the order. */
+  onWhat?: () => void
   onDraft?: (draft: CancelDraft) => void
   onSend?: () => void
   onClose?: () => void
   onRetry?: () => void
-  // F-PR-13: edit → review (what it means) → Send.
-  onReview?: () => void
-  onBack?: () => void
   onRetryImpact?: () => void
 }
 
@@ -58,8 +57,6 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
   const fieldError = (field: 'scope' | 'reason' | 'note') => (draft.tried && model.held?.field === field ? heldWords : undefined)
   const fee = rules ? cancelFeeOf(rules, draft) : null
   const reason = rules?.reasons.find((entry) => entry.code === draft.reasonCode) ?? null
-  // F-PR-13: edit → review (what it means, before Send) → Send.
-  const review = draft.step === 'review'
   const sendHeld = model.held && (model.held.field === null || draft.tried) ? heldWords : null
   return (
     <Modal
@@ -68,24 +65,14 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
       size="md"
       onClose={() => actions?.onClose?.()}
       title={t('cancel.title', { number: model.number })}
-      subtitle={review ? t('change.reviewStep') : undefined}
       closeHeld={model.busy ? t('held.busy') : null}
       footer={
         model.state !== 'ready' || !rules ? (
           <Button onClick={() => actions?.onClose?.()}>{t('dialog.close')}</Button>
-        ) : review ? (
-          <>
-            <Button onClick={() => actions?.onBack?.()} heldReason={model.busy ? t('held.busy') : null}>
-              {t('change.back')}
-            </Button>
-            <Button variant="danger" heldReason={sendHeld} onClick={() => actions?.onSend?.()}>
-              {model.busy ? <Spinner size={14} /> : null} {t('cancel.send')}
-            </Button>
-          </>
         ) : (
           <>
-            <Button onClick={() => actions?.onClose?.()}>{t('dialog.cancel')}</Button>
-            <Button variant="primary" heldReason={sendHeld} onClick={() => (actions?.onReview ? actions.onReview() : actions?.onSend?.())}>
+            <Button onClick={() => (actions?.onWhat ?? actions?.onClose)?.()}>{t('change.back')}</Button>
+            <Button variant="primary" heldReason={sendHeld} onClick={() => actions?.onSend?.()}>
               {model.busy ? <Spinner size={14} /> : null} {t('cancel.send')}
             </Button>
           </>
@@ -97,8 +84,6 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
           <Loading rows={3} height={48} />
         ) : model.state === 'error' || !rules ? (
           <ReadFailed title={t('cancel.failed')} onRetry={actions?.onRetry} />
-        ) : review ? (
-          <CancelReviewStep model={model} rules={rules} words={words} onRetryImpact={actions?.onRetryImpact} />
         ) : (
           <>
             <p className="fw-pord-hint">{t('cancel.hint')}</p>
@@ -152,6 +137,7 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
                 <Textarea value={draft.note} rows={3} maxLength={MAX_NOTE + 200} onChange={(event) => set({ note: event.target.value })} />
               </Field>
             </div>
+            {model.impact ? <AskImpact model={model.impact} onRetry={actions?.onRetryImpact} /> : null}
           </>
         )}
         {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
@@ -159,27 +145,6 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
     </Modal>
   )
 }
-
-// ── F-PR-13: the cancel asked, and what it means, before Send ──────────────────────────────────────────────────────
-export function CancelReviewStep({ model, rules, words, onRetryImpact }: { model: CancelDialogModel; rules: ChangeRules; words: OrderWords; onRetryImpact?: () => void }) {
-  const { t, locale } = words
-  const draft = model.draft
-  const reason = rules.reasons.find((entry) => entry.code === draft.reasonCode) ?? null
-  const lines = rules.lines.filter((line) => draft.scope === 'LINES' && draft.lineIds.includes(line.lineId) && line.cancel.possible)
-  const items: KeyValueItem[] = [
-    { label: t('cancel.what'), value: draft.scope === 'ORDER' ? t('cancel.whole') : lines.map((line) => lineTitle(line, t)).join(' · ') },
-    ...(reason ? [{ label: t('cancel.reason'), value: reason.words[locale] }] : []),
-    ...(draft.note.trim() ? [{ label: t('cancel.note'), value: draft.note.trim() }] : []),
-  ]
-  return (
-    <div className="fw-pord-stack">
-      <p className="fw-pord-hint">{t('ask.review.hint')}</p>
-      <KeyValue labelCase="sentence" items={items} />
-      {model.impact ? <AskImpact model={model.impact} onRetry={onRetryImpact} /> : null}
-    </div>
-  )
-}
-// ── end F-PR-13
 
 // ── Re-confirm order version N ───────────────────────────────────────────────────────────────────────────────────────
 export interface ReconfirmDialogModel {
@@ -393,6 +358,8 @@ export function RevisionReview({ page, words }: { page: ApprovalPage; words: Ord
   return (
     <div className="fw-pord-stack">
       <ChangeReview label={t('revision.label', { version: order.revision })} items={[...header, ...items]} selectedIds={[]} onSelectionChange={() => undefined} tick={false} />
+      {/* The yes is a yes to every price of the order, also of a line that did not change. */}
+      {page.content.priceFacts?.length ? <KeyValue labelCase="sentence" items={page.content.priceFacts} /> : null}
       {order.netAmountBefore !== undefined && order.netAmountAfter !== undefined ? (
         <p className="fw-pord-total-move">{t('revision.net', { old: words.money(order.netAmountBefore, order.currency), new: words.money(order.netAmountAfter, order.currency) })}</p>
       ) : null}

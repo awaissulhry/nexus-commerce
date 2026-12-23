@@ -37,6 +37,8 @@ export const manifest = defineManifest({
   // owr-s4-2 step 2.2: Orders › Agreed prices in the portal.
   'GET /portal/pricing/agreed': portal,
   'POST /portal/pricing/agreed/yes': portal,
+  'POST /portal/pricing/agreed/yes/undo': portal,
+  'POST /portal/pricing/agreed/asks/take-back': portal,
   'POST /portal/pricing/agreed/asks': portal,
   'POST /portal/pricing/agreed/rows': portal,
   'POST /portal/pricing/agreed/steps': portal,

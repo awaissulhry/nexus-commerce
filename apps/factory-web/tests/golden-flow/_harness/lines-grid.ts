@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { typeIntoCell } from './ui'
 import { words } from './words'
 
 /**
@@ -28,10 +29,8 @@ export const changesBar = (page: Page, count: number, kind: 'notSaved' | 'notAsk
 export async function typeInCell(grid: Locator, rowId: string, colId: string, value: string): Promise<void> {
   const cell = gridCell(grid, rowId, colId)
   await cell.scrollIntoViewIfNeeded()
-  await cell.dblclick()
   const editor = grid.locator('.ag-cell-inline-editing input').first()
-  await editor.waitFor({ state: 'visible' })
-  await editor.fill(value)
+  await typeIntoCell(cell, editor, value)
   await editor.press('Enter')
   await expect(grid.locator('.ag-cell-inline-editing')).toHaveCount(0)
 }

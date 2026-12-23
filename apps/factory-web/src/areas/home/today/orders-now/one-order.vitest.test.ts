@@ -38,6 +38,14 @@ describe('one order, one row', () => {
     expect(onePerOrder(pointsOf({ prices: [], lacks: [], needs: [], needKey: needKeyOf, items: [request], numbers: new Map() })).map((entry) => said(entry.first))).toEqual(['PORTAL_ORDER_REQUEST'])
   })
 
+  it('where a person was hurt stands before every order, once, and in no order\'s row', () => {
+    const accident = item('ACCIDENT_REPORTED', { type: 'Incident', id: 'i1', label: 'SEED-INC-1' }, { place: 'SEED-O4' }, 'HIGH')
+    const lists = { prices: [price('REQUEST', 'R1')], lacks: [lack('s1', 'O4')], needs: needsOf([sent, row('O4', 'CONFIRMED')], []), needKey: needKeyOf, items: [request, accident], numbers: numbersOf([sent, row('O4', 'CONFIRMED')]) }
+    const rows = onePerOrder(pointsOf({ ...lists, first: new Set([accident.key]) }))
+    expect(rows.map((entry) => said(entry.first))).toEqual(['ACCIDENT_REPORTED', 'confirm', 'lack'])
+    expect(rows[0]!.more).toEqual([])
+  })
+
   it('an order with fifteen problems is one row; each of the fifteen is there, one press away; the others keep their own row', () => {
     const baskets = Array.from({ length: 15 }, (_, n): BasketProblem => ({ bundleId: `b${n}`, code: `B-${n}`, typeCode: 'MATERIAL', salesOrderId: 'O7', customer: 'Seed Racing' }))
     const rows = show({ rows: [row('O7', 'IN_PRODUCTION'), row('O8', 'CONFIRMED')], baskets })
@@ -194,5 +202,17 @@ describe('the row opens in place', () => {
   })
   it('the number of the card is the number of its rows', () => {
     expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('const waiting = orderRows.length +')
+  })
+})
+
+describe('goods that left without an invoice', () => {
+  const invoice = { orderId: 'o1', number: 'SO-1', companyId: 'c', party: { id: 'p', name: 'Seed' }, amount: 100, currency: 'EUR', leftOn: '2026-01-02', pick: 'l1', draftId: null }
+  const price = { kind: 'ORDER', recordId: 'o1', left: true } as never
+  it('are a point of their order, never a second row, and the queue does not say them again', () => {
+    const items = [{ kind: 'INVOICE_TO_ISSUE', key: 'q1', severity: 'NORMAL', record: { type: 'SalesShipment', id: 's1', label: 'x' }, words: { sentence: { params: {} } } }] as never
+    const lists = { prices: [price], lacks: [], needs: [], needKey: () => '', items, numbers: new Map<string, string>() }
+    const rows = onePerOrder(pointsOf({ ...lists, invoices: [invoice] }))
+    expect(rows.map((row) => [row.key, row.first.of, row.more.map((point) => point.of)])).toEqual([['ORDER:o1', 'price', ['invoice']]])
+    expect(onePerOrder(pointsOf(lists)).map((row) => row.first.of)).toEqual(['price', 'item'])
   })
 })

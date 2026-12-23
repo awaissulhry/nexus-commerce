@@ -1,3 +1,4 @@
+import { formatDate } from '../documents/format'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import { depositDocumentFor, type DepositDocumentDecision } from '../tax/deposit-rule'
@@ -182,10 +183,17 @@ export function customerOrderCitation(order: CustomerOrderRef): string | null {
 export function depositInvoiceDraft(input: DepositDraftInput): { readonly priceBasis: 'GROSS'; readonly lines: readonly CoreLine[]; readonly causale: string } {
   const pct = input.depositPct === null ? '' : ` ${trimPercent(input.depositPct)}%`
   // owr-s3-11: "Acconto 30% sul vostro ordine PO-123 del 01/10/2026" (the customer's reference), never the office's number.
+  const amount = { kind: 'GOODS', quantity: '1', unitPrice: fromMinorUnits(input.amount, input.currency).toFixed(6), vat: input.treatment } as const
+  // From a company outside Italy, without the Italian law.
+  if (input.treatment.kind === 'ABROAD') {
+    const ref = input.order?.customerRef?.trim()
+    const words = `Deposit${pct} on your ${input.order ? `order${ref ? ` ${ref}` : ''} of ${formatDate(input.order.date, 'en')}` : 'accepted quotation'}`
+    return { priceBasis: 'GROSS', lines: [{ ...amount, description: words }], causale: `Deposit received on ${formatDate(input.paidOn, 'en')}` }
+  }
   const description = input.order ? `Acconto${pct} sul ${customerOrderCitation(input.order) ?? 'vostro ordine'} del ${formatDateIt(input.order.date)}` : `Acconto${pct} su offerta accettata`
   return {
     priceBasis: 'GROSS',
-    lines: [{ kind: 'GOODS', description, quantity: '1', unitPrice: fromMinorUnits(input.amount, input.currency).toFixed(6), vat: input.treatment }],
+    lines: [{ ...amount, description }],
     causale: `Fattura di acconto: pagamento ricevuto il ${formatDateIt(input.paidOn)} (art. 6 c.4 DPR 633/1972)`,
   }
 }

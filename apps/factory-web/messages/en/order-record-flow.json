@@ -27,7 +27,8 @@
     "RESTRICTED": "Restricted",
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
-    "REMAKE": "Remake"
+    "REMAKE": "Remake",
+    "DESIGN_BEFORE": "Approved: the picture before"
   },
   "people": {
     "button": "People",
@@ -498,8 +499,10 @@
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
-      "CHANGE": "Design: the customer asks a change"
-    }
+      "CHANGE": "Design: the customer asks a change",
+      "BEFORE": "The yes was for the picture before"
+    },
+    "again": "Ask again…"
   },
   "factoryPeople": {
     "title": "Factory people",
@@ -661,8 +664,11 @@
       "atCutting": "Printed: on this site the basket cards are made at cutting, so there is no basket yet.",
       "allReady": "Every piece is ready.",
       "waitsRelease": "Every piece is made. The quality release is missing.",
+      "waitsFinal": "Every piece is made. The final inspection is missing.",
       "releases_one": "{count} basket waits for its quality release.",
       "releases_other": "{count} baskets wait for their quality release.",
+      "finals_one": "{count} piece waits for the final inspection of its order.",
+      "finals_other": "{count} pieces wait for the final inspection of their order.",
       "openCheck": "Open Quality check",
       "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",
@@ -969,7 +975,8 @@
         "NONE": "Not sent for approval",
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
-        "CHANGE": "The customer asks a change"
+        "CHANGE": "The customer asks a change",
+        "BEFORE": "The yes was for the picture before"
       },
       "chat": "Design change: open the chat"
     },
@@ -1128,7 +1135,7 @@
       "OFFICE": "You, on this order",
       "DECIDER": "The second person, in Approvals"
     },
-    "noList": "No list of materials yet: nobody can say what is short",
+    "noList": "No list of materials yet, so nobody can say what is short. Write it on the product’s page.",
     "reading": "We are checking what else it needs…",
     "notRead": "We could not check what else it needs. The print window asks it again."
   },

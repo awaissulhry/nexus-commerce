@@ -1,14 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useT } from '../../../../lib/i18n/provider'
-import { uploading } from '../../../../lib/request-compose/files'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { usePortalUnsaved } from '../../../shell/frame'
-import { fetchOrderFiles } from '../../orders/api'
-import { availableIdsOf, scanningUploadsOf, sentUploadsOf } from '../../orders/ask-model'
+import { sentUploadsOf } from '../../orders/ask-model'
 import { useDesignUploads } from '../../orders/hooks'
 import { fetchRequestsOpen } from '../../requests/api'
 import { fetchPointerSources, reportProblem, type ProblemAnswer } from './api'
@@ -43,9 +42,6 @@ export interface ReportProblemSetup {
   readonly onSent?: (answer: ProblemAnswer) => void
 }
 
-/** How often a photo held for the virus scan is looked for among the order's files. */
-const SCAN_LOOK_MS = 3_000
-
 type Pointers = { readonly state: 'loading' | 'error' | 'ready'; readonly options: readonly PointerOption[] }
 interface DialogState {
   readonly orders: readonly ProblemOrder[]
@@ -63,6 +59,7 @@ const keyOfOrders = (orders: readonly ProblemOrder[]): string => orders.map((ord
 export function useReportProblem(setup: ReportProblemSetup): { readonly model: ReportProblemModel | null; readonly open: (orders: readonly ProblemOrder[]) => void; readonly actions: ReportProblemActions } {
   const { api, locale, t, writers, facts, onSent } = setup
   const [state, setState] = useState<DialogState | null>(null)
+  const { toast } = useToast()
   // A text not sent, kept for the same orders when the dialog closes (opened again: it is there).
   const kept = useRef<{ orders: string; text: string; pointerId: string | null } | null>(null)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -73,7 +70,7 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
   }
   const reading = useRef<AbortController | null>(null)
 
-  // ---- photos of what is wrong, for ONE order: each goes up as a file of that order at once and is attached to the message
+  // ---- photos of what is wrong, for ONE order: they stay in this browser until Send, then go up as files of that order with the message
   const tc = useT(COMPOSE_NS)
   const uploadWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc])
   const oneId = state && state.orders.length === 1 && state.phase !== 'done' ? state.orders[0]!.id : null
@@ -87,15 +84,6 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
       .catch(() => setGate(null))
     return () => abort.abort()
   }, [api, oneId])
-  // One held for the virus scan joins as soon as the order's own list holds it.
-  const scanning = scanningUploadsOf(pictures.held) > 0
-  const { cleaned } = pictures
-  useEffect(() => {
-    if (!oneId || !scanning) return
-    const timer = setInterval(() => void fetchOrderFiles(api, oneId).then((read) => cleaned(availableIdsOf(read)), () => undefined), SCAN_LOOK_MS)
-    return () => clearInterval(timer)
-  }, [api, oneId, scanning]) // `cleaned` reads the list as it is
-
   const loadPointers = useCallback(
     (orderId: string) => {
       reading.current?.abort()
@@ -131,18 +119,25 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
 
   const pointer = state?.pointers?.options.find((option) => option.id === state.pointerId) ?? null
   const over = state ? problemOrdersOf(state.orders).over : 0
-  const held = state ? problemHeld({ ...facts, sending: state.phase === 'sending' }, { orders: state.orders, over, text: state.text, pointer, pictures: uploading(pictures.held) ? 'uploading' : scanning ? 'scanning' : null }) : null
+  const held = state ? problemHeld({ ...facts, sending: state.phase === 'sending' }, { orders: state.orders, over, text: state.text, pointer }) : null
 
-  const send = () => {
+  const send = async () => {
     if (!state || state.phase === 'sending' || state.phase === 'done' || held) return
-    const body = { orderIds: state.orders.map((order) => order.id), body: problemBodyOf(state.text, pointer), ...(oneId ? { fileIds: sentUploadsOf(pictures.current()) } : {}) }
     const sentFor = keyOfOrders(state.orders)
     setState({ ...state, phase: 'sending', failure: null })
+    if (oneId && pictures.current().length > 0 && !(await pictures.goUp())) {
+      // A photo did not go: nothing was sent, its row says why; the person tries again or takes it off.
+      return setState((current) => (current && keyOfOrders(current.orders) === sentFor ? { ...current, phase: 'edit' } : current))
+    }
+    const body = { orderIds: state.orders.map((order) => order.id), body: problemBodyOf(state.text, pointer), ...(oneId ? { fileIds: sentUploadsOf(pictures.current()) } : {}) }
     reportProblem(api, body, keyFor(body))
       .then((answer) => {
         kept.current = null
         writeKey.current = null
-        setState((current) => (current && keyOfOrders(current.orders) === sentFor ? { ...current, phase: 'done', answer } : current))
+        // One order, told: the window goes, and it is said at the foot of the page. Many: what happened on each stands in the window.
+        const told = state.orders.length === 1 && answer.results[0]?.done === true
+        if (told) toast(t('problem.told'), 'success')
+        setState((current) => (current && keyOfOrders(current.orders) === sentFor ? (told ? null : { ...current, phase: 'done', answer }) : current))
         onSent?.(answer)
       })
       // Not sent: the text stays; a moment's failure offers Retry (the same key: never a second message).
@@ -168,7 +163,7 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
       text: state.text,
       pointer: state.pointers ? { state: state.pointers.state, options: state.pointers.options, chosen: state.pointerId } : null,
       pictures: oneId
-        ? { open: gate?.open ?? true, closedWords: gate?.words ?? null, held: pictures.held, leftOut: pictures.leftOut, when: 'hold', readOnly: facts.preview || facts.offline || state.phase === 'sending', removeSent: true, heldReason: held && (facts.preview || facts.offline) ? t(held.key, held.params) : null }
+        ? { held: pictures.held, leftOut: pictures.leftOut, closed: gate && !gate.open ? (gate.words ?? tc('files.closed')) : null, heldReason: held && (facts.preview || facts.offline || state.phase === 'sending') ? t(held.key, held.params) : null }
         : null,
       pointerAsked: facts.seesFiles || facts.seesMessages,
       phase: state.phase,
@@ -176,7 +171,7 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
       held: held ? t(held.key, held.params) : null,
       outcome: state.answer ? problemOutcomeOf(state.answer, state.orders, locale, t) : null,
     }
-  }, [state, over, held, oneId, gate, pictures.held, pictures.leftOut, facts.preview, facts.offline, facts.seesFiles, facts.seesMessages, locale, t])
+  }, [state, over, held, oneId, gate, tc, pictures.held, pictures.leftOut, facts.preview, facts.offline, facts.seesFiles, facts.seesMessages, locale, t])
 
   const actions: ReportProblemActions = {
     onText: (text) => setState((current) => (current && current.phase !== 'sending' && current.phase !== 'done' ? { ...current, text, ...(current.phase === 'failed' ? { phase: 'edit' as const, failure: null } : {}) } : current)),
@@ -185,7 +180,7 @@ export function useReportProblem(setup: ReportProblemSetup): { readonly model: R
     onPictures: pictures.add,
     onPictureRemove: pictures.remove,
     onPictureRetry: pictures.retry,
-    onSend: send,
+    onSend: () => void send(),
     onClose: close,
   }
 

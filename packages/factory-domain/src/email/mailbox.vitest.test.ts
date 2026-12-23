@@ -6,6 +6,7 @@ import {
   fitsToday,
   isMailboxIdentity,
   isNoAnswerProblem,
+  isNotTakenProblem,
   isPassingProblem,
   isSignInProblem,
   knownAddressesOf,
@@ -72,7 +73,9 @@ describe('what the mail service said', () => {
     expect(answer('mail', 550, '5.7.1', 'This message was blocked')).toBe('MAIL_REFUSED')
     // "Later": before a mail was begun nobody is served; about one address or one mail only that one waits.
     expect(answer('greeting', 421, '4.7.0', 'Try again later')).toBe('TOO_MANY_TRIES')
-    for (const code of [421, 450, 451, 454]) expect([answer('address', code, null, 'Domain not found'), answer('mail', code, null)], String(code)).toEqual(['NOT_NOW', 'NOT_NOW'])
+    // 421 closes the line: about the whole mailbox, for some minutes; the mail it was about waits as "not now" does.
+    expect([answer('address', 421, '4.7.0', 'Too fast'), answer('mail', 421, null), isPassingProblem('TOO_FAST'), isNoAnswerProblem('TOO_FAST'), isNotTakenProblem('TOO_FAST')]).toEqual(['TOO_FAST', 'TOO_FAST', true, false, true])
+    for (const code of [450, 451, 454]) expect([answer('address', code, null, 'Domain not found'), answer('mail', code, null)], String(code)).toEqual(['NOT_NOW', 'NOT_NOW'])
     expect([isNoAnswerProblem('NOT_NOW'), isSignInProblem('NOT_NOW'), isPassingProblem('NOT_NOW')]).toEqual([false, false, true])
     expect(answer('greeting', 554, null)).toBe('OTHER')
     expect(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER'].every(isPassingProblem)).toBe(true)

@@ -227,3 +227,16 @@ describe('focus you can see, and only tokens the DS has', () => {
     expect(rule(read('../../../links/measure/measure.css'), '.fw-ms-figure-zone')).toContain('fill: var(--nds-primary-soft);')
   })
 })
+
+describe('an invitation mailed from the factory’s own mailbox asks the code the office told', () => {
+  it('has the field and says where the code comes from; without a code to ask there is none', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const html = draw(authScreen, 'invite-code', locale)
+      expect(html).toContain('name="office-code"')
+      expect(html).toContain(words(locale, 'auth', 'newPassword.code'))
+      expect(html).toContain(words(locale, 'auth', 'newPassword.codeHint'))
+      expect(draw(authScreen, 'invite', locale)).not.toContain('office-code')
+    }
+    expect(draw(authScreen, 'invite-code-wrong')).toContain(words('en', 'auth', 'problem.officeCode'))
+  })
+})

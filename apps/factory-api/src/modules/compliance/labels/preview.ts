@@ -16,8 +16,8 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
 import { queueModuleLabel } from '../../../platform/print/jobs'
 import { labelMeasuresOf, type GateAnswer } from '../certificates/gate'
+import { certificateOfCell } from '../certificates/of-cell'
 import { classLabelHoldFor } from '../type-changes/reviews'
-import { labelCertificate } from './cell'
 import { renderGarmentLabelPdf } from './pdf'
 import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow, type TemplateRow } from './store'
 // B-W2b-GF2 (G032): the origin claim's words come from the phrase library.
@@ -26,7 +26,7 @@ import { approvedTexts } from '../phrases/store'
 /**
  * The garment label of one cell (B-W1-19; PRD-331; design 02 `lb-builder`, `lb-test`): a template rendered for a style
  * (or one of its revisions), a colourway and a size, with the certificate gate's answer for the cell on the day
- * (B-W1-12's `certificateGateFor`, the same question the work-order release and the floor ask), each value with its
+ * (certificates/of-cell, the same question the work-order release and the floor ask), each value with its
  * source (factory-domain compliance/labels/render).
  *
  *   preview     GET …/preview: the rendered label (a SAMPLE: placeholders for the batch or serial and the date of
@@ -92,7 +92,7 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {
-    const answer = ask.covered ?? (await labelCertificate(client, { styleId: style.id, colourwayId: colourway.id, size: size.code, madeToMeasure: ask.person !== undefined || size.code === TO_MEASURE_SIZE, measurementProfileId: ask.person?.[0]?.profileId ?? null }, ask.date))
+    const answer = ask.covered ?? (await certificateOfCell(client, { styleId: style.id, colourwayId: colourway.id, size: size.code, madeToMeasure: ask.person !== undefined || size.code === TO_MEASURE_SIZE, measurementProfileId: ask.person?.[0]?.profileId ?? null }, ask.date))
     // B-W2a-66 (PRD-285, Annex V 7.2): a change to the approved type holds the class label until the notified body's answer.
     const held = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(client, revision?.id ?? null, answer.certificate.id) : null
     certificate = {
@@ -288,7 +288,7 @@ export interface GarmentLabelQuestion {
   readonly size: string
   /** A garment made to measure: whose measures it is cut to (./cell personsOnLabels), empty where nobody's are named. Left out: made in a size. */
   readonly person?: readonly PersonMeasures[] | undefined
-  /** What the certificate says of it (./cell labelCertificate), where the caller asked before: this client may not read a person's measures. */
+  /** What the certificate says of it (certificates/of-cell), where the caller asked before: this client may not read a person's measures. */
   readonly covered?: GateAnswer | undefined
   /** The work order's batch number, or the garment's serial. */
   readonly identification: Identification

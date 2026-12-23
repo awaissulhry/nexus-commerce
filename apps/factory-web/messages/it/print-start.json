@@ -8,6 +8,8 @@
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
     "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
     "designWaitsWhy": "Lo storico tiene che sei andato avanti.",
+    "designBefore": "Il cliente ha detto sì all’immagine precedente.",
+    "designBeforeWhy": "Il lavoro usa l’immagine nuova. Chiedi di nuovo al cliente, o stampa adesso: lo storico tiene che sei andato avanti.",
     "first": {
       "MAKING": "{piece} si fa per primo. Il resto segue dopo il sì del cliente.",
       "WAITS": "{piece} è stato fatto per primo e aspetta il sì del cliente.",
@@ -58,7 +60,7 @@
       "REVISION": "Nessuna versione rilasciata: rilasciala nella pagina del prodotto, in Versioni.",
       "LABEL_TEMPLATE": "L'etichetta del capo manca o non è attiva: impostala in Conformità › Etichette e marcature.",
       "WORK_CENTRES": "Alla sede manca un centro di lavoro attivo per alcune fasi.",
-      "BOM": "La distinta non copre ogni taglia e variante: serve una nuova revisione.",
+      "BOM": "La distinta non copre ogni taglia e variante: serve una nuova versione.",
       "CELLS": "Alcune celle taglia non si possono ancora produrre: il controllo di rilascio dell'ordine di lavoro le indica.",
       "BATCH_NUMBER": "L'azienda non ha una serie per i lotti: un amministratore la imposta in Sistema › Documenti e numerazioni.",
       "CERTIFICATE": "Nessun certificato valido lo copre. Senza certificato la legge non fa partire il lavoro.",
@@ -70,7 +72,7 @@
       "CREDIT_WARN": "Il credito del cliente va controllato: puoi andare avanti.",
       "WORK_ORDERS": "L'ordine di lavoro di {style} non si può creare: {cause}",
       "BASKETS": "Questa stampa creerebbe {count} cesti; una stampa ne crea al massimo {max}. Disattiva i cesti alla stampa per questa sede, o sposta alcune righe in un altro ordine.",
-      "PRODUCT_RELEASE": "La revisione del modello non si può rilasciare così com'è: aprila in Prodotti.",
+      "PRODUCT_RELEASE": "La versione del modello non si può rilasciare così com'è: aprila in Prodotti.",
       "SIZES_TO_FOLLOW_one": "Riga {line}: {count} capo arriva più tardi.",
       "SIZES_TO_FOLLOW_other": "Riga {line}: {count} capi arrivano più tardi.",
       "BOM_GAP": "La distinta non nomina tutte le taglie o tutti i colori.",
@@ -88,7 +90,7 @@
       "WORK_ORDER_SERIES": "L'azienda non ha una serie attiva per gli ordini di lavoro: un amministratore la imposta in Sistema › Documenti e numerazioni.",
       "SAME_SIZE_TWICE": "Le righe {lines} hanno lo stesso colore e la stessa taglia {size} di {style}: un ordine di lavoro ha una sola cella per colore e taglia. Crea prima un ordine di lavoro per una di loro: Crea ordini di lavoro… nel menu della riga.",
       "MAKING_SITE_INACTIVE": "La sede di produzione di {style} non è uno stabilimento attivo: scegline prima un'altra in Crea ordini di lavoro…",
-      "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla revisione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle.",
+      "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla versione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale versione farle.",
       "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",
       "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",
       "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata.",
@@ -113,7 +115,10 @@
       "NO_LEATHER": "Protegge le persone, e la sua pelle non è ancora scelta.",
       "NO_CE_CLASS": "Protegge le persone, e la sua classe CE non è ancora scelta.",
       "CHANGE_ORDER_NOT_APPROVED": "Una sua modifica non è ancora approvata.",
-      "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi."
+      "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi.",
+      "NO_START_SIZE": "Riga {line}: non è scritta la taglia di partenza. Si usa la {size}.",
+      "FIRST_YES_WAITS_one": "Riga {line}: {count} pezzo aspetta il sì del cliente al primo pezzo.",
+      "FIRST_YES_WAITS_other": "Riga {line}: {count} pezzi aspettano il sì del cliente al primo pezzo."
     },
     "floor": {
       "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",
@@ -143,7 +148,9 @@
       "size_one": "{piece}: {count} pezzo non ha ancora la taglia. Scegli la taglia nelle righe; il suo lavoro parte allora.",
       "size_other": "{piece}: {count} pezzi non hanno ancora la taglia. Scegli la taglia nelle righe; il loro lavoro parte allora.",
       "nothing_one": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
-      "nothing_other": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe."
+      "nothing_other": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
+      "yes_one": "{piece}: {count} pezzo aspetta il sì del cliente al primo pezzo. Poi premi “Fai il resto”.",
+      "yes_other": "{piece}: {count} pezzi aspettano il sì del cliente al primo pezzo. Poi premi “Fai il resto”."
     },
     "answerIt": "Rispondi",
     "ask": {

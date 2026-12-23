@@ -898,6 +898,8 @@
     "validFromHint": "The first day it applies",
     "validFromToday": "Leave empty: it applies from today",
     "taxCountry": "Tax country",
+    "taxNumberPlain": "Tax number",
+    "taxNumberPlainHint": "It stands on the invoice. A business needs it; a private person needs none.",
     "taxMode": "Tax mode",
     "vatNumber": "VAT number",
     "foreignTaxId": "Foreign tax id",

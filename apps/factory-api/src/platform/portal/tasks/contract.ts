@@ -68,6 +68,8 @@ const partnerTask = task.extend({
    * on every other task. The web words it from its own catalogue; read from the party's own approval, never from the label.
    */
   approval: z.enum(APPROVAL_KINDS).optional(),
+  /** The deposit a task asks to pay; absent on every other task. A page that lists the open deposits by themselves does not say it twice. */
+  depositRequestId: id().optional(),
 })
 
 const badge = output({ area: z.enum(PORTAL_AREAS), count: z.number().int(), words: words, kinds: z.record(z.string(), z.number().int()) })

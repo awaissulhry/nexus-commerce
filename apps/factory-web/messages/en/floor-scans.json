@@ -408,7 +408,7 @@
     "least": "At least one garment",
     "most": "At most {count}: the last lot takes the rest",
     "drop": "Take {code} off",
-    "unchecked": "Saved on this tablet: the office checks the lot when the report arrives."
+    "unchecked": "Saved on this device: the office checks the lot when the report arrives."
   },
   "steps": {
     "title": "Steps in this operation",
@@ -430,7 +430,7 @@
     "scan": "Scan the next bundle",
     "hint": "Up to {count} bundles, then Finish once.",
     "empty": "Scan the bundles you have finished.",
-    "offline": "Saved on this tablet: each bundle is sent as its own report.",
+    "offline": "Saved on this device: each bundle is sent as its own report.",
     "bySize": "Count by size",
     "allSizes": "All sizes",
     "none": "None",
@@ -487,7 +487,7 @@
       "title": "No tiles at this site",
       "body": "Ask your team leader to add them in Floor rules."
     },
-    "queues": "Saved on this tablet, sent when the network is back.",
+    "queues": "Saved on this device, sent when the network is back.",
     "running": "No-bundle time running",
     "scanReturns": "Scanning a bundle returns to standard.",
     "done": "Done"
@@ -500,7 +500,7 @@
     "photo": "Take a photo",
     "words": "In your own words (optional)",
     "post": "Post to the work order",
-    "offline": "A photo or clip needs the network; a comment is saved on this tablet.",
+    "offline": "A photo or clip needs the network; a comment is saved on this device.",
     "full": "At most {count} files on one note.",
     "uploading": "Sending the picture…",
     "failed": "The picture did not go up. Take it again.",

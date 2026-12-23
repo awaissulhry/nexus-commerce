@@ -94,7 +94,7 @@ export interface OrderMoneyLine {
 }
 
 export interface OrderMoneyInvoice {
-  /** What is placed on it (allocations less their reversals). */
+  /** What is placed on it (allocations less their reversals), without the money moved there from deposits. */
   readonly placed: number
   /** The gross of its issued credit notes. */
   readonly creditedGross: number
@@ -113,7 +113,7 @@ export interface OrderMoneyFacts {
   /** The order's gross total, as amended. */
   readonly grossAmount: number
   readonly lines: readonly OrderMoneyLine[]
-  /** Placed on its deposit requests (allocations less their reversals). */
+  /** Paid on its deposit requests: what lies there, and what was moved from there onto an invoice. */
   readonly depositPlaced: number
   /** The PAID refunds of its deposit invoices' credit notes. */
   readonly depositRefunded: number

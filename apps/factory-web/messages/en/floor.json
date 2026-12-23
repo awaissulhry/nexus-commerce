@@ -21,7 +21,8 @@
     "helpDialog": {
       "title": "Help",
       "body": "Call out loud now, or use the line lamp.",
-      "later": "To call from this tablet: sign in, then press Help. One tap calls."
+      "later": "To call from this tablet: sign in, then press Help. One tap calls.",
+      "else": "For everything else: sign in, then press Help."
     },
     "languageDialog": {
       "title": "Language",
@@ -220,7 +221,8 @@
       "backspace": "Back",
       "notYou": "Not you?",
       "forgot": "Forgot your PIN?",
-      "none": "Never had a PIN? Ask the office for one."
+      "none": "Never had a PIN? Ask the office for one.",
+      "wrong": "It did not open. Type your PIN again."
     },
     "forgot": {
       "title": "Forgot your PIN?",
@@ -359,11 +361,11 @@
     "switched": "{from} signed out · {to} signed in",
     "badgeRefused": "This badge does not open this tablet. Ask your team leader.",
     "offline": {
-      "queues": "No network: your work is saved on this tablet and sent when the network is back.",
+      "queues": "No network: your work is saved on this device and sent when the network is back.",
       "held": {
-        "receive": "No network: receiving goods waits for the network (a receipt and its lots take their numbers from the office). Other work is saved on this tablet.",
-        "inspect": "No network: inspections and releases wait for the network (they take their number from the office). Scans are saved on this tablet.",
-        "pack": "No network: garments scanned into cartons are saved on this tablet and sent when the network is back. Closing a carton, Packed, printing and garment serials wait for the network."
+        "receive": "No network: receiving goods waits for the network (a receipt and its lots take their numbers from the office). Other work is saved on this device.",
+        "inspect": "No network: inspections and releases wait for the network (they take their number from the office). Scans are saved on this device.",
+        "pack": "No network: garments scanned into cartons are saved on this device and sent when the network is back. Closing a carton, Packed, printing and garment serials wait for the network."
       }
     },
     "resume": {
@@ -675,7 +677,7 @@
       "ahead_other": "This tablet's clock is {count} minutes ahead. Tell the office."
     },
     "storage": {
-      "kept": "Data kept on this tablet",
+      "kept": "Data kept on this device",
       "low": "Space low: {mb} MB left. Tell the office.",
       "mayClear": "The browser may clear this tablet's data: install the app and tell the office."
     },
@@ -709,8 +711,8 @@
       "empty": "Everything is recorded.",
       "offline": "No network. It sends by itself when the network is back.",
       "sending": "Sending…",
-      "saved": "Saved on this tablet",
-      "again": "Saved on this tablet, tried before",
+      "saved": "Saved on this device",
+      "again": "Saved on this device, tried before",
       "others_one": "Another person has {count} action waiting on this tablet: it is sent when they sign in.",
       "others_other": "Another person has {count} actions waiting on this tablet: they are sent when they sign in."
     },

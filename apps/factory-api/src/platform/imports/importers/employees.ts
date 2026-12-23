@@ -174,6 +174,7 @@ export const employeesImportAdapter = Object.freeze({
   importer: employeesImporter,
   permission: PEOPLE_EMPLOYEES_MANAGE,
   viewPermission: PEOPLE_VIEW,
+  namesNoCustomer: true,
 
   authorize(_actor, job) {
     if (job.companyId === null) return [{ path: 'companyId', message: 'Employees belong to a company: import them for one company.' }]

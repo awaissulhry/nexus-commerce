@@ -342,7 +342,7 @@
     "amount": "Amount",
     "net": "Net",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "gross": "Total incl. VAT",
     "totalNoVat": "Total without VAT",
     "depositPaid": "Deposit paid",
@@ -389,11 +389,9 @@
     "cancel": "Cancel"
   },
   "change": {
-    "reviewStep": "Step 2 of 2: check and send",
     "failed": "What may change could not be read",
     "line": "Line {seq} · {style} · {colour}",
-    "back": "Back",
-    "sendKeys": "⌘ Enter sends."
+    "back": "Back"
   },
   "cancel": {
     "title": "Ask to cancel · {number}",
@@ -411,7 +409,7 @@
     "note": "Note",
     "noteHint": "Anything we should know (optional).",
     "noteNeeded": "Tell us a few words: this reason needs them.",
-    "send": "Send cancel request",
+    "send": "Ask to cancel",
     "problem": {
       "lines": "Choose at least one line that may be cancelled.",
       "reason": "Choose a reason.",
@@ -703,18 +701,12 @@
       "why": "Why do you want to pause?",
       "whyHint": "A few words are enough."
     },
-    "review": {
-      "hint": "Check what you ask and what it means. Nothing changes until we answer.",
-      "what": "You ask",
-      "first": "Ships first",
-      "cell": "Line {seq}, size {size}: {count}"
-    },
     "impact": {
       "title": "What it means",
-      "nothingFrozen": "Nothing you ask is frozen.",
-      "frozen": "Part of what you ask is frozen: it becomes a priced change.",
+      "nothingFrozen": "All you ask can still be changed.",
+      "frozen": "Part of what you ask is made already: changing it has a price.",
       "blocked": "Part of what you ask cannot change any more.",
-      "frozenLabel": "What is frozen",
+      "frozenLabel": "What is made already",
       "state": {
         "BLOCKED": "Cannot change",
         "CHANGE_REQUEST": "Priced change"
@@ -739,7 +731,7 @@
       "failed": "We could not read what it means.",
       "reading": "Still reading what it means…",
       "failedHeld": "Read what it means first: Try again above.",
-      "blockedHeld": "Part of what you ask cannot change any more: go back and change your request."
+      "blockedHeld": "A part of what you ask is fixed: the note above says which one and why."
     },
     "design": {
       "lines": "Lines",
@@ -778,15 +770,14 @@
         "fileGone": "A file you picked cannot go with the request now: take it off and send again."
       },
       "impact": {
-        "priced": "Frozen since cutting: a design change is priced.",
+        "priced": "Cutting started: a change of the design has a price.",
         "notCut": "Nothing of these lines is cut yet.",
         "date": "We tell you the date with our answer.",
         "linesLabel": "Where each line is"
       },
       "review": {
         "files_one": "{count} file",
-        "files_other": "{count} files",
-        "noFiles": "No files"
+        "files_other": "{count} files"
       }
     }
   },
@@ -858,7 +849,7 @@
     "deposit": "Deposit to pay by {date}"
   },
   "money": {
-    "sent": "We told the factory. It records the payment when it arrives."
+    "notSent": "It did not work. Nothing was sent."
   },
   "look": {
     "life": {
@@ -996,6 +987,7 @@
       "waitYou_one": "{count} thing waits for you.",
       "waitYou_other": "{count} things wait for you.",
       "waitNoneYou": "Nothing waits for you.",
+      "waitLater": "Nothing presses today. What you can do already stands below.",
       "waitFactory": "The factory works on the rest.",
       "accept": "The factory changed your order: please accept it",
       "fileAsked": "The factory asks you for a file",
@@ -1043,11 +1035,15 @@
       "cancelledCharges": "cancelled charges − {amount}",
       "paid": "paid {paid}",
       "still": "still to pay",
-      "vatLater": "VAT is added later",
+      "vatLater": "VAT comes with the invoice",
       "noPrices": "Prices are not part of your access.",
       "notEqual": "Not equal to your price",
       "equal": "Equal to your price",
-      "answers": "The factory answers with its price."
+      "answers": "The factory answers with its price.",
+      "toFollow": "Price to follow",
+      "toFollowWhy": "The factory sets the price and tells you. Until then there is nothing to pay.",
+      "waiting_one": "{count} line still waits for its price.",
+      "waiting_other": "{count} lines still wait for their price."
     },
     "quality": {
       "info": "Photos and checks that the factory shares with you for this order.",

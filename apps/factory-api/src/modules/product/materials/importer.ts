@@ -40,6 +40,7 @@ export const materialsImportAdapter = Object.freeze({
   importer: materialImporter,
   permission: PRODUCT_MATERIALS_MANAGE,
   viewPermission: PRODUCT_MATERIALS_VIEW,
+  namesNoCustomer: true,
 
   authorize(actor, job, columns) {
     const issues: Issue[] = []

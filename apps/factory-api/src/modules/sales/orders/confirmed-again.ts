@@ -127,7 +127,7 @@ export async function askDepositInCommand(tools: CommandTools, order: DepositOrd
   const amount = pct === null ? Math.min(ask.amount, order.grossAmount) : toMinorUnits(fromMinorUnits(order.grossAmount, currency).times(new Dec(pct)).dividedBy(HUNDRED), currency)
   // A deposit with no share says its share of today's total (the rule of a request asks one).
   const shown = pct ?? (order.grossAmount > 0 ? new Dec(amount).dividedBy(order.grossAmount).times(HUNDRED).toDecimalPlaces(4).toFixed() : null)
-  const draft = depositRequestFor({ depositPct: shown, depositKind: ask.kind, depositAmount: amount, currency }, businessDate(now), await profileNow(tx, order.partyId, now), dueDays)
+  const draft = depositRequestFor({ depositPct: shown, depositKind: ask.kind, depositAmount: amount, currency }, businessDate(now), await profileNow(tx, order.partyId, now, order.companyId), dueDays)
   if (!draft) return null
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null

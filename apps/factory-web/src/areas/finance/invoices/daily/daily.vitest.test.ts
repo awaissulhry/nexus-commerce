@@ -94,7 +94,7 @@ describe('the deferred invoices due by the 15th', () => {
     const monthly = QUEUE_W2A.customers[1]!.ddts[0]!
     expect(ddtDeadline(perShipment, null)).toMatchObject({ docType: 'TD01', dueBy: '2026-11-08' })
     expect(ddtDeadline(monthly, null)).toMatchObject({ docType: 'TD24', dueBy: '2026-11-15' })
-    const late = { ...perShipment, deadline: undefined, immediate: { ...perShipment.immediate, state: 'LATE' as const, daysLeft: -2 } }
+    const late = { ...perShipment, deadline: undefined, immediate: { ...perShipment.immediate!, state: 'LATE' as const, daysLeft: -2 } }
     expect(ddtDeadline(late, { docType: 'TD24', dueBy: '2026-11-15', daysLeft: 17, state: 'OPEN' })).toMatchObject({ docType: 'TD24' })
     expect(freightWords(perShipment)).toEqual({ key: 'deferred.freight.toBill', amount: 1200 })
     expect(freightWords(QUEUE_W2A.customers[1]!.ddts[1]!)).toEqual({ key: 'deferred.freight.undecided', amount: null })

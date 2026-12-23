@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCapa, type CapaSeed } from '../../../../../packages/factory-db/seed/capa'
@@ -168,6 +169,10 @@ describe('a sample asked on an order, answered by link with changes and a marked
 
   it('the office asks: the request, its APPROVAL link, the partner\'s APPROVE task and the mail, in one command', async () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up sample front.png')
+    // As an upload leaves its row (the row itself never changes afterwards): somebody of the office put it there, by hand.
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "createdById" = (SELECT id FROM "User" WHERE "tenantId" = $2 AND audience = 'OFFICE' LIMIT 1), "createdAt" = "createdAt" - interval '4 seconds' WHERE id = $1`, [photo, tenant])
+    await admin('SET session_replication_role = DEFAULT')
     const refused = await as(owner, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the stitching of the sample.', send: true, language: 'en' }, 400)
     expect(pathsOf(refused)).toEqual(['body/fileIds'])
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the stitching of the sample.', fileIds: [photo], send: true, language: 'en' }, 201)
@@ -207,7 +212,9 @@ describe('a sample asked on an order, answered by link with changes and a marked
   it('REFUSED in words: changes without saying which; the answer then signs, marks the photo and closes the link', async () => {
     const empty = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: '', typedName: 'Anna Demo' }, 400)
     expect(pathsOf(empty)).toEqual(['body/answer'])
-    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
+    // The yes of a page that showed other files is none.
+    await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo', files: [newId()] }, 409)
+    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', files: [photoCopy], markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
     expect(answered.request.decided).toMatch(/^Approved with changes — signed by Anna Demo at /)
     expect(answered.may.answer).toBe(false)
     expect(answered.receipt).toBe('SENT')
@@ -220,6 +227,8 @@ describe('a sample asked on an order, answered by link with changes and a marked
     const message = await one(`SELECT m.direction, m."authorName", m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [pricing.money.sales.orderId])
     expect(message).toMatchObject({ direction: 'INBOUND', authorName: 'Anna Demo' })
     expect(message.bodyText).toContain('Darker thread on the collar.')
+    // The marked picture by the name the customer reads, never the one it was uploaded with.
+    expect(message.bodyText).toMatch(/\nMarked on the photo: Photo 1( of your order \d+)?\.png$/)
     expect(textOf(lastMail('approvals.receipt', BRAND_QA)!.raw)).toContain('Your words: Darker thread on the collar.')
     // ---- fix-pr-10 (B-TH-303): the receipt and the answer on the order's thread (the customer's own) name the customer's OWN order
     // number (the seed's order may have none yet: "—"), never the office's series; the revision words of a revised order stay.
@@ -552,6 +561,17 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       }
       await as(owner, 'POST', `/approvals-out/${id}/withdraw`, { version: officeRead.version, reason: 'Made-up: asked again later.' })
     }
+  })
+
+  it('a question the app wrote itself: its mail is in the language the ask names, whatever language the question is kept in', async () => {
+    const orderId = pricing.money.sales.orderId
+    const photo = await photoOf('SalesOrder', orderId, 'Made-up artwork again.png')
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, email: BRAND_QA, question: revisedQuestion(3, 'it'), fileIds: [photo], send: true, language: 'en' }, 201)
+    const mail = textOf(lastMail('approvals.request', BRAND_QA)!.raw)
+    expect(mail).toContain(revisedQuestion(3, 'en'))
+    expect(mail).not.toContain(revisedQuestion(3, 'it'))
+    const { request } = await as(owner, 'GET', `/approvals-out/${made.request.id}`)
+    await as(owner, 'POST', `/approvals-out/${request.id}/withdraw`, { version: request.version, reason: 'Made-up: asked again later.' })
   })
 })
 // ---- end F-PR-16

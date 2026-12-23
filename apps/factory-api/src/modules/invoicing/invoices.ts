@@ -101,6 +101,7 @@ const LIST_COLUMNS = {
   vatTotal: true,
   grossTotal: true,
   depositRequestId: true,
+  seller: true,
   xmlFileId: true,
   pdfFileId: true,
   paymentTerms: true,

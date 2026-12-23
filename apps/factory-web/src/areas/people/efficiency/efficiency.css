@@ -101,3 +101,11 @@
   margin: 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* The sites to choose from, when the top bar says all of them. */
+.fw-ef-sites {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+}

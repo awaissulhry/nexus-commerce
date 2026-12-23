@@ -14,7 +14,7 @@
   },
   "statusMeans": {
     "DRAFT": "Non ancora rilasciato: non si può ordinare né produrre.",
-    "ACTIVE": "Ha una revisione rilasciata: si può quotare, ordinare e produrre.",
+    "ACTIVE": "Ha una versione rilasciata: si può quotare, ordinare e produrre.",
     "ARCHIVED": "Fuori uso: gli ordini aperti lo mantengono; mai eliminato."
   },
   "revisionStatus": {
@@ -108,7 +108,7 @@
       }
     },
     "tabsLabel": "Parti del prodotto",
-    "noRevision": "Nessuna revisione",
+    "noRevision": "Nessuna versione",
     "thingsBefore_one": "{count} cosa prima del rilascio",
     "thingsBefore_other": "{count} cose prima del rilascio",
     "dockLabel": "Conversazione del prodotto",
@@ -116,10 +116,10 @@
     "changed": "Qualcun altro ha modificato questo prodotto alle {time}.",
     "reload": "Ricarica",
     "archivedBanner": "Archiviato: sola lettura. Premi «Riprendilo» in alto per modificarlo.",
-    "goToDraft": "Vai alla revisione {revision} (bozza)",
+    "goToDraft": "Vai alla versione {revision} (bozza)",
     "madeFrom": "Creato da {number} — Apri",
     "variantsLabel": "Varianti e taglie",
-    "lockStart": "Avvia la revisione successiva per cambiarlo."
+    "lockStart": "Avvia la versione successiva per cambiarlo."
   },
   "action": {
     "release": "Usa la versione {revision}…",
@@ -140,11 +140,11 @@
   "held": {
     "busy": "Attendi: l’ultima modifica è ancora in salvataggio.",
     "noManage": "Il tuo ruolo può vedere questo prodotto, non modificarlo.",
-    "noRelease": "Il tuo ruolo non rilascia revisioni.",
+    "noRelease": "Il tuo ruolo non rilascia versioni.",
     "archived": "Il prodotto è archiviato: prima riattivalo.",
-    "draftOpen": "La revisione {revision} è ancora in bozza: prima rilasciala o abbandonala.",
-    "notDraft": "Si rilascia solo una revisione in bozza.",
-    "noRevision": "Il prodotto non ha ancora revisioni: avvia la revisione 1.",
+    "draftOpen": "La versione {revision} è ancora in bozza: prima rilasciala o abbandonala.",
+    "notDraft": "Si rilascia solo una versione in bozza.",
+    "noRevision": "Il prodotto non ha ancora versioni: avvia la versione 1.",
     "checking": "Il controllo di rilascio è ancora in lettura.",
     "blockers_one": "{count} cosa da sistemare prima (r apre il controllo)",
     "blockers_other": "{count} cose da sistemare prima (r apre il controllo)",
@@ -177,7 +177,7 @@
       "piecesUse": "Da questa riga si tagliano pezzi del cartamodello: modificali prima in Cartamodelli.",
       "bomRule": "La lista dei materiali l'ha rifiutato: la scheda Materiali dice perché. Non è stato salvato nulla.",
       "leather": {
-        "NOT_DRAFT": "Le pelli si cambiano solo su una bozza: l’ultima revisione di questo prodotto è rilasciata. Avvia prima una nuova revisione.",
+        "NOT_DRAFT": "Le pelli si cambiano solo su una bozza: l’ultima versione di questo prodotto è rilasciata. Avvia prima una nuova versione.",
         "NO_MAIN_LINE": "Prima segna il materiale principale nella distinta: la pelle che sceglie il cliente va in quella riga.",
         "NOT_LEATHER": "Solo una pelle attiva dell’azienda di questo prodotto può essere una delle sue pelli.",
         "MAIN_TAKEN_OUT": "La pelle del materiale principale resta: segna prima un’altra riga come materiale principale, oppure tieni questa pelle.",
@@ -196,10 +196,10 @@
     "generated_other": "{count} SKU creati.",
     "skusSaved_one": "{count} SKU salvato.",
     "skusSaved_other": "{count} SKU salvati.",
-    "released": "La revisione {revision} è rilasciata: i nuovi ordini di lavoro la usano.",
-    "widened": "La revisione {revision} ora è rilasciata per più varianti o taglie: gli ordini di lavoro possono usarle.",
-    "revisionStarted": "La nuova revisione in bozza è aperta.",
-    "abandoned": "La revisione in bozza è abbandonata.",
+    "released": "La versione {revision} è rilasciata: i nuovi ordini di lavoro la usano.",
+    "widened": "La versione {revision} ora è rilasciata per più varianti o taglie: gli ordini di lavoro possono usarle.",
+    "revisionStarted": "La nuova versione in bozza è aperta.",
+    "abandoned": "La versione in bozza è abbandonata.",
     "archived": "Il prodotto è archiviato.",
     "archivedMany_one": "{count} prodotto archiviato.",
     "archivedMany_other": "{count} prodotti archiviati.",
@@ -209,9 +209,9 @@
     "stepsAdded_one": "{count} operazione aggiunta.",
     "stepsAdded_other": "{count} operazioni aggiunte.",
     "stepRemoved": "Operazione tolta dal ciclo in bozza.",
-    "uploaded": "Il file firmato è caricato ed è in vigore per la revisione.",
+    "uploaded": "Il file firmato è caricato ed è in vigore per la versione.",
     "trackingSaved": "La numerazione dei capi è salvata.",
-    "labelNamed": "La revisione indica la sua etichetta capo.",
+    "labelNamed": "La versione indica la sua etichetta capo.",
     "subcontractSaved": "Dettagli del terzista salvati.",
     "inHouse": "La fase è di nuovo fatta internamente.",
     "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività.",
@@ -263,7 +263,7 @@
     "fix": "Sistema"
   },
   "side": {
-    "label": "Stato, controllo di rilascio e revisioni",
+    "label": "Stato, controllo di rilascio e versioni",
     "state": "Stato",
     "skus": "SKU attivi",
     "skusValue": "{skus} in {colourways} varianti",
@@ -274,15 +274,15 @@
     "release": "Controllo di rilascio",
     "coverage": "Copertura del certificato",
     "open": "Apri",
-    "revisions": "Revisioni"
+    "revisions": "Versioni"
   },
   "check": {
-    "noRevision": "Nessuna revisione: avvia la revisione 1 per compilare distinta e ciclo.",
+    "noRevision": "Nessuna versione: avvia la versione 1 per compilare distinta e ciclo.",
     "noBomView": "Il tuo ruolo non legge la distinta, quindi il controllo non è mostrato.",
-    "released": "La revisione {revision} è rilasciata: niente da controllare.",
-    "obsolete": "La revisione {revision} è obsoleta.",
+    "released": "La versione {revision} è rilasciata: niente da controllare.",
+    "obsolete": "La versione {revision} è obsoleta.",
     "checking": "Controllo in corso…",
-    "ready": "La revisione {revision} supera il controllo: si può rilasciare.",
+    "ready": "La versione {revision} supera il controllo: si può rilasciare.",
     "showMe": "Mostrami",
     "fix": "Sistema",
     "more_one": "altra {count} nel controllo",
@@ -291,7 +291,7 @@
     "complianceAfter_one": "Dopo il rilascio, {count} punto di conformità blocca ancora produzione, etichette o spedizione.",
     "complianceAfter_other": "Dopo il rilascio, {count} punti di conformità bloccano ancora produzione, etichette o spedizione.",
     "seeCompliance": "Vedi Conformità",
-    "inUse": "La Rev {released} resta in uso finché non si rilascia la Rev {draft}."
+    "inUse": "La Versione {released} resta in uso finché non si rilascia la Versione {draft}."
   },
   "coverage": {
     "covered_one": "{count} coperta",
@@ -306,13 +306,13 @@
     "notRequired": "Per questa categoria non serve il certificato dell’organismo notificato."
   },
   "revisions": {
-    "none": "Nessuna revisione.",
+    "none": "Nessuna versione.",
     "col": {
-      "revision": "Revisione",
+      "revision": "Versione",
       "status": "Stato",
       "when": "Rilasciata o avviata"
     },
-    "rev": "Rev {revision}"
+    "rev": "Versione {revision}"
   },
   "range": {
     "title": "Gamma taglie",
@@ -453,9 +453,9 @@
     "go_other": "Genera {count} SKU"
   },
   "release": {
-    "title": "Rilascia la revisione {revision}",
+    "title": "Usa la versione {revision}",
     "titlePlain": "Rilascia",
-    "go": "Rilascia la revisione {revision}",
+    "go": "Usa la versione {revision}",
     "checkTitle": "Controllo di rilascio",
     "okBom_one": "Distinta completa: {count} riga, quantità, colori per variante e taglie",
     "okBom_other": "Distinta completa: {count} righe, quantità, colori per variante e taglie",
@@ -465,28 +465,28 @@
     "afterTitle": "Non fa parte del rilascio, ma ferma il lavoro dopo:",
     "blocks": "blocca {steps}",
     "whatHappens": "Cosa succede",
-    "becomes": "La revisione {revision} diventa quella usata da ogni nuovo ordine di lavoro; distinta, ciclo ed etichetta vengono bloccati.",
-    "obsoletes": "La revisione {revision} diventa obsoleta: gli ordini di lavoro già creati la mantengono, i preventivi calcolati su di essa mantengono il prezzo.",
+    "becomes": "La versione {revision} diventa quella usata da ogni nuovo ordine di lavoro; distinta, ciclo ed etichetta vengono bloccati.",
+    "obsoletes": "La versione {revision} diventa obsoleta: gli ordini di lavoro già creati la mantengono, i preventivi calcolati su di essa mantengono il prezzo.",
     "activates": "Il prodotto diventa Attivo: si può quotare, ordinare e produrre.",
-    "frozen": "Una modifica successiva è una nuova revisione (Avvia revisione).",
+    "frozen": "Una modifica successiva è una nuova versione (Avvia versione).",
     "note": "Cosa è cambiato (facoltativo)",
-    "noteHint": "Conservato con la revisione e nello storico.",
+    "noteHint": "Conservato con la versione e nello storico.",
     "anyway": {
       "go": "Rilascia così com’è…"
     }
   },
   "startRevision": {
-    "title": "Avviare la revisione {revision}?",
-    "copy": "La revisione {from} viene copiata in una nuova bozza, la revisione {revision} (distinta, ciclo ed etichetta). La revisione {from} resta in uso finché non rilasci la {revision}.",
-    "copyObsolete": "La revisione {from} (obsoleta) viene copiata in una nuova bozza, la revisione {revision}.",
-    "first": "La revisione 1 parte vuota: distinta, ciclo ed etichetta si compilano dopo.",
+    "title": "Avviare la versione {revision}?",
+    "copy": "La versione {from} viene copiata in una nuova bozza, la versione {revision} (distinta, ciclo ed etichetta). La versione {from} resta in uso finché non rilasci la {revision}.",
+    "copyObsolete": "La versione {from} (obsoleta) viene copiata in una nuova bozza, la versione {revision}.",
+    "first": "La versione 1 parte vuota: distinta, ciclo ed etichetta si compilano dopo.",
     "note": "Cosa cambierà (facoltativo)",
-    "noteHint": "Conservato con la revisione."
+    "noteHint": "Conservato con la versione."
   },
   "abandon": {
-    "title": "Abbandonare la bozza della revisione {revision}?",
-    "what": "La revisione {revision} diventa obsoleta: distinta e ciclo restano nello storico, mai usati.",
-    "after": "Dopo puoi avviare una nuova revisione.",
+    "title": "Abbandonare la bozza della versione {revision}?",
+    "what": "La versione {revision} diventa obsoleta: distinta e ciclo restano nello storico, mai usati.",
+    "after": "Dopo puoi avviare una nuova versione.",
     "go": "Abbandona la bozza"
   },
   "archive": {
@@ -516,7 +516,7 @@
     "COLOUR_MISSING_LINE": "Riga {line}: il materiale ha più colori: scegline uno, o fai variare la riga per variante.",
     "COLOUR_ARCHIVED_LINE": "Riga {line}: il suo colore è archiviato.",
     "LEATHER_WITHOUT_WASTAGE": "Riga {line}: pelle senza scarto (la resa della pelle è nello scarto).",
-    "NO_PLANNED_HIDE_YIELD": "Nessuna resa pelle pianificata per questa revisione.",
+    "NO_PLANNED_HIDE_YIELD": "Nessuna resa pelle pianificata per questa versione.",
     "LINE_OF_ARCHIVED_COLOURWAY": "Riga {line}: solo per una variante archiviata.",
     "NO_STEPS": "Il ciclo non ha ancora operazioni.",
     "MINUTES_NOT_POSITIVE": "Operazione {step}: i minuti devono essere maggiori di 0.",
@@ -529,14 +529,14 @@
   },
   "complianceCheck": {
     "REVISION": {
-      "BLOCKED": "Nessuna revisione rilasciata",
-      "OK": "Una revisione rilasciata",
-      "NOT_REQUIRED": "Una revisione rilasciata: non richiesto"
+      "BLOCKED": "Nessuna versione rilasciata",
+      "OK": "Una versione rilasciata",
+      "NOT_REQUIRED": "Una versione rilasciata: non richiesto"
     },
     "LABEL_TEMPLATE": {
-      "BLOCKED": "Nessuna etichetta capo attiva per la revisione",
-      "OK": "Un’etichetta capo attiva per la revisione",
-      "NOT_REQUIRED": "Un’etichetta capo attiva per la revisione: non richiesto"
+      "BLOCKED": "Nessuna etichetta capo attiva per la versione",
+      "OK": "Un’etichetta capo attiva per la versione",
+      "NOT_REQUIRED": "Un’etichetta capo attiva per la versione: non richiesto"
     },
     "CERTIFICATE": {
       "BLOCKED": "Alcune combinazioni colore e taglia attive non sono coperte da un certificato valido",
@@ -544,14 +544,14 @@
       "NOT_REQUIRED": "Ogni colore e taglia attivi coperti da un certificato valido: non richiesto"
     },
     "DECLARATION_OF_CONFORMITY": {
-      "BLOCKED": "Manca la dichiarazione di conformità firmata della revisione",
-      "OK": "La dichiarazione di conformità firmata della revisione",
-      "NOT_REQUIRED": "La dichiarazione di conformità firmata della revisione: non richiesto"
+      "BLOCKED": "Manca la dichiarazione di conformità firmata della versione",
+      "OK": "La dichiarazione di conformità firmata della versione",
+      "NOT_REQUIRED": "La dichiarazione di conformità firmata della versione: non richiesto"
     },
     "USER_INFORMATION": {
-      "BLOCKED": "Manca la nota informativa per l’utilizzatore della revisione",
-      "OK": "La nota informativa per l’utilizzatore della revisione",
-      "NOT_REQUIRED": "La nota informativa per l’utilizzatore della revisione: non richiesto"
+      "BLOCKED": "Manca la nota informativa per l’utilizzatore della versione",
+      "OK": "La nota informativa per l’utilizzatore della versione",
+      "NOT_REQUIRED": "La nota informativa per l’utilizzatore della versione: non richiesto"
     }
   },
   "blocks": {
@@ -579,7 +579,7 @@
     },
     "col": {
       "status": "Stato",
-      "revision": "Revisione",
+      "revision": "Versione",
       "margin": "Margine",
       "picture": "Immagine",
       "product": "Prodotto",
@@ -590,10 +590,10 @@
       "agreed": "Prezzo concordato"
     },
     "rev": {
-      "released": "Rev {revision} rilasciata",
-      "draft": "Rev {revision} bozza"
+      "released": "Versione {revision} rilasciata",
+      "draft": "Versione {revision} bozza"
     },
-    "noRevision": "Nessuna revisione",
+    "noRevision": "Nessuna versione",
     "bulk": {
       "export_one": "Esporta l’elenco",
       "export_other": "Esporta l’elenco",
@@ -651,7 +651,7 @@
     "sizeRange": "Manca: gamma taglie",
     "baseSize": "Manca: taglia base",
     "skus": "Manca: sku",
-    "releasedRevision": "Manca: revisione rilasciata"
+    "releasedRevision": "Manca: versione rilasciata"
   },
   "csv": {
     "code": "Codice",
@@ -660,8 +660,8 @@
     "season": "Stagione",
     "brand": "Marchio",
     "status": "Stato",
-    "released": "Revisione rilasciata",
-    "draft": "Revisione in bozza",
+    "released": "Versione rilasciata",
+    "draft": "Versione in bozza",
     "sizes": "Taglie",
     "base": "Taglia base",
     "colourways": "Varianti",
@@ -679,14 +679,14 @@
       "notPdf": "Una DoC firmata o una nota informativa è un PDF.",
       "tooBig": "Al massimo 20 MB.",
       "empty": "Il file è vuoto.",
-      "title": "Carica un PDF firmato per la revisione {revision}",
+      "title": "Carica un PDF firmato per la versione {revision}",
       "kind": "Documento",
       "languageHint": "Due lettere: it, en, de…",
       "number": "Numero della dichiarazione (facoltativo)",
       "numberHint": "Come stampato; fisso una volta emessa.",
       "hint": "Un PDF di al massimo 20 MB.",
       "chosen": "Scelto: {name}",
-      "what": "Viene controllato, conservato 10 anni e diventa quello in vigore per la revisione {revision}; la versione precedente resta conservata.",
+      "what": "Viene controllato, conservato 10 anni e diventa quello in vigore per la versione {revision}; la versione precedente resta conservata.",
       "go": "Carica",
       "held": {
         "file": "Scegli il PDF firmato.",
@@ -700,10 +700,10 @@
     "failed": "Non è stato possibile caricare la conformità",
     "checks": {
       "title": "Controlli",
-      "intro": "Per la revisione {revision} ({status}): cosa ferma produzione, etichette o spedizione.",
-      "noRevision": "Il prodotto non ha ancora revisioni.",
+      "intro": "Per la versione {revision} ({status}): cosa ferma produzione, etichette o spedizione.",
+      "noRevision": "Il prodotto non ha ancora versioni.",
       "allOk": "Nulla ferma produzione, etichette o spedizione.",
-      "other": "Mostrati per la revisione {revision}: aprila"
+      "other": "Mostrati per la versione {revision}: aprila"
     },
     "class": {
       "title": "Classificazione DPI",
@@ -744,7 +744,7 @@
     },
     "docs": {
       "title": "Dichiarazione di conformità e nota informativa",
-      "intro": "PDF firmati per la revisione {revision}, nelle lingue della sua etichetta ({languages}). La spedizione ne ha bisogno.",
+      "intro": "PDF firmati per la versione {revision}, nelle lingue della sua etichetta ({languages}). La spedizione ne ha bisogno.",
       "notRequired": "Non è un DPI: non servono dichiarazione di conformità né nota informativa.",
       "language": "Lingua",
       "state": "Stato",
@@ -763,7 +763,7 @@
       "newVersion": "Nuova versione",
       "uploadOne": "Carica il file {language}",
       "uploadOther": "Carica in un’altra lingua",
-      "noLanguages": "Nessuna lingua: le indica l’etichetta capo della revisione.",
+      "noLanguages": "Nessuna lingua: le indica l’etichetta capo della versione.",
       "held": {
         "right": "Il tuo ruolo non carica dichiarazioni (permessi conformità e file)."
       },
@@ -779,19 +779,20 @@
       "wentOut": {
         "one_one": "{number} ({count} pezzo)",
         "one_other": "{number} ({count} pezzi)",
-        "others_one": "altra {count} spedizione ({pieces} pezzi)",
-        "others_other": "altre {count} spedizioni ({pieces} pezzi)",
+        "others_one": "altra {count} spedizione",
+        "others_other": "altre {count} spedizioni",
         "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui."
-      }
+      },
+      "putBackOld": "Conservato come versione precedente: è in vigore un documento firmato più recente."
     },
     "label": {
       "title": "Etichetta capo",
-      "intro": "L’etichetta cucita che la revisione stampa all’operazione finale.",
+      "intro": "L’etichetta cucita che la versione stampa all’operazione finale.",
       "template": "Prodotto etichetta",
       "status": "Stato",
       "languages": "Lingue",
-      "none": "La revisione {revision} non indica ancora un’etichetta capo: blocca produzione ed etichette.",
-      "name": "Etichetta della revisione in bozza",
+      "none": "La versione {revision} non indica ancora un’etichetta capo: blocca produzione ed etichette.",
+      "name": "Etichetta della versione in bozza",
       "nameHint": "Un prodotto attivo di questo prodotto o per ogni prodotto.",
       "loading": "Lettura dei modelli di etichetta…",
       "noTemplates": "Nessun modello di etichetta attivo: creane uno in Conformità › Etichette e marcature.",
@@ -817,8 +818,8 @@
   "keys": {
     "title": "Scorciatoie da tastiera",
     "release": "Apri il controllo di rilascio",
-    "prevRevision": "Revisione precedente",
-    "nextRevision": "Revisione successiva",
+    "prevRevision": "Versione precedente",
+    "nextRevision": "Versione successiva",
     "save": "Salva il modulo",
     "add": "Aggiungi una riga di distinta o operazioni",
     "bomView": "Vista successiva della distinta",
@@ -895,8 +896,8 @@
     "USER_INFORMATION": "Nota informativa per l’utilizzatore"
   },
   "docState": {
-    "CURRENT": "Attuale (rev {revision})",
-    "OLDER_REVISION": "Solo per la rev {revision}",
+    "CURRENT": "Attuale (versione {revision})",
+    "OLDER_REVISION": "Solo per la versione {revision}",
     "MISSING": "Mancante"
   },
   "checkState": {
@@ -927,8 +928,8 @@
     "measurement_outside": "Una misura è fuori da ciò che il certificato copre."
   },
   "missing": {
-    "NO_BOM": "La revisione non ha righe di distinta.",
-    "NO_ROUTING": "La revisione non ha operazioni.",
+    "NO_BOM": "La versione non ha righe di distinta.",
+    "NO_ROUTING": "La versione non ha operazioni.",
     "BOM_QUANTITY": "Riga {line}: manca la quantità della taglia {size}.",
     "MATERIAL_UNIT": "Riga {line}: la sua unità non si converte in quella del materiale.",
     "MATERIAL_PRICE": "{material} non ha un costo standard: impostalo sul materiale.",
@@ -938,8 +939,8 @@
   },
   "bom": {
     "noRevision": {
-      "title": "Ancora nessuna revisione",
-      "body": "Avvia la revisione 1 (il pulsante in alto, o Versioni e modifiche): distinta, ciclo, costo ed etichetta vanno lì."
+      "title": "Ancora nessuna versione",
+      "body": "Avvia la versione 1 (il pulsante in alto, o Versioni): distinta, ciclo, costo ed etichetta vanno lì."
     },
     "loading": "Lettura della distinta…",
     "failed": "Non è stato possibile caricare la distinta",
@@ -962,7 +963,7 @@
       "body": "Aggiungi pelle, fodera, protezioni, accessori ed etichette di un capo."
     },
     "held": {
-      "frozen": "Questa revisione non è una bozza: avvia una nuova revisione per modificarla.",
+      "frozen": "Questa versione non è una bozza: avvia una nuova versione per modificarla.",
       "first": "È già la prima.",
       "last": "È già l’ultima."
     },
@@ -989,7 +990,7 @@
     "remove": "Togli",
     "removeOne": "Togli la riga {line}",
     "removeTitle": "Togliere la riga {line} ({code})?",
-    "removeBody": "Esce dalla distinta in bozza della revisione {revision}; le revisioni rilasciate mantengono la loro.",
+    "removeBody": "Esce dalla distinta in bozza della versione {revision}; le versioni rilasciate mantengono la loro.",
     "sizeCell": "{line}, taglia {size}",
     "sizes": {
       "empty": {
@@ -1014,7 +1015,7 @@
     },
     "leather": {
       "title": "Pelle e scarto della pelle",
-      "intro": "Quanta pelle consuma davvero un capo, con la resa pianificata della revisione.",
+      "intro": "Quanta pelle consuma davvero un capo, con la resa pianificata della versione.",
       "sentence": "La taglia {size} taglia {net} {unit} e consuma {gross} {unit} di pelle ({pct} % di scarto).",
       "noBase": "La taglia base non ha ancora una quantità.",
       "hideArea": "Pelle media",
@@ -1072,8 +1073,8 @@
       },
       "operation": "Operazione che la usa",
       "operationHint": "In reparto i suoi componenti si chiedono solo a questa operazione, e il dispatch mostra il suo materiale su questa operazione. Lascia «Qualsiasi operazione» se la usano più operazioni.",
-      "operationNoRouting": "Questa revisione non ha ancora operazioni: aggiungile prima in Operazioni (ciclo).",
-      "operationLoading": "Lettura delle operazioni di questa revisione…",
+      "operationNoRouting": "Questa versione non ha ancora operazioni: aggiungile prima in Operazioni (ciclo).",
+      "operationLoading": "Lettura delle operazioni di questa versione…",
       "noOperation": "Qualsiasi operazione (non collegata)"
     },
     "new": {
@@ -1131,8 +1132,8 @@
       "open": "Importa distinta",
       "held": {
         "noImports": "Il tuo ruolo non può caricare fogli.",
-        "goToDraft": "Le righe vanno in una bozza: vai alla revisione {revision} (bozza) per importare.",
-        "startFirst": "Le righe vanno in una bozza: prima avvia la revisione {revision}."
+        "goToDraft": "Le righe vanno in una bozza: vai alla versione {revision} (bozza) per importare.",
+        "startFirst": "Le righe vanno in una bozza: prima avvia la versione {revision}."
       }
     },
     "export": {
@@ -1171,7 +1172,7 @@
     "warningsTitle_other": "{count} punti da notare",
     "title_one": "Operazioni ({count})",
     "title_other": "Operazioni ({count})",
-    "intro": "In ordine, dalla libreria, con i minuti per questo prodotto (revisione {revision}).",
+    "intro": "In ordine, dalla libreria, con i minuti per questo prodotto (versione {revision}).",
     "filtered": "Solo {department}: il riquadro sopra filtra.",
     "showAll": "Mostra ogni reparto",
     "add": "Aggiungi operazioni",
@@ -1203,7 +1204,7 @@
     "moveDown": "Sposta giù l’operazione {step}",
     "removeOne": "Togli l’operazione {step}",
     "removeTitle": "Togliere {step}?",
-    "removeBody": "Esce dal ciclo in bozza; le revisioni rilasciate mantengono il loro.",
+    "removeBody": "Esce dal ciclo in bozza; le versioni rilasciate mantengono il loro.",
     "removeFinal": "È l’operazione finale: il lotto si assegnerà alla scansionata precedente.",
     "addTitle": "Aggiungi operazioni dalla libreria",
     "search": "Cerca codice, nome, macchina o abilità",
@@ -1239,7 +1240,7 @@
       "body": "Il foglio si calcola dalla distinta per taglia e dai minuti del ciclo."
     },
     "noGrain": "Le cifre di costo non sono nel tuo ruolo: il foglio mostra quantità, minuti e ciò che manca.",
-    "estimate": "La revisione {revision} è una bozza: questo costo è una stima e può ancora cambiare.",
+    "estimate": "La versione {revision} è una bozza: questo costo è una stima e può ancora cambiare.",
     "colourway": "Variante",
     "size": "Taglia",
     "computed": "Calcolato il {date} · {currency}",
@@ -1253,7 +1254,7 @@
       "material": "Materiali",
       "labour": "Manodopera",
       "overhead": "Spese generali",
-      "change": "Rispetto alla rev {revision}"
+      "change": "Rispetto alla versione {revision}"
     },
     "up": "in più",
     "down": "in meno",
@@ -1336,8 +1337,8 @@
     "go": "Duplica",
     "source": "Copia di",
     "partsFrom": "Parti dalla",
-    "revision": "revisione {revision} ({status})",
-    "noRevision": "nessuna revisione ancora",
+    "revision": "versione {revision} ({status})",
+    "noRevision": "nessuna versione ancora",
     "code": "Nuovo codice",
     "refusedCode": "Questo codice è già usato o non è valido: scegline un altro.",
     "name": "Nome",
@@ -1351,13 +1352,13 @@
     "always": "Copiati sempre: identità, gamma taglie, DPI, dati doganali, tracciatura dei capi e le varianti attive. Non copiati: SKU (creati su richiesta), nomi per lingua.",
     "customerColourways_one": "{count} variante fatta per un solo cliente non viene copiata.",
     "customerColourways_other": "{count} varianti fatte per un solo cliente non vengono copiate.",
-    "linked": "La copia parte in bozza collegata all’originale: la sua revisione 1 e la sua cronologia dicono da dove è copiata.",
+    "linked": "La copia parte in bozza collegata all’originale: la sua versione 1 e la sua cronologia dicono da dove è copiata.",
     "skus": "Crea subito i suoi SKU",
     "skusHint_one": "Uno SKU per taglia della sua {count} variante; altrimenti dopo da Panoramica e varianti.",
     "skusHint_other": "Uno SKU per taglia di ognuna delle sue {count} varianti; altrimenti dopo da Panoramica e varianti.",
     "done": "{code} è un nuovo prodotto in bozza, copiato da {from}.",
-    "doneRevision": "Le sue parti vengono dalla revisione {revision} e sono nella sua revisione 1 (bozza).",
-    "doneNoRevision": "Nessuna parte richiedeva una revisione: avvia la revisione 1 nel suo studio.",
+    "doneRevision": "Le sue parti vengono dalla versione {revision} e sono nella sua versione 1 (bozza).",
+    "doneNoRevision": "Nessuna parte richiedeva una versione: avvia la versione 1 nel suo studio.",
     "copied": {
       "parts": "Parti copiate",
       "identityOnly": "Solo identità e varianti",
@@ -1370,7 +1371,7 @@
     },
     "notesTitle_one": "{count} cosa è stata lasciata fuori",
     "notesTitle_other": "{count} cose sono state lasciate fuori",
-    "doneNext": "Poi: controlla la copia, cambia ciò che è diverso, rilascia la sua revisione 1.",
+    "doneNext": "Poi: controlla la copia, cambia ciò che è diverso, rilascia la sua versione 1.",
     "part": {
       "BOM": "Distinta base",
       "MEASUREMENTS": "Misure (su misura)",
@@ -1380,16 +1381,16 @@
       "OPTIONS": "Opzioni"
     },
     "holds": {
-      "bom_one": "{count} riga della revisione {revision}, con taglie e colori",
-      "bom_other": "{count} righe della revisione {revision}, con taglie e colori",
-      "bomHidden": "Le righe di distinta della revisione (il tuo ruolo non ne legge il numero)",
-      "routing_one": "{count} fase della revisione {revision}, con minuti, punti di scansione e terzisti",
-      "routing_other": "{count} fasi della revisione {revision}, con minuti, punti di scansione e terzisti",
-      "routingHidden": "Le fasi del ciclo della revisione (il tuo ruolo non ne legge il numero)",
-      "label": "L’etichetta condivisa della revisione {revision}",
+      "bom_one": "{count} riga della versione {revision}, con taglie e colori",
+      "bom_other": "{count} righe della versione {revision}, con taglie e colori",
+      "bomHidden": "Le righe di distinta della versione (il tuo ruolo non ne legge il numero)",
+      "routing_one": "{count} fase della versione {revision}, con minuti, punti di scansione e terzisti",
+      "routing_other": "{count} fasi della versione {revision}, con minuti, punti di scansione e terzisti",
+      "routingHidden": "Le fasi del ciclo della versione (il tuo ruolo non ne legge il numero)",
+      "label": "L’etichetta condivisa della versione {revision}",
       "measurements": "Su misura ammesso, con il suo modello di misure",
-      "pictures_one": "{count} immagine del prodotto, delle varianti e della revisione, ognuna con una copia del file",
-      "pictures_other": "{count} immagini del prodotto, delle varianti e della revisione, ognuna con una copia del file"
+      "pictures_one": "{count} immagine del prodotto, delle varianti e della versione, ognuna con una copia del file",
+      "pictures_other": "{count} immagini del prodotto, delle varianti e della versione, ognuna con una copia del file"
     },
     "reason": {
       "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Impostazione prodotti › Scelte).",
@@ -1400,12 +1401,12 @@
         "MEASUREMENTS": "Non nel tuo ruolo."
       },
       "notMtm": "{code} non è su misura.",
-      "noRevision": "{code} non ha ancora revisioni: niente da copiare.",
-      "noLines": "La revisione {revision} non ha righe di distinta.",
-      "noSteps": "La revisione {revision} non ha fasi di ciclo.",
+      "noRevision": "{code} non ha ancora versioni: niente da copiare.",
+      "noLines": "La versione {revision} non ha righe di distinta.",
+      "noSteps": "La versione {revision} non ha fasi di ciclo.",
       "ownLabel": "L’etichetta {label} è propria di {code}: creane una per la copia in Conformità › Etichette e marcature.",
       "retiredLabel": "L’etichetta {label} è ritirata.",
-      "noLabel": "La revisione {revision} non indica un’etichetta del capo.",
+      "noLabel": "La versione {revision} non indica un’etichetta del capo.",
       "other": "Ora non si può copiare.",
       "noPictures": "{code} non ha ancora immagini."
     },
@@ -1419,8 +1420,8 @@
       "lines_one": "{count} riga di distinta di una variante lasciata fuori non è stata copiata.",
       "lines_other": "{count} righe di distinta di varianti lasciate fuori non sono state copiate.",
       "other": "Qualcos’altro è stato lasciato fuori: lo dice la cronologia della copia.",
-      "pictures_one": "{count} immagine di un’altra revisione o di una variante lasciata fuori non è stata copiata.",
-      "pictures_other": "{count} immagini di altre revisioni o di varianti lasciate fuori non sono state copiate."
+      "pictures_one": "{count} immagine di un’altra versione o di una variante lasciata fuori non è stata copiata.",
+      "pictures_other": "{count} immagini di altre versioni o di varianti lasciate fuori non sono state copiate."
     },
     "held": {
       "reading": "Lettura di cosa può prendere la copia.",
@@ -1502,13 +1503,13 @@
   },
   "typeChange": {
     "title": "Modifiche che possono richiedere l'organismo notificato",
-    "introDraft": "Cosa cambia la revisione bozza {revision} in pelle esterna, spessore, modello di protezione, cuciture o fodera rispetto al tipo approvato da un certificato (Reg. (UE) 2016/425 Allegato V 7.2).",
-    "introReleased": "Cosa ha cambiato la revisione {revision} in pelle esterna, spessore, modello di protezione, cuciture o fodera rispetto al tipo approvato da un certificato (Reg. (UE) 2016/425 Allegato V 7.2).",
+    "introDraft": "Cosa cambia la versione bozza {revision} in pelle esterna, spessore, modello di protezione, cuciture o fodera rispetto al tipo approvato da un certificato (Reg. (UE) 2016/425 Allegato V 7.2).",
+    "introReleased": "Cosa ha cambiato la versione {revision} in pelle esterna, spessore, modello di protezione, cuciture o fodera rispetto al tipo approvato da un certificato (Reg. (UE) 2016/425 Allegato V 7.2).",
     "failed": "Non è stato possibile leggere le modifiche rispetto al tipo certificato.",
     "banner": {
-      "found": "Rispetto a {number} (organismo notificato {body}, il tipo della revisione {compared}): può richiedere l'organismo notificato.",
-      "reviewed": "Rispetto a {number} (organismo notificato {body}, il tipo della revisione {compared}): esaminata in Conformità.",
-      "held": "Rispetto a {number} (organismo notificato {body}, il tipo della revisione {compared}): la sua etichetta con la classe è bloccata finché non è registrata la risposta."
+      "found": "Rispetto a {number} (organismo notificato {body}, il tipo della versione {compared}): può richiedere l'organismo notificato.",
+      "reviewed": "Rispetto a {number} (organismo notificato {body}, il tipo della versione {compared}): esaminata in Conformità.",
+      "held": "Rispetto a {number} (organismo notificato {body}, il tipo della versione {compared}): la sua etichetta con la classe è bloccata finché non è registrata la risposta."
     },
     "list": "Cosa è cambiato rispetto a {number}",
     "to": "diventa",
@@ -1529,16 +1530,16 @@
       "REFUSED": "Rifiutata: nuovo esame",
       "NOT_NEEDED": "Non necessaria"
     },
-    "labelHeld": "I capi di questa revisione non stampano l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
+    "labelHeld": "I capi di questa versione non stampano l'etichetta con la classe finché non è registrata la risposta dell'organismo notificato.",
     "labelFree": "L'etichetta con la classe si stampa.",
-    "atRelease": "Al rilascio la Conformità ne riceve un esame; fino alla risposta questa revisione non stampa l'etichetta con la classe.",
+    "atRelease": "Al rilascio la Conformità ne riceve un esame; fino alla risposta questa versione non stampa l'etichetta con la classe.",
     "law": "La Conformità decide con l'organismo notificato; il certificato è in Conformità › Certificati.",
     "held": {
       "task": "Il tuo ruolo non crea attività su un prodotto."
     },
     "task": {
-      "title": "Verificare con l'organismo notificato le modifiche di {code} revisione {revision}",
-      "description": "La revisione {revision} cambia il tipo che il certificato {number} (organismo notificato {body}) ha approvato con la revisione {compared}:",
+      "title": "Verificare con l'organismo notificato le modifiche di {code} versione {revision}",
+      "description": "La versione {revision} cambia il tipo che il certificato {number} (organismo notificato {body}) ha approvato con la versione {compared}:",
       "step1": "Decidere se informare l'organismo notificato {body}",
       "step2": "Registrare la decisione nella scheda Rinnovi del certificato"
     }
@@ -1546,7 +1547,7 @@
   "pieces": {
     "title": "Pezzi del cartamodello",
     "table": "Pezzi del cartamodello",
-    "intro": "I pezzi da cui si taglia un capo della revisione {revision}: quanti di ciascuno, la riga di distinta da cui viene, la scelta di pelle minima per ciascuno, il verso e le taglie. Ogni cella si salva da sola.",
+    "intro": "I pezzi da cui si taglia un capo della versione {revision}: quanti di ciascuno, la riga di distinta da cui viene, la scelta di pelle minima per ciascuno, il verso e le taglie. Ogni cella si salva da sola.",
     "rule": "Qualità dove si vede, resa dove non si vede: ai pezzi in vista (davanti, collo, maniche) una scelta buona; i pezzi nascosti (paramonture, sottocollo, sacchi tasca) possono prendere qualsiasi scelta. Il banco di taglio avvisa quando una pelle è sotto la scelta di un pezzo.",
     "loading": "Lettura dei pezzi del cartamodello…",
     "failed": "Impossibile leggere i pezzi del cartamodello",
@@ -1637,18 +1638,18 @@
       "title_other": "{count} cose da guardare"
     },
     "issue": {
-      "SIZE_NOT_IN_RANGE": "{piece} indica {sizes}, non più nella gamma del prodotto: una nuova revisione toglie quelle taglie.",
+      "SIZE_NOT_IN_RANGE": "{piece} indica {sizes}, non più nella gamma del prodotto: una nuova versione toglie quelle taglie.",
       "GRADE_NOT_LEATHER": "{piece} ha una scelta minima ma non si taglia da una riga di pelle: il banco di taglio non può controllarla.",
-      "GRADE_RETIRED": "{piece}: la scelta {grade} è ritirata. Qui resta; una nuova revisione copia il pezzo senza.",
+      "GRADE_RETIRED": "{piece}: la scelta {grade} è ritirata. Qui resta; una nuova versione copia il pezzo senza.",
       "LEATHER_LINE_NO_PIECES": "La riga {line} è pelle e nessun pezzo la indica: si può tagliare da qualsiasi scelta."
     },
     "empty": {
       "title": "Nessun pezzo",
       "body": "Aggiungi i pezzi del cartamodello, con la scelta di pelle minima per ciascuno.",
-      "frozen": "Questa revisione non ha pezzi del cartamodello."
+      "frozen": "Questa versione non ha pezzi del cartamodello."
     },
     "dialog": {
-      "addTitle": "Aggiungi un pezzo alla revisione {revision}",
+      "addTitle": "Aggiungi un pezzo alla versione {revision}",
       "editTitle": "{piece}",
       "add": "Aggiungi pezzo",
       "save": "Salva",
@@ -1663,17 +1664,17 @@
       "title_other": "Togliere {count} pezzi?",
       "confirm_one": "Togli {count} pezzo",
       "confirm_other": "Togli {count} pezzi",
-      "body": "Esce dall'elenco della revisione {revision}. Per riaverlo, aggiungilo di nuovo."
+      "body": "Esce dall'elenco della versione {revision}. Per riaverlo, aggiungilo di nuovo."
     },
     "held": {
       "noManage": "Il tuo ruolo può vedere i pezzi del cartamodello, non modificarli.",
-      "frozen": "Questa revisione è bloccata: modifica i pezzi nella sua revisione in bozza.",
+      "frozen": "Questa versione è bloccata: modifica i pezzi nella sua versione in bozza.",
       "bulkNotLeather": "Non su una riga di pelle: {pieces}. La scelta minima è una regola della pelle."
     },
     "problem": {
       "nameBlank": "Dai un nome al pezzo.",
       "nameLong": "Al massimo 80 caratteri.",
-      "nameTaken": "Un altro pezzo di questa revisione ha questo nome.",
+      "nameTaken": "Un altro pezzo di questa versione ha questo nome.",
       "quantity": "Un numero intero da 1 a 99.",
       "gradeNotLeather": "La scelta minima è una regola della pelle: scegli prima una riga di pelle.",
       "grain": "Scegli un verso.",
@@ -1700,6 +1701,6 @@
   },
   "anyway": {
     "change": "Cambia comunque",
-    "start": "Avvia comunque la revisione"
+    "start": "Avvia comunque la versione"
   }
 }

@@ -18,6 +18,7 @@ import { PARTY_SCOPE } from '../../parties/store'
 import { priceChecksOf } from '../brand-prices/columns'
 import { officeContextOf } from './access'
 import { ownOrdersOf } from './on-the-order'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns' // step 5c
 import { whereOf } from './orders'
 import { dayOrNull, LEFT, type Reader } from './store'
@@ -122,14 +123,13 @@ async function collectOf(db: Reader, orders: readonly { readonly id: string; rea
     const named = [...new Set(milestones.flatMap((step) => (step.depositRequestId ? [step.depositRequestId] : [])))]
     const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: { in: ids } }, ...(named.length > 0 ? [{ id: { in: named } }] : [])] }, select: { id: true, orderId: true, status: true, amount: true, dueDate: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const requestOf = new Map(requests.map((request) => [request.id, request]))
-    const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((request) => request.id) } }, _sum: { amount: true } }) : []
-    const paid = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+    const paid = await paidOnDeposits(db, requests.map((request) => request.id))
     const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
     const money = await orderMoneyFactsOf(db, ids, lines)
     const namedSet = new Set(named)
     for (const order of chunk) {
       const parts = orderMoneyPartsOf(money.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status }))
-      const goodsMoney = parts.paid - money.depositsPaidOf(order.id) + parts.writtenOff
+      const goodsMoney = money.goodsMoneyOf(order.id, parts)
       const invoiced = money.invoicesOf(order.id).length > 0
       const own = milestones.filter((step) => step.orderId === order.id)
       const coverage = coverageOf(

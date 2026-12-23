@@ -146,6 +146,10 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-GB29 (G221): a pre-production gate marked done, or started before, to its owner ({record}: the order's number).
   'notifications.planning.gatePassed': { en: 'A gate you own on order {record} was marked done', it: 'Un gate di cui sei responsabile sull’ordine {record} è stato segnato come fatto' },
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
+  // The customer answered to the piece that was made first (modules/production/one-first/notices.ts): to who made it and who prints the rest
+  // ({record}: the order's number).
+  'notifications.production.firstYes': { en: 'The customer said yes to the first piece of order {record}: make the rest', it: 'Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto' },
+  'notifications.production.firstChange': { en: 'The customer wants a change on the first piece of order {record}', it: 'Il cliente vuole un cambio sul primo pezzo dell’ordine {record}' },
   // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
   // missing, or to who may release it as the second person ({record}: the basket's code).
   'notifications.quality.releaseDeclaration': { en: 'Basket {record} passed its check. The EU declaration is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto' },
@@ -173,6 +177,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.partners.linkAsked': { en: 'Somebody asks for a new link for {title} of {record}: send it only to the number or address you know', it: 'È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci' },
   'notifications.partners.triesEnded': { en: 'Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost', it: 'Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono' },
   'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
+  // An office login (platform/auth/office/notices.ts), to the person who sent the link ({title}: whose login).
+  'notifications.logins.codeTries': { en: 'Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail', it: 'Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the

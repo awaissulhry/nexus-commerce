@@ -242,7 +242,7 @@ export async function endFloorQuestion(caller: CommandCaller, callId: string, ca
 
 // ---- the handlers -------------------------------------------------------------------------------------------------------------------
 
-const ORDER_PAY_EVENTS = ['sales_order.created', 'sales_order.status_changed', 'sales_order.schedule_changed', 'deposit_request.created_for_order', 'deposit_request.waived', 'payment.deposit_paid', 'payment_notice.sent', 'payment_notice.answered'] as const
+const ORDER_PAY_EVENTS = ['sales_order.created', 'sales_order.status_changed', 'sales_order.schedule_changed', 'deposit_request.created_for_order', 'deposit_request.waived', 'payment.deposit_paid', 'payment_notice.sent', 'payment_notice.taken_back', 'payment_notice.answered'] as const
 const CALL_DONE = new Set(['SOLVED', 'CANCELLED'])
 
 export function askHandlers(): EventHandler[] {

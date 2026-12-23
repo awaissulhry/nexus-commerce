@@ -174,7 +174,7 @@ function RowTags({ row }: { readonly row: WaitingRow }) {
       {row.onHold ? <Tag tone="danger">{t('tag.onHold')}</Tag> : null}
       {row.late ? <Tag tone="warning">{t('tag.late')}</Tag> : null}
       {row.state === 'SECOND_PERSON' ? <Tag tone="info">{t('tag.second')}</Tag> : row.state === 'RELEASE' ? <Tag tone="warning">{t('tag.release')}</Tag> : null}
-      {kind === 'PAGE' ? <Tag>{t(row.way.why === 'PART' ? 'tag.part' : 'tag.page')}</Tag> : null}
+      {kind === 'PAGE' ? <Tag tone={row.way.why === 'PART' ? undefined : 'warning'}>{t(row.way.why === 'PART' ? 'tag.part' : row.way.why === 'PASSED_CHECK' ? 'tag.release' : row.way.why === 'OLD_RELEASE' ? 'tag.page' : 'tag.final')}</Tag> : null}
     </>
   )
 }

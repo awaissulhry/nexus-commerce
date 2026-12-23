@@ -27,7 +27,8 @@
     "RESTRICTED": "Riservato",
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
-    "REMAKE": "Rifacimento"
+    "REMAKE": "Rifacimento",
+    "DESIGN_BEFORE": "Approvata: l’immagine precedente"
   },
   "people": {
     "button": "Persone",
@@ -498,8 +499,10 @@
       "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
-      "CHANGE": "Grafica: il cliente chiede una modifica"
-    }
+      "CHANGE": "Grafica: il cliente chiede una modifica",
+      "BEFORE": "Il sì era per l’immagine precedente"
+    },
+    "again": "Chiedi di nuovo…"
   },
   "factoryPeople": {
     "title": "Persone della fabbrica",
@@ -661,8 +664,11 @@
       "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "waitsRelease": "Ogni pezzo è fatto. Manca il rilascio della qualità.",
+      "waitsFinal": "Tutti i capi sono fatti. Manca il controllo finale.",
       "releases_one": "{count} cesto attende il rilascio della qualità.",
       "releases_other": "{count} cesti attendono il rilascio della qualità.",
+      "finals_one": "{count} capo aspetta il controllo finale del suo ordine.",
+      "finals_other": "{count} capi aspettano il controllo finale del loro ordine.",
       "openCheck": "Apri Controllo qualità",
       "lead": "{now} → poi {next}{since}.",
       "leadOnly": "Ora in {now}.",
@@ -969,7 +975,8 @@
         "NONE": "Non inviata per l’approvazione",
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
-        "CHANGE": "Il cliente chiede una modifica"
+        "CHANGE": "Il cliente chiede una modifica",
+        "BEFORE": "Il sì era per l’immagine precedente"
       },
       "chat": "Modifica della grafica: apri la chat"
     },
@@ -1128,7 +1135,7 @@
       "OFFICE": "Tu, su questo ordine",
       "DECIDER": "La seconda persona, nelle Approvazioni"
     },
-    "noList": "Manca la lista dei materiali: nessuno può dire cosa manca",
+    "noList": "Non c’è ancora una distinta dei materiali: nessuno può dire cosa manca. Scrivila nella pagina del prodotto.",
     "reading": "Controlliamo che cos’altro serve…",
     "notRead": "Non abbiamo potuto controllare che cos’altro serve. La finestra di stampa lo chiede di nuovo."
   },

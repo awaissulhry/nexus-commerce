@@ -23,7 +23,7 @@ plugGateCheck(LABEL_RULE_CHECK_KEYS, { kinds: ['LABEL', 'DECLARATION'], market: 
     context.subject?.type === 'WorkOrder' ? await context.db.workOrder.findUnique({ where: { id: context.subject.id }, select: { id: true, styleRevisionId: true } }) : null
   // One answer per colourway, size and market (several targets may share one).
   const answers = new Map<string, LabelRulesAnswer>()
-  const keyOf = (target: GateTarget) => `${target.colourwayId ?? ''}|${target.size ?? ''}|${target.market?.code ?? ''}`
+  const keyOf = (target: GateTarget) => `${target.colourwayId ?? ''}|${target.size ?? ''}|${target.madeToMeasure === true}|${target.measurementProfileId ?? ''}|${target.market?.code ?? ''}`
   for (const target of context.targets) {
     const key = keyOf(target)
     if (answers.has(key)) continue
@@ -35,6 +35,8 @@ plugGateCheck(LABEL_RULE_CHECK_KEYS, { kinds: ['LABEL', 'DECLARATION'], market: 
         styleRevisionId: workOrder?.styleRevisionId ?? null,
         colourwayId: target.colourwayId,
         size: target.size,
+        madeToMeasure: target.madeToMeasure,
+        measurementProfileId: target.measurementProfileId,
         workOrderId: workOrder?.id ?? null,
         marketCode: target.market?.code ?? null,
         day: context.day,

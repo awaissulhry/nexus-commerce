@@ -33,6 +33,7 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { markDepositPaid } from '../deposits/deposits'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { followDepositInCommand, getSchedule, handStepIdsOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
 
@@ -92,8 +93,7 @@ const REQUEST_SELECT = { id: true, kind: true, status: true, amount: true, dueDa
 async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
   const rows = await readMilestones(db, order.id)
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: REQUEST_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } }) : []
-  const paidOf = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+  const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
   const left = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), shippedAt: { not: null } }, select: { id: true } })
   const facts: PlannerFacts = {
     order: { status: order.status, gross: order.grossAmount, goodsLeft: left !== null, paymentTermsId: order.paymentTermsId },
@@ -278,7 +278,7 @@ async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRe
   const resolve = (ref: string | null): string | null => (ref === null ? null : (made.get(ref) ?? ref))
   const requestRows = new Map(read.requests.map((row) => [row.id, row]))
   // 1. The requests made, with the customer's fiscal decision now.
-  const profile = plan.newRequests.length > 0 ? await profileNow(tx, order.partyId, now) : null
+  const profile = plan.newRequests.length > 0 ? await profileNow(tx, order.partyId, now, order.companyId) : null
   for (const planned of plan.newRequests) {
     const id = newId()
     const fiscal = depositFiscalOf(planned.kind as DepositKind, profile)

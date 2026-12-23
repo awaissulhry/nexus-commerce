@@ -74,6 +74,7 @@ export function UsersPage() {
   const inviteKeys = useRef(new Map<string, string>())
   // owr-b-95: the links to give by hand, while the invite window is open (a press again answers link_given): never kept.
   const inviteLinks = useRef(new Map<string, string>())
+  const inviteCodes = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
   // "Add a worker" starts with the first site, so it opens when they are read.
   const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? whenRead<UsersDialog>('add-worker', sites) : null
@@ -133,6 +134,7 @@ export function UsersPage() {
     setWorkerMade(null)
     inviteKeys.current.clear()
     inviteLinks.current.clear()
+    inviteCodes.current.clear()
     workerKey.current = null
     if (dialog) go({})
   }
@@ -152,8 +154,13 @@ export function UsersPage() {
         try {
           const answer = await guard('stepUp.sentence.invite', () => invite(api, { email, displayName: person.name.trim(), locale: draft.locale, roles: roleInputs }, key))
           if (answer.link) inviteLinks.current.set(email.toLowerCase(), answer.link)
+          if (answer.code) inviteCodes.current.set(email.toLowerCase(), answer.code)
+          const code = answer.code ?? (answer.delivery === 'already_sent' ? inviteCodes.current.get(email.toLowerCase()) : undefined)
+          const codeGone = answer.codeGone === true && !code
+          // Nothing went, or its code is lost: the next press is a new invitation, not a repeat of this one.
+          if (codeGone || answer.delivery === 'not_sent') inviteKeys.current.delete(email.toLowerCase())
           const link = answer.link ?? (answer.delivery === 'link_given' ? inviteLinks.current.get(email.toLowerCase()) : undefined)
-          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
+          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(code ? { code } : {}), ...(codeGone ? { codeGone } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })
@@ -168,7 +175,8 @@ export function UsersPage() {
     void load()
     // owr-b-94: "sent" only when every link reached the mail; a not-sent one stays in the dialog's results with why.
     // owr-b-95: a link to give by hand keeps the window open too, so it can be copied.
-    if (results.every(inviteWent) && !results.some(inviteByHand)) {
+    // The same for a code to tell: it is shown once.
+    if (results.every(inviteWent) && !results.some((result) => inviteByHand(result) || result.code || result.codeGone)) {
       setNotice({ key: 'users.invite.done', tone: 'success', params: { count: results.length } })
       closeDialog()
       return true

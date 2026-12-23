@@ -1,5 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { presetDeadline, type InvoiceDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { companiesAbroad } from '../abroad'
 import type { Reader } from '../store'
 import { presetsOf, type DdtRow } from './store'
 
@@ -9,9 +10,10 @@ import { presetsOf, type DdtRow } from './store'
  * the 15th of the next month (TD24), a per-shipment customer's its 12 days (TD01), then the 15th once they passed
  * (factory-domain from-shipment/deadlines presetDeadline). The one place the date is read: the shipped-not-invoiced list,
  * the deferred invoices due, and the date timers of B-W2a-33's INVOICE_DEADLINE rule (platform/alerts/evaluators.ts) count
- * down to it.
+ * down to it. A company outside Italy has none: the days are Italian law.
  */
-export async function ddtDeadlines(db: Reader, ddts: readonly Pick<DdtRow, 'id' | 'number' | 'date' | 'partyId'>[], today: BusinessDate): Promise<Map<string, InvoiceDeadline>> {
+export async function ddtDeadlines(db: Reader, ddts: readonly Pick<DdtRow, 'id' | 'number' | 'date' | 'partyId' | 'companyId'>[], today: BusinessDate): Promise<Map<string, InvoiceDeadline>> {
   const presets = await presetsOf(db, ddts.map((ddt) => ddt.partyId))
-  return new Map(ddts.map((ddt) => [ddt.id, presetDeadline(ddt, presets.get(ddt.partyId)?.preset ?? 'TD01', today)]))
+  const abroad = await companiesAbroad(db, ddts.map((ddt) => ddt.companyId))
+  return new Map(ddts.filter((ddt) => !abroad.has(ddt.companyId)).map((ddt) => [ddt.id, presetDeadline(ddt, presets.get(ddt.partyId)?.preset ?? 'TD01', today)]))
 }

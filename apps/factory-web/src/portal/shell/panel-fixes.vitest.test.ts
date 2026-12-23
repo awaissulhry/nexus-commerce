@@ -59,7 +59,8 @@ describe('item 10 — on a phone the band\'s ⋯ stays on the band\'s line (S4\'
   // question") is the right side's only part, as the design case below (Returns & claims, a title only, the area's pages button).
   it('a band whose right side holds only its ⋯ says so; a band with buttons and no ⋯ does not', () => {
     expect(draw('po4-sub-sidebar')).toContain('class="fw-pband-actions is-more-only"')
-    for (const page of ['../customer/prices/sheet/PricesPage.tsx', '../customer/prices/agreed/AgreedPricesPage.tsx']) expect(read(page)).toMatch(/usePortalBand\(\{ title: t\([^)]*\) \}\)/)
+    // The two sides of the prices set a title and their tabs, no button.
+    expect(read('../customer/prices/band.ts')).not.toContain('actions:')
     const order = drawRecord('overview')
     expect(order).toContain('class="fw-pband-actions"')
     expect(order).not.toContain('is-more-only')

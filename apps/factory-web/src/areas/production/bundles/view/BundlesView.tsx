@@ -112,7 +112,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
         data.lastScan ? (
           <span className="fw-pr-cell">
             <span>{formatDateTime(data.lastScan.at, { locale })}</span>
-            <span className="fw-pr-cell-sub">{[data.lastScan.operation ? `${data.lastScan.operation.seq} ${data.lastScan.operation.code}` : null, data.lastScan.station?.code].filter(Boolean).join(' · ')}</span>
+            <span className="fw-pr-cell-sub">{[data.lastScan.operation?.name ?? null, data.lastScan.station?.code].filter(Boolean).join(' · ')}</span>
           </span>
         ) : (
           <span>{t('col.noScan')}</span>

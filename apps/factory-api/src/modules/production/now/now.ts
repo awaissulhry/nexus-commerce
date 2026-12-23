@@ -1,3 +1,4 @@
+import { sameThing } from '@nexus/factory-domain/production/one-first/rules'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -18,7 +19,7 @@ import { teamFaces } from '../../people/teams/faces'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import type { BasketFact, BoardDepartment } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
-import { orderPicturesOf, pictureViews } from '../baskets/pictures'
+import { orderLooksOf, pictureViews } from '../baskets/pictures'
 import { callWall, officeOf } from '../calls/access'
 import { CALL_COLUMNS, callViews, placeLocalesOf } from '../calls/store'
 import { orderLatesOf } from '../order-teams/late'
@@ -48,6 +49,12 @@ const CALLS_MAX = 200
 
 const dayOf = (date: Date | null): BusinessDate | null => (date ? date.toISOString().slice(0, 10) : null)
 const lookOf = (department: BoardDepartment) => ({ id: department.id, number: department.number, name: department.name, shortName: department.shortName, tone: department.tone, icon: department.icon, nameI18n: { ...department.nameI18n } })
+
+/** The pieces of an order that is not started that wait for no first piece: of another product or colour (one-first/rules sameThing). */
+function notWaiting(lines: readonly { readonly id: string; readonly quantity: number; readonly styleId: string; readonly colourwayId: string }[], firsts: readonly { readonly salesOrderLineId: string }[]): number {
+  const spoken = new Set(lines.filter((line) => firsts.some((first) => first.salesOrderLineId === line.id)).map(sameThing))
+  return firsts.length === 0 ? 0 : lines.filter((line) => !spoken.has(sameThing(line))).reduce((sum, line) => sum + line.quantity, 0)
+}
 
 /** The later of two "late"s of a piece of work with no order: a day that is over goes first, then the most days. */
 function worstLate(lates: readonly (Late | null)[]): Late | null {
@@ -89,7 +96,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
     // No file right is asked: `orders` holds only what this reader's right to the work orders reaches (./facts.ts: site, company and customer).
-    const pictures = await pictureViews(systemView(caller), await orderPicturesOf(db, orders.map((order) => order.id)))
+    const pictures = await pictureViews(systemView(caller), await orderLooksOf(db, orders.map((order) => ({ id: order.id, lineId: order.lines[0]?.id ?? null }))))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
     const teamFacts = await teamFactsOf(db, faces, today)
@@ -175,7 +182,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         calls: about.map((call) => toUtcIso(call.sentAt)),
         floorDays: mostFloorDays(says.map((warning) => warning.days)),
         late,
-        first: order ? (firsts.get(order.id)?.step ?? null) : null,
+        first: order ? (firsts.get(order.id)?.[0]?.step ?? null) : null,
         started: order === null || order.prints.length > 0 || works.length > 0 || order.status !== 'CONFIRMED',
         noTeam: order !== null && order.orderTeams.length === 0 && teams.some((team) => siteId === null || team.siteId === siteId),
         givesToPeople: siteId !== null && hands.naming.has(siteId),
@@ -209,7 +216,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         calls: about.map(callRow),
         lates: [...says, ...(says.length === 0 && answered && open.length > 0 ? [answered] : [])].map((warning) => ({ id: warning.id, version: warning.version, days: warning.days, reason: warning.reason, state: warning.state, at: toUtcIso(warning.createdAt), by: nameAt(warning.siteId, warning.workerId) })),
         holds: holdRows.map((hold: HoldNow) => ({ workOrderId: hold.workOrderId, holdId: hold.holdId, version: hold.version, kind: hold.kind, words: hold.words, since: toUtcIso(hold.since) })),
-        first: order && firsts.has(order.id) ? { id: firsts.get(order.id)!.id, version: firsts.get(order.id)!.version, step: firsts.get(order.id)!.step, note: firsts.get(order.id)!.note, other: firsts.get(order.id)!.other } : null,
+        firsts: order ? (firsts.get(order.id) ?? []).map(({ id, version, step, note, other, ask, lost, label, size }) => ({ id, version, step, note, other, ask, lost, label, size })) : [],
+        others: order && order.prints.length === 0 ? notWaiting(order.lines, firsts.get(order.id) ?? []) : 0,
         teams: (order?.orderTeams ?? []).map((row) => ({ id: row.team.id, name: row.team.name })),
         workOrders: works.map((row) => ({ id: row.id, number: row.number, version: row.version, held: row.status === 'ON_HOLD', shared: row.orderIds.length > 1 })),
       }

@@ -36,7 +36,7 @@
       "noRight": "You can view the pictures, not change them.",
       "noUpload": "Your role cannot send files: you can arrange the pictures and add the product’s picture files.",
       "archived": "The product is archived: its pictures are read-only until it is reactivated.",
-      "rule": "The product’s edit rule does not allow changes in its state: move the product or start a revision first."
+      "rule": "The product’s edit rule does not allow changes in its state: move the product or start a version first."
     },
     "empty": {
       "title": "No pictures",
@@ -51,9 +51,9 @@
     "calloutCount_one": "{count} callout",
     "calloutCount_other": "{count} callouts",
     "main": "Main picture",
-    "revision": "Revision {revision}",
+    "revision": "Version {revision}",
     "notInPdf": "Not in the tech pack PDF (a JPEG or PNG up to 4 MB goes in)",
-    "frozen": "Revision {revision} is released: this picture keeps what it shows. Move it or make it the main one; for a change, add a picture to the draft revision.",
+    "frozen": "Version {revision} is released: this picture keeps what it shows. Move it or make it the main one; for a change, add a picture to the draft version.",
     "menu": {
       "view": "Open full size",
       "main": "Make it the main picture",
@@ -66,7 +66,7 @@
       "edit": "Details…",
       "remove": "Remove…",
       "label": "Actions for {name}",
-      "editFrozen": "Only its side changes: revision {revision} is released"
+      "editFrozen": "Only its side changes: version {revision} is released"
     },
     "kind": {
       "SKETCH": "Sketch",
@@ -82,10 +82,10 @@
       "kind": "What it is",
       "colourway": "Colourway",
       "noColourway": "No colourway in particular",
-      "revision": "Revision",
-      "revisionHint": "A picture of a draft revision is frozen with it at release.",
-      "noRevision": "The product, whatever the revision",
-      "draftRevision": "Revision {revision} (draft)",
+      "revision": "Version",
+      "revisionHint": "A picture of a draft version is frozen with it at release.",
+      "noRevision": "The product, whatever the version",
+      "draftRevision": "Version {revision} (draft)",
       "caption": "Caption",
       "captionHint": "What it shows, up to {max} characters.",
       "side": "Side it shows"
@@ -94,7 +94,7 @@
       "title": "Picture details",
       "save": "Save details",
       "captionLong": "A caption has up to {max} characters on one line",
-      "frozen": "Revision {revision} is released: only the side changes here."
+      "frozen": "Version {revision} is released: only the side changes here."
     },
     "viewer": {
       "position": "Picture {at} of {of}",
@@ -147,7 +147,7 @@
       "BACK": "Shown as the back on the floor’s basket, the order’s pictures and the product sheet: for its colourway, or for every colour when it has none.",
       "DETAIL": "A detail: it stays in the gallery and is never shown as the front or the back."
     },
-    "sideMoves": "{name} is the {side} of this colourway and revision now: saving moves the mark to this picture."
+    "sideMoves": "{name} is the {side} of this colourway and version now: saving moves the mark to this picture."
   },
   "styles": {
     "gallery": {
@@ -158,9 +158,9 @@
   "patterns": {
     "title": "Pattern files",
     "failed": "Couldn’t load the pattern files",
-    "noRevision": "Start a revision: pattern files belong to a revision.",
+    "noRevision": "Start a version: pattern files belong to a version.",
     "loading": "Loading the pattern files…",
-    "intro": "Revision {revision} ({status}) · patterns, markers and CAD files per size range (DXF-AAMA, Lectra, Gerber)",
+    "intro": "Version {revision} ({status}) · patterns, markers and CAD files per size range (DXF-AAMA, Lectra, Gerber)",
     "revisionStatus": {
       "DRAFT": "draft",
       "RELEASED": "released",
@@ -175,10 +175,10 @@
       "OTHER": "Other file"
     },
     "kindHint": {
-      "PATTERN": "The pattern pieces: the revision’s specification, frozen at release.",
-      "MARKER": "A lay plan (nest) for a cut; can be added to a released revision.",
+      "PATTERN": "The pattern pieces: the version’s specification, frozen at release.",
+      "MARKER": "A lay plan (nest) for a cut; can be added to a released version.",
       "CAD": "A CAD drawing of the garment: the specification, frozen at release.",
-      "OTHER": "Any other file of the revision (a plot, a note)."
+      "OTHER": "Any other file of the version (a plot, a note)."
     },
     "format": {
       "DXF_AAMA": "DXF-AAMA",
@@ -211,7 +211,7 @@
     },
     "add": {
       "button": "Add pattern file",
-      "title": "Add a pattern file to revision {revision}",
+      "title": "Add a pattern file to version {revision}",
       "subtitle": "DXF (AAMA), HP-GL plot or PDF, up to 200 MB, sent in parts",
       "send": "Send and add",
       "pickFirst": "Pick the file first",
@@ -224,8 +224,8 @@
     "bulk": {
       "remove_one": "Remove {count}",
       "remove_other": "Remove {count}",
-      "frozen_one": "{count} of them is a pattern or CAD file of released revision {revision}",
-      "frozen_other": "{count} of them are pattern or CAD files of released revision {revision}"
+      "frozen_one": "{count} of them is a pattern or CAD file of released version {revision}",
+      "frozen_other": "{count} of them are pattern or CAD files of released version {revision}"
     },
     "banner": {
       "noRight": "You can view the pattern files, not change them.",
@@ -233,22 +233,22 @@
       "archived": "The product is archived: its pattern files are read-only until it is reactivated.",
       "rule": "The product’s edit rule does not allow changes in its state."
     },
-    "frozenKinds": "Revision {revision} is released: its pattern and CAD files stay as they are; markers and other files can still be added.",
+    "frozenKinds": "Version {revision} is released: its pattern and CAD files stay as they are; markers and other files can still be added.",
     "held": {
       "noRight": "Your role can view the pattern files, not change them",
       "noUpload": "Your role cannot send files",
       "archived": "The product is archived: reactivate it first",
       "rule": "The product’s edit rule does not allow it in this state",
       "offline": "Offline: the pattern files change once the connection is back",
-      "frozen": "Revision {revision} is released: no new pattern or CAD file"
+      "frozen": "Version {revision} is released: no new pattern or CAD file"
     },
-    "frozenRow": "A pattern or CAD file of released revision {revision} does not change",
-    "table": "Pattern files of the revision",
+    "frozenRow": "A pattern or CAD file of released version {revision} does not change",
+    "table": "Pattern files of the version",
     "count_one": "{count} file",
     "count_other": "{count} files",
     "empty": {
       "title": "No pattern files yet",
-      "body": "Add the pattern, the markers or the CAD drawing of this revision."
+      "body": "Add the pattern, the markers or the CAD drawing of this version."
     },
     "field": {
       "kind": "Kind",
@@ -283,7 +283,7 @@
       "title_other": "Remove {count} pattern files?",
       "confirm_one": "Remove {count}",
       "confirm_other": "Remove {count}",
-      "body": "The files and their versions stay among the revision’s files."
+      "body": "The files and older copies stay among the version’s files."
     },
     "notice": {
       "added": "{name} added.",
@@ -295,11 +295,11 @@
     "problem": {
       "write": "The change was not saved. Try again.",
       "moved": "Someone changed this file meanwhile: the list was read again.",
-      "state": "The revision changed meanwhile or the file is frozen: the list was read again.",
+      "state": "The version changed meanwhile or the file is frozen: the list was read again.",
       "invalid": "Something chosen is not valid: check the fields.",
       "gone": "The file is no longer there: the list was read again.",
       "read": "The pattern files could not be read. Try again.",
-      "readForbidden": "Your role does not read this revision’s pattern files."
+      "readForbidden": "Your role does not read this version’s pattern files."
     }
   },
   "pins": {

@@ -10,7 +10,8 @@ import type { Now, NowBasket, NowCall, NowHoldReason, NowPerson, NowRow, NowTeam
 
 export const NOW_NS = 'production-now'
 /** Its words, the hand acts' ("Do it anyway…"), the board's (the reasons of a move, the promise window) and the print windows'. */
-export const NOW_NAMESPACES = [NOW_NS, 'production-hand', 'hand-acts', 'production-baskets', 'production-one-first', 'purchasing-ask', 'purchasing-requests'] as const
+/** Every catalogue of the page and of what opens over it: the print sheet and its card, the picture of a piece, the departments' words. */
+export const NOW_NAMESPACES = [NOW_NS, 'production-hand', 'hand-acts', 'production-baskets', 'production-one-first', 'purchasing-ask', 'purchasing-requests', 'print-start', 'shipments', 'department', 'record-picture'] as const
 
 export const wordsIn = (words: Words, locale: string): string => (locale === 'it' ? words.it : (words.i18n[locale] ?? words.en)) || words.en || words.it
 
@@ -108,7 +109,7 @@ export function actFor(row: NowRow, rights: NowRights): Exclude<NowRow['act'], '
     ANSWER: rights.answer,
     START: rights.start && row.orderId !== null,
     REST: rights.start && row.orderId !== null,
-    FIRST: rights.promise && row.first !== null,
+    FIRST: rights.promise && row.firsts.length > 0,
     SHIP: false,
     LET_GO: rights.hold && liftable(row).length > 0,
     LATE: rights.promise && row.orderId !== null,

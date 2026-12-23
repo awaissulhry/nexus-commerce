@@ -174,7 +174,7 @@ async function writeRoute(tools: CommandTools, styleId: string, revisionId: stri
   const steps = route.map((entry) => {
     const stepId = entry.stepId === undefined ? undefined : same.step(entry.stepId)
     if (entry.stepId !== undefined && !stepId) throw new ConflictError('A department on the page is gone: load the product again.')
-    return { departmentId: entry.departmentId, ...(stepId ? { stepId } : {}) }
+    return { departmentId: entry.departmentId, ...(stepId ? { stepId } : {}), ...(entry.minutes === undefined ? {} : { minutes: entry.minutes }) }
   })
   const kept = new Set(steps.flatMap((step) => (step.stepId ? [step.stepId] : [])))
   const removed = (await tools.tx.routingOperation.findMany({ where: { revisionId }, select: { id: true, seq: true } })).filter((step) => !kept.has(step.id)).map((step) => step.seq)

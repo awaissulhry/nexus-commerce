@@ -24,7 +24,7 @@ export default defineStage({
       await context.setOffline(true)
       await press(make)
       await expect(page.getByText('3 tickets made here').first()).toBeVisible()
-      await expect(page.getByText(/No network: the bundles are saved on this tablet/).first()).toBeVisible()
+      await expect(page.getByText(words('floor-bundles')('tickets.offline')).first()).toBeVisible()
       expect(await waiting(page)).toBe(3)
       await flow.shot(page, 'bundles-offline')
       await context.setOffline(false)

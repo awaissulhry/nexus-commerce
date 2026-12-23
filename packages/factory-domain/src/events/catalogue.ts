@@ -103,6 +103,8 @@ import { events as safetyRecords } from '../safety-records/events'
 import { events as branding } from '../branding/events'
 // B-W2b-162: partner organisations and their people (portal settings, invitations, changes, access ending soon).
 import { events as partners } from '../partners/events'
+// The office's own logins (five wrong codes ended a mailed link).
+import { events as auth } from '../auth/events'
 // B-W2b-185: paying online (payment intents started and finished, the payment link sent).
 import { events as paymentIntents } from '../payment-intents/events'
 // B-W2b-176: the workshop's answers on its subcontract jobs (accepted, declined, a date answered, kit checked, progress, a send-back).
@@ -510,6 +512,7 @@ export const EVENT_DEFINITIONS = [...integration, ...files, ...links, ...threads
   ...branding,
   // B-W2b-162
   ...partners,
+  ...auth,
   // B-W2b-167
   ...portal,
   // B-W2b-185

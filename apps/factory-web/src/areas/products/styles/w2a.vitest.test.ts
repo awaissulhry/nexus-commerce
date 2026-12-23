@@ -70,10 +70,10 @@ describe('Duplicate style: the offer, the draft, the body', () => {
     expect(at('ROUTING', none)).toEqual({ key: 'duplicate.reason.noRevision', params: { code: 'DEMO-JKT-01' } })
     const part = (reason: string, name: 'BOM' | 'ROUTING' | 'LABELS') => partWords({ part: name, available: false, count: null, reason, reasonCode: null, reasonFacts: null }, offer)
     expect(part('Copying the BOM needs product.bom.manage over every company.', 'BOM')).toEqual({ key: 'duplicate.reason.noRight.BOM' })
-    expect(part('Revision 2 has no BOM lines.', 'BOM')).toEqual({ key: 'duplicate.reason.noLines', params: { revision: 2 } })
-    expect(part('Revision 2 has no routing steps.', 'ROUTING')).toEqual({ key: 'duplicate.reason.noSteps', params: { revision: 2 } })
+    expect(part('Version 2 has no BOM lines.', 'BOM')).toEqual({ key: 'duplicate.reason.noLines', params: { revision: 2 } })
+    expect(part('Version 2 has no routing steps.', 'ROUTING')).toEqual({ key: 'duplicate.reason.noSteps', params: { revision: 2 } })
     expect(part('Label LBL-X r3 is retired.', 'LABELS')).toEqual({ key: 'duplicate.reason.retiredLabel', params: { label: 'LBL-X r3' } })
-    expect(part('Revision 2 has no garment label.', 'LABELS')).toEqual({ key: 'duplicate.reason.noLabel', params: { revision: 2 } })
+    expect(part('Version 2 has no garment label.', 'LABELS')).toEqual({ key: 'duplicate.reason.noLabel', params: { revision: 2 } })
     expect(part('Something new.', 'LABELS')).toEqual({ key: 'duplicate.reason.other' })
   })
 

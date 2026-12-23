@@ -112,7 +112,7 @@ describe('the rate limit behind the web proxy', () => {
     // without a session, its budget; core/rate-limit.ts).
     const keys = await h.redis.keys(`${h.redisPrefix}:test:rate-limit:*`)
     expect(keys.map((key) => key.slice(`${h.redisPrefix}:test:rate-limit:`.length)).sort()).toEqual(
-      [`address:${BROWSER_A}`, `address:${BROWSER_B}`, `anonymous:address:${BROWSER_A}`, `anonymous:address:${BROWSER_B}`].sort(),
+      [BROWSER_A, BROWSER_B].flatMap((address) => [`address:${address}`, `anonymous:address:${address}`, `house:${address}`]).sort(),
     )
   })
 

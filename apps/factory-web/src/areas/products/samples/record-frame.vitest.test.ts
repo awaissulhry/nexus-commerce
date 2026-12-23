@@ -63,7 +63,7 @@ describe('the sample round on RecordFrame', () => {
     const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.indexOf('class="fw-rcf has-thread'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(band).not.toContain('class="nds-tag ') // under review, not decided yet: no flag
-    expect(textOf(band)).not.toContain('Made from revision')
+    expect(textOf(band)).not.toContain('Made from version')
     expect(textOf(band)).not.toContain('round 2')
     expect(textOf(html.slice(html.indexOf('class="fw-rcf has-thread')))).toContain('Fit · round 2') // the Request tab's Kind fact
     const decided = draw('request-read-only')

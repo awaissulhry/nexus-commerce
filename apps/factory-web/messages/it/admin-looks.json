@@ -23,7 +23,8 @@
   },
   "card": {
     "picture": "Una fattura con l’aspetto “{look}”",
-    "all": "Usa su tutti i {count} documenti"
+    "all": "Usa su tutti i {count} documenti",
+    "named": "{act}: {look}"
   },
   "shown": {
     "madeUp": "Mostrato con una fattura inventata.",
@@ -140,7 +141,8 @@
     "bicHint": "Serve solo per i pagamenti da lontano.",
     "where": "Sta in “Come pagare” sulla fattura, e nella fattura elettronica.",
     "takesOff": "Salvato vuoto, il conto sparisce dai documenti.",
-    "invalid": "Questo conto non è ancora giusto. Controlla l’IBAN e il nome."
+    "invalid": "Questo conto non è ancora giusto. Controlla l’IBAN e il nome.",
+    "byNumber": "Sui documenti sta il numero di conto {number}. Un IBAN qui ne prende il posto."
   },
   "versions": {
     "title": "Versioni",
@@ -507,8 +509,8 @@
     "pictures": "Ha un’immagine messa per {name}. Starebbe sui documenti di tutti.",
     "backOne": "Puoi tornare indietro finché la fattura non è emessa.",
     "unsaid": {
-      "it": "Alcune parole ci sono solo in inglese. I documenti in italiano escono senza.",
-      "en": "Alcune parole ci sono solo in italiano. I documenti in inglese escono senza."
+      "it": "{paper}: alcune parole ci sono solo in inglese. Il documento in italiano esce senza.",
+      "en": "{paper}: alcune parole ci sono solo in italiano. Il documento in inglese esce senza."
     },
     "write": {
       "it": "Scrivi le parole in italiano",

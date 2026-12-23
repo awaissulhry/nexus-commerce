@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { mayTick, STAY_WHYS, versionOn, whyStays, withPartners, type OrderFacts } from './rules'
 
-const order = (over: Partial<OrderFacts> = {}): OrderFacts => ({ shipped: false, printedRoute: false, routeGone: false, saidYes: false, tick: null, ...over })
+const order = (over: Partial<OrderFacts> = {}): OrderFacts => ({ over: false, shipped: false, printedRoute: false, routeGone: false, saidYes: false, tick: null, ...over })
 
 describe('who takes a new version', () => {
   it('every order that waits, unless a fact keeps it; no tick changes a fact', () => {
     expect(whyStays(order())).toBeNull()
+    expect(whyStays(order({ over: true, shipped: true, tick: true }))).toBe('OVER')
     expect(whyStays(order({ shipped: true, tick: true }))).toBe('SHIPPED')
     expect(whyStays(order({ printedRoute: true, tick: true }))).toBe('PRINTED_ROUTE')
     expect(whyStays(order({ routeGone: true, tick: true }))).toBe('ROUTE_GONE')

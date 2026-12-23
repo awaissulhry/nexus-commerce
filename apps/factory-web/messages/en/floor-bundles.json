@@ -101,7 +101,7 @@
   "tickets": {
     "title_one": "Ticket made here",
     "title_other": "{count} tickets made here",
-    "offline": "No network: the bundles are saved on this tablet; their tickets print on the station's printer when the office records them.",
+    "offline": "No network: the bundles are saved on this device; their tickets print on the station's printer when the office records them.",
     "codePending": "Numbered by the office when it arrives",
     "garments_one": "{count} garment",
     "garments_other": "{count} garments",

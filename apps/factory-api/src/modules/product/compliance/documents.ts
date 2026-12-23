@@ -7,6 +7,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ComplianceDocumentDetail, UploadDocumentBody } from '@nexus/factory-domain/product/compliance/contracts'
 import { DECLARATIONS_MANAGE, STYLE_COMPLIANCE_READERS, STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import {
+  SAME_FILE_OTHER_PAPER,
   classificationOf,
   DOCUMENT_CONTENT_TYPE,
   DOCUMENT_RETENTION_YEARS,
@@ -25,7 +26,7 @@ import { addYears } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { assertMayWrite, lockStyle } from '../styles/store'
-import { putCopiesBackInCommand, takeCopiesOffInCommand, type WentOut } from '../../shipping/documents/taken-back'
+import { putCopiesBackInCommand, takeCopiesOffInCommand, type PaperOf, type WentOut } from '../../shipping/documents/taken-back'
 import { assertSignedFile } from './signed-file'
 import {
   assertTabReader,
@@ -178,7 +179,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const twin = other.length === 0 ? null : await tx.storedFile.findFirst({ where: { recordType: 'ComplianceDocument', recordId: { in: other.map((entry) => entry.id) }, sha256: body.sha256, status: 'AVAILABLE' }, select: { recordId: true } })
       if (twin && !body.holdsBoth) {
         const as = DOCUMENT_WORDS[other.find((entry) => entry.id === twin.recordId)!.kind as DocumentKind]
-        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', message: `This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.` }])
+        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', message: `This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.` }, { path: `refusal/${SAME_FILE_OTHER_PAPER}`, message: 'The same file is the other paper already.' }])
       }
 
       const existing = await tx.complianceDocument.findFirst({
@@ -366,12 +367,12 @@ export async function completeDocumentFile(
  * is kept (ten years, as every one); it is no paper any more: the one confirmed before it is in force again, or none, and then what waits for
  * the paper waits anew. A new one follows on the same document. Goods released meanwhile stay released: that is taken back at their basket.
  */
-export async function takeBackDocumentFile(caller: CommandCaller, styleId: string, documentId: string, fileId: string, back: boolean, idempotencyKey?: string): Promise<{ document: ComplianceDocumentDetail; wentOut: WentOut | null }> {
+export async function takeBackDocumentFile(caller: CommandCaller, styleId: string, documentId: string, fileId: string, back: boolean, idempotencyKey?: string): Promise<{ document: ComplianceDocumentDetail; wentOut: WentOut | null; inForce: boolean }> {
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readVisibleDocument(client, context, styleId, documentId))
   mayUpload(context, row.companyId)
   if (row.status === 'WITHDRAWN') throw WITHDRAWN(row.kind as DocumentKind, row.language, row.revision)
-  const { result: wentOut } = await complianceCommand(
+  const { result } = await complianceCommand(
     caller,
     { name: back ? 'product.compliance.putBackDocumentFile' : 'product.compliance.takeBackDocumentFile', idempotencyKey, input: { styleId, documentId, fileId }, record: { type: 'ComplianceDocument', id: documentId } },
     async (tools) => {
@@ -385,14 +386,23 @@ export async function takeBackDocumentFile(caller: CommandCaller, styleId: strin
       await tx.storedFile.update({ where: { id: fileId }, data: { status: back ? 'AVAILABLE' : 'REMOVED', updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       const after = currentFileOf(await readDocumentFiles(tx, [documentId]))
       // The copies on the shipments that are still here go with it, and come back with it.
-      const taken = back ? null : await takeCopiesOffInCommand(tools, actorOf(context), { fileId, styleId })
-      if (back) await putCopiesBackInCommand(tools, await copiesTakenWith(tx, documentId, fileId))
+      const taken = back ? null : await takeCopiesOffInCommand(tools, actorOf(context), { sha256: file.sha256, paperOf: { styleId, revision: row.revision }, stillPaperOf: await papersWithContent(tx, file.sha256) })
+      // Put back while a newer right paper is in force: it is an older version then, and nothing of it goes back onto a shipment.
+      if (back && after?.id === fileId) await putCopiesBackInCommand(tools, await copiesTakenWith(tx, documentId, fileId))
       audit({ recordType: 'ComplianceDocument', recordId: documentId, companyId: row.companyId, before: { inForce: before?.id ?? null }, after: { fileId, inForce: after?.id ?? null, ...(taken && taken.copies.length > 0 ? { copies: taken.copies } : {}) } })
       emit({ type: 'style.compliance_document_taken_back', subject: documentId, companyId: row.companyId, payload: { styleId, code: style.code, documentId, kind: row.kind as DocumentKind, language: row.language, revision: row.revision, fileId, inForceFileId: after?.id ?? null } })
-      return taken?.wentOut ?? null
+      return { wentOut: taken?.wentOut ?? null, inForce: after?.id === fileId }
     },
   )
-  return { document: await caller.withClient((client) => detailWith(client, documentId)), wentOut }
+  return { document: await caller.withClient((client) => detailWith(client, documentId)), ...result }
+}
+
+/** What the papers in force with this very content are for (one PDF may be the paper of several products, or both papers of one). */
+async function papersWithContent(tx: Reader, sha256: string): Promise<PaperOf[]> {
+  const same = await tx.storedFile.findMany({ where: { recordType: 'ComplianceDocument', kind: 'DOCUMENT', sha256, status: 'AVAILABLE' }, select: { recordId: true } })
+  const issued = same.length === 0 ? [] : await tx.complianceDocument.findMany({ where: { id: { in: same.map((entry) => entry.recordId) }, status: { in: ['ISSUED', 'SUPERSEDED'] } }, select: { id: true, styleId: true, revision: true } })
+  const files = await readDocumentFiles(tx, issued.map((entry) => entry.id))
+  return issued.filter((entry) => currentFileOf(files.filter((file) => file.recordId === entry.id))?.sha256 === sha256).map((entry) => ({ styleId: entry.styleId, revision: entry.revision }))
 }
 
 /** The copies that went with this file the last time it was taken back (the history of the paper says them). */

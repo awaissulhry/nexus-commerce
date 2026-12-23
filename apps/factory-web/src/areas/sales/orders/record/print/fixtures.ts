@@ -39,6 +39,7 @@ const PREVIEW: PrintPreview = {
     { fileId: 'file-2', name: 'gloves with prices.png', of: 'LINE', lineIds: ['line-2'], stays: 'PRICES' },
   ],
   designWaits: false,
+  designBefore: false,
   printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
@@ -97,6 +98,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
   view: PrintStartView,
   cases: [
     { id: 'ready', label: 'Ready: two pieces, one page placed by a person', model: model(PREVIEW), note: 'A tap on a design page opens Place the scan code at that piece.' },
+    { id: 'design-before', label: 'The yes was for the picture before', model: model({ ...PREVIEW, designBefore: true }), note: 'A warning: it never stops the print.' },
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
     { id: 'only-team', label: 'No team yet: it goes to the site\'s only team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }), note: 'Said before the press; one press leaves the order without a team.' },
     { id: 'only-team-left', label: 'The person left it without a team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }, NO_ANSWERS, { leaveNoTeam: true }) },

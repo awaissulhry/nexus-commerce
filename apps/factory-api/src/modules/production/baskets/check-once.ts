@@ -1,6 +1,6 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
@@ -11,8 +11,29 @@ import { saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
-import { checkAnswers, checkedBasketOf, labelStillToCome, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
-import { changedMeanwhileRefusal, garmentsAtCheck, goesWithoutLabel, isPaperWait, labelsMissing, labelMayWait, labelWaitOf, notAtTheCheckRefusal, nothingToCheckRefusal, onItsPageRefusal, pointsOpenRefusal, releasedAlreadyRefusal, releasedBasketRefusal, releaseWaits, statementRefusal, waitPassedBy, type LabelWait, type ReleaseWait, labelStillToPrint, releaseWaitsAhead } from '@nexus/factory-domain/quality/release/basket'
+import { checkAnswers, checkedBasketOf, LABEL_POINTS, labelStillToCome, labelToComeNote, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type NotThere, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
+import {
+  changedMeanwhileRefusal,
+  garmentsAtCheck,
+  goesWithoutLabel,
+  isPaperWait,
+  labelsMissing,
+  labelMayWait,
+  labelStillToPrint,
+  labelWaitOf,
+  notAtTheCheckRefusal,
+  nothingToCheckRefusal,
+  onItsPageRefusal,
+  pointsOpenRefusal,
+  releasedAlreadyRefusal,
+  releasedBasketRefusal,
+  releaseWaits,
+  releaseWaitsAhead,
+  statementRefusal,
+  waitPassedBy,
+  type LabelWait,
+  type ReleaseWait,
+} from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -140,6 +161,16 @@ function lookedAt(steps: readonly BasketStep[], answers: PointAnswers, faults: R
   })
 }
 
+/** The reason somebody typed (read as the system: the floor has no history) when the work went out without a label (work-orders/release-overrides NO_LABEL); null: none was typed. */
+async function whyNoLabel(db: Reader, workOrderId: string): Promise<string | null> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'WorkOrder', recordId: workOrderId }, select: { after: true }, orderBy: [{ at: 'desc' }], take: 50 })
+  for (const { after } of rows) {
+    const passed = (after as { overridden?: { codes?: readonly string[]; reason?: string } } | null)?.overridden
+    if (passed?.codes?.includes('NO_LABEL')) return passed.reason && passed.reason !== TICKED_WORDS ? passed.reason : null
+  }
+  return null
+}
+
 async function look(caller: CommandCaller, context: Inspector, bundleId: string, body: PassAndReleaseBody): Promise<Looked> {
   const { bundle, header } = await reached(caller, context, bundleId)
   const facts = await caller.withClient(async (db: Reader) => {
@@ -169,14 +200,17 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     if (at.way?.way !== 'TILES') return refuse(onItsPageRefusal(bundle.code, at.way?.way === 'PAGE' ? at.way.why : 'PLAN'))
     const ticks = ticksThatCount(at, await caller.withClient((db: Reader) => readTicks(db, bundle.id, operationId)))
     const ticked = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
+    const noLabel = header.labelTemplateId === null ? noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) : null
     if (facts.makers.unnamed && body.notMakerStatement !== true) return refuse(statementRefusal(bundle.code))
     if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
     // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
     garments = facts.good - facts.out
     if (garments < 1) return refuse(releasedBasketRefusal(bundle.code))
     stageOf = (labelToCome) => {
-      const answered = labelToCome ? labelStillToCome(ticked) : ticked
-      const answers = checkAnswers(answered, body.faults ?? [])
+      // Without a label nobody can look at one: the record says that it is not there, and why, whatever was ticked or written of its points.
+      const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
+      const answered = notThere ? labelStillToCome(ticked) : ticked
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => !notThere?.codes.includes(fault.code)), notThere)
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
         return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))
@@ -193,7 +227,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const forWhom = await forWhomOf(caller, header, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, basketId: bundle.id, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, basketId: bundle.id, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers: facts.makers }),
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
@@ -202,7 +236,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   // Whether this press prints the label: it does when it releases too, and nothing holds that. Else nobody can look at it now (labelStillToPrint).
   const second = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: bundle.id, workOrderId: header.id, workOrderSizeId: bundle.workOrderSizeId, overridden: (body.faults ?? []).length > 0 }]))).size > 0
   const printsNow = labelStop === null && wait === null && !second && releaseWaitsAhead(gate.facts, garments).length === 0
-  const stage = stageOf(labelStillToPrint(gate.facts, garments, printsNow) && !saysItIsOnIt(body.override?.reason))
+  // A garment with a serial of its own, of an order that names no label: it has none either (its release makes one, or waits).
+  const without = labelStillToPrint(gate.facts, garments, printsNow) || (header.labelTemplateId === null && gate.facts.tracking === 'SERIAL')
+  const stage = stageOf(without && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)
@@ -310,6 +346,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     releaser: identity,
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
+    certificates: pre.certificates,
     today: businessDate(now),
     makers,
   })

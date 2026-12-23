@@ -88,7 +88,7 @@ describe('owr-b-6c — the incident on the design band (row 33)', () => {
     expect(record).toBeUndefined()
     expect(band.ref).toBe('Injury')
     const text = textOf(bandOf(html))
-    expect(inOrder(text, ['Incidents', 'INC-2026-0012', 'Injury', 'Open', 'Record INAIL filing'])).toBe(true)
+    expect(inOrder(text, ['Accidents', 'INC-2026-0012', 'Injury', 'Open', 'Record INAIL filing'])).toBe(true)
     expect(text).not.toContain('INC-2026-0012 · Injury') // the kind left the title
     expect(mainOf(bandOf(html))).toMatch(/^Record INAIL filing/)
     expect(chipsOf(bandOf(html))).toMatch(/class="nds-pill [^"]*fw-band-chip/)

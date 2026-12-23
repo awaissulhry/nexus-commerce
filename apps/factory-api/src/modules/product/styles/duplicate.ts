@@ -260,6 +260,8 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   // D1 = A (next round PR-12, C1): a copy that stays with its source's own customer (a plain customer's design: a shop, a club,
   // a person) is that customer's as its source is — any customer role then, as at its making; another brand still needs BRAND.
   const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
+  // The source is one customer's own, and the copy is not for that customer.
+  const fromOther = source.brandPartyId !== null && !sameCustomer
   const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
   if (problems.length > 0) throw invalid(problems)
 
@@ -309,7 +311,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
         styleId: id,
         revision: 1,
         status: 'DRAFT',
-        changeNote: copyNote(source, revision, body.changeNote),
+        changeNote: copyNote(fromOther ? { code: 'another product' } : source, fromOther ? null : revision, body.changeNote),
         plannedHideYieldPct: parts.includes('BOM') ? (revision?.plannedHideYieldPct ?? null) : null,
         labelTemplateId: label ? (revision?.labelTemplateId ?? null) : null,
         ...stamp,
@@ -330,19 +332,21 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   }
 
   const from = { styleId, code: source.code, revisionId: revision?.id ?? null, revision: revision?.revision ?? null }
+  // What is written down is read by who sees the copy: another customer's product has no name there, and the copy none in that one's history.
+  const written = fromOther ? { styleId, revisionId: from.revisionId } : from
   const copied = { from, parts, colourways: copiedColourways.length, bomLines, routingSteps, label, skus }
   tools.audit({
     recordType: 'Style',
     recordId: id,
     companyId,
-    after: { ...style, status: 'DRAFT', garmentTracking: source.garmentTracking, colourways: copiedColourways.map((entry) => ({ code: entry.code, name: entry.name, colourId: entry.colourId, description: entry.description })), copiedFrom: from, parts },
+    after: { ...style, status: 'DRAFT', garmentTracking: source.garmentTracking, colourways: copiedColourways.map((entry) => ({ code: entry.code, name: entry.name, colourId: entry.colourId, description: entry.description })), copiedFrom: written, parts },
   })
-  tools.audit({ recordType: 'Style', recordId: styleId, companyId, after: { copiedTo: { styleId: id, code: style.code, parts } } })
+  tools.audit({ recordType: 'Style', recordId: styleId, companyId, after: { copiedTo: { styleId: id, ...(style.brandPartyId !== null && style.brandPartyId !== source.brandPartyId ? {} : { code: style.code }), parts } } })
   if (revisionRow) {
-    tools.audit({ recordType: 'StyleRevision', recordId: revisionRow.id, companyId, after: { styleId: id, revision: 1, status: 'DRAFT', changeNote: revisionRow.changeNote, copiedFrom: from, lines: bomLines, routingSteps, ...(pieces ? { pieces } : {}), labelTemplateId: revisionRow.labelTemplateId } })
+    tools.audit({ recordType: 'StyleRevision', recordId: revisionRow.id, companyId, after: { styleId: id, revision: 1, status: 'DRAFT', changeNote: revisionRow.changeNote, copiedFrom: written, lines: bomLines, routingSteps, ...(pieces ? { pieces } : {}), labelTemplateId: revisionRow.labelTemplateId } })
   }
   tools.emit({ type: 'style.duplicated', subject: id, companyId, payload: { styleId: id, code: style.code, sourceStyleId: styleId, sourceCode: source.code, sourceRevisionId: from.revisionId, parts } })
-  return { style: await styleViewInTx(tx, id), revision: revisionRow ? revisionViewOf(revisionRow) : null, copied, notes: notes.map(copyNoteWords), noteCodes: notes.map((note) => ({ ...note, sizes: [...note.sizes] })) }
+  return { style: await styleViewInTx(tools, id), revision: revisionRow ? revisionViewOf(revisionRow) : null, copied, notes: notes.map(copyNoteWords), noteCodes: notes.map((note) => ({ ...note, sizes: [...note.sizes] })) }
 }
 
 /** What the parts of a source revision put into a draft revision. */

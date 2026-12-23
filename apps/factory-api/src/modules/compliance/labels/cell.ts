@@ -1,23 +1,7 @@
 import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { certificateGateFor, measurementsOf, type GateAnswer } from '../certificates/gate'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { measurementsOf } from '../certificates/gate'
 import type { Reader } from './store'
-
-/** One cell of a garment label: its size, and whose measures it is made to (WorkOrderSize.measurementProfileId). */
-export interface LabelledCell {
-  readonly styleId: string
-  readonly colourwayId: string
-  readonly size: string
-  /** Made to one person's measures: the size its pattern started from, if any, is not its size. */
-  readonly madeToMeasure: boolean
-  readonly measurementProfileId: string | null
-}
-
-/**
- * What every garment label asks of the certificate, at this one place: does it cover the garment on that day. Of a garment made to measure the
- * client has to be able to read a person's measures: the floor asks before its command, through the tenant's system view (production/serials/facts).
- */
-export const labelCertificate = (client: Reader, cell: LabelledCell, date: BusinessDate): Promise<GateAnswer> => certificateGateFor(client, { styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size }, date)
 
 /**
  * The records of measures that labels of garments made to measure speak from, by the revision each garment is cut to: that revision, then the

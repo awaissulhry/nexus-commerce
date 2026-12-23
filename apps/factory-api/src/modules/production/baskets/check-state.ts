@@ -125,7 +125,7 @@ async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { 
   const context = inspectorOf(caller)
   const pre = await preRead(caller, header, null)
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, basketId: basket.bundleId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, basketId: basket.bundleId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers }),
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, basket.garments)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaitsAhead(gate.facts, basket.garments))), ...(label ? [label] : [])]
@@ -168,7 +168,7 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
   const inspection = (await caller.withClient((db: Reader) => readInspection(db, check.inspectionId)))!
   const pre = await preRead(caller, header, inspection)
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, inspection, quantity: inspection.lotSize, serialIds: [], releaser: pre.releaser, inspector: pre.inspector, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(now) }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, inspection, quantity: inspection.lotSize, serialIds: [], releaser: pre.releaser, inspector: pre.inspector, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(now) }),
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, inspection.lotSize)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaits(gate.checks).filter((wait) => wait.code !== 'MAKER'))), ...(label ? [label] : [])]

@@ -192,11 +192,11 @@
     "ratesRule": "Un ciclo rilasciato e un ordine di lavoro tengono i loro minuti; le tariffe a cottimo prendono l'SMV approvato del giorno in cui inizia la loro versione.",
     "more_one": "e {count} altro passo",
     "more_other": "e altri {count} passi",
-    "revision": "Rev {revision} ({status})",
+    "revision": "Versione {revision} ({status})",
     "rateVersion": "v{number} · {status} · dal {day}",
     "col": {
       "style": "Articolo",
-      "revision": "Revisione",
+      "revision": "Versione",
       "step": "Passo",
       "smv": "SMV",
       "from": "Tempo da",
@@ -351,13 +351,13 @@
     "perGarment": "Per capo: {minutes} min",
     "bySize": "Per taglia:",
     "perOrder": "Per ordine di lavoro: attrezzaggio {setup} · attesa {wait} · movimentazione {move} min",
-    "daysFrom": "Questa revisione vale per i nuovi ordini di lavoro dal {from}.",
-    "daysTo": "Questa revisione è valsa per i nuovi ordini di lavoro dal {from} al {to}.",
+    "daysFrom": "Questa versione vale per i nuovi ordini di lavoro dal {from}.",
+    "daysTo": "Questa versione è valsa per i nuovi ordini di lavoro dal {from} al {to}.",
     "held": {
       "noManage": "Sola lettura: il tuo ruolo non modifica i cicli.",
       "reading": "Il ciclo è ancora in lettura.",
       "archived": "Sola lettura: l'articolo è archiviato.",
-      "frozen": "Sola lettura: questa revisione è rilasciata e bloccata; modifica la sua bozza."
+      "frozen": "Sola lettura: questa versione è rilasciata e bloccata; modifica la sua bozza."
     },
     "notice": {
       "times": "I minuti del passo sono salvati.",

@@ -136,7 +136,7 @@ export function freightLine(freight: ShipmentFreight, currency: string, vat: Vat
   if (freight.amount === 0) return { skipped: `Shipment ${freight.shipmentNumber} carries no freight.` }
   if (freight.currency !== currency) return { skipped: `The freight of shipment ${freight.shipmentNumber} is in ${freight.currency}, the invoice in ${currency}: type the line.` }
   const unitPrice = fromMinorUnits(freight.amount, currency).toFixed(6)
-  return { line: { kind: 'CHARGE', description: freightDescription(freight), itemCode: null, quantity: '1.0000', uom: null, unitPrice, discountPct: null, vat } }
+  return { line: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `${CHARGE_KIND_WORDS.en.FREIGHT}, delivery note ${freight.ddtNumber}` : freightDescription(freight), itemCode: null, quantity: '1.0000', uom: null, unitPrice, discountPct: null, vat } }
 }
 
 /** A FREIGHT line of the invoice being issued. */

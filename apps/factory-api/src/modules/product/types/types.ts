@@ -416,12 +416,12 @@ export async function moveType(caller: CommandCaller, typeId: string, direction:
   return result
 }
 
-/** The departments a product of this type goes through while nobody wrote its route; null: the factory's normal route. */
-export async function usualDepartments(db: Reader, typeId: string): Promise<string[] | null> {
+/** The way a product of this type goes while nobody wrote its route, with the minutes of its ready route; null: the factory's normal route. */
+export async function usualWay(db: Reader, typeId: string): Promise<{ readonly departmentId: string; readonly minutes: string | null }[] | null> {
   const row = await db.productTypeProfile.findUnique({ where: { id: typeId }, select: TYPE_SELECT })
   const route = row ? routeInUse(await chainOf(db, row)) : null
   if (!route) return null
-  return (await db.routeTemplateStep.findMany({ where: { templateId: route.id }, select: { departmentId: true }, orderBy: { seq: 'asc' } })).map((step) => step.departmentId)
+  return (await db.routeTemplateStep.findMany({ where: { templateId: route.id }, select: { departmentId: true, minutes: true }, orderBy: { seq: 'asc' } })).map((step) => ({ departmentId: step.departmentId, minutes: step.minutes?.toString() ?? null }))
 }
 
 // ---- a style's type --------------------------------------------------------------------------------------------------------

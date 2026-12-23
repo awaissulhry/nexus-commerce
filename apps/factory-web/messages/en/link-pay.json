@@ -40,6 +40,7 @@
     "pct": "{kind}, {pct} of the total"
   },
   "bank": {
+    "account": "Account number",
     "title": "Pay by bank transfer",
     "holder": "Beneficiary",
     "iban": "IBAN",

@@ -109,7 +109,7 @@ export const designScreen = defineDesignScreen<IncidentViewModel>({
     { id: 'details-injury', label: 'An incident: the people (me hurt, a worker there, someone from outside); no anonymous switch', model: model(report('details', { ...INJURY_HERE, people: PEOPLE })) },
     { id: 'details-injury-empty', label: 'An incident with nobody named yet', model: model(report('details', INJURY_HERE)) },
     { id: 'details-pick-worker', label: 'Another worker: their name from this tablet’s list', model: model(report('details', { ...INJURY_HERE, people: [PEOPLE[0]!] }, { open: 'worker' })) },
-    { id: 'details-no-roster', label: 'A tablet with no list of names: Another worker held with the reason', model: model(report('details', INJURY_HERE, { roster: [ME] })) },
+    { id: 'details-no-roster', label: 'No list of names here: a colleague by hand, or not named yet', model: model(report('details', INJURY_HERE, { roster: [ME] })) },
     { id: 'details-outside', label: 'Someone from outside: their name (Add held while empty)', model: model(report('details', INJURY_HERE, { open: 'outside', outsideName: '' })) },
     { id: 'details-photo', label: 'A photo taken (no faces); it goes up once the office has the report', model: model(report('details', { ...HAZARD_HERE, photos: [photo(1)] })) },
     { id: 'details-camera', label: 'The camera: keep faces out, mark the spot (DS PhotoCapture)', model: model(report('details', HAZARD_HERE, { open: 'photo' })) },

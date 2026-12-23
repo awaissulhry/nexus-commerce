@@ -1,4 +1,4 @@
-import type { DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
+import { SAME_FILE_OTHER_PAPER, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { isApiError, issuePath } from '../../lib/api/errors'
 import type { PapersToAdd, WentOut } from './api'
 
@@ -48,7 +48,7 @@ export const refusalWords = (error: unknown): Refusal =>
       ? { key: 'problem.forbidden', words: null }
       : error.kind === 'unavailable'
         ? { key: 'problem.offline', words: null }
-        : { key: 'problem.refused', words: error.message, ...(error.issues.some((issue) => /sha256$/.test(issuePath(issue)) && /here already/.test(issue.message ?? '')) ? { twin: true } : {}) }
+        : { key: 'problem.refused', words: error.message, ...(error.issues.some((issue) => issuePath(issue).endsWith(SAME_FILE_OTHER_PAPER)) ? { twin: true } : {}) }
 
 /** The other paper of the same language (or whose language is still to choose): one PDF may hold both. null: it is in, or nobody asks for it. */
 export const otherOf = (slot: Slot, slots: readonly Slot[], done: Readonly<Record<string, unknown>>): Slot | null =>
@@ -56,10 +56,10 @@ export const otherOf = (slot: Slot, slots: readonly Slot[], done: Readonly<Recor
 
 /** "SH-0012 (24 pieces), SH-0013 (3 pieces)" for the sentence about what left already; null: nothing did. */
 export function wentOutWords(went: WentOut | null, t: (key: string, params?: Record<string, string | number>) => string): string | null {
-  if (!went || went.shipments.length + went.others.shipments === 0) return null
+  if (!went || went.shipments.length + went.others === 0) return null
   return [
     ...went.shipments.map((row) => t('wentOut.one', { number: row.number, count: row.pieces })),
-    ...(went.others.shipments > 0 ? [t('wentOut.others', { count: went.others.shipments, pieces: went.others.pieces })] : []),
+    ...(went.others > 0 ? [t('wentOut.others', { count: went.others })] : []),
   ].join(', ')
 }
 

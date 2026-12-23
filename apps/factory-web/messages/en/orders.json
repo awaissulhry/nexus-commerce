@@ -234,6 +234,7 @@
       "heldBare": "The order is on hold",
       "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
+      "designBefore": "The customer’s yes was for the picture before",
       "designWaits": "The design waits for the customer’s approval",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
@@ -405,7 +406,7 @@
     "linesValue": "{lines} lines · {units} pieces",
     "net": "Net",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "gross": "Gross",
     "grossConsumer": "Total, VAT included",
     "totalNoVat": "Total without VAT",
@@ -1465,7 +1466,7 @@
     "change": "Choose another customer",
     "code": "Code",
     "taxMode": "Tax mode",
-    "noTax": "No tax details yet: the prices are without VAT, and VAT is added later.",
+    "noTax": "No tax details yet: the prices are without VAT, and VAT comes with the invoice.",
     "terms": "Payment terms",
     "termsNone": "The customer's default",
     "warnings_one": "The customer has {count} warning: see their record.",
@@ -2801,7 +2802,7 @@
         "HOLD": "on hold until Product decides"
       },
       "partStyle": "the style {code}",
-      "versions": "Versions & changes ›",
+      "versions": "Versions ›",
       "askChange": "Ask for a design change…",
       "moreStyles_one": "{count} more style: open it on its page.",
       "moreStyles_other": "{count} more styles: open them on their pages.",
@@ -3802,9 +3803,9 @@
       "basedOn": {
         "quote": "Based on: the cost at quote",
         "none": "Based on: no cost sheet behind the quote",
-        "both": "Based on: cost at quote {date} · rev {revision}",
+        "both": "Based on: cost at quote {date} · version {revision}",
         "date": "Based on: cost at quote {date}",
-        "rev": "Based on: cost sheet rev {revision}"
+        "rev": "Based on: cost sheet of version {revision}"
       },
       "final": "The order is closed: its margin is final.",
       "held": {

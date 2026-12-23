@@ -1,7 +1,8 @@
 import type { FreightRule } from '@nexus/factory-domain/shipping/shipments/freight'
-import type { PackageCourier, PackagePayer } from '@nexus/factory-domain/shipping-packages/rules'
+import { isPicture } from '@nexus/factory-domain/shipping-packages/picture'
+import { PAYER_CHOICES, type PackageCourier, type PackagePayer, type PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import { ruleFor, transportOf, type PackageRule, type PackageRuleRow, type Transport } from '@nexus/factory-domain/shipping-packages/transport'
-import type { Reader } from './store'
+import { payerSaid, type PackageRow, type Reader, type StepRow } from './store'
 
 /**
  * How packages are sent (factory-db PackageRule; rules factory-domain shipping-packages/transport): one row for a company, one for a
@@ -63,4 +64,27 @@ export async function transportFor(db: Reader, input: { readonly companyId: stri
     }),
     currency,
   }
+}
+
+/**
+ * The packages nobody said who pays the transport of: no rule, no terms of the customer, no freight of the site, and no word of the office with
+ * its answer. The customer reads that we tell it, never that somebody pays; the office is asked with its yes.
+ */
+export async function payerOpenOf(db: Reader, place: { readonly companyId: string; readonly partyId: string }, facts: readonly { readonly pack: PackageRow; readonly steps: readonly StepRow[] }[]): Promise<ReadonlySet<string>> {
+  const unsaid = facts.filter(({ pack, steps }) => pack.transportPrice === null && !payerSaid(steps))
+  if (unsaid.length === 0) return new Set()
+  const rule = await ruleOf(db, place.companyId, place.partyId)
+  const open = new Set<string>()
+  for (const { pack } of unsaid) if (!(await transportFor(db, { ...place, rule, courier: pack.courier, salesOrderLineIds: pack.lines.map((line) => line.salesOrderLineId) })).decided) open.add(pack.id)
+  return open
+}
+
+/** Who the office said pays, the last time it was asked for this customer; null: never. An answer that was taken back does not count. */
+export async function lastPayerOf(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<PayerChoice | null> {
+  const said = await db.packageStep.findMany({ where: { partyId: place.partyId, package: { companyId: place.companyId }, picture: { path: ['header', 'payerSaid'], equals: true } }, select: { id: true, picture: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 5 })
+  if (said.length === 0) return null
+  const undone = new Set((await db.packageStep.findMany({ where: { undoesId: { in: said.map((step) => step.id) } }, select: { undoesId: true } })).map((step) => step.undoesId))
+  const last = said.find((step) => !undone.has(step.id))
+  const payer = isPicture(last?.picture) ? last.picture.header.payer : null
+  return PAYER_CHOICES.find((choice) => choice === payer) ?? null
 }

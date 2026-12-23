@@ -84,12 +84,12 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
     ])
   })
 
-  it('workorders.view opens Production › the order workflow\'s four first (owb-fl-lm9), then Overview (F-PR-04), Floor now and Work orders (B-W1-38 part 2), nothing of Admin', () => {
+  it('workorders.view opens Production › the order workflow\'s first (owb-fl-lm9; Order structures has rights of its own), then Overview (F-PR-04), Floor now and Work orders (B-W1-38 part 2), nothing of Admin', () => {
     expect(ids(officeNavFor(permissionCheck(['home.view', 'workorders.view', 'workorders.manage', 'workorders.release'])))).toEqual([
       ['home', ['home-today', 'home-approvals', 'home-tasks', 'home-notifications']],
       // owb-: Baskets board, Teams, Order structures and Chains read workorders.view too, built in the lane; owb-fl-lm9 (LM look row 28):
       // they come first, in the prototype's order, and the other pages follow in today's order.
-      ['production', ['production-now', 'production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
+      ['production', ['production-now', 'production-baskets', 'production-teams', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
     ])
   })
 
@@ -208,7 +208,7 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
     'production-chains': ['production', 'production-main', 'workorders.view'],
     'production-teams': ['production', 'production-main', 'workorders.view'],
     // owb-fl-lm9: moved up from Settings to Main (the prototype's four first).
-    'production-order-structures': ['production', 'production-main', 'workorders.view'],
+    'production-order-structures': ['production', 'production-main', 'production.structures.manage'],
     'people-structure': ['people', 'people-main', 'people.view'],
     'people-by-customer': ['people', 'people-main', 'roles.assign'],
   }
@@ -229,7 +229,10 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
     expect(sees(['home.view', 'orders.view.own'])).toContain('design-desk')
     expect(sees(['home.view'])).not.toContain('design-desk')
     expect(sees(['roles.assign'])).toEqual(['people-by-customer'])
-    expect(sees(['workorders.view'])).toEqual(expect.arrayContaining(['production-baskets', 'production-chains', 'production-teams', 'production-order-structures']))
+    expect(sees(['workorders.view'])).toEqual(expect.arrayContaining(['production-baskets', 'production-chains', 'production-teams']))
+    // Its page answers only who keeps the structures or the rules that pick one.
+    expect(sees(['workorders.view'])).not.toContain('production-order-structures')
+    for (const right of ['production.structures.manage', 'production.structures.rules']) expect(sees([right]), right).toContain('production-order-structures')
     const it = createScopedTranslator('it', messagesFor('it', ['shell']), 'shell')
     for (const key of navLabelKeys(OFFICE_NAV)) {
       expect(en(key), `en ${key}`).not.toBe(key.slice(key.indexOf(':') + 1))

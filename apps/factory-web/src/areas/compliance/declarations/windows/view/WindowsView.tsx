@@ -62,7 +62,7 @@ function PdfBody({ model, actions }: { model: PdfWindowModel; actions?: PdfWindo
           <h1 className="fw-dc-h1">{t('window.pdfTitle', { label: record.row.number ?? record.row.style.code, kind: t(`kindShort.${record.kind}`) })}</h1>
           <span className="fw-dc-row">
             <span className="fw-dc-muted">{`${record.row.style.code} · ${record.row.style.name} · ${t('common.rev', { revision: record.row.revision })}`}</span>
-            <StatusPill status={shown?.status ?? record.row.status} />
+            <StatusPill status={shown?.status ?? record.row.status} fileMissing={(shown?.status ?? record.row.status) === 'ISSUED' && record.row.fileMissing} />
           </span>
         </span>
         <span className="fw-dc-actions">

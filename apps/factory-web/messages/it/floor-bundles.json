@@ -101,7 +101,7 @@
   "tickets": {
     "title_one": "Cartellino creato qui",
     "title_other": "{count} cartellini creati qui",
-    "offline": "Niente rete: i fasci sono salvati su questo tablet; i cartellini si stampano sulla stampante della postazione quando l'ufficio li registra.",
+    "offline": "Niente rete: i fasci sono salvati su questo dispositivo; i cartellini si stampano sulla stampante della postazione quando l'ufficio li registra.",
     "codePending": "Numerato dall'ufficio quando arriva",
     "garments_one": "{count} capo",
     "garments_other": "{count} capi",

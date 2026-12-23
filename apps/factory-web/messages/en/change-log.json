@@ -25,6 +25,8 @@
   "action": {
     "DRAFT_STARTED": "Draft started",
     "DRAFT_CHANGED": "Draft changed",
+    "DRAFT_DELETED": "Draft deleted",
+    "DRAFT_BROUGHT_BACK": "Draft brought back",
     "LINES_ADDED": "Lines added",
     "LINE_CHANGED": "Line changed",
     "LINE_TAKEN_OUT": "Line taken out",
@@ -99,6 +101,8 @@
   "what": {
     "DRAFT_STARTED": "Draft order",
     "DRAFT_CHANGED": "Draft order",
+    "DRAFT_DELETED": "Draft order",
+    "DRAFT_BROUGHT_BACK": "Draft order",
     "LINES_ADDED": "Line added",
     "LINE_CHANGED": "Line",
     "LINE_TAKEN_OUT": "Line taken out",

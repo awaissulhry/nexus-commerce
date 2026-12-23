@@ -41,7 +41,8 @@ const isDesign = (question: ChatQuestion): boolean => question.may.mine && DESIG
 export interface ChatCard {
   readonly id: string
   readonly kind: CardKind
-  readonly requests: { readonly id: string; readonly version: number }[]
+  /** `files`: every file of it as this card was made: the yes says what it was for. */
+  readonly requests: { readonly id: string; readonly version: number; readonly files: string[] }[]
   /** Which kind of question each is ("Design proof", "Revised order"), and what it is about; null behind the money wall. */
   readonly about: { readonly it: string; readonly en: string } | null
   readonly question: string | null
@@ -107,7 +108,7 @@ function cardOf(question: ChatQuestion, whoAnswers: (question: ChatQuestion) => 
   const { row, may, page } = question
   const kind = row.kind as ApprovalKind
   const { priced } = may
-  const base = { id: row.id, requests: [{ id: row.id, version: row.version }], priced, answers: may.mine ? ('YOU' as const) : ('COLLEAGUE' as const), who: may.mine ? [] : whoAnswers(question), dueAt: row.dueAt.toISOString() }
+  const base = { id: row.id, requests: [{ id: row.id, version: row.version, files: page?.files.map((file) => file.id) ?? [] }], priced, answers: may.mine ? ('YOU' as const) : ('COLLEAGUE' as const), who: may.mine ? [] : whoAnswers(question), dueAt: row.dueAt.toISOString() }
   // Behind the money wall: that there is one, and who answers it. Nothing of what it says.
   if (!page) return { ...base, kind: 'PRICE', about: null, question: null, facts: [], pictures: [], files: 0, money: asMoney('price', null), oneTap: false }
   const order = page.content.revisedOrder

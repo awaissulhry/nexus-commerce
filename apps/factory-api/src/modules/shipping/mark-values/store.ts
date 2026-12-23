@@ -29,9 +29,12 @@ export async function boxesPrintedAfterLeaving(db: CommandTx, shipmentId: string
   )
 }
 
+/** The boxes a label may be printed of, or is being printed of in this moment: a box with a number, and one with goods the office packed. */
+const LABELLED = { OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }, { marksPrintedAt: { not: null } }] } satisfies Prisma.ParcelWhereInput
+
 /** The label of every box, closed or packed by the office, is due again, printed or not: its version tells a print under way (cartons/marks.ts) it is out of date. */
 export async function markLabelsDue(tx: CommandTx, shipmentId: string): Promise<number> {
-  return (await tx.parcel.updateMany({ where: { shipmentId, OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }] }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
+  return (await tx.parcel.updateMany({ where: { shipmentId, ...LABELLED }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
 }
 
 /** Two values as the database keeps them (an address, a label) are the same: whatever the order of their keys, and nothing undefined. */
@@ -39,20 +42,24 @@ export const sameKept = (a: unknown, b: unknown): boolean => isDeepStrictEqual(J
 
 /**
  * Something a label shows moved outside the box: where it goes, who sends it, or how the customer's label looks. Of the shipments that are still
- * here, every box with a number or a printed label has its label due again, closed on the phone or packed by the office, so the bench and the
+ * here, every box that has a label, or gets one in this moment, has its label due again, closed on the phone or packed by the office, so the bench and the
  * office are told before it leaves. `shows`: only labels that print such a row; left out, the label itself is another one.
  */
 export async function movedLabelsDue(tx: CommandTx, where: Prisma.ShipmentWhereInput, shows?: 'SHIP_TO' | 'SENDER'): Promise<number> {
-  const shipments = await tx.shipment.findMany({ where: { AND: [where], status: { in: ['DRAFT', 'PACKED'] }, parcels: { some: { OR: [{ cartonNumber: { not: null } }, { marksPrintedAt: { not: null } }] } } }, select: { id: true, companyId: true, partyId: true } })
+  const here: Prisma.ShipmentWhereInput = { AND: [where], status: { in: ['DRAFT', 'PACKED'] }, parcels: { some: LABELLED } }
+  const shipments = await tx.shipment.findMany({ where: here, select: { id: true, companyId: true, partyId: true } })
   const prints = new Map<string, boolean>()
   for (const shipment of shipments) {
     const customer = `${shipment.companyId}|${shipment.partyId}`
     if (prints.has(customer)) continue
     prints.set(customer, shows === undefined || ((await shipmentMarkTemplate(tx, shipment))?.rows ?? DEFAULT_MARK_ROWS).some((row) => row.kind === 'FIELD' && row.field === shows && row.on))
   }
-  const ids = shipments.filter((shipment) => prints.get(`${shipment.companyId}|${shipment.partyId}`)).map((shipment) => shipment.id)
+  const ids = shipments.filter((shipment) => prints.get(`${shipment.companyId}|${shipment.partyId}`)).map((shipment) => shipment.id).sort()
   if (ids.length === 0) return 0
-  return (await tx.parcel.updateMany({ where: { shipmentId: { in: ids }, OR: [{ cartonNumber: { not: null } }, { marksPrintedAt: { not: null } }] }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
+  // Their rows first, in one order: a print or a leaving on its way ends before, and what left meanwhile is let alone.
+  await tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "id" FOR UPDATE`
+  const still = await tx.shipment.findMany({ where: { AND: [here, { id: { in: ids } }] }, select: { id: true } })
+  return (await tx.parcel.updateMany({ where: { shipmentId: { in: still.map((shipment) => shipment.id) }, ...LABELLED }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
 }
 
 /**

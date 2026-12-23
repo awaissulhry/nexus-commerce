@@ -126,6 +126,17 @@ export const intentSchema = z.object({
 })
 export type PaymentIntent = z.infer<typeof intentSchema>
 
+/** Where to pay by bank transfer, as the paper says it. */
+export const payToSchema = z.object({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() })
+/** Where to pay one open paper and what was said of it; an older answer says none of it. */
+const payFields = {
+  orders: z.array(z.object({ id: z.string(), words: z.object({ it: z.string(), en: z.string() }) })).default([]),
+  bank: payToSchema.nullable().default(null),
+  reference: z.string().default(''),
+  told: z.object({ noticeId: z.string(), paidOn: z.string(), mayTakeBack: z.boolean() }).nullable().default(null),
+  mayTell: z.boolean().default(false),
+} as const
+
 export const openInvoiceSchema = z.object({
   invoiceId: z.string(),
   number: z.string(),
@@ -142,6 +153,7 @@ export const openInvoiceSchema = z.object({
   xmlFileId: z.string().nullable(),
   payment: intentSchema.nullable(),
   canPay: z.boolean(),
+  ...payFields,
 })
 export type OpenInvoice = z.infer<typeof openInvoiceSchema>
 
@@ -159,6 +171,7 @@ export const openDepositSchema = z.object({
   currency: z.string(),
   payment: intentSchema.nullable(),
   canPay: z.boolean(),
+  ...payFields,
 })
 export type OpenDeposit = z.infer<typeof openDepositSchema>
 
@@ -183,6 +196,13 @@ export const fetchOpenItems = (api: ApiClient, signal?: AbortSignal, f = ''): Pr
 
 /** What a payment pays: an invoice or a deposit request. */
 export type PayTarget = { kind: 'invoice'; id: string } | { kind: 'deposit'; id: string }
+
+/** "I paid it": told for all these papers at once, each with everything still open on it. */
+export const tellPaid = (api: ApiClient, targets: readonly PayTarget[], idempotencyKey: string = newIdempotencyKey()): Promise<{ noticeIds: string[] }> =>
+  api.post('/portal/payments/notices', { body: { items: targets.map((target) => (target.kind === 'invoice' ? { invoiceId: target.id } : { depositRequestId: target.id })) }, schema: z.object({ noticeIds: z.array(z.string()) }), idempotencyKey })
+/** Taken back while the factory did not answer; pressed twice, the same. */
+export const takePaidBack = (api: ApiClient, noticeIds: readonly string[], idempotencyKey: string = newIdempotencyKey()): Promise<{ takenBack: string[] }> =>
+  api.post('/portal/payments/notices/take-back', { body: { noticeIds: [...noticeIds] }, schema: z.object({ takenBack: z.array(z.string()) }), idempotencyKey })
 
 const startedSchema = z.object({
   intent: intentSchema,

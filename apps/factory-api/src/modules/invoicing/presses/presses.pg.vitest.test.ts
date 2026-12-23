@@ -519,6 +519,28 @@ describe('without a mailbox', () => {
     expect(await press(row!.press.id)).toMatchObject({ status: 'DONE', outcome: { mail: { state: 'NOT_SENT', problem: 'NO_MAILBOX' } } })
     expect((await as('GET', '/invoicing/presses')).presses).toEqual([expect.objectContaining({ id: row!.press.id, status: 'DONE', mail: expect.objectContaining({ state: 'NOT_SENT', problem: 'NO_MAILBOX' }) })])
     expect((await as('GET', `/invoicing/invoices/${one.id}/mail`))).toMatchObject({ problem: 'NO_MAILBOX', maySend: false, sent: [] })
+    // It stands in the list of what waits for a mailbox, to the customer's person for invoices; an invoice whose mail nobody asked for does not.
+    const chief = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'chief.owner@press-a.example.com', role: 'owner' })
+    const chiefs = new Browser(h.app)
+    await chiefs.signIn(ns.a, chief.email, chief.password)
+    await enrolTotp(h, chiefs)
+    const waits = async () => ((await as('GET', '/integrations/mailbox/waited', undefined, 200, chiefs)).papers as Json[]).filter((paper) => paper.kind === 'INVOICE')
+    const quiet = await draft()
+    const [without] = await ask([{ invoiceId: quiet.id, version: quiet.version }], { mail: false })
+    expect((await waits()).map((paper) => paper.id)).not.toContain(quiet.id) // it still waits for its Undo
+    await go(without!.press.id)
+    const listed = await waits()
+    expect(listed.map((paper) => paper.id)).not.toContain(quiet.id)
+    expect(listed.filter((paper) => paper.id === one.id)).toEqual([expect.objectContaining({ kind: 'INVOICE', number: (await invoice(one.id))!.number, to: 'accounts.p1@example.com', newLink: false, blocked: false })])
+    // The same one, if no mail had ever left from this company before it: then nobody could have asked.
+    const later = async (by: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "EmailOutbound" SET "sentAt" = "sentAt" + $2::interval WHERE "companyId" = $1 AND "sentAt" IS NOT NULL`, [A.companyA, by])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await later('2 years')
+    expect((await waits()).map((paper) => paper.id)).toEqual(expect.arrayContaining([one.id, quiet.id]))
+    await later('-2 years')
     expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, {}, 409)).error.issues[0].path).toBe('mail/NO_MAILBOX')
 
     const link = await as('POST', `/invoicing/invoices/${one.id}/paper-link`, {}, 201)
@@ -531,6 +553,7 @@ describe('without a mailbox', () => {
     expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, { message: 'Here it is.' }, 201)).to).toEqual(['accounts.p1@example.com'])
     expect((await as('GET', '/invoicing/presses')).presses).toEqual([])
     expect((await as('GET', `/invoicing/invoices/${one.id}/mail`)).sent).toHaveLength(1)
+    expect((await waits()).map((paper) => paper.id)).not.toContain(one.id)
   })
 })
 

@@ -12,6 +12,7 @@ import { useOffline } from '../orders/hooks'
 import { newOrderHref } from '../neworder/model'
 // owr-s4-6b (P8): the band's "A new design…" opens its own window (owb-pd-lm8 had it open the New order window); it sends through
 // today's new-design path — a draft order with ONE line in the customer's words (the New order window's "New: <kind>" line).
+import { useOrderAgain } from './use-order-again'
 import { NotInAccess } from '../neworder/view/parts'
 import { useOrderingWords } from '../neworder/words'
 import { useT } from '../../../lib/i18n/provider'
@@ -61,7 +62,9 @@ function CatalogueContainer() {
   // …/custom-lines) needs portal.orderDrafts.edit (the Buyer and the Designer, B-CP-070), never portal.orderRequests.manage (that stays
   // for Send). No new right: the draft it opens is sent by a colleague who may order.
   const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit')
-  const filters = useMemo(() => filtersOf(search), [search])
+  // The words of an address are the search field's start; the page finds in what it read.
+  const startWith = useRef(filtersOf(search).q)
+  const filters = useMemo(() => ({ ...filtersOf(search), q: '' }), [search])
 
   const [load, setLoad] = useState<Load>('loading')
   const [read, setRead] = useState<CatalogueRead | null>(null)
@@ -140,10 +143,7 @@ function CatalogueContainer() {
 
   const held = orderHeld({ mayOrder, preview: frame.me.preview, offline })
   const designHeld = orderHeld({ mayOrder: mayDraft, preview: frame.me.preview, offline })
-  const add = (ids: readonly string[]) => {
-    if (held || ids.length === 0) return
-    router.push(newOrderHref(frame.prefix, { way: 'pick', styles: ids }))
-  }
+  const { busy, order } = useOrderAgain()
 
   // ---- owr-s4-6b (P8, prototype prod.js:153-158 + :165 prodNew): "A new design" — the window, then today's new-design path ---------
   const tp = useT('portal-product')
@@ -165,7 +165,7 @@ function CatalogueContainer() {
       const made = await askNewDesign(api, { name, kind: current.kind }, current.key)
       toast(tp('newDesign.done'), 'success')
       setDesign(null)
-      router.push(productHref(frame.prefix, made.styleId, 'overview'))
+      router.push(productHref(frame.prefix, made.styleId))
     } catch {
       setDesign({ ...current, busy: false, problem: 'newDesign.failed' })
     }
@@ -195,6 +195,9 @@ function CatalogueContainer() {
         read,
         prefix: frame.prefix,
         addHeld: held,
+        draftHeld: designHeld,
+        busy,
+        startWith: startWith.current,
         offlineSince,
         updated: pending !== null,
         pictures,
@@ -203,7 +206,7 @@ function CatalogueContainer() {
       actions={{
         // owb-pd4 (step 4.5): a product opens its page (Overview, Sizes); owr-s4-19: the only way to a product (no quick look any more).
         onOpen: (id) => router.push(productHref(frame.prefix, id)),
-        onAdd: add,
+        onOrder: order,
         onRetry: retry,
         onShowUpdate: () => {
           if (pending) setRead(pending)

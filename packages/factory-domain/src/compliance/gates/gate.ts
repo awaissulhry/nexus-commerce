@@ -74,6 +74,10 @@ export interface GateTarget {
   readonly colourwayId: string | null
   readonly colourwayCode: string | null
   readonly size: string | null
+  /** The garment is made to one person's measures: the certificate is asked for that, not for its size. */
+  readonly madeToMeasure?: boolean | undefined
+  /** The revision of the measures it is cut to. */
+  readonly measurementProfileId?: string | null | undefined
   /** The destination's country code as stored (null: unknown). */
   readonly destination: string | null
   /** The market profile of the destination (null: none names it). */

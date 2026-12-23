@@ -31,6 +31,7 @@
     "pill": "Totali di linea · dati individuali riservati",
     "failed": "Non siamo riusciti a leggere cosa questa sede ti lascia vedere",
     "failedBody": "Non si legge altro finché non è detto. Riprova.",
+    "which": "Quale sede?",
     "pickSite": "Scegli una sede nella barra in alto",
     "pickSiteBody": "Le regole di privacy e la base giuridica sono della sede: non si legge nulla per tutte le sedi insieme.",
     "gateOff": "Nessuno vede i dati di una persona in questa sede: non è registrata alcuna base giuridica",

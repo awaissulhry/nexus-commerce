@@ -162,8 +162,8 @@ describe('the panel', () => {
   })
 
   it('a draft the office packed prints now; goods that left still print a label never printed', () => {
-    expect(draw('draft')).toContain('Box 1 can have its label now. It stays good after “Mark packed”')
-    expect(draw('draft', 'it')).toContain('Resta valida dopo «Segna come imballata»')
+    expect(draw('draft')).toContain('Box 1 can have its label now. The label stays good when the shipment is packed')
+    expect(draw('draft', 'it')).toContain('Resta valida quando la spedizione è imballata')
     expect(draw('draft-again')).toContain('The printed label of box 1 is out of date: print it again.')
     expect(draw('draft-again')).toContain('Print again')
     expect(draw('left-due')).toContain('Print the labels')

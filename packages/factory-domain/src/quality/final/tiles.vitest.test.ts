@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, leavesPackaging, leavesUnpacked, lotAsksPackaging, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, LABEL_POINTS, labelNotLookedAt, labelStillToCome } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -117,6 +117,17 @@ describe('what a signed check may say', () => {
     expect([leavesPackaging([]), leavesPackaging([{ code: 'CE_MARK' }, { code: 'PACKAGING' }])]).toEqual([false, false])
     const open = checkAnswers(new Map([...nine].filter(([code]) => code !== 'CE_MARK')), [])
     expect(open).toMatchObject({ ok: false, code: 'POINTS_OPEN', open: ['CE_MARK'] })
+  })
+
+  it('a garment without a label: its points are not there, with why; nobody has to tick them, and a tick says nothing about them', () => {
+    const none = { codes: LABEL_POINTS, note: noLabelNote('The label comes tomorrow') }
+    for (const ticked of [nine, new Map([...nine].filter(([code]) => !(LABEL_POINTS as readonly string[]).includes(code)))]) {
+      const answer = checkAnswers(ticked, [], none)
+      expect(answer.ok).toBe(true)
+      if (!answer.ok) return
+      for (const row of answer.answers) expect(row, row.code).toEqual((LABEL_POINTS as readonly string[]).includes(row.code) ? { code: row.code, ok: null, note: 'Nessuna etichetta · No label: The label comes tomorrow' } : { code: row.code, ok: true, note: null })
+    }
+    expect(noLabelNote(null)).toBe('Nessuna etichetta · No label')
   })
 
   it('a small fault with its words; a point of the law never', () => {

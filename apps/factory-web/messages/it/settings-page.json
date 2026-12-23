@@ -120,8 +120,9 @@
     "someBody": "Per {good}, non per {none}",
     "paused": "Le e-mail sono in pausa",
     "pausedBody": "Non parte nulla finché qualcuno non le riattiva",
-    "test": "Le e-mail sono in prova",
-    "testBody": "Nessuna e-mail arriva a nessuno",
+    "stopped": "Ora le e-mail non funzionano",
+    "stoppedBody": "Nessuna e-mail parte finché la casella non risponde o non è ricollegata",
+    "practice": "Prova: non parte nulla",
     "none": "Le e-mail non sono collegate",
     "noneBody": "Link e documenti non partono. Li invii tu a mano"
   },
@@ -130,15 +131,12 @@
     "worksBody": "Le fatture elettroniche vanno allo SDI",
     "some": "Lo SDI è collegato in parte",
     "someBody": "Non per {names}: le fatture elettroniche le invia il commercialista",
-    "test": "Lo SDI è in prova",
-    "testBody": "Nessuna fattura elettronica arriva allo SDI",
     "none": "Lo SDI non è collegato",
     "noneBody": "Le fatture elettroniche le invia il commercialista"
   },
   "carrier": {
     "works": "Un corriere è collegato",
     "worksBody": "Etichette e tracciamento arrivano da soli",
-    "test": "Il corriere è in prova",
     "none": "Nessun corriere è collegato",
     "noneBody": "Scrivi o scansioni il numero, o usi la loro etichetta"
   },

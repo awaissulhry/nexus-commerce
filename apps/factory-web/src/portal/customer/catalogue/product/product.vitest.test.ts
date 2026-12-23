@@ -13,7 +13,7 @@ import { agreedPriceText } from '../model'
 import { ProductGroups } from '../view/ProductGroups'
 import { StyleCardView } from '../view/StyleCards'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
-import { agreedPricesHref, bandPictureOf, changeAsksCardOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { bandPictureOf, changeAsksCardOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, productTabsFor, roundsOf, readStateOf, sheetPicturesOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -27,6 +27,7 @@ import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
  * test of B's page built with it carried A's code in every link (the test was wrong, not the wall).
  */
 const PREFIX = `/p/${BRAND_BETA.code}`
+const TABS = productTabsFor({ orders: true, samples: true }).map((id) => ({ id, href: productHref(PREFIX, 's1', id) }))
 /** owr-s4-34: the asks card when there is none yet and this person may ask (the field drawn). */
 const MAY_ASK = { state: 'ready' as const, rows: [], mayAsk: true, sending: false, failed: null }
 
@@ -92,13 +93,61 @@ describe('no cost, no route, no revision, no product code; a price only with the
   })
 })
 
-describe('the two tabs and the address', () => {
-  it('Overview by default, Sizes by `?tab=sizes`; the address keeps the product id', () => {
-    expect(productTabOf(null)).toBe('overview')
-    expect(productTabOf('sizes')).toBe('sizes')
-    expect(productTabOf('cost')).toBe('overview')
+describe('the tabs and the address', () => {
+  it('the first tab by default, another by `?tab=`; the orders and the samples only for who reads them; the address keeps the product id', () => {
+    const all = productTabsFor({ orders: true, samples: true })
+    expect(all).toEqual(['orders', 'sizes', 'papers', 'samples', 'change'])
+    expect(productTabsFor({ orders: false, samples: false })).toEqual(['sizes', 'papers', 'change'])
+    expect(productTabOf(null, all)).toBe('orders')
+    expect(productTabOf('sizes', all)).toBe('sizes')
+    // an older address, and a tab this reader does not have: the first one
+    expect(productTabOf('overview', all)).toBe('orders')
+    expect(productTabOf('orders', productTabsFor({ orders: false, samples: false }))).toBe('sizes')
     expect(productHref('/p/BETA', 's 1')).toBe('/p/BETA/catalogue/s%201')
     expect(productHref('/p/BETA', 's1', 'sizes')).toBe('/p/BETA/catalogue/s1?tab=sizes')
+  })
+})
+
+describe('one small page: the head says each fact once, and "Order again" is one press', () => {
+  const LAST = { orderId: BRAND_BETA.ids.order, lineIds: ['l1', 'l2'], yourNumber: { seq: 12, words: { it: 'Il vostro ordine 12', en: 'Your order 12' } }, day: '2026-12-01', pieces: 30 }
+  const detailWith = (over: object = {}, sees = true) => {
+    const detail = styleDetail(sees)
+    return { ...detail, style: { ...detail.style, last: LAST, leathers: ['Cowhide', 'Kangaroo'], ...over } }
+  }
+  const view = (over: Partial<ProductPageModel> = {}, detail = detailWith(), locale: 'en' | 'it' = 'en') =>
+    render(createElement(ProductPageView, { model: { state: 'ready', tab: 'orders', page: portalProductOf(detail, [betaOrder], PREFIX, locale), asks: MAY_ASK, tabs: TABS, agreedHref: `${PREFIX}/agreed-prices`, order: { key: 'list.orderAgain', held: null }, ...over } }), locale)
+
+  it('sizes, colours, leathers and the last order; its number, its day and its pieces', () => {
+    const text = textOf(view())
+    for (const words of ['Cowhide · Kangaroo', 'Last: Your order 12', '30 pieces', 'Order again', 'Sizes', 'Colours']) expect(text).toContain(words)
+    expect(view()).toContain(`href="${PREFIX}/orders/${BRAND_BETA.ids.order}"`)
+    expect(textOf(view({ order: { key: 'list.orderAgain', held: null } }, detailWith(), 'it'))).toContain('Ordina di nuovo')
+  })
+
+  it('a price only for who sees prices: no row, no word of it without the right', () => {
+    expect(textOf(view())).toContain('Your price')
+    const without = textOf(view({}, detailWith({}, false)))
+    expect(without).not.toContain('Your price')
+    expect(without).not.toMatch(/€|Agreed prices/)
+  })
+
+  it('each tab holds its own part, and a tab says how many there are', () => {
+    const rounds = [{ id: 'r1', kind: 'FIT', roundNo: 2, status: 'WAITING' as const, day: '2026-12-20', href: `${PREFIX}/samples?style=s1&decide=a1` }]
+    expect(textOf(view({ tab: 'samples', rounds }))).toContain('Fit · round 2')
+    expect(view({ tab: 'samples', rounds })).toContain('decide=a1')
+    expect(textOf(view({ tab: 'samples', rounds: [] }))).toContain('No sample of this product yet.')
+    expect(textOf(view({ tab: 'samples', rounds: 'failed' }))).toContain('The samples could not be read.')
+    expect(textOf(view({ tab: 'papers' }))).toContain('Download the sheet')
+    expect(textOf(view({ tab: 'change' }))).toContain('What must change?')
+    expect(textOf(view({ tab: 'orders' }))).not.toContain('What must change?')
+  })
+
+  it('the rounds of this product alone, each to where it is decided', () => {
+    const round = (id: string, style: string, waiting: string | null) => ({ id, number: 'x', kind: 'FIT', roundNo: 1, label: { it: '', en: '' }, style: { id: style, code: '', name: '' }, status: 'SENT', stage: 'FIT', decision: null, decidedAt: null, dueDate: null, pieces: 1, shipment: null, waitingRequestId: waiting, createdAt: '' }) as never
+    expect(roundsOf([round('a', 's1', 'q'), round('b', 's2', null), round('c', 's1', null)], 's1', PREFIX).map((row) => [row.id, row.href])).toEqual([
+      ['a', `${PREFIX}/samples?style=s1&decide=q`],
+      ['c', `${PREFIX}/samples?style=s1`],
+    ])
   })
 })
 
@@ -186,10 +235,10 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
   }
   const pageModel = (detail: ReturnType<typeof styleDetail>, card: ProductPageModel['techPacks']): ProductPageModel => ({
     state: 'ready',
-    tab: 'overview',
+    tab: 'papers',
     page: portalProductOf(detail, [betaOrder], PREFIX, 'en'),
     asks: MAY_ASK,
-    tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
+    tabs: TABS,
     agreedHref: `${PREFIX}/agreed-prices`,
     techPacks: card,
   })
@@ -221,33 +270,6 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     const packs = await fetchTechPacks(api, 's1')
     expect(keysOf(packs).filter((key) => /createdBy|styleCode|audience|price|cost/i.test(key))).toEqual([])
   })
-  it('on the page: after "Your orders with it", before "Ask for a change"; the newest version in the answer; rows newest first with Newest / Superseded and Download; no person, no code', () => {
-    const detail = own()
-    const card = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: PACKS }, null, false, true)
-    const html = render(createElement(ProductPageView, { model: pageModel(detail, card) }), 'en')
-    const text = textOf(html)
-    expect(html.indexOf('id="pp-orders"')).toBeLessThan(html.indexOf('id="pp-techpack"'))
-    expect(html.indexOf('id="pp-techpack"')).toBeLessThan(html.indexOf('id="pp-change"'))
-    expect(text).toContain('The newest one is version 1.3')
-    expect(text).toContain('Work from the newest one.')
-    expect(text.indexOf('Tech pack 1.3')).toBeLessThan(text.indexOf('Tech pack 1.2'))
-    expect(text.indexOf('Tech pack 1.2')).toBeLessThan(text.indexOf('Tech pack 1.0'))
-    for (const words of ['Newest', 'Superseded', 'Download', 'English', 'Italian', '9 parts']) expect(text).toContain(words)
-    expect(text).not.toContain(detail.style.code)
-    expect(text).not.toContain('Otto')
-    // owr-s4-17 (moved pin): the page has the design's "Your price" card since owr-s4-14b (prototype prod.js:82 `sec({ title:'Your price' })`,
-    // "From € 410 for one piece") — the wall is the Tech pack card's: no price in it (its PDF never has one).
-    const techPack = html.slice(html.indexOf('id="pp-techpack"'), html.indexOf('id="pp-change"'))
-    expect(textOf(techPack)).toContain('Tech pack 1.3')
-    expect(textOf(techPack)).not.toMatch(/€/)
-  })
-  it('none yet: "No tech pack yet. The factory makes it when the design is ready."; the range: no card at all', () => {
-    const detail = own()
-    const empty = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: [] }, null, false, true)
-    expect(textOf(render(createElement(ProductPageView, { model: pageModel(detail, empty) }), 'en'))).toContain('No tech pack yet. The factory makes it when the design is ready.')
-    const html = render(createElement(ProductPageView, { model: pageModel(range(), null) }), 'en')
-    expect(html).not.toContain('id="pp-techpack"')
-  })
   it('without the download right the button is held with why; a failed download says so in one quiet line', () => {
     const detail = own()
     const held = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: PACKS }, null, true, false)
@@ -271,10 +293,10 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
   const sizesRead = (over: Partial<PortalProductSizes> = {}): PortalProductSizes => ({ picture: null, mode: 'SIZES', sizes: ['46', '48', '50'], baseSize: '50', points: [], protectors: [], materials: ['Kangaroo', 'Cowhide'], ...over })
   const model = (over: Partial<ProductPageModel> = {}, read: PortalProductSizes | null = sizesRead()): ProductPageModel => ({
     state: 'ready',
-    tab: 'overview',
+    tab: 'orders',
     page: portalProductOf(styleDetail(), [betaOrder, { ...betaOrder, id: 'req-1', kind: 'REQUEST', yourNumber: { seq: 14, words: { it: 'Il vostro ordine 14', en: 'Your order 14' } }, subject: 'Spring kit 2026', words: { it: 'Richiesta', en: 'Requested' } }], PREFIX, 'en', read),
     asks: MAY_ASK,
-    tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
+    tabs: TABS,
     agreedHref: `${PREFIX}/agreed-prices`,
     techPacks: null,
     ...over,
@@ -320,35 +342,6 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
 
   // owr-s4-f4b (the lead 12-05; walk F4a): a design the factory works on reads its Sizes too (the API answers the customer's own design
   // through the catalogue's own wall), then stops: no tech pack, asks or orders for it (owr-s4-f8).
-  it('owr-s4-f4b — the page reads the Sizes before it stops for a design the factory works on', () => {
-    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
-    const sizesAt = container.indexOf('fetchProductSizes(api, styleId, signal)')
-    const stopAt = container.indexOf('if (next.style.worksOnIt) return')
-    expect(sizesAt).toBeGreaterThan(0)
-    expect(stopAt).toBeGreaterThan(sizesAt)
-  })
-
-  it('the tabs stand ON the page, under the band (prod.js:112 recTabs), each a link; the band holds none', () => {
-    const page = html()
-    expect(page).toMatch(/class="fw-pt fw-pprod"><div class="nds-tabs-scroller"/)
-    expect(page).toContain(`href="${PREFIX}/catalogue/s1?tab=sizes"`)
-    expect(textOf(page)).toContain('Sizes & measurements')
-    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
-    expect(container).toContain('tabs: null,')
-    expect(container).not.toContain('PRODUCT_TABS.map')
-  })
-
-  it('Product facts: Name, Type (the kind\'s word, no season), Family, Materials (the sheet\'s names), Protection "CE class AA"; no description line', () => {
-    const text = textOf(html())
-    const detail = styleDetail()
-    expect(text).toContain('Materials Kangaroo · Cowhide')
-    expect(text).toContain('Protection CE class AA')
-    expect(text).not.toContain('Jacket · FW27')
-    expect(text).not.toContain(detail.style.description!)
-    expect(html()).toContain('class="nds-kv fw-pprod-kv') // the design's 170 px columns (catalogue.css)
-    // the Sizes read not there yet: no Materials row (never a "Not chosen yet" the page does not know)
-    expect(textOf(html({}, null))).not.toContain('Materials')
-  })
 
   it('Materials: the names, else "Not chosen yet" for a protective product, else "Fabric"; null without the read', () => {
     expect(materialOf({ materials: ['Kangaroo'], protective: true })).toEqual({ text: 'Kangaroo' })
@@ -357,63 +350,19 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(materialOf({ materials: null, protective: true })).toBeNull()
   })
 
-  it('Sizes: "<b>46 to 56.</b> The base size is 50." with a chip per size; made to measure: "<b>Made to measure.</b> Each piece is cut …"', () => {
-    const page = html()
-    expect(page).toContain('<b>46 to 56.</b> The base size is 50.')
-    expect(page.match(/class="fw-pprod-size"/g)?.length).toBe(styleDetail().style.sizes.length)
-    expect(textOf(page)).not.toContain('Sizes 46–56.')
-    expect(textOf(page)).not.toContain('Base size 50')
-    expect(html({}, sizesRead({ mode: 'MADE_TO_MEASURE', sizes: [] }))).toContain('<b>Made to measure.</b> Each piece is cut to the rider’s measurements.')
-    expect(sizesAnswerOf({ sizes: { range: '', list: [], base: null }, measures: null })).toEqual({ kind: 'none' })
-    expect(sizesAnswerOf({ sizes: { range: 'M', list: ['M'], base: 'M' }, measures: null })).toEqual({ kind: 'one', size: 'M', base: 'M' })
-    expect(html({}, sizesRead(), 'it')).toContain('<b>Da 46 a 56.</b> La taglia base è 50.')
-  })
-
-  it('Your price: one sentence and "Agreed prices" (the portal\'s page) — no table per colour; no button for whom may not open it', () => {
-    const page = html()
-    expect(page).toContain(`href="${PREFIX}/agreed-prices"`)
-    expect(textOf(page)).toContain('Agreed prices')
-    expect(page).not.toContain('For one piece</')
-    expect(html({ agreedHref: null })).not.toContain('/agreed-prices')
-    expect(agreedPricesHref(PREFIX, { seesPrices: true, readsOrders: true })).toBe(`${PREFIX}/agreed-prices`)
-    expect(agreedPricesHref(PREFIX, { seesPrices: false, readsOrders: true })).toBeNull()
-    expect(agreedPricesHref(PREFIX, { seesPrices: true, readsOrders: false })).toBeNull()
-  })
-
-  it('Your orders with it: a picture, "Your order 14 · Spring kit 2026", the life words; no lead sentence, no day, no pieces', () => {
-    const page = html()
-    const text = textOf(page)
-    expect(text).toContain('Your order 14 · Spring kit 2026 Requested')
-    // owr-s4-20c (moved; look round 4 SP-5 / W67 b): no subject → the order's PO beside its number (S2's rowTitleOf, the Orders list's ONE
-    // name of a row); a row with neither has no " · " (the owr-s4-19 describe's order 13).
-    expect(text).toContain(`Your order 12 · ${BRAND_BETA.customerRef} In production`)
-    // owr-s4-19 (moved): each row draws the ONE picture part (no picture in this read: its calm placeholder), no `.fw-pprod-rowpic` stand-in.
-    expect(page.match(/class="fw-rpic fw-rpic-log/g)?.length).toBe(2)
-    expect(page).not.toContain('fw-pprod-rowpic')
-    expect(text).not.toMatch(/orders and requests name it|\d+ pieces/)
-  })
-
   // Pin moved (owr-s4-34, full list row 12): "Ask for the change" sends a product change request now (no New order, no `change=`).
   it('Ask the factory for a change: "No change is asked." + "What must change?" (200) → "Ask for the change" — no head button', () => {
-    const page = html()
+    const page = html({ tab: 'change' })
     const text = textOf(page)
     expect(text).toContain('No change is asked.')
     expect(text).toContain('What must change?')
     expect(page).toContain('placeholder="For example: a wider collar"')
     expect(page).toContain('maxLength="200"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype prod.js:137 maxlength 200)
     expect(text).toContain('Ask for the change')
-    expect(text).not.toContain('Ask for a change')
     expect(page).not.toContain(`href="${PREFIX}/orders/new?styles=s1"`)
     const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
     expect(container).toContain('onAskChange={changeAsks.ask}')
     expect(container).not.toContain('change=')
-  })
-
-  it('the sheet on the page has the PDF\'s rows: Material and "CE class AA · EN 17092" (factory-domain product/sheet)', () => {
-    const text = textOf(html())
-    expect(text).toContain('Material Kangaroo · Cowhide')
-    expect(text).toContain('CE class AA · EN 17092')
-    expect(text).toContain('46 · 48 · 50 · 52 · 54 · 56')
   })
 
   it(`wall: ${BRAND_BETA.tradeName}'s page holds only the materials of its own Sizes read — nothing of ${BRAND_ALPHA.tradeName}`, () => {
@@ -454,37 +403,8 @@ describe('owr-s4-14b item 10 — the list card as the design (prod.js:148-149)',
 // in a new tab" (`sheetHref` → /catalogue/<id>/sheet, Print or save as PDF): the button downloads the customer's sheet PDF at once, as the
 // office's does. Written, not run (Owner rule: checks at the end).
 describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
-  const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
   const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
   const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
-  const draw = (onSheet?: () => void) =>
-    render(
-      createElement(ProductPageView, {
-        model: {
-          state: 'ready',
-          tab: 'overview',
-          page: portalProductOf(styleDetail(), [betaOrder], PREFIX, 'en'),
-          asks: MAY_ASK,
-          tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
-          agreedHref: null,
-          techPacks: null,
-        },
-        ...(onSheet ? { onSheet } : {}),
-      }),
-      'en',
-    )
-
-  it('a button, never a link to a printable page or a new tab; the model carries no sheet address', () => {
-    const html = draw(() => undefined)
-    expect(textOf(html)).toContain('Download the sheet')
-    expect(html).not.toContain('/sheet"')
-    expect(html).not.toContain('target="_blank"')
-    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Download the sheet/s)
-    expect(view).not.toContain('sheetHref')
-    expect(view).toContain('onClick={() => onSheet?.()}')
-    expect(container).not.toContain('sheetHref')
-    expect(container).not.toContain('/sheet`')
-  })
 
   it('fetch + blob: GET /portal/catalogue/:styleId/sheet.pdf, saved under the API\'s file name, "Downloaded: <name>"; a failure says so', () => {
     expect(api).toContain('api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)')
@@ -528,7 +448,7 @@ describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "You
   const draw = (rows: PortalOrderRow[], locale: 'it' | 'en' = 'en') =>
     render(
       createElement(ProductPageView, {
-        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), rows, PREFIX, locale, sizesWithPicture), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+        model: { state: 'ready', tab: 'orders', page: portalProductOf(styleDetail(), rows, PREFIX, locale, sizesWithPicture), asks: MAY_ASK, tabs: TABS, agreedHref: null, techPacks: null },
       }),
       locale,
     )
@@ -589,7 +509,6 @@ describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "You
     const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("source={row.kind === 'ORDER' ? 'customerOrder' : 'customerRequest'}")
     expect(view).toContain('held={row.picture?.small ?? null}')
-    expect(view).not.toContain('bandPictureOf')
     const css = readFileSync(new URL('../catalogue.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-pprod-row .fw-rpic-log { --fw-rpic-size: 28px; }')
     expect(css).not.toContain('.fw-pprod-rowpic')
@@ -616,14 +535,6 @@ describe('owr-s4-15b — the card and the page say ONE count of the customer\'s 
     expect(page.orderCount).toBe(styleDetail().style.orders ?? 1)
     expect(portalProductOf(styleDetail(), null, PREFIX, 'en').orderCount).toBeNull()
   })
-  it('the answer line and the card\'s count badge read THE count, never the rows\' length', () => {
-    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("page.orderCount ? t('overview.answer.orders', { count: page.orderCount }) : ''")
-    expect(view).toContain('count={page.orderCount || null}')
-    expect(view).not.toContain("t('overview.answer.orders', { count: page.orders.length })")
-    // owr-s2-fl3 (moved): a DRAFT row's status is null.
-    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().nullable().optional()')
-  })
 })
 
 // ---- owr-s4-20c (look round 4 SP-5 / W67, Bianca on SEED-JKT-02; prototype prod.js:80 the `linkrow`, :142-143 ONE paper). Written, not run
@@ -639,16 +550,6 @@ describe('owr-s4-20c — the customer\'s product page: the order rows\' words, a
   }
   /** The SheetFacts the PDF paints (api product/sheet sheetRead, door portal): the code and the revisions are never printed for the customer. */
   const pdfFacts: SheetFacts = { ...pdfSheet, code: 'SEED-JKT-02', customerName: 'yours', released: 1, draft: null }
-  const pageModel = (read: PortalProductSizes | null, locale: 'it' | 'en' = 'en'): ProductPageModel => ({
-    state: 'ready',
-    tab: 'overview',
-    page: portalProductOf(detail(), [betaOrder], PREFIX, locale, read),
-    asks: MAY_ASK,
-    tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
-    agreedHref: null,
-    techPacks: null,
-  })
-  const sheetHtml = (html: string) => html.slice(html.indexOf('<article class="fw-pd-sheet"'), html.indexOf('</article>') + 10)
 
   it('(d) the page\'s rows are the PDF\'s rows — the ONE facts function on the PDF\'s own facts (name, TYPE, sizes, material, protection)', () => {
     const page = portalProductOf(detail(), [betaOrder], PREFIX, 'en', sizesWithSheet)
@@ -683,44 +584,6 @@ describe('owr-s4-20c — the customer\'s product page: the order rows\' words, a
     ])
     // the Sizes read's main picture stands for the PDF's file when it is that file
     expect(sheetPicturesOf(styleDetail(), 'data:image/png;base64,TUFJTg==', { front: 'file-main', back: null, mainFileId: 'file-main' })[0]).toEqual({ src: 'data:image/png;base64,TUFJTg==', side: 'FRONT' })
-  })
-
-  it('(d) drawn as the PDF: its name, TYPE "Seed touring jacket", "CE class AA · EN 17092", Front + Back with "No picture", the foot — it + en', () => {
-    for (const locale of ['it', 'en'] as const) {
-      const html = render(createElement(ProductPageView, { model: pageModel(sizesWithSheet, locale) }), locale)
-      const paper = textOf(sheetHtml(html))
-      const ov = CATALOGUE[locale]['products-overview']!
-      expect(paper, locale).toContain('Seed motorcycle jacket 2')
-      expect(paper, locale).toContain('Seed touring jacket')
-      expect(paper, locale).toContain('50 · 52 · 54')
-      expect(paper, locale).toContain('Seed cowhide 1.2 mm')
-      expect(paper, locale).toContain(`${String(ov['sheet.ceClass']).replace('{class}', 'AA')} · EN 17092`)
-      expect(paper, locale).toContain(String(ov['sheet.front']))
-      expect(paper, locale).toContain(String(ov['sheet.back']))
-      expect(paper, locale).toContain(String(ov['sheet.noPicture']))
-      expect(paper, locale).toContain(String(ov['sheet.foot']).replace('{company}', 'Seed A'))
-      expect(paper, locale).toContain(String(CATALOGUE[locale]['portal-product']!['sheet.subtitle']))
-      expect(paper, locale).not.toContain('SEED-JKT-02')
-      expect(paper, locale).not.toMatch(/\bRev\b|Revisione|revision/i)
-      expect(sheetHtml(html).match(/class="fw-pd-sheet-pic"/g)?.length, locale).toBe(2)
-    }
-    expect(textOf(render(createElement(ProductPageView, { model: pageModel(sizesWithSheet) }), 'en'))).not.toContain('This sheet never shows a price.')
-    // Product facts say the same TYPE word (C4: one word in every place)
-    expect(textOf(render(createElement(ProductPageView, { model: pageModel(sizesWithSheet) }), 'en'))).toContain('Type Seed touring jacket')
-  })
-
-  it('(d) no list of its own: the view says the model\'s rows (lib/product-sheet sheet-words, the office\'s sheet too); no Material row without the Sizes read', () => {
-    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('facts: sheet.rows.map((row) => ({ label: say({ key: row.label }), value: say(row.value) })),')
-    expect(view).toContain('note: say(sheet.foot),')
-    for (const gone of ['const sheetFacts', "t('sheet.type')", "t('sheet.note')", "t('sheet.noPicture')", 'standardWord(']) expect(view, gone).not.toContain(gone)
-    const office = readFileSync(new URL('../../../../areas/products/styles/sheet/sheet-model.ts', import.meta.url), 'utf8')
-    expect(office).toContain('facts: sheetRowsOf(facts),')
-    expect(office).toContain('foot: sheetFootOf(input.company),')
-    // the Sizes read not there: the facts of the page's own reads, the Material row left out (never a "Not chosen yet" it does not know)
-    const unread = portalProductOf(detail(), [betaOrder], PREFIX, 'en', null)
-    expect(unread.sheet.rows.map((row) => row.label)).not.toContain('sheet.material')
-    expect(unread.sheet.pictures).toHaveLength(2)
   })
 
   it(`(d) wall: ${BRAND_BETA.tradeName}'s sheet holds only its own read — nothing of ${BRAND_ALPHA.tradeName}`, () => {
@@ -764,7 +627,7 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
 
   const read = catalogueRead()
   const groups = (seesPrices: boolean, locale: 'en' | 'it' = 'en') =>
-    render(createElement(ProductGroups, { styles: seesPrices ? read.styles : catalogueRead({}, false).styles, pictures: {}, currency: read.currency, seesPrices, addHeld: null }), locale)
+    render(createElement(ProductGroups, { styles: seesPrices ? read.styles : catalogueRead({}, false).styles, pictures: {}, prefix: '/p/SEED', currency: read.currency, seesPrices, addHeld: null }), locale)
   it('the Products cards: a green flag with the agreed price or range; a product with nothing agreed has NO price; never "from"', () => {
     const html = groups(true)
     const pills = [...html.matchAll(/<span class="[^"]*nds-pill[^"]*success[^"]*"[^>]*>([^<]*)</g)].map((match) => match[1])
@@ -788,7 +651,7 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
   const page = (detail: ReturnType<typeof styleDetail>, locale: 'en' | 'it' = 'en') =>
     render(
       createElement(ProductPageView, {
-        model: { state: 'ready', tab: 'overview', page: portalProductOf(detail, [], PREFIX, locale), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: `${PREFIX}/agreed-prices`, techPacks: null },
+        model: { state: 'ready', tab: 'orders', page: portalProductOf(detail, [], PREFIX, locale), asks: MAY_ASK, tabs: TABS, agreedHref: `${PREFIX}/agreed-prices`, techPacks: null },
       }),
       locale,
     )
@@ -804,8 +667,8 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
     expect(textOf(page(withAgreed(null)))).not.toMatch(/€/)
     expect(page(withAgreed({ low: '480.00', high: '520.00' }), 'it')).toMatch(/<\/b> per un pezzo, secondo la quantità e il materiale\./)
     expect(textOf(page(withAgreed(null), 'it'))).toContain('Ancora nessun prezzo concordato.')
-    // Without the grain: the role's words, no price.
-    expect(textOf(page(styleDetail(false)))).toContain('Prices are not part of your access.')
+    // Without the grain: no price row at all.
+    expect(textOf(page(styleDetail(false)))).not.toContain('Your price')
   })
   it('the "from" words are gone in en and it; the new ones are there', () => {
     const flat = (value: unknown, at = ''): Record<string, unknown> =>
@@ -831,7 +694,7 @@ describe('owr-s4-34 — the customer\'s own change asks on the product page', ()
   const view = (asks: ProductPageModel['asks'], locale: 'en' | 'it' = 'en') =>
     render(
       createElement(ProductPageView, {
-        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [], PREFIX, locale), asks, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+        model: { state: 'ready', tab: 'change', page: portalProductOf(styleDetail(), [], PREFIX, locale), asks, tabs: TABS, agreedHref: null, techPacks: null },
       }),
       locale,
     )
@@ -928,7 +791,7 @@ describe('owr-s2-fl3 — a draft keeper\'s Draft order with the product', () => 
     for (const locale of ['it', 'en'] as const) {
       const html = render(
         createElement(ProductPageView, {
-          model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, locale), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+          model: { state: 'ready', tab: 'orders', page: portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, locale), asks: MAY_ASK, tabs: TABS, agreedHref: null, techPacks: null },
         }),
         locale,
       )

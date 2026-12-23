@@ -353,7 +353,7 @@ describe('every design case draws in both languages with no key left on screen',
 describe('the tab on the page (round 38 prodTechTab)', () => {
   it('top to bottom: the answer line, Reader, ONE Make, the cut line, the yellow line, the gaps, PDFs made, then 1 · Cover … 11 · What changed', () => {
     const text = textOf(caseHtml('factory'))
-    const order = ['The tech pack of revision 3 (draft)', 'Reader', 'Make the tech pack PDF…', 'The factory gets every part.', '1 change since PDF 3.2.', 'Logo B (Number plate) has no place and no size', 'PDFs made', '1 · Cover', '2 · Pictures with pins', '3 · Logos and artwork', '4 · Materials', '5 · Colours', '6 · Sizes', '7 · How it is made', '8 · Panels and protection', '9 · Labels and packing', '10 · Compliance', '11 · What changed']
+    const order = ['The tech pack of version 3 (draft)', 'Reader', 'Make the tech pack PDF…', 'The factory gets every part.', '1 change since PDF 3.2.', 'Logo B (Number plate) has no place and no size', 'PDFs made', '1 · Cover', '2 · Pictures with pins', '3 · Logos and artwork', '4 · Materials', '5 · Colours', '6 · Sizes', '7 · How it is made', '8 · Panels and protection', '9 · Labels and packing', '10 · Compliance', '11 · What changed']
     const at = order.map((words) => text.indexOf(words))
     expect(at.every((index) => index >= 0), JSON.stringify(order.filter((_, i) => at[i]! < 0))).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -369,7 +369,7 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
     const text = textOf(caseHtml('factory'))
     expect(text.indexOf('PDF 3.2')).toBeLessThan(text.indexOf('PDF 3.1'))
     expect(text.indexOf('PDF 3.1')).toBeLessThan(text.indexOf('PDF 3.0'))
-    for (const words of ['Superseded', 'Newest', 'Draft revision', 'Download', 'Factory · English · 11 parts']) expect(text).toContain(words)
+    for (const words of ['Superseded', 'Newest', 'Draft version', 'Download', 'Factory · English · 11 parts']) expect(text).toContain(words)
   })
   it('the designer: the lock line, no Make; Pins… and Logos… there; the archived product: its lock line, no doors', () => {
     const designer = textOf(caseHtml('designer'))
@@ -423,7 +423,7 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
     expect(textOf(notes[0]!).trim()).toBe('Complete: 7 of 11. 4 things are missing. You can make the PDF now: it says what is missing.')
     expect(notes[1]).toContain('class="fw-note is-info" role="note"')
     expect(notes[1]).toContain('lucide-scan-line')
-    expect(textOf(notes[1]!).trim()).toBe('Each page has a head (product, revision, version, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.')
+    expect(textOf(notes[1]!).trim()).toBe('Each page has a head (product, version, copy, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.')
     expect(html).not.toContain('nds-banner')
     // nothing missing: no warn note; a refused make keeps the DS's danger banner
     const whole = draw({ ...base, complete: { done: 11, total: 11, gaps: 0 }, problem: null })
@@ -598,7 +598,7 @@ describe('owr-s4-15b — part 11 and the cover read the ONE truth (look round 3)
   it('TP-5 a: the Factory reader\'s part 11 draws the product history Versions › What changed reads — a released revision a line; never a PDF line', () => {
     const history = { status: 'ready' as const, value: { lines: [line('TECH_PACK_PDF', '1.0', '2026-11-12T10:00:00.000Z'), line('REVISION_RELEASED', '1', '2026-11-10T10:00:00.000Z')], people: [] } }
     const log = textOf(part(draw({ ...factory.tab, history } as TechPackTabModel), 11))
-    expect(log).toContain('Rev 1 released')
+    expect(log).toContain('Version 1 released')
     expect(log).toContain('Seed Owner · 10/11')
     expect(log).not.toContain('1.0')
     // the history's short date, never the long "10/11/2026, 10:00"

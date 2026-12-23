@@ -114,7 +114,9 @@ export function leadOf(baskets: Baskets): BasketLead | null {
 export const stillPacking = (baskets: Baskets): boolean => leadOf(baskets)?.kind === 'dept'
 
 /** The baskets whose check is signed and whose release waits (a paper, a second person): the Quality check page has them. */
-export const waitingReleaseOf = (baskets: Baskets): number => (baskets ?? []).filter((entry) => entry.card.waitsRelease === true).length
+export const waitingReleaseOf = (baskets: Baskets): number => (baskets ?? []).filter((entry) => entry.card.waitsRelease === true || entry.card.finalWait === 'RELEASE').length
+/** The garments that wait for the final inspection of their order (a sampling plan): the same page starts it. */
+export const waitingFinalOf = (baskets: Baskets): number => (baskets ?? []).reduce((sum, entry) => sum + (entry.card.finalWait === 'INSPECTION' ? (entry.card.pieces ?? 1) : 0), 0)
 
 /**
  * owr-s2-16 (look round 2 S2-14; prototype rec.js:441 `passed`): "Passed:" per department of THIS order's route — how many baskets went past

@@ -120,6 +120,23 @@ export function picturesOf(styles: readonly Pick<StyleCard, 'id' | 'picture'>[],
   return out
 }
 
+/** Every word of the search in the product's name, code, kind or colours, as the page says them; and only its kind, when one is picked. */
+export function productsFound(styles: readonly StyleCard[], ask: { readonly q: string; readonly kind: string | null }, words: { readonly locale: Locale; readonly kindWord: (type: string) => string }): StyleCard[] {
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const asked = plain(ask.q).split(/\s+/).filter((word) => word !== '')
+  return styles.filter((style) => {
+    if (ask.kind !== null && style.productType !== ask.kind) return false
+    const hay = plain([styleName(style, words.locale), style.name, style.code, words.kindWord(style.productType), ...style.colours.map((colour) => colour.name)].join(' '))
+    return asked.every((word) => hay.includes(word))
+  })
+}
+
+/** The kinds the list has, to filter by; one kind alone is no choice. */
+export const kindsOf = (styles: readonly StyleCard[]): string[] => {
+  const kinds = [...new Set(styles.map((style) => style.productType))].sort()
+  return kinds.length > 1 ? kinds : []
+}
+
 /** The styles of a catalogue read whose cards have a picture to ask for. */
 export const cardStyleIds = (styles: readonly StyleCard[]): string[] => styles.flatMap((style) => (style.picture ? [style.id] : []))
 

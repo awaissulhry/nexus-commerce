@@ -19,6 +19,8 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * pages (Dispatch, Cutting, Bundles, Labour & corrections, Scrap & rework …, Floor rules) join with their steps.
  */
 export const officeArea: OfficeAreaNav = {
+  // Order structures opens for who keeps the structures and for who keeps the rules that pick one: for nobody else, so nobody else reads its row.
+  alsoOpens: { 'production-order-structures': ['production.structures.rules'] },
   // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
   // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 7.
   // N21 (2026-12-17): 3, with Design (4) right under it.
@@ -41,7 +43,8 @@ export const officeArea: OfficeAreaNav = {
           // other Production page follows in today's order (plan § 5 E: nothing is lost). `/production` opens the first one a person may.
           // Baskets board (S5 fl9): every basket of the floor, by department; Teams (S3 ss7): a column a team, its load, who owns which
           // order's work; Order structures (S3 ss8): how an order is handled (steps, team, people) and the rules that pick one (keeping
-          // them: production.structures.*); Chains (S5 fl9): the production lines of standard products. Their reads take workorders.view.
+          // them: production.structures.*); Chains (S5 fl9): the production lines of standard products. Their reads take workorders.view, but for
+          // Order structures (alsoOpens above).
           // Production's ONE page in four tabs (areas/production/_shared/view/ProductionTabs.tsx) opens with Now: what waits, why, and who
           // has it (GET /production/now). `/production` opens it.
           { id: 'production-now', label: 'shell:nav.production.now', href: '/production/now', icon: ListTodo, permission: 'workorders.view' },
@@ -49,7 +52,7 @@ export const officeArea: OfficeAreaNav = {
           // owr-b-4 (prototype pageCount 'teams', 'rules'; shell/office/use-nav-counts.ts): Teams = the orders with no team yet (its board's
           // "No team yet", the shell's site); Order structures = its rules never used (only for a reader of the rules: .manage or .rules).
           { id: 'production-teams', label: 'shell:nav.production.teams', href: '/production/teams', icon: Users, permission: 'workorders.view', badge: 'production.teams.noTeam', badgeTone: 'yellow' },
-          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'workorders.view', badge: 'production.orderStructures.neverUsed', badgeTone: 'yellow' },
+          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'production.structures.manage', badge: 'production.orderStructures.neverUsed', badgeTone: 'yellow' },
           { id: 'production-chains', label: 'shell:nav.production.chains', href: '/production/chains', icon: Route, permission: 'workorders.view' },
           // F-PR-04 (production plan §5): Production › Overview (the area's first page until owb-fl-lm9) — every customer's
           // production on one page, each number a door to Work orders with its filters (GET /production/overview, workorders.view).

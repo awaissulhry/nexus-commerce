@@ -309,7 +309,7 @@
     "style_not_made_to_measure": "Product office: allow made-to-measure on the style, or order a standard size.",
     "made_to_measure_not_allowed": "Compliance: ask the notified body to cover made-to-measure, or order a standard size.",
     "body_measures_missing": "Product office: add the body measures to the size scale.",
-    "body_measures_not_looked_at": "Product office: look at the body measures in Products › Sizes, and say that they are right or change them.",
+    "body_measures_not_looked_at": "Product office: look at the body measures in Products › Product set-up, under Sizes, and say that they are right or change them.",
     "measurement_missing": "Sales: take the missing measure.",
     "measurement_invalid": "Sales: correct the measure.",
     "measurement_outside": "Compliance: ask the notified body about the size, or make a standard size."
@@ -731,15 +731,15 @@
     },
     "changes": {
       "title": "Changes to the approved type",
-      "intro": "Changes of a covered style's outer leather, thickness, protector model, seams or lining since this certificate's type examination (Reg. (EU) 2016/425 Annex V 7.2). The new revision prints no class label until the notified body's answer is recorded.",
-      "heldBanner_one": "{count} revision prints no class label until the notified body's answer is recorded.",
-      "heldBanner_other": "{count} revisions print no class label until the notified body's answer is recorded.",
+      "intro": "Changes of a covered style's outer leather, thickness, protector model, seams or lining since this certificate's type examination (Reg. (EU) 2016/425 Annex V 7.2). The new version prints no class label until the notified body's answer is recorded.",
+      "heldBanner_one": "{count} version prints no class label until the notified body's answer is recorded.",
+      "heldBanner_other": "{count} versions print no class label until the notified body's answer is recorded.",
       "count_one": "{count} change",
       "count_other": "{count} changes",
       "failed": "The changes could not be read",
       "empty": "No changes since issue",
-      "emptyBody": "A released revision of a covered style that changes the approved type shows here.",
-      "revision": "Revision {revision} (compared with {compared})",
+      "emptyBody": "A released version of a covered style that changes the approved type shows here.",
+      "revision": "Version {revision} (compared with {compared})",
       "to": "becomes",
       "more_one": "+ {count} more change",
       "more_other": "+ {count} more changes",
@@ -749,16 +749,16 @@
       "noFile": "No answer file",
       "files_one": "{count} file",
       "files_other": "{count} files",
-      "menu": "Actions for {code} revision {revision}",
+      "menu": "Actions for {code} version {revision}",
       "col": {
-        "revision": "Style revision",
+        "revision": "Style version",
         "change": "What changed",
         "needed": "Notified body",
         "status": "Status",
         "file": "Answer file",
         "actions": "Actions"
       },
-      "revisionOnly": "Revision {revision} (what it was compared with is not recorded)"
+      "revisionOnly": "Version {revision} (what it was compared with is not recorded)"
     },
     "needed": {
       "OPEN": "To decide: tell it, or not needed",
@@ -789,21 +789,21 @@
       "none": "Nothing to do"
     },
     "notify": {
-      "title": "{code} revision {revision}: tell the notified body",
+      "title": "{code} version {revision}: tell the notified body",
       "what": "Record that notified body {body} was told of this change to the approved type of {number}. Typed in: nothing is sent from here.",
       "note": "How it was told",
       "nothingSent": "Nothing is sent to the notified body from here. The class label stays held until its answer is recorded.",
       "confirm": "Record as told"
     },
     "notNeeded": {
-      "title": "{code} revision {revision}: not needed",
+      "title": "{code} version {revision}: not needed",
       "what": "The change does not touch what the type examination of {number} covered: the notified body is not told and the class label prints again.",
       "reason": "Why",
       "reasonHint": "Kept with the technical file; the notified body may ask for it.",
       "confirm": "Decide: not needed"
     },
     "answer": {
-      "title": "{code} revision {revision}: the notified body's answer",
+      "title": "{code} version {revision}: the notified body's answer",
       "what": "Record the answer of notified body {body} about this change to {number}, with its letter.",
       "decision": "The answer",
       "APPROVED": "Approved",
@@ -842,7 +842,7 @@
     },
     "csv": {
       "style": "Style",
-      "revision": "Revision",
+      "revision": "Version",
       "compared": "Compared with",
       "kind": "What",
       "before": "Before",
@@ -853,7 +853,7 @@
     },
     "answerMeans": {
       "APPROVED": "The change is an addition to the certificate: the class label prints again.",
-      "REFUSED": "The changed revision needs a new type examination: its class label stays held."
+      "REFUSED": "The changed version needs a new type examination: its class label stays held."
     }
   }
 }

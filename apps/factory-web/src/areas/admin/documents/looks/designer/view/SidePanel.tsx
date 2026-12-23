@@ -299,9 +299,12 @@ function TextFields({ model, actions, place, thing, wordsRef }: { model: Designe
         </Select>
         {thing.ink.startsWith('#') && <ColourDots value={thing.ink} label={t('text.ink')} onPick={(colour) => set({ ink: colour })} />}
       </div>
-      <Field label={t(`text.in.${other}`)} hint={thing.words[other].trim() === '' && thing.words[language].trim() !== '' ? t(`text.none.${other}`) : undefined}>
-        <textarea ref={field} className="fw-lkd-other" rows={3} maxLength={DESIGN_LIMITS.words} value={shownWords(thing.words[other], value)} onChange={(event) => set({ words: { ...thing.words, [other]: typedWords(event.target.value, valuesFor(thing, place.part, paper), value) } }, `words:${other}:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
-      </Field>
+      {/* Both languages stand here, the shown one first: it can be typed on the paper too. */}
+      {[language, other].map((at) => (
+        <Field key={at} label={t(`text.in.${at}`)} hint={thing.words[at].trim() === '' && thing.words[otherLanguage(at)].trim() !== '' ? t(`text.none.${at}`) : undefined}>
+          <textarea ref={(model.write?.language ?? other) === at ? field : undefined} className="fw-lkd-other" rows={3} maxLength={DESIGN_LIMITS.words} value={shownWords(thing.words[at], value)} onChange={(event) => set({ words: { ...thing.words, [at]: typedWords(event.target.value, valuesFor(thing, place.part, paper), value) } }, `words:${at}:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
+        </Field>
+      ))}
       <p className="fw-adm-hint">{t('text.paperOnly')}</p>
     </>
   )

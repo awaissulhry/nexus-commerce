@@ -44,7 +44,7 @@ import { assertMay, mayOn, officeContextOf } from '../orders/access'
 import { closeLinesInCommand, shortLinesOf } from '../orders/close-lines'
 import { impactView, readCancelFacts } from '../orders/impact'
 import { cancelOrderInCommand } from '../orders/moves'
-import { lockOrder, readLines, readOrder, readOrderFacts, type LineRecord, type OrderRow } from '../orders/store'
+import { LEFT, lockOrder, readLines, readOrder, readOrderFacts, type LineRecord, type OrderRow } from '../orders/store'
 import { approveWaitingInCommand } from '../portal-ordering/address-check'
 // B-PR-26: our counter-offer (the accept of an agreed one carries it out with the counter); a partly shipped order's cancel.
 import { acceptedWithCounter, officeAnswersOf, type CounterState } from '@nexus/factory-domain/sales/change-requests/counter'
@@ -150,6 +150,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
   // N22 (session 6): what this reader sees of each order (a read only for the factory's designer).
   const seen = new Map<string, DesignerSees>()
   for (const row of rows) if (!seen.has(row.orderId)) seen.set(row.orderId, await officeSees(db, context, row, { salesOrderId: row.orderId }))
+  const left = await piecesLeft(db, rows.filter((row) => row.shipToAddressId !== null || row.shipToTyped !== null).map((row) => row.orderId))
   return rows.map((row) => {
     const order = orders.get(row.orderId)
     const party = parties.get(row.partyId)
@@ -172,6 +173,8 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     return {
       ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), seen.get(row.orderId) ?? SEES_NOTHING),
       ...(seen.get(row.orderId)?.people === false ? { note: null } : {}), // the designer's wall: what the customer wrote with its ask is for the office
+      // Another address for the order: what has left already went to the old one, and the answer says so.
+      ...(row.shipToAddressId || row.shipToTyped !== null ? { leftAlready: left.get(row.orderId) ?? 0 } : {}),
       companyId: row.companyId,
       party: { id: row.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
       askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
@@ -182,6 +185,15 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       mayAnswer: (answers.accept || answers.refuse) /* owr-s3-asks: an agreed counter is accepted, or refused by who may put its yes back */ && !isProductionAccept(row.kind) && mayOn(context, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId }),
     }
   })
+}
+
+/** The pieces of these orders that have left already, by order. */
+async function piecesLeft(db: Reader, orderIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+  if (orderIds.length === 0) return new Map()
+  const lines = await db.shipmentLine.findMany({ where: { salesOrderLine: { is: { orderId: { in: [...new Set(orderIds)] } } }, shipment: { is: { status: { in: [...LEFT] } } } }, select: { quantity: true, salesOrderLine: { select: { orderId: true } } } })
+  const out = new Map<string, number>()
+  for (const line of lines) if (line.salesOrderLine) out.set(line.salesOrderLine.orderId, (out.get(line.salesOrderLine.orderId) ?? 0) + line.quantity)
+  return out
 }
 
 /** B-PR-26: where a request's counter stands, from the states read with the views (null: never countered). */
@@ -328,6 +340,26 @@ export async function shipToProblem(db: Reader, order: Pick<OrderRow, 'id' | 'pa
       : { path: 'request/shipToAddressId/SHIPMENT_PREPARED', message: `Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.` }
   }
   return null
+}
+
+/** Why an address typed for the whole order cannot be written now: a shipment is being prepared for the address the order has; null when it can. */
+async function preparedProblem(db: Reader, order: Pick<OrderRow, 'id'>): Promise<Issue | null> {
+  const busy = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), status: { in: ['DRAFT', 'PACKED'] } }, select: { number: true }, orderBy: { createdAt: 'asc' } })
+  return busy ? { path: 'request/shipTo/SHIPMENT_PREPARED', message: `Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.` } : null
+}
+
+/**
+ * The address the customer typed for the whole order, written on the ORDER (its row already locked by the caller): the delivery note, the
+ * customs papers and the next line all read this one. A line with an address of its own keeps it; what has left keeps the address of its
+ * shipment. It joins no address book.
+ */
+async function moveShipToTyped(tools: CommandTools, order: OrderRow, typed: LineShipTo, reason: string): Promise<void> {
+  const { tx, now } = tools
+  const problem = await preparedProblem(tx, order)
+  if (problem) throw new DomainError('invalid_state', problem.message, [problem])
+  const before = (await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { shipTo: true } })).shipTo
+  await tx.salesOrder.update({ where: { id: order.id }, data: { shipTo: typed as unknown as Prisma.InputJsonValue, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ action: 'orders.changeShipTo', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { shipTo: before }, after: { shipTo: typed, addressId: null }, reason })
 }
 
 export async function officeRecord(caller: CommandCaller, requestId: string, now: Date) {
@@ -490,7 +522,9 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       if (problem) problems.push(problem)
     }
     // s2-lines-tabs: a line's note, material or own address is written beside the amendment, or alone.
-    if (!body && !row.shipToAddressId && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
+    const typedAddress = row.shipToTyped === null ? null : await preparedProblem(db, order)
+    if (typedAddress) problems.push(typedAddress)
+    if (!body && !row.shipToAddressId && row.shipToTyped === null && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
   } else if (row.kind === 'DESIGN') {
     // B-SA-047 (R3): only a style of the customer's own private label takes the change; the order still in work.
     for (const style of await designStylesOf(db, tenantId, order, cells)) {
@@ -706,6 +740,10 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
         await approveWaitingInCommand(tools, row.shipToAddressId, { type: 'OrderChangeRequest', id: requestId, number: null })
         await moveShipTo(tools, fresh, row.shipToAddressId, reason)
       }
+      if (row.shipToTyped !== null) {
+        if (!amend) await lockOrder(tx, order.id, fresh.version)
+        await moveShipToTyped(tools, fresh, row.shipToTyped as unknown as LineShipTo, reason)
+      }
       // s2-lines-tabs (plan item 8): the note, material and own address of its lines. A line asked in another colour: its new line takes the
       // old one's words, address and size in words, then what this change asks of it.
       const fields = await lineFieldsToWrite(tx, cells)
@@ -719,12 +757,12 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
         details.push({ customerNote: from.customerNote, materialText: from.materialText, shipTo: from.shipTo === null ? null : { copy: from.shipTo as unknown as LineShipTo, addressId: from.shipToAddressId }, ...asked, lineId })
       }
       if (details.length > 0) {
-        if (!amend && !row.shipToAddressId) await lockOrder(tx, order.id, fresh.version)
+        if (!amend && !row.shipToAddressId && row.shipToTyped === null) await lockOrder(tx, order.id, fresh.version)
         // A delivery address the customer added for this request waits for our check: accepting approves it.
         for (const addressId of new Set(details.flatMap((line) => (line.shipTo?.addressId ? [line.shipTo.addressId] : [])))) await approveWaitingInCommand(tools, addressId, { type: 'OrderChangeRequest', id: requestId, number: null })
         await writeLineDetails(tools, order, details, { reason, requestId, quiet: new Set(addedLineIds) })
       }
-      if (!amend && !row.shipToAddressId && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
+      if (!amend && !row.shipToAddressId && row.shipToTyped === null && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
     }
     // B-SA-042 (P6', R1): Accept is the commercial decision; the gap it leaves on the order's work orders is proposed in this command
     // (a WorkOrderChange per work order, held for who manages it), and Accept stays held while extra pieces have no outcome.

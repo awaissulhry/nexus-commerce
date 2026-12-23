@@ -424,9 +424,9 @@
       "TECHNICIANS_AND_SAFETY_OFFICER": "A technician or the safety officer"
     },
     "hazard": "A lock asks for a hazard report",
-    "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
+    "hazardHint": "Each lock opens a hazard report in the plant’s Accidents, naming the machine and the request.",
     "looserTitle": "This loosens a safety rule",
-    "looserBody": "Without the hazard report a lock leaves no record in Incidents. The app asks your authenticator code when you save.",
+    "looserBody": "Without the hazard report a lock leaves no record in Accidents. The app asks your authenticator code when you save.",
     "unsaved_one": "{count} change not saved",
     "unsaved_other": "{count} changes not saved",
     "apply": "Save",
@@ -537,7 +537,7 @@
     "restore": "Make active again"
   },
   "incidents": {
-    "title": "Incidents",
+    "title": "Accidents",
     "purpose": "The kinds of report and the INAIL rule, shown with their law.",
     "noRight": "You can't see the incident rules",
     "noRightBody": "They need the right to see incidents.",

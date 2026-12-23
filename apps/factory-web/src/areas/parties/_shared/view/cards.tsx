@@ -154,6 +154,7 @@ export function PartyDialogs({ model, party, actions }: { model: PartyRecordMode
           (dialog?.kind === 'identity' && dialog.mode === 'correct' && current ? identityDraftOf(current) : { ...(current ? identityDraftOf(current) : blankIdentity(party.country)), validFrom: '' })
         }
         first={!current}
+        plain={model.plainTax === true}
         onSave={(draft) => actions?.onSaveIdentity?.(draft, dialog?.kind === 'identity' ? dialog.mode : 'new')}
         onClose={() => open(null)}
       />

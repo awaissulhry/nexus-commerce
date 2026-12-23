@@ -40,7 +40,7 @@ const startSchema = z.object({
   papers: z.object({ missing: z.array(z.string()), may: z.boolean() }),
   invoices: z.object({ missing: z.array(z.string()) }),
   bank: said,
-  mail: z.enum(['WORKS', 'TEST', 'PAUSED', 'NONE']).nullable(),
+  mail: z.enum(['WORKS', 'TEST', 'PAUSED', 'STOPPED', 'NONE']).nullable(),
   letter: said,
   portalTerms: said,
   /** The signed paper on the workers' data. */

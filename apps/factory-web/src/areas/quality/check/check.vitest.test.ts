@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachPaper, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, withoutPapersOf, toggled, wayTo, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachPaper, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, releaseHeldBy, saidFrom, saidText, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, withoutPapersOf, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
@@ -425,5 +425,14 @@ describe('the page', () => {
 
   it('empty: "No suit waits for a check."', () => {
     expect(page({ checks: { value: checksRead(), problem: null } })).toContain('No suit waits for a check.')
+  })
+})
+
+describe('why a piece goes without its label is kept while the tab is open', () => {
+  it('by work order; what is empty or is not ours is not kept', () => {
+    const said = new Map([['wo-1', 'The label is on it.'], ['wo-2', ' ']])
+    expect([...saidFrom(saidText(said))]).toEqual([['wo-1', 'The label is on it.']])
+    for (const text of [null, '', '{"a":1}', '[["wo-1"]]', '[1]']) expect(saidFrom(text).size, String(text)).toBe(0)
+    expect(saidFrom(saidText(new Map(Array.from({ length: 60 }, (_, at) => [`wo-${at}`, 'Made up'])))).has('wo-59')).toBe(true)
   })
 })

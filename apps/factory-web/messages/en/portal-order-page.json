@@ -143,6 +143,7 @@
     "saveFailed": "The line was not saved. Try again in a moment.",
     "strip": {
       "asks": "Confirmed. You can still add lines and change them. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
+      "asksSome": "Confirmed. You can still add lines, and change what is not fixed yet: a fixed cell says why. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
       "ownPrice": "Your own price saves at once.",
       "reads": "You can read these lines. Prices and changes are for the buyers of {customer}.",
       "readsPrices": "You can read these lines. Changes are for the buyers of {customer}.",
@@ -157,7 +158,7 @@
   "money": {
     "totals": "Totals",
     "order": "Order total",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "invoiced": "Invoiced",
     "paid": "Paid",
     "stillToPay": "Still to pay",
@@ -182,7 +183,7 @@
       "LATE": "Late",
       "LATER": "Not due yet"
     },
-    "notify": "I paid: tell the factory…",
+    "notify": "I paid it: tell the factory",
     "invoices": "Invoices & credit notes",
     "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
@@ -324,7 +325,17 @@
       "OTHER": "Other"
     },
     "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then.",
-    "compareNone": "Nothing to compare yet."
+    "compareNone": "Nothing to compare yet.",
+    "notifyPart": "Another amount or another day…",
+    "takeBack": "Take it back",
+    "where": "Where to pay: by bank transfer",
+    "noAccount": "The factory has no account on record here. Ask in the chat.",
+    "toldSaid": "The factory knows that you paid.",
+    "backSaid": "Taken back.",
+    "copied": "Copied.",
+    "notCopied": "Your browser did not copy it. Mark the text and copy it.",
+    "toFollow": "Price to follow",
+    "toFollowWhy": "The factory sets the price and tells you. Until then there is nothing to pay."
   },
   "shipments": {
     "report": "Report a complaint or a return…"
@@ -566,6 +577,7 @@
   },
   "askFactory": {
     "title": "Ask the factory",
+    "menu": "Ask the factory…",
     "lead": "This order is confirmed. The factory says yes or no. Nothing changes before that.",
     "reading": "Reading what you can ask…",
     "failed": "We could not read what you can ask.",
@@ -584,9 +596,13 @@
       "title": "Change the design",
       "hint": "Say what is different. A picture helps."
     },
-    "RUSH": {
-      "title": "I need it sooner",
-      "hint": "Give the day you need it."
+    "DAY": {
+      "title": "Another day",
+      "hint": "Sooner or later: say the day."
+    },
+    "ADDRESS": {
+      "title": "Another address",
+      "hint": "For the whole order."
     },
     "HOLD": {
       "title": "Wait with this order",
@@ -626,5 +642,38 @@
     "look_one": "Look at it",
     "look_other": "Look at them",
     "ask": "Ask the factory"
+  },
+  "photos": {
+    "add": "Add photos",
+    "label": "Your photos",
+    "checking": "We check it for viruses.",
+    "again": "Send again"
+  },
+  "wholeAsk": {
+    "day": "Which day?",
+    "promise": "The factory promised {day}.",
+    "sooner_one": "{count} day sooner than {day}.",
+    "sooner_other": "{count} days sooner than {day}.",
+    "later_one": "{count} day later than {day}.",
+    "later_other": "{count} days later than {day}.",
+    "noPromise": "The factory did not promise a day yet.",
+    "where": "Where does it go?",
+    "type": "A new address…",
+    "typeAgain": "Another new address…",
+    "only": "For this order only. It is not added to your addresses.",
+    "ownLines": "These lines keep their own address: {lines}.",
+    "note": "A word to the factory (you may leave it empty)",
+    "missing": {
+      "day": "Pick the day.",
+      "past": "Pick a day after today.",
+      "same": "That is the day already.",
+      "address": "Pick an address.",
+      "onlySooner": "Now you can only ask for a sooner day.",
+      "closed": "The day cannot be changed any more."
+    },
+    "left_one": "{count} piece has left already, to the old address.",
+    "left_other": "{count} pieces have left already, to the old address.",
+    "typeTitle": "Deliver this order to…",
+    "use": "Use this address"
   }
 }

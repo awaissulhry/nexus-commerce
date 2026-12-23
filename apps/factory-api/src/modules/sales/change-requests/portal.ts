@@ -62,7 +62,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 // s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole; a change added to one that waits.
 import { ADDED_WORDS, changeOfCells, lineFieldAsksOf, type LineFieldAsk, type LineFieldsNow } from '@nexus/factory-domain/sales/change-requests/line-fields'
 import { askedChange, type ChangeAsk } from '@nexus/factory-domain/sales/change-requests/rules'
-import { lineShipToOf } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { readOrder as readOfficeOrder, readOrderFacts } from '../orders/store'
 import { earliestAskOf, earliestOf, freezeOf, impactAskOf, impactFrom, impactLinesOf, readImpactFacts } from './impact'
 import { feeView, impactOut } from './store'
@@ -198,9 +198,9 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
   const lines = await request.withClient((client) => readLines(client, [order.id]))
   // B-PR-23: the change or cancel that waits (OPEN, or COUNTERED for the customer's answer); a production ask never holds them.
   // B-SA-046: a design change waits on its own (one per order), never holding a change or a cancel.
-  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, reason: true }, orderBy: { createdAt: 'desc' } }))
+  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, shipToTyped: true, reason: true }, orderBy: { createdAt: 'desc' } }))
   // s2-lines-tabs (review 8): a change that waits (not one we countered: it is answered first) takes another one in.
-  const waitingChange = open && open.kind === 'CHANGE' && open.status === 'OPEN' ? { id: open.id, ask: changeOfCells((await request.withClient((client) => readCells(client, [open.id]))).get(open.id) ?? [], { requestedDate: dayOrNull(open.requestedDate), shipToAddressId: open.shipToAddressId, note: open.reason }) } : null
+  const waitingChange = open && open.kind === 'CHANGE' && open.status === 'OPEN' ? { id: open.id, ask: changeOfCells((await request.withClient((client) => readCells(client, [open.id]))).get(open.id) ?? [], { requestedDate: dayOrNull(open.requestedDate), shipToAddressId: open.shipToAddressId, shipToTyped: open.shipToTyped as unknown as LineShipTo | null, note: open.reason }) } : null
   const lineFields = await request.withClient((client) => readLineFields(client, lines.map((line) => line.id)))
   const addresses = await request.withClient((client) => readShipTos(client, order.partyId))
   // B-PR-25: the production asks' own facts in the customer's scope: the one of each kind that waits, an accepted pause, the
@@ -295,7 +295,8 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
     },
     change: rules.change,
     cancel: rules.cancel,
-    lines: facts.lines.map((line) => {
+    // A fee is no garment: nothing is asked of it, and it is not named here.
+    lines: goods.map((line) => {
       const catalogue = facts.catalogue.get(line.id)
       const ordered = new Map(line.sizes.map((size) => [size.size, size.quantity]))
       // The style's range in its order (a size it no longer offers stays when ordered), then any ordered size off the range.
@@ -360,6 +361,8 @@ export interface AskBody {
   readonly cells?: readonly { readonly lineId: string; readonly size: string; readonly quantity: number }[] | undefined
   readonly requestedDate?: BusinessDate | null | undefined
   readonly shipToAddressId?: string | null | undefined
+  /** A change: an address typed for the whole order. */
+  readonly shipTo?: Parameters<typeof lineShipToOf>[0] | null | undefined
   readonly lineIds?: readonly string[] | undefined
   readonly reasonCode?: string | undefined
   readonly note?: string | null | undefined
@@ -402,7 +405,7 @@ function shapeProblems(body: AskBody): Issue[] {
   if (body.kind !== DESIGN_KIND && body.appliesTo !== undefined) issues.push({ path: 'body/appliesTo', message: 'Only a design change says which pieces it is for.' })
   if (body.kind === DESIGN_KIND) {
     if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', message: 'A design change names lines, not sizes.' })
-    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null) issues.push({ path: 'body', message: 'A design change asks no date and no address.' })
+    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', message: 'A design change asks no date and no address.' })
     if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', message: 'A design change has no reason code: say it in your words.' })
     if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', message: 'Only a sample round names one line.' })
     if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', message: 'Only a sample round names the kind of sample.' })
@@ -410,7 +413,7 @@ function shapeProblems(body: AskBody): Issue[] {
   }
   if (isProductionKind(body.kind)) {
     if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', message: 'Only a cancel names lines to cancel.' })
-    if ((body.shipToAddressId ?? null) !== null) issues.push({ path: 'body/shipToAddressId', message: 'Only a change asks another delivery address.' })
+    if ((body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body/shipToAddressId', message: 'Only a change asks another delivery address.' })
     return issues
   }
   if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', message: 'Only a sample round names one line.' })
@@ -420,7 +423,7 @@ function shapeProblems(body: AskBody): Issue[] {
     if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', message: 'A change has no cancel reason.' })
   } else {
     if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', message: 'A cancel names lines, not sizes.' })
-    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null) issues.push({ path: 'body', message: 'A cancel asks no date and no address.' })
+    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', message: 'A cancel asks no date and no address.' })
     if (body.reasonCode === undefined) issues.push({ path: 'body/reasonCode', message: 'Pick a reason.' })
   }
   return issues
@@ -431,6 +434,8 @@ interface PreparedAsk {
   readonly cells: AskedCell[]
   readonly requestedDate: BusinessDate | null
   readonly shipToAddressId: string | null
+  /** A change: the address typed for the whole order. */
+  readonly shipToTyped?: LineShipTo | null
   readonly reasonCode: string | null
   readonly reason: string | null
   readonly sampleKind: AskSampleKind | null
@@ -439,7 +444,7 @@ interface PreparedAsk {
   /** B-SA-046b: a design change: which pieces it is for (null on every other kind). */
   readonly appliesTo?: DesignAppliesTo | null
   /** s2-lines-tabs (review 8): the waiting change this one takes in, and what was asked now alone (their message says only that). */
-  readonly addsTo?: { readonly requestId: string; readonly said: { readonly cells: AskedCell[]; readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly reason: string | null } } | null
+  readonly addsTo?: { readonly requestId: string; readonly said: { readonly cells: AskedCell[]; readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly shipToTyped: LineShipTo | null; readonly reason: string | null } } | null
 }
 
 /** B-SA-046: a design change's facts as the domain's rules read them. */
@@ -473,7 +478,7 @@ function preparedAsk(body: AskBody, facts: AskFacts): PreparedAsk {
 async function impactOfAsk(reader: PortalReader, facts: AskFacts, kind: OrderRequestKind, prepared: PreparedAsk, now: Date, requestId: string): Promise<Impact> {
   const goods = facts.lines.filter((line) => line.kind !== 'FEE')
   const open = goods.filter((line) => line.closedShortQuantity === null).map((line) => line.id)
-  const ask = impactAskOf(kind, prepared.cells, { requestedDate: prepared.requestedDate, shipToAddressId: prepared.shipToAddressId, /* B-SA-046b */ appliesTo: prepared.appliesTo ?? null })
+  const ask = impactAskOf(kind, prepared.cells, { requestedDate: prepared.requestedDate, shipToAddressId: prepared.shipToAddressId, shipToTyped: prepared.shipToTyped ?? null, /* B-SA-046b */ appliesTo: prepared.appliesTo ?? null })
   const planning = earliestAskOf(kind, prepared.cells, prepared.requestedDate, open)
   return reader.inTenant(async (client) => {
     const reads = await readImpactFacts(client, facts.order, goods.map((line) => line.id))
@@ -505,7 +510,7 @@ function preparedChange(body: AskBody, facts: AskFacts): PreparedAsk {
   const fields = lineFieldAsksIn(body, facts)
   if (fields.issues.length > 0) throw refused(fields.issues)
   // B-PR-27a: and the lines asked in another colourway (checked against the other colourways of their style).
-  const ask: ChangeAsk = { cells: body.cells ?? [], requestedDate: body.requestedDate ?? null, shipToAddressId: body.shipToAddressId ?? null, note: body.note, colourways: body.colourways ?? [], lines: fields.asks }
+  const ask: ChangeAsk = { cells: body.cells ?? [], requestedDate: body.requestedDate ?? null, shipToAddressId: body.shipToAddressId ?? null, shipToTyped: body.shipTo ? lineShipToOf(body.shipTo) : null, note: body.note, colourways: body.colourways ?? [], lines: fields.asks }
   const offered = new Map([...facts.catalogue.entries()].map(([lineId, entry]) => [lineId, entry.offered]))
   const colourways = new Map([...facts.colourways].map(([lineId, entries]) => [lineId, new Map(entries.map((entry) => [entry.id, entry.sizes]))]))
   const addressOk = body.shipToAddressId ? facts.addresses.some((row) => row.id === body.shipToAddressId) : null
@@ -519,8 +524,9 @@ function preparedChange(body: AskBody, facts: AskFacts): PreparedAsk {
     cells: changeCellsOf(all, facts.rule),
     requestedDate: all.requestedDate ?? null,
     shipToAddressId: all.shipToAddressId ?? null,
+    shipToTyped: all.shipToTyped ?? null,
     reason: blankToNull(all.note),
-    addsTo: facts.waitingChange ? { requestId: facts.waitingChange.id, said: { cells: changeCellsOf(ask, facts.rule), requestedDate: ask.requestedDate ?? null, shipToAddressId: ask.shipToAddressId ?? null, reason: blankToNull(ask.note) } } : null,
+    addsTo: facts.waitingChange ? { requestId: facts.waitingChange.id, said: { cells: changeCellsOf(ask, facts.rule), requestedDate: ask.requestedDate ?? null, shipToAddressId: ask.shipToAddressId ?? null, shipToTyped: ask.shipToTyped ?? null, reason: blankToNull(ask.note) } } : null,
   }
 }
 // ── end s2-lines-tabs ──
@@ -611,7 +617,7 @@ async function orderThreadOf(request: FastifyRequest, reader: PortalReader, orde
 const messagePosted = threadEvents.find((event) => event.type === 'thread.message_posted')!
 
 /** The ask in the customer's own words and language: "Change request · line 10 · 52 4 → 6 · 'Our season starts earlier.'". */
-export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly reason: string | null }, seqOf: ReadonlyMap<string, number>, locale: 'it' | 'en'): string {
+export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly shipToTyped?: LineShipTo | null; readonly reason: string | null }, seqOf: ReadonlyMap<string, number>, locale: 'it' | 'en'): string {
   const it = locale === 'it'
   const parts: string[] = [ORDER_REQUEST_KIND_WORDS[kind][locale]]
   const byLine = new Map<string, AskedCell[]>()
@@ -632,7 +638,7 @@ export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell
     parts.push([lineWord(lineId), ...what, ...(coloured ? [it ? 'altra variante di colore' : 'another colourway'] : []), ...asked].join(' · '))
   }
   if (header.requestedDate) parts.push(`${it ? 'data' : 'date'} ${dayWords(header.requestedDate, locale)}`)
-  if (header.shipToAddressId) parts.push(it ? 'nuovo indirizzo di consegna' : 'new delivery address')
+  if (header.shipToAddressId || header.shipToTyped) parts.push(it ? 'nuovo indirizzo di consegna' : 'new delivery address')
   if (header.reason) parts.push(`'${header.reason}'`)
   return parts.join(' · ')
 }
@@ -665,7 +671,7 @@ async function askMessageInCommand(
   const locale = input.person.locale.toLowerCase().startsWith('it') ? 'it' : 'en'
   const seqOf = new Map(input.lines.map((line) => [line.id, line.seq]))
   const said = input.prepared.addsTo?.said ?? input.prepared // s2-lines-tabs: added to the change that waits, the message says what is new
-  const text = cleanBody(askMessageText(input.body.kind, said.cells, { requestedDate: said.requestedDate, shipToAddressId: said.shipToAddressId, reason: said.reason }, seqOf, locale))
+  const text = cleanBody(askMessageText(input.body.kind, said.cells, { requestedDate: said.requestedDate, shipToAddressId: said.shipToAddressId, shipToTyped: said.shipToTyped ?? null, reason: said.reason }, seqOf, locale))
   const id = newId()
   await tx.message.create({
     data: {
@@ -802,6 +808,7 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
       reason: prepared.reason,
       requestedDate: prepared.requestedDate ? asDay(prepared.requestedDate) : null,
       shipToAddressId: prepared.shipToAddressId,
+      ...(prepared.shipToTyped ? { shipToTyped: prepared.shipToTyped as unknown as Prisma.InputJsonObject } : {}),
       // B-PR-25
       sampleKind: prepared.sampleKind,
       ...(kept ? { impact: kept } : {}),
@@ -842,7 +849,7 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
       })),
     })
   }
-  const whole = askedSummary(body.kind, cells, { requestedDate: prepared.requestedDate, shipToAddressId: prepared.shipToAddressId }).wholeOrder
+  const whole = askedSummary(body.kind, cells, { requestedDate: prepared.requestedDate, shipToAddressId: prepared.shipToAddressId, shipToTyped: prepared.shipToTyped ?? null }).wholeOrder
   const asked = {
     kind: body.kind,
     cells: cells.filter((cell) => lineFieldAsksOf([cell]).length === 0).map((cell) => ({ lineId: cell.orderLineId, size: cell.size, before: cell.quantityBefore, asked: cell.quantity, ...(cell.colourwayId ? { colourwayId: cell.colourwayId } : {}) /* B-PR-27a */ })),
@@ -852,6 +859,7 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
     wholeOrder: whole,
     requestedDate: prepared.requestedDate,
     shipToAddressId: prepared.shipToAddressId,
+    ...(prepared.shipToTyped ? { shipToTyped: prepared.shipToTyped } : {}),
     reasonCode: prepared.reasonCode,
     // B-PR-25
     ...(production ? { sampleKind: prepared.sampleKind } : {}),

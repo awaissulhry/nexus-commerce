@@ -57,7 +57,7 @@ export const whereId = (where: WherePick): string => (where.kind === 'machine' ?
 export interface PersonDraft {
   /** This page's own id of the row. */
   readonly id: string
-  readonly who: 'ME' | 'WORKER' | 'OUTSIDE'
+  readonly who: 'ME' | 'WORKER' | 'COLLEAGUE' | 'OUTSIDE'
   readonly workerId?: string
   /** The name as the screen shows it in this one report (me: the person signed in). */
   readonly name: string
@@ -134,10 +134,9 @@ export function offeredWhere(tiles: readonly WherePick[], machineId: string | nu
 // ---- people ------------------------------------------------------------------------------------------------------------------
 
 /** Why a person cannot be added now (a `floor-incident` key), or null. */
-export function personHeld(draft: Pick<IncidentDraft, 'people'>, who: PersonDraft['who'], facts: { readonly meId: string; readonly roster: number }): string | null {
+export function personHeld(draft: Pick<IncidentDraft, 'people'>, who: PersonDraft['who'], facts: { readonly meId: string }): string | null {
   if (draft.people.length >= PEOPLE_MAX) return 'held.peopleFull'
   if (who === 'ME' && draft.people.some((person) => person.who === 'ME' || person.workerId === facts.meId)) return 'held.meAdded'
-  if (who === 'WORKER' && facts.roster === 0) return 'held.noRoster'
   return null
 }
 
@@ -162,7 +161,7 @@ export function sendHeld(draft: IncidentDraft, busy = false): string | null {
 }
 
 export interface FloorPersonBody {
-  readonly who: 'ME' | 'WORKER' | 'OUTSIDE'
+  readonly who: 'ME' | 'WORKER' | 'COLLEAGUE' | 'OUTSIDE'
   readonly workerId?: string
   readonly outsideName?: string
   readonly involvement: Involvement
@@ -216,7 +215,7 @@ export function reportBody(draft: IncidentDraft, locale: Locale, options: { read
           people: people.map((person) => ({
             who: person.who,
             ...(person.who === 'WORKER' && person.workerId ? { workerId: person.workerId } : {}),
-            ...(person.who === 'OUTSIDE' ? { outsideName: person.name.trim().slice(0, NAME_MAX) } : {}),
+            ...(person.who === 'OUTSIDE' || (person.who === 'COLLEAGUE' && person.name.trim() !== '') ? { outsideName: person.name.trim().slice(0, NAME_MAX) } : {}),
             involvement: person.involvement,
           })),
         }

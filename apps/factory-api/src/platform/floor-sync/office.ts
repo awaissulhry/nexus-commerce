@@ -8,7 +8,8 @@ import { actorOf } from '../../core/context'
 import { officeOf } from '../../modules/production/scans/access'
 import { workerGateFor } from '../../modules/people/privacy/worker-gate'
 import { workerNames } from '../../modules/production/scans/store'
-import { hurtRefusals } from './hurt'
+import { serverClock } from '../../core/time'
+import { hurtRefusals, isOver } from './hurt'
 import { readRefused, readRefusedOne, type RefusedRow, type RefusedStatus } from './store'
 import { discardWithModule, refusedView } from './sync'
 
@@ -25,10 +26,11 @@ const devicesOf = async (db: Parameters<Parameters<CommandCaller['withClient']>[
   new Map((await db.device.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
 
 type Db = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
-/** Of these: the closed ones about a hurt person whose health this reader does not read (./hurt.ts). */
+/** Of these: the ones about a hurt person that are over, whose health this reader does not read (./hurt.ts). */
 async function healthHidden(db: Db, context: ReturnType<typeof officeOf>, rows: readonly RefusedRow[]): Promise<Set<string>> {
-  const hurt = await hurtRefusals(db, rows.filter((row) => row.status !== 'OPEN').map((row) => row.id))
-  return new Set([...hurt.values()].filter((row) => !can(actorOf(context), SAFETY_INCIDENTS_PEOPLE, { companyId: row.companyId, siteId: row.siteId })).map((row) => row.id))
+  const now = serverClock.now()
+  const hurt = await hurtRefusals(db, rows.map((row) => row.id))
+  return new Set([...hurt.values()].filter((row) => isOver(row, now) && !can(actorOf(context), SAFETY_INCIDENTS_PEOPLE, { companyId: row.companyId, siteId: row.siteId })).map((row) => row.id))
 }
 /** The refused action as this reader reads it: such a one without its device and the words of who closed it. */
 const officeView = (row: RefusedRow, hidden: boolean) => ({ ...refusedView(row), healthHidden: hidden, ...(hidden ? { deviceId: null, discardReason: null } : {}) })
@@ -47,7 +49,9 @@ export async function listRefused(caller: CommandCaller, query: { readonly siteI
     })
     const devices = await devicesOf(db, rows.map((row) => row.deviceId))
     const hidden = await healthHidden(db, context, rows)
-    return { refused: rows.map((row) => ({ ...officeView(row, hidden.has(row.id)), device: hidden.has(row.id) ? null : { id: row.deviceId, name: devices.get(row.deviceId) ?? '' } })) }
+    // Asked for one device: a hidden row in the answer would say which device it was.
+    const shown = query.deviceId ? rows.filter((row) => !hidden.has(row.id)) : rows
+    return { refused: shown.map((row) => ({ ...officeView(row, hidden.has(row.id)), device: hidden.has(row.id) ? null : { id: row.deviceId, name: devices.get(row.deviceId) ?? '' } })) }
   })
 }
 

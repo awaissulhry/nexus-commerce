@@ -62,6 +62,7 @@ interface Person {
   readonly grains: readonly 'cost'[]
   readonly companies: 'all' | readonly string[]
   readonly sites?: readonly string[]
+  readonly parties?: readonly string[]
 }
 const PEOPLE: Record<string, Person> = {
   /** Imports the stock with its reports AND holds the quality role: the four-eyes rule, not a permission, stops their release. */
@@ -73,12 +74,14 @@ const PEOPLE: Record<string, Person> = {
   siteA2: { tenantId: A.tenant, permissions: [...OPENING, ...IMPORTS, ...QUALITY], grains: ['cost'], companies: [A.companyA], sites: [siteA2] },
   /** Company B only. */
   companyB: { tenantId: A.tenant, permissions: [...OPENING, ...IMPORTS, ...QUALITY], grains: ['cost'], companies: [A.companyB] },
+  /** The warehouse, kept to one customer. */
+  oneCustomer: { tenantId: A.tenant, permissions: [...OPENING, ...IMPORTS], grains: [], companies: 'all', parties: [newId()] },
   otherTenant: { tenantId: B.tenant, permissions: [...OPENING, ...IMPORTS, ...QUALITY], grains: ['cost'], companies: 'all' },
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, person]) => {
-    const grant: Grant = { permissions: [...person.permissions, ...person.grains.map((grain) => `money.${grain}` as Permission)], companies: person.companies, sites: person.sites ?? 'all', parties: 'all' }
+    const grant: Grant = { permissions: [...person.permissions, ...person.grains.map((grain) => `money.${grain}` as Permission)], companies: person.companies, sites: person.sites ?? 'all', parties: person.parties ?? 'all' }
     return [key, { audience: 'office', tenantId: person.tenantId, actorId: IDS[key]!, grants: [grant] }]
   }),
 )
@@ -440,6 +443,14 @@ describe('who may import, and the tenant, company and site walls', () => {
     ])
     expect((await call('companyB', 'GET', `/inventory/opening/reports?companyId=${A.companyA}`)).statusCode).toBe(404)
     expect((await call('companyB', 'GET', `/inventory/opening/summary?siteId=${A.siteA1}`)).statusCode).toBe(403)
+  })
+
+  it('a person kept to some customers reads no opening stock of all of them, and no import of it a colleague made', async () => {
+    const one = await call('oneCustomer', 'GET', `/inventory/opening/summary?siteId=${A.siteA1}`)
+    const none = await call('oneCustomer', 'GET', `/inventory/opening/summary?siteId=${newId()}`)
+    expect([one.statusCode, one.json().error.message]).toEqual([403, none.json().error.message])
+    const { jobs } = await ok('importer', 'GET', `/inventory/opening/summary?siteId=${A.siteA1}`)
+    expect((await call('oneCustomer', 'GET', `/imports/${jobs[0].id}`)).statusCode).toBe(404)
   })
 
   it('another tenant sees nothing of it: not the reports, the summary, the jobs; its own import never reaches tenant A', async () => {

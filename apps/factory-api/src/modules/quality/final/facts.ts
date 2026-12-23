@@ -1,4 +1,5 @@
-import { certificateGateFor, type GateAnswer } from '../../compliance/certificates/gate'
+import type { GateAnswer } from '../../compliance/certificates/gate'
+import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
@@ -130,7 +131,13 @@ export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode
 }
 
 export async function certificateOf(db: Reader, header: Pick<LabelHeader, 'styleId'>, cell: CellRow, today: BusinessDate): Promise<GateAnswer> {
-  return certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, today)
+  return certificateOfCell(db, { ...cell, styleId: header.styleId }, today)
+}
+
+/** The certificates of the garments that name a record of measures: the floor reads them ahead, through the system view (null: there are none). */
+export async function certificatesAhead(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId'>, today: BusinessDate): Promise<ReadonlyMap<string, GateAnswer> | null> {
+  const measured = (await readCells(db, header.id)).filter((cell) => cell.measurementProfileId !== null)
+  return measured.length === 0 ? null : certificatesOfCells(db, new Map(measured.map((cell) => [cell.id, { ...cell, styleId: header.styleId }])), today)
 }
 
 // ---- the rule in force ----------------------------------------------------------------------------------------------------------
@@ -161,6 +168,8 @@ export interface GateInput {
   readonly inspector: Identity | null
   /** Read before (the office: in the transaction; the floor: through the system view). */
   readonly documents: readonly ComplianceCheck[]
+  /** Read ahead for the floor (certificatesAhead); null: read here. */
+  readonly certificates: ReadonlyMap<string, GateAnswer> | null
   readonly today: BusinessDate
   /** The makers of the work order, where the caller read them already (the database asks its own at the signature and the release). */
   readonly makers?: Makers | undefined
@@ -201,7 +210,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     if (!serial) serialProblems.push('A serial named is not a serial of this cell.')
     else if (!readyIds.has(id)) serialProblems.push(`Serial ${serial.serial} is ${serial.status}${serial.shipmentLineId ? ' and packed' : ''}: only MADE, unpacked serials are released.`)
   }
-  const certificate = await certificateOf(db, header, cell, input.today)
+  const certificate = input.certificates?.get(cell.id) ?? (await certificateOf(db, header, cell, input.today))
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
   const makers = input.makers ?? (await makersOf(db, header.id))
   const rule = await ruleInForce(db, input.tenantId, header.companyId)

@@ -54,7 +54,7 @@ export type OwedCardAction =
 const nameOf = (line: OwedLine): string => `${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`
 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
-  const t = useT(FLOOR_OWED_NS)
+  const t = useT('floor-owed')
   const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
   if (lines.length === 0 && !model.said) return null
   const held = model.busy ? t('busy') : null
@@ -142,7 +142,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
 }
 
 function ElsewhereSheet({ sheet, language, onAction }: { readonly sheet: OwedSheet | null; readonly language: string; readonly onAction: (action: OwedCardAction) => void }) {
-  const t = useT(FLOOR_OWED_NS)
+  const t = useT('floor-owed')
   const shared = useT('floor-tasks')
   const labels = useFloorWindowLabels()
   const id = useId()

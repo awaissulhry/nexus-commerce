@@ -16,6 +16,7 @@ const before = (step: DesignStep, over: Partial<BeforeWork['design']> = {}, day:
 const price = (state: PriceState['state'], mine: boolean, over: Partial<PriceState> = {}): PriceState => ({ state, missing: state === 'MISSING' ? 1 : 0, who: state === 'MISSING' || state === 'TOO_HIGH' ? ['Seed Owner'] : [], mine, at: '2026-12-22T10:00:00Z', ...over })
 const facts = (over: Partial<LineFacts> = {}): LineFacts => ({
   customer: 'Seed Racing',
+  me: 'u-9',
   before: before('NOBODY'),
   price: price('MISSING', false),
   pieces: { count: 2, lines: 1, open: [], sizes: [{ size: '50', count: 1 }, { size: '52', count: 1 }], sheet: null },
@@ -49,12 +50,30 @@ describe('"Before the work starts"', () => {
     expect(line({ before: before('NOT_NEEDED') }, 'DESIGN')).toMatchObject({ ready: true, acts: [] })
   })
 
+  it('the yes was for the picture before: not ready, this reader’s turn, "Ask again"', () => {
+    expect(line({ before: before('BEFORE') }, 'DESIGN')).toMatchObject({ ready: false, mine: true, decide: null, title: { key: 'design.BEFORE' }, acts: [{ act: 'look', words: { key: 'design.again' } }] })
+  })
+
   it('a reader without the rights gets the words and no button; the designer sends to the office', () => {
     const none = { manage: false, look: false, pass: false, answer: false, draws: false }
     for (const step of DESIGN_STEPS) expect(acts({ before: before(step), may: none }, 'DESIGN'), step).toEqual([])
     const draws = { ...none, look: true, draws: true }
     expect(line({ before: before('DESIGNER'), may: draws }, 'DESIGN')).toMatchObject({ mine: true, acts: [{ act: 'look', words: { key: 'design.send' } }] })
     expect(line({ before: before('CUSTOMER'), may: draws }, 'DESIGN')).toMatchObject({ mine: false, acts: [] })
+  })
+
+  it('the design with a designer: the reader who has it reads "you" and sends it, anybody else reads the name and may remind', () => {
+    const may = { manage: true, look: true, pass: true, answer: true, draws: false }
+    // A small house: the customer's designer is the Owner or a person of Sales.
+    expect(line({ me: DINA.id, before: before('DESIGNER'), may }, 'DESIGN')).toMatchObject({ mine: true, title: { key: 'design.DESIGNER_you' }, acts: [{ act: 'look', words: { key: 'design.look' } }] })
+    // They have it and may not send it: the words, and no button that rings themselves.
+    expect(line({ me: DINA.id, before: before('DESIGNER'), may: { ...may, look: false } }, 'DESIGN')).toMatchObject({ mine: false, title: { key: 'design.DESIGNER_you' }, acts: [] })
+    // Another person has it.
+    expect(line({ before: before('DESIGNER'), may }, 'DESIGN')).toMatchObject({ mine: false, title: { key: 'design.DESIGNER', params: { name: DINA.name } }, acts: [{ act: 'remindDesign' }] })
+    // With a designer, and nobody by name.
+    expect(line({ before: before('DESIGNER', { designer: null }), may }, 'DESIGN')).toMatchObject({ mine: false, title: { key: 'design.DESIGNER_nobody' }, acts: [] })
+    // The customer wants a change of a design that is the reader's own: it is not passed to themselves.
+    expect(acts({ me: DINA.id, before: before('CHANGE', { words: 'A bigger lion' }), may }, 'DESIGN')).toEqual(['answer', 'look'])
   })
 
   it('the price: who sets it reads "you", anybody else reads the name and may remind; a set price never holds the line', () => {
@@ -94,7 +113,7 @@ describe('"Before the work starts"', () => {
       for (const step of DESIGN_STEPS)
         for (const state of ['MISSING', 'AGREED', 'SET', 'WAITS', 'YES', 'TOO_HIGH'] as const)
           for (const mine of [true, false])
-            for (const one of workLinesOf(facts({ before: before(step), price: price(state, mine) })))
+            for (const one of [...workLinesOf(facts({ before: before(step), price: price(state, mine) })), ...workLinesOf(facts({ me: DINA.id, before: before(step), price: price(state, mine) }))])
               for (const said of [one.title, ...(one.sub ? [one.sub] : []), ...one.acts.map((entry) => entry.words)]) expect(w(said.key, said.params), `${locale} ${said.key}`).not.toMatch(/[{}]|undefined|^(design|price|pieces|day)\./)
     }
   })
