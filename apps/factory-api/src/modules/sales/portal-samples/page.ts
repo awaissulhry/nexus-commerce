@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
 import { ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
@@ -30,7 +31,7 @@ import type { SwatchKind } from '@nexus/factory-domain/sales/sample-decisions/ru
 import { localeOf } from '../../../platform/approvals-out/store'
 import { portalReader } from '../portal-orders/access'
 import { roundKeeps, sampleRoundsAsks, sampleStylesAsks, styleKeeps } from './bar'
-import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds, readShipments, readStyles, readSwatches, readTechPackVersions, readWaitingRequests, type RoundRow, type ShipmentRow, type StyleRow } from './store'
+import { readBrandStyles, readMemberProjects, readRevisions, readRounds, readShipments, readStyles, readSwatches, readTechPackVersions, readWaitingRequests, type RoundRow, type ShipmentRow, type StyleRow } from './store'
 
 /**
  * GET /portal/samples (B-W2b-262; PRD-245; design portal.customer.samples, SCR-225): the brand's page in one answer.
@@ -110,8 +111,8 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
   // The tenant's: the styles named and the party's own, their revisions and tech pack versions.
   const named = new Set<string>([...rounds.map((round) => round.styleId), ...swatches.map((swatch) => swatch.styleId), ...requests.filter((row) => row.recordType === 'Style').map((row) => row.recordId)])
   const { styles, own, revisions, versions, orderOfRound, refs } = await reader.inTenant(async (client) => {
-    const own = await readBrandStyles(client, partyId, companyId)
-    const styles = await readStyles(client, [...named].filter((id) => !own.some((style) => style.id === id)))
+    const own = await namedFor(client, await readBrandStyles(client, partyId, companyId), locale)
+    const styles = await namedFor(client, await readStyles(client, [...named].filter((id) => !own.some((style) => style.id === id))), locale)
     const revisions = await readRevisions(client, own.map((style) => style.id))
     const versions = await readTechPackVersions(client, revisions.map((revision) => revision.id))
     const orderOfRound = await ordersOfRounds(client, partyId, rounds.map((round) => round.id))
@@ -127,11 +128,11 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
   // The style of a round or a swatch, named only when the brand may read it (brandNamesStyle); else null: the page's neutral word.
   const namedStyleOf = (styleId: string) => {
     const style = styleOf.get(styleId)
-    return style && brandNamesStyle(style, partyId) ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
+    return style && brandNamesStyle(style, partyId) ? { id: style.id, code: style.code, name: style.name } : null
   }
   const styleRef = (styleId: string) => {
     const style = styleOf.get(styleId)
-    return style ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
+    return style ? { id: style.id, code: style.code, name: style.name } : null
   }
 
   // Each round's outbound shipment and its waiting request.
@@ -216,7 +217,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       return {
         id: style.id,
         code: style.code,
-        name: nameIn(style, locale),
+        name: style.name,
         season: style.season,
         stage: styleStageOf(style, mine),
         latestRound: latest ? { id: latest.id, kind: latest.kind, roundNo: latest.roundNo, status: roundRows.find((row) => row.id === latest.id)!.status } : null,

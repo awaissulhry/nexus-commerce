@@ -451,7 +451,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const row = (await request.withClient((client) => readPartner(client, id)))!
     if (sees(request, row)) shown.push(row)
   }
-  const names = await namesOfApprovals(system, shown)
+  const names = await namesOfApprovals(system, shown, who.locale)
   // An answer that still waits its seconds (./hold.ts): the page says so, and offers its Undo.
   const holds = new Map(state === 'OPEN' ? (await request.withClient((client) => client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true } }))).map((hold) => [hold.requestId, { holdId: hold.id, decision: hold.decision as ApprovalDecision }] as const) : [])
   const mayApprove = !who.preview && can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })
