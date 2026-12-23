@@ -65,6 +65,7 @@ const SESSIONS: Record<string, SessionContext> = {
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release', 'orders.view'])]),
   // Starts the work and answers no customer.
   printer: office([grant(['home.view', 'orders.view', 'production.print.start'])]),
+  buyer: office([grant(['home.view', 'purchasing.view', 'purchasing.manage', 'inventory.stock.view', 'inventory.adjust'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
 }
 
@@ -1258,5 +1259,28 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
     expect(await codes()).not.toContain('CUSTOMER_ASKS')
     expect(await today('sales')).toEqual([])
+  })
+})
+
+describe('Today asks the buyer for a material only while it is still to buy', () => {
+  it('goods that are here and wait for their test are not ordered a second time', async () => {
+    const order = await orderId('SO-PRINT-ASKS-2')
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE quantity > 0 AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+    const [lining, grey] = [idOf('product:item:lining'), idOf('product:item-colour:lining:GRY')]
+    const toOrder = async () => ((await ok('buyer', 'GET', '/production/print-start/needs')).rows as Json[]).find((row) => row.kind === 'MATERIAL' && row.on.id === `${lining}:${grey}`)
+    const before = (await toOrder())!
+    expect(Number(before.amount.quantity)).toBeGreaterThan(10)
+    const lot = newId()
+    const [bin] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' ORDER BY code LIMIT 1`, [A.siteA1])
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'T-PRINT-HELD', 'RELEASED', now(), now())`, [lot, A.tenant, A.companyA, A.siteA1, lining, grey])
+    const adjust = async (quantity: string) => ok('buyer', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: lining, itemColourId: grey, lotId: lot, locationId: bin!.id, direction: 'IN', quantity, note: 'Made-up lot.' }, 201)
+    await adjust('10')
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    // Ten metres go to the orders that are in work already and miss it too: for these it is all still to order.
+    expect((await toOrder())!.amount).toEqual(before.amount)
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityNote" = NULL WHERE id = $1`, [lot])
+    await adjust('100000')
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
+    expect(await toOrder()).toBeUndefined()
   })
 })

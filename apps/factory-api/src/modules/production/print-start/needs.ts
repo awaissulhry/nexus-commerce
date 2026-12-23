@@ -1,6 +1,6 @@
 import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { Prisma } from '@nexus/factory-db'
-import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { CHECK_CLASS, stopsThePrint, type PrintCheckCode } from '@nexus/factory-domain/production/print-start/checks'
 import { askWords } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
@@ -11,7 +11,8 @@ import { serverClock } from '../../../core/time'
 import { rolesThatMay, type NamedRole } from '../../../platform/auth/roles/who'
 import { officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { countryOf } from '../../compliance/gates/facts'
-import { missingFor } from '../../planning/readiness/missing'
+import { missingFor, stockCoverOf, stockNeedsOf } from '../../planning/readiness/missing'
+import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS } from '../../planning/store'
 import { certificatesMissing } from '../../sales/confirm/ahead'
 import { officeContextOf } from '../../sales/orders/access'
@@ -23,7 +24,8 @@ import { openAsksOf, STANDING_PRINT } from './store'
  *
  *   CERTIFICATE   a product lacks what the law asks         who keeps the certificates
  *   PRODUCT       a product has no released version         who releases products
- *   MATERIAL      a material is short and nobody ordered it  who buys
+ *   MATERIAL      a material is short, nobody ordered it and none  who buys
+ *                 of it is here on hold
  *   CUSTOMER_ASKS the customer asked for something else and nobody settled it: who answers it (each kind of wish has its own right). They have the
  *                 wish on Today already, so it is said here only to who starts the work.
  *
@@ -178,9 +180,19 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
     const numbers = new Map(orders.map((order) => [order.id, order]))
     if (numbers.size === 0) return []
     for (const site of await client.site.findMany({ where: { status: 'ACTIVE', companyId: { in: [...new Set(orders.map((order) => order.companyId))] } }, select: SITE_COLUMNS, orderBy: { code: 'asc' } })) {
-      for (const answer of await missingFor(client, site, { orderIds: [...numbers.keys()] })) {
+      const live = await livePlanOf(client, site)
+      const needs = stockNeedsOf(live)
+      // What is still to buy of it for all the orders of the site: goods that are here and wait for their test are not ordered a second time.
+      const left = new Map<string, Decimal>()
+      for (const answer of await missingFor(client, site, { orderIds: [...numbers.keys()] }, live)) {
         if (!answer.planned || !answer.orderId) continue
-        for (const row of answer.materials) if (new Dec(row.toOrder).gt(0)) rows.add('MATERIAL', { id: `${row.item.id}${row.colour ? `:${row.colour.id}` : ''}`, name: [row.item.name, row.colour?.name].filter(Boolean).join(' · ') }, numbers.get(answer.orderId)!, { quantity: row.toOrder, uom: row.uom })
+        for (const row of answer.materials) {
+          const key = `${row.item.id}|${row.colour?.id ?? ''}`
+          const toBuy = left.get(key) ?? new Dec(stockCoverOf(live, key, needs.get(key)?.missing ?? '0')?.toBuy ?? '0')
+          const quantity = Dec.min(toBuy, row.toOrder)
+          left.set(key, toBuy.minus(quantity))
+          if (quantity.gt(0)) rows.add('MATERIAL', { id: `${row.item.id}${row.colour ? `:${row.colour.id}` : ''}`, name: [row.item.name, row.colour?.name].filter(Boolean).join(' · ') }, numbers.get(answer.orderId)!, { quantity: quantity.toFixed(4), uom: row.uom })
+        }
       }
     }
     return rows.all()
