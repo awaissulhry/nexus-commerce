@@ -280,7 +280,7 @@ export type Assignment = z.infer<typeof assignmentSchema>
 
 /** After something was taken away: who still sees money further than they should, and because of which two roles; null: nobody. */
 export const stillShowsSchema = z
-  .object({ grains: z.array(z.enum(GRAINS)), limited: z.object({ key: z.string(), name: z.string() }), wider: z.object({ key: z.string(), name: z.string() }), person: z.string(), more: z.number() })
+  .object({ grains: z.array(z.enum(GRAINS)), limited: z.object({ key: z.string(), name: z.string() }), wider: z.object({ key: z.string(), name: z.string() }), person: z.string().nullable(), more: z.number() })
   .nullable()
 export type StillShows = NonNullable<z.infer<typeof stillShowsSchema>>
 
