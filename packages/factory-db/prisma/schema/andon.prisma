@@ -64,8 +64,8 @@ enum HelpCallKind {
 /// unique indexes — HelpCall_one_open_per_station_type for a call about no basket, one per station and type as before, and
 /// HelpCall_one_open_per_station_type_basket for a call about a basket): a second tap shows the open one; two baskets are two
 /// calls. Two kinds of call never wait behind another person's (…_production_help_call_place_guards): one whose sender does not
-/// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), one open per
-/// person (one that names nobody: only a second tap within the minute is the same call). A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
+/// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), which
+/// only a second tap within ten seconds shares: who calls may call for two people. A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
 model HelpCall {
   id                String         @id @db.Uuid
   tenantId          String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -80,8 +80,11 @@ model HelpCall {
   standsElsewhere   Boolean        @default(false)
   /// Where the sender is, as they or their phone said it (a department, a line, a station's code and name; one line); told
   /// when it is sent or while the call is open. null: not said yet, or (standsElsewhere false) the station is the place.
-  /// At a station only for a person hurt: where they may be since (called again from a phone whose department was picked before).
+  /// Of a person hurt: where that person is, never where who called for them went since (`callerPlace`).
   place             String?
+  /// A person hurt (SAFETY) only: where who called is since, when that is another place than the call's. They may not be the one who is hurt,
+  /// so it moves nothing: whoever comes reads both. Told while the call is open; it goes with the call's health.
+  callerPlace       String?
   /// One open call per PERSON, also at one station: two people hurt at one station are two calls. True for the SAFETY type; the
   /// database sets it (HelpCall_place), whoever writes the call.
   perPerson         Boolean        @default(false)

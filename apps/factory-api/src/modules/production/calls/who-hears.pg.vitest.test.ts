@@ -686,40 +686,134 @@ describe('a person hurt is never answered by an old call, and never silent while
   const pressAgain = (session = 'caller') => ok(session, 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
   const hurtCalls = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "tenantId" = $1 AND "perPerson"`, [A.tenant]))[0]!.n
 
-  it('called at a tablet, then a department picked on the phone, or a press from there: whoever comes reads the new place, also who was coming to the old one', async () => {
+  // ---- a new press or a new place closes no call: who presses is often not who is hurt -------------------------------------------
+
+  const stands = async (id: string) => (await admin<Json>(`SELECT status::text AS status, "lapsedAt" AS lapsed, "outcomeRecordId" AS led, place FROM "HelpCall" WHERE id = $1`, [id]))[0]!
+  const OPEN_STILL = { status: expect.stringMatching(/^(SENT|SEEN)$/), lapsed: null, led: null }
+  /** Signed in anew on the phone and at the tablet of SEW-01, with no call open. */
+  const fresh = async () => {
+    await quiet()
+    await signOut('caller')
+    await signIn('caller')
+    await signIn('caller', T.atStation)
+  }
+
+  it('they call at a tablet for somebody, and pick another department on their phone: the call stays where the hurt person is, with who comes; it only says where who called is now', async () => {
     const there = await elsewhereOf()
-    const mine = hurtCards
-    for (const way of ['press', 'pick'] as const) {
-      await quiet()
-      await signOut('caller')
-      await signIn('caller')
-      await signIn('caller', T.atStation)
-      const old = await send('tablet', SAFETY_CODE, { note: 'My hand' })
-      expect(old).toMatchObject({ station: { code: 'SEW-01' }, saidPlace: null })
-      await ok('line', 'POST', `/production/calls/${old.id}/on-the-way`, {})
-      if (way === 'press') {
-        // Somebody is with them: a pick alone moves nothing, and rings nobody. The press after it does.
-        await ok('green', 'POST', `/production/calls/${old.id}/here`, {})
-        await pickHere(there.id)
-        expect((await mine('red')).map((row) => row.id)).toEqual([old.id])
-        expect((await pressAgain()).call.id, way).not.toBe(old.id)
-      } else await pickHere(there.id)
-      for (const who of ['line', 'red', 'green'] as const) {
-        const cards = await mine(who)
-        expect(cards, `${way}: ${who}`).toHaveLength(1)
-        expect(cards[0].id, `${way}: a new call, so it sounds`).not.toBe(old.id)
-        expect(there.names, `${way}: ${who}`).toContain(cards[0].place.name)
-        expect(cards[0]).toMatchObject({ note: 'My hand', mine: false, by: 'Seed Caller' })
-        if (who === 'line' || (way === 'press' && who === 'green')) expect(cards[0].before, way).toMatch(/^SEW-01 · /)
-        else expect(cards[0].before, `${way}: ${who}`).toBeNull()
+    for (const somebodyThere of [false, true]) {
+      await fresh()
+      const call = await send('tablet', SAFETY_CODE, { note: 'My hand' })
+      await ok('line', 'POST', `/production/calls/${call.id}/${somebodyThere ? 'here' : 'on-the-way'}`, {})
+      const before = await hurtCalls()
+      await pickHere(there.id)
+      expect(await hurtCalls(), 'no new call').toBe(before)
+      expect(await stands(call.id)).toMatchObject(OPEN_STILL)
+      const [card, ...more] = await hurtCards('red')
+      expect(more).toEqual([])
+      expect(card).toMatchObject({ id: call.id, before: null, note: 'My hand', place: { told: 'STATION' }, comers: [{ name: 'Seed Line', here: somebodyThere }] })
+      expect(card.place.name).toMatch(/^SEW-01 · /)
+      if (somebodyThere) expect(card.place.maybe).toBeNull()
+      else {
+        expect(card.place.maybe).toMatch(/^Who called is near .* now$/)
+        expect(there.names.some((name) => card.place.maybe.includes(name)), card.place.maybe).toBe(true)
       }
-      const [now] = await mine('red')
-      expect(await admin(`SELECT status::text AS status, "cancelledById" AS by, "outcomeRecordType" AS type, "outcomeRecordId" AS id FROM "HelpCall" WHERE id = $1`, [old.id])).toEqual([{ status: 'CANCELLED', by: null, type: 'HelpCall', id: now.id }])
-      expect((await admin(`SELECT count(*)::int AS n FROM "HelpCallComer" WHERE "callId" = $1 AND "endedAt" IS NULL`, [old.id]))[0]).toEqual({ n: 0 })
-      expect(await bellsOf(now.id)).toContain(A.actor)
-      // Pressed once more from there: the same call.
-      expect(await ok('caller', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })).toMatchObject({ existing: true, call: { id: now.id } })
     }
+  })
+
+  it('they call from no station, or nobody knows the place yet, and go to another department: the place of the call is never the one of who walks', async () => {
+    const there = await elsewhereOf()
+    const [first] = await admin<{ id: string; names: string[] }>(`SELECT id, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" WHERE "tenantId" = $1 AND number = 1`, [A.tenant])
+    for (const from of [first!, null]) {
+      await fresh()
+      if (from) await pickHere(from.id)
+      const call = await send('caller', SAFETY_CODE)
+      const said = (await stands(call.id)).place as string | null
+      if (from) expect(from.names).toContain(said)
+      else expect(said).toBeNull()
+      await pickHere(there.id)
+      expect(await stands(call.id)).toMatchObject({ ...OPEN_STILL, place: said })
+      const [card] = await hurtCards('red')
+      expect(card).toMatchObject({ id: call.id, place: { told: from ? 'NEAR' : 'UNKNOWN' } })
+      if (from) expect(from.names).toContain(card.place.name)
+      expect(there.names.some((name) => String(card.place.maybe).includes(name)), String(card.place.maybe)).toBe(true)
+    }
+  })
+
+  it('they press again from another place: a call of its own at once, and the first one stays open with who is there; the second taken back by mistake leaves the first one ringing', async () => {
+    const there = await elsewhereOf()
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE, { note: 'The hand of the new one' })
+    await ok('line', 'POST', `/production/calls/${first.id}/on-the-way`, {})
+    await pickHere(there.id)
+    const second = await pressAgain()
+    expect(second).toMatchObject({ existing: false, call: { note: null } })
+    expect(second.call.id).not.toBe(first.id)
+    expect(await stands(first.id)).toMatchObject(OPEN_STILL)
+    for (const who of ['line', 'red', 'green'] as const) expect((await hurtCards(who)).map((row) => row.id).sort(), who).toEqual([first.id, second.call.id].sort())
+    expect((await hurtCards('red')).find((row) => row.id === first.id)).toMatchObject({ comers: [{ name: 'Seed Line' }], place: { told: 'STATION' } })
+    expect(await bellsOf(second.call.id)).toContain(A.actor)
+    // Pressed once more from there: that call, and only that one.
+    await age(second.call.id, 1)
+    expect(await pressAgain()).toMatchObject({ existing: true, call: { id: second.call.id } })
+    expect([await rings(second.call.id), await rings(first.id)]).toEqual([['PRESSED'], []])
+    await ok('caller', 'POST', `/production/calls/station/${second.call.id}/cancel`, {})
+    expect(await stands(first.id)).toMatchObject(OPEN_STILL)
+    await age(first.id, 3)
+    await replica(`UPDATE "HelpCallComer" SET "comingAt" = "comingAt" - interval '3 minutes' WHERE "callId" = $1`, [first.id])
+    await minute()
+    expect(await rings(first.id)).toEqual(['TIME'])
+  })
+
+  it('"another person" is a call of its own, also at the same place and in the same minute; the second tap of one press is not', async () => {
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE)
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '15 seconds', "createdAt" = "createdAt" - interval '15 seconds' WHERE id = $1`, [first.id])
+    const other = await ok('tablet', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId(), another: true })
+    expect(other.existing).toBe(false)
+    expect(await ok('tablet', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId(), another: true })).toMatchObject({ existing: true, call: { id: other.call.id } })
+    // A press that does not say it, at the place of both: both of them ring.
+    for (const id of [first.id, other.call.id]) await age(id, 1)
+    expect(await pressAgain('tablet')).toMatchObject({ existing: true })
+    expect([await rings(first.id), await rings(other.call.id)]).toEqual([['PRESSED'], ['PRESSED']])
+  })
+
+  it('several calls of one person, and a press from a place nobody knows: all of them ring, none is closed', async () => {
+    const there = await elsewhereOf()
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE)
+    await pickHere(there.id)
+    const second = (await pressAgain()).call
+    await signOut('caller')
+    await signIn('caller')
+    for (const id of [first.id, second.id]) await age(id, 1)
+    expect(await pressAgain()).toMatchObject({ existing: true })
+    for (const id of [first.id, second.id]) expect([await stands(id), await rings(id)], id).toEqual([expect.objectContaining(OPEN_STILL), ['PRESSED']])
+  })
+
+  it('a call of forty minutes ago at the same place answers no press of now: the press is a new call, the old one stays open and rings beside it', async () => {
+    await fresh()
+    const old = await send('tablet', SAFETY_CODE)
+    await age(old.id, 40)
+    const today = await pressAgain('tablet')
+    expect(today.existing).toBe(false)
+    expect(await stands(old.id)).toMatchObject(OPEN_STILL)
+    expect(await rings(old.id)).toEqual(['TIME'])
+    expect((await hurtCards('red')).map((row) => row.id).sort()).toEqual([old.id, today.call.id].sort())
+  })
+
+  it('kept with no network at another place, and sent when the call of here is solved: it goes out; the one of the same place was answered', async () => {
+    const there = await elsewhereOf()
+    await fresh()
+    const kept = async (device: 'tablet' | 'caller') =>
+      (await ok(device, 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [{ clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: new Date(Date.now() - 5 * 60_000).toISOString(), workerId: P.caller.worker, payload: { code: SAFETY_CODE } }] })).events[0]
+    const solved = await send('tablet', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${solved.id}/solve`, {})
+    await pickHere(there.id)
+    await replica(`UPDATE "AuditLog" SET at = at - interval '20 minutes' WHERE action = 'floor.session.pickDepartment' AND "recordId" = (SELECT "currentSessionId" FROM "Device" WHERE id = $1)`, [P.caller.phone])
+    expect((await kept('tablet')).status).toBe('duplicate')
+    expect((await kept('caller')).status).toBe('accepted')
+    await quiet()
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '5 hours', "createdAt" = "createdAt" - interval '5 hours', "solvedAt" = "solvedAt" - interval '5 hours', "seenAt" = NULL, "onTheWayAt" = "onTheWayAt" - interval '5 hours' WHERE id = $1`, [solved.id])
     await signOut('caller')
     await signIn('caller')
   })
