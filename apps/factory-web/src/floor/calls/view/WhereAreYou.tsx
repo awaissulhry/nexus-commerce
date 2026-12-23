@@ -23,7 +23,8 @@ export function WhereAreYou({ hurt = false, departments, last = null, placing, o
       <h2 id="fw-hp-place" className="fw-floor-subtitle">
         {still && !hurt ? t('place.still', { name: still.name }) : ask('title')}
       </h2>
-      <p className="fw-floor-muted">{ask('lead')}</p>
+      {/* Of a person hurt the keys stand right under the question; the words come after them. */}
+      {hurt ? null : <p className="fw-floor-muted">{ask('lead')}</p>}
       {still ? (
         <>
           <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={held} onClick={() => send({ type: 'place', departmentId: still.id! })}>
@@ -40,6 +41,7 @@ export function WhereAreYou({ hurt = false, departments, last = null, placing, o
             return <FloorTile key={department.id} icon={Icon ? <Icon /> : <MapPin />} label={department.shortName} heldReason={held} onPress={() => send({ type: 'place', departmentId: department.id! })} />
           })}
       </FloorTileGrid>
+      {hurt ? <p className="fw-floor-muted">{ask('lead')}</p> : null}
       {!online ? <TaskLine tone="warning" icon={<WifiOff />}>{t('place.offline')}</TaskLine> : null}
       {placing === 'failed' ? <TaskLine tone="danger" icon={<CircleAlert />} alert>{ask('failed')}</TaskLine> : null}
     </section>

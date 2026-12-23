@@ -8,7 +8,8 @@ export function bringIntoView(id = 'main-content', write = false): void {
     window.requestAnimationFrame(() => {
       const part = document.getElementById(id)
       if (write) part?.focus({ preventScroll: true })
-      part?.scrollIntoView({ block: id === 'main-content' ? 'start' : 'center' })
+      // One that is taller than half the screen shows its beginning: in the middle, its first words would be above the edge.
+      part?.scrollIntoView({ block: id === 'main-content' || part.offsetHeight > window.innerHeight / 2 ? 'start' : 'center' })
     }),
   )
 }
