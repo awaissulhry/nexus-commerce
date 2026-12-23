@@ -13,6 +13,7 @@
   "note": {
     "goes": "vanno a {dept}",
     "ready": "pronti da spedire",
+    "stays": "restano qui finché il capo squadra dice sì",
     "bad": "non si possono usare",
     "repair": "si possono sistemare",
     "sent": "ne hai inviati {count}"
@@ -41,6 +42,27 @@
   },
   "send": "Invia {count}",
   "sendNone": "Di' al capo squadra: nessuno è buono",
+  "goodNow": {
+    "title": "Ora va bene?",
+    "body": "È stato detto al capo squadra che qualcosa non va in questo cesto. Ora sono tutti buoni?",
+    "yes": "Sì, tutti buoni",
+    "no": "Non ancora"
+  },
+  "sendBack": "Invia al capo squadra",
+  "cameBack": "Questo cesto è tornato. Di' che cosa non va: il capo squadra dice sì, poi i buoni vanno avanti.",
+  "waits": {
+    "title": "Il nuovo conteggio aspetta il capo squadra",
+    "yours": "Un nuovo conteggio aspetta il tuo sì",
+    "line": "Il cesto resta qui finché dice sì. Poi va avanti da solo.",
+    "good_one": "{count} buono",
+    "good_other": "{count} buoni",
+    "bad": "{count} da scartare",
+    "repair": "{count} da sistemare",
+    "yes": "Sì, è giusto",
+    "no": "No",
+    "pin": "Serve il tuo PIN. Premi di nuovo.",
+    "taken": "La fase dopo ha contato più capi di questi. Prima correggi quel conteggio, poi premi Sì qui."
+  },
   "sending": "Invio…",
   "noReasons": "I motivi non sono ancora qui. Serve la rete una volta.",
   "correct": {
@@ -59,6 +81,9 @@
     "send": "Invia al capo squadra",
     "leader": "Il capo squadra dice sì o no. Il vecchio conteggio resta nella storia.",
     "kept": "Nessuna rete: resta qui e parte quando torna la rete.",
+    "waits": "Non ancora inviato",
+    "refused": "L'ufficio non l'ha presa.",
+    "refusedFix": "Di' al capo squadra il conteggio giusto.",
     "other": "Un altro",
     "sent": "Inviato al capo squadra",
     "stays": "Il vecchio conteggio resta finché non dice sì.",
@@ -71,6 +96,8 @@
     "repair": "Si può sistemare",
     "bad": "Non si può usare",
     "noCall": "Da qui non si può chiamare il capo squadra. Vai a cercarlo.",
+    "saved": "Non ancora inviato: nessuna rete. Vai dal capo squadra.",
+    "notAdded": "Sanno già di questo cesto, ma non questo motivo. Dillo al capo squadra.",
     "office": {
       "repair": "To repair",
       "bad": "Cannot be used"

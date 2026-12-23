@@ -183,14 +183,14 @@ function BoxRows({ draft, onShare, nameOf, ...box }: { readonly words: PackageWo
   )
 }
 
-/** One piece of a box in our warehouse: it goes on its own, the others stay there. */
+/** One piece of a box in our warehouse: it goes on its own, the others stay there. The tick takes ONE; the count beside it takes more. */
 function ShareTick({ words, prefix, share, picked, onPick, nameOf, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly share: WarehouseShare; readonly picked: number; readonly onPick: (quantity: number) => void; readonly nameOf: ReadyViewProps['nameOf']; readonly mayPick: boolean }) {
   const { t } = words
   const name = pieceName(t, share.piece)
   const forWhom = nameOf(share.piece.order.id)
   return (
     <li className={`fw-ppk-row is-single${picked > 0 ? ' is-picked' : ''}${share.free > 0 ? '' : ' is-shut'}`}>
-      <span className="fw-ppk-tick">{share.free > 0 && mayPick ? <Checkbox checked={picked > 0} aria-label={t('ready.tick', { name })} onChange={(event) => onPick(event.target.checked ? share.free : 0)} /> : null}</span>
+      <span className="fw-ppk-tick">{share.free > 0 && mayPick ? <Checkbox checked={picked > 0} aria-label={t('ready.tick', { name })} onChange={(event) => onPick(event.target.checked ? 1 : 0)} /> : null}</span>
       <PiecePicture piece={share.piece} />
       <span className="fw-ppk-what">
         <strong>{share.piece.name}</strong>

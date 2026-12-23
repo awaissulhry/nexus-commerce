@@ -14,7 +14,8 @@ describe('"I paid it": what may be told', () => {
 describe('what to write in the transfer', () => {
   it('an invoice by its number, a deposit by the customer\'s own number of its order, else its PO', () => {
     expect(transferReference({ number: 'FT-118' }, 'en')).toBe('FT-118')
-    expect(transferReference({ order: { customerSeq: 14, customerRef: 'PO-7' } }, 'en')).toBe('Deposit, order 14')
+    expect(transferReference({ order: { customerSeq: 14, customerRef: 'PO-7' } }, 'en')).toBe('Deposit, order PO-7')
+    expect(transferReference({ order: { customerSeq: 14, customerRef: ' ' } }, 'en')).toBe('Deposit, order 14')
     expect(transferReference({ order: { customerSeq: null, customerRef: ' PO-7 ' } }, 'it')).toBe('Acconto, ordine PO-7')
     expect(transferReference({ order: null }, 'en')).toBe('Deposit')
   })

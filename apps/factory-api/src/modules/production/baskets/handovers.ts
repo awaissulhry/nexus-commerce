@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -17,10 +18,10 @@ import { workDayOf, type WorkDay } from './work-day'
  * The handover between two team leaders, as the leader's phone reads it (the note itself: ../dispatch/handover.ts writeHandover, one for each
  * shift of a line, or of a team that has no line):
  *
- *   for me    what the leader before left. A team on a line: the line's newest note. A team without one: its own newest note when its team
- *             worked the last shift; else the notes of the teams that did (another team took the evening), at most three. Never the notes of
- *             the shift that runs now: those are for the next one
- *             The running shift is this LEADER'S own (./work-day.ts), as the note's is its writer's: both change hands at the same moment
+ *   for me    what the leader before left. A team on a line: the line's newest note. A team without one: every note of the own team that
+ *             somebody else wrote and nobody has read, whatever its shift; then the own team's of the last shift, else the notes of the teams that
+ *             worked it (another team took the evening). Of another team not what was written more than an hour after the shift began that runs
+ *             by the clock: that is for the next one. At most three at once. The shift a leader is in is a guess (./work-day.ts): it hides no note
  *   mine      the note this leader wrote for their shift, and when it was read
  *   readAt    when the next leader read this leader's note of the shift before (the writer is at home by then: they learn it the next day)
  *
@@ -33,10 +34,15 @@ import { workDayOf, type WorkDay } from './work-day'
 
 /** How far back a note of another shift is still news (a long weekend). */
 const DAYS_BACK = 4
-/** The notes of other teams at most. */
+/** … and one of the own team that nobody has read (a shutdown). */
+const OWN_DAYS_BACK = 45
+/** Written this long after a shift began, a note is of that shift; before, it is still of the one that ended. */
+const OF_THE_SHIFT_MS = 3_600_000
+/** The most notes at once: the next ones follow when these are read. */
 const OTHERS = 3
 
 const NOTE = { id: true, lineId: true, teamId: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true, version: true, seenAt: true, createdById: true, team: { select: { name: true } } } as const
+type Row = Prisma.HandoverNoteGetPayload<{ select: typeof NOTE }>
 
 interface TeamOfNotes {
   readonly id: string
@@ -49,18 +55,24 @@ export async function handoversOf(db: Reader, input: { readonly team: TeamOfNote
   const day = new Date(`${work.today}T00:00:00.000Z`)
   const from = new Date(day.getTime() - DAYS_BACK * 86_400_000)
   // Of a shift that has begun: a row dated later is no note anybody could have written.
-  const rows = await db.handoverNote.findMany({ where: { siteId, takenBackAt: null, shiftDate: { lte: day, ...(team.lineId ? {} : { gte: from }) }, ...(team.lineId ? { lineId: team.lineId } : { teamId: { not: null } }) }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], take: 60, select: NOTE })
-  const running = (row: (typeof rows)[number]) => row.shiftDate.toISOString().slice(0, 10) === work.day && row.shiftLabel === work.label
-  const mine = rows.find((row) => running(row) && row.createdById === leaderId) ?? null
-  const before = rows.filter((row) => !running(row))
-  const last = before[0]
-  const same = last ? before.filter((row) => row.shiftDate.getTime() === last.shiftDate.getTime() && row.shiftLabel === last.shiftLabel) : []
-  // Of a line also the running shift's note when somebody else wrote it (two leaders of one line, one after the other); every writer of that shift.
-  const ofLine = rows.filter((row) => row.id !== mine?.id)
-  const newest = ofLine[0]
-  const forMe = team.lineId ? ofLine.filter((row) => row.shiftDate.getTime() === newest!.shiftDate.getTime() && row.shiftLabel === newest!.shiftLabel).slice(0, OTHERS) : same.some((row) => row.teamId === team.id) ? same.filter((row) => row.teamId === team.id) : same.slice(0, OTHERS)
+  const read = (of: { readonly lineId: string } | { readonly teamId: string | { readonly not: string } }, back?: Date) =>
+    db.handoverNote.findMany({ where: { siteId, takenBackAt: null, shiftDate: { lte: day, ...(back ? { gte: back } : {}) }, ...of }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], take: 60, select: NOTE })
+  const running = (row: Row) => row.shiftDate.toISOString().slice(0, 10) === work.day && row.shiftLabel === work.label
+  const own = await read(team.lineId ? { lineId: team.lineId } : { teamId: team.id }, team.lineId ? undefined : new Date(day.getTime() - OWN_DAYS_BACK * 86_400_000))
+  const mine = own.find((row) => running(row) && row.createdById === leaderId) ?? null
+  const theirs = own.filter((row) => row.id !== mine?.id)
+  /** The notes of one shift: the newest note's, every writer. */
+  const ofNewest = (rows: readonly Row[]) => rows.filter((row) => row.shiftDate.getTime() === rows[0]!.shiftDate.getTime() && row.shiftLabel === rows[0]!.shiftLabel)
+  // Which shift a leader is in is a guess, and no guess may hide a note: what somebody else wrote for the own team is shown until it is read.
+  const unread = team.lineId ? [] : theirs.filter((row) => row.createdById !== leaderId && row.seenAt === null)
+  // Of another team only what is for this leader. Who is here already for the shift that begins next reads what this one leaves.
+  const forNext = (row: Row) => work.running !== null && row.updatedAt.getTime() > work.running.getTime() + OF_THE_SHIFT_MS && !(work.shift && work.shift.start > work.running)
+  const others = team.lineId ? [] : (await read({ teamId: { not: team.id } }, from)).filter((row) => !forNext(row))
+  const last = team.lineId ? ofNewest(theirs) : ofNewest([...theirs, ...others].sort((a, b) => b.shiftDate.getTime() - a.shiftDate.getTime() || b.updatedAt.getTime() - a.updatedAt.getTime()))
+  const lastForMe = last.some((row) => row.teamId === team.id) ? last.filter((row) => row.teamId === team.id) : last
+  const forMe = [...unread, ...lastForMe.filter((row) => !unread.includes(row))].slice(0, OTHERS)
   const voices = await voicesOf(db, [...forMe.map((row) => row.id), ...(mine ? [mine.id] : [])], siteId)
-  const view = (row: (typeof rows)[number]) => ({
+  const view = (row: Row) => ({
     id: row.id,
     shiftDate: row.shiftDate.toISOString().slice(0, 10),
     shiftLabel: row.shiftLabel,
@@ -75,7 +87,7 @@ export async function handoversOf(db: Reader, input: { readonly team: TeamOfNote
     mine: row.createdById === leaderId,
     seenAt: row.seenAt ? toUtcIso(row.seenAt) : null,
   })
-  const readBack = before.find((row) => row.createdById === leaderId) ?? null
+  const readBack = theirs.find((row) => row.createdById === leaderId) ?? null
   return { notes: forMe.map(view), mine: mine ? view(mine) : null, readAt: readBack?.seenAt ? toUtcIso(readBack.seenAt) : null }
 }
 

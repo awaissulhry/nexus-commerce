@@ -6,6 +6,7 @@ import { creditProblems } from '@nexus/factory-domain/invoicing/credit-note/cred
 import { deductionProblems, planDeductions } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
 import { ddtInvoiceProblems, type DdtFacts } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { amountText, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
+import { outsideVatArea, shipToAddress } from '@nexus/factory-domain/tax/special-territories'
 import { treatmentKey } from '@nexus/factory-domain/tax/vat-treatment'
 import { depositPlacesOf, waitingDepositsOf } from '../../payments/deposit-waiting'
 import { serverClock } from '../../../core/time'
@@ -28,6 +29,7 @@ import { depthRelatedOf } from '../self-invoices/hooks'
  *   DEPOSIT_NOT_OFF  a warning: a deposit of the orders of its goods could still come off this invoice and does not (a draft made
  *                    before the deposit was paid, or its deduction removed), or money of it still waits for its own invoice;
  *   VAT_DIFFERS      a warning: Italian VAT although the order says VAT 0 (the customer's number is not proven now);
+ *   VAT_ZERO_HOME    a warning: goods delivered in Italy on lines with VAT 0;
  *   DEPOSIT_TWICE    a TD02 of money that belongs on the goods' invoice (a warning);
  *   TERMS_DIFFER, PRICE_ZERO  warnings: its orders have different payment terms; goods at a price of zero;
  *   CREDIT_*         a TD04: its reason, the invoice it credits (issued, not rejected, not a credit note) and what is still
@@ -72,8 +74,9 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
   const problems: IssueProblem[] = []
   if (invoice.docType === 'TD01' || invoice.docType === 'TD24') {
     const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
+    const ddtRows = ddtIds.length > 0 ? await readDdts(db, { id: { in: ddtIds } }) : []
     if (ddtIds.length > 0) {
-      const ddts = await readDdts(db, { id: { in: ddtIds } })
+      const ddts = ddtRows
       const facts = new Map<string, DdtFacts>(ddts.map((ddt) => [ddt.id, { id: ddt.id, number: ddt.number, cancelled: ddt.cancelled, shipmentStatus: ddt.shipmentStatus }]))
       const others = (await invoicedOf(db, ddtIds, invoice.id)).filter((line) => !line.draft)
       problems.push(
@@ -85,6 +88,7 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
         ),
       )
     }
+    problems.push(...vatZeroAtHome(lines, ddtRows))
     // B-W2b-GB02 (G147): with the line's amount with VAT and its rate (a GROSS invoice's freight is compared too).
     const freight = lines.flatMap((line, index) => (line.kind === 'CHARGE' && line.chargeKind === 'FREIGHT' && line.ddtId ? [{ index, ddtId: line.ddtId, netAmount: line.netAmount, grossAmount: line.grossAmount, vatRatePct: line.vatRatePct.toFixed(2) }] : []))
     if (freight.length > 0) {
@@ -128,6 +132,17 @@ async function vatDiffers(db: Reader, invoice: InvoiceRow, lines: readonly LineR
     if (vat?.words) return [{ code: 'VAT_DIFFERS', path: 'party/taxIdentity', message: vat.words.en }]
   }
   return []
+}
+
+/** Goods for another country or a business of the EU have VAT 0 when they leave Italy: these were delivered in it. (Livigno and the like are outside the EU's VAT.) */
+function vatZeroAtHome(lines: readonly LineRow[], ddts: Awaited<ReturnType<typeof readDdts>>): IssueProblem[] {
+  const zero = new Set(lines.flatMap((line) => (line.kind === 'GOODS' && line.ddtId && (line.vatNature === 'N3.1' || line.vatNature === 'N3.2') ? [line.ddtId] : [])))
+  const home = ddts.filter((ddt) => {
+    const to = shipToAddress(ddt.shipTo)
+    return zero.has(ddt.id) && to.country?.trim().toUpperCase() === 'IT' && !outsideVatArea(to)
+  })
+  if (home.length === 0) return []
+  return [{ code: 'VAT_ZERO_HOME', path: 'lines', message: `The goods of ${home.map((ddt) => ddt.number).join(', ')} were delivered in Italy, and this invoice has VAT 0 on them: ask the adviser, or say why it is right.` }]
 }
 
 /** Orders of different payment terms on one paper: it falls due by the customer's, unless a person typed how it is paid. */

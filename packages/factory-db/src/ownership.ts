@@ -43,6 +43,11 @@ import type { SchemaModel } from './schema-models'
  * customers through the book's portal routes, which read the same `personal` tags (`classifiedModels`, controller
  * "party") and run as the partner role; erasure blanks those columns once (the book's guards). Worker data (every other
  * `personal` entry) keeps the rule above untouched.
+ *
+ * A person outside the factory (2026-12-22): somebody of a customer or a supplier who answered in the portal or through a link. The proof of
+ * the answer is the factory's to keep, so it is in `personalDataOf`, but no worker purpose fits it: such a model is named in
+ * OUTSIDE_PERSON_MODELS and its columns carry OUTSIDE_PERSONAL_PURPOSES. The partner never reads such a column either; one it writes is
+ * write-only (writeOnlyColumns). The name under an answer is not marked: the customer reads who of them signed (its `about` says so).
  */
 
 /** The doc tags that put a column behind the partner wall, with why. */
@@ -121,14 +126,24 @@ export const PARTY_PERSONAL_PURPOSES = {
 } as const
 export type PartyPersonalPurpose = keyof typeof PARTY_PERSONAL_PURPOSES
 
+/** The models whose personal columns are about a person outside the factory: somebody of a customer or a supplier who answered. */
+export const OUTSIDE_PERSON_MODELS: readonly string[] = ['ApprovalAnswerHold', 'ApprovalRequest', 'LinkEvidence']
+
+/** What the data of a person outside the factory may be used for. Never on worker data, and no worker purpose on theirs. */
+export const OUTSIDE_PERSONAL_PURPOSES = {
+  /** Proving who gave an answer, as long as the paper it decided is kept (c.c. arts. 2220, 2702; GDPR art. 6(1)(b), (f)). */
+  ANSWER_PROOF: 'answer-proof',
+} as const
+export type OutsidePersonalPurpose = keyof typeof OUTSIDE_PERSONAL_PURPOSES
+
 /** Which person a model's rows are about, and its personal columns with their purposes. */
 export interface PersonalData {
   /** The column that names the person: the model's id (Employee), or a reference such as employeeId. */
   readonly subject: string
   /** The model `subject` references, when the person is that model's subject (a leaver step's case). */
   readonly via?: string
-  /** Worker purposes; a model the party controls (D10) lists PARTY_PERSONAL_PURPOSES instead. */
-  readonly columns: Readonly<Record<string, readonly (PersonalPurpose | PartyPersonalPurpose)[]>>
+  /** Worker purposes; a model the party controls (D10) lists PARTY_PERSONAL_PURPOSES instead, one of OUTSIDE_PERSON_MODELS its own. */
+  readonly columns: Readonly<Record<string, readonly (PersonalPurpose | PartyPersonalPurpose | OutsidePersonalPurpose)[]>>
 }
 
 export interface ModelOwnership {
@@ -443,12 +458,13 @@ function checkPersonal(at: string, model: SchemaModel, entry: unknown): string[]
   const access = isObject(entry.access) ? entry.access : {}
   const hiddenFrom = (role: string): Set<string> | undefined => {
     const grant = access[role]
-    if (!isObject(grant)) return undefined
-    return new Set(Array.isArray(grant.hiddenColumns) ? (grant.hiddenColumns as string[]) : [])
+    // A role that reads nothing of the model reads no column of it.
+    if (!isObject(grant) || (Array.isArray(grant.privileges) && !grant.privileges.includes('select'))) return undefined
+    return new Set([grant.hiddenColumns, grant.writeOnlyColumns].flatMap((columns) => (Array.isArray(columns) ? (columns as string[]) : [])))
   }
   // D10: on a model the party controls the data is the brand's: the partner reads it, and its purposes are the brand's.
   const partyControlled = entry.controller === 'party'
-  const allowedPurposes: Readonly<Record<string, string>> = partyControlled ? PARTY_PERSONAL_PURPOSES : PERSONAL_PURPOSES
+  const allowedPurposes: Readonly<Record<string, string>> = partyControlled ? PARTY_PERSONAL_PURPOSES : OUTSIDE_PERSON_MODELS.includes(model.name) ? OUTSIDE_PERSONAL_PURPOSES : PERSONAL_PURPOSES
   const partnerHidden = partyControlled ? undefined : hiddenFrom(PARTNER_ROLE)
   const floorHidden = hiddenFrom(FLOOR_ROLE)
   for (const [column, purposes] of Object.entries(columns)) {

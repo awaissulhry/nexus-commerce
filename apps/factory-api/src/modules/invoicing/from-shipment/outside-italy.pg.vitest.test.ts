@@ -378,9 +378,15 @@ describe('before the invoice', () => {
     const kept = await admin(`SELECT id, "vatNumber" FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [A.brand])
     expect(kept.length).toBeGreaterThan(0)
     await force(`UPDATE "PartyTaxIdentity" SET "vatNumber" = NULL, "fiscalCode" = NULL WHERE "partyId" = $1`, [A.brand])
-    expect(paths((await look()).problems)).toContain('party/taxIdentity/vatNumber')
+    expect((await look()).problems).toContainEqual(expect.objectContaining({ code: 'NO_TAX_NUMBER', path: 'party/taxIdentity/vatNumber' }))
     const [again] = await ask([{ ddtIds: [ddt.id] }])
-    expect(paths(again!.problems)).toContain('party/taxIdentity/vatNumber')
+    expect(paths(again!.problems)).toContain('override/NO_TAX_NUMBER')
+    // A small shop has none: said once, on an invoice that went to it without one.
+    const went = await draft()
+    await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-0', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "billTo" = '{"kind":"PLAIN","name":"Seed","taxNumber":null}' WHERE id = $1`, [went.id])
+    expect(paths((await look()).problems)).not.toContain('party/taxIdentity/vatNumber')
+    await force(`DELETE FROM "InvoiceLine" WHERE "invoiceId" = $1`, [went.id])
+    await force(`DELETE FROM "Invoice" WHERE id = $1`, [went.id])
     for (const row of kept) await force(`UPDATE "PartyTaxIdentity" SET "vatNumber" = $2 WHERE id = $1`, [row.id, row.vatNumber])
   })
 
@@ -526,8 +532,8 @@ describe('one press', () => {
     const [message] = await admin(`SELECT m."bodyText" AS text FROM "Message" m JOIN "EmailOutbound" o ON o."messageId" = m.id WHERE o.id = $1`, [sent.emailId])
     const text = message!.text as string
     expect(text).toMatch(/Deposit paid on .*: €200\.00\./)
-    // The later 100 and 50 are in the one sum too: what is left is what is open today.
-    expect(text).toContain('You paid €350.00 already: €490.00 is left.')
+    // The 200.00 of its paper, 50.00 since, and the 100.00 of an old request, which goes onto it at once.
+    expect(text).toContain('In all you paid €350.00, the deposit included. Still to pay: €490.00.')
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {
@@ -613,9 +619,9 @@ describe('two invoices of one order before the first took its deposit', () => {
     const [first, second] = [await draft(), await draft()]
     const facts = (invoice: Json, grossTotal: number) => ({ id: invoice.id as string, companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', currency: 'EUR', grossTotal, salesOrderId: line!.orderId as string })
     const said = async (invoice: Json, gross: number) => (await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => paidBeforeOf(client, facts(invoice, gross), []))).map((paid) => [paid.amountMinor, paid.takenOff])
-    // Whole payments, the oldest first: the first invoice takes one, the others wait; no paper says one that another says.
-    expect(await said(first!, 30_000)).toEqual([[20_222, true], [20_333, false]])
+    // 202.22 and 203.33 were paid before both. The first invoice takes the 300.00 it asks for, the other 105.55 stay for the second.
+    expect(await said(first!, 30_000)).toEqual([[20_222, true], [9_778, true], [10_555, false]])
     await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-10', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "grossTotal" = 30000, "salesOrderId" = $2 WHERE id = $1`, [first!.id, line!.orderId])
-    expect(await said(second!, 50_000)).toEqual([[20_333, true]])
+    expect(await said(second!, 50_000)).toEqual([[10_555, true]])
   })
 })

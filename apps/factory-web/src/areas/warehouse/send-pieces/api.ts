@@ -57,6 +57,8 @@ export const piecesSchema = z.object({
   leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   addresses: z.array(addressSchema),
   boxGrams: z.number().nullable(),
+  /** How many boxes it lies in. */
+  boxes: z.number().optional(),
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),
   customs: z.object({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY), mine: z.boolean().optional(), sees: z.boolean().optional() }),
   parts: z.array(partSchema),

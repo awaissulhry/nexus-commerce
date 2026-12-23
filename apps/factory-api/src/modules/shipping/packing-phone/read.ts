@@ -96,6 +96,14 @@ export async function phoneShipment(caller: CommandCaller, shipmentId: string): 
   return { context, system, shipment }
 }
 
+/** A piece of the customer's package is not ready and joins this box's shipment later. The one thing that closing a box asks between its steps, never the whole page. */
+export async function pieceWaits(caller: CommandCaller, shipmentId: string): Promise<boolean> {
+  const { shipment } = await phoneShipment(caller, shipmentId)
+  if (shipment.packageId === null) return false
+  const { packages } = await floorPackages(caller)
+  return packages.some((pack) => pack.shipments.some((box) => box.shipmentId === shipment.id) && pack.lines.some((line) => line.waits > 0))
+}
+
 /** A courier's sticker can be scanned: by courier, no label bought for a box, the goods still here. */
 const scannable = (shipment: ShipmentRow, liveDdts: number): boolean =>
   (shipment.status === 'DRAFT' || shipment.status === 'PACKED') &&

@@ -864,6 +864,7 @@
       "until": "It works until {when}.",
       "notSent": "The mail did not go, or it is not sure: make a new link later. Only the newest one counts.",
       "given": "The link was shown before and is not kept: make a new one.",
+      "codeGone": "The link went before. Its code is not kept: press again for a new link and code.",
       "codeTitle": "The link went by mail. Tell {name} this code",
       "codeBody": "They type it on the page of the link. You see it once. Tell it by voice, not by mail. A lost code: make a new link. Only the newest code counts."
     },

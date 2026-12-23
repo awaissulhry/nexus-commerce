@@ -63,8 +63,6 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
   return [...(over.length > 0 ? over : real)].sort((a, b) => b.days - a.days)[0] ?? null
 }
 
-/** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
-
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -226,11 +224,12 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
       }
     }
 
-    const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: ReturnType<typeof rowOf> } => {
+    /** A call that names no work: a row as every other one, so what a row says next is said here too. */
+    const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: Omit<ReturnType<typeof rowOf>, 'kind'> & { readonly kind: 'CALL' } } => {
       const view = callRow(call)
       const read = { reason: 'CALL' as const, act: 'ANSWER' as const, group: 'DO' as const, filters: ['ASKS' as const], about: [] }
-      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], first: null, teams: [], workOrders: [] }
-      return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row: row as unknown as ReturnType<typeof rowOf> }
+      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, teams: [], workOrders: [] }
+      return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row }
     }
 
     const rows = [

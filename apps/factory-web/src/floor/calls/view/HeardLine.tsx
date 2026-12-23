@@ -14,7 +14,7 @@ import { useUnanswered } from '../use-unanswered'
  * is hurt and nobody answered for half a minute: what to do now stands first. Once somebody comes, that and nothing else. Never a comfort that
  * is not true.
  */
-export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY_NUMBER, comes }: { readonly call: HeardCallLine; /** A person is hurt: when they called. */ readonly hurtSince?: string | null; readonly emergency?: string; /** Who said that they come, once somebody does (null: no name may be said). Left out: the card says it itself. */ readonly comes?: string | null }) {
+export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY_NUMBER, comes }: { readonly call: HeardCallLine; /** A person is hurt: when they called. */ readonly hurtSince?: string | null; readonly emergency?: string | null; /** Who said that they come, once somebody does (null: no name may be said). Left out: the card says it itself. */ readonly comes?: string | null }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const unanswered = useUnanswered(hurtSince, call.status)
@@ -45,7 +45,7 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
     <>
       {unanswered ? (
         <TaskLine tone="danger" icon={<PhoneCall />} alert>
-          {t('heard.unanswered', { number: emergency })}
+          {emergency === null ? t('heard.unansweredAmbulance') : t('heard.unanswered', { number: emergency })}
         </TaskLine>
       ) : null}
       {line ? (

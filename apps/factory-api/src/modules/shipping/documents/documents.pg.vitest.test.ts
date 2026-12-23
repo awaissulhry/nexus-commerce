@@ -439,7 +439,7 @@ describe('the party opens its link (SCR-101)', () => {
     expect(body.link.usesLeft).toBe(98)
     expect(body.shipment).toMatchObject({ number: expect.any(String), status: 'SHIPPED', shippedAt: expect.any(String) })
     expect(body.documents.map((document: Json) => [document.kind, document.title])).toEqual([
-      ['DDT', expect.stringMatching(/^DDT \d+\/\d{4}$/)],
+      ['DDT', expect.stringMatching(/^Delivery note \d+\/\d{4}$/)],
       ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 revision 1 (it)'],
       ['USER_INFORMATION', 'User information, SEED-JKT-03 revision 1 (en)'],
     ])
@@ -733,11 +733,38 @@ describe('goods that leave our own warehouse', () => {
       expect(ses.mails.length).toBe(mails)
 
       // One piece went on by itself: the paper travelled with it, so its copy stays when that paper is taken back.
-      await past(`INSERT INTO "ShipmentWarehousePart" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", seq, pieces, "shipTo", "transportBy", packages, "grossWeightKg", "sentAt", "sentById", "updatedAt") VALUES (gen_random_uuid(), ${place}, 1, 1, '{}', 'SENDER', 1, 1, now(), gen_random_uuid(), now())`)
+      const part = newId()
+      await past(`INSERT INTO "ShipmentWarehousePart" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", seq, pieces, "shipTo", "transportBy", packages, "grossWeightKg", "sentAt", "sentById", "updatedAt") VALUES ('${part}', ${place}, 1, 1, '{}', 'SENDER', 1, 1, now(), gen_random_uuid(), now())`)
+      await past(`INSERT INTO "ShipmentWarehousePartLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "partId", "shipmentLineId", quantity) SELECT gen_random_uuid(), "tenantId", '${shipment!.siteId}', '${shipment!.partyId}', "shipmentId", '${part}', id, 1 FROM "ShipmentLine" WHERE "shipmentId" = '${sh2()}' ORDER BY id LIMIT 1`)
       const [right] = await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(RIGHT)])
       const wentOut = await ok('qualityShips', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${right!.documentId}/files/${right!.id}/take-back`)
       expect(await shown()).toEqual(['RIGHT'])
-      expect(wentOut.wentOut.shipments).toHaveLength(1)
+      // Of the pieces on it one went out: that is the number somebody tells the customer.
+      expect((await admin<{ n: number }>(`SELECT sum(quantity)::int AS n FROM "ShipmentLine" WHERE "shipmentId" = $1`, [sh2()]))[0]!.n).toBeGreaterThan(1)
+      expect(wentOut.wentOut.shipments.map((row: Json) => row.pieces)).toEqual([1])
+      // The customer's page keeps it, and says that it counts no more; what is in force stands before it.
+      const linkId = newId()
+      const link = mintLinkToken({ tenantId: A.tenant, partyId: shipment!.partyId, linkId })
+      await admin(`INSERT INTO "OneOffLink" (id, "tenantId", "companyId", "partyId", purpose, "recordType", "recordId", "tokenHash", email, "expiresAt", "maxUses", "createdById") VALUES ($1, $2, $3, $4, 'DOCUMENT_VIEW', 'Shipment', $5, $6, 'made.up@example.com', $7, 100, $8)`, [linkId, A.tenant, shipment!.companyId, shipment!.partyId, sh2(), linkTokenHash(link.value), new Date(clock.now().getTime() + 30 * DAY), SYSTEM_ACTOR_ID])
+      const page = (await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents as Json[]
+      const old = page.filter((document) => document.replacedOn !== null)
+      expect(old).toEqual([expect.objectContaining({ kind: 'DECLARATION_OF_CONFORMITY', language: 'it', sha256: sha(RIGHT), replacedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), title: expect.stringContaining('EU Declaration of Conformity') })])
+      expect(page.at(-1)).toEqual(old[0])
+
+      // While no right one is in force nothing is put on; once it is filed it stands on the page of who has the wrong one, before it, without a mail.
+      const NEW = pdf('SEED-JKT-03 DoC r1 it, right at last')
+      const posted = ses.mails.length
+      const papers = async () => (await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents.filter((document: Json) => document.kind === 'DECLARATION_OF_CONFORMITY').map((document: Json) => [document.sha256 === sha(NEW) ? 'NEW' : 'OLD', document.replacedOn === null])
+      const filed = async (type: string) => {
+        const [event] = await admin<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE type = $1 AND payload->>'styleId' = $2 ORDER BY "occurredAt" DESC LIMIT 1`, [type, seedA.quality.serialStyleId])
+        await shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: event!.id, type, version: 1, tenantId: A.tenant, payload: event!.payload } as never, { caller: system(), attempt: 1 })
+      }
+      await filed('style.compliance_document_taken_back')
+      expect(await papers()).toEqual([['OLD', false]])
+      await uploadDoc(seedA.quality.serialStyleId, seedA.quality.serialRevisionId, 'DECLARATION_OF_CONFORMITY', 'it', NEW)
+      for (let again = 0; again < 2; again++) await filed('style.compliance_document_replaced')
+      expect(await papers()).toEqual([['NEW', true], ['OLD', false]])
+      expect(ses.mails.length).toBe(posted)
     } finally {
       await past(`DELETE FROM "ShipmentWarehousePart" WHERE "shipmentId" = '${sh2()}'; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; UPDATE "Shipment" SET status = '${shipment!.status}' WHERE id = '${sh2()}'`)
     }

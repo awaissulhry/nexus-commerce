@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
-import { ArrowLeft, Check, Printer, Tag, Undo2 } from 'lucide-react'
-import { ELSEWHERE_REASONS, elsewhereWords } from '@nexus/factory-domain/production/serials/owed'
+import { ArrowLeft, Check, Printer, RotateCcw, Tag, Undo2 } from 'lucide-react'
+import { ELSEWHERE_REASONS, elsewhereWords, NOT_GOOD_REASONS } from '@nexus/factory-domain/production/serials/owed'
 import { REASON_MAX } from '@nexus/factory-domain/production/serials/rules'
 import { Field } from '@nexus/ui/components'
 import { FloorButton, PinPad } from '@nexus/ui/floor'
 import { Modal, Textarea } from '../../../lib/i18n/ds-parts'
+import { formatDayTime } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../../../record-panels/labels-owed/api'
 import { reasonHeld } from '../../../record-panels/labels-owed/model'
@@ -20,10 +21,13 @@ import './owed-card.css'
  */
 export const FLOOR_OWED_NS = 'floor-owed'
 
-/** "It has one from elsewhere": the reason first, then the PIN that signs it. */
+/** "It has one from elsewhere": the reason first, then the PIN that signs it. "Not good": the reason prints it again, no PIN. */
 export interface OwedSheet {
+  readonly act: 'elsewhere' | 'notGood'
   readonly line: OwedLine
   readonly quantity: number
+  /** Of garments with a number of their own: the ones whose label is not good. */
+  readonly serialIds: readonly string[]
   readonly stage: 'reason' | 'pin'
   readonly busy: boolean
   readonly pinProblem: PinProblem
@@ -35,22 +39,28 @@ export interface OwedCardModel {
   /** The line whose labels are printed now. */
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
-  readonly said: { readonly key: 'printed' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  readonly said: { readonly key: 'printed' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
   readonly sheet: OwedSheet | null
 }
 
 export type OwedCardAction =
   | { readonly type: 'print'; readonly line: OwedLine }
-  | { readonly type: 'open'; readonly line: OwedLine }
+  | { readonly type: 'open'; readonly line: OwedLine; readonly act: OwedSheet['act'] }
+  | { readonly type: 'garment'; readonly serialId: string }
   | { readonly type: 'quantity'; readonly quantity: number }
   | { readonly type: 'reason'; readonly reason: string }
   | { readonly type: 'pin'; readonly pin: string }
   | { readonly type: 'close' }
   | { readonly type: 'undo'; readonly noteId: string }
+  /** "The label is on and good": one tap, and its undo. */
+  | { readonly type: 'look'; readonly line: OwedLine }
+  | { readonly type: 'lookBack'; readonly line: OwedLine; readonly at: string }
+
+const nameOf = (line: OwedLine): string => `${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`
 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
-  const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0)
+  const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
   if (lines.length === 0 && !model.said) return null
   const held = model.busy ? t('busy') : null
   return (
@@ -65,27 +75,58 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                   <Tag aria-hidden="true" /> {t('owed', { count: line.owed })}
                 </b>
                 <span className="fw-fo-sub">
-                  <bdi>{`${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`}</bdi>
+                  <bdi>{nameOf(line)}</bdi>
                 </span>
                 {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed', { count: line.owed })}</span> : null}
-                {wait ? (
-                  <span role="alert" className="fw-fo-sub">
-                    {t(`wait.${wait.label}`, { size: line.size })}
-                  </span>
-                ) : null}
+                {wait ? <Wait wait={wait} size={line.size} /> : null}
                 {line.may.print ? (
                   <FloorButton size="md" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'print', line })}>
                     {t(model.busy === line.workOrderSizeId ? 'printing' : 'print')}
                   </FloorButton>
                 ) : null}
                 {line.may.elsewhere ? (
-                  <FloorButton size="md" variant="secondary" block icon={<Tag />} aria-haspopup="dialog" heldReason={held} onClick={() => onAction({ type: 'open', line })}>
+                  <FloorButton size="md" variant="secondary" block icon={<Tag />} aria-haspopup="dialog" heldReason={held} onClick={() => onAction({ type: 'open', line, act: 'elsewhere' })}>
                     {t('elsewhere', { count: line.owed })}
                   </FloorButton>
                 ) : null}
                 {!line.may.print && !line.may.elsewhere ? <span className="fw-fo-sub">{t('ask')}</span> : null}
               </>
             ) : null}
+            {line.toLook > 0 ? (
+              <>
+                <b className="fw-fo-title">
+                  <Tag aria-hidden="true" /> {t('toLook', { count: line.toLook })}
+                </b>
+                {line.owed > 0 ? null : (
+                  <span className="fw-fo-sub">
+                    <bdi>{nameOf(line)}</bdi>
+                  </span>
+                )}
+                {wait && line.owed === 0 ? <Wait wait={wait} size={line.size} /> : null}
+                {line.may.look ? (
+                  <FloorButton size="lg" variant="success" block icon={<Check />} heldReason={held} onClick={() => onAction({ type: 'look', line })}>
+                    {t('look', { count: line.toLook })}
+                  </FloorButton>
+                ) : null}
+                {line.may.look && line.may.print ? (
+                  <FloorButton size="md" variant="secondary" block icon={<RotateCcw className="fw-bk-mirror" />} aria-haspopup="dialog" heldReason={held} onClick={() => onAction({ type: 'open', line, act: 'notGood' })}>
+                    {t('notGood')}
+                  </FloorButton>
+                ) : null}
+              </>
+            ) : null}
+            {line.looked.map((look) => (
+              <div key={look.at} className="fw-fo-note">
+                <span className="fw-fo-sub">
+                  {t('looked', { count: look.quantity })} <bdi>{[look.mine ? t('byYou') : look.by, formatDayTime(look.at, { locale: model.language === 'it' ? 'it' : 'en' })].filter(Boolean).join(', ')}</bdi>
+                </span>
+                {line.may.look ? (
+                  <FloorButton size="md" variant="secondary" icon={<Undo2 className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'lookBack', line, at: look.at })}>
+                    {t('undo')}
+                  </FloorButton>
+                ) : null}
+              </div>
+            ))}
             {line.elsewhere.map((note) => (
               <div key={note.id} className="fw-fo-note">
                 <span className="fw-fo-sub">{t('from', { count: note.quantity, reason: elsewhereWords(note.reason, model.language) })}</span>
@@ -104,12 +145,21 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
           {t(`said.${model.said.key}`, { count: model.said.count })}
         </p>
       ) : null}
-      <ElsewhereSheet sheet={model.sheet} language={model.language} onAction={onAction} />
+      <WhySheet sheet={model.sheet} language={model.language} onAction={onAction} />
     </section>
   )
 }
 
-function ElsewhereSheet({ sheet, language, onAction }: { readonly sheet: OwedSheet | null; readonly language: string; readonly onAction: (action: OwedCardAction) => void }) {
+function Wait({ wait, size }: { readonly wait: OwedWait; readonly size: string }) {
+  const t = useT('floor-owed')
+  return (
+    <span role="alert" className="fw-fo-sub">
+      {t(`wait.${wait.label}`, { size })}
+    </span>
+  )
+}
+
+function WhySheet({ sheet, language, onAction }: { readonly sheet: OwedSheet | null; readonly language: string; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
   const shared = useT('floor-tasks')
   const labels = useFloorWindowLabels()
@@ -121,31 +171,42 @@ function ElsewhereSheet({ sheet, language, onAction }: { readonly sheet: OwedShe
   }, [open])
   const lang = language === 'it' || language === 'ur' ? language : 'en'
   const problem = sheet?.pinProblem ?? null
+  const again = sheet?.act === 'notGood'
+  const most = again ? (sheet?.line.toLook ?? 0) : (sheet?.line.owed ?? 0)
+  const numbers = again && sheet?.line.tracking === 'SERIAL' ? sheet.line.looks : []
+  const held = sheet?.busy ? t('busy') : numbers.length > 0 && sheet?.serialIds.length === 0 ? t('whichHeld') : null
   return (
-    <Modal open={open} onClose={() => (sheet?.busy ? undefined : onAction({ type: 'close' }))} title={t(sheet?.stage === 'pin' ? 'pinTitle' : 'whyTitle')} size="md" sheet className="fw-floor-dialog" labels={labels}>
+    <Modal open={open} onClose={() => (sheet?.busy ? undefined : onAction({ type: 'close' }))} title={t(sheet?.stage === 'pin' ? 'pinTitle' : again ? 'notGoodTitle' : 'whyTitle')} size="md" sheet className="fw-floor-dialog" labels={labels}>
       {sheet?.stage === 'reason' ? (
         <div className="fw-floor-dialog-body">
-          {sheet.line.owed > 1 ? (
+          {numbers.length > 1
+            ? numbers.map(({ id: serialId, serial }) => (
+                <FloorButton key={serialId} size="md" variant="secondary" block aria-pressed={sheet.serialIds.includes(serialId)} icon={sheet.serialIds.includes(serialId) ? <Check /> : <Tag />} onClick={() => onAction({ type: 'garment', serialId })}>
+                  <bdi>{serial}</bdi>
+                </FloorButton>
+              ))
+            : null}
+          {numbers.length === 0 && most > 1 ? (
             <div className="fw-fo-count" role="group" aria-label={t('howMany')}>
               <FloorButton size="md" variant="secondary" aria-label={t('less')} heldReason={sheet.quantity <= 1 ? t('least') : null} onClick={() => onAction({ type: 'quantity', quantity: sheet.quantity - 1 })}>
                 −
               </FloorButton>
               <b aria-live="polite">{t('garments', { count: sheet.quantity })}</b>
-              <FloorButton size="md" variant="secondary" aria-label={t('more')} heldReason={sheet.quantity >= sheet.line.owed ? t('most', { count: sheet.line.owed }) : null} onClick={() => onAction({ type: 'quantity', quantity: sheet.quantity + 1 })}>
+              <FloorButton size="md" variant="secondary" aria-label={t('more')} heldReason={sheet.quantity >= most ? t('most', { count: most }) : null} onClick={() => onAction({ type: 'quantity', quantity: sheet.quantity + 1 })}>
                 +
               </FloorButton>
             </div>
           ) : null}
-          {ELSEWHERE_REASONS.map(({ code, words }) => (
-            <FloorButton key={code} size="lg" variant="secondary" block icon={<Tag />} heldReason={sheet.busy ? t('busy') : null} onClick={() => onAction({ type: 'reason', reason: words.en })}>
+          {(again ? NOT_GOOD_REASONS : ELSEWHERE_REASONS).map(({ code, words }) => (
+            <FloorButton key={code} size="lg" variant="secondary" block icon={again ? <Printer /> : <Tag />} heldReason={held} onClick={() => onAction({ type: 'reason', reason: words.en })}>
               {words[lang]}
             </FloorButton>
           ))}
           <Field label={t('own')} htmlFor={id}>
             <Textarea id={id} value={own} rows={2} maxLength={REASON_MAX} onChange={(event) => setOwn(event.target.value)} />
           </Field>
-          <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={sheet.busy ? t('busy') : reasonHeld(own) ? t('reasonHeld') : null} onClick={() => onAction({ type: 'reason', reason: own.trim() })}>
-            {t('take')}
+          <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={held ?? (reasonHeld(own) ? t('reasonHeld') : null)} onClick={() => onAction({ type: 'reason', reason: own.trim() })}>
+            {t(again ? 'printAgain' : 'take')}
           </FloorButton>
         </div>
       ) : sheet?.stage === 'pin' ? (

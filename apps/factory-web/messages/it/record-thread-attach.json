@@ -44,6 +44,7 @@
     "tooMany": "Al massimo {max} file in un messaggio",
     "officeFile": "Prima condividi o togli il file solo ufficio",
     "stay": "Questi file sono dell’ufficio. Per mostrarli a {party} serve il diritto di condividere i file: toglili, o scrivi in “Solo ufficio”",
+    "notOwn": "“{name}” è un file di questo record. A {party} mandi solo quello che aggiungi tu: toglilo, o chiedi a un collega che può condividere i file",
     "mailLimit": "Oltre 10 MB di file insieme non partono per email — inviane meno"
   },
   "clip": {

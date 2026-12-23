@@ -126,8 +126,10 @@
   },
   "done": {
     "printed": "{number}: documento ed etichetta sono stampati.",
-    "opened": "{number} è imballata. Stampa il documento e l'etichetta.",
-    "notOpened": "{number} è imballata. I documenti non si sono aperti: aprili dalla riga.",
+    "opened": "{number} è imballata. Ora stampa il documento e l'etichetta.",
+    "notOpened": "{number} è imballata. I documenti non si sono aperti.",
+    "print": "Stampa",
+    "printFailed": "Ora i documenti non si possono stampare. Riprova tra un minuto: menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
     "packed": "{number} è imballata. Il documento di trasporto lo fa il magazzino.",
     "left": "{number} è partita. Il cliente lo sa tra 10 secondi.",
     "labelFile": "L'etichetta del corriere non è arrivata: aggiungila di nuovo.",

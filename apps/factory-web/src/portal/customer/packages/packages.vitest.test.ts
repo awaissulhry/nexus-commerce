@@ -113,6 +113,10 @@ describe('ready to send', () => {
   it('single pieces of a box: one tick each, never with the whole box; all of them are the box again', () => {
     const box = PIECES.boxes[1]!
     const [suit4, club] = box.shares
+    // One kind of piece alone in a box: one of them is not the whole box, both are.
+    const alone = { ...box, pieces: 2, shares: [{ ...club!, quantity: 2, free: 2 }] }
+    expect(pickShare(EMPTY, alone, alone.shares[0]!, 1)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    expect(pickShare(EMPTY, alone, alone.shares[0]!, 2)).toMatchObject({ boxes: ['box-2'], some: {} })
     let draft = pickShare(EMPTY, box, club!, 5)
     expect(draft.some).toEqual({ 'box-2|clubM|M': 2 })
     const picked = pickedOf(draft, PIECES)

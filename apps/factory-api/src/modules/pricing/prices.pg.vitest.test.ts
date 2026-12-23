@@ -98,6 +98,17 @@ async function partnerPerson(email: string, partyId: string, roleKeys: readonly 
   })
 }
 
+/** Changes the orders of every customer, and sees prices of the OTHER customer alone. */
+async function pricesOfAnother(email: string): Promise<Browser> {
+  const user = await addUser(h, TENANT, { email })
+  const [without, sales] = [newId(), (await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'sales'`, [T]))[0]!.id]
+  await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, grains, "updatedAt") SELECT $1, "tenantId", 'custom.orders-no-prices', 'Made-up: orders, no prices', permissions, '{}', now() FROM "Role" WHERE id = $2`, [without, sales])
+  for (const [role, parties] of [[without, null], [sales, [world.partyId]]] as const) await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, COALESCE($5::uuid[], '{}'), now() - interval '1 day')`, [newId(), T, user.id, role, parties])
+  const browser = new Browser(h.app)
+  expect((await browser.signIn(NS, user.email, user.password)).status).toBe(200)
+  return browser
+}
+
 async function signedIn(email: string): Promise<Browser> {
   const browser = await portalBrowser(h)
   h.clock.advance(61_000)
@@ -387,6 +398,15 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
       } else expect([await line(), open, await held()]).toEqual([expect.objectContaining({ price: live, source: 'AGREED' }), [], false])
       expect(await admin('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [cowOrder.id])).toEqual([{ reapprovalNeededAt: null }])
     }
+  })
+
+  it('a person whose price right is for another customer types no price here, whatever they may see elsewhere', async () => {
+    const line = async () => (await admin<{ version: number; price: string }>(`SELECT version, "unitPrice"::text AS price FROM "SalesOrderLine" WHERE id = $1`, [cowOrder.lineId]))[0]!
+    const before = await line()
+    const sales = await pricesOfAnother('sam.sales@owr-s4-2-prices.example')
+    await no(sales, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, version: before.version, price: '1' }, 403)
+    await no(sales, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: before.version }, 403)
+    expect(await line()).toEqual(before)
   })
 
   // owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design": prototype sheet.js:110 / rec.js:328, the office types our price on a

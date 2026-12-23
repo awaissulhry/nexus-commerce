@@ -16,12 +16,12 @@ import { listCompanies } from '../../shared/api'
 import { stepUpProblem } from '../../shared/model'
 import { listAccounts, setPaused, type IntegrationAccount } from '../api'
 import { listBlocked, unblockAddress, type BlockedAddress } from '../delivery/api'
-import { checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
-import { checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
+import { blockAddress, checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, setReturned, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
+import { canAskReturned, checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
 import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
 import { BlockedList, HowToWindow, LetWindow, MovedWindow, NotSentList, StopWindow, TwiceWindow } from './view/MailLists'
-import { DisconnectWindow, MailboxWindow, PauseWindow } from './view/MailboxWindow'
+import { DisconnectWindow, MailboxWindow, PauseWindow, ReturnedWindow } from './view/MailboxWindow'
 import { CodesWindow, WaitedWindow, type CodeToTell } from './view/WaitedWindow'
 
 /**
@@ -41,7 +41,7 @@ export function ConnectionsHome({ view }: { readonly view: View }) {
   )
 }
 
-type Open = { readonly kind: 'connect'; readonly again: boolean; readonly only?: 'KEY'; /** The mailbox that was connected when the window opened. */ readonly was: string | null } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'codes'; readonly codes: readonly CodeToTell[] } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
+type Open = { readonly kind: 'connect'; readonly again: boolean; readonly only?: 'KEY'; /** The mailbox that was connected when the window opened. */ readonly was: string | null } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'returned' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'codes'; readonly codes: readonly CodeToTell[] } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
 
 function Home({ view }: { readonly view: View }) {
   const t = useT(NS)
@@ -75,6 +75,7 @@ function Home({ view }: { readonly view: View }) {
   const [said, setSaid] = useState<MailboxProblem | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [done, setDone] = useState<Tried | null>(null)
+  const [asksReturned, setAsksReturned] = useState(false)
   const [asksCode, setAsksCode] = useState(false)
   const [code, setCode] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
@@ -201,7 +202,7 @@ function Home({ view }: { readonly view: View }) {
   /** `only`: a new password for the mailbox that is connected; `other`: the field for another address waits empty. */
   const openConnect = (again: boolean, how: { readonly only?: 'KEY'; readonly other?: boolean } = {}) => {
     const known = how.other ? null : mail?.mailbox
-    setDraft(known ? { ...EMPTY_DRAFT, service: known.service, address: known.address, ...(known.service === 'OTHER' ? { host: known.host, port: known.port === 587 ? 587 : 465 } : {}) } : EMPTY_DRAFT)
+    setDraft(known ? { ...EMPTY_DRAFT, service: known.service, address: known.address, returned: known.returned.on, ...(known.service === 'OTHER' ? { host: known.host, port: known.port === 587 ? 587 : 465 } : {}) } : EMPTY_DRAFT)
     setSaid(again ? (known?.problem?.code ?? null) : null)
     setOpen({ kind: 'connect', again, was: mail?.mailbox?.address ?? null, ...(how.only ? { only: how.only } : {}) })
   }
@@ -223,13 +224,16 @@ function Home({ view }: { readonly view: View }) {
     if (Object.keys(missing).length > 0) return
     setBusy(true)
     setSaid(null)
-    const answer = await proved(() => connectMailbox(api, { ...(open?.kind === 'connect' ? { was: open.was } : {}), service: draft.service, address: draft.address.trim(), password: draft.password, ...(draft.service === 'OTHER' ? { host: draft.host.trim(), port: draft.port } : {}) }))
+    const answer = await proved(() => connectMailbox(api, { ...(open?.kind === 'connect' ? { was: open.was } : {}), service: draft.service, address: draft.address.trim(), password: draft.password, ...(draft.service === 'OTHER' ? { host: draft.host.trim(), port: draft.port } : {}), ...(!(open?.kind === 'connect' && open.only) && canAskReturned(draft, mail?.mode ?? 'LIVE') ? { returned: draft.returned } : {}) }))
     setBusy(false)
     if (!answer) return
     setMail(answer.state)
     if (answer.problem) return setSaid(answer.problem)
     setDraft((current) => ({ ...current, password: '' }))
     setDone(answer)
+    // Asked once, of a mailbox that is new here: whoever kept the same one has answered already.
+    const { mailbox } = answer.state
+    setAsksReturned(open?.kind === 'connect' && !open.only && mailbox?.address !== open.was && mailbox?.returned.possible === true && !mailbox.returned.on)
     void loadHome()
     void loadNotSent()
   }
@@ -392,6 +396,20 @@ function Home({ view }: { readonly view: View }) {
     }
   }
 
+  const block = async (row: NotGoneMail) => {
+    setBusyMail(row.id)
+    try {
+      await blockAddress(api, row.id)
+      toast(t('said.blocked'), 'success')
+    } catch (error) {
+      toast(words(error), 'danger')
+    } finally {
+      setBusyMail(null)
+      void loadNotSent()
+      void loadBlocked()
+    }
+  }
+
   const let_ = async (row: BlockedAddress) => {
     setBusy(true)
     setRefused(null)
@@ -413,14 +431,16 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
-        actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
+        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited), asksReturned }}
+        actions={{ onReturned: () => void yesReturned(), onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )
   } else if (open?.kind === 'disconnect' && mail?.mailbox) {
     window = <DisconnectWindow model={{ ...asked, address: mail.mailbox.address, waiting: mail.queue?.waiting?.count ?? 0 }} actions={{ onCode: setCode, onSubmit: () => void submitDisconnect(), onClose: close }} />
   } else if (open?.kind === 'pause' && mail?.mailbox) {
     window = <PauseWindow model={{ ...asked, address: mail.mailbox.address }} actions={{ onCode: setCode, onSubmit: () => void submitPause(), onClose: close }} />
+  } else if (open?.kind === 'returned' && mail?.mailbox) {
+    window = <ReturnedWindow model={{ ...asked, address: mail.mailbox.address }} actions={{ onCode: setCode, onSubmit: () => void submitReturned(), onClose: close }} />
   } else if (open?.kind === 'codes') {
     window = <CodesWindow codes={open.codes} onClose={close} />
   } else if (open?.kind === 'waited' && waited) {
@@ -452,12 +472,12 @@ function Home({ view }: { readonly view: View }) {
       <ConnectionsHomeView
         model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, notSentRead: notSent.count !== null, checking, busy, hrefOf }}
         actions={{ onAct, onTest: () => void onTest(), onDisconnect: () => setOpen({ kind: 'disconnect' }), onNewKey: () => openConnect(true, { only: 'KEY' }), onOther: () => openConnect(false, { other: true }), onCheckAll: () => void onCheckAll(), onRetry: () => void loadHome() }}
-        below={mail?.mailbox ? <MailCard model={{ state: mail, waited, now, busy }} actions={{ onTest: () => void onTest(), onWaited: openWaited, onDisconnect: () => setOpen({ kind: 'disconnect' }), onLimit: (dailyLimit) => void onLimit(dailyLimit) }} /> : undefined}
+        below={mail?.mailbox ? <MailCard model={{ state: mail, waited, now, busy }} actions={{ onTest: () => void onTest(), onWaited: openWaited, onDisconnect: () => setOpen({ kind: 'disconnect' }), onLimit: (dailyLimit) => void onLimit(dailyLimit), onReturned: (on) => (on ? (setRefused(null), setOpen({ kind: 'returned' })) : void switchOffReturned()) }} /> : undefined}
       >
         {view === 'not-sent' && (
           <NotSentList
             model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, blockedHref: hrefOf('blocked'), now, busy: busyMail }}
-            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
+            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onBlock: (row) => void block(row), onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
           />
         )}
         {view === 'blocked' && <BlockedList model={{ addresses: blocked.rows, canLet: blocked.canLet, problem: blocked.problem, now }} actions={{ onLet: (row) => (setRefused(null), setOpen({ kind: 'let', row })), onRetry: () => void loadBlocked() }} />}
@@ -465,6 +485,57 @@ function Home({ view }: { readonly view: View }) {
       {window}
     </>
   )
+
+  /** "Yes" right after connecting: the code is fresh, so it is one press; when it is no longer, the window asks for it. */
+  async function yesReturned() {
+    const known = done?.state.mailbox
+    if (!known) return
+    setBusy(true)
+    try {
+      const state = await setReturned(api, { version: known.version, on: true })
+      setMail(state)
+      setDone((current) => (current ? { ...current, state } : current))
+    } catch (error) {
+      if (isApiError(error) && error.kind === 'step_up') {
+        setAsksCode(true)
+        setRefused(null)
+        setOpen({ kind: 'returned' })
+      } else {
+        toast(words(error), 'danger')
+        void loadHome()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** On: said in its window first, with a fresh code. */
+  async function submitReturned() {
+    const known = mail?.mailbox
+    if (!known) return
+    setBusy(true)
+    const state = await proved(() => setReturned(api, { version: known.version, on: true }))
+    setBusy(false)
+    if (!state) return
+    close()
+    setMail(state)
+    toast(t('returned.on'), 'success')
+  }
+
+  async function switchOffReturned() {
+    const known = mail?.mailbox
+    if (!known) return
+    setBusy(true)
+    try {
+      setMail(await setReturned(api, { version: known.version, on: false }))
+      toast(t('returned.off'), 'success')
+    } catch (error) {
+      toast(words(error), 'danger')
+      void loadHome()
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function onLimit(dailyLimit: number) {
     const known = mail?.mailbox

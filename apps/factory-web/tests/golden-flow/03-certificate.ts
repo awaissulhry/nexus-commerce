@@ -152,9 +152,9 @@ export default defineStage({
     await flow.step('the label is named on the draft revision (it freezes with the release)', async () => {
       await inspector.go(`/products/styles/${styleId}?tab=compliance`)
       await openMore(page)
-      await select(page, 'Label of the draft revision').selectOption({ label: `LBL-${STYLE.code} · Rev 1 · ${STYLE.name} garment label` })
+      await select(page, P('compliance.label.name')).selectOption({ label: `LBL-${STYLE.code} · ${P('revisions.rev', { revision: 1 })} · ${STYLE.name} garment label` })
       await answerOf(page, 'PUT', /\/revisions\/[0-9a-f-]+\/label$/, () => press(page.getByRole('button', { name: 'Name this label' })))
-      await expect(page.getByText('The revision names its garment label.').first()).toBeVisible()
+      await expect(page.getByText(P('notice.labelNamed')).first()).toBeVisible()
     })
 
     await flow.step('the production manager releases revision 1: the style is active', async () => {
@@ -162,8 +162,8 @@ export default defineStage({
       await manager.go(`/products/styles/${styleId}?tab=overview`)
       // The page's one press says what it does, "Use version 1…"; its window with every check is the same.
       await press(manager.page.getByRole('button', { name: P('action.release', { revision: 1 }), exact: true }).first())
-      await answerOf(manager.page, 'POST', /\/release$/, () => press(dialog(manager.page).getByRole('button', { name: 'Release revision 1' })))
-      await expect(manager.page.getByText('Revision 1 is released: new work orders use it.').first()).toBeVisible()
+      await answerOf(manager.page, 'POST', /\/release$/, () => press(dialog(manager.page).getByRole('button', { name: P('release.go', { revision: 1 }) })))
+      await expect(manager.page.getByText(P('notice.released', { revision: 1 })).first()).toBeVisible()
       await flow.shot(manager.page, 'style-released')
     })
 
@@ -178,7 +178,7 @@ export default defineStage({
           // A paper counts at once: it is ticked as the signed one first.
           await form.getByRole('checkbox', { name: /^This is the signed one/ }).check()
           await answerOf(page, 'POST', /\/compliance\/documents\/[0-9a-f-]+\/files\/[0-9a-f-]+\/complete$/, () => press(form.getByRole('button', { name: 'Upload', exact: true })))
-          await expect(page.getByText('The signed file is uploaded and in force for the revision.').first()).toBeVisible()
+          await expect(page.getByText(P('notice.uploaded')).first()).toBeVisible()
         }
       }
       await flow.shot(page, 'compliance-documents')

@@ -101,6 +101,7 @@ import { fillTwoFactorSinceAll, twoFactorSinceCron } from './platform/auth/roles
 import { liftCatchUpCron, moveLiftsAll } from './platform/email-out/delivery/lift-catch-up'
 // The factory's own mailbox: what waits goes when the day has room, and a new company gets its sender.
 import { mailboxQueueCron } from './platform/email-out/mailbox/queue'
+import { returnedMailsCron } from './platform/email-out/mailbox/returned'
 import { firstLoadCatchUpCron, writeStepsAll } from './platform/imports/guided/catch-up'
 // B-W2b-22: the cost ledger's nightly catch-up (what waited for a value or a rate).
 import { costCatchUpCron } from './modules/costing/actual/catch-up'
@@ -512,7 +513,7 @@ if (mode === 'worker') {
   // B-W2b-37: attendance days as time passes (missing clock-outs, planned days nobody clocked in).
   crons.push(attendanceDaysCron({ database, log }))
   // B-W2b-24: the W2b data catch-ups again each night (idle passes write nothing).
-  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), firstLoadCatchUpCron({ database, log }))
+  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), returnedMailsCron({ database, log }), firstLoadCatchUpCron({ database, log }))
   crons.push(costCatchUpCron({ database, log }))
   // B-W2b-408: daily at 04:10, every active company's named integrity checks run and are kept; changed exported documents flagged.
   crons.push(integrityNightlyCron({ database, log }))

@@ -228,7 +228,7 @@ async function salesOrderLine(pieces: number, number = 'SO' /* owr-ov-d1: a seco
   return lineId
 }
 
-type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot' | 'unscanned' /* owr-ov-d1 */ | 'dmig' /* owr-ov-d */
+type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot' | 'unscanned' /* owr-ov-d1 */ | 'dmig' /* owr-ov-d */ | 'early'
 const WO = {} as Record<Orders, Json>
 const cellOf = (name: Orders, size = '50'): string => WO[name].cells.find((cell: Json) => cell.size === size).id
 const opOf = (workOrder: Json, seq: number): string => (workOrder.spec.operations as Json[]).find((op) => op.seq === seq)!.id
@@ -1047,8 +1047,9 @@ describe('inspections every day (B-W2a-67; design qi-assign, ins-defects, qi-met
 describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as finished', () => {
   it('D2: above the garments scanned as finished is a warning — "Inspect anyway" with a reason, kept in the audit; never above the pieces', async () => {
     await addLot('UNSCANNED', ['H06'])
-    // Two garments cut, bundled and sewn: none reported at quality control, where a garment counts as finished.
-    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 20)
+    // Two garments cut and bundled: none reported at quality control, and none stands there (one that stands there waits for this very
+    // inspection and counts as finished: ./waits-inspection.ts; production/baskets/check-once.pg).
+    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 10)
     const code = 'INSPECTION_LOT_OVER_FINISHED'
     const body = { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }
     const warned = await inspector2.browser.post('/quality/inspections', body)
@@ -1169,8 +1170,12 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
   })
 
   it('D9: garments released from an OPEN inspection for who holds quality.garments.release.override — always by a second person', async () => {
-    const open = (await as(inspector2.browser, 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
-    const body = { inspectionId: open.id, workOrderSizeId: cellOf('dmig'), quantity: 1 }
+    // An order of its own: a garment is released once, so not of a basket that another inspection passed already.
+    await addLot('EARLY', ['H08'])
+    await makeWorkOrder('early', await salesOrderLine(12, 'SO-EARLY'), { '50': 2 }, 'H08')
+    await printLabels('early')
+    const open = (await as(inspector2.browser, 'POST', '/quality/inspections', { workOrderId: WO.early.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
+    const body = { inspectionId: open.id, workOrderSizeId: cellOf('early'), quantity: 1 }
     const code = 'RELEASE_WITHOUT_PASSED_INSPECTION'
     // One who releases without the right: a stop as before.
     expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, override: { reason: 'Shipped today (made-up).', codes: [code] } }, 409))).toEqual(['INSPECTION'])
@@ -1187,12 +1192,14 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
   })
 
   it('D11: overs above the cell\'s pieces, within the lot, for who holds quality.garments.overs.override; never above the lot', async () => {
-    // The PASS over the soft checks (D8, inspector1): a second person releases it — inspector2. The cell: 2 pieces, 1 released.
+    // The PASS over the soft checks (D8, inspector1): a second person releases it — inspector2. Two garments were made and looked at; the order asks one
+    // (a fixture): one over. More than were looked at never go, whatever was planned.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrderSize" SET quantity = 1 WHERE id = '${cellOf('dmig')}'; COMMIT;`)
     const body = { inspectionId: passedOver.id, workOrderSizeId: cellOf('dmig'), quantity: 2 }
-    const codes = ['RELEASE_OVER_CELL', 'GARMENT_LABELS_OUTSIDE']
+    const codes = ['RELEASE_OVER_CELL']
     expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, override: { reason: 'Overs (made-up).', codes } }, 409))).toEqual(expect.arrayContaining(['QUANTITY']))
     const warned = await inspector2.browser.post('/quality/releases', body)
-    expect([warned.status, pathsOf(warned.body.error).sort()]).toEqual([409, ['override/GARMENT_LABELS_OUTSIDE', 'override/RELEASE_OVER_CELL']])
+    expect([warned.status, pathsOf(warned.body.error).sort()]).toEqual([409, ['override/RELEASE_OVER_CELL']])
     // Above the lot the inspection judged (2): a stop, a reason or not.
     expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, quantity: 3 }, 409))).toContain('QUANTITY')
     const aboveLot = await inspector2.browser.post('/quality/releases', { ...body, quantity: 3, override: { reason: 'Overs (made-up).', codes } })
@@ -1201,7 +1208,7 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
     await stepped(inspector2)
     const answer = await release(inspector2, { ...body, override: { reason, codes } })
     expect(answer.release).toMatchObject({ quantity: 2, secondPerson: { reasons: ['OVERRIDE'] } })
-    expect(await netReleased(cellOf('dmig'))).toBe(3)
+    expect(await netReleased(cellOf('dmig'))).toBe(2)
     expect(await auditOf('QualityRelease', answer.release.id)).toMatchObject({ reason, after: { overridden: { codes: expect.arrayContaining(codes), reason } } })
   })
 })

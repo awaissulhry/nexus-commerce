@@ -38,7 +38,7 @@ export const livePieces = (db: Reader | ScanReader, orderIds: readonly string[])
 export type PieceRow = Awaited<ReturnType<typeof livePieces>>[number]
 
 /** What the piece speaks for, in its order. */
-export const thingOfPiece = (piece: Pick<PieceRow, 'salesOrderId' | 'line'>): string => `${piece.salesOrderId}|${sameThing(piece.line)}`
+export const thingOfPiece = (piece: { readonly salesOrderId: string; readonly line: { readonly styleId: string; readonly colourwayId: string } }): string => `${piece.salesOrderId}|${sameThing(piece.line)}`
 
 /**
  * Of these pieces, the ones whose rest is started: another work order (none of a first piece) makes the same product in the same colour for their
@@ -96,9 +96,9 @@ export interface FirstStands {
   /** "Race suit · Black": which of the order's first pieces it is. */
   readonly label: string
 }
-/** The first pieces of these orders whose rest is still to start. */
+/** The first pieces of these orders whose rest is still to start (the database asks the same of one line: factory_rest_waits). */
 export async function piecesWithRest(db: Reader | ScanReader, orderIds: readonly string[]): Promise<PieceRow[]> {
-  const pieces = orderIds.length === 0 ? [] : await livePieces(db, orderIds)
+  const pieces = orderIds.length === 0 ? [] : await answeredPieces(db, orderIds)
   const started = await restStarted(db, pieces)
   return pieces.filter((piece) => !started.has(piece.id))
 }

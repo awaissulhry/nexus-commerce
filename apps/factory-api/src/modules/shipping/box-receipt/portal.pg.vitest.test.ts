@@ -127,7 +127,7 @@ describe('the brand wall', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('another brand\'s person marks nothing, takes nothing back: 404 as for a shipment nobody has, and nothing is written', async () => {
     const box = await parcelOf(1)
     const unknown = await browsers.other.post(`${boxesUrl(newId())}/received`, {})
-    for (const url of [`${boxesUrl()}/received`, `${boxesUrl()}/${box}/received`, `${boxesUrl()}/${box}/received/undo`]) {
+    for (const url of [`${boxesUrl()}/received`, `${boxesUrl()}/${box}/received`, `${boxesUrl()}/${box}/scanned`, `${boxesUrl()}/${box}/received/undo`]) {
       const walled = await browsers.other.post(url, {})
       expect([walled.status, walled.body.error.message], url).toEqual([404, unknown.body.error.message])
     }
@@ -156,7 +156,7 @@ describe('the brand\'s own boxes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 
   it('a Viewer reads and may not press', async () => {
     expect((await browsers.viewer.get(`${CODE}SEED-SH-0001-1`)).body.boxes.may.receive).toBe(false)
-    expect((await browsers.viewer.post(`${boxesUrl()}/${await parcelOf(1)}/received`, {})).status).toBe(403)
+    for (const what of ['received', 'scanned']) expect((await browsers.viewer.post(`${boxesUrl()}/${await parcelOf(1)}/${what}`, {})).status, what).toBe(403)
     expect(await manualEvents()).toEqual([])
   })
 
@@ -220,6 +220,63 @@ describe('the brand\'s own boxes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const events = (await manualEvents()).length
     expect((await browsers.buyer.post(`${boxesUrl()}/received`, {})).status).toBe(200)
     expect(await manualEvents()).toHaveLength(events)
+  })
+})
+
+describe('a box scanned marks itself, the one that ends the delivery never', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** Made-up facts past the guards: the shipment on its way with nothing received, and this many boxes. */
+  async function onItsWay(boxes: 1 | 2 | 3): Promise<void> {
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Shipment" SET status = 'SHIPPED', "deliveredAt" = NULL WHERE id = $1`, [sh1()])
+      await admin(`DELETE FROM "TrackingEvent" WHERE "shipmentId" = $1 AND source = 'MANUAL'`, [sh1()])
+      await admin(`UPDATE "Parcel" SET seq = 90 + seq WHERE "shipmentId" = $1 AND seq < 90`, [sh1()])
+      const own = await admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 ORDER BY seq`, [sh1()])
+      if (own.length < 3) {
+        const id = newId()
+        await admin(`INSERT INTO "Parcel" SELECT (jsonb_populate_record(p, jsonb_build_object('id', $2::text, 'seq', 93, 'sscc', NULL))).* FROM "Parcel" p WHERE p.id = $1`, [own[0]!.id, id])
+        own.push({ id })
+      }
+      // The ones too many go.
+      for (const [place, parcel] of own.entries()) await admin(`UPDATE "Parcel" SET seq = $2 WHERE id = $1`, [parcel.id, place + 1])
+      await admin(`DELETE FROM "Parcel" WHERE "shipmentId" = $1 AND seq > $2`, [sh1(), boxes])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  }
+  const scan = async (seq: number, browser = browsers.buyer) => browser.post(`${boxesUrl()}/${await parcelOf(seq)}/scanned`, {})
+
+  it('three boxes: two mark themselves; the last waits, also scanned twice; one press ends the delivery', async () => {
+    await onItsWay(3)
+    expect((await scan(1)).body).toMatchObject({ state: 'ON_THE_WAY', received: 1 })
+    // The same box scanned again changes nothing.
+    expect((await scan(1)).body).toMatchObject({ received: 1 })
+    expect((await scan(3)).body).toMatchObject({ state: 'ON_THE_WAY', received: 2 })
+    for (let turn = 0; turn < 2; turn += 1) {
+      const last = await scan(2)
+      expect(last.status, JSON.stringify(last.body)).toBe(200)
+      expect(last.body).toMatchObject({ state: 'ON_THE_WAY', received: 2, may: { receive: true, held: null } })
+    }
+    expect(await statusOf()).toBe('SHIPPED')
+    expect(await manualEvents()).toHaveLength(2)
+    expect((await browsers.buyer.post(`${boxesUrl()}/${await parcelOf(2)}/received`, {})).body).toMatchObject({ state: 'DELIVERED', received: 3 })
+    expect(await statusOf()).toBe('DELIVERED')
+  })
+
+  it('two people scan the last two boxes at one moment: one marks itself, the other waits for a press', async () => {
+    await onItsWay(2)
+    const answers = await Promise.all([scan(1), scan(2)])
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200])
+    expect(await manualEvents()).toHaveLength(1)
+    expect(await statusOf()).toBe('SHIPPED')
+  })
+
+  it('one box: its page opened marks nothing, no day to pay starts; the press does', async () => {
+    await onItsWay(1)
+    expect((await scan(1)).body).toMatchObject({ state: 'ON_THE_WAY', received: 0, may: { receive: true } })
+    expect(await manualEvents()).toEqual([])
+    expect(await one(`SELECT status::text AS status, "deliveredAt" FROM "Shipment" WHERE id = $1`, [sh1()])).toEqual({ status: 'SHIPPED', deliveredAt: null })
+    expect((await browsers.buyer.post(`${boxesUrl()}/${await parcelOf(1)}/received`, {})).body).toMatchObject({ state: 'DELIVERED', received: 1 })
   })
 })
 

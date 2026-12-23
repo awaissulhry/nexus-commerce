@@ -29,6 +29,8 @@ import {
   sendToBuyer,
   voidInvoice,
   withdrawApproval,
+  listInvoices,
+  nameInvoice,
   withoutOrder,
   type Candidates,
   type LineFigures,
@@ -61,6 +63,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
   const [invoice, setInvoice] = useState<Loaded<SupplierInvoice>>({ status: 'loading' })
   const current = useRef<SupplierInvoice | null>(null)
   const [candidates, setCandidates] = useState<SupplierInvoiceModel['candidates']>(null)
+  const [bills, setBills] = useState<SupplierInvoiceModel['bills']>(null)
   const [savingLine, setSavingLine] = useState<string | null>(null)
   const [lineProblem, setLineProblem] = useState<SupplierInvoiceModel['lineProblem']>(null)
   const [dialog, setDialog] = useState<RecordDialog | null>(null)
@@ -129,6 +132,17 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
   )
 
   const version = () => current.current?.version ?? 1
+
+  /** The supplier's invoices a credit note may be for (read when its window opens). */
+  const readBills = (note: SupplierInvoice) => {
+    setBills(null)
+    listInvoices(api, { companyId: note.company.id, partyId: note.supplier.id, limit: 200 })
+      .then((page) => setBills(page.items))
+      .catch((error: unknown) => {
+        setBills([])
+        setDialogProblem([{ key: readProblem(error) }])
+      })
+  }
 
   /** One write; the invoice it answers replaces the page's. A refused one keeps the dialog open with its words. */
   const write = useCallback(
@@ -201,6 +215,8 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
         return void write((k) => voidInvoice(api, invoiceId, version(), open.reason.trim(), k), { tone: 'success', phrases: [{ key: 'notice.voided' }] })
       case 'pay':
         return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k), { tone: 'success', phrases: [{ key: 'notice.paid' }] })
+      case 'names':
+        return void write((k) => nameInvoice(api, invoiceId, version(), open.creditOfId || null, k), (next) => ({ tone: 'success', phrases: [next.creditOf ? { key: 'notice.named', params: { number: next.creditOf.number } } : { key: 'notice.namedNone' }] }))
       case 'withoutOrder':
         return void write((k) => withoutOrder(api, invoiceId, version(), k), { tone: 'success', phrases: [{ key: 'notice.withoutOrder' }] })
       case 'removeLine':
@@ -216,7 +232,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
+  const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, bills, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
   const value = invoice.status === 'ready' ? invoice.value : null
   // B-TH-268: the docked thread (Head with Activity's doors, files line, Files view, feed, box) — "Reply to" reaches this invoice's own
   // supplier only (the API's thread party), its files are this invoice's; only with threads.read.
@@ -245,6 +261,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
         onDialog: (next) => {
           setDialog(next)
           setDialogProblem(null)
+          if (next?.kind === 'names' && dialogRef.current?.kind !== 'names' && value) readBills(value)
         },
         onMap: (lineId, picked) => {
           const input = mappingInputOf(picked)

@@ -170,7 +170,7 @@ export async function startHarness(label: string, mail: HarnessMail | null = nul
   const never = async (): Promise<never> => {
     throw new Error('The test harness never calls a mail server; give startHarness a made-up one.')
   }
-  const neverMailbox: MailboxAdapter = { send: never, check: never }
+  const neverMailbox: MailboxAdapter = { send: never, check: never, returned: never }
   const email = createEmailRuntime({ gateway, fake: ses, webOrigin: WEB_ORIGIN, ses: neverSes, files: files.storage, ...(mail ?? { mailbox: neverMailbox }) })
   useEmail(email)
   const mailer = emailAuthMailer({ database, clock, runtime: () => email })

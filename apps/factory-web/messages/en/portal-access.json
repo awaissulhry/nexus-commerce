@@ -670,6 +670,7 @@
       "info": "The customer’s people who can open the portal.",
       "none": "Nobody of this customer has a login yet.",
       "noList": "No price list yet: they see only their own products.",
+      "onlyEvery": "No price list for this customer: they see the products you ticked for every customer, and may ask for them.",
       "nothingOffered": "No price list for this customer: none of our products is offered to them.",
       "priceLists": "Price lists",
       "off": "The portal is off for {name}: nobody can sign in. The switch is under More.",

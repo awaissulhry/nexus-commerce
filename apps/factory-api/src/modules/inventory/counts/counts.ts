@@ -59,7 +59,7 @@ import {
   type LineChanges,
   type LineRow,
 } from './store'
-import { factsOf, lineViews, peopleNames, recordView, scopeOf } from './views'
+import { factsOf, lineViews, peopleNames, recordView, scopeOf, takenBackOf } from './views'
 // B-W2b-289 (SCM-181): a count of a place blocks it (and the places inside) while it counts.
 import { blockForCount, releaseForCount } from '../locations-depth/blocks'
 // B-W2b-299 (SCM-226, SCM-227, SCM-229, SCM-293): an ABC class's materials, the yes of kind COUNT_VARIANCE, the counter rule as
@@ -132,7 +132,7 @@ export async function countRecord(caller: CommandCaller, countId: string): Promi
 const dayOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null)
 const toDay = (value: string): Date => new Date(`${value}T00:00:00.000Z`)
 
-export function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED', previousStatus: CountRow['status'] | null, lines: number): void {
+export function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED' | 'TAKEN_BACK', previousStatus: CountRow['status'] | null, lines: number): void {
   tools.emit({
     type: 'inventory.count_changed',
     subject: row.id,
@@ -490,8 +490,9 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
           area = hide.baseArea.toString()
         }
       } else if (body.hideId) issues.push({ path: 'body/hideId', message: `${item.code} is not counted by hide.` })
-      if (item.tracking === 'LOT' || item.tracking === 'HIDE') {
-        const lot = lotId ? await tx.lot.findUnique({ where: { id: lotId }, select: { siteId: true, itemId: true, itemColourId: true } }) : null
+      // A customer's own goods are always a lot of theirs, also of a thing we keep without lots.
+      const lot = lotId ? await tx.lot.findUnique({ where: { id: lotId }, select: { siteId: true, itemId: true, itemColourId: true, ownerPartyId: true } }) : null
+      if (item.tracking === 'LOT' || item.tracking === 'HIDE' || (lot !== null && lot.ownerPartyId !== null)) {
         if (!lotId) issues.push({ path: 'body/lotId', message: `${item.code} is tracked by lot: name the lot.` })
         else if (!lot || lot.siteId !== count.siteId || lot.itemId !== item.id) issues.push({ path: 'body/lotId', message: 'Not a lot of this item at this site.' })
         else if (colourId && colourId !== lot.itemColourId) issues.push({ path: 'body/itemColourId', message: 'The lot is of another colour.' })
@@ -869,6 +870,7 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
     })
     return countRecord(caller, countId)
   }
+  if (await caller.withClient((client) => takenBackOf(client, row))) throw refuse(`Inventory ${row.number} cannot be signed off.`, 'TAKEN_BACK', 'It was taken back: its differences are in the stock no more.')
   if (row.version !== body.version) throw new StaleVersionError('StockCount', countId, row.version, body.version)
   const problems = signOffProblems(row, body.phrase)
   if (problems.length === 1 && problems[0]!.code === 'PHRASE') throw new ValidationError(problems[0]!.message, [{ path: 'body/phrase', message: problems[0]!.message }])

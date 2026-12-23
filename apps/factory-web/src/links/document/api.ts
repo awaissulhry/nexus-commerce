@@ -36,6 +36,8 @@ export const linkDocumentSchema = z.object({
   availableAt: z.string(),
   /** A delivery note that was annulled since: not valid any more. */
   annulled: z.boolean().default(false),
+  /** A paper of the product that was wrong and was taken back on that day: the right one stands beside it. */
+  replacedOn: z.string().nullable().default(null),
 })
 export type LinkDocument = z.infer<typeof linkDocumentSchema>
 

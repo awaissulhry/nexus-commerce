@@ -31,6 +31,7 @@ export function SpotWindow({ open, basketCode, picture, value, busy, failed, onP
   const t = useT('floor-help2')
   return (
     <Modal
+      help={false}
       open={open}
       onClose={onClose}
       title={t('spot.title', { code: basketNameOf(basketCode) })}

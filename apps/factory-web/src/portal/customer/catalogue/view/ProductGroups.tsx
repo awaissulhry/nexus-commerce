@@ -8,7 +8,7 @@ import { Card } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import type { StyleCard } from '../api'
-import { agreedPriceText, cardFaceOf, kindsOf, productsFound, styleName, typeKey } from '../model'
+import { agreedPriceText, cardFaceOf, kindsOf, productsFound, sizesWords, styleName, typeKey } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 
 /**
@@ -120,7 +120,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld
           <button type="button" className="fw-pcat-name" onClick={() => onOpen?.(style.id)}>
             {name}
           </button>
-          <span className="fw-pcat-pcard-sub">{[words.t(typeKey(style.productType)), style.range ? t('list.sizes', { range: style.range }) : null, style.orders ? t('list.inOrders', { count: style.orders }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-pcat-pcard-sub">{[words.t(typeKey(style.productType)), style.range ? t(...sizesWords(style.range)) : null, style.orders ? t('list.inOrders', { count: style.orders }) : null].filter(Boolean).join(' · ')}</span>
           {last ? (
             <Link className="fw-pcat-pcard-last" href={`${prefix}/orders/${encodeURIComponent(last.orderId)}`}>
               {t('list.last', { order: last.yourNumber?.words[words.locale] ?? t('list.anOrder'), day: words.day(last.day), count: last.pieces })}

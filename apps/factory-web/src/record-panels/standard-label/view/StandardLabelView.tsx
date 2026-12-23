@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Tag } from 'lucide-react'
 import { Button, Checkbox, Spinner } from '@nexus/ui/primitives'
@@ -27,19 +28,22 @@ export interface StandardLabelModel {
   /** How many products this press makes a label for. */
   readonly products?: number
   readonly fillFailed?: boolean
+  /** The sentence of the page's own list: everything is a line of that list. Left out: a panel of its own. */
+  readonly line?: ReactNode
 }
 
 /** What the label prints and asks, then the one button. View only. */
 export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly model: StandardLabelModel; readonly onMake: () => void; readonly onFill?: (scaleId: string) => void; readonly onExtra?: (language: string, on: boolean) => void }) {
   const t = useT(STANDARD_LABEL_NS)
   const locale = useLocale()
-  if (!model.may) return <span className="fw-stdlabel-why">{t('who')}</span>
+  const { languages, asks = [], extra = new Set<string>(), products = 1, line } = model
+  const why = <span className="fw-stdlabel-why">{t('who')}</span>
+  if (!model.may) return line === undefined ? why : <Line>{line}{why}</Line>
   const list = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
   const spoken = (codes: readonly string[]) => list(codes.map((code) => languageName(code, locale)))
-  const { languages, asks = [], extra = new Set<string>(), products = 1 } = model
   const factsOf = ({ facts }: AskLine) => ({ sizes: list(facts.sizes ?? []), languages: spoken(facts.languages ?? []), site: facts.site ?? '', printer: facts.printer ?? '', holds: facts.holds ?? '', label: facts.label ?? '' })
-  return (
-    <span className="fw-stdlabel">
+  const speaks = (
+    <>
       {languages ? (
         <span className="fw-stdlabel-why">
           {[t('prints', { languages: spoken([...languages.print, ...languages.law.map((one) => one.language).filter((language) => extra.has(language))]) }), ...languages.added.map((one) => t(one.country ? 'added' : 'addedReader', { language: languageName(one.language, locale), country: one.country ? countryName(one.country, locale) : '' }))].join(' ')}
@@ -51,6 +55,63 @@ export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly
           <Checkbox label={t('lawTick', { language: languageName(language, locale) })} checked={extra.has(language)} disabled={model.busy} onChange={() => onExtra?.(language, !extra.has(language))} />
         </span>
       ))}
+    </>
+  )
+  const make = (
+    <Button size="sm" heldReason={model.busy ? t('busy') : null} onClick={onMake}>
+      {model.busy ? <Spinner size={14} /> : <Tag size={14} aria-hidden />} {products > 1 ? t('actMany', { count: products }) : t('act')}
+    </Button>
+  )
+  const stopped =
+    model.problems.length > 0 ? (
+      <span role="alert" className="fw-stdlabel-why">
+        {[t('problem.intro'), ...model.problems.map((key) => t(`problem.${key}`))].join(' ')}{' '}
+        <Link className="fw-q-link" href={model.href}>
+          {t('open')}
+        </Link>
+      </span>
+    ) : null
+  const notFilled = model.fillFailed ? (
+    <span role="alert" className="fw-stdlabel-why">
+      {t('fillFailed')}
+    </span>
+  ) : null
+  const fill = (ask: AskLine) => (
+    <Button size="sm" heldReason={model.busy ? t('busy') : null} onClick={() => onFill?.(ask.act!.fill!)}>
+      {t(`do.${ask.act!.do}`)}
+    </Button>
+  )
+
+  if (line !== undefined)
+    return (
+      <>
+        <Line act={make}>
+          {line}
+          {speaks}
+          {stopped}
+        </Line>
+        {asks.map((ask) => (
+          <Line
+            key={ask.id}
+            act={
+              ask.act?.href ? (
+                <Button size="sm" asChild>
+                  <Link href={ask.act.href}>{t(`do.${ask.act.do}`)}</Link>
+                </Button>
+              ) : ask.act?.fill ? (
+                fill(ask)
+              ) : null
+            }
+          >
+            <span>{t(`ask.${ask.key}`, factsOf(ask))}</span>
+            {ask.act?.fill ? notFilled : null}
+          </Line>
+        ))}
+      </>
+    )
+  return (
+    <span className="fw-stdlabel">
+      {speaks}
       {asks.length > 0 ? (
         <span className="fw-stdlabel-why">
           {t('asksTitle')}
@@ -63,31 +124,26 @@ export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly
                     {t(`do.${ask.act.do}`)}
                   </Link>
                 ) : ask.act?.fill ? (
-                  <Button size="sm" heldReason={model.busy ? t('busy') : null} onClick={() => onFill?.(ask.act!.fill!)}>
-                    {t(`do.${ask.act.do}`)}
-                  </Button>
+                  fill(ask)
                 ) : null}
               </li>
             ))}
           </ul>
         </span>
       ) : null}
-      {model.fillFailed ? (
-        <span role="alert" className="fw-stdlabel-why">
-          {t('fillFailed')}
-        </span>
-      ) : null}
-      <Button size="sm" heldReason={model.busy ? t('busy') : null} onClick={onMake}>
-        {model.busy ? <Spinner size={14} /> : <Tag size={14} aria-hidden />} {products > 1 ? t('actMany', { count: products }) : t('act')}
-      </Button>
-      {model.problems.length > 0 ? (
-        <span role="alert" className="fw-stdlabel-why">
-          {[t('problem.intro'), ...model.problems.map((key) => t(`problem.${key}`))].join(' ')}{' '}
-          <Link className="fw-q-link" href={model.href}>
-            {t('open')}
-          </Link>
-        </span>
-      ) : null}
+      {notFilled}
+      {make}
+      {stopped}
     </span>
+  )
+}
+
+/** One line of the page's list: what is missing, and its one button. */
+function Line({ act = null, children }: { readonly act?: ReactNode; readonly children: ReactNode }) {
+  return (
+    <li className="fw-stdlabel-line">
+      <span className="fw-stdlabel-said">{children}</span>
+      {act}
+    </li>
   )
 }

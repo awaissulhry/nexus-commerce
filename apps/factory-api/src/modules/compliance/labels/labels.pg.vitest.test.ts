@@ -16,7 +16,8 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { pdfPageCount } from '../../../platform/documents/testing/pdf-text'
 import { renderLabel } from '@nexus/factory-domain/compliance/labels/render'
-import { garmentLabelFor } from './preview'
+import { personsOnLabels } from './cell'
+import { garmentLabelFor, labelView } from './preview'
 import { useLabelsClock } from './store'
 
 /**
@@ -395,6 +396,51 @@ describe('test labels and the garment label at the final operation', () => {
     const late = await caller.withClient((client) => garmentLabelFor(client, { ...question, date: '2031-01-15' }))
     expect(late.printable).toBe(false)
     expect(late.problems.map((problem) => problem.path)).toEqual(['certificate'])
+  })
+
+  it('a garment made to measure has no size: its label takes that, says the measures its person was cut to on the paper, and none on a screen', async () => {
+    const caller = callerFor(database, { audience: 'office', tenantId: tenant, actorId: user, grants: [], requestId: newId() })
+    const [cut, later, again] = [newId(), newId(), newId()]
+    const measures = (chest: string, height: string | null) => ({ chest: { value: chest, unit: 'cm' }, waist: { value: '88', unit: 'cm' }, sleeve: { value: '64', unit: 'cm' }, ...(height ? { height: { value: height, unit: 'cm' } } : {}) })
+    await caller.withClient(async (client) => {
+      const partyId = (await client.party.findFirst({ select: { id: true } }))!.id
+      const row = { partyId, riderName: 'Seed Rider', garmentType: 'SUIT', takenAt: new Date('2026-10-20T10:00:00.000Z'), takenBy: 'Seed fitter', privacyNoticeRef: 'seed-notice', privacyNoticeAt: new Date('2026-10-20T10:00:00.000Z') }
+      await client.measurementProfile.create({ data: { ...row, id: cut, revision: 1, measurements: measures('102.5', null) }, select: { id: true } })
+      await client.measurementProfile.create({ data: { ...row, id: later, revision: 2, supersedesId: cut, takenAt: new Date('2026-11-12T10:00:00.000Z'), measurements: measures('110', '179') }, select: { id: true } })
+    })
+    const label = async () =>
+      caller.withClient(async (client) =>
+        garmentLabelFor(client, {
+          labelTemplateId: seedLabel,
+          styleId: jacket,
+          styleRevisionId: jacketRev1,
+          colourwayId: BLK,
+          size: 'MTM',
+          person: (await personsOnLabels(client, [cut])).get(cut),
+          identification: { kind: 'BATCH', value: 'BA-00043', recordType: 'WorkOrder', recordId: newId(), reference: 'WO-00043' },
+          manufactured: { date: '2026-11-03', recordType: 'WorkOrder', recordId: newId(), reference: 'WO-00043' },
+          date: '2026-11-03',
+          marketLanguages: ['it'],
+        }),
+      )
+    const field = (of: { readonly blocks: readonly { readonly field: string; readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }, name: string) => of.blocks.find((block) => block.field === name)!
+    // The garment was cut to a revision without a height; the next one has it, and another chest: its label waits, whoever confirms it.
+    const other = await label()
+    expect(other.problems.map((problem) => problem.path)).toContain('personMeasuresChanged')
+    expect(other.measuredAgain).toEqual({ takenOn: '2026-11-12', points: ['chest'] })
+    // A new record with the measures it was cut to: nobody confirmed that one yet.
+    await admin(`INSERT INTO "MeasurementProfile" SELECT (jsonb_populate_record(p, jsonb_build_object('id', $1::text, 'revision', 3, 'supersedesId', p.id, 'takenAt', '2026-11-20T10:00:00.000Z', 'measurements', jsonb_set(p.measurements, '{chest,value}', '"102.5"')))).* FROM "MeasurementProfile" p WHERE p.id = $2`, [again, later])
+    const waits = await label()
+    expect(waits.problems.map((problem) => problem.path)).toContain('personMeasuresToCheck')
+    expect(waits.blocks.find((block) => block.field === 'bodyMeasures')).toMatchObject({ value: null, source: { kind: 'MEASUREMENTS', recordId: again } })
+    await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [again, newId()])
+    const ready = await label()
+    expect(ready.problems.map((problem) => problem.path).filter((path) => path.startsWith('person'))).toEqual([])
+    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 102.5 cm, height 179 cm, waist 88 cm'])
+    // What is read, on the paper and on a screen (the ids beside it may hold any digits).
+    const read = (of: { readonly blocks: readonly { readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }) => of.blocks.flatMap((block) => [block.value ?? '', ...block.lines.map((line) => line.text)]).join('\n')
+    expect(read(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)
+    expect(read(ready)).not.toMatch(/Seed Rider|\b64\b|110/)
   })
 })
 

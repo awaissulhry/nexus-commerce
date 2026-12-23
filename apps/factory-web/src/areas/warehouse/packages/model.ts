@@ -204,7 +204,8 @@ export function newPackageOf(place: { readonly companyId: string; readonly party
     const quantity = Math.min(draft.picks[rowKeyOf(row.piece)] ?? 0, row.ready + row.soon)
     return quantity > 0 ? [{ salesOrderLineId: row.piece.salesOrderLineId, size: row.piece.sizeKey, quantity }] : []
   })
-  return { ...place, lines, boxes: [...draft.boxes], boxPieces: someOf(draft, pieces), to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
+  // Its two ids by name: what else the page knows of the customer is not the server's.
+  return { companyId: place.companyId, partyId: place.partyId, lines, boxes: [...draft.boxes], boxPieces: someOf(draft, pieces), to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
 }
 
 /** The shipment "Pack…" opens: the first one of the package that still lies here open. */

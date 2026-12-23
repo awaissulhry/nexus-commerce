@@ -331,7 +331,7 @@ export function firstPieceRefusal(facts: { readonly workOrderNumber: string; rea
   const status = facts.rejected ? 'its first piece was rejected' : 'its first piece is not approved yet'
   return {
     code: 'FIRST_PIECE',
-    message: `Waiting for first-piece approval: work order ${facts.workOrderNumber} runs at this operation once a first piece is approved, and ${status} (QHS-039).`,
+    message: `Waiting for first-piece approval: work order ${facts.workOrderNumber} runs at this operation once a first piece is approved, and ${status}.`,
     fix: facts.firstBundleCode
       ? `Work on the first bundle ${facts.firstBundleCode}, or ask the inspector or your team leader to approve its first piece.`
       : 'Ask the inspector or your team leader to approve the first piece.',

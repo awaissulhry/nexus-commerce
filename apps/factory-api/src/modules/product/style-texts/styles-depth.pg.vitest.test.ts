@@ -151,7 +151,7 @@ describe('private-label styles (PRD-010)', () => {
   it('marks the style, says who sees it and who sends its declaration, and refuses in words', async () => {
     const styleId = await newStyle('PL-ONE')
     let view = (await ok('viewer', 'GET', `/product/styles/${styleId}/private-label`)).privateLabel
-    expect(view).toMatchObject({ brand: null, soldUnderOurName: false, shownTo: 'EVERY_CUSTOMER', declarationSender: 'COMPANY' })
+    expect(view).toMatchObject({ brand: null, soldUnderOurName: false, shownTo: 'WHO_HAS_IT', declarationSender: 'COMPANY' })
     // Sold under our name without a brand: refused in words before the database.
     const words = await refused('styles', 'PUT', `/product/styles/${styleId}/private-label`, { version: view.style.version, brandPartyId: null, soldUnderOurName: true }, 400)
     expect(words.issues[0].message).toMatch(/name the brand it is made for/)
@@ -163,11 +163,39 @@ describe('private-label styles (PRD-010)', () => {
     expect((await refused('styles', 'PATCH', `/product/styles/${styleId}`, { version: view.style.version, brandPartyId: null }, 409)).message).toMatch(/sold under our name/)
     // Both together: our own collection again.
     view = (await ok('styles', 'PUT', `/product/styles/${styleId}/private-label`, { version: view.style.version, brandPartyId: null, soldUnderOurName: false })).privateLabel
-    expect(view).toMatchObject({ brand: null, shownTo: 'EVERY_CUSTOMER' })
+    expect(view).toMatchObject({ brand: null, shownTo: 'WHO_HAS_IT' })
     expect((await events('style.updated')).filter((payload) => payload.styleId === styleId).map((payload) => payload.fields)).toEqual([['brandPartyId'], ['soldUnderOurName'], ['brandPartyId', 'soldUnderOurName']])
     // A brand that is not a brand; a viewer.
     expect((await refused('styles', 'PUT', `/product/styles/${styleId}/private-label`, { version: view.style.version, brandPartyId: seedId('party:P3'), soldUnderOurName: false }, 400)).issues[0].message).toMatch(/not a brand/)
     await refused('viewer', 'PUT', `/product/styles/${styleId}/private-label`, { version: view.style.version, brandPartyId: P1, soldUnderOurName: false }, 403)
+  })
+
+  it('the tick "For every customer": off by itself, never on a draft or a product of one brand, one press and one press back, written down', async () => {
+    const styleId = await newStyle('EVERY-ONE')
+    const url = `/product/styles/${styleId}`
+    const read = async () => (await ok('viewer', 'GET', `${url}/private-label`)).privateLabel
+    let view = await read()
+    expect(view.everyCustomer).toMatchObject({ on: false, stop: 'DRAFT' })
+    const tick = (on: boolean, status?: number) => (status ? refused('styles', 'PUT', `${url}/for-every-customer`, { version: view.style.version, on }, status) : ok('styles', 'PUT', `${url}/for-every-customer`, { version: view.style.version, on }))
+    expect((await tick(true, 409)).message).toMatch(/draft/)
+    await admin(`UPDATE "Style" SET status = 'ACTIVE' WHERE id = $1`, [styleId])
+    view = await read()
+    expect(view.everyCustomer).toMatchObject({ on: false, stop: null })
+    await refused('viewer', 'PUT', `${url}/for-every-customer`, { version: view.style.version, on: true }, 403)
+    view = (await tick(true)).privateLabel
+    expect(view).toMatchObject({ shownTo: 'EVERY_CUSTOMER', everyCustomer: { on: true } })
+    // Given to one brand, it is for every customer no more; and it cannot be ticked while it is that brand's.
+    view = (await ok('styles', 'PUT', `${url}/private-label`, { version: view.style.version, brandPartyId: P1, soldUnderOurName: false })).privateLabel
+    expect(view).toMatchObject({ shownTo: 'BRAND_ONLY', everyCustomer: { on: false, stop: 'BRAND' } })
+    expect((await tick(true, 409)).message).toMatch(/one brand/)
+    // The database says the same, whoever writes.
+    await expect(admin(`UPDATE "Style" SET "forEveryCustomer" = true WHERE id = $1`, [styleId])).rejects.toThrow(/Style_for_every_customer_check/)
+    view = (await ok('styles', 'PUT', `${url}/private-label`, { version: view.style.version, brandPartyId: null, soldUnderOurName: false })).privateLabel
+    view = (await tick(true)).privateLabel
+    view = (await tick(false)).privateLabel
+    expect(view).toMatchObject({ shownTo: 'WHO_HAS_IT', everyCustomer: { on: false } })
+    const written = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.styles.setEveryCustomer' ORDER BY at, id`, [styleId])
+    expect(written.map((row) => row.after.forEveryCustomer)).toEqual([true, true, false])
   })
 
   it('is the style spec: an in-production style under a change-order rule refuses it in words', async () => {

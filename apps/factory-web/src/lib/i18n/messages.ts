@@ -75,30 +75,41 @@ export const URDU: LocaleMessages = Object.freeze(
  * key by key; the office reads the shared text unchanged. The portal's and the links' route groups say who reads
  * (provider.tsx `ReaderProvider`), the design index by the screen's folder. A key only portal or link pages read is
  * written in voi in its own catalogue: this file holds only what the office says otherwise.
+ *
+ * The office of a company outside Italy (`abroad`) reads the shared text too, but where that names an Italian thing (VAT, TD01, a courtesy
+ * copy) its own words of `messages/<locale>/abroad-words.json` win, the same way. The office's shell says it (OfficeShell).
  */
-export type Reader = 'office' | 'outside'
+export type Reader = 'office' | 'outside' | 'abroad'
 export const OUTSIDE_WORDS = 'outside-words'
+export const ABROAD_WORDS = 'abroad-words'
 
-/** The outside words by language and namespace (`outside-words.json`'s first level names the namespace). */
-const OUTSIDE: Readonly<Record<Locale, Readonly<Record<string, Dictionary>>>> = Object.fromEntries(
+/** A catalogue of other words by language and namespace (the file's first level names the namespace). */
+const wordsOver = (file: string): Readonly<Record<Locale, Readonly<Record<string, Dictionary>>>> => Object.fromEntries(
   LOCALES.map((locale) => {
     const byNamespace: Record<string, Record<string, string>> = {}
-    for (const [path, text] of Object.entries(CATALOGUE[locale][OUTSIDE_WORDS] ?? {})) {
+    for (const [path, text] of Object.entries(CATALOGUE[locale][file] ?? {})) {
       const dot = path.indexOf('.')
       ;(byNamespace[path.slice(0, dot)] ??= {})[path.slice(dot + 1)] = text
     }
     return [locale, Object.freeze(Object.fromEntries(Object.entries(byNamespace).map(([namespace, words]) => [namespace, Object.freeze(words)])))]
   }),
 ) as Record<Locale, Readonly<Record<string, Dictionary>>>
+const OUTSIDE = wordsOver(OUTSIDE_WORDS)
+const ABROAD = wordsOver(ABROAD_WORDS)
 
 /** One namespace's outside words in a language (empty when the office and the outside say it the same way). */
 export function outsideWordsOf(locale: Locale, namespace: string): Dictionary {
   return OUTSIDE[locale]?.[namespace] ?? {}
 }
 
-/** A namespace's dictionary as `reader` reads it: outside, its outside words over the shared ones, key by key. */
+/** One namespace's words of a company outside Italy (empty when nothing in it is Italian). */
+export function abroadWordsOf(locale: Locale, namespace: string): Dictionary {
+  return ABROAD[locale]?.[namespace] ?? {}
+}
+
+/** A namespace's dictionary as `reader` reads it: outside, or in the office of a company outside Italy, their words over the shared ones, key by key. */
 export function dictionaryFor(locale: Locale, namespace: string, dictionary: Dictionary, reader: Reader): Dictionary {
-  const own = reader === 'outside' ? OUTSIDE[locale]?.[namespace] : undefined
+  const own = reader === 'outside' ? OUTSIDE[locale]?.[namespace] : reader === 'abroad' ? ABROAD[locale]?.[namespace] : undefined
   return own ? { ...dictionary, ...own } : dictionary
 }
 

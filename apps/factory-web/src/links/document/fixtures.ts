@@ -31,6 +31,7 @@ const document = (n: number, over: Partial<LinkDocument>): LinkDocument => ({
   sha256: `${n}`.padStart(64, '0'),
   availableAt: '2026-11-12T15:05:00.000Z',
   annulled: false,
+  replacedOn: null,
   ...over,
 })
 

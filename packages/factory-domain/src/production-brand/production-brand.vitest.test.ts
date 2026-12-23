@@ -9,7 +9,7 @@ import { computedHealth, effectiveHealth, HEALTH_REASON_CODES, raiseProblems, ra
 import { askKindsProblems, isAskOpen, LIMITS_ASK_KINDS, openAskKinds, PRODUCTION_ASK_KINDS, PRODUCTION_REQUEST_KINDS } from './kinds'
 import { maskByLevel, maskOf, PRODUCTION_SHARE_LEVELS, qualityResultsShown, shares } from './levels'
 import { CUSTOMER_PRODUCTION_ROLE } from './permissions'
-import { BRAND_STAGES, lineStageOf, movedForward, orderStageOf, type LineStageFacts } from './stages'
+import { BRAND_STAGES, lineStageOf, movedForward, orderStageOf, stageForCustomer, type LineStageFacts } from './stages'
 import { BLOCKER_KINDS, BLOCKER_OWNER, brandSideOf, waitingOn, WAITING_ON } from './waiting'
 import { aheadWords, ASK_KIND_WORDS, ASK_NOT_OPEN_WORDS, BRAND_WAITING_WORDS, HEALTH_REASON_WORDS, HEALTH_WORDS, LEVEL_WORDS, OFFICE_WAITING_WORDS, SEWING_NOT_COUNTED_WORDS, STAGE_WORDS } from './words'
 // B-PR-41
@@ -119,6 +119,13 @@ describe('B-PR-13 the five plain stages', () => {
     expect(movedForward(null, 'PREPARING')).toBe(true)
     expect(movedForward('CUTTING', 'SEWING')).toBe(true)
     expect(movedForward('SEWING', 'CUTTING')).toBe(false)
+  })
+  it('the customer reads the farthest stage its pieces reached, since that day; without one, or behind the stage, the stage itself', () => {
+    const [day, before] = [new Date('2026-12-22T09:00:00Z'), new Date('2026-12-20T09:00:00Z')]
+    const row = { stage: 'SEWING' as const, stageAt: day, farthestStage: 'READY' as const, farthestAt: before }
+    expect(stageForCustomer(row)).toEqual({ stage: 'READY', since: before })
+    expect(stageForCustomer({ ...row, farthestStage: null, farthestAt: null })).toEqual({ stage: 'SEWING', since: day })
+    expect(stageForCustomer({ ...row, stage: 'READY' })).toEqual({ stage: 'READY', since: day })
     expect(movedForward('SEWING', 'SEWING')).toBe(false)
     expect(movedForward('READY', null)).toBe(false)
   })

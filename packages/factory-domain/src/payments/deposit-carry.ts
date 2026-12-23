@@ -10,17 +10,16 @@ import { amountText } from '../invoicing/invoices'
  * stays open for its whole gross (the ageing, the reminders and the matcher would ask the money twice). Carrying it
  * places that money on the invoice in ONE command, for each live allocation of the request (an allocation not reversed):
  *   1. a reversal of the allocation (the same payment and request, the opposite amount, a note saying why)
- *   2. an allocation of the same payment to an issued TD01 / TD24 of the request's order, for the allocation's amount,
- *      naming the reversal (carriedFromId)
- * The database holds every part of it (…_followups_quality_money_w2b_guards: only a PAID NONE request of an order, only an
- * invoice of that order, the opposite amount, once per reversal; a reversal without its carry fails at commit). The request
- * stays PAID (its allocations add up to 0): the order's settlement counts the money on the invoice instead.
+ *   2. an allocation of the same payment to each issued TD01 / TD24 of the request's order it pays, naming the reversal (carriedFromId)
+ *   3. what no invoice takes, on the request again, naming the reversal too: it stays for the next invoice of the order
+ * The database holds every part of it (…_deposit_split_guards: only invoices of the request's order, the parts add up to what was taken
+ * off, else it fails at commit). The request stays PAID: the order's settlement counts the money on the invoice instead.
  *
  * Half of a deposit was paid when its goods are invoiced: that half moves too and counts as paid on the deposit, which asks for the rest; once
  * all goods of the order are invoiced only their invoice asks for it (payments/deposit-asked).
  *
- * An allocation is carried whole onto one invoice (one carry per reversal, of the opposite amount): the one named, else the order's oldest
- * whose open amount still takes it. One that fits nowhere stays on the deposit, for a person.
+ * The first part delivery is paid from the deposit as far as its invoice goes: the money goes onto the invoice named, else onto the order's
+ * oldest invoices first, each as far as it is open; the rest stays on the deposit for the next one.
  */
 
 export interface CarryRequest {
@@ -35,7 +34,10 @@ export interface CarryRequest {
 export interface CarryAllocation {
   readonly id: string
   readonly paymentId: string
+  /** What of it may move. */
   readonly amount: MinorUnits
+  /** All it holds, when an invoice of the deposit itself says a part of it: that part stays. */
+  readonly holds?: MinorUnits
 }
 
 /** An issued TD01 / TD24 of the order it may go onto, oldest first, with what it is still open for. */
@@ -68,14 +70,16 @@ export function carryRequestProblem(request: CarryRequest): string | null {
 }
 
 /**
- * Where each live allocation goes. `invoiceId` named: onto it; none named: onto the oldest invoice that still takes it whole. One that fits
- * nowhere stays (`stays`), the others move. A problem in words when nothing is left to carry or nothing fits.
+ * Where each live allocation goes, in as many steps as it pays invoices. `invoiceId` named: onto it; none named: onto the oldest invoices
+ * first, but never onto one a person took this money off again (`notOnto`): only when they name it. What no invoice takes stays (`stays`). A
+ * problem in words when nothing is left to carry or nothing is open.
  */
 export function depositCarryPlan(
   request: CarryRequest,
   allocations: readonly CarryAllocation[],
   invoices: readonly CarryInvoice[],
   invoiceId?: string | null,
+  notOnto: ReadonlySet<string> = new Set(),
 ): { readonly steps: readonly CarryStep[]; readonly amount: MinorUnits; readonly stays: MinorUnits; readonly problem: string | null } {
   const live = allocations.filter((allocation) => allocation.amount > 0)
   const total = live.reduce((sum, allocation) => sum + allocation.amount, 0)
@@ -92,20 +96,28 @@ export function depositCarryPlan(
     if (invoice.currency !== request.currency) return refused(`Invoice ${invoice.number} is in ${invoice.currency}, the deposit in ${request.currency}.`)
     candidates = [invoice]
   }
+  if (!invoiceId && candidates.length > 0) {
+    candidates = candidates.filter((invoice) => !notOnto.has(invoice.id))
+    if (candidates.length === 0) return refused(`This money was taken off the invoices of ${order} again: name the invoice it is for, or it waits for the next one.`)
+  }
   if (candidates.length === 0) return refused(`${order.charAt(0).toUpperCase()}${order.slice(1)} has no issued invoice (TD01 or TD24) open yet: the deposit is carried once the invoice is issued.`)
   const left = new Map(candidates.map((invoice) => [invoice.id, invoice.open]))
   const steps: CarryStep[] = []
   for (const allocation of live) {
-    const onto = candidates.find((invoice) => (left.get(invoice.id) ?? 0) >= allocation.amount)
-    if (!onto) continue
-    left.set(onto.id, left.get(onto.id)! - allocation.amount)
-    steps.push({ allocationId: allocation.id, paymentId: allocation.paymentId, amount: allocation.amount, invoiceId: onto.id })
+    let rest = allocation.amount
+    for (const invoice of candidates) {
+      const amount = Math.min(rest, Math.max(0, left.get(invoice.id)!))
+      if (amount === 0) continue
+      rest -= amount
+      left.set(invoice.id, left.get(invoice.id)! - amount)
+      steps.push({ allocationId: allocation.id, paymentId: allocation.paymentId, amount, invoiceId: invoice.id })
+    }
   }
   if (steps.length === 0)
     return refused(
       invoiceId
-        ? `Invoice ${candidates[0]!.number} is open for ${amountText(candidates[0]!.open, request.currency)}; the deposit holds ${amountText(total, request.currency)}. Carry it onto an invoice open for at least that much, or credit what is wrong first.`
-        : `The invoices of ${order} are open for ${amountText(candidates.reduce((sum, invoice) => sum + invoice.open, 0), request.currency)} in all; the deposit holds ${amountText(total, request.currency)}, carried whole per payment. Name the invoice, or credit what is wrong first.`,
+        ? `Nothing is open on invoice ${candidates[0]!.number}: the ${amountText(total, request.currency)} of the deposit stay for another invoice of ${order}.`
+        : `Nothing is open on the invoices of ${order}: the ${amountText(total, request.currency)} of the deposit stay for its next invoice.`,
     )
   const amount = steps.reduce((sum, step) => sum + step.amount, 0)
   return { steps, amount, stays: total - amount, problem: null }

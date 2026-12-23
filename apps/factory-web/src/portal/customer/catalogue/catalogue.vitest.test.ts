@@ -10,7 +10,7 @@ import { orderingWords, PREFIX, STYLES } from '../neworder/design-data'
 import { stylesText } from '../neworder/request-model'
 import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
-import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, picturesOf , kindsOf, productsFound } from './model'
+import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, picturesOf, kindsOf, productsFound, sizesWords } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
@@ -43,6 +43,12 @@ const render = (id: string, locale: 'it' | 'en' = 'en') => {
 // Pins moved (owr-s4-34, full list row 12, the Owner's yes 2026-12-02 + 3A): B-TH-276's "Ask about this style" (New order with the style
 // carried in, held for a person who may not send requests) went — the product page's "Ask for the change" is a real product change request
 // (product/use-change-asks, the API product/portal-changes). What stays: New order still names a style it is given (S2's stylesText).
+describe('the sizes of a card', () => {
+  it('a product of one size says so, never the code of its scale', () => {
+    expect([sizesWords('48–56'), sizesWords('ONE')]).toEqual([['list.sizes', { range: '48–56' }], ['list.oneSize', {}]])
+  })
+})
+
 describe('owr-s4-34 — "Ask for the change" is a product change request, no New order any more', () => {
   it('the old helpers and their word are gone; the product page reads the asks and sends no `change=`', () => {
     const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')

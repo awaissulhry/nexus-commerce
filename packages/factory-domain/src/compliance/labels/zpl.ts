@@ -1,5 +1,5 @@
 import { code128Bars } from '../../labels/code128'
-import { dotsOf, LABEL_DPIS, MAX_LABEL_COPIES, zplText } from '../../labels/zpl'
+import { asBodyData, dotsOf, LABEL_DPIS, MAX_LABEL_COPIES, zplText } from '../../labels/zpl'
 import { hundredthsOf, LAYOUT_PRESETS } from './rules'
 import type { RenderedBlock, RenderedLabel } from './render'
 
@@ -112,11 +112,9 @@ export function garmentLabelZpl(label: RenderedLabel, dpi: number, copies = 1): 
         commands.push(`^FO${dots(x) + 4 * mag},${dots(y) + 4 * mag}^BQN,2,${mag}^FH^FDMA,${zplText(block.value)}^FS`)
       }
     }
-    let lineY = y + graphicHeight(block, preset)
-    for (const line of block.lines) {
-      commands.push(text(x, lineY, preset.text, line.text))
-      lineY += preset.line
-    }
+    const lineY = y + graphicHeight(block, preset)
+    const lines = block.lines.map((line, at) => text(x, lineY + at * preset.line, preset.text, line.text))
+    commands.push(...(block.field === 'bodyMeasures' && block.source.kind === 'MEASUREMENTS' ? asBodyData(lines) : lines))
   })
 
   if (label.banner.length > 0) {

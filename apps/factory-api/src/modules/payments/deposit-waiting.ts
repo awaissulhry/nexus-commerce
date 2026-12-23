@@ -1,5 +1,5 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { depositMoneyPlaces, ownInvoicesDue, type DepositMoneyPlace, type GoodsInvoiced, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
+import { depositMoneyPlaces, ownInvoicesDue, stillToInvoiceOf, type DepositMoneyPlace, type GoodsInvoiced, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
 import type { CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
 import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import type { CommandTx } from '../../core/command'
@@ -39,33 +39,67 @@ export async function orderInvoicesOpen(db: CommandTx, input: { readonly company
 /** Of these credit notes, those that say the invoice was wrong: only then its goods are to be invoiced again (not after a return or a lower price). */
 async function creditedForAnError(db: CommandTx, creditIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (creditIds.length === 0) return new Set()
-  const rows = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...creditIds] }, after: { path: ['reason'], equals: 'BILLING_ERROR' } }, select: { recordId: true } })
-  return new Set(rows.map((row) => row.recordId!))
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...creditIds] }, after: { path: ['reason'], equals: 'BILLING_ERROR' } }, select: { recordId: true, after: true } })
+  // One for an amount corrects a price: its pieces stay invoiced.
+  return new Set(rows.flatMap((row) => ((row.after as { mode?: string } | null)?.mode === 'AMOUNT' ? [] : [row.recordId!])))
+}
+
+/** What the invoices of these orders' deposits say that no invoice of the goods took off yet, VAT included. `all`: a draft that takes it off counts too. */
+export async function depositInvoicesLeft(db: CommandTx, orderIds: readonly string[], deductions: 'issued' | 'all'): Promise<number> {
+  if (orderIds.length === 0) return 0
+  return (await depositInvoicesOf(db, { orderIds }, { deductions, except: null })).reduce((sum, deposit) => sum + Math.max(0, deposit.grossTotal - deposit.creditedGross - (deposit.netTotal > 0 ? Math.round((deposit.deductedNet * deposit.grossTotal) / deposit.netTotal) : 0)), 0)
+}
+
+/**
+ * The invoices a person took this deposit's money off again, one step back: it does not go onto them by itself any more. (Their reversal gave
+ * the money back to the deposit; a payment taken back as a whole gives nothing back and is not remembered.)
+ */
+export async function notOntoOf(db: CommandTx, depositRequestId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.paymentAllocation.findMany({ where: { depositRequestId, amount: { gt: 0 }, carriedFrom: { invoiceId: { not: null } } }, select: { carriedFrom: { select: { invoiceId: true } } } })
+  return new Set(rows.map((row) => row.carriedFrom!.invoiceId!))
 }
 
 /**
  * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
- * again with the same sums), and takes no money until then.
+ * again with the same sums), and takes no money until then. `notOnto`: invoices this money does not go onto.
  */
-export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: string | null; readonly companyId: string; readonly partyId: string }): Promise<GoodsInvoiced | null> {
+export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: string | null; readonly companyId: string; readonly partyId: string }, notOnto: ReadonlySet<string> = new Set()): Promise<GoodsInvoiced | null> {
   if (!order.orderId) return null
   const orderId = order.orderId
   const invoices = await db.invoice.findMany({
     where: { companyId: order.companyId, buyerPartyId: order.partyId, docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, ...ofOrder(orderId) },
-    select: { id: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: 'GOODS' }, select: { netAmount: true, salesOrderLine: { select: { orderId: true } } } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, grossTotal: true } } },
+    select: { id: true, status: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: { in: ['GOODS', 'SERVICE'] } }, select: { kind: true, quantity: true, netAmount: true, salesOrderLineId: true } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, grossTotal: true } } },
   })
   if (invoices.length === 0) return null
   const wrong = await creditedForAnError(db, invoices.flatMap((invoice) => invoice.credits.map((credit) => credit.id)))
-  const own = await db.salesOrder.findUnique({ where: { id: orderId }, select: { netAmount: true, grossAmount: true } })
-  const billed = invoices.reduce((sum, invoice) => {
-    const net = invoice.lines.filter((line) => (line.salesOrderLine ? line.salesOrderLine.orderId === orderId : invoice.salesOrderId === orderId)).reduce((lines, line) => lines + line.netAmount, 0)
-    const credited = invoice.credits.filter((credit) => wrong.has(credit.id)).reduce((lines, credit) => lines + credit.grossTotal, 0)
-    return sum + (invoice.grossTotal > 0 ? net * Math.max(0, 1 - credited / invoice.grossTotal) : net)
-  }, 0)
+  const own = await db.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { netAmount: true, grossAmount: true, lines: { select: { id: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true } } } })
+  const billed = new Map<string, number>()
+  let byHand = 0
+  for (const invoice of invoices) {
+    const credited = invoice.credits.filter((credit) => wrong.has(credit.id)).reduce((sum, credit) => sum + credit.grossTotal, 0)
+    const stands = invoice.grossTotal > 0 ? Math.max(0, 1 - credited / invoice.grossTotal) : 1
+    for (const line of invoice.lines) {
+      const of = line.salesOrderLineId === null ? undefined : own.lines.find((entry) => entry.id === line.salesOrderLineId)
+      // A fee is billed by the service line that names it, once; goods by theirs.
+      if (of && (line.kind === 'GOODS' || of.kind === 'FEE')) billed.set(of.id, (billed.get(of.id) ?? 0) + line.quantity.toNumber() * stands)
+      else if (line.salesOrderLineId === null && line.kind === 'GOODS' && invoice.salesOrderId === orderId) byHand += line.netAmount * stands
+    }
+  }
+  const left = stillToInvoiceOf(
+    own,
+    own.lines.map((line) => ({ quantity: line.quantity, closedShort: line.closedShortQuantity ?? 0, feeCredited: line.kind === 'FEE' && line.feeCreditedAt !== null, netAmount: line.netAmount, billed: billed.get(line.id) ?? 0 })),
+    byHand,
+  )
   // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
-  const waiting = (await depositInvoicesOf(db, { orderIds: [orderId] }, { deductions: 'issued', except: null })).reduce((sum, deposit) => sum + Math.max(0, deposit.grossTotal - deposit.creditedGross - (deposit.netTotal > 0 ? Math.round((deposit.deductedNet * deposit.grossTotal) / deposit.netTotal) : 0)), 0)
-  const left = own && own.netAmount > 0 ? Math.round((own.grossAmount * Math.max(0, own.netAmount - billed)) / own.netAmount) : 0
-  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
+  const waiting = await depositInvoicesLeft(db, [orderId], 'issued')
+  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).filter((invoice) => !notOnto.has(invoice.id)).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting), refused: invoices.some((invoice) => invoice.status === 'REJECTED') }
+}
+
+/** Whether every piece of an order that will be sent is gone (fees are never sent). */
+export async function allGoodsLeft(db: CommandTx, orderId: string): Promise<boolean> {
+  const lines = await db.salesOrderLine.findMany({ where: { orderId, kind: { not: 'FEE' } }, select: { id: true, quantity: true, closedShortQuantity: true } })
+  const sent = await db.shipmentLine.groupBy({ by: ['salesOrderLineId'], where: { salesOrderLineId: { in: lines.map((line) => line.id) }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }, _sum: { quantity: true } })
+  return lines.every((line) => (sent.find((row) => row.salesOrderLineId === line.id)?._sum.quantity ?? 0) >= line.quantity - (line.closedShortQuantity ?? 0))
 }
 
 const REQUEST = { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
@@ -99,7 +133,7 @@ export async function depositPlacesOf(db: CommandTx, depositRequestId: string): 
     payments: live.map((row) => ({ paymentId: row.paymentId, allocationId: row.id, paidOn: row.payment.receivedOn.toISOString().slice(0, 10), writtenAt: row.payment.createdAt, amount: row.amount })),
     invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
     goodsLeftAt: await goodsLeftAt(db, request.orderId),
-    goods: await goodsInvoicedOf(db, request),
+    goods: await goodsInvoicedOf(db, request, await notOntoOf(db, depositRequestId)),
     noneNow: await noDepositInvoiceNow(db, request, serverClock.now()),
   })
 }

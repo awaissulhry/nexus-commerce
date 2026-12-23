@@ -1,0 +1,17 @@
+/* The red Help in the head of a floor window, as in the page's head (frame/phone.css): a finger's target, beside Close. */
+.fw-floor-dialog .fw-window-help.nds-floor-btn {
+  flex: none;
+  min-width: var(--nds-density-target-min);
+  min-height: var(--nds-density-target-min);
+  padding: 0 var(--nds-space-10);
+  gap: var(--nds-space-6);
+  border: 2px solid var(--nds-danger-strong);
+  background: var(--nds-surface);
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-floor-dialog .fw-window-help .nds-floor-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--nds-danger-strong);
+}

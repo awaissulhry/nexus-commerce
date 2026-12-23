@@ -403,7 +403,7 @@ describe('the printed card and the piece in the print window have their own orde
   let red = ''
   let black = ''
   const pieceOf = async (lineId: string) => ((await ok('sales', 'GET', `/production/orders/${order.id}/print-start`)).pages as Json[]).find((page) => page.salesOrderLineId === lineId)!
-  const pictureOnCards = async (lineId: string) => [...new Set((await cardsOf(order, lineId)).map((card) => card.pictureFileId))]
+  const pictureOnCards = async (lineId: string, of = order) => [...new Set((await cardsOf(of, lineId)).map((card) => card.pictureFileId))]
 
   beforeAll(async () => {
     order = await orderOf('SO-CARD-FRONT')
@@ -429,5 +429,23 @@ describe('the printed card and the piece in the print window have their own orde
     expect((await pieceOf(order.black)).picture).toBeNull()
     const [basket] = await basketsOf(order.red)
     expect((await ok('worker', 'GET', `/production/baskets/${basket!.id}`)).picture.fileId).toBe(red)
+  })
+
+  it('an order with no design of a product whose picture has no side marked: phone and card show that picture, not an empty shirt; a back never stands for it', async () => {
+    const plain = await orderOf('SO-PLAIN')
+    await print(plain)
+    const [basket] = await basketsOf(plain.black)
+    const shown = async () => (await ok('worker', 'GET', `/production/baskets/${basket!.id}`)).picture?.fileId ?? null
+    const styleImage = async (fileId: string, view: 'BACK' | null, isMain: boolean) =>
+      replica(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, view, "isMain") SELECT $1, "tenantId", "styleId", NULL, NULL, $2, 'PHOTO', 5, $4::"StyleImageView", $5 FROM "SalesOrderLine" WHERE id = $3`, [newId(), fileId, plain.black, view, isMain])
+    const back = await fileOn(plain, { type: 'SalesOrder', id: plain.id }, 'back.png', { contentType: 'image/png', category: null })
+    await styleImage(back, 'BACK', false)
+    const before = await shown()
+    expect(before).not.toBe(back)
+    const main = await fileOn(plain, { type: 'SalesOrder', id: plain.id }, 'main.png', { contentType: 'image/png', category: null })
+    await styleImage(main, null, true)
+    expect([await shown(), await pictureOnCards(plain.black, plain)]).toEqual([main, [main]])
+    // An order with its own design keeps it.
+    expect([await pictureOnCards(order.black)]).toEqual([[black]])
   })
 })

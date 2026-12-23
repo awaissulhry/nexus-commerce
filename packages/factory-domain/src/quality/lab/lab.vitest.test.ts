@@ -159,7 +159,7 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     expect(releaseChecklist(facts({}, ppe)).open.map((check) => check.code)).toEqual(['PPE_CERTIFICATE', 'SUPPLIER_DOCUMENTS'])
     expect(releaseChecklist(facts({ ppeCertificate: certificate }, ppe)).open.map((check) => check.code)).toEqual(['SUPPLIER_DOCUMENTS'])
     const expired = releaseChecklist(facts({ ppeCertificate: certificate, documents: [{ kind: 'PPE_CERTIFICATE', validTo: '2026-10-28' }] }, ppe))
-    expect(expired.open[0]!.words).toBe("Missing supplier documents (QHS-030): the PPE component's certificate or declaration from the supplier expired.")
+    expect(expired.open[0]!.words).toBe("Missing supplier documents: the PPE component's certificate or declaration from the supplier expired.")
     // Another kind does not stand in for it; a valid one (or one without an end) does.
     expect(releaseChecklist(facts({ ppeCertificate: certificate, documents: [{ kind: 'LWG_CERTIFICATE', validTo: null }] }, ppe)).ready).toBe(false)
     expect(releaseChecklist(facts({ ppeCertificate: certificate, documents: [{ kind: 'PPE_CERTIFICATE', validTo: '2026-10-29' }] }, ppe)).ready).toBe(true)

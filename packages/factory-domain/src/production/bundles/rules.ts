@@ -79,6 +79,8 @@ export const BUNDLE_REFUSALS = [
   'SHADE_MISMATCH',
   'MIXED_SHADES',
   'NOT_ONE_SET',
+  /** Garments go off a basket with a label on some of its garments: somebody says how many of these have it (split.ts). */
+  'LABELS_AT_SPLIT',
 ] as const
 export type BundleRefusalCode = (typeof BUNDLE_REFUSALS)[number]
 
