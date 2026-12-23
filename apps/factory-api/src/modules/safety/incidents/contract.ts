@@ -1,4 +1,5 @@
 import { NO_REPORT_REASONS } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { REFUSED_AWAY_REASONS } from '@nexus/factory-domain/safety/incidents/refused-reports'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
@@ -167,7 +168,8 @@ export const recordContract = defineContract({
         seen: byOut.nullable(),
         closed: byOut.nullable(),
         cancelled: byOut.extend({ reason: z.string().nullable() }).nullable(),
-        people: peopleCount.extend({ canOpen: z.boolean() }),
+        /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. */
+    people: peopleCount.extend({ unnamed: z.number().int(), canOpen: z.boolean() }),
         actions: z.array(actionOut),
         inail: output({ deadlines: z.array(deadlineOut), canOpen: z.boolean(), law: z.string(), rule: ruleOut }),
         photos: z.array(photoOut),
@@ -258,6 +260,57 @@ export const hurtCallsContract = defineContract({
 const callParams = input({ callId: id() })
 export const noReportContract = defineContract({ params: callParams, body: input({ reason: z.enum(NO_REPORT_REASONS) }), response: { 200: output({ callId: id(), reason: z.enum(NO_REPORT_REASONS), replayed: z.boolean() }) } })
 export const noReportBackContract = defineContract({ params: callParams, response: { 200: output({ callId: id(), waits: z.boolean(), replayed: z.boolean() }) } })
+
+// ---- the reports that were refused on their way from the floor (./refused-reports.ts) ---------------------------------------
+
+export const refusedReportsContract = defineContract({
+  querystring: input({ companyId: id().optional(), siteId: id().optional() }),
+  response: {
+    200: output({
+      reports: z.array(
+        output({
+          id: id(),
+          companyId: id(),
+          site: ref,
+          kind: z.enum(INCIDENT_KINDS),
+          sentAt: z.string(),
+          /** Somebody is named in it, or somebody was hurt. */
+          hurt: z.boolean(),
+          fromOwnPhone: z.boolean(),
+          /** It was thrown off the device: nobody of the safety people read it all the same. */
+          thrownAway: z.boolean(),
+          canReport: z.boolean(),
+        }),
+      ),
+      more: z.boolean(),
+    }),
+  },
+})
+const refusedParams = input({ refusedId: id() })
+export const openRefusedContract = defineContract({
+  params: refusedParams,
+  response: {
+    200: output({
+      report: output({
+        id: id(),
+        kind: z.enum(INCIDENT_KINDS),
+        sentAt: z.string(),
+        sender: z.string().nullable(),
+        where: z.string(),
+        what: z.string().nullable(),
+        people: z.array(output({ name: z.string(), unnamed: z.boolean(), fromOutside: z.boolean(), involvement: z.enum(INVOLVEMENTS) })),
+        /** Why the server did not take it, in its words. */
+        why: z.string(),
+      }),
+      recorded: z.boolean(),
+    }),
+  },
+})
+const madeOfRefused = output({ incident: output({ id: id(), number: z.string(), version: z.number().int() }), replayed: z.boolean() })
+export const reportFromRefusedContract = defineContract({ params: refusedParams, response: { 200: madeOfRefused, 201: madeOfRefused } })
+const refusedWaits = output({ refusedId: id(), waits: z.boolean(), replayed: z.boolean() })
+export const putRefusedAwayContract = defineContract({ params: refusedParams, body: input({ reason: z.enum(REFUSED_AWAY_REASONS) }), response: { 200: refusedWaits } })
+export const bringRefusedBackContract = defineContract({ params: refusedParams, response: { 200: refusedWaits } })
 
 /** The tablet's report: kind, where, optional words and people; or without a name (a near miss or a hazard, nobody named). */
 export const floorReportBody = input({

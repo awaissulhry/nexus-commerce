@@ -112,7 +112,7 @@ export type RecordDialog =
   | { readonly kind: 'action'; readonly actionId: string | 'new'; readonly mode: 'view' | 'make' | 'done' | 'cancel' | 'edit'; readonly draft: ActionDraft; readonly machines: Read<readonly PickedMachine[]> | null; readonly busy: boolean; readonly problem: Problem | null }
   | { readonly kind: 'filing'; readonly draft: FilingDraft; readonly busy: boolean; readonly problem: Problem | null; readonly done: readonly string[] }
   | { readonly kind: 'photo'; readonly busy: boolean; readonly problem: Problem | null }
-  | { readonly kind: 'peopleNote'; readonly then: 'people' | 'filings' }
+  | { readonly kind: 'peopleNote'; readonly then: 'people' | 'filings' | 'who' }
 
 export interface FilingsOpen {
   readonly filings: readonly InailFiling[]
