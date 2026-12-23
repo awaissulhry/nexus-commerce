@@ -1428,7 +1428,7 @@
       "ARCHIVED": "Archiviata"
     },
     "relay": {
-      "FAKE": "Prova (non stampa niente)"
+      "FAKE": "Stampante di prova (non esce carta)"
     },
     "empty": {
       "title": "Nessuna stampante",
@@ -1443,7 +1443,7 @@
         "LABEL_ZPL": "Stampante di etichette {n}",
         "A4_PDF": "Stampante ufficio {n}"
       },
-      "practice": "Per ora è una prova: le etichette si registrano, e dalla stampante non esce niente.",
+      "practice": "È una stampante di prova: non esce carta. Dopo un attimo l’app dice “stampata”, come con una vera. Per vedere una stampante che non risponde, fai iniziare il suo indirizzo con “off” (in Per il tecnico).",
       "technician": "Per il tecnico",
       "target": "Indirizzo della stampante",
       "targetHint": "Il suo indirizzo o nome in rete. Vuoto: il suo codice.",
