@@ -26,7 +26,7 @@ import { decideReturn } from '../returns/decide'
 import { gradeReturn, receiveReturn } from '../returns/dock'
 import { cancelReturn, changeHeader, createReturn } from '../returns/rma'
 import { authoriseReturn, rejectReturn } from './office'
-import { returnGoodsHandlers } from './send-task'
+import { followReturnGoods, returnGoodsHandlers } from './send-task'
 
 /**
  * Somebody is told of a return, on the local stack through the real portal and the real acts of the office and the dock: the customer's ask
@@ -330,6 +330,35 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     await cancelReturn(officeCaller(), told.id, { version: await versionOf(told.id), reason: 'Agreed on the phone.' })
     await work()
     expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
+  })
+
+  it('two events of one return at the same moment: one opens the task, the other finds nothing left to do and writes nothing', async () => {
+    const both = await ask('REPAIR')
+    await authoriseReturn(officeCaller(), both.id, { version: await versionOf(both.id) })
+    let follow: Promise<unknown[]> | null = null
+    await admin('BEGIN')
+    try {
+      // The return's row is held: both plan to open the task, and both wait at its lock.
+      await admin('SELECT id FROM "ReturnAuthorisation" WHERE id = $1 FOR UPDATE', [both.id])
+      follow = Promise.all([followReturnGoods(system(), both.id), followReturnGoods(system(), both.id)])
+      follow.catch(() => undefined)
+      let waitingNow = 0
+      for (let turn = 0; turn < 100 && waitingNow < 2; turn += 1) {
+        await admin('SELECT pg_stat_clear_snapshot()') // one transaction keeps its first look otherwise
+        waitingNow = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).n
+        if (waitingNow < 2) await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      expect(waitingNow).toBe(2)
+    } finally {
+      await admin('COMMIT')
+    }
+    expect((await follow!).map(String).sort()).toEqual(['null', 'open'])
+    expect(await admin(`SELECT id FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'SEND_GOODS_BACK'`, [both.id])).toHaveLength(1)
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE "recordId" = $1 AND action = 'portalReturns.goodsTask'`, [both.id])).toHaveLength(1)
+    // The piece may come back again for the next one.
+    await cancelReturn(officeCaller(), both.id, { version: await versionOf(both.id), reason: 'Agreed on the phone.' })
+    await work()
+    expect(await taskOf(both.id)).toMatchObject({ status: 'CANCELLED' })
   })
 
   it('the office makes one: the customer hears it at once; with the parcel at our door already, nobody asks them to send it', async () => {

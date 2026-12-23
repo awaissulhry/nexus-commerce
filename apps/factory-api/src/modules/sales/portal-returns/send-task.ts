@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { closeOne, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord, type TaskRow } from '../../../platform/portal/tasks/store'
 import { goodsHereAlready } from './goods-here'
@@ -60,11 +61,12 @@ async function factsOf(db: Client, returnId: string) {
 export async function followReturnGoods(caller: CommandCaller, returnId: string, causationId?: string): Promise<SendMove['do'] | null> {
   const planned = await caller.withClient((db) => factsOf(db, returnId))
   if (!planned?.move) return null
-  const { result } = await command(caller, { name: 'portalReturns.goodsTask', input: { returnId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
+  const done = await command(caller, { name: 'portalReturns.goodsTask', input: { returnId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "ReturnAuthorisation" WHERE id = ${returnId}::uuid FOR UPDATE`
     const facts = await factsOf(tools.tx, returnId)
     const move = facts?.move ?? null
-    if (!facts || !move) return { did: null }
+    // Another event of the same return was quicker: nothing is left to do, and nothing is written.
+    if (!facts || !move) throw new NothingChanged()
     const { rma, task } = facts
     if (move.do === 'open')
       await openTaskInCommand(tools, { companyId: rma.companyId, partyId: rma.partyId, kind: 'SEND_GOODS_BACK', record: { type: RETURN_RECORD, id: rma.id, label: rma.number }, sourceKey: returnGoodsKey(rma.id), dueAt: move.dueAt, askedBy: null })
@@ -75,8 +77,8 @@ export async function followReturnGoods(caller: CommandCaller, returnId: string,
     } else await closeOne(tools, task!, move.do === 'done' ? 'DONE' : 'CANCELLED', null, false)
     tools.audit({ action: 'portalReturns.goodsTask', recordType: RETURN_RECORD, recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, after: { task: move.do } })
     return { did: move.do }
-  })
-  return result.did
+  }).catch(ifNothingChanged(() => null))
+  return done?.result.did ?? null
 }
 
 export function returnGoodsHandlers(): EventHandler[] {
