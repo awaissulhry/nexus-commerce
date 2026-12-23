@@ -1,13 +1,15 @@
+import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
@@ -91,17 +93,36 @@ export function priceListWall(actor: Actor): Prisma.PriceListWhereInput {
     const mine = { partyId: { in: [...ids] } }
     return { OR: [{ kind: 'BASE' }, { parties: { some: { id: mine.partyId } } }, { partyCompanyTerms: { some: mine } }, { parties: { none: {} }, partyCompanyTerms: { none: {} }, assignments: { every: mine } }] }
   }
+  // A role over every company and customer sees every list, whatever other role stands beside it (its empty condition in the OR would be left out).
+  const everywhere = (grant: (typeof grants)[number]) => grant.companies === 'all' && grant.parties === 'all'
   const byGrant = grants.map((grant): Prisma.PriceListWhereInput => ({ AND: [grant.companies === 'all' ? {} : { OR: [{ companyId: null }, { companyId: { in: [...grant.companies] } }] }, grant.parties === 'all' ? {} : theirs(grant.parties)] }))
-  return { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput, ...(grants.every((grant) => grant.parties === 'all') ? [] : [{ OR: byGrant }])] }
+  return { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput, ...(grants.every((grant) => grant.parties === 'all') || grants.some(everywhere) ? [] : [{ OR: byGrant }])] }
 }
 
 /** Whether they see this list (above). */
 export const seesPriceList = async (db: Reader, actor: Actor, listId: string): Promise<boolean> => (await db.priceList.count({ where: { AND: [{ id: listId }, priceListWall(actor)] } })) === 1
 
-/** Whether they see the list this version is of (its files, platform/files). */
-export async function opensPriceListVersion(caller: CommandCaller, versionId: string): Promise<boolean> {
+/** Whether they see the list this version is of (its files, platform/files), and this file of it (`shutListPdfs`). */
+export async function opensPriceListVersion(caller: CommandCaller, versionId: string, fileId?: string): Promise<boolean> {
   const actor = actorOf(officeContextOf(caller))
-  return isUuid(versionId) && (await caller.withClient((client) => client.priceListVersion.count({ where: { id: versionId, list: { is: priceListWall(actor) } } }))) === 1
+  if (!isUuid(versionId) || (await caller.withClient((client) => client.priceListVersion.count({ where: { id: versionId, list: { is: priceListWall(actor) } } }))) !== 1) return false
+  return fileId === undefined || !(await shutListPdfs(caller, versionId, [fileId])).has(fileId)
+}
+
+/**
+ * The kept PDFs of a version that are shut for who is kept to some customers: one made while the list priced other customers than now may show the
+ * own product of the one it priced then (./pdf-store.ts `printableEntries`). A PDF of the list of the house never shows one.
+ */
+export async function shutListPdfs(caller: CommandCaller, versionId: string, fileIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const actor = actorOf(officeContextOf(caller))
+  if (fileIds.length === 0 || !isUuid(versionId) || Object.keys(styleBrandWhere(actor, PRICE_LISTS_VIEW)).length === 0) return new Set()
+  return caller.withClient(async (client) => {
+    const version = await client.priceListVersion.findUnique({ where: { id: versionId }, select: { list: { select: { id: true, kind: true } } } })
+    if (!version || version.list.kind === 'BASE') return new Set<string>()
+    const kept = await client.generatedDocument.findMany({ where: { recordType: PRICE_LIST_PDF_RECORD, recordId: versionId, fileId: { in: [...fileIds] } }, select: { fileId: true, fingerprint: true } })
+    const now = customersMark(await pricedFrom(client, version.list.id))
+    return new Set(kept.filter((row) => row.fingerprint.slice(-now.length) !== now).map((row) => row.fileId))
+  })
 }
 
 /** The prices of a version this person sees: another customer's product is not there. */
@@ -129,42 +150,61 @@ export const keepsEveryList = (actor: Actor, companyId: string | null): boolean 
 
 export const NOT_THEIR_LIST = "You change the price lists of your own customers. A person who keeps every customer's lists changes this one."
 
-/** The customers priced from one of these lists: by default, by their terms of one company, or given to them today or from a later day. */
-async function customersPricedFrom(db: Reader, listIds: readonly string[]): Promise<string[]> {
-  if (listIds.length === 0) return []
-  const list = { priceListId: { in: [...listIds] } }
-  const today = dayValue(businessDate(serverClock.now()))
-  const rows = await db.party.findMany({ where: { OR: [list, { companyTerms: { some: list } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true } })
-  return rows.map((row) => row.id)
+/** Who a list prices. */
+export interface PricedFrom {
+  /** It prices who has no list of their own: the usual list of the house, or one that falls back to this list. */
+  readonly house: boolean
+  /** The customers that have this list by name. */
+  readonly byName: readonly string[]
+  /** Those, and who has it by their terms of one company, or is given it from a later day. */
+  readonly own: readonly string[]
+  /** Everybody it prices: the same through the lists that fall back to it too. */
+  readonly all: readonly string[]
 }
 
-/**
- * Whether they change this list, where the right to keep lists reaches its company. Who is kept to some customers changes a list that prices
- * only customers of theirs, and one they made that nobody has yet; never the usual list of the house, nor a list that prices somebody else as
- * well, itself or through a list that falls back to it.
- */
-export async function changesList(db: Reader, actor: Actor, listId: string): Promise<boolean> {
-  const list = await db.priceList.findUnique({ where: { id: listId }, select: { id: true, companyId: true, kind: true, createdById: true } })
-  if (!list) return false
-  if (keepsEveryList(actor, list.companyId)) return true
-  if (list.kind === 'BASE') return false
+export async function pricedFrom(db: Reader, listId: string): Promise<PricedFrom> {
   const over: string[] = []
-  for (let step = [list.id]; step.length > 0; ) {
-    const next = await db.priceList.findMany({ where: { baseListId: { in: step }, id: { notIn: [list.id, ...over] } }, select: { id: true, kind: true } })
-    if (next.some((row) => row.kind === 'BASE')) return false
+  let house = (await db.priceList.findUnique({ where: { id: listId }, select: { kind: true } }))?.kind === 'BASE'
+  for (let step = [listId]; step.length > 0; ) {
+    const next = await db.priceList.findMany({ where: { baseListId: { in: step }, id: { notIn: [listId, ...over] } }, select: { id: true, kind: true } })
+    house ||= next.some((row) => row.kind === 'BASE')
     step = next.map((row) => row.id)
     over.push(...step)
   }
-  const [own, others] = [await customersPricedFrom(db, [list.id]), await customersPricedFrom(db, over)]
-  if (own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return false
-  return [...own, ...others].every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId }))
+  const today = dayValue(businessDate(serverClock.now()))
+  const customersOf = async (listIds: readonly string[]) => {
+    const list = { priceListId: { in: [...listIds] } }
+    return listIds.length === 0 ? [] : db.party.findMany({ where: { OR: [list, { companyTerms: { some: list } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true, priceListId: true } })
+  }
+  const [own, through] = [await customersOf([listId]), await customersOf(over)]
+  const ids = (rows: readonly { readonly id: string }[]) => [...new Set(rows.map((row) => row.id))].sort()
+  return { house, byName: ids(own.filter((row) => row.priceListId === listId)), own: ids(own), all: ids([...own, ...through]) }
 }
 
-/** The caller may change this list (its company, then its customers: `changesList`), else 403 in words. */
+/** The second half of a kept PDF's fingerprint: for which customers it was made. */
+export const customersMark = (from: PricedFrom): string => createHash('sha256').update(`price-list-customers/1 ${from.house ? 'house ' : ''}${from.all.join(',')}`).digest('hex').slice(0, 32)
+
+/**
+ * Why they may not change this list, where the right to keep lists reaches its company; null: they may. Who is kept to some customers changes a
+ * list that prices only customers of theirs, and one they made that nobody has yet; never the usual list of the house, nor a list that prices
+ * somebody else as well, itself or through a list that falls back to it.
+ */
+export async function whyNotChange(db: Reader, actor: Actor, listId: string): Promise<string | null> {
+  const list = await db.priceList.findUnique({ where: { id: listId }, select: { companyId: true, createdById: true } })
+  if (!list) return NOT_THEIR_LIST
+  if (keepsEveryList(actor, list.companyId)) return null
+  const from = await pricedFrom(db, listId)
+  if (from.house) return EVERY_PARTY_WORDS.en
+  if (from.own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return NOT_THEIR_LIST
+  return from.all.every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId })) ? null : NOT_THEIR_LIST
+}
+
+/** The caller may change this list (its company, then its customers: `whyNotChange`), else 403 in words. */
 export async function assertMayChange(caller: CommandCaller, list: Pick<ListRow, 'id' | 'companyId'>): Promise<void> {
   const context = officeContextOf(caller)
   assertMayChangeList(context, PRICE_LISTS_MANAGE, list.companyId)
-  if (!(await caller.withClient((client) => changesList(client, actorOf(context), list.id)))) throw new ForbiddenError(NOT_THEIR_LIST)
+  const refused = await caller.withClient((client) => whyNotChange(client, actorOf(context), list.id))
+  if (refused) throw new ForbiddenError(refused)
 }
 
 /** Locks the list's row for the rest of the command: every write to a list, its versions or its prices takes it first. */

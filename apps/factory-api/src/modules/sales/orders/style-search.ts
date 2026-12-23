@@ -18,7 +18,7 @@ import type { Reader } from './store'
  *
  *   which styles  our own collection (no brand) and the order's customer's own private-label styles — a rider's team's too, as
  *                 the save allows them (B-W2b-290) — of the order's company (or every company's); never another customer's,
- *                 still within the person's own reach of styles
+ *                 still within the person's own reach of styles; who reads the order of a rider finds the rider's team's styles
  *   the order     read as the person reads it (orders.view over its customer): an order they may not see, of another customer
  *                 or unknown, is "Sales order not found." in the same words
  *   priced        per active colourway, whether the customer's price list prices it (./pricing.ts orderPriceChain, the chain a
@@ -38,6 +38,8 @@ export interface OrderColourway {
 }
 
 export interface OrderStyleSearch {
+  /** The order's customer and its team: their own styles are the order's to take, also for who reaches the customer and not its team. */
+  readonly own: readonly string[]
   /** The styles the order may take (beside the person's own reach and the search's other filters). */
   readonly where: Prisma.StyleWhereInput
   /** The active colourways of these styles, by style, each with whether the customer's price list prices it. */
@@ -49,6 +51,7 @@ export async function orderStyleSearch(caller: CommandCaller, orderId: string): 
   const team = await caller.withClient((client) => client.party.findUnique({ where: { id: order.partyId }, select: { teamPartyId: true } }))
   const own = [order.partyId, ...(team?.teamPartyId ? [team.teamPartyId] : [])]
   return {
+    own,
     where: { AND: [{ OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] }, { OR: [{ companyId: order.companyId }, { companyId: null }] }] },
     async colourwaysOf(db, styleIds) {
       const out = new Map<string, OrderColourway[]>()

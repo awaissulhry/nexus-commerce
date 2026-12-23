@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -17,7 +17,7 @@ import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, NOT_THEIR_LIST, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -170,7 +170,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
   assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
-  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(NOT_THEIR_LIST)
+  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   const currency = body.currency ?? 'EUR'
   const issues = [...listFieldProblems({ code: body.code, name: body.name, currency, note: body.note }), ...validityProblems(body.validFrom ?? null, body.validTo ?? null)]
   if (issues.length > 0) throw invalid(issues)

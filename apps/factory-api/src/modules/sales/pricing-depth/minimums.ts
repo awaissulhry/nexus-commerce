@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -10,7 +10,7 @@ import { minimumProblems, type MinimumAction, type MinimumChange, type MinimumPe
 import { StaleVersionError, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { optionalStyleWall, styleBrandWhere } from '../../product/styles/store'
-import { assertMayChangeList, changesList, keepsEveryList, mayOnList, NOT_THEIR_LIST, priceListWall, seesPriceList } from '../pricelists/store'
+import { assertMayChangeList, keepsEveryList, mayOnList, priceListWall, seesPriceList, whyNotChange } from '../pricelists/store'
 import { officeContextOf } from '../quotes/store'
 import { invalid, MINIMUM_COLUMNS, minimumViewsOf, type MinimumRecord } from './store'
 
@@ -53,12 +53,12 @@ async function assertMayChangeRule(caller: CommandCaller, rule: { readonly compa
   assertMayChangeList(context, PRICE_LISTS_MANAGE, rule.companyId)
   if (keepsEveryList(actor, rule.companyId)) return
   const { priceListId, styleId } = rule
-  const theirs = await caller.withClient(async (client) => {
-    if (priceListId !== null) return !isUuid(priceListId) || !(await seesPriceList(client, actor, priceListId)) || changesList(client, actor, priceListId)
+  const refused = await caller.withClient(async (client): Promise<string | null> => {
+    if (priceListId !== null) return !isUuid(priceListId) || !(await seesPriceList(client, actor, priceListId)) ? null : whyNotChange(client, actor, priceListId)
     const brand = styleId !== null && isUuid(styleId) ? (await client.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } }))?.brandPartyId : null
-    return brand ? can(actor, PRICE_LISTS_MANAGE, { ...(rule.companyId === null ? {} : { companyId: rule.companyId }), partyId: brand }) : false
+    return brand && can(actor, PRICE_LISTS_MANAGE, { ...(rule.companyId === null ? {} : { companyId: rule.companyId }), partyId: brand }) ? null : EVERY_PARTY_WORDS.en
   })
-  if (!theirs) throw new ForbiddenError(NOT_THEIR_LIST)
+  if (refused) throw new ForbiddenError(refused)
 }
 
 /** GET /sales/minimums: the rules the caller may see (pricelists.view over their company). */

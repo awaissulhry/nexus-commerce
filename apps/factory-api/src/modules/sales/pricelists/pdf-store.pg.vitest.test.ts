@@ -170,6 +170,23 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
       for (const url of [`/files/${id}`, `/files/${id}/download`, `/files/${id}/versions`]) expect((await no(who, 'GET', url, undefined, 404)).message, url).toBe((await no(who, 'GET', url.replace(id, newId()), undefined, 404)).message)
       expect((await ok(who, 'GET', list)).files).toEqual([])
     }
+    // A second customer gets the list: the PDF that may show the first one's own product is made anew, and the old one is not for who has the second.
+    const [before] = await admin<{ priceListId: string | null }>(`SELECT "priceListId" FROM "Party" WHERE id = $1`, [p4])
+    await admin(`UPDATE "Party" SET "priceListId" = $2 WHERE id = $1`, [p4, listId])
+    try {
+      expect((await ok('owner', 'GET', pdfUrl())).pdf.upToDate).toBe(false)
+      expect((await ok('onlyP4', 'GET', pdfUrl())).pdf.pdfs).toEqual([])
+      expect((await ok('onlyP4', 'GET', list)).files).toEqual([])
+      await no('onlyP4', 'GET', `/files/${id}`, undefined, 404)
+      await ok('owner', 'GET', `/files/${id}`)
+      const anew = await ok('owner', 'POST', pdfUrl(), { language: 'it' })
+      expect(anew).toMatchObject({ made: true, version: 4, pdf: { upToDate: true } })
+      expect((await ok('onlyP4', 'GET', pdfUrl())).pdf.pdfs.map((row: Json) => row.version)).toEqual([4])
+      expect((await ok('onlyP4', 'GET', list)).files.map((row: Json) => row.id)).toEqual([anew.fileId])
+      await ok('onlyP4', 'GET', `/files/${anew.fileId}/download`)
+    } finally {
+      await admin(`UPDATE "Party" SET "priceListId" = $2 WHERE id = $1`, [p4, before!.priceListId])
+    }
     // A list is priced for many: what people write on it, and who changed what, is for a person who has every customer.
     await ok('owner', 'GET', `/threads/PriceList/${listId}`)
     for (const who of ['onlyP1', 'onlyP4']) await no(who, 'GET', `/threads/PriceList/${listId}`, undefined, 404)
