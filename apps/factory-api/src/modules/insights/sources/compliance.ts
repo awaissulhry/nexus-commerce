@@ -80,8 +80,10 @@ export const styleHold: Source = async ({ caller, viewer }) => {
   const candidates: AttentionCandidate[] = []
   for (const style of mine.slice(0, CHECK_LIMIT)) {
     const compliance = await styleCompliance(caller, style.id, { date: viewer.today })
-    if (compliance.blockers.length === 0) continue
-    const checks = compliance.blockers.map((blocker) => blocker.code)
+    // What a changed version asks of its certificate is a row of its own, which opens the question (./missing-papers.ts).
+    const blockers = compliance.blockers.filter((blocker) => blocker.code !== 'CERTIFICATE_CHECK')
+    if (blockers.length === 0) continue
+    const checks = blockers.map((blocker) => blocker.code)
     const orders = new Set(demand.lines.filter((line) => line.styleId === style.id).map((line) => line.orderId)).size
     const workOrders = demand.workOrders.filter((row) => row.styleId === style.id).length
     candidates.push({
@@ -90,7 +92,7 @@ export const styleHold: Source = async ({ caller, viewer }) => {
       severity: 'HIGH',
       record: { type: 'Style', id: style.id, label: style.code },
       scope: { companyId: style.companyId, siteId: null, partyId: null },
-      ...styleComplianceWords({ style: style.code, checks, steps: [...new Set(compliance.blockers.flatMap((blocker) => blocker.blocks))], orders, workOrders }),
+      ...styleComplianceWords({ style: style.code, checks, steps: [...new Set(blockers.flatMap((blocker) => blocker.blocks))], orders, workOrders }),
       due: null,
       since: compliance.revision?.releasedAt ? new Date(compliance.revision.releasedAt) : style.createdAt,
       condition: checks,

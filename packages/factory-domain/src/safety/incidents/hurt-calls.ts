@@ -61,6 +61,15 @@ export function calledOffByAnother(call: Omit<ClosedCall, 'helped' | 'calledTwic
   return call.status === 'CANCELLED' && !call.lapsed && (call.callerId === null || call.closedById !== call.callerId)
 }
 
+/**
+ * It was said to be a mistake by who called, as far as anybody can tell: the call and its end name nobody (a tablet nobody is signed in on took
+ * it back), or they took it back themself when help stood there. Safety then asks whether it was one, before it asks for a report. Where somebody
+ * who has a name and is not the caller said it (a team leader, the office), or the person had called twice, the report is asked for as after every other call.
+ */
+export function saidMistake(call: ClosedCall): boolean {
+  return !call.calledTwice && ((call.callerId === null && call.closedById === null && calledOffByAnother(call)) || takenBackWithHelp(call))
+}
+
 /** What a closed call still asks: no report names it (one taken back as a mistake lets its call go) and nobody said why not. */
 export type HurtCallState = 'WAITS' | 'REPORTED' | 'NO_REPORT'
 export const hurtCallState = (facts: { readonly hasReport: boolean; readonly noReport: NoReportReason | null }): HurtCallState =>

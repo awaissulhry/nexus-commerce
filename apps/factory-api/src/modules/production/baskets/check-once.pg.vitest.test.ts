@@ -85,6 +85,10 @@ const SESSIONS: Record<string, SessionContext> = {
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   // Who keeps the papers, with their own Today; the same for another customer only.
   keeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'])]), companyId: A.companyA } as SessionContext,
+  // Who reads orders and certificates.
+  certified: office([grant(['orders.view', 'compliance.certificates.view'])]),
+  // Who answers what a changed product asks of its certificate.
+  certifier: { ...office([grant(['compliance.certificates.view', 'compliance.certificates.manage', 'product.styles.view', 'home.view'])]), companyId: A.companyA } as SessionContext,
   otherKeeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'], [newId()])]), companyId: A.companyA } as SessionContext,
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
@@ -1653,6 +1657,61 @@ describe('a change to the approved type that waits for its answer: no reason pas
     expect([refused.status, checksOf(refused.body.error)]).toEqual([409, ['LABELS']])
     expect(refused.body.error.message).toContain('certificate')
     expect(await releasesOf(basket)).toEqual([])
+  })
+
+  it('everybody who looks reads the same reason, before anybody presses: the release, the product, Today of who answers, the order; answered, it is gone everywhere', async () => {
+    const certificateId = (await admin<{ c: string }>('SELECT "certificateId"::text AS c FROM "TypeChangeReview" WHERE id = $1', [reviewId]))[0]!.c
+    const inspectionId = (await inspectionsOf(basket))[0]!.id
+    // The release window: the label and the certificate both say what waits; never "Done", never "no certificate".
+    const checks = async () => {
+      const answer = await inspector2.browser.get(`/quality/final/work-orders/${WO.stuck.id}?inspectionId=${inspectionId}`)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      const cells = answer.body.cells as Json[]
+      return Object.fromEntries((cells.find((cell) => cell.workOrderSizeId === cellOf('stuck')) ?? cells[0]!).checks.map((check: Json) => [check.code, check]))
+    }
+    const open = await checks()
+    for (const code of ['LABELS', 'CERTIFICATE']) expect(open[code], code).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/changes what certificate .* covers, and nobody checked it yet/), messageIt: expect.stringContaining('nessuno l’ha ancora controllata') })
+    await stepped(inspector2)
+    const refused = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('stuck'), quantity: 1 })
+    expect(refused.body.error.message).toMatch(/^The garment label of .* is not printed yet: Version \d+ changes the type certificate/)
+    expect(JSON.stringify(refused.body.error)).not.toContain('No valid certificate')
+    // The product's own checks, and Today of who keeps the certificates: the certificate where it is answered, with the basket that lies still.
+    const blockers = async () => ((await ok('keeper', 'GET', `/product/styles/${A.style}/compliance`)).compliance.blockers as Json[]).map((check) => check.code)
+    const today = async (session = 'certifier') => ((await ok(session, 'GET', '/home/today')).items as Json[]).filter((item) => JSON.stringify(item.words).includes('CERTIFICATE_CHECK')).map((item) => [item.kind, item.record.type, item.record.id, item.words.blocks.params.baskets])
+    expect(await blockers()).toContain('CERTIFICATE_CHECK')
+    // One row, of who may answer and of nobody else: not a second one about the product.
+    expect(await today()).toEqual([['PAPER_MISSING', 'Certificate', certificateId, expect.stringContaining(basket.code)]])
+    expect(await today('keeper')).toEqual([])
+    // The order these pieces are for.
+    const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('stuck')])
+    const waits = async (session = 'starter') => (await ok(session, 'GET', `/sales/orders/${order!.id}/production?parts=headline`)).headline.certificateWaits as Json[]
+    expect(await waits()).toEqual([{ words: { en: expect.stringMatching(/changes what its certificate covers, and nobody checked it yet/), it: expect.stringContaining('nessuno') }, certificateId: null, refused: false }])
+    // The number and the way there only for who may read certificates.
+    const [certificate] = await admin<{ number: string }>('SELECT number FROM "Certificate" WHERE id = $1', [certificateId])
+    expect(await waits('certified')).toEqual([{ words: { en: expect.stringContaining(certificate!.number), it: expect.any(String) }, certificateId, refused: false }])
+    // The version has a question at another certificate too (another colour, another customer), which covers nothing of this order: the order says nothing of it.
+    const other = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Certificate" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${other}', 'number', 'MADE-UP-OTHER'))).* FROM "Certificate" c WHERE id = '${certificateId}'; INSERT INTO "TypeChangeReview" (id, "tenantId", "styleId", "revisionId", "certificateId", changes, status) SELECT '${newId()}', "tenantId", "styleId", "revisionId", '${other}', changes, 'OPEN' FROM "TypeChangeReview" WHERE id = '${reviewId}'; COMMIT;`)
+    expect([(await waits('certified')).map((wait) => wait.certificateId), (await today()).map((row) => row[2])]).toEqual([[certificateId], [certificateId]])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "TypeChangeReview" WHERE "certificateId" = '${other}'; DELETE FROM "Certificate" WHERE id = '${other}'; COMMIT;`)
+    // The answer was no: nobody is asked any more. A certificate for this version is missing, and Today says that.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'REFUSED' WHERE id = '${reviewId}'; COMMIT;`)
+    expect(await today()).toEqual([])
+    const missing = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE').map((item) => [item.record.type, item.record.id, item.words.blocks.params.baskets])
+    expect(missing).toEqual([['Style', A.style, expect.stringContaining(basket.code)]])
+    expect(await waits()).toEqual([{ words: { en: expect.stringContaining('its certificate does not cover version'), it: expect.any(String) }, certificateId: null, refused: true }])
+    expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OPEN', fix: expect.stringContaining('adds a certificate') })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'NOT_NEEDED' WHERE id = '${reviewId}'; COMMIT;`)
+    expect([(await blockers()).includes('CERTIFICATE_CHECK'), await today(), await waits()]).toEqual([false, [], []])
+    expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OK' })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'OPEN' WHERE id = '${reviewId}'; COMMIT;`)
+    // It stands there from the day the order is in work, before one piece lies finished for it: said quietly, once for all orders of this version here.
+    const lying = (await admin<{ id: string }>(`SELECT id::text FROM "Inspection" i WHERE status = 'PASSED' AND "bundleId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "QualityRelease" r WHERE r."inspectionId" = i.id)`)).map((row) => `'${row.id}'`).join(', ')
+    const passed = (status: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Inspection" SET status = '${status}' WHERE id IN (${lying}); COMMIT;`)
+    await passed('OPEN')
+    const early = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE_CHECK')
+    await passed('PASSED')
+    expect(early.map((item) => [item.record.id, item.severity, item.words.blocks.key])).toEqual([[certificateId, 'MEDIUM', 'PAPER_MISSING.CERTIFICATE_CHECK.blocks']])
   })
 
   it('the first press after the upgrade prints the label of its own garment, and none for the old ones', async () => {
