@@ -144,7 +144,8 @@
     "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più.",
     "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. Lo gestiamo pelle per pelle o pezzo per pezzo, quindi non è stato preso in carico. È all’ingresso.",
     "pallet": "Trasferimento {number} da {plant}: questo non è arrivato: {things}. Resta in viaggio finché non dite perché.",
-    "palletBack": "Trasferimento {number} da {plant}: ho annullato il mio “È arrivato”. Quello che ho scritto non vale più."
+    "palletBack": "Trasferimento {number} da {plant}: ho annullato il mio “È arrivato”. Quello che ho scritto non vale più.",
+    "parcel": "È tornato un pacco che nessuno aspetta. Sopra c’è scritto: {code}. È all’ingresso."
   },
   "undo": {
     "label": "Annulla",
@@ -253,9 +254,9 @@
     "row": "Conta lo scaffale {place}"
   },
   "back": {
-    "row_one": "Torna una scatola",
-    "row_other": "Tornano {count} scatole",
-    "sub": "Scansiona il foglio nella scatola"
+    "row_one": "Torna un reso",
+    "row_other": "Tornano {count} resi",
+    "sub": "Scansiona la scatola, o scegli dall’elenco"
   },
   "pad": {
     "half": "Metà",
@@ -349,5 +350,51 @@
       "other": "Non ha funzionato. Dillo all’ufficio"
     }
   },
-  "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi."
+  "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi.",
+  "returns": {
+    "title": "Cosa torna",
+    "scan": "Scansiona il foglio nella scatola, o scrivi cosa c’è sopra: Reso #4",
+    "one": "Reso {number}",
+    "empty": "Ora non torna niente.",
+    "all": "Mostra tutti",
+    "several": "Più resi hanno questo numero. Cosa c’è nella tua scatola?",
+    "none": "Nessun reso con {code}",
+    "noneWhat": "Metti il pacco da parte. L’ufficio scopre di chi è.",
+    "more_one": "Dopo questi arriva ancora {count} reso.",
+    "more_other": "Dopo questi arrivano ancora {count} resi.",
+    "late": "Doveva arrivare il {day}",
+    "lines": "Cosa torna",
+    "size": "taglia {size}",
+    "asAsked": "come ha detto il cliente",
+    "lessPieces_one": "{count} capo in meno",
+    "lessPieces_other": "{count} capi in meno",
+    "most": "Il cliente non ne ha detti di più. Metti il resto da parte e dillo all’ufficio",
+    "boxesLabel": "Quante scatole",
+    "boxes_one": "{count} scatola",
+    "boxes_other": "{count} scatole",
+    "damaged": "La scatola è rovinata",
+    "note": "I numeri sono quello che il cliente rimanda. Cambia solo quello che è diverso.",
+    "here": "La merce è qui",
+    "isHere": "Il reso {number} è qui",
+    "piecesHere_one": "{count} capo è qui",
+    "piecesHere_other": "{count} capi sono qui",
+    "told": "La Qualità ce l’ha nel suo elenco, e l’ufficio lo sa.",
+    "missing_one": "Deve arrivare ancora {count} capo. Il reso resta aperto.",
+    "missing_other": "Devono arrivare ancora {count} capi. Il reso resta aperto.",
+    "needsNetwork": "Serve la rete. I tuoi numeri restano qui",
+    "nothing": "Non è arrivato niente? Allora non premere",
+    "offline": "Niente rete. I resi si aprono quando torna.",
+    "notFound": "Questo reso non è per la tua sede.",
+    "allHere": "Di questo reso è già tutto qui.",
+    "refused": {
+      "CHANGED": "Qualcuno ha già guardato la merce, o l’ufficio l’ha cambiato. Guarda di nuovo",
+      "conflict": "Qualcuno l’ha già detto, o l’ufficio l’ha cambiato. Guarda di nuovo",
+      "invalid": "Qualcuno l’ha già detto, o l’ufficio l’ha cambiato. Guarda di nuovo",
+      "NOT_YOURS": "Lo annulla solo chi l’ha detto. Chiedi a chi l’ha detto, o dillo all’ufficio",
+      "TOO_LATE": "È tardi per annullarlo. Di’ all’ufficio com’è davvero",
+      "offline": "Niente rete. Riprova quando torna",
+      "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
+      "other": "Non ha funzionato. Dillo all’ufficio"
+    }
+  }
 }

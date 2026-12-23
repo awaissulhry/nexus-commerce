@@ -39,6 +39,7 @@ import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { returnsToInspect } from './returns-to-inspect'
 import { finalInspections } from './final-inspections'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
@@ -98,6 +99,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,

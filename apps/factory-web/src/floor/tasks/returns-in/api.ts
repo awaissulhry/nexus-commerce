@@ -45,6 +45,8 @@ export type DockLine = z.infer<typeof dockLine>
 const dock = z.object({
   id: z.string(),
   number: z.string(),
+  /** What stands on the parcel ("#4"). */
+  customerNumber: z.string().nullable().optional(),
   site: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   customerRef: z.string().nullable(),
   status: z.enum(['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED', 'CLOSED', 'REJECTED', 'CANCELLED']),

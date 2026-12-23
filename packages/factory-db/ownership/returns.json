@@ -29,6 +29,15 @@
         "factory_runtime": { "privileges": ["select", "insert", "update"] }
       }
     },
+    "ReturnReceiptBack": {
+      "about": "An arrival said by mistake at the dock, taken back a moment later by who said it: the system writes it, the history names the worker. The dock of its site reads that the arrival counts no more. Nobody changes or removes one.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_floor_runtime": { "privileges": ["select"], "scopedBy": ["site"] }
+      }
+    },
     "ReturnReceipt": {
       "about": "The dock of the RMA's site (or the office) records each arrival of the goods: parcels, condition, carrier, the customer's DDT. Nobody changes or removes one.",
       "kind": "tenant",

@@ -144,7 +144,8 @@
     "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
     "customer": "A customer's material came for order {order}: {things}. We keep it hide by hide or piece by piece, so it is not taken in. It lies at the door.",
     "pallet": "Transfer {number} from {plant}: this did not come: {things}. It stays on its way until you say why.",
-    "palletBack": "Transfer {number} from {plant}: I took my “It came” back. What I wrote about it does not count any more."
+    "palletBack": "Transfer {number} from {plant}: I took my “It came” back. What I wrote about it does not count any more.",
+    "parcel": "A parcel came back and nobody waits for it. On it stands: {code}. It lies at the door."
   },
   "undo": {
     "label": "Undo",
@@ -253,9 +254,9 @@
     "row": "Count shelf {place}"
   },
   "back": {
-    "row_one": "A box comes back",
-    "row_other": "{count} boxes come back",
-    "sub": "Scan the paper in the box"
+    "row_one": "A return comes back",
+    "row_other": "{count} returns come back",
+    "sub": "Scan the box, or pick it in the list"
   },
   "pad": {
     "half": "Half",
@@ -349,5 +350,51 @@
       "other": "This did not work. Tell the office"
     }
   },
-  "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then."
+  "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then.",
+  "returns": {
+    "title": "What comes back",
+    "scan": "Scan the paper in the box, or type what stands on it: Return #4",
+    "one": "Return {number}",
+    "empty": "Nothing comes back now.",
+    "all": "Show all",
+    "several": "Several returns have this number. What is in your box?",
+    "none": "No return with {code}",
+    "noneWhat": "Put the parcel aside. The office finds out whose it is.",
+    "more_one": "{count} more return comes after these.",
+    "more_other": "{count} more returns come after these.",
+    "late": "It was due {day}",
+    "lines": "What comes back",
+    "size": "size {size}",
+    "asAsked": "as the customer said",
+    "lessPieces_one": "{count} piece less",
+    "lessPieces_other": "{count} pieces less",
+    "most": "The customer said no more than this. Put the rest aside and tell the office",
+    "boxesLabel": "How many boxes",
+    "boxes_one": "{count} box",
+    "boxes_other": "{count} boxes",
+    "damaged": "The box is damaged",
+    "note": "The numbers are what the customer sends back. Change only what is different.",
+    "here": "The goods are here",
+    "isHere": "Return {number} is here",
+    "piecesHere_one": "{count} piece is here",
+    "piecesHere_other": "{count} pieces are here",
+    "told": "Quality has it on its list, and the office knows.",
+    "missing_one": "{count} piece still comes. The return stays open.",
+    "missing_other": "{count} pieces still come. The return stays open.",
+    "needsNetwork": "This needs the network. Your numbers stay here",
+    "nothing": "Nothing came? Then press nothing",
+    "offline": "No network. The returns open when it is back.",
+    "notFound": "This return is not for your plant.",
+    "allHere": "Everything of this return is here already.",
+    "refused": {
+      "CHANGED": "Somebody looked at the goods already, or the office changed it. Look again",
+      "conflict": "Somebody said it already, or the office changed it. Look again",
+      "invalid": "Somebody said it already, or the office changed it. Look again",
+      "NOT_YOURS": "Only who said it takes it back. Ask them, or tell the office",
+      "TOO_LATE": "Too late to take it back. Tell the office what is true",
+      "offline": "No network. Try again when it is back",
+      "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
+      "other": "This did not work. Tell the office"
+    }
+  }
 }

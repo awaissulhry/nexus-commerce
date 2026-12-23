@@ -46,6 +46,7 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   LEFT_SIGN_IN_OPEN: 'SIGN_IN',
   PAPER_MISSING: 'PAPER',
   FINAL_INSPECTION: 'INSPECT',
+  RETURN_TO_INSPECT: 'INSPECT',
   YES_AGAIN: 'ASK_AGAIN',
 }
 

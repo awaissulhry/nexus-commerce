@@ -1,3 +1,4 @@
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
@@ -153,6 +154,8 @@ export const ATTENTION_KINDS = [
   'LEFT_SIGN_IN_OPEN',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
+  // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
+  'RETURN_TO_INSPECT',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -535,6 +538,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [QUALITY_INSPECTIONS_RECORD],
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // Returned pieces that arrived and have no grade (modules/insights/sources/returns-to-inspect.ts): opened on the return where they are graded.
+  RETURN_TO_INSPECT: rule({
+    kind: 'RETURN_TO_INSPECT',
+    category: 'ALERT',
+    label: 'Returned goods that wait to be looked at',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_INSPECT],
+    decide: 'OPEN',
+    live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
   }),
   // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
   // so it is theirs alone (APPROVAL), never an alert for everybody. A purchase order left alone is also for who may send it.
