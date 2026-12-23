@@ -111,7 +111,7 @@ async function sendPhoto(announce: () => Promise<{ status: number; body: Json }>
   return announced.body.file.id as string
 }
 
-const REPAIRS: Permission[] = ['home.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'sales.returns.view', 'sales.returns.manage', 'quality.complaints.view', 'files.read', 'files.upload', 'files.manage']
+const REPAIRS: Permission[] = ['home.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'sales.returns.view', 'sales.returns.manage', 'quality.complaints.view', 'files.read', 'files.upload', 'files.manage', 'tasks.manage', 'threads.read', 'threads.post']
 
 beforeAll(async () => {
   h = await startHarness('repairs_depth')
@@ -227,6 +227,18 @@ describe('a repair request from the portal with damage photos (SAL-384, SAL-385,
 
 describe('the estimate from parts and labour, accepted before work starts (SAL-387)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   let view: Json
+
+  it('who sees no prices asks who does: named by the right and the prices, and the task opens the repair', async () => {
+    const { people } = await ok(blind, `/purchasing/who-may?act=REPAIR_PRICE&companyId=${companyA}`)
+    const names = (people as Json[]).map((person) => person.name as string)
+    expect(names.some((name) => name.startsWith('rita'))).toBe(true)
+    expect(names.some((name) => name.startsWith('bruno'))).toBe(false)
+    const rita = (people as Json[]).find((person) => (person.name as string).startsWith('rita'))!
+    const made = await done(await post(blind, '/tasks', { title: `Please write the estimate of ${asked.number}.`, description: null, assigneeId: rita.id, record: { type: 'RepairOrder', id: asked.id } }), 201)
+    expect(made.task).toMatchObject({ assignee: { id: rita.id } })
+    // Nobody here sends garments back.
+    expect((await ok(blind, `/purchasing/who-may?act=REPAIR_SEND&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(rita.id)
+  })
 
   it('drafts an estimate with a part and a labour line (prices by grain), sends it and estimates the repair', async () => {
     const repair = (await ok(desk, `/sales/repairs/${asked.id}`)).repair

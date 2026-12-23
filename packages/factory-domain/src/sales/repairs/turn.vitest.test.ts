@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPAIR_TURN_RIGHTS, REPAIR_TURNS, repairTurnOf, type RepairTurnFacts } from './turn'
+import { REPAIR_TURN_RIGHTS, REPAIR_TURNS, repairTurnOf, reworkWaitsFor, type RepairTurnFacts } from './turn'
 
 const turn = (over: Partial<RepairTurnFacts>) => repairTurnOf({ stage: 'RECEIVED', workOrder: null, safety: 'NOT_CHECKED', agreed: false, estimate: null, rework: false, ...over })
 const order = (status: string) => ({ workOrder: { status } })
@@ -19,6 +19,14 @@ describe('whose turn it is with a repair', () => {
     expect(turn({ stage: 'IN_REPAIR', ...order('COMPLETED'), rework: true })).toBe('MAKE_ORDER')
     expect((['NOT_CHECKED', 'OUTDATED', 'FAILED', 'PASSED', 'NOT_REQUIRED'] as const).map((safety) => turn({ stage: 'REPAIRED', safety }))).toEqual(['CHECK', 'CHECK', 'FAILED', 'SEND', 'SEND'])
     expect([turn({ stage: 'SHIPPED' }), turn({ stage: 'CANCELLED' })]).toEqual([null, null])
+  })
+
+  it('a failed garment goes round once more: its new work order, the release, the floor, and then it is repaired', () => {
+    const back = new Date('2026-12-20T10:00:00Z')
+    const [before, after] = [new Date('2026-12-18T10:00:00Z'), new Date('2026-12-20T11:00:00Z')]
+    expect([reworkWaitsFor(true, before, back), reworkWaitsFor(true, null, back), reworkWaitsFor(true, after, back), reworkWaitsFor(false, before, null)]).toEqual([true, true, false, false])
+    const round = (status: string, madeAt: Date) => turn({ stage: 'IN_REPAIR', ...order(status), rework: reworkWaitsFor(true, madeAt, back) })
+    expect([round('COMPLETED', before), round('DRAFT', after), round('RELEASED', after), round('COMPLETED', after)]).toEqual(['MAKE_ORDER', 'RELEASE', null, 'FINISH'])
   })
 
   it('every turn has the right of its own act', () => {

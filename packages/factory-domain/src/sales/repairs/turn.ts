@@ -1,5 +1,7 @@
+import { grainPermission } from '../../auth/grains/grains'
 import type { Permission } from '../../core/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE } from '../../production/work-orders/permissions'
+import { ORDERS_MANAGE } from '../orders/permissions'
 import type { EstimateStatus } from '../repairs-depth/rules'
 import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP } from './permissions'
 import type { RepairStage, SafetyState } from './rules'
@@ -31,7 +33,7 @@ export interface RepairTurnFacts {
   readonly agreed: boolean
   /** The newest estimate that is not withdrawn. */
   readonly estimate: EstimateStatus | null
-  /** Back in repair after it was repaired. */
+  /** Back in repair after it was repaired, and no work order was made for that round yet (reworkWaitsFor). */
   readonly rework: boolean
 }
 
@@ -67,15 +69,18 @@ export function repairTurnOf(facts: RepairTurnFacts): RepairTurn | null {
   }
 }
 
-/** The rights any one of which acts on the turn. */
+/** Back in repair since `backAt`: the work order it names is still the one of the work before. */
+export const reworkWaitsFor = (round: boolean, orderMadeAt: Date | null, backAt: Date | null): boolean => round && (orderMadeAt === null || backAt === null || orderMadeAt.getTime() < backAt.getTime())
+
+/** The rights the act takes, ALL of them: a row stands only with who can finish it. The estimate is a price; an answer to it is Sales' talk. */
 export const REPAIR_TURN_RIGHTS: Readonly<Record<RepairTurn, readonly Permission[]>> = Object.freeze({
-  ESTIMATE: [SALES_REPAIRS_MANAGE],
-  DECLINED: [SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP],
+  ESTIMATE: [SALES_REPAIRS_MANAGE, grainPermission('price')],
+  DECLINED: [SALES_REPAIRS_MANAGE, ORDERS_MANAGE],
   MAKE_ORDER: [WORKORDERS_MANAGE],
   RELEASE: [WORKORDERS_RELEASE],
   START: [SALES_REPAIRS_MANAGE],
   FINISH: [SALES_REPAIRS_MANAGE],
   CHECK: [SALES_REPAIRS_CHECK],
-  FAILED: [SALES_REPAIRS_MANAGE],
+  FAILED: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE],
   SEND: [SALES_REPAIRS_SHIP],
 })

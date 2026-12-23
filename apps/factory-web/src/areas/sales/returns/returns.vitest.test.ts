@@ -26,6 +26,8 @@ import {
   minorOf,
   intakeOf,
   newRepairBody,
+  askInstead,
+  draftOrderOf,
   nextRepairAct,
   nextReturnAct,
   repairPatchOf,
@@ -144,8 +146,12 @@ describe('the dialogs’ drafts and what they send', () => {
     expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
     expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
     // Nobody of ours acts: what the page waits for. The customer said no: back it goes. More work was found: a new work order.
-    expect([nextRepairAct(repair({ stage: 'ESTIMATED' }), 'SENT'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') })), nextRepairAct(repair({ stage: 'ESTIMATED' }), 'DECLINED'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('COMPLETED'), reworkRound: true }))]).toEqual(['approve', 'finishRepair', 'ship', 'makeWorkOrder'])
+    expect([nextRepairAct(repair({ stage: 'ESTIMATED' }), 'SENT'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') })), nextRepairAct(repair({ stage: 'ESTIMATED' }), 'DECLINED'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('COMPLETED'), reworkWaits: true }))]).toEqual(['approve', 'finishRepair', 'ship', 'makeWorkOrder'])
     expect(nextRepairAct(repair({ fitting: { profileId: 'p' } }))).toBe('makeWorkOrder')
+    // Whose right it takes: a price, or the way back after the customer's no.
+    const sales = { repairsManage: true, repairsShip: false, price: false }
+    expect([askInstead(repair({}), null, sales), askInstead(repair({}), null, { ...sales, price: true }), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', sales), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', { ...sales, repairsShip: true }), askInstead(repair({}), null, { ...sales, repairsManage: false }), askInstead(repair(fromReturn), null, sales)]).toEqual(['REPAIR_PRICE', null, 'REPAIR_SEND', null, null, null])
+    expect([draftOrderOf(repair({ stage: 'APPROVED', ...order('DRAFT') }), null), draftOrderOf(repair({ stage: 'APPROVED', ...order('RELEASED') }), null)]).toEqual(['w', null])
     const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[] } = {}) =>
       ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
     // What is here comes first, also while more is on its way; then the replacement, then the goods still expected.

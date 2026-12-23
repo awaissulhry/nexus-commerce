@@ -7,6 +7,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { UNDO_SECONDS } from '../../../../lib/undo/model'
+import { useAskPerson } from '../../../purchasing/buying/ask/use-ask-person'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../quality/_shared/hooks'
@@ -124,6 +125,7 @@ function Container({ repairId }: { repairId: string }) {
   const estimateReload = useRef<() => void>(() => undefined)
   const dialogKey = useRef<string>(newIdempotencyKey())
   const { doneWithUndo } = useUndo()
+  const person = useAskPerson({ api })
 
   const load = useCallback(async () => {
     try {
@@ -401,32 +403,36 @@ function Container({ repairId }: { repairId: string }) {
   }
 
   return (
-    <RepairRecordView
-      model={model}
-      thread={thread}
-      actions={{
-        ...estimate.actions,
-        onReload: () => void load(),
-        onDismissReceipt: () => setReceipt(null),
-        onEdit: () => setEdit({ draft: intakeOf(repair), busy: false, problem: null }),
-        onEditDraft: (patch) => setEdit((open) => (open ? { ...open, draft: { ...open.draft, ...patch } } : open)),
-        onEditSave: () => void saveEdit(),
-        onEditCancel: () => setEdit(null),
-        onPhotos: (files) => void addPhotos(files),
-        onChecklist: (patch) => setChecklist((current) => ({ ...current, ...patch })),
-        onSign: () => void sign(),
-        onStepUpSubmit: (code) => void submitStepUp(code),
-        onStepUpCancel: cancelStepUp,
-        onDialog: openDialog,
-        onDialogSubmit: () => void submitDialog(),
-        onShipPreview: () => void previewShip(),
-        onCopy: (text) => {
-          void navigator.clipboard?.writeText(text).then(
-            () => setReceipt({ tone: 'success', words: { key: 'done.copied' } }),
-            () => undefined,
-          )
-        },
-      }}
-    />
+    <>
+      <RepairRecordView
+        model={model}
+        thread={thread}
+        actions={{
+          ...estimate.actions,
+          onReload: () => void load(),
+          onDismissReceipt: () => setReceipt(null),
+          onEdit: () => setEdit({ draft: intakeOf(repair), busy: false, problem: null }),
+          onEditDraft: (patch) => setEdit((open) => (open ? { ...open, draft: { ...open.draft, ...patch } } : open)),
+          onEditSave: () => void saveEdit(),
+          onEditCancel: () => setEdit(null),
+          onPhotos: (files) => void addPhotos(files),
+          onChecklist: (patch) => setChecklist((current) => ({ ...current, ...patch })),
+          onSign: () => void sign(),
+          onStepUpSubmit: (code) => void submitStepUp(code),
+          onStepUpCancel: cancelStepUp,
+          onDialog: openDialog,
+          onDialogSubmit: () => void submitDialog(),
+          onAsk: (act) => person.open({ act, companyId: repair.companyId, siteId: repair.site.id, record: { type: 'RepairOrder', id: repair.id }, words: t(act === 'REPAIR_PRICE' ? 'ask.words.REPAIR_PRICE' : 'ask.words.REPAIR_SEND', { number: repair.number, customer: repair.party.legalName }) }),
+          onShipPreview: () => void previewShip(),
+          onCopy: (text) => {
+            void navigator.clipboard?.writeText(text).then(
+              () => setReceipt({ tone: 'success', words: { key: 'done.copied' } }),
+              () => undefined,
+            )
+          },
+        }}
+      />
+      {person.element}
+    </>
   )
 }

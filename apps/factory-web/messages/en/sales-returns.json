@@ -743,7 +743,8 @@
       "safetyCheck": "Safety check",
       "ship": "Send back",
       "startRepair": "In repair",
-      "scrap": "Scrap the garment…"
+      "scrap": "Scrap the garment…",
+      "releaseOrder": "Release the work order…"
     },
     "cancel": "Cancel the repair…",
     "cancelled": "This repair is cancelled.",
@@ -1169,5 +1170,13 @@
     "doneNote": "Taken back: the garment is here. DDT {number} is annulled.",
     "doneNoteStays": "Taken back: the garment is here. DDT {number} stays: it goes with the next sending.",
     "noteStays": "DDT {number} stays as it is and goes with the next sending."
+  },
+  "ask": {
+    "REPAIR_PRICE": "Ask for the price…",
+    "REPAIR_SEND": "Ask to send it back…",
+    "words": {
+      "REPAIR_PRICE": "Please write the estimate of {number} for {customer}: you see prices, I do not.",
+      "REPAIR_SEND": "{customer} said no to the price of {number}. Please send the garment back unrepaired."
+    }
   }
 }

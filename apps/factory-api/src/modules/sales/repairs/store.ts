@@ -1,3 +1,4 @@
+import { reworkWaitsFor } from '@nexus/factory-domain/sales/repairs/turn'
 import { SHIPPING_DDT_CANCEL } from '@nexus/factory-domain/shipping/permissions'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -250,6 +251,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     earlierWorkOrders: await earlierWorkOrdersOf(db, repair),
     /** B-W2b-16: back into repair after it was repaired: a new work order may follow a done one. */
     reworkRound,
+    /** Back in repair, and its work order is still the one of the work before (factory-domain sales/repairs/turn). */
+    reworkWaits: reworkWaitsFor(reworkRound, repair.workOrderId ? ((await db.workOrder.findUnique({ where: { id: repair.workOrderId }, select: { createdAt: true } }))?.createdAt ?? null) : null, events.at(-1)?.at ?? null),
     repairedAt: iso(repair.repairedAt),
     safety: {
       required: repair.safetyCheckRequired,

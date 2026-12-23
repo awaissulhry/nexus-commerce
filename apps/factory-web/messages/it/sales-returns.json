@@ -743,7 +743,8 @@
       "safetyCheck": "Controllo di sicurezza",
       "ship": "Rispedisci",
       "startRepair": "In riparazione",
-      "scrap": "Rottama il capo…"
+      "scrap": "Rottama il capo…",
+      "releaseOrder": "Rilascia l’ordine di lavoro…"
     },
     "cancel": "Annulla la riparazione…",
     "cancelled": "Questa riparazione è annullata.",
@@ -1169,5 +1170,13 @@
     "doneNote": "Ripreso: il capo è qui. Il DDT {number} è annullato.",
     "doneNoteStays": "Ripreso: il capo è qui. Il DDT {number} resta: parte con la prossima spedizione.",
     "noteStays": "Il DDT {number} resta com’è e parte con la prossima spedizione."
+  },
+  "ask": {
+    "REPAIR_PRICE": "Chiedi il prezzo…",
+    "REPAIR_SEND": "Chiedi di rispedirlo…",
+    "words": {
+      "REPAIR_PRICE": "Per favore scrivi il preventivo di {number} per {customer}: tu vedi i prezzi, io no.",
+      "REPAIR_SEND": "{customer} ha detto no al prezzo di {number}. Per favore rispedisci il capo senza ripararlo."
+    }
   }
 }

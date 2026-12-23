@@ -312,8 +312,6 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'REPAIR_TURN.DECLINED': '{customer} said no to the price of {number}: send the garment back, or make a new estimate ({garment}).',
   'REPAIR_TURN.MAKE_ORDER': '{number} waits for its work order ({garment}, {customer}).',
   'REPAIR_TURN.RELEASE': 'The work order of {number} is a draft, so nobody on the floor sees it ({garment}, {customer}).',
-  'REPAIR_TURN.START': 'The work order of {number} is on the floor: say that the repair has begun ({garment}, {customer}).',
-  'REPAIR_TURN.FINISH': 'The work on {number} is done: say that the garment is repaired ({garment}, {customer}).',
   'REPAIR_TURN.FAILED': '{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).',
   'REPAIR_TURN.SEND': '{number} is ready: send the garment back ({garment}, {customer}).',
   'REPAIR_TURN.blocks': 'The customer waits for this garment.',
@@ -401,7 +399,6 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.RETURN_TO_INSPECT.sales_returns_inspect': 'You look at returned goods at this site, for this customer.',
   'why.RETURN_TURN.sales_returns_decide': 'You decide what happens with returned goods.',
-  'why.RETURN_TURN.sales_repairs_manage': 'You make repairs of returned garments.',
   'why.RETURN_TURN.shipping_ddt_issue': 'You write the transport documents at this site.',
   'why.REPAIR_TURN.sales_repairs_manage': 'You run the repairs.',
   'why.REPAIR_TURN.workorders_manage': 'You make work orders at this site.',
@@ -809,7 +806,7 @@ export const returnToInspectWords = (facts: { readonly number: string; readonly 
 export const returnTurnWords = (turn: 'DECIDE' | 'REPLACE' | 'REPAIR' | 'NOTE', facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase(`RETURN_TURN.${turn}`, facts), blocks: phrase('RETURN_TURN.blocks') })
 
 /** The next act of ours on a repair. */
-export const repairTurnWords = (turn: Exclude<RepairTurn, 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })
+export const repairTurnWords = (turn: Exclude<RepairTurn, 'START' | 'FINISH' | 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })
 
 /** Finished garments whose order has its final inspection still to come (`open`: it was started). */
 export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {

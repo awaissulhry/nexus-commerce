@@ -336,6 +336,8 @@ export interface RepairModel {
 }
 
 export interface RepairActions extends EstimateActions {
+  /** The next act is somebody else's: ask them. */
+  readonly onAsk?: (act: 'REPAIR_PRICE' | 'REPAIR_SEND') => void
   onReload?: () => void
   onDismissReceipt?: () => void
   onEdit?: () => void

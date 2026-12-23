@@ -361,21 +361,35 @@ const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { ESTIMATE: 'estima
 /** Nobody of ours acts now: the button says what the page waits for, and why it is held. */
 const WAITING_ACT: Partial<Record<RepairStage, RepairAction>> = { AWAITING_GOODS: 'receive', RECEIVED: 'approve', ESTIMATED: 'approve', APPROVED: 'startRepair', IN_REPAIR: 'finishRepair' }
 
-/**
- * The repair's next step, the one main button of its page; `estimate`: how its newest estimate stands, null: none (or not read). Null: nothing is
- * left to do.
- */
-export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting' | 'reworkRound'>, estimate: EstimateStatus | null = null): RepairAction | null {
-  const turn = repairTurnOf({
+const turnOf = (repair: TurnRepair, estimate: EstimateStatus | null): RepairTurn | null =>
+  repairTurnOf({
     stage: repair.stage,
     workOrder: repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED' ? repair.workOrder : null,
     safety: repair.safety.required ? repair.safety.state : 'NOT_REQUIRED',
     agreed: !!repair.source.returnLine || !!repair.fitting,
     estimate,
-    rework: repair.reworkRound,
+    rework: repair.reworkWaits,
   })
+type TurnRepair = Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting' | 'reworkWaits'>
+
+/**
+ * The repair's next step, the one main button of its page; `estimate`: how its newest estimate stands, null: none (or not read). Null: nothing is
+ * left to do.
+ */
+export function nextRepairAct(repair: TurnRepair, estimate: EstimateStatus | null = null): RepairAction | null {
+  const turn = turnOf(repair, estimate)
   return turn ? TURN_ACT[turn] : (WAITING_ACT[repair.stage] ?? null)
 }
+
+/** The next act takes a right the reader has not, and nobody is called to it yet: the button asks who has it (their Today gets a task). */
+export function askInstead(repair: TurnRepair, estimate: EstimateStatus | null, can: Pick<ReturnsCan, 'repairsManage' | 'repairsShip' | 'price'>): 'REPAIR_PRICE' | 'REPAIR_SEND' | null {
+  if (!can.repairsManage) return null
+  const turn = turnOf(repair, estimate)
+  return turn === 'ESTIMATE' && !can.price ? 'REPAIR_PRICE' : turn === 'DECLINED' && !can.repairsShip ? 'REPAIR_SEND' : null
+}
+
+/** The draft work order the repair waits for: its own page releases it. */
+export const draftOrderOf = (repair: TurnRepair, estimate: EstimateStatus | null): string | null => (turnOf(repair, estimate) === 'RELEASE' ? (repair.workOrder?.id ?? null) : null)
 
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {

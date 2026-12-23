@@ -13,7 +13,7 @@ import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
-import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
+import { askInstead, draftOrderOf, CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
 import type { IntakeDraft, RepairActions, RepairModel, RepairTab } from '../../view-model'
 import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, SafetyTag, say, useDayWords, useWords } from '../../view/parts'
 import { workHeldWords } from '../../estimate/model'
@@ -65,7 +65,10 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
     else if (action === 'takeBack') actions?.onDialog?.({ kind: 'takeBack', reason: '' })
   }
-  const next = nextRepairAct(repair, newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null)
+  const priced = newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null
+  const next = nextRepairAct(repair, priced)
+  const ask = askInstead(repair, priced, can)
+  const draft = draftOrderOf(repair, priced)
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
@@ -107,7 +110,15 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
           meta: repair.safety.required ? <SafetyTag state={repair.safety.state} flag /> : undefined,
-          primary: next === 'safetyCheck' ? (
+          primary: ask ? (
+            <Button size="sm" variant="primary" onClick={() => actions?.onAsk?.(ask)}>
+              {t(`ask.${ask}`)}
+            </Button>
+          ) : draft ? (
+            <Link className="nds-btn sm primary" href={`${prefix}/production/work-orders/${encodeURIComponent(draft)}`}>
+              {t('repair.action.releaseOrder')}
+            </Link>
+          ) : next === 'safetyCheck' ? (
             <Link className="nds-btn sm primary" href={`${base}?tab=safety`}>
               {t('repair.action.safetyCheck')}
             </Link>

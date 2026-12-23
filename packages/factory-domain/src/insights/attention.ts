@@ -600,7 +600,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Returns that wait for you',
     view: SALES_RETURNS_VIEW,
-    act: [SALES_RETURNS_DECIDE, SALES_REPAIRS_MANAGE, SHIPPING_DDT_ISSUE],
+    act: [SALES_RETURNS_DECIDE, SHIPPING_DDT_ISSUE],
     decide: 'OPEN',
     live: ['return.received', 'return.received_back', 'return.graded', 'return.decided', 'return.replacement_ordered', 'return.status_changed', 'repair.created', 'repair.stage_changed', 'ddt.source_issued', 'ddt.source_cancelled'],
   }),

@@ -353,6 +353,7 @@ export const REPAIR_RECEIVED: Repair = {
   workOrder: null,
   earlierWorkOrders: [],
   reworkRound: false,
+  reworkWaits: false,
   repairedAt: null,
   safety: { required: true, state: 'NOT_CHECKED', result: null, checklist: null, failures: [], checkedAt: null, checkedById: null },
   shippedAt: null,
