@@ -44,7 +44,13 @@ export function OwnHurtLines({ own, closed = null, onOpen, onHelp }: { readonly 
                   {fw('alone.called')} {minutes > 0 ? t('since', { count: minutes }) : null}
                 </>
               }
-              meta={[...(own.length > 1 && call.place ? [`${call.place}:`] : []), line ? (line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)) : comers.join(' ')].join(' ')}
+              // The floor's words may be two lines in two languages, not a text: they are drawn, never joined into one.
+              meta={
+                <>
+                  {own.length > 1 && call.place ? `${call.place}: ` : null}
+                  {line ? (line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)) : comers.join(' ')}
+                </>
+              }
               onPress={() => onOpen(call.id)}
             />
           )
