@@ -111,3 +111,8 @@
     grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr);
   }
 }
+
+/* Under the last step of what happened. */
+.fw-ivf-remind {
+  margin: var(--nds-space-10) 0 0;
+}

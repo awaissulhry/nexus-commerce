@@ -63,6 +63,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Prepares and edits, never approves. */
   clerk: office(newId(), [grant(['receivables.view', 'receivables.reminders.manage', 'money.price'])]),
   companyB: office(newId(), [grant(['receivables.view', 'receivables.reminders.manage', 'receivables.reminders.approve', 'money.price'], [ids.companyB])]),
+  home: office(newId(), [grant(['home.view', 'receivables.view', 'money.price'])]),
+  homeB: office(newId(), [grant(['home.view', 'receivables.view', 'receivables.reminders.manage', 'money.price'], [ids.companyB])]),
 }
 
 let h: Harness
@@ -241,6 +243,27 @@ describe('what customers owe and the statement (FIN-109, FIN-110)', () => {
 })
 
 let level2: Json
+
+describe('a late customer nobody reminds stands on Today', () => {
+  const rows = async (session: string) => ((await ok(call(session, 'GET', '/home/today?limit=200&kind=CUSTOMER_LATE'))).items as Json[]).filter((item) => item.record.id === SAMPLE())
+
+  it('for who writes the reminders, without an amount; not for a reader, nor for another company', async () => {
+    const [row] = await rows('finance')
+    expect(row).toMatchObject({ kind: 'CUSTOMER_LATE', category: 'ALERT', record: { type: 'Invoice', id: SAMPLE() }, words: { sentence: { key: 'CUSTOMER_LATE.ONE' } } })
+    expect(row!.words.sentence.params.days).toBeGreaterThanOrEqual(7)
+    expect(JSON.stringify(row)).not.toMatch(/41000|410[.,]00/)
+    expect(await rows('home')).toEqual([])
+    expect(await rows('homeB')).toEqual([])
+  })
+
+  it('somebody stopped its reminders: it is gone, and it is back when the stop is lifted', async () => {
+    const id = newId()
+    await admin(`INSERT INTO "ReminderStop" (id, "tenantId", "companyId", "partyId", "invoiceId", reason, "createdAt", "updatedAt", "createdById") SELECT $1, "tenantId", "companyId", "buyerPartyId", id, 'DISPUTE', now(), now(), $2 FROM "Invoice" WHERE id = $3`, [id, ids.finance, SAMPLE()])
+    expect(await rows('finance')).toEqual([])
+    await admin(`UPDATE "ReminderStop" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'Made up: agreed', version = version + 1, "updatedAt" = now() WHERE id = $1`, [id, ids.finance])
+    expect(await rows('finance')).toHaveLength(1)
+  })
+})
 
 describe('the ladder on its timers; a person approves (FIN-111)', () => {
   it('the daily pass sets the timers (level 2 due now, level 3 on 27 Dec); the timer fires; the level-2 e-mail is prepared, nothing sent', async () => {

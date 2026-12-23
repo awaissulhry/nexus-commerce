@@ -395,6 +395,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
               more={model.lines.more ? { label: t('lines.more50'), onMore: () => actions?.onMore?.() } : null}
               keys={ownKeys}
               onHelp={() => setHelp(true)}
+              onRowClick={(row) => actions?.onOpenLine?.(row.id)}
               onOpen={(row) => {
                 actions?.onOpenLine?.(row.id)
                 setFocusNonce((value) => value + 1)

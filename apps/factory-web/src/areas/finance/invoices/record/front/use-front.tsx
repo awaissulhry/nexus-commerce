@@ -258,6 +258,7 @@ export function useInvoiceFront({
         problem,
         window: open,
         mayRemoveMoney: session.permissions.includes('payments.record'),
+        mayRemind: session.permissions.includes('receivables.reminders.approve') || session.permissions.includes('receivables.reminders.manage'),
       }
     : null
 

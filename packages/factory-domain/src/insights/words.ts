@@ -107,6 +107,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.ERROR.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.NOT_DELIVERABLE': 'SDI could not deliver invoice {number} to {customer}, and no courtesy copy went out.',
   'INVOICE_SDI.NOT_DELIVERABLE.blocks': 'The customer finds it only in their tax area until they get a copy.',
+  'INVOICE_SDI.NOT_SENT': 'Nobody sent invoice {number} for {customer} to the tax office. Send it by {deadlineDate}.',
+  'INVOICE_SDI.NOT_SENT_LATE': 'Nobody sent invoice {number} for {customer} to the tax office. It was due on {deadlineDate}: send it now.',
+  'INVOICE_SDI.NOT_SENT.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -359,6 +362,10 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
   'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
   'why.SUPPLIER_INVOICE_YES.payables_approve': 'You may say yes to what we pay.',
+  'CUSTOMER_LATE.ONE': '{customer} is {days} days late with invoice {number}.',
+  'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
+  'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
+  'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -429,16 +436,18 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-export type SdiAttentionState = 'REJECTED' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null }): RowWords {
+export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
   const base = { number: facts.number, customer: facts.customer }
   const sentence =
     facts.state === 'REJECTED'
       ? facts.deadline
         ? phrase('INVOICE_SDI.REJECTED', { ...base, deadlineDate: facts.deadline })
         : phrase('INVOICE_SDI.REJECTED_NO_DATE', base)
-      : phrase(`INVOICE_SDI.${facts.state}`, base)
+      : facts.state === 'NOT_SENT'
+        ? phrase(facts.late ? 'INVOICE_SDI.NOT_SENT_LATE' : 'INVOICE_SDI.NOT_SENT', { ...base, deadlineDate: facts.deadline ?? '' })
+        : phrase(`INVOICE_SDI.${facts.state}`, base)
   return { sentence, blocks: phrase(`INVOICE_SDI.${facts.state}.blocks`) }
 }
 
@@ -621,6 +630,12 @@ export function customerRequestWords(facts: {
 export function deliveryAddressWords(facts: { readonly customer: string; readonly address: string }): RowWords {
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
 }
+
+/** A customer late with one invoice or several, by the oldest: no amount in it. */
+export const customerLateWords = (facts: { readonly customer: string; readonly number: string; readonly days: number; readonly count: number }): RowWords => ({
+  sentence: facts.count === 1 ? phrase('CUSTOMER_LATE.ONE', { customer: facts.customer, number: facts.number, days: facts.days }) : phrase('CUSTOMER_LATE.MANY', { customer: facts.customer, count: facts.count, days: facts.days }),
+  blocks: phrase('CUSTOMER_LATE.blocks'),
+})
 
 /** A supplier's invoice that waits for the reader's yes; `first`: who said the first of two yeses. */
 export const supplierInvoiceYesWords = (facts: { readonly number: string; readonly supplier: string; readonly first: string | null }): RowWords => ({

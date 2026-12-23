@@ -46,6 +46,8 @@ export interface FrontModel {
   readonly problem: Phrase | null
   readonly window: FrontWindow | null
   readonly mayRemoveMoney: boolean
+  /** A late one: this reader may look at its reminder, among what waits on the page Invoices. */
+  readonly mayRemind?: boolean
 }
 export interface FrontActions {
   onBefore?: (next: Before) => void
@@ -277,6 +279,13 @@ function Happened({ model }: { readonly model: FrontModel }) {
           detail: row.by ?? undefined,
         }))}
       />
+      {model.happened.some((row) => row.key === 'wait' && row.state === 'bad') && model.mayRemind && (
+        <p className="fw-ivf-remind">
+          <a className="fw-fin-link" href={`${model.prefix}/finance/invoices?pick=${encodeURIComponent(`late|${model.invoice.id}`)}`}>
+            {t('front.remind')}
+          </a>
+        </p>
+      )}
     </Card>
   )
 }
@@ -358,7 +367,7 @@ function Wrong({ model, actions }: { readonly model: FrontModel; readonly action
         {invoice.status === 'REJECTED' && can.issueInvoices && <PressableRow leading={<Pencil size={16} aria-hidden />} onClick={() => actions?.onFix?.()} label={say(t('refused.go'), t('refused.keeps'))} />}
         {invoice.docType !== 'TD04' && (credit ? <p className="fw-fin-hint">{f(credit.key)}</p> : <PressableRow leading={<RotateCcw size={16} aria-hidden />} onClick={() => actions?.onGiveBack?.()} label={say(t('front.give'), t('front.giveLine'))} />)}
         {actions?.onDebit && <PressableRow leading={<Plus size={16} aria-hidden />} onClick={actions.onDebit} label={say(t('front.more'), t('front.moreLine'))} />}
-        <PressableRow leading={<Send size={16} aria-hidden />} onClick={() => actions?.onOpen?.({ kind: 'mail' })} label={say(t('front.again'), t('front.againLine'))} />
+        <PressableRow leading={<Send size={16} aria-hidden />} onClick={() => actions?.onOpen?.({ kind: 'mail' })} label={model.mail && model.mail.sent.length === 0 ? say(t('front.sendIt'), t('front.sendItLine')) : say(t('front.again'), t('front.againLine'))} />
       </div>
     </Card>
   )
@@ -375,7 +384,7 @@ function MailWindow({ model, actions, words }: { readonly model: FrontModel; rea
     <Modal
       open
       onClose={close}
-      title={t('front.again')}
+      title={t(mail && mail.sent.length === 0 ? 'front.sendIt' : 'front.again')}
       size="sm"
       footer={
         <>

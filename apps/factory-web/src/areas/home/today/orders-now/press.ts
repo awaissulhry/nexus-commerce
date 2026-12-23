@@ -2,7 +2,7 @@ import type { AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { TodayItem } from '../model'
 
 /** The word on a row's button (`today.orders.press.*`): the act of the page it opens, as that page says it. Every kind has one, so no row stands without its door. */
-export type PressWord = 'REPORT' | 'WHO' | 'DAYS' | 'CERTIFICATE' | 'SERIOUS' | 'ANSWER' | 'DECIDE' | 'CHANGES' | 'READ' | 'SORT' | 'INVOICE' | 'REPAIR' | 'MAIL' | 'SIGN_IN' | 'PAPER' | 'INSPECT' | 'ASK_AGAIN' | 'TASK' | 'OPEN'
+export type PressWord = 'REPORT' | 'WHO' | 'DAYS' | 'CERTIFICATE' | 'SERIOUS' | 'ANSWER' | 'DECIDE' | 'CHANGES' | 'READ' | 'SORT' | 'INVOICE' | 'REPAIR' | 'MAIL' | 'SIGN_IN' | 'PAPER' | 'INSPECT' | 'ASK_AGAIN' | 'REMIND' | 'TASK' | 'OPEN'
 
 const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   ORDER_PROMISE: 'OPEN',
@@ -48,6 +48,7 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   FINAL_INSPECTION: 'INSPECT',
   YES_AGAIN: 'ASK_AGAIN',
   SUPPLIER_INVOICE_YES: 'DECIDE',
+  CUSTOMER_LATE: 'REMIND',
 }
 
 /** Where a row of one kind asks for different things, by what it says. */

@@ -1,5 +1,6 @@
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
+import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
@@ -155,6 +156,8 @@ export const ATTENTION_KINDS = [
   'PAPER_MISSING',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
+  // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
+  'CUSTOMER_LATE',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -249,7 +252,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: INVOICES_VIEW,
     act: [INVOICES_ISSUE],
     decide: 'OPEN',
-    live: ['invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
+    live: ['invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
   }),
   QUOTE_APPROVAL: rule({
     kind: 'QUOTE_APPROVAL',
@@ -548,6 +551,15 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [PAYABLES_APPROVE],
     decide: 'OPEN',
     live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
+  }),
+  CUSTOMER_LATE: rule({
+    kind: 'CUSTOMER_LATE',
+    category: 'ALERT',
+    label: 'Customers late with a payment, and nobody reminds them',
+    view: RECEIVABLES_VIEW,
+    act: [RECEIVABLES_REMINDERS_MANAGE],
+    decide: 'OPEN',
+    live: ['invoice.issued', 'payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'payment_reminder.prepared', 'payment_reminder.sent', 'payment_reminder.skipped', 'payment_reminder.cancelled', 'reminder_stop.changed'],
   }),
   YES_AGAIN: rule({
     kind: 'YES_AGAIN',

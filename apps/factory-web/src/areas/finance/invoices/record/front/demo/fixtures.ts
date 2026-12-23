@@ -57,6 +57,7 @@ function modelOf(item: FrontCase): FrontModel | null {
     problem: null,
     window: null,
     mayRemoveMoney: record.can.recordPayments,
+    mayRemind: record.can.recordPayments,
     ...item.front,
   }
 }
