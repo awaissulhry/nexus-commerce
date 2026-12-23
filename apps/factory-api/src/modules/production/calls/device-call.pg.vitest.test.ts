@@ -96,11 +96,12 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await open()).map((call) => call.id).sort()).toEqual([sent.body.call.id, beside.body.call.id].sort())
     expect(await ofOld()).toEqual(['PRESSED', 'TIME'])
     await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '40 minutes', "sentAt" = now() - interval '1 hour' WHERE id = $1`, [beside.body.call.id])
-    // After a shift nobody waits any more: it gives way to the new call.
+    // After a shift it rings no more; no press closes it: it stands on the list of the safety people.
     await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '4 days', "createdAt" = now() - interval '4 days', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [sent.body.call.id])
     const today = await tablet.post(URL, press())
     expect(today.status).toBe(201)
-    expect((await open()).map((call) => call.id)).toEqual([today.body.call.id])
+    expect((await open()).map((call) => call.id).sort()).toEqual([sent.body.call.id, today.body.call.id].sort())
+    expect(await ofOld()).toEqual(['PRESSED', 'TIME'])
   })
 
   it('a press of while somebody was signed in says the department they had picked; one of after that says that the place is not known', async () => {

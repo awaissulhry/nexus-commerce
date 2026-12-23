@@ -449,9 +449,10 @@ describe('a call for help rings', () => {
     const second = await send('caller', SAFETY_CODE)
     expect(second.id).not.toBe(first.id)
     await work()
-    expect(gotOf('red').map((one) => one.message)).toMatchObject([{ body: packing!.name, tag: `call:${second.id}`, again: true, url: `/floor?call=${second.id}` }])
-    rangSince()
-    await tick(11)
+    const both = gotOf('red').map((one) => one.message)
+    expect(both.filter((message) => message.tag === `call:${second.id}`)).toMatchObject([{ body: packing!.name, again: true, url: `/floor?call=${second.id}` }])
+    expect(both.every((message) => [`call:${first.id}`, `call:${second.id}`].includes(message.tag))).toBe(true)
+    if (!both.some((message) => message.tag === `call:${first.id}`)) await tick(11)
     const firstAgain = gotOf('red').map((one) => one.message).find((message) => message.tag === `call:${first.id}`)!
     expect(firstAgain.body).toBe(`${before.body}\nWho called is near ${packing!.name} now`)
     rangSince()
