@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BANK_LINE_ASIDES, type BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { figuresAnswer, figuresListAnswer, type FiguresAnswer } from '@nexus/factory-domain/receivables-figures/contracts'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
@@ -12,7 +13,7 @@ import { putToStore, sha256Hex } from '../../../record-panels/store'
  * (absent otherwise); the API's English words are never drawn.
  */
 
-export const LINE_VIEWS = ['TO_MATCH', 'SURE', 'OLD', 'MATCHED', 'ALL'] as const
+export const LINE_VIEWS = ['TO_MATCH', 'SURE', 'OLD', 'MATCHED', 'ASIDE', 'ALL'] as const
 export type LineView = (typeof LINE_VIEWS)[number]
 export const MATCH_CONFIDENCES = ['HIGH', 'MEDIUM', 'LOW'] as const
 export type MatchConfidence = (typeof MATCH_CONFIDENCES)[number]
@@ -52,7 +53,7 @@ export const matchSchema = z.object({
   paymentId: z.string().nullable(),
   payment: z.object({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: z.string().nullable(),
-  supplierInvoice: z.object({ number: z.string(), status: z.string() }).nullable(),
+  supplierInvoice: z.object({ number: z.string(), status: z.string(), beside: z.enum(['FITS', 'MORE', 'LESS']) }).nullable(),
   difference: z.object({ kind: z.enum(WRITE_OFF_KINDS), amount: amount(), writable: z.boolean(), refusal: z.object({ code: z.enum(WRITE_OFF_REFUSALS) }).nullable() }).nullable(),
   stale: z.boolean(),
   acceptedAt: z.string().nullable(),
@@ -77,7 +78,9 @@ export const lineSchema = z.object({
   referenceText: z.string().nullable(),
   counterpartyName: z.string().nullable(),
   counterpartyIban: z.string().nullable(),
-  state: z.enum(['TO_MATCH', 'MATCHED']),
+  state: z.enum(['TO_MATCH', 'MATCHED', 'ASIDE']),
+  /** Put away: why, when and by whom. */
+  aside: z.object({ as: z.enum(BANK_LINE_ASIDES), at: z.string(), by: z.string().nullable() }).nullable().optional(),
   ageDays: z.number().int(),
   accepted: matchSchema.nullable(),
   suggestions: z.array(matchSchema),
@@ -142,7 +145,8 @@ export type ImportPlan = z.infer<typeof planSchema>
 const importedSchema = planSchema.extend({ lineIds: z.array(z.string()), suggested: z.number().int() })
 export type Imported = z.infer<typeof importedSchema>
 
-const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), paymentId: z.string().nullable(), recorded: z.boolean() })
+/** `supplierInvoice`: what became of the supplier's invoice a line out names (paid with it, or why not); null: it names none. */
+const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), version: z.number().int(), paymentId: z.string().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(['PAID', 'PAID_BEFORE', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT']).nullable() })
 export type Accepted = z.infer<typeof acceptedSchema>
 
 const key = () => newIdempotencyKey()
@@ -150,6 +154,10 @@ const key = () => newIdempotencyKey()
 // ---- reads ---------------------------------------------------------------------------------------------------------------------
 
 export const lineCounts = (api: ApiClient, companyId: string, /** N33: the filter bar's term. */ f?: string, signal?: AbortSignal): Promise<LineCounts> => api.get('/payments/bank/lines/counts', { query: { companyId, f: f || undefined }, schema: countsSchema, signal })
+
+/** Lines that match nothing of ours are put away with one press; `as` null: they are to match again. */
+export const putAway = (api: ApiClient, companyId: string, lineIds: readonly string[], as: BankLineAside | null, idempotencyKey: string): Promise<{ lineIds: string[] }> =>
+  api.post('/payments/bank/lines/put-away', { body: { companyId, lineIds, as }, schema: z.object({ lineIds: z.array(z.string()) }), idempotencyKey })
 
 export const listLines = (api: ApiClient, query: { companyId: string; view: LineView; f?: string | undefined; cursor?: string | null }, signal?: AbortSignal): Promise<LinesPage> =>
   api.get('/payments/bank/lines', { query: { companyId: query.companyId, view: query.view, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: linesPage, signal })
@@ -171,7 +179,7 @@ export interface PeriodLockOverride {
   reason: string
 }
 
-export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride } = {}): Promise<Accepted> =>
+export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride; allTheSame?: boolean } = {}): Promise<Accepted> =>
   api.post(`/payments/bank/matches/${encodeURIComponent(match.id)}/accept`, { body: { version: match.version, ...extra }, schema: acceptedSchema, idempotencyKey: key() })
 
 export interface ChooseBody {
@@ -189,11 +197,11 @@ export const acceptMany = (api: ApiClient, companyId: string, matches: ReadonlyA
     .post('/payments/bank/matches/accept', { body: { companyId, matches: matches.map((match) => ({ matchId: match.id, version: match.version })), ...(writeOff ? { writeOff } : {}) }, schema: z.object({ companyId: z.string(), accepted: z.array(acceptedSchema) }), idempotencyKey: key() })
     .then((answer) => answer.accepted)
 
-export const reverseMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, reason: string, periodLockOverride?: PeriodLockOverride) =>
+export const reverseMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, reason: string, periodLockOverride?: PeriodLockOverride, sentKey?: string) =>
   api.post(`/payments/bank/matches/${encodeURIComponent(match.id)}/reverse`, {
     body: { version: match.version, reason, ...(periodLockOverride ? { periodLockOverride } : {}) },
-    schema: z.object({ matchId: z.string(), bankLineId: z.string(), paymentId: z.string().nullable(), voided: z.boolean() }),
-    idempotencyKey: key(),
+    schema: z.object({ matchId: z.string(), bankLineId: z.string(), paymentId: z.string().nullable(), voided: z.boolean(), unpaid: z.boolean() }),
+    idempotencyKey: sentKey ?? key(),
   })
 
 export const refreshSuggestions = (api: ApiClient, companyId: string): Promise<number> =>

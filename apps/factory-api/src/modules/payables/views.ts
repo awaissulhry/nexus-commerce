@@ -3,12 +3,14 @@ import { matchWords, sameFacts } from '@nexus/factory-domain/payables/match'
 import { actionProblems, approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
+import { serverClock } from '../../core/time'
 import { freshMatch, matchSettingsFor } from './matching'
 // B-W2b-299 (SCM-293)
 import { receiverRefusals } from './matching'
 import { sdiRuleRefusals } from './settings'
 import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
+import { newSupplierRefusals, whoSaysYes } from './to-pay/who-says-yes'
 
 /**
  * What the answers show of a supplier invoice (design finance.payables: the grid's row; the record's Lines, Match,
@@ -174,6 +176,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     ...(invoice.status === 'RECEIVED' ? await sdiRuleRefusals(db, invoice, viewer.userId) : []),
     // B-W2b-299 (SCM-293): the receiver of the goods never approves their invoice.
     ...(invoice.status === 'RECEIVED' ? await receiverRefusals(db, invoice, viewer.userId, 'APPROVE') : []),
+    ...(await newSupplierRefusals(db, invoice, viewer.userId, serverClock.now())),
   ]
   const held = actionProblems(facts)
   const settings = await matchSettingsFor(db, invoice.companyId)
@@ -259,6 +262,8 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
       /** Whether the viewer may approve it now (their permission is the route's), and why not, in words. */
       ready: approval.length === 0,
       problems: approval,
+      /** It waits for a yes: whose, by name (none: nobody may say it yet). Null: it waits for something else first. */
+      whose: invoice.kind === 'INVOICE' ? ((await whoSaysYes(db, invoice, serverClock.now()))?.map((who) => who.name) ?? null) : null,
     },
     dispute: invoice.disputedAt ? { at: toUtcIso(invoice.disputedAt), by: person(invoice.disputedById), reason: invoice.disputeReason! } : null,
     payment: { dueDate: dayOf(invoice.dueDate), paidOn: dayOf(invoice.paidOn), paymentRef: invoice.paymentRef },

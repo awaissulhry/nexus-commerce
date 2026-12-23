@@ -781,6 +781,7 @@
         "all": "Un solo piano: tutto con l’ordine.",
         "none": "Un solo piano: tutto {when}. Nessun acconto.",
         "split": "Un solo piano: {pct} % con l’ordine, il resto {when}.",
+        "waits": "Un solo piano: arriva con il prezzo.",
         "when": {
           "BEFORE_SHIPPING": "prima della spedizione",
           "ON_DELIVERY": "alla consegna",
@@ -810,6 +811,7 @@
         "paid": "Pagato",
         "still": "Ancora da pagare",
         "set": "Fissato",
+        "priceMissing": "Manca ancora",
         "issued": "Emessa",
         "notYet": "Non ancora",
         "paidIs": {

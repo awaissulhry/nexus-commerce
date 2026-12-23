@@ -32,6 +32,10 @@ export function formatOfName(name: string): BankFormat | null {
   return null
 }
 
+/** Why a line of the bank is put away: a cost of the bank itself (money out), or money that is no invoice of ours (a salary, a tax, an own transfer). */
+export const BANK_LINE_ASIDES = ['BANK_COST', 'NOT_OURS'] as const
+export type BankLineAside = (typeof BANK_LINE_ASIDES)[number]
+
 /** Why an import (or its dry run) is refused, by code. */
 export const IMPORT_REFUSALS = [
   'FORMAT_UNKNOWN',

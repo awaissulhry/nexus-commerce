@@ -238,7 +238,7 @@ export function planRowActs(row: PlanRow, ctx: PlanRowCtx, skip: readonly PlanAc
     if (act.id === 'waive') {
       const stepKind = row.kind === 'BEFORE_SHIPPING' ? ('BEFORE_SHIPPING' as const) : ('DEPOSIT' as const)
       const target = step ? { kind: 'step' as const, id: step.id, version: step.version } : request ? { kind: 'request' as const, id: request.id, version: request.version } : null
-      if (target) actions?.scheduleSteps?.onWaive?.({ target, label: title, stepKind })
+      if (target) actions?.scheduleSteps?.onWaive?.({ target, label: title, stepKind, stepLeft: !!model.schedule?.value?.steps.some((entry) => entry.id !== step?.id && entry.status === 'OPEN' && entry.kind === 'BEFORE_SHIPPING') })
     }
     return undefined
   }

@@ -6,6 +6,7 @@ import { Ban, CheckCheck, CreditCard, Plus, Send, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
+import { useUnitWords } from '../../../../../lib/record-sections/Kit'
 import { Combobox } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -31,6 +32,11 @@ interface TabProps {
 }
 
 const EMPTY_LINE = { description: '', quantity: '', uom: '', unitPrice: '', net: '', vatRate: '22', vatNature: '' }
+
+/** A unit as everywhere else: "ft²", never its code. */
+function UnitWord({ uom }: { readonly uom: string | null }) {
+  return useUnitWords()(uom)
+}
 
 /** The words of a held action or permission (null: allowed). */
 function useHeld() {
@@ -75,7 +81,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         </span>
       ) : null
     const QuantityCell = ({ data }: ICellRendererParams<InvoiceLine>) =>
-      data ? <span className="fw-fpy-num">{data.quantity ? `${decimal(data.quantity, locale)} ${data.uom ?? ''}` : '—'}</span> : null
+      data ? <span className="fw-fpy-num">{data.quantity ? <>{decimal(data.quantity, locale)} <UnitWord uom={data.uom} /></> : '—'}</span> : null
     const PriceCell = ({ data }: ICellRendererParams<InvoiceLine>) => (data ? <span className="fw-fpy-num">{unitPrice(data.unitPrice ?? null, invoice.currency, locale)}</span> : null)
     const VatCell = ({ data }: ICellRendererParams<InvoiceLine>) =>
       data ? <span className="fw-fpy-num">{Number(data.vatRatePct) === 0 && data.vatNature ? data.vatNature : `${decimal(data.vatRatePct, locale, 2)} %`}</span> : null
@@ -402,7 +408,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
             <ul className="fw-fpy-list" aria-label={t('approval.problems')}>
               {problems.map((problem) => (
                 <li key={problem.code}>
-                  <Banner tone={problem.code === 'OWN_INVOICE' || problem.code === 'OWN_ACCEPTANCE' ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
+                  <Banner tone={['OWN_INVOICE', 'OWN_ACCEPTANCE', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'].includes(problem.code) ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
                 </li>
               ))}
             </ul>
@@ -459,7 +465,8 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
 export function approveHeldOf(invoice: SupplierInvoice, model: Pick<SupplierInvoiceModel, 'can' | 'busy'>): Phrase | null {
   if (!model.can.approve) return { key: 'held.approve' }
   if (invoice.status !== 'RECEIVED') return { key: 'refusal.NOT_RECEIVED' }
-  const first = invoice.approval.problems[0]
+  // KNOW_SUPPLIER is asked in the window of the yes.
+  const first = invoice.approval.problems.find((entry) => entry.code !== 'KNOW_SUPPLIER')
   if (first) return refusalPhrase(first.code)
   if (model.busy) return { key: 'held.busy' }
   return null

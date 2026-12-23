@@ -51,8 +51,9 @@ import { officeIntents, sendPayLink } from './online/office'
 import { takePaidBack, tellPaid } from './online/paid-notices'
 import { portalIntent, portalOpenItems, portalStart, portalStatement, portalStatementPdf } from './online/portal'
 // B-W2b-393: bank statements, matching, the unapplied cash queue, write-offs (./bank, ./matching, ./write-offs).
-import { announceStatementContract, dryRunStatementContract, getLineContract, getStatementContract, importStatementContract, lineCountsContract, listAccountsContract, listLinesContract, listStatementsContract, paymentBankLineContract } from './bank/contract'
+import { announceStatementContract, dryRunStatementContract, getLineContract, getStatementContract, importStatementContract, lineCountsContract, listAccountsContract, listLinesContract, putAwayContract, listStatementsContract, paymentBankLineContract } from './bank/contract'
 import { getLine, getStatement, lineCounts, listAccounts, listLines, listStatements, paymentBankLine } from './bank/reads'
+import { putAway } from './bank/aside'
 import { announceStatement, dryRunStatement, importStatement } from './bank/statements'
 import { acceptMany, acceptMatch, chooseMatch, reverseMatch } from './matching/accept'
 import { acceptManyContract, acceptMatchContract, chooseMatchContract, refreshSuggestionsContract, reverseMatchContract, unappliedContract } from './matching/contract'
@@ -176,6 +177,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.post('/payments/bank/statements', { schema: importStatementContract }, async (request, reply) => reply.code(201).send(await importStatement(request, request.body, () => requireStepUp(officeAuthOf(app), request), idempotencyKeyFrom(request))))
 
+  app.post('/payments/bank/lines/put-away', { schema: putAwayContract }, async (request) => putAway(request, request.body, idempotencyKeyFrom(request)))
   app.get('/payments/bank/lines', { schema: listLinesContract }, async (request) => listLines(request, request.query))
 
   app.get('/payments/bank/lines/counts', { schema: lineCountsContract }, async (request) => lineCounts(request, request.query))

@@ -71,6 +71,7 @@ export const manifest = defineManifest({
   'GET /payments/bank/lines/counts': { audiences: ['office'], permission: 'payments.bank.view', scope: 'record' },
   'GET /payments/bank/lines/:lineId': { audiences: ['office'], permission: 'payments.bank.view', scope: 'record' },
   'POST /payments/bank/lines/:lineId/match': { audiences: ['office'], permission: 'payments.bank.match', scope: 'record' },
+  'POST /payments/bank/lines/put-away': { audiences: ['office'], permission: 'payments.bank.match', scope: 'record' },
   'POST /payments/bank/matches/accept': { audiences: ['office'], permission: 'payments.bank.match', scope: 'record' },
   'POST /payments/bank/matches/:matchId/accept': { audiences: ['office'], permission: 'payments.bank.match', scope: 'record' },
   'POST /payments/bank/matches/:matchId/reverse': { audiences: ['office'], permission: 'payments.bank.match', scope: 'record' },

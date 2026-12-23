@@ -196,10 +196,12 @@ describe('the owner waives a step before shipping (Z4:07)', () => {
     await stepUp(h, owner.browser, owner.secret)
     const waived = await as(owner.browser, 'POST', `${orderUrl(typed.id)}/schedule/${balance.id}/waive`, { version: balance.version, reason: 'Long-standing customer: the balance is billed with the goods.' })
     expect(waived.waived).toEqual({ milestoneIds: [balance.id], depositRequestId: balance.depositRequestId })
-    expect(waived.steps.map((step: Json) => [step.kind, step.status])).toEqual([['DEPOSIT', 'OPEN'], ['BEFORE_SHIPPING', 'WAIVED']])
+    // It is not asked before the goods leave any more, and it is still owed: on the invoice, to the cent.
+    expect(waived.steps.map((step: Json) => [step.kind, step.status])).toEqual([['DEPOSIT', 'OPEN'], ['BEFORE_SHIPPING', 'WAIVED'], ['ON_INVOICE', 'OPEN']])
+    expect(waived.steps[2].amount).toBe(waived.steps[1].amount)
     expect(waived.steps[1].statusNote).toBe('Waived: Long-standing customer: the balance is billed with the goods.')
     expect(await admin('SELECT status::text AS status, "statusNote" FROM "DepositRequest" WHERE id = $1', [balance.depositRequestId])).toEqual([{ status: 'WAIVED', statusNote: 'Waived: Long-standing customer: the balance is billed with the goods.' }])
-    expect((await events('sales_order.schedule_changed', typed.id)).map((payload) => payload.change)).toEqual(['MADE', 'WAIVED'])
+    expect((await events('sales_order.schedule_changed', typed.id)).map((payload) => payload.change)).toEqual(['MADE', 'WAIVED', 'REMADE'])
     expect(await events('deposit_request.waived', balance.depositRequestId)).toEqual([{ depositRequestId: balance.depositRequestId, orderId: typed.id, number: typed.number, partyId: P1, milestoneIds: [balance.id] }])
     const [audit] = await admin(`SELECT reason FROM "AuditLog" WHERE action = 'orders.waiveStep' AND "recordId" = $1`, [typed.id])
     expect(audit).toEqual({ reason: 'Long-standing customer: the balance is billed with the goods.' })
@@ -215,8 +217,21 @@ describe('the owner waives a step before shipping (Z4:07)', () => {
     const request = (await admin<{ version: number }>('SELECT version FROM "DepositRequest" WHERE id = $1', [deposit.id]))[0]!
     await stepUp(h, owner.browser, owner.secret)
     const waived = await as(owner.browser, 'POST', `${orderUrl(second.id)}/deposit-requests/${deposit.id}/waive`, { version: request.version, reason: 'Agreed by phone: production starts now.' })
+    // The whole price is asked with the step that is left (a cancelled one is not read here).
     expect(waived.steps.map((step: Json) => [step.kind, step.status])).toEqual([['DEPOSIT', 'WAIVED'], ['BEFORE_SHIPPING', 'OPEN']])
+    expect(waived.steps[1].amount).toBe(Number((await admin<{ gross: number }>('SELECT "grossAmount" AS gross FROM "SalesOrder" WHERE id = $1', [second.id]))[0]!.gross))
     expect((await ok('sales', 'GET', `/sales/orders?q=${second.number}`)).orders[0].deposit.state).toBe('WAIVED')
+  })
+})
+
+describe('where the money of a waived deposit goes', () => {
+  it('"on the invoice": the step before shipping keeps its own amount; a new step on the invoice asks the rest; an amendment keeps it', async () => {
+    const third = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-FOLLOW-18', lines: [MANUAL.lines[0]] }, 201)).order
+    const [deposit, balance] = (await as(owner.browser, 'GET', `${orderUrl(third.id)}/schedule`)).steps as Json[]
+    await stepUp(h, owner.browser, owner.secret)
+    const waived = await as(owner.browser, 'POST', `${orderUrl(third.id)}/schedule/${deposit!.id}/waive`, { version: deposit!.version, reason: 'Made-up: they pay it with the invoice.', rest: 'INVOICE' })
+    expect(waived.steps.map((step: Json) => [step.kind, step.status, step.amount])).toEqual([['DEPOSIT', 'WAIVED', deposit!.amount], ['BEFORE_SHIPPING', 'OPEN', balance!.amount], ['ON_INVOICE', 'OPEN', deposit!.amount]])
+    expect(waived.steps[2].byHand).toMatchObject({ act: 'ADD_STEP' })
   })
 })
 

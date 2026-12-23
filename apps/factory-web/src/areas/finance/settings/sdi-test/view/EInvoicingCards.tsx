@@ -124,13 +124,13 @@ function WhoCard({ model, company, actions }: { model: EInvoicingModel; company:
       </div>
       {asking && waiting && (
         <Banner tone="warning" title={w('sdi.gives.waiting', { count: waiting.count, numbers: `${waiting.numbers.join(', ')}${waiting.count > waiting.numbers.length ? ', …' : ''}` })}>
-          <p>{w('sdi.gives.waitingAsk')}</p>
+          <p>{w('sdi.gives.waitingAsk', { count: waiting.count })}</p>
           <div className="fw-fin-actions">
             <Button size="sm" variant="primary" disabled={model.busy} onClick={() => say('ACCOUNTANT')}>
-              {w('sdi.gives.waitingAccountant')}
+              {w('sdi.gives.waitingAccountant', { count: waiting.count })}
             </Button>
             <Button size="sm" disabled={model.busy} onClick={() => say('APP')}>
-              {w('sdi.gives.waitingApp')}
+              {w('sdi.gives.waitingApp', { count: waiting.count })}
             </Button>
             <Button size="sm" variant="quiet" disabled={model.busy} onClick={() => setAsks(false)}>
               {w('sdi.gives.waitingCancel')}
@@ -138,6 +138,7 @@ function WhoCard({ model, company, actions }: { model: EInvoicingModel; company:
           </div>
         </Banner>
       )}
+      {(company.notSent?.onTheWay ?? []).length > 0 && <p className="fw-fin-hint">{w('sdi.gives.onTheWay', { count: company.notSent!.onTheWay!.length, numbers: company.notSent!.onTheWay!.join(', ') })}</p>}
       {!may && <p className="fw-fin-hint">{w('sdi.days.ask')}</p>}
     </Card>
   )

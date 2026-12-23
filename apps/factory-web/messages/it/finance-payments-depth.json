@@ -327,6 +327,8 @@
     },
     "create_one": "Crea la proposta ({count})",
     "create_other": "Crea la proposta ({count})",
+    "bankPaid": "la banca l’ha pagata il {date}",
+    "bankOther": "Per {numbers} la banca ha già un pagamento. Questo è un altro.",
     "creditWaits": "la nota di credito {numbers} non si toglie: non ha ancora il sì, o non dice per quale fattura è",
     "discount": "Sconto pagamento anticipato su {number}",
     "discountHint": "Facoltativo, come lo concede il fornitore, per esempio 43,01",
@@ -356,6 +358,7 @@
     "fourEyes": "Chi approva non è chi l'ha preparata: questa proposta la approva un'altra persona.",
     "held": {
       "company": "Prima scegli una società.",
+      "bankPaid": "Per {numbers} la banca ha già un pagamento. Toglila, o spunta che questo è un altro.",
       "creditWaits": "La nota di credito {numbers} non si toglie: non ha ancora il sì, o non dice per quale fattura è. Prima sistema questo, oppure spunta che si pagano per intero.",
       "discount": "Lo sconto su {number} non è un importo maggiore di zero, o supera la fattura.",
       "failed": "Non è stato possibile leggere la proposta.",
@@ -457,6 +460,7 @@
       "NOTHING_TO_CLAIM": "Non c'è nulla da contestare: l'area misurata è entro la tolleranza o supera quanto fatturato."
     },
     "proposal": {
+      "BANK_SAYS_PAID": "Per una di queste la banca ha già un pagamento. Toglila, o spunta che questo è un altro.",
       "CREDITS_CHANGED": "Una nota di credito ha cambiato l’importo da pagare: apri le righe e salvale di nuovo.",
       "CREDITS_COVER": "Le sue note di credito valgono quanto la fattura, o di più: non si bonifica niente. Chiudila in Dobbiamo pagare.",
       "CREDIT_NOTE_WAITS": "Una nota di credito di uno di questi fornitori non ha ancora il sì, o non dice per quale fattura è: prima sistema questo, oppure spunta che si pagano per intero.",

@@ -67,12 +67,12 @@ export function useScheduleSteps(input: {
       setWaiving(next)
       setProblem(null)
     },
-    onConfirmWaive: (target, reason) => {
+    onConfirmWaive: (target, reason, goes) => {
       const key = newIdempotencyKey()
       void run(async () => {
         const sentence = 'stepUp.sentence.waive'
         if (stepUp) await stepUp.ensureFresh(sentence)
-        const send = () => waive(api, orderId, target.target, reason.trim(), key)
+        const send = () => waive(api, orderId, target.target, reason.trim(), goes, key)
         await (stepUp ? stepUp.guard(sentence, send) : send())
         setWaiving(null)
         onNotice({ key: 'schedule.verbs.waived', params: { step: target.label } }, 'success')
