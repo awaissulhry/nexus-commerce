@@ -1,4 +1,4 @@
-import type { AreaNav, AreaNavArea, AreaNavItem } from '@nexus/ui/patterns/shell/index'
+import { areaRailItems, type AreaNav, type AreaNavArea, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
 
 /**
  * The pages somebody works on every day, told by the right that work needs (to look at a page is not to work on it), in the order they are
@@ -70,3 +70,31 @@ export function workFirst(nav: AreaNav, can: Can): AreaNav {
   }
   return { ...nav, areas: nav.areas.map((area, at) => ({ area, at, place: place(area) })).sort((a, b) => a.place - b.place || a.at - b.at).map(({ area }) => area) }
 }
+
+/**
+ * A second page of one area with an icon of its own, right under the area's: who matches the bank does it every day, beside the invoices.
+ * The area stays one. Who writes orders keeps the approved icons.
+ */
+const SECOND: readonly OwnWork[] = Object.freeze([{ href: '/finance/bank', right: 'payments.bank.match' }])
+export const secondDoorsOf = (can: Can): string[] => (can('orders.manage') ? [] : hrefsOf(SECOND, can))
+
+export interface RailRow {
+  readonly areaId: string
+  readonly label: string
+  readonly href: string
+  readonly Icon: AreaNavArea['icon']
+  readonly badge?: number
+}
+
+/** The icons of the menu, top to bottom: each area opens its door (`doorOf`), and a second page stands under its area. Two icons never open one page. */
+export function railRowsOf(menu: AreaNav, seconds: readonly string[], doorOf: (area: AreaNavArea) => string, count?: (badge: string) => number | undefined): RailRow[] {
+  return areaRailItems(menu, count).flatMap((row, at) => {
+    const area = menu.areas[at]!
+    const under = (area.sections ?? []).flatMap((section) => section.items).filter((item) => seconds.includes(item.href))
+    const door = doorOf(area)
+    return [{ ...row, areaId: area.id, href: under.some((item) => item.href === door) ? area.href : door }, ...under.map((item) => ({ areaId: area.id, label: item.label, href: item.href, Icon: item.icon ?? area.icon }))]
+  })
+}
+
+/** The icon that is lit: the second page's on its page and the pages under it, else the area's. */
+export const litRowOf = (area: AreaNavArea, item: AreaNavItem | undefined, seconds: readonly string[]): string => (item && seconds.includes(item.href) ? item.href : area.href)

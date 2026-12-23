@@ -6,7 +6,7 @@ import { ArrowLeft, Bell, Eye, EyeOff, Home, Languages, LogOut, Mail, Monitor, M
 import { Banner, DetailPopover, Menu, SearchTrigger, Tabs, type MenuItemDef, type TabLinkComponent } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
-import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import { AppRail, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
@@ -27,6 +27,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import '../bell/bell.css'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
+import { litRowOf, railRowsOf } from '../../nav/own-work'
 import { areaDoorOf, placeTabs, shortHeadOf, shortMenuOf, shortSubKey } from '../../nav/short-menu'
 import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming row opens its "to answer" rows
 import '../office-shell.css'
@@ -138,6 +139,8 @@ export interface OfficeShellViewModel {
   finds?: readonly Findable[]
   /** The pages of the person's own work, for an empty place of the phone's bar (nav/own-work.ts `ownWorkOf`). Absent: none. */
   ownWork?: readonly string[]
+  /** Pages with an icon of their own under their area's (nav/own-work.ts `secondDoorsOf`). Absent: none. */
+  secondDoors?: readonly string[]
   /** The person's own choices in their menu (use-own-menu.ts). Absent: their rows are not drawn (a design case of another part). */
   own?: { readonly nextLocale: Locale; readonly here: StartHere | null; /** A message key. */ readonly starts: string } | null
   /** Open the palette at once (design fixtures). */
@@ -274,6 +277,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const tabs = short ? placeTabs(model.places ?? model.nav, uses, model.path) : []
   // An icon opens the page the person used last in that area; the icon of the area they are in opens its first page.
   const doorOf = (area: AreaNavArea): string => (area.id === lit?.area.id ? area.href : short ? areaDoorOf(menu, nav, model.lastPages ?? {}, area) : areaTabHref(nav, model.lastPages ?? {}, area.href))
+  // The short menu has rows of its own: no second icon there.
+  const seconds = short ? [] : (model.secondDoors ?? [])
   const here = head?.title ?? ''
   const headArea = head?.area ?? null
   const alone = head !== null && (headArea === null || pagesOf(headArea) === 1)
@@ -578,12 +583,12 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       <div ref={body} className="fw-office-body">
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
-          navItems={areaRailItems(menu, count).map((item, at) => ({ ...item, href: toHref(doorOf(menu.areas[at]!)), ...(menu.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
+          navItems={railRowsOf(menu, seconds, doorOf, count).map(({ areaId, ...row }) => ({ ...row, href: toHref(row.href), ...(areaId === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
           /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
              longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
              ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before.
              A page whose area is not on the person's rail (the designer on Approvals) lights no row. */
-          pathname={lit ? toHref(lit.area.href) : fullPath}
+          pathname={lit ? toHref(litRowOf(lit.area, lit.item, seconds)) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />
