@@ -27,7 +27,7 @@ export async function listedInstead(db: Db, styleId: string, revisionId: string,
   // The material a leather stands for is worked out from its whole group (rules.ts itemsOfValues), as the product's page does.
   const groupIds = [...new Set(asked.map((value) => value.groupId))]
   const values = await db.optionValue.findMany({ where: { groupId: { in: groupIds } }, select: { id: true, groupId: true, code: true, status: true }, orderBy: [{ seq: 'asc' }, { code: 'asc' }, { id: 'asc' }] })
-  const effects = await db.optionEffect.findMany({ where: { valueId: { in: values.map((value) => value.id) }, kind: { in: ['BOM_ADD', 'BOM_REPLACE'] } }, select: { valueId: true, kind: true, itemId: true, targetItemId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const effects = await db.optionEffect.findMany({ where: { valueId: { in: values.map((value) => value.id) }, kind: { in: ['BOM_ADD', 'BOM_REPLACE'] } }, select: { id: true, valueId: true, kind: true, itemId: true, targetItemId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const offers = new Map((await db.styleOptionGroup.findMany({ where: { styleId, groupId: { in: groupIds } }, select: { groupId: true, defaultValueId: true } })).map((offer) => [offer.groupId, offer.defaultValueId]))
   const items = await db.item.findMany({ where: { OR: [{ id: { in: effects.flatMap((effect) => [effect.itemId, effect.targetItemId].filter((id) => id !== null)) } }, { code: { in: values.map((value) => value.code) } }] }, select: { id: true, code: true, kind: true } })
   const itemOf = new Map(items.map((item) => [item.id, item]))
