@@ -34,6 +34,7 @@ import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { drawingProblems } from './drawing'
 import { untoldOf } from './untold'
+import { sheetsKeptBack } from './kept-back'
 import { divideShared, type Divided } from './divide'
 import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -160,7 +161,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const { drafts, checks } = found
         // A press with no window asks what the window would have said; the approved drawing that is on no paper is asked by both.
-        const refusals = [...found.refusals, ...yes, ...(options.kit ? await untoldOf(tx, context, current, lines) : await drawingProblems(tx, current.id, lines))]
+        const refusals = [...found.refusals, ...yes, ...(options.kit ? [...(await untoldOf(tx, context, current, lines)), ...(await sheetsKeptBack(tx, context, current, lines, true))] : await drawingProblems(tx, current.id, lines))]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
