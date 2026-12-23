@@ -734,6 +734,7 @@ export const photoListSchema = z.object({
       small,
       removed: z.object({ at: z.string(), by: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: words.nullable(),
+      from: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: z.string() }).optional(),
     }),
   ),
 })

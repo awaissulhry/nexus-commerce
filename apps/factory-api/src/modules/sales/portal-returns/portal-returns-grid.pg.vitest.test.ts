@@ -420,6 +420,12 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     }
     expect(await cellIds()).toContain(mine)
 
+    // Whose photo it is, for the office (who pays hangs on it): the customer's person by name, ours, each with its moment; the portal says none.
+    const whose = async (id: string) => (await listed(office, `/sales/returns/${returnId}/photos?lineId=${lineId}`, id))!.from
+    expect(await whose(mine)).toMatchObject({ side: 'CUSTOMER', name: expect.stringMatching(/\S/), at: expect.stringMatching(/^20\d\d-/) })
+    expect(await whose(bench)).toMatchObject({ side: 'FACTORY', at: expect.stringMatching(/^20\d\d-/) })
+    expect(JSON.stringify(await ok(browsers.buyer, listUrl))).not.toContain('"from"')
+
     // The brand wall: another customer reads, takes out and puts back nothing; the office's own photo is unknown to the customer.
     expect((await browsers.other.get(listUrl)).status).toBe(404)
     for (const act of ['remove', 'put-back']) expect((await send(browsers.other, 'POST', `/portal/files/${mine}/${act}`)).status).toBe(404)

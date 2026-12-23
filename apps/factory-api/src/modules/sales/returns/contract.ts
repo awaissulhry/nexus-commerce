@@ -730,6 +730,8 @@ export const photoList = output({
       /** By whom: the customer's person or an office person by name; on the portal the factory is never a name. */
       removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: s4Words.nullable(),
+      /** The office: whose photo, who, and when it came (a worker's name never). The portal says none. */
+      from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: instant() }).optional(),
     }),
   ),
 })

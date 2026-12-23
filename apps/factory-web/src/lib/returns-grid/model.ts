@@ -304,6 +304,8 @@ export interface ListedPhoto {
   readonly url: string | null
   readonly removed: { readonly at: string; readonly by: { readonly side: 'CUSTOMER' | 'FACTORY'; readonly name: string } } | null
   readonly held: Held
+  /** The office: whose photo it is, who sent it, and when. */
+  readonly from?: { readonly side: 'CUSTOMER' | 'FACTORY'; readonly name: string; readonly at: string } | undefined
 }
 /** A photo that went up: `waits`: it is checked for viruses first and shows after that. */
 export type PhotoAdded = { readonly ok: true; readonly id: string; readonly waits: boolean } | { readonly ok: false; readonly words: Words }

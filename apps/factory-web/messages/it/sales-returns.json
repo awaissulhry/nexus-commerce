@@ -323,7 +323,7 @@
     "whichFirst": "Riga {seq}: di’ che cosa è giusto, la causa o le tue parole."
   },
   "held": {
-    "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
+    "rejectInstead": "Di’ di no con «Di’ di no…»: il cliente legge il perché.",
     "authoriseFirst": "Prima di’ di sì o di no al reso.",
     "cancelRepaired": "Riparata: il capo torna al cliente (rispediscilo).",
     "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di lavoro).",
@@ -1167,6 +1167,11 @@
     "number": "Foto {at}",
     "reading": "La foto si sta caricando…",
     "notShown": "Questa foto non si può mostrare qui. Aprila nell’elenco dei resi.",
-    "failed": "Le foto non si sono lette."
+    "failed": "Le foto non si sono lette.",
+    "whose": {
+      "CUSTOMER": "Del cliente, {day}",
+      "FACTORY": "Nostra, {day}"
+    },
+    "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
   }
 }
