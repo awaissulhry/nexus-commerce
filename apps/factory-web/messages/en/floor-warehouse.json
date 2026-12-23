@@ -142,7 +142,7 @@
     "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
     "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
     "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
-    "customer": "A customer's material came for order {order}: {things}. It is leather that we keep hide by hide, so it is not taken in. It lies at the door.",
+    "customer": "A customer's material came for order {order}: {things}. We keep it hide by hide or piece by piece, so it is not taken in. It lies at the door.",
     "pallet": "Transfer {number} from {plant}: this did not come: {things}. It stays on its way until you say why.",
     "palletBack": "Transfer {number} from {plant}: I took my “It came” back. What I wrote about it does not count any more."
   },
@@ -230,7 +230,7 @@
       "TOO_LATE": "Too late to take it back here. The office can do it",
       "USED": "A part was moved or used already: {things}. Bring it back first",
       "offline": "No network. Try again when it is back",
-      "unavailable": "The office does not answer. Try again",
+      "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
       "other": "This could not be taken in"
     },
     "putThem": "Put it here",
@@ -274,7 +274,7 @@
     "note": "It belongs to the customer and is only for this order. The numbers are what was agreed. Change only what is different.",
     "office": {
       "title": "Did this come?",
-      "what": "The office has to say what to do: it is leather that we keep hide by hide. Leave it at the door.",
+      "what": "The office has to say what to do: we keep it hide by hide or piece by piece. Leave it at the door.",
       "press": "Yes, tell the office"
     },
     "asAgreed": "As agreed",
@@ -345,8 +345,9 @@
       "LOT_NOT_SENT": "A part of it is on hold: Quality has to say yes first. Tell the office",
       "NO_LOT_SERIES": "The office has to set up the numbers of this plant first. Tell it",
       "offline": "No network. Try again when it is back",
-      "unavailable": "The office does not answer. Try again",
+      "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
       "other": "This did not work. Tell the office"
     }
-  }
+  },
+  "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then."
 }
