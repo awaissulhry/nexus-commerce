@@ -3,7 +3,7 @@ import { ValidationError } from '../core/errors'
 import { composeDocument, documentProblems, pageLabel } from './compose'
 import { DDT_PARTY_WORDS_PER_REASON, ddtPartyHeading, DOCUMENT_WORDS } from './i18n'
 import type { CompanyLegal, DdtReason, DocumentInput } from './model'
-import { DOCUMENT_TYPES, paperLanguageOf, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
+import { attachClock, clockOf, DOCUMENT_TYPES, paperLanguageOf, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
 
 /*
  * Every company, person, tax number and address here is FAKE (as in the FatturaPA fixtures): the Partita IVA uses
@@ -187,6 +187,11 @@ describe('the DDT (DPR 472/1996)', () => {
     // Summer time: 2026-07-01 08:00 UTC is 10:00 in Rome.
     const summer = ddt({ transport: { ...ddt().transport!, startAt: '2026-07-01T08:00:00Z' } })
     expect(factsOf(composeDocument(summer))['Inizio trasporto (data e ora)']).toBe('01/07/2026 10:00')
+    // A company in Lahore: its own clock, and nothing of it in the company's data (no fingerprint and no kept copy changes by it).
+    const lahore = attachClock({ ...COMPANY }, 'Asia/Karachi')
+    expect(factsOf(composeDocument({ ...summer, company: lahore }))['Inizio trasporto (data e ora)']).toBe('01/07/2026 13:00')
+    expect(JSON.stringify(lahore)).toBe(JSON.stringify(COMPANY))
+    expect([clockOf(lahore), clockOf(COMPANY), clockOf({ ...lahore })]).toEqual(['Asia/Karachi', 'Europe/Rome', 'Europe/Rome'])
     const other = ddt({ transport: { ...ddt().transport!, reason: 'OTHER', reasonText: 'Mostra campionario' } })
     expect(factsOf(composeDocument(other))['Causale del trasporto']).toBe('Mostra campionario')
     const work = ddt({ transport: { ...ddt().transport!, reason: 'WORK_ON_ACCOUNT', reasonText: 'cucitura' } })

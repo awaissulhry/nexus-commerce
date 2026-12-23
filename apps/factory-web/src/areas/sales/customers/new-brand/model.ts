@@ -16,6 +16,7 @@ import {
   type Problems,
 } from '../../../parties/_shared/model'
 import type { Delivery, Look, Made, NewBrandBody, Ready } from './api'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * "New brand" (Sales › Customers; also from Users, All settings and the search): ONE window for the brand, the person who orders and
@@ -201,7 +202,7 @@ export const linkOf = (made: Made, draft: NewBrandDraft): LinkToGive | null =>
 
 /** The message that goes with the link, in the person's language. */
 export const messageOf = (give: LinkToGive, from: string, factory: string): string =>
-  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), again: give.again, signIn: give.signIn }) : ''
+  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), timeZone: pageTimeZone(), again: give.again, signIn: give.signIn }) : ''
 
 /** What became of the mail, as the link's window says it. */
 export const mailWords = (delivery: Delivery): 'mailOff' | 'mailSent' | 'mailFailed' => (delivery === 'sent' || delivery === 'already_sent' ? 'mailSent' : delivery === 'not_sent' ? 'mailFailed' : 'mailOff')

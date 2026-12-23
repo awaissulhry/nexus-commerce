@@ -1,4 +1,5 @@
 import type { SharePermission, ShareLocale } from './rules'
+import { BUSINESS_TIME_ZONE } from '../core/time'
 
 /**
  * The mails of an invitation to one record (B-W2b-200), in the reader's language (it/en). No money, no cost and no office id
@@ -19,8 +20,8 @@ export interface Mail {
 export const SHARE_MAIL_TEMPLATES = Object.freeze({ invite: 'shares.invite', message: 'shares.message' })
 
 /** A day as the reader reads it ("30 nov" / "30 Nov"), in the company's zone. */
-export const shareDayOf = (at: Date, locale: ShareLocale): string =>
-  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric' }).format(at).replace('.', '')
+export const shareDayOf = (at: Date, locale: ShareLocale, timeZone: string = BUSINESS_TIME_ZONE): string =>
+  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(at).replace('.', '')
 
 const MAY_WORDS: Readonly<Record<SharePermission, { readonly it: string; readonly en: string }>> = Object.freeze({
   VIEW: { it: 'leggere', en: 'read' },
@@ -43,12 +44,14 @@ export interface InviteMailFacts {
   readonly label: string
   readonly permissions: readonly SharePermission[]
   readonly expiresAt: Date
+  /** The clock its day is written on: the company's. */
+  readonly timeZone?: string | undefined
   readonly note: string | null
 }
 
 export function inviteMail(locale: ShareLocale, facts: InviteMailFacts, url: string): Mail {
   const who = facts.inviterName ? `${facts.inviterName} (${facts.companyName})` : facts.companyName
-  const until = shareDayOf(facts.expiresAt, locale)
+  const until = shareDayOf(facts.expiresAt, locale, facts.timeZone)
   const may = mayWords(facts.permissions, locale)
   if (locale === 'it') {
     return {

@@ -1,6 +1,7 @@
 import { mailLink, mailText, mailWords } from './page'
 import { describe, expect, it } from 'vitest'
 import { compose, formatExpiry } from './compose'
+import { attachClock } from '../documents/model'
 import { footerOf, legalBlock, privacyNoticeUrl, type CompanyLegal } from './footer'
 import { cleanDisplayName, encodeHeaderText, formatAddress, fromLine, mailDate, messageIdFor, replyAddress, replySubject, threadingOf, type IdentityHeaders } from './headers'
 import { attachmentName, buildMime } from './mime'
@@ -202,6 +203,9 @@ describe('compose', () => {
     expect(it_.text).toContain(link)
     expect(it_.text).toContain('Ada Esempio ti ha invitato')
     expect(it_.text).toContain(formatExpiry(expiresAt, 'it'))
+    // A company in Lahore writes its own hour, and names it.
+    const lahore = compose({ template: 'auth.password_reset', recipientName: 'Eva', link, expiresAt }, { ...context, locale: 'en', company: attachClock({ ...context.company }, 'Asia/Karachi') })
+    expect(lahore.text).toContain('14:00 (Asia/Karachi)')
     expect(it_.html).toContain(`href="${link}"`)
     const en = compose({ template: 'auth.password_reset', recipientName: 'Eva', link, expiresAt }, { ...context, locale: 'en' })
     expect(en.subject).toBe('New password for Nexus Factory')

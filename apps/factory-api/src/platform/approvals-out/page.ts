@@ -51,7 +51,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   const facts = await system.withClient(async (client) => {
     const record = adapter ? await adapter.read(client, row.recordId, kind, { partyId: row.partyId, now }) : null
     const content: ApprovalContent = adapter ? await adapter.content(client, ref, locale) : { facts: [], revisedOrder: null }
-    const company = await client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const files = await filesOf(client, row.id)
     const { words: recordHeld, changed } = status === 'OPEN' ? await recordHeldOf(client, row, locale) : { words: null, changed: false }
     // ---- F-PR-16 (B-TH-303's rule, the same as the party's tasks: platform/portal/tasks/partner-label.ts): the party reads its own
@@ -82,7 +82,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   // B-PR-30a/30b: our decision for the party, and a reversal, in the party's words (never who of us).
   const forParty = row.decidedForPartyReason
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
-  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale)) : null
+  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, facts.company?.timezone)) : null
   return {
     request: {
       id: row.id,

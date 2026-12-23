@@ -541,7 +541,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
     const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, sha256: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
     const contact = body.contactId ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
-    const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     // gh-s1-walk2-order (E16; B-TH-303, fix-pr-10's rule): the request mail names the party's OWN references — this party's rows only.
     const refs = await partnerRefsOf(client, partyId, [{ type: body.recordType, id: body.recordId }], body.recordType === COUNTER_OFFER_RECORD ? [body.recordId] : [])
@@ -580,7 +580,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerMailWords / own); the request keeps the question as the office typed it.
   const theirs = partnerMailWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt!, timeZone: facts.company?.timezone }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(

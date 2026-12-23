@@ -194,7 +194,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
     // ---- end B-TH-069
     const contact = body.contactId && isUuid(body.contactId) ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId: scope.partyId!, status: 'ACTIVE' }, select: { id: true, name: true, email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: scope.partyId! }, select: { language: true } })
-    const company = await client.company.findUnique({ where: { id: scope.companyId! }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: scope.companyId! }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { adapter, scope, record, contact, party, company, user }
   })
@@ -219,7 +219,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
   const label = recordLabelOf(body.recordType, facts.record.reference, locale)
-  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, note }
+  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, timeZone: facts.company?.timezone, note }
 
   const { result, replayed } = await command(request, { name: 'partners.shares.invite', idempotencyKey, input: { ...body, shareId } }, async (tools) => {
     const { tx, now: at } = tools

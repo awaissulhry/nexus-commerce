@@ -14,6 +14,7 @@ import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
 import { partnerMailWords, partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
 import { localeOf, readPartner, RECORD, refOf } from './store'
+import { companyZone } from '../../core/zones'
 
 /**
  * What the office's side does with an answer (B-W2b-184), in the tenant's SYSTEM scope, as ONE command right after the
@@ -93,7 +94,7 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   // ---- end fix-pr-10
   const text = [
     `${KIND_RULES[kind].name[locale]} · ${(shared ? theirs?.[locale] : record?.label[locale]) ?? ''}`, // fix-pr-10
-    forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale),
+    forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, await companyZone(tx, row.companyId)),
     ...(row.answer ? ['', row.answer] : []),
     ...(file ? ['', locale === 'it' ? `Segni sulla foto: ${file.originalName}` : `Marked on the photo: ${file.originalName}`] : []),
   ].join('\n')

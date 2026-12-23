@@ -1,6 +1,6 @@
 import { ValidationError, type Issue } from '../core/errors'
 import { fitsDecimal, isCurrencyCode, isMinorUnits, type MinorUnits } from '../core/money'
-import { BUSINESS_TIME_ZONE, businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
+import { businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
 import { Dec, parseDecimal, type Decimal } from '../tax/decimal'
 import { formatDate, formatDateTime, formatDecimal, formatMoney, formatPercent, formatQuantity, formatUnitPrice } from './format'
 import { countryName, DOCUMENT_WORDS, ddtPartyHeading, type DocumentWords } from './i18n'
@@ -31,6 +31,7 @@ import {
   isDocumentType,
   REFERENCE_KINDS,
   attachDocumentLogo,
+  clockOf,
   type DocumentInput,
   type DocumentLanguage,
   type DocumentLine,
@@ -465,7 +466,7 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
       return [...referenceFacts(input, words), ...date(words.facts.deliveryDate, input.deliveryDate), ...fact(words.facts.deliveryTerms, input.deliveryTerms), ...fact(words.facts.paymentTerms, input.paymentTerms)]
     case 'DDT': {
       const transport = input.transport!
-      const zone = input.timeZone ?? BUSINESS_TIME_ZONE
+      const zone = input.timeZone ?? clockOf(input.company)
       const reason = transport.reason === 'OTHER' ? transport.reasonText!.trim() : transport.reasonText?.trim() ? `${words.reasons[transport.reason]} - ${transport.reasonText.trim()}` : words.reasons[transport.reason]
       return [
         ...referenceFacts(input, words),
@@ -744,7 +745,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
       title: `${title} ${input.number.trim()}`,
       author: name,
       subject: `${layoutId} ${language}`,
-      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? BUSINESS_TIME_ZONE)),
+      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? clockOf(input.company))),
       keywords: [input.type, input.number.trim(), input.date].join(' '),
     },
   }
