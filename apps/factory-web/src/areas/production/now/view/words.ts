@@ -86,6 +86,8 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
       return { title: t('why.FIRST_WAITS'), line: t('why.firstAsk') }
     case 'TO_START':
       return { title: t('why.TO_START'), line: row.pieces ? t('why.pieces', { count: row.pieces }) : null }
+    case 'PART_LEFT':
+      return { title: t('why.PART_LEFT', { count: row.toStart }), line: t('why.partLeft') }
     case 'READY':
       return { title: t('why.READY', { count: about.length }), line: t('why.checked') }
     case 'HOLD': {

@@ -138,8 +138,11 @@
     "teamHas": "{team} has it",
     "toGive_one": "{count} basket waits for the team leader",
     "toGive_other": "{count} baskets wait for the team leader",
-    "leftOut_one": "{count} piece did not start",
-    "leftOut_other": "{count} pieces did not start"
+    "leftOut_one": "{count} piece has no size yet",
+    "leftOut_other": "{count} pieces have no size yet",
+    "PART_LEFT_one": "{count} piece has no work yet",
+    "PART_LEFT_other": "{count} pieces have no work yet",
+    "partLeft": "The rest of the order was started"
   },
   "act": {
     "ANSWER": "Answer…",
@@ -154,7 +157,8 @@
     "of": "{act} {name}",
     "warehouse": "The warehouse sends it",
     "REST": "Make the rest",
-    "FIRST": "Answer…"
+    "FIRST": "Answer…",
+    "START_REST": "Start the rest"
   },
   "calm": {
     "title": "Nothing to do now",
@@ -380,7 +384,11 @@
     "restAnyway": "Make the rest without a yes…"
   },
   "leftOut": {
-    "line": "Its size was missing at the print. It starts when the size is there.",
+    "line": "It did not start with the others. Write its size, then start it.",
     "open": "Look at its lines"
+  },
+  "partLeft": {
+    "line_one": "It was left out when the others were started. One press starts it and prints its papers.",
+    "line_other": "They were left out when the others were started. One press starts them and prints their papers."
   }
 }

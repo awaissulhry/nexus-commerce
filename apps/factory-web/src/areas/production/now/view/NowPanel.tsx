@@ -234,6 +234,25 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
           </div>
         </section>
       ) : null}
+      {row.toStart > 0 && row.orderId ? (
+        <section className="fw-pn-answer">
+          <Banner tone="warning" title={t('why.PART_LEFT', { count: row.toStart })}>
+            <p>{t('partLeft.line', { count: row.toStart })}</p>
+            {model.restStops.map((stop) => (
+              <p key={stop}>{stop}</p>
+            ))}
+          </Banner>
+          <div className="fw-pn-buttons">
+            {rights.start ? (
+              <Button variant="primary" disabled={busy} onClick={() => actions.onMakeRest(false)}>
+                <Printer size={14} aria-hidden /> {t('act.START_REST')}
+              </Button>
+            ) : (
+              <span className="fw-pn-muted">{t('start.who')}</span>
+            )}
+          </div>
+        </section>
+      ) : null}
       {row.leftOut > 0 && row.orderId ? (
         <section className="fw-pn-answer">
           <Banner tone="warning" title={t('why.leftOut', { count: row.leftOut })}>

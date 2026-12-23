@@ -2529,7 +2529,9 @@
         "byOrder": "l'ordine ha cambiato la riga {seq}",
         "byOrderLines": "l'ordine ha cambiato {count} righe",
         "proposed": "proposta il {date}"
-      }
+      },
+      "neverStarted_one": "{count} riga non è ancora in lavoro",
+      "neverStarted_other": "{count} righe non sono ancora in lavoro"
     },
     "step": {
       "cut": "Tagliati",

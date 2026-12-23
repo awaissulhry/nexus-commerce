@@ -130,6 +130,8 @@ export function printStartState(order: { readonly status: string }, firstPrinted
 }
 
 /** The refusal words of a second FIRST print and of an order that may not start (409). */
+/** What is left of a printed order cannot start: its pieces have no size yet. */
+export const NO_SIZE_YET_WORDS = { en: 'What is left has no size yet. Write the size on its line, then start it.', it: 'Quello che resta non ha ancora la taglia. Scrivi la taglia sulla riga, poi avvialo.' } as const
 export const printedAlreadyWords = (day: string): string => `Printed on ${day}: the work started then. Use Print again… to print pages or basket cards again.`
 export const notConfirmedWords = (status: string): string => `The order is ${status}: the work starts once it is confirmed.`
 

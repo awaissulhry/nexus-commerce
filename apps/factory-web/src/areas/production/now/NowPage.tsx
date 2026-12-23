@@ -399,7 +399,7 @@ function Container() {
             if (next === 'START' && target.orderId) return setStarting(target.orderId)
             // Its reason stands in the row: one press is enough.
             if (next === 'LET_GO') return letGo(target)
-            if (next === 'REST' && target.orderId) return oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' })
+            if ((next === 'REST' || next === 'START_REST') && target.orderId) return oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' })
             // Only Sales may answer: the card for them stands written, one press sends it.
             if (next !== 'ASK_SALES') return
             const words = askWords(target, t)

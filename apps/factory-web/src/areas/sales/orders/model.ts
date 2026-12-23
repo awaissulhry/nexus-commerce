@@ -1020,6 +1020,10 @@ export function progressFigures(progress: Progress): { ordered: number; inWorkOr
 /** Lines no work order covers yet ("2 lines not in production"): a size still asks more than its work orders make. */
 export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => order.lines.filter((line) => !line.takenOut /* s2-lines-tabs (R6) */ && line.progress.inWorkOrders < line.progress.ordered).length
 
+/** Of a printed order that goes on: the lines no work was started for (they had no size then, or came later). */
+export const linesNeverStarted = (order: Pick<Order, 'status' | 'lines' | 'chain'>): number =>
+  order.chain.printedAt && ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'].includes(order.status) ? order.lines.filter((line) => !line.takenOut && !line.feeKind && !line.closedShort && line.progress.released === 0).length : 0
+
 // ---- the deposit card (Q12: an acconto paid by bank transfer) ---------------------------------------------------------------
 
 export type DepositStepState = 'done' | 'current' | 'waiting' | 'notNeeded'

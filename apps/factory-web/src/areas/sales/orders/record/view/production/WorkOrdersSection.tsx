@@ -18,7 +18,7 @@ import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { ReadinessPill } from '../../../../../production/work-orders/daily/view/DailyParts'
 import type { Order } from '../../../api'
-import { dayInstant, isFinal, linesNotInProduction, readOnlyOnPage } from '../../../model'
+import { dayInstant, isFinal, linesNeverStarted, linesNotInProduction, readOnlyOnPage } from '../../../model'
 import { rowAnchor } from '../../dock/discuss'
 import type { WorkOrderOwn } from '../../overview/api'
 import { readOf, say } from '../../overview/model'
@@ -32,6 +32,7 @@ import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/r
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 import { basketPictureOf, basketsAnswerOf, piecePlacesOf } from '../../production/flow-now' // owr-s2-4 step 4; owr-a-f8b (row 29): a basket's picture; owr-a-f8d: its place on its line
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
+import { StartRestButton } from '../../../../../production/one-first/StartRestButton'
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
 import { BasketWindowContext } from './basket-window' // owr-a-f8b (row 26): the tab's ONE basket window (owr-ord-fin1's, moved up)
 import { printAgainShownOf } from '../../print/model' // owr-s2-30 (M-118): only after the first print
@@ -76,6 +77,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const withheld = !!read && (read.withheld.includes('work') || !work)
   const uncovered = work ? work.notInProduction.lines : linesNotInProduction(order)
   const mayMake = order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION'
+  const never = linesNeverStarted(order)
   // F-OP-112: Make work orders… in place (the order fixed) — F-PT-104 (L9): only for who may make them; held in words by the deposit.
   const makeWait = makeHeldOf(model.can)
   const make = model.makeWorkOrders ?? null
@@ -123,7 +125,13 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
       {/* owb-of6 step 1: S3's Print again window (the SAME codes, a reason), mounted once for the tab. */}
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />
       <div className="fw-pt-wo-foot">
-        {uncovered > 0 && mayMake && work && (work.workOrders.length > 0 || work.mtm.length > 0) ? <p className="fw-pt-hint">{t('production.uncovered', { count: uncovered })}</p> : null}
+        {never > 0 ? (
+          <>
+            <p className="fw-pt-hint">{t('productionTab.wo.neverStarted', { count: never })}</p>
+            {model.can.printStart ? <StartRestButton orderId={order.id} number={order.number} onDone={() => actions?.onReload?.()} /> : null}
+          </>
+        ) : null}
+        {never === 0 && uncovered > 0 && mayMake && work && (work.workOrders.length > 0 || work.mtm.length > 0) ? <p className="fw-pt-hint">{t('production.uncovered', { count: uncovered })}</p> : null}
         {work && work.workOrdersLeftOut > 0 ? <p className="fw-pt-hint">{t('overview.linked.leftOut', { count: work.workOrdersLeftOut })}</p> : null}
         {withheld && state?.status === 'ready' ? <p className="fw-pt-hint">{t('productionTab.wo.withheld')}</p> : null}
       </div>

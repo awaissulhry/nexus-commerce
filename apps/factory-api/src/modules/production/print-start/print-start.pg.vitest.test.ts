@@ -382,6 +382,49 @@ describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known s
   })
 })
 
+describe('a line that had no size at the print stayed without work: one press starts it when its size is there', () => {
+  it('named on the page Now and refused in words while it has no size; then one press makes its work, its basket and its paper, and nothing is made twice', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-LEFT'))
+    const left = await orderId('SO-PRINT-LEFT')
+    const [late] = await admin<{ id: string; quantity: number }>(`SELECT id::text AS id, quantity FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq DESC LIMIT 1`, [left])
+    const sizes = await admin<{ id: string; size: string; quantity: number }>(`SELECT id::text AS id, size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size`, [late!.id])
+    const pieces = sizes.reduce((sum, row) => sum + row.quantity, 0)
+    // Its sizes are not known when the others are printed.
+    const kept = (await admin<{ row: Json }>(`SELECT to_jsonb(s) AS row FROM "SalesOrderLineSize" s WHERE "lineId" = $1`, [late!.id])).map((entry) => entry.row)
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [late!.id])
+    const others = await piecesOf(left)
+    const first = await ok('sales', 'POST', start(left), { version: await versionOf(left), materialReason: 'Test: leather on its way' })
+    const seen = async () => ((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === left)!
+    expect(await seen()).toMatchObject({ toStart: 0, leftOut: late!.quantity })
+    const rest = `/production/orders/${left}/make-the-rest`
+    const why = await refused('sales', 'POST', rest, {}, 409)
+    expect((why.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/NO_SIZE', expect.stringContaining('taglia')]])
+
+    // The sizes come: the page names the pieces and the press; the goods that are ready may have left already.
+    for (const row of kept) await force(`INSERT INTO "SalesOrderLineSize" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLineSize", $1::jsonb)`, [JSON.stringify(row)])
+    const status = (await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [left]))[0]!.status
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [left])
+    try {
+      expect(await seen()).toMatchObject({ reason: 'PART_LEFT', act: 'START_REST', group: 'DO', toStart: pieces, leftOut: late!.quantity - pieces })
+      const asked = await call('sales', 'POST', rest, {})
+      const codes = asked.statusCode === 409 ? (asked.json().error.issues as Json[]).map((issue) => String(issue.path).replace('override/', '')) : []
+      const second = asked.statusCode === 200 ? asked.json() : await ok('sales', 'POST', rest, { override: { reason: 'Test: leather on its way', codes } })
+      expect(second.baskets).toBe(first.baskets === 0 ? 0 : pieces)
+      expect(second.printId).not.toBe(first.printId)
+      const cells = await admin<{ line: string; pieces: number }>(`SELECT c."salesOrderLineId"::text AS line, sum(c.quantity)::int AS pieces FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 GROUP BY 1`, [left])
+      expect(cells.find((cell) => cell.line === late!.id)!.pieces).toBe(pieces)
+      expect(cells.filter((cell) => cell.line !== late!.id).reduce((sum, cell) => sum + cell.pieces, 0)).toBe(others)
+      // Its own paper: only this line's page. And a third press starts nothing.
+      const [print] = await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [second.printId])
+      expect(print!.pages.map((page) => page.salesOrderLineId)).toEqual([late!.id])
+      expect(((await refused('sales', 'POST', rest, {}, 409)).issues as Json[]).map((issue) => issue.path)).toEqual(['refusal/PRINTED'])
+      expect(await seen()).toMatchObject({ toStart: 0 })
+    } finally {
+      await force(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [left, status])
+    }
+  })
+})
+
 describe('2.2 print and start (sales, without workorders.manage)', () => {
   // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit never stops the print. The order
   // is not pressed here: the print sheet's test below reads it as never printed.

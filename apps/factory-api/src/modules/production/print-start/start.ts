@@ -26,7 +26,7 @@ import {
   type ProblemParams,
   type WorkOrderChecks,
 } from '@nexus/factory-domain/production/print-start/checks'
-import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { NO_SIZE_YET_WORDS, notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { divideShared, type Divided } from './divide'
@@ -131,6 +131,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
         await holdFirstPieces(tx, [current.id])
         const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id), earlier !== undefined, options.withoutYes === true)
+        if (earlier && at.over && at.noSize) throw new DomainError('conflict', NO_SIZE_YET_WORDS.en, [{ path: 'refusal/NO_SIZE', message: NO_SIZE_YET_WORDS.en, words: NO_SIZE_YET_WORDS }])
         if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
         const yes = startProblems(at)
 

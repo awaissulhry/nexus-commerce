@@ -243,7 +243,8 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     _sum: { quantity: true },
   })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
-  // A part-shipped order makes work orders only of what was never started: before its first print, and the rest of a first piece that left.
+  // A part-shipped order makes work orders only of what was never started: before its first print, the rest of a first piece that left, and a
+  // line that stayed without any work when the others were started.
   const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
   const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   const rests = new Set((await piecesWithRest(db, [...printed])).map((piece) => `${piece.salesOrderId}|${sameThing(piece.line)}`))
@@ -262,7 +263,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           ...line,
           orderNumber: orderOf.get(line.orderId)?.number ?? '',
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
-          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`),
+          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`) && taken.some((row) => row.salesOrderLineId === line.id),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
           // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size,
           // else of the size its product starts from, else "to measure".

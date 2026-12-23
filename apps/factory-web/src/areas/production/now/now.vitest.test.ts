@@ -10,7 +10,7 @@ import { CUTTING } from '../baskets/fixtures'
 import { nearDayOf } from '../baskets/model'
 import type { Now, NowRow } from './api'
 import { nowSchema } from './api'
-import { basket, CALL_ROW, HELD_ROW, LATE_ROW, now, PACKING, QUALITY, READY_ROW, row, SITE, START_ROW, STITCHING } from './fixtures'
+import { basket, CALL_ROW, HELD_ROW, LATE_ROW, now, PACKING, PART_ROW, QUALITY, READY_ROW, row, SITE, START_ROW, STITCHING } from './fixtures'
 import { actFor, answersTo, cutOf, departmentsOf, dueWords, editsOf, firstPane, firstTicks, groupsOf, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, nowRights, openRowOf, panesFor, peopleFor, placesFor, pressLine, routeLines, rowsShown, SHOW_ALL, sinceOf, teamsFor, workOf } from './model'
 import { NowView, type NowModel } from './view/NowView'
 import { askWords } from './view/words'
@@ -134,9 +134,20 @@ describe('the one piece that is made first', () => {
     expect(text).toContain('2 baskets wait for the team leader')
     expect(text).not.toContain('2 baskets: nobody has them')
     expect(draw(now([row('0101')]))).toContain('2 baskets: nobody has them')
-    expect(text).toContain('1 piece did not start')
-    expect(text).toContain('Its size was missing at the print. It starts when the size is there.')
-    expect(draw(now([row('0101')]))).not.toContain('did not start')
+    expect(text).toContain('1 piece has no size yet')
+    expect(text).toContain('It did not start with the others. Write its size, then start it.')
+    expect(draw(now([row('0101')]))).not.toContain('has no size yet')
+  })
+
+  it('a piece of a printed order that has no work: said on the row and in the panel, with the one press; who may not print reads who does it', () => {
+    const text = draw(now([PART_ROW]))
+    expect(text).toContain('1 piece has no work yet')
+    expect(text).toContain('The rest of the order was started')
+    expect(text).toContain('One press starts it and prints its papers.')
+    expect(text.split('Start the rest').length - 1).toBeGreaterThanOrEqual(2)
+    expect(actFor(PART_ROW, manager)).toBe('START_REST')
+    expect(actFor(PART_ROW, { ...manager, start: false })).toBe('LOOK')
+    expect(draw(now([PART_ROW]), { restStops: ['No valid certificate covers it.'] })).toContain('No valid certificate covers it.')
   })
 
   it('two work orders on hold for one reason: the reason stands there once', () => {

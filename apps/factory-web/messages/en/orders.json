@@ -2529,7 +2529,9 @@
         "byOrder": "the order changed line {seq}",
         "byOrderLines": "the order changed {count} lines",
         "proposed": "proposed {date}"
-      }
+      },
+      "neverStarted_one": "{count} line has no work yet",
+      "neverStarted_other": "{count} lines have no work yet"
     },
     "step": {
       "cut": "Cut",

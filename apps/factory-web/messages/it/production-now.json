@@ -138,8 +138,11 @@
     "teamHas": "Ce l’ha {team}",
     "toGive_one": "{count} cesto aspetta il capo squadra",
     "toGive_other": "{count} cesti aspettano il capo squadra",
-    "leftOut_one": "{count} pezzo non è partito",
-    "leftOut_other": "{count} pezzi non sono partiti"
+    "leftOut_one": "{count} pezzo non ha ancora la taglia",
+    "leftOut_other": "{count} pezzi non hanno ancora la taglia",
+    "PART_LEFT_one": "{count} pezzo non è ancora in lavoro",
+    "PART_LEFT_other": "{count} pezzi non sono ancora in lavoro",
+    "partLeft": "Il resto dell’ordine è partito"
   },
   "act": {
     "ANSWER": "Rispondi…",
@@ -154,7 +157,8 @@
     "of": "{act} {name}",
     "warehouse": "Lo spedisce il magazzino",
     "REST": "Fai il resto",
-    "FIRST": "Rispondi…"
+    "FIRST": "Rispondi…",
+    "START_REST": "Avvia il resto"
   },
   "calm": {
     "title": "Adesso non c’è niente da fare",
@@ -380,7 +384,11 @@
     "restAnyway": "Fai il resto senza il sì…"
   },
   "leftOut": {
-    "line": "Alla stampa mancava la taglia. Parte quando c’è la taglia.",
+    "line": "Non è partito con gli altri. Scrivi la taglia, poi avvialo.",
     "open": "Guarda le righe"
+  },
+  "partLeft": {
+    "line_one": "È rimasto fuori quando sono partiti gli altri. Un tocco lo avvia e stampa i suoi fogli.",
+    "line_other": "Sono rimasti fuori quando sono partiti gli altri. Un tocco li avvia e stampa i loro fogli."
   }
 }

@@ -68,6 +68,7 @@ export const row = (key: string, extra: Partial<NowRow> = {}): NowRow => ({
   firsts: [],
   others: 0,
   leftOut: 0,
+  toStart: 0,
   oneFirst: false,
   teams: [{ id: 'team-1', name: 'Team One' }],
   workOrders: [{ id: 'wo-1', number: 'WO-1', version: 3, held: false, shared: false }],
@@ -94,6 +95,8 @@ export const CALL_ROW = row('0104', {
 })
 export const READY_ROW = row('0099', { reason: 'READY', act: 'SHIP', group: 'WELL', filters: ['READY'], about: ['bundle-0390'], places: [{ departmentId: null, baskets: 1 }], baskets: [basket('0390', null)] })
 export const HELD_ROW = row('0110', { reason: 'HOLD', act: 'LET_GO', filters: ['HOLD'], holds: [{ workOrderId: 'wo-1', holdId: 'hold-1', version: 2, kind: 'PRODUCTION', words: words('Material'), since: '2027-03-09T09:10:00.000Z' }] })
+/** Printed, and one piece got its size only later. */
+export const PART_ROW = row('0112', { reason: 'PART_LEFT', act: 'START_REST', filters: ['START'], about: [], toStart: 1 })
 export const START_ROW = row('0107', { reason: 'TO_START', act: 'START', filters: ['START'], about: [], places: [], pieces: 3, oneFirst: true, baskets: [], workOrders: [] })
 
 export const now = (rows: readonly NowRow[], extra: Partial<Now> = {}): Now => ({
@@ -146,6 +149,7 @@ export const designScreen = defineDesignScreen<NowModel>({
     { id: 'first-lost', label: 'The first piece was cancelled', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, reason: 'TO_START', act: 'START', firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'MAKING', note: null, lost: true }] }) },
     { id: 'first-other', label: 'The yes was for another version', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, firsts: [{ ...FIRST_ROW.firsts[0]!, other: { en: 'The customer said yes to version 3. This is version 4. What changed: Made-up lining.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4. Che cosa è cambiato: Fodera di prova.' }, ask: null, lost: false }] }) },
     { id: 'first-two', label: 'Two pieces were made first, and trousers that wait for none', model: pageOf(ALL_ROWS, 'owner', { ...FIRST_ROW, reason: 'FIRST_WAITS', act: 'FIRST', others: 10, firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'WAITS', note: null }, { ...FIRST_ROW.firsts[0]!, id: 'piece-2', label: 'Race suit · Red', size: '52' }] }) },
+    { id: 'part-left', label: 'One piece of a printed order has no work yet', model: pageOf(ALL_ROWS, 'production_manager', PART_ROW) },
     { id: 'leaders', label: 'The team has it, and only its leader gives baskets out; one piece never started', model: pageOf(ALL_ROWS, 'production_manager', row('0111', { act: 'LOOK', group: 'WELL', leftOut: 1 })) },
     { id: 'sales', label: 'Sales', model: pageOf(ALL_ROWS, 'sales') },
     { id: 'calm', label: 'Nothing to do', model: pageOf([], 'production_manager', null) },

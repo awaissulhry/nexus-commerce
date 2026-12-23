@@ -1682,6 +1682,17 @@ describe('F-OP-102: the band primary by state, in place, and the ⋯ re-cut (set
     expect(nextStep(order('DELIVERED', { settled: true }), canOf('owner')).kind).toBe('close')
   })
 
+  it('a printed order says how many lines no work was started for; before the print, and when the order is over, none', async () => {
+    const { linesNeverStarted } = await import('./model')
+    const line = (released: number, extra: Record<string, unknown> = {}) => ({ takenOut: false, feeKind: null, closedShort: null, progress: { released }, ...extra })
+    const of = (status: string, printedAt: string | null, lines: readonly unknown[]) => linesNeverStarted({ status, chain: { printedAt }, lines } as never)
+    const lines = [line(3), line(0), line(0, { takenOut: true }), line(0, { closedShort: { quantity: 1 } })]
+    expect(of('IN_PRODUCTION', '2027-03-01T08:00:00.000Z', lines)).toBe(1)
+    expect(of('PARTLY_SHIPPED', '2027-03-01T08:00:00.000Z', lines)).toBe(1)
+    expect(of('IN_PRODUCTION', null, lines)).toBe(0)
+    expect(of('CANCELLED', '2027-03-01T08:00:00.000Z', lines)).toBe(0)
+  })
+
   it('the ⋯: Make work orders… while in production with lines not in work orders yet; never before or after', async () => {
     const { makeInMenu } = await import('./model')
     expect(makeInMenu(order('IN_PRODUCTION'), 1)).toBe(true)

@@ -10,8 +10,10 @@ import { mostFloorDays, type Late } from '@nexus/factory-domain/production/late'
 import { workLeftOf } from '@nexus/factory-domain/production/now/pace'
 import { compareNow, nowDepartments, nowRowOf, type NowBasket, type NowPlace, type NowRead } from '@nexus/factory-domain/production/now/rows'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
+import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -23,10 +25,11 @@ import { orderLooksOf, pictureViews } from '../baskets/pictures'
 import { callWall, officeOf } from '../calls/access'
 import { CALL_COLUMNS, callViews, placeLocalesOf } from '../calls/store'
 import { orderLatesOf } from '../order-teams/late'
-import { firstStepsOf } from '../one-first/store'
+import { firstStepsOf, linesWithoutWork } from '../one-first/store'
 import { teamFactsOf } from '../order-teams/read'
 import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
+import { readOrderLines } from '../work-orders/store'
 import { basketsNow, holdsNow, ordersNow, ordersOfBaskets, sitesOf, workNow, type HoldNow, type OrderNow, type WorkNow } from './facts'
 import { handsNow } from './hands'
 import { departmentPaces } from './pace'
@@ -51,9 +54,36 @@ const dayOf = (date: Date | null): BusinessDate | null => (date ? date.toISOStri
 const lookOf = (department: BoardDepartment) => ({ id: department.id, number: department.number, name: department.name, shortName: department.shortName, tone: department.tone, icon: department.icon, nameI18n: { ...department.nameI18n } })
 
 /** The pieces of an order that is not started that wait for no first piece: of another product or colour (one-first/rules sameThing). */
-function notWaiting(lines: readonly { readonly id: string; readonly quantity: number; readonly styleId: string; readonly colourwayId: string }[], firsts: readonly { readonly salesOrderLineId: string }[]): number {
+const notWaiting = (lines: OrderNow['lines'], firsts: readonly { readonly salesOrderLineId: string }[]): number => (firsts.length === 0 ? 0 : notSpokenFor(lines, firsts).reduce((sum, line) => sum + line.quantity, 0))
+function notSpokenFor(lines: OrderNow['lines'], firsts: readonly { readonly salesOrderLineId: string }[]): OrderNow['lines'] {
   const spoken = new Set(lines.filter((line) => firsts.some((first) => first.salesOrderLineId === line.id)).map(sameThing))
-  return firsts.length === 0 ? 0 : lines.filter((line) => !spoken.has(sameThing(line))).reduce((sum, line) => sum + line.quantity, 0)
+  return lines.filter((line) => !spoken.has(sameThing(line)))
+}
+
+/**
+ * Of printed orders: the pieces no work was started for (../one-first/store linesWithoutWork) that can start now, and the ones that still have
+ * no size. Only the orders that make less than they were ordered are looked at closer.
+ */
+async function leftWithoutWork(db: Reader, orders: readonly Pick<OrderNow, 'id' | 'lines'>[]): Promise<Map<string, { readonly open: number; readonly noSize: number }>> {
+  const lines = orders.flatMap((order) => order.lines.map((line) => ({ ...line, orderId: order.id })))
+  if (lines.length === 0) return new Map()
+  const made = new Map((await db.workOrderSize.groupBy({ by: ['salesOrderLineId'], where: { salesOrderLineId: { in: lines.map((line) => line.id) }, workOrder: { status: { notIn: ['DRAFT', 'CANCELLED'] }, kind: { not: 'REPAIR' } } }, _sum: { quantity: true } })).map((row) => [row.salesOrderLineId, row._sum.quantity ?? 0]))
+  const short = lines.filter((line) => line.quantity - (line.closedShortQuantity ?? 0) > (made.get(line.id) ?? 0))
+  if (short.length === 0) return new Map()
+  const facts = await readOrderLines(db, short.map((line) => line.id))
+  const prepared = new Map((await db.workOrderSize.groupBy({ by: ['salesOrderLineId'], where: { salesOrderLineId: { in: short.map((line) => line.id) }, workOrder: { status: 'DRAFT' } }, _sum: { quantity: true } })).map((row) => [row.salesOrderLineId, row._sum.quantity ?? 0]))
+  const never = await linesWithoutWork(db, short.map((line) => line.id))
+  const out = new Map<string, { open: number; noSize: number }>()
+  for (const line of short) {
+    const fact = facts.get(line.id)
+    if (!fact) continue
+    const row = out.get(line.orderId) ?? { open: 0, noSize: 0 }
+    // A line that is in work already gets its other pieces by the change of its work order, never by a new start.
+    if (never.has(line.id)) row.open += openSizes(fact).reduce((sum, size) => sum + size.open, 0) + (prepared.get(line.id) ?? 0)
+    row.noSize += piecesToFollow(fact)
+    out.set(line.orderId, row)
+  }
+  return out
 }
 
 /** One piece can be made before the rest where a product in a colour has two or more (one-first/rules sameThing). */
@@ -178,10 +208,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
 
     /** The sites where this reader may see who has a basket, and so give one to a person. */
     const namesHere = new Set(sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open && can(actor, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id })).map((site) => site.id))
-    // The pieces of printed orders that are on no work order: their size was missing at the print, so their work did not start.
-    const printed = orders.filter((order) => order.prints.length > 0)
-    const made = new Map((printed.length === 0 ? [] : await db.workOrderSize.groupBy({ by: ['salesOrderLineId'], where: { salesOrderLineId: { in: printed.flatMap((order) => order.lines.map((line) => line.id)) }, workOrder: { status: { not: 'CANCELLED' } } }, _sum: { quantity: true } })).map((row) => [row.salesOrderLineId, row._sum.quantity ?? 0]))
-    const leftOut = (order: OrderNow | null): number => (order && order.prints.length > 0 && (firsts.get(order.id) ?? []).length === 0 ? order.lines.reduce((sum, line) => sum + Math.max(0, line.quantity - (made.get(line.id) ?? 0)), 0) : 0)
+    // What waits for the yes to its own first piece is said by that piece.
+    const left = await leftWithoutWork(db, orders.filter((order) => order.prints.length > 0).map((order) => ({ id: order.id, lines: notSpokenFor(order.lines, firsts.get(order.id) ?? []) })))
 
     const rowOf = ({ key, order, facts: own, work: works }: Piece) => {
       const workIds = new Set(works.map((row) => row.id))
@@ -200,6 +228,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         first: order ? (firsts.get(order.id)?.[0]?.step ?? null) : null,
         // Work that somebody released by hand, with no print and no basket yet: the order waits for its print, as its own page says.
         started: order === null || order.prints.length > 0 || own.length > 0 || order.status !== 'CONFIRMED',
+        leftToStart: left.get(order?.id ?? '')?.open ?? 0,
         noTeam: order !== null && order.orderTeams.length === 0 && teams.some((team) => siteId === null || team.siteId === siteId),
         givesToPeople: siteId !== null && hands.naming.has(siteId),
         officeGives: siteId !== null && namesHere.has(siteId),
@@ -235,7 +264,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         holds: holdRows.map((hold: HoldNow) => ({ workOrderId: hold.workOrderId, holdId: hold.holdId, version: hold.version, kind: hold.kind, words: hold.words, since: toUtcIso(hold.since) })),
         firsts: order ? (firsts.get(order.id) ?? []).map(({ id, version, step, note, other, ask, lost, label, size }) => ({ id, version, step, note, other, ask, lost, label, size })) : [],
         others: order && order.prints.length === 0 ? notWaiting(order.lines, firsts.get(order.id) ?? []) : 0,
-        leftOut: leftOut(order),
+        leftOut: left.get(order?.id ?? '')?.noSize ?? 0,
+        toStart: left.get(order?.id ?? '')?.open ?? 0,
         oneFirst: order !== null && order.prints.length === 0 && mayMakeOneFirst(order.lines),
         teams: (order?.orderTeams ?? []).map((row) => ({ id: row.team.id, name: row.team.name })),
         workOrders: works.map((row) => ({ id: row.id, number: row.number, version: row.version, held: row.status === 'ON_HOLD', shared: row.orderIds.length > 1 })),
@@ -246,7 +276,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: Omit<ReturnType<typeof rowOf>, 'kind'> & { readonly kind: 'CALL' } } => {
       const view = callRow(call)
       const read = { reason: 'CALL' as const, act: 'ANSWER' as const, group: 'DO' as const, filters: ['ASKS' as const], about: [] }
-      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, leftOut: 0, oneFirst: false, teams: [], workOrders: [] }
+      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, leftOut: 0, toStart: 0, oneFirst: false, teams: [], workOrders: [] }
       return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row }
     }
 
