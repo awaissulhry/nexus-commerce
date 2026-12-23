@@ -149,13 +149,13 @@
     }
   },
   "place": {
-    "title": "Dove sei?",
-    "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
+    "title": "Dov’è la persona ferita?",
+    "lead": "La chiamata è partita. Tocca il posto, così l’aiuto la trova.",
     "notSaid": "Non ancora detto",
-    "done": "Il tuo posto è sulla chiamata.",
+    "done": "Il posto è sulla chiamata.",
     "offline": "Nessuna rete: dillo quando torna la rete.",
     "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
-    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei."
+    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dov’è la persona ferita."
   },
   "noNetwork": {
     "title": "Ora non c’è rete",

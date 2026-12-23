@@ -1,4 +1,3 @@
-import { placeOfStation } from '@nexus/factory-domain/production/calls/place'
 import { isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -42,7 +41,7 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
       id: record.id,
       status: record.status,
       sentAt: record.sentAt,
-      place: record.saidPlace ? record.saidPlace.name : placeOfStation(row.station),
+      place: record.where,
       heard: record.heard ?? null,
       seenBy: record.coming?.step === 'SEEN' ? (record.coming.by?.name ?? null) : null,
       comers: record.comers.map(({ by, at, here }) => ({ by, at, here })),

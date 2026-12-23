@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
 import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
@@ -13,7 +13,11 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
+import { AnotherPerson } from '../../../calls/view/AnotherPerson'
+import { AskMistake } from '../../../calls/view/AskMistake'
 import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
+import { SamePerson } from '../../../calls/view/SamePerson'
+import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -57,12 +61,14 @@ export interface EmergencyModel {
   /** Read earlier, shown from this tablet's memory. */
   readonly asOf?: string | null
   readonly help: HelpButton
+  /** Their two open calls: is it one person? */
+  readonly same?: SamePersonModel | null
   /** The places to tap once the call is out. */
   readonly departments?: readonly Department[]
   readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'callAnother' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
@@ -177,13 +183,13 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
+          {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
+          {model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
           {help.status === 'ON_THE_WAY' ? null : (
-            <FloorButton size="md" variant="quiet" icon={<X />} onClick={() => onAction({ type: 'hurtMistake' })}>
-              {tb('card.mistake')}
-            </FloorButton>
+            <AskMistake label={tb('card.mistake')} onYes={() => onAction({ type: 'hurtMistake' })} />
           )}
         </div>
       )

@@ -151,7 +151,7 @@ export async function stationState(caller: CommandCaller) {
       tiles: tiles.map((tile) => ({
         type: { id: tile.id, code: tile.code, kind: tile.kind, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: tile.labelI18n, icon: tile.icon, colour: tile.colour, sortOrder: tile.sortOrder },
         // A tile is held by the open call that answers its next press; the others are in `open`.
-        open: records.find((record) => record.type.id === tile.id && !record.old && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
+        open: records.findLast((record) => record.type.id === tile.id && !record.old && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
       })),
       open: records,
       closedHurt: closed ? { id: closed.id, by: await closerOfCall(caller, closed) } : null,

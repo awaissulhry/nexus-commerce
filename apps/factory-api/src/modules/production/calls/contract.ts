@@ -91,6 +91,8 @@ export const callOut = output({
   station: place,
   /** null: sent from `station`. Else its sender stood at no station: the place they named since, or null: not said yet. */
   saidPlace: output({ name: z.string().nullable() }).nullable(),
+  /** The place of the call alone (its station, or what was said); null: not said yet. */
+  where: z.string().nullable(),
   /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
   calledBy: z.string().nullable(),
   /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */

@@ -31,6 +31,8 @@ export const callSchema = z.object({
   station: place,
   /** null: sent from `station`. Else its sender stood at no station: the place they said since, or null: not said yet. */
   saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
+  /** The place of the call alone (its station, or what was said); null: not said yet. */
+  where: z.string().nullable().optional(),
   line: place.nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
@@ -89,8 +91,8 @@ export const readHelpStation = (api: ApiClient): Promise<TaskOutcome<HelpStation
 export const HURT_PAYLOAD: Readonly<Record<string, unknown>> = Object.freeze({ code: SAFETY_CODE })
 
 /** A person hurt, sent at once and not through the queue: only when the device could not keep the call. */
-export const sendHurtNow = (api: ApiClient, clientEventId: string): Promise<TaskOutcome<unknown>> =>
-  floorWrite(api, 'POST', '/production/calls/station', { body: { ...HURT_PAYLOAD, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
+export const sendHurtNow = (api: ApiClient, clientEventId: string, payload: Readonly<Record<string, unknown>> = HURT_PAYLOAD): Promise<TaskOutcome<unknown>> =>
+  floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
 
 /** What "Add details" sends: words, and on a material call its reason and quantity; where the person is, on a call sent from no station. */
 export interface CallDetails {

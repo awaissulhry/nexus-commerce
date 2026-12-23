@@ -43,7 +43,7 @@ export function OwnHurtLines({ own, onOpen }: { readonly own: readonly OwnHurt[]
                   {fw('alone.called')} {minutes > 0 ? t('since', { count: minutes }) : null}
                 </>
               }
-              meta={line ? (line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)) : comers.join(' ')}
+              meta={[...(own.length > 1 && call.place ? [`${call.place}:`] : []), line ? (line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)) : comers.join(' ')].join(' ')}
               onPress={() => onOpen(call.id)}
             />
           )

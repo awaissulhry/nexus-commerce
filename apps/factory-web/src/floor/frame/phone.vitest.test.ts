@@ -100,12 +100,12 @@ describe('the head and the bar drawn', () => {
     expect(app).toMatch(/case 'call-own':\s*followCall\(action\.callId\)\s*return router\.push\(HELP\)/)
     const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-chat', 'floor-calls', 'floor-tasks']) }
     const sentAt = new Date(Date.now() - 3 * 60_000).toISOString()
-    const own = { id: 'c-1', status: 'SENT' as const, sentAt, heard: { at: 'FLOOR' as const, now: true, names: ['Tilde Demo'] }, seenBy: null, comers: [] }
+    const own = { id: 'c-1', status: 'SENT' as const, sentAt, place: 'SEW-01 · Sewing 1', heard: { at: 'FLOOR' as const, now: true, names: ['Tilde Demo'] }, seenBy: null, comers: [] }
     const tilde = (here: string | null) => [{ by: { kind: 'WORKER' as const, name: 'Tilde Demo' }, at: sentAt, here }]
-    const at = (path: string, call: object | null, says = false) => {
+    const at = (path: string, call: object | null, says = false, second: object | null = null) => {
       const nav = phoneNavOf({ leader: true, onChain: false, path, from: null, chat: 0 })
-      const model = { ...signedInFrame('tile.baskets'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: call ? [{ ...own, ...call }] : [] }, phone: { nav, person: 'w-1' } }
-      return renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: says ? saysOwnCall(model) : model }, 'the page itself'))).replace(/<!-- -->/g, '')
+      const model = { ...signedInFrame('tile.baskets'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: [...(call ? [{ ...own, ...call }] : []), ...(second ? [{ ...own, ...second }] : [])] }, phone: { nav, person: 'w-1' } }
+      return renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: says ? saysOwnCall(model, 'c-1') : model }, 'the page itself'))).replace(/<!-- -->/g, '')
     }
     for (const path of ['/floor', '/floor/chat', '/floor/scan', '/floor/me', '/floor/board', '/floor/help']) {
       expect(at(path, {}), path).toMatch(/<button[^>]*>[^]*Help is called\. 3 min ago[^]*Sent to Tilde Demo[^]*<\/button>[^]*the page itself/)
@@ -115,8 +115,10 @@ describe('the head and the bar drawn', () => {
     expect(at('/floor', { comers: tilde(sentAt) })).toMatch(/data-tone="success"[^]*Tilde Demo is there\./)
     // Nobody has it: never a comfort.
     expect(at('/floor', { heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now/)
-    // The page that shows the call itself does not say it twice.
+    // The page that shows the call itself does not say it twice; another one of theirs stays, and with two of them each says its place.
     expect(at('/floor/help', {}, true)).not.toContain('Help is called')
+    expect(at('/floor/help', { id: 'c-2' }, true)).toContain('Help is called')
+    expect(at('/floor', {}, false, { id: 'c-2', place: 'Packing' })).toMatch(/SEW-01 · Sewing 1: Sent to Tilde Demo[^]*Packing: Sent to Tilde Demo/)
   })
 
   it('their own call for a person hurt that the office has not yet is said on every page, first, also when nobody else calls them', () => {

@@ -156,8 +156,9 @@ export interface FloorFrameViewProps {
   children?: ReactNode
 }
 
-/** The frame of a page that shows the person's own call for a person hurt itself: not said twice. */
-export const saysOwnCall = (frame: FrameModel): FrameModel => (frame.calls ? { ...frame, calls: { ...frame.calls, own: [] } } : frame)
+/** The frame of a page that shows this call for a person hurt of theirs itself: not said twice; their other ones are. */
+export const saysOwnCall = (frame: FrameModel, callId: string | null): FrameModel =>
+  frame.calls && callId !== null ? { ...frame, calls: { ...frame.calls, own: (frame.calls.own ?? []).filter((call) => call.id !== callId) } } : frame
 
 export function FloorFrameView({ frame, onFrame, actions, lead, children }: FloorFrameViewProps) {
   const t = useT('floor')
@@ -261,7 +262,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const end =
     frame.pad && frame.deviceHurt ? (
       <>
-        <DeviceHurtSaid hurt={frame.deviceHurt.hurt} />
+        <DeviceHurtSaid hurt={frame.deviceHurt.hurt} onOpen={() => send({ type: 'help', open: true })} />
         <FloorButton size="sm" variant="danger" icon={<ShieldAlert />} aria-haspopup="dialog" aria-expanded={Boolean(frame.helpOpen)} onClick={() => send({ type: 'help', open: true })}>
           {t('frame.help')}
         </FloorButton>

@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { isPerPersonCode, placeLocaleOf, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeLocaleOf, placeOfStation, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
 import { hereSince, hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -433,6 +433,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       // person hurt is since is told as their words are.
       station: { id: row.station.id, ...withCaller(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
+      /** The place of the call alone, in the reader's language: its station, or what was said; null: not said yet. */
+      where: said ? said.place : placeOfStation(row.station),
       calledBy: callers && health && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       emergency: row.perPerson ? (numbers.get(row.siteId) ?? null) : null,
       ring: row.perPerson ? { count: row.rungCount, comingAt: iso(row.comers.at(-1)?.comingAt ?? null), here: row.comers.some((comer) => hereSince(row, comer) !== null), rings: ringing.has(row.id) } : null,

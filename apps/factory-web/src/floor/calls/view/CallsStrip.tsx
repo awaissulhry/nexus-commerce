@@ -57,7 +57,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
     <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
       {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
-        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
+        <CallCard key={call.id} call={call} others={call.hurt && !call.closed ? shown.filter((one) => one.hurt && !one.closed && one.id !== call.id) : NO_OTHERS} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
       ))}
       {more > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
@@ -68,9 +68,10 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
   )
 }
 
+const NO_OTHERS: readonly CallForMe[] = []
 const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, withThem: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
 
-function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; now: number; number: string; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; /** The other open calls for a person hurt: perhaps the same person. */ others: readonly CallForMe[]; now: number; number: string; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -106,6 +107,14 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, o
         {call.hurt ? <NumberLine number={number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
         {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
+        {others.map((one) => {
+          const since = agoOf(minutesSince(one.sentAt, now))
+          return (
+            <p key={one.id} className="fw-call-state">
+              {t('otherCall', { place: placeName(one) ?? t('place.UNKNOWN'), ago: since.count === 0 ? t('now') : t(since.key, { count: since.count }) })}
+            </p>
+          )
+        })}
         {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
         {asks ? (
           <p className="fw-call-state" role="alert">

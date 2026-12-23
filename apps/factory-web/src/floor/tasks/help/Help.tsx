@@ -5,6 +5,7 @@ import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { saysOwnCall, type FrameAction } from '../../frame/view/FloorFrameView'
+import { useSamePerson } from '../../calls/same'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -40,6 +41,7 @@ import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
  * it on that call (follow.ts), and Back leads to where the red button is.
  */
 
+const NO_CALLS: readonly HelpCall[] = []
 const REREAD_MS = 20_000
 const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung', 'help_call_type.changed'])
 
@@ -168,6 +170,9 @@ export function FloorHelp() {
   const shownStation = useMemo(() => (station ? { ...station.value, tiles: station.value.tiles.map((tile) => ({ ...tile, open: heldBy(tile, now) })) } : null), [station, now])
   const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
 
+  // Two open calls for a person hurt: the newer one's card asks if it is the same person (calls/same.ts).
+  const same = useSamePerson({ api, open: station?.value.open ?? NO_CALLS, shownId: step.kind === 'call' ? step.callId : null, online, reread: read, onShow: (callId) => setStep({ kind: 'call', callId }) })
+
   // The machines of the station this person stands at: only who may report one, read once when the page opens (no answer: the picture calls).
   const [machines, setMachines] = useState<readonly StationMachine[]>([])
   const reports = me?.permissions.includes('plant.report') ?? false
@@ -251,17 +256,17 @@ export function FloorHelp() {
     router.push(TASK_ROUTES.incident)
   }
 
-  const press = async (typeId: string) => {
+  const press = async (typeId: string, another = false) => {
     // A person hurt can call also while nothing could be read here.
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId) ?? (typeId === HURT_TILE.type.id ? HURT_TILE : undefined)
     if (!tile) return
-    const what = tilePress(tile, queued, new Date())
+    const what = another ? ({ kind: 'send' } as const) : tilePress(tile, queued, new Date())
     feedback('success')
     // A person hurt who presses again is heard again: the press always goes out.
     if (what.kind === 'open' && tile.type.code !== SAFETY_CODE) return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
     try {
-      const item = await queue.enqueue(CALL_SEND, sendPayload(tile.type))
+      const item = await queue.enqueue(CALL_SEND, { ...sendPayload(tile.type), ...(another ? { another: true } : {}) })
       setStep({ kind: 'queued', clientEventId: item.clientEventId, typeId, ticks: 'saved', refusal: null })
     } catch {
       feedback('error')
@@ -390,6 +395,8 @@ export function FloorHelp() {
         return
       case 'cancel':
         return void close('CANCELLED')
+      case 'another':
+        return void press(HURT_TILE.type.id, true)
       case 'details':
         if (shown.kind === 'call') {
           detailsKey.current = null
@@ -436,7 +443,6 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  const says = step.kind === 'call' || step.kind === 'queued' || step.kind === 'closed'
   const onOwn = (action: FrameAction) => (action.type === 'call-own' ? setStep({ kind: 'call', callId: action.callId }) : onFrame(action))
-  return <HelpView model={{ frame: says ? saysOwnCall(frame) : frame, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onOwn} />
+  return <HelpView model={{ frame: saysOwnCall(frame, step.kind === 'call' ? step.callId : null), same, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onOwn} />
 }

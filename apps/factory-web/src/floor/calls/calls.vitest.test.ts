@@ -84,8 +84,8 @@ describe('somebody calls me', () => {
   })
 
   it('called again from a phone whose department was picked before: the station, and under it where they may be too', () => {
-    const html = draw([hurt('h', { place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })])
-    expect(html).toMatch(/At SEW-01 · Sewing 1<[^]*Called again from a phone: maybe near Packing/)
+    const html = draw([hurt('h', { place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Who called is near Packing now' } })])
+    expect(html).toMatch(/At SEW-01 · Sewing 1<[^]*Who called is near Packing now/)
   })
 
   it('they called again after I said that I am there: it asks me to say it anew, and sounds for me too', () => {

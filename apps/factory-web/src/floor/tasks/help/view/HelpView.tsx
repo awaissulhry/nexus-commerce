@@ -32,7 +32,10 @@ import { helpOffer, type CallOffer, type PictureTile } from '../six'
 import { SixPictures } from './SixPictures'
 import { askReasons, asksPlace, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
+import { AnotherPerson } from '../../../calls/view/AnotherPerson'
 import { ComingLines } from '../../../calls/view/ComingLines'
+import { SamePerson } from '../../../calls/view/SamePerson'
+import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -55,7 +58,7 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
  *   Where are you?    asked on the call's own card AFTER it went out, only when its sender stood at no station: one tap
  *   Your call         type, sent time, the elapsed time big, who acknowledged ("Paolo · Line 1 team · on the way")
  *   Who is coming     Sent → Seen → On the way → Solved, with times
- *   By mistake        takes the call back in one press while nobody comes; with somebody on the way it asks first
+ *   By mistake        takes the call back in one press while nobody comes; with somebody on the way, or for a person hurt, it asks first
  *   A photo, say it   put on the open call (they need the network: the call is out already)
  *   Add details       words added to the open call (call first, explain after); the photo held with its reason. A material
  *                     call asks why (a reason tile), then how much, each its own screen (B-W2b-81; MES-137)
@@ -85,6 +88,8 @@ interface Refusal {
 }
 
 export interface HelpViewModel {
+  /** Their two open calls for a person hurt: is it one person? */
+  readonly same?: SamePersonModel | null
   readonly frame: FrameModel
   readonly online: boolean
   /** The emergency number of the site. */
@@ -109,6 +114,8 @@ export interface HelpViewModel {
 export type HelpAction =
   | { type: 'tile'; typeId: string }
   | { type: 'hurt' }
+  /** Another person is hurt: a call of its own. */
+  | { type: 'another' }
   | { type: 'danger' }
   | { type: 'picture'; tile: PictureTile<CallOffer> }
   /** The machine that stands; the tag; none of the list: the call without a machine. */
@@ -335,8 +342,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
         break
       }
-      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} departments={model.departments ?? []} send={send} t={t} locale={locale} time={time} />
-      actions = [backAction, { label: t('action.mistake'), icon: <X />, variant: 'secondary', onPress: () => send({ type: comingOf(call) ? 'askCancel' : 'cancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
+      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} departments={model.departments ?? []} same={model.same} send={send} t={t} locale={locale} time={time} />
+      actions = [backAction, { label: t('action.mistake'), icon: <X />, variant: 'secondary', onPress: () => send({ type: comingOf(call) || isPerPersonCode(call.type.code) ? 'askCancel' : 'cancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
       break
     }
 
@@ -500,7 +507,7 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
 }
 
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
-function CallCard({ call, step, asOf, online, number, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+function CallCard({ call, step, asOf, online, number, departments, same, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; same?: SamePersonModel | null | undefined; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
   const tc = useT('floor-calls')
@@ -517,6 +524,7 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
       {/* The line above says the number itself while nobody has answered. */}
       {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
+      {same ? <SamePerson model={same} online={online} /> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard
         icon={callIcon(call.type)}
@@ -562,6 +570,7 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
             {tc('callAgain')}
           </FloorButton>
         ) : null}
+        {call.type.code === HURT_TILE.type.code ? <AnotherPerson sentAt={call.sentAt} onPress={() => send({ type: 'another' })} /> : null}
         <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={online ? null : t('media.held')} onClick={() => send({ type: 'media', media: 'PHOTO' })}>
           {t('action.photo')}
         </FloorButton>

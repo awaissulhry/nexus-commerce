@@ -271,7 +271,7 @@ export function photoHeld(input: { readonly online: boolean; readonly count: num
 export function hurtCallOf(station: Pick<HelpStation, 'open'> | null, now: Date, sentId: string | null = null): HelpCall | null {
   // The one this screen sent, by its id: a call that names nobody holds the button only for a moment, its sender still says where they are.
   // An old one that nobody closed is never "help is called" of today: the red button is there, and its press is a new call.
-  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
+  return station?.open.find((call) => call.id === sentId) ?? station?.open.findLast((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
 }
 
 /** The site's own kind for a person hurt, for its name on the button; null: the site has none, or nothing is read yet. */

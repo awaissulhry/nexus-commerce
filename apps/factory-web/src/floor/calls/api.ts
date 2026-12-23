@@ -42,6 +42,8 @@ const ownHurt = z.object({
   id: z.string(),
   status: z.enum(CALL_STATUSES),
   sentAt: z.string(),
+  /** Where the call is; null: not said yet. They may have called for two people. */
+  place: z.string().nullable().default(null),
   heard: heardSchema.nullable(),
   seenBy: z.string().nullable(),
   comers: z.array(z.object({ by: z.object({ kind: z.enum(['USER', 'WORKER']), name: z.string().nullable() }).nullable(), at: z.string(), here: z.string().nullable() })),
