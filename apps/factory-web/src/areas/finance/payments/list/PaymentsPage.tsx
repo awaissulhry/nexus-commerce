@@ -166,7 +166,7 @@ function PaymentsContainer() {
 
   // `?new=1` (`&invoice=`, `&party=`): "Money came in" opens with what the address names; its close takes them out of the address.
   const cameIn = useCameIn({
-    onBooked: () => void load(),
+    onBooked: () => load(),
     onClose: () => {
       if (params?.get('new')) router.replace(pathname, { scroll: false })
     },
