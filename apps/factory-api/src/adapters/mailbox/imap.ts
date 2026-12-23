@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net'
-import { fieldOf, isReturnWriter, mailIdsIn, readReturnReport, type ReturnReport } from '@nexus/factory-domain/email/returned'
-import type { ReturnedAsk, ReturnedLetters } from '../../platform/email-out/port'
+import { fieldOf, isOwnWriter, isReturnWriter, readReturnReport, returnedMailId } from '@nexus/factory-domain/email/returned'
+import type { ReturnedAsk, ReturnedLetter, ReturnedLetters } from '../../platform/email-out/port'
 
 /**
  * One look into the factory's own mailbox for letters that say "this mail did not arrive" (RFC 3501, no npm package). THE WALL:
@@ -11,7 +11,8 @@ import type { ReturnedAsk, ReturnedLetters } from '../../platform/email-out/port
  *   whose        the mail service itself is asked for letters of a mail server (mailer-daemon, postmaster) of the last days, so no
  *                other letter's number is even known here
  *   ours         of such a letter first only its writer, its kind and the number of the mail it is about; the kinds of its parts only
- *                when it is a report at all. Is that mail not one of ours, the letter is left: the app never learns more of it (a letter somebody wrote by hand can come back too)
+ *                when it is a report at all. ONE number decides, the mail that came back itself (factory-domain returnedMailId): is it not one of
+ *                ours, the letter is left, also when the conversation began with a mail of ours. The app never learns more of it
  *   what         of ours only the report (`message/delivery-status`): never the subject, the words, or the mail that came back
  *   kept         which mail, which address, which code. No answer of the mail service is logged, kept or thrown
  */
@@ -24,7 +25,7 @@ const ALLOWED: readonly RegExp[] = [
   /^UID FETCH \d+ \(UID BODY\.PEEK\[HEADER\.FIELDS \(FROM CONTENT-TYPE IN-REPLY-TO REFERENCES\)\]\)$/,
   /^UID FETCH \d+ \(UID BODY\.PEEK\[2\.MIME\] BODY\.PEEK\[3\.MIME\]\)$/,
   /^UID FETCH \d+ \(UID BODY\.PEEK\[3\.HEADER\.FIELDS \(MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID\)\]\)$/,
-  /^UID FETCH \d+ \(UID BODY\.PEEK\[2\]<0\.32768>\)$/,
+  /^UID FETCH \d+ \(UID BODY\.PEEK\[HEADER\.FIELDS \(FROM AUTHENTICATION-RESULTS\)\] BODY\.PEEK\[2\]<0\.32768>\)$/,
   /^LOGOUT$/,
 ]
 
@@ -46,6 +47,8 @@ export interface ImapVisit {
   readonly host: string
   readonly port: number
   readonly login: { readonly user: string; readonly password: string }
+  /** How this mail service's own letters are known (RETURN_SERVERS). */
+  readonly own: { readonly domain: string; readonly checks: string }
   readonly ask: ReturnedAsk
   readonly signal: AbortSignal
   /** The encrypted connection to the server (smtp.ts: DNS without our side, a good certificate). */
@@ -179,24 +182,29 @@ function partsOf(said: Said, uid: number): Map<string, string> | null {
 
 const HEAD = 'HEADER.FIELDS (FROM CONTENT-TYPE IN-REPLY-TO REFERENCES)'
 const INNER = '3.HEADER.FIELDS (MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID)'
+const CHECKED = 'HEADER.FIELDS (FROM AUTHENTICATION-RESULTS)'
 const kindOf = (mime: string): string => fieldOf(mime, 'content-type').toLowerCase().split(';')[0]!.trim()
 
-/** One letter: its report when it is about one of our mails, else whose it is not. */
-async function letter(talk: Talk, uid: number, ask: ReturnedAsk): Promise<{ readonly ids: readonly string[]; readonly report: ReturnReport } | 'STRANGER' | 'NO_REPORT'> {
-  const part = async (name: string, cut = '') => partsOf(await talk.say(`UID FETCH ${uid} (UID BODY.PEEK[${name}]${cut})`), uid)?.get(name) ?? ''
-  const head = await part(HEAD)
-  if (!isReturnWriter(fieldOf(head, 'from')) || kindOf(head) !== 'multipart/report') return 'NO_REPORT'
-  const kinds = partsOf(await talk.say(`UID FETCH ${uid} (UID BODY.PEEK[2.MIME] BODY.PEEK[3.MIME])`), uid)
-  if (kindOf(kinds?.get('2.MIME') ?? '') !== 'message/delivery-status') return 'NO_REPORT'
-  let ids = mailIdsIn(head, ['in-reply-to', 'references'])
-  let ours = ids.length > 0 && (await ask.ours(ids))
-  if (!ours && kindOf(kinds?.get('3.MIME') ?? '') === 'message/rfc822') {
-    // Not every mail server names the mail in its own head: the number of the mail that is inside, and no other line of it.
-    ids = mailIdsIn(await part(INNER))
-    ours = ids.length > 0 && (await ask.ours(ids))
+/** "Too much, later" in the middle of a letter: this look ends before it, and the next one begins with it. */
+class NotNow extends Error {}
+
+/** One letter: its report when the ONE mail it is about is ours, else whose it is not. */
+async function letter(talk: Talk, uid: number, ask: ReturnedAsk, own: ImapVisit['own']): Promise<ReturnedLetter | 'STRANGER' | 'NO_REPORT'> {
+  const parts = async (asked: string) => {
+    const said = await talk.say(`UID FETCH ${uid} (UID ${asked})`)
+    if (said.no) throw new NotNow()
+    return partsOf(said, uid)
   }
-  if (!ours) return 'STRANGER'
-  return { ids, report: readReturnReport(await part('2', '<0.32768>')) }
+  const head = (await parts(`BODY.PEEK[${HEAD}]`))?.get(HEAD) ?? ''
+  if (!isReturnWriter(fieldOf(head, 'from')) || kindOf(head) !== 'multipart/report') return 'NO_REPORT'
+  const kinds = await parts('BODY.PEEK[2.MIME] BODY.PEEK[3.MIME]')
+  if (kindOf(kinds?.get('2.MIME') ?? '') !== 'message/delivery-status') return 'NO_REPORT'
+  // The number of the mail inside, and no other line of it; without one, the number the letter answers.
+  const inside = kindOf(kinds?.get('3.MIME') ?? '') === 'message/rfc822' ? ((await parts(`BODY.PEEK[${INNER}]`))?.get(INNER) ?? '') : null
+  const mailId = returnedMailId(head, inside)
+  if (mailId === null || !(await ask.ours(mailId))) return 'STRANGER'
+  const said = await parts(`BODY.PEEK[${CHECKED}] BODY.PEEK[2]<0.32768>`)
+  return { mailId, own: isOwnWriter(said?.get(CHECKED) ?? '', own), report: readReturnReport(said?.get('2') ?? '') }
 }
 
 /** Looks once: which of our mails came back since the last look. */
@@ -230,15 +238,21 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
       .filter((uid) => Number.isInteger(uid) && uid >= from)
       .sort((a, b) => a - b)
       .slice(0, LETTERS_A_LOOK)
-    const out = { reports: [] as { ids: readonly string[]; report: ReturnReport }[], strangers: 0, others: 0 }
+    const out = { reports: [] as ReturnedLetter[], strangers: 0, others: 0 }
+    let done = 0
     for (const uid of uids) {
-      const one = await letter(talk, uid, ask)
+      const one = await letter(talk, uid, ask, visit.own).catch((error: unknown) => {
+        if (error instanceof NotNow) return null
+        throw error
+      })
+      if (one === null) break
+      done++
       if (one === 'STRANGER') out.strangers++
       else if (one === 'NO_REPORT') out.others++
       else out.reports.push(one)
     }
     await talk.say('LOGOUT').catch(() => null)
-    return { ...out, letters: uids.length, at: { validity, uid: uids.at(-1) ?? from - 1 } }
+    return { ...out, letters: done, at: { validity, uid: uids[done - 1] ?? from - 1 } }
   } catch (error) {
     if (error instanceof ImapError) throw error
     throw new ImapError(step, `${step}: ${(error as NodeJS.ErrnoException).code ?? 'failed'}`, (error as NodeJS.ErrnoException).code ?? 'OTHER')

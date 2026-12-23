@@ -213,10 +213,15 @@ export function deliveryStateOf(status: OutboundStatus, bounceKind: BounceKind |
 }
 
 /** The task a bounce makes for the person who sent the mail, in their language (the task keeps its words as made). */
-export function bounceTaskWords(locale: string | null | undefined, facts: { readonly kind: BounceKind; readonly subject: string; readonly record: string | null }): { readonly title: string; readonly description: string } {
+export function bounceTaskWords(locale: string | null | undefined, facts: { readonly kind: BounceKind; readonly subject: string; readonly record: string | null; /** PERMANENT: no mail goes to the address any more. False: only another mail server said it, and a person decides. */ readonly blocked?: boolean }): { readonly title: string; readonly description: string } {
   const subject = facts.subject.slice(0, 120)
   const english = (locale ?? '').toLowerCase().startsWith('en')
   const where = facts.record ? (english ? ` (${facts.record})` : ` (${facts.record})`) : ''
+  if (facts.kind === 'PERMANENT' && facts.blocked === false) {
+    return english
+      ? { title: `Mail came back: ${subject}${where}`.slice(0, 200), description: 'A mail server says that the address does not work. It is not blocked. Ask the customer or supplier: is the address wrong, correct the contact and send the mail again. Is it right, nothing is to do. Under Settings, Connections, “Mails that did not go” somebody can block it with one press.' }
+      : { title: `Mail tornata indietro: ${subject}${where}`.slice(0, 200), description: 'Un server di posta dice che l’indirizzo non funziona. Non è bloccato. Chiedi al cliente o al fornitore: se l’indirizzo è sbagliato, correggi il contatto e manda di nuovo la mail. Se è giusto, non c’è niente da fare. In Impostazioni, Connessioni, «Email non partite» si può bloccare con un tocco.' }
+  }
   if (facts.kind === 'PERMANENT') {
     return english
       ? { title: `Mail bounced: ${subject}${where}`.slice(0, 200), description: 'The receiving server says the address does not take mail; it is blocked for every later mail. Check the address with the customer or supplier, correct the contact, and send the mail again.' }

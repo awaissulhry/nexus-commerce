@@ -213,6 +213,8 @@ export class MadeUpMailbox {
   validity = 7
   /** The number of the first letter; the next ones count on. */
   first = 101
+  /** The letter at which it says "too much, later". */
+  noAt: number | null = null
   /** The answer to a sign-in that is refused. */
   signInRefusal = 'NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)'
   readonly #server: Server
@@ -234,6 +236,7 @@ export class MadeUpMailbox {
     this.opened.clear()
     this.letters = letters
     this.password = 'abcdefghijklmnop'
+    this.noAt = null
   }
 
   async stop(): Promise<void> {
@@ -297,6 +300,7 @@ export class MadeUpMailbox {
       }
       const fetch = /^UID FETCH (\d+) \(UID ((?:BODY\.PEEK\[[^\]]+\](?:<0\.\d+>)? ?)+)\)$/.exec(line)
       if (!fetch) return refuse()
+      if (Number(fetch[1]) === this.noAt) return say(`${tag} NO [THROTTLED] made up: too much, later\r\n`)
       const index = Number(fetch[1]) - this.first
       const raw = this.letters[index] ? crlf(this.letters[index]!.raw) : null
       if (raw === null) return say(`${tag} OK Success\r\n`)
@@ -327,15 +331,22 @@ export class MadeUpMailbox {
   }
 }
 
-/** A letter as a mail service writes it when a mail did not arrive (made up). `inside`: the mail that came back, as they send it along. */
-export function returnedLetter(about: { readonly mailId: string; readonly address: string; readonly code?: string; readonly action?: string; readonly diagnostic?: string; readonly from?: string; readonly named?: boolean; readonly words?: string; readonly inside?: string }): string {
-  const { mailId, address, code = '5.1.1', action = 'failed', from = 'Mail Delivery Subsystem <mailer-daemon@mail.example>', named = true } = about
+/**
+ * A letter as a mail service writes it when a mail did not arrive (made up), with the check it writes on top of its own; `from`: another
+ * server's. `inside`: the words of the mail that came back, as they send it along; `head`: other lines instead of the numbers.
+ */
+export function returnedLetter(about: { readonly mailId: string; readonly address: string; readonly code?: string; readonly action?: string; readonly diagnostic?: string; readonly from?: string; readonly named?: boolean; readonly words?: string; readonly inside?: string; readonly head?: string; readonly within?: 'mail' | 'nothing' }): string {
+  const { mailId, address, code = '5.1.1', action = 'failed', from = 'Mail Delivery Subsystem <mailer-daemon@googlemail.com>', named = true } = about
+  const own = about.from === undefined
   return `Delivered-To: orders@seed-a.example
+Authentication-Results: mx.google.com;
+       dkim=${own ? 'pass header.i=@googlemail.com' : 'none'};
+       dmarc=${own ? 'pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=googlemail.com' : 'none header.from=customer.example'}
 From: ${from}
 To: orders@seed-a.example
 Auto-Submitted: auto-replied
 Subject: Delivery Status Notification (Failure)
-${named ? `References: ${mailId}\nIn-Reply-To: ${mailId}\n` : ''}Message-ID: <${Math.random().toString(36).slice(2)}.GMR@mail.example>
+${about.head ?? (named ? `References: ${mailId}\nIn-Reply-To: ${mailId}\n` : '')}Message-ID: <${Math.random().toString(36).slice(2)}.GMR@mail.example>
 Content-Type: multipart/report; boundary="made-up-mark"; report-type=delivery-status
 
 --made-up-mark
@@ -355,7 +366,7 @@ Action: ${action}
 Status: ${code}
 Diagnostic-Code: smtp; ${about.diagnostic ?? `550-${code} made up`}
 
---made-up-mark
+${about.within === 'nothing' ? '' : `--made-up-mark
 Content-Type: message/rfc822
 
 Message-ID: ${mailId}
@@ -364,7 +375,7 @@ To: ${address}
 Subject: ${about.inside ?? 'Your order'}
 
 ${about.inside ?? 'The words of the mail that came back.'}
---made-up-mark--
+`}--made-up-mark--
 `
 }
 

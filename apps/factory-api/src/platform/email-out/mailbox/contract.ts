@@ -134,8 +134,9 @@ export const waitedContract = defineContract({ response: { 200: waitedView } })
 /** What became of the mail that carried a record's paper; null: no mail carried it. */
 export const paperMailView = output({
   id: id(),
-  /** CAME_BACK: why. */
+  /** CAME_BACK: why, and whether no mail goes to that address any more. */
   back: z.enum(RETURN_REASONS).nullable(),
+  blocked: z.boolean(),
   state: z.enum(['GOES', 'WAITS', 'WENT', 'NOT_GONE', 'NOT_SURE', 'CAME_BACK', 'STOPPED']),
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),

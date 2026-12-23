@@ -16,6 +16,7 @@ export const manifest = defineManifest({
   // B-W2a-41 (PLT-149): the delivery log (scopeWhere over the mail's company) and the tenant-wide blocked list.
   'GET /email/delivery': { audiences: ['office'], permission: 'email.delivery.view', scope: 'record' },
   // A mail that did not go, sent again: the log's reader who may send mail for its company (email.send, can() in the handler).
+  'POST /email/delivery/:mailId/block': { audiences: ['office'], permission: 'email.delivery.view', scope: 'record' },
   'POST /email/delivery/:mailId/stop': { audiences: ['office'], permission: 'email.delivery.view', scope: 'record' },
   'POST /email/delivery/:mailId/again': { audiences: ['office'], permission: 'email.delivery.view', scope: 'record' },
   'GET /email/blocked': { audiences: ['office'], permission: 'email.delivery.view', scope: 'tenant' },

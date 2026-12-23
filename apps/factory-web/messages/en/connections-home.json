@@ -397,7 +397,8 @@
     "let": "Mail may go to {address} again.",
     "sent_one": "1 is on its way.",
     "sent_other": "{count} are on their way.",
-    "sentSome": "{gone} of {count} are on their way. The others did not go: they stay in the list."
+    "sentSome": "{gone} of {count} are on their way. The others did not go: they stay in the list.",
+    "blocked": "No mail goes to this address any more."
   },
   "card": {
     "title": "Mail from {address}",
@@ -497,11 +498,13 @@
     "more": "Show more",
     "waits": "Waits",
     "empty": "Every mail left",
-    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox."
+    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox.",
+    "block": "Block this address"
   },
   "why": {
     "back": {
       "WRONG_ADDRESS": "It came back: the address does not work. It is blocked now.",
+      "WRONG_NOT_BLOCKED": "It came back: a mail server says that the address does not work. It is not blocked. Ask them.",
       "FULL": "It came back: the mailbox there is full. Send it again later, or call them.",
       "REFUSED": "It came back: their mail server did not take it. Reach them another way."
     },

@@ -44,15 +44,24 @@ export interface ReturnedAsk {
   readonly since: Date
   /** The last letter that was looked at; null: none yet. */
   readonly after: { readonly validity: number; readonly uid: number } | null
-  /** Is one of these Message-IDs a mail that WE sent from this mailbox? Nothing of a letter is read before this says yes. */
-  ours(mailIds: readonly string[]): Promise<boolean>
+  /** Is this the Message-ID of a mail that WE sent from this mailbox? Nothing of a letter's report is read before this says yes. */
+  ours(mailId: string): Promise<boolean>
   /** Only the practice mailbox asks it: what was sent lately, so that a made-up letter can come back. */
   sentLately(): Promise<readonly { readonly mailId: string; readonly addresses: readonly string[] }[]>
 }
 
+/** A letter about one of our mails. */
+export interface ReturnedLetter {
+  /** The one mail it is about. */
+  readonly mailId: string
+  /** The mail service itself wrote it (its own check says so); false: another server, or somebody who calls himself one. */
+  readonly own: boolean
+  readonly report: ReturnReport
+}
+
 /** What came back: the reports about our mails, and how many letters there were (counts only). */
 export interface ReturnedLetters {
-  readonly reports: readonly { readonly ids: readonly string[]; readonly report: ReturnReport }[]
+  readonly reports: readonly ReturnedLetter[]
   readonly letters: number
   /** Letters of a mail server about a mail that is not ours: left as they are. */
   readonly strangers: number

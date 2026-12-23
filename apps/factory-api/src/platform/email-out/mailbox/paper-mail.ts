@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { failureCodeOf } from '@nexus/factory-domain/email/mailbox'
 import { returnedWhyOf } from '@nexus/factory-domain/email/returned'
+import { normalizeAddress } from '@nexus/factory-domain/email/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOnThread } from '../../threads/records'
@@ -25,13 +26,14 @@ export async function paperMailOf(caller: CommandCaller, record: RecordRef): Pro
     const { scope } = await officeRecord(client, record)
     if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
     const outboundId = await carriedBy(client, record)
-    const mail = outboundId ? await client.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, status: true, bounceKind: true, failureCode: true, lastError: true, waitingFor: true, queuedAt: true, sentAt: true, failedAt: true, bouncedAt: true, complainedAt: true, withdrawnAt: true } }) : null
+    const mail = outboundId ? await client.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, to: true, cc: true, bcc: true, status: true, bounceKind: true, failureCode: true, lastError: true, waitingFor: true, queuedAt: true, sentAt: true, failedAt: true, bouncedAt: true, complainedAt: true, withdrawnAt: true } }) : null
     if (!mail) return null
     const code = mail.status === 'FAILED' ? failureCodeOf(mail) : null
     const at = mail.withdrawnAt ?? mail.failedAt ?? mail.complainedAt ?? mail.bouncedAt ?? mail.sentAt ?? mail.queuedAt
     const back = returnedWhyOf(mail)
     // A full mailbox over there, or a refusal: it did not arrive either.
-    return { id: mail.id, back, state: back && mail.status === 'SENT' ? 'CAME_BACK' : stateOf(mail.status, code, mail.waitingFor !== null), code, waitingFor: mail.waitingFor, at: toUtcIso(at) }
+    const blocked = back === 'WRONG_ADDRESS' && (await client.suppression.count({ where: { address: { in: [...mail.to, ...mail.cc, ...mail.bcc].map(normalizeAddress) }, liftedAt: null } })) > 0
+    return { id: mail.id, back, blocked, state: back && mail.status === 'SENT' ? 'CAME_BACK' : stateOf(mail.status, code, mail.waitingFor !== null), code, waitingFor: mail.waitingFor, at: toUtcIso(at) }
   })
 }
 

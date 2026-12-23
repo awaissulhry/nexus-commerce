@@ -91,7 +91,9 @@ export async function writtenForIn(db: Db, partyId: string | null, mail: Pick<Wr
   return [...known, ...at('USER', users).filter((user) => !known.some((contact) => contact.at === user.at))]
 }
 
-const placesOf = (mail: Pick<WrittenMail, 'to' | 'cc' | 'bcc'>) => (['to', 'cc', 'bcc'] as const).flatMap((field) => mail[field].map((address, index) => ({ at: `${field}/${index}`, address: normalizeAddress(address) })))
+/** The audit row that says at which places of a mail (`to/0`) a wrong address stood when it came back (returned.ts). */
+export const RETURNED_AT = 'email.cameBackAt'
+export const placesOf = (mail: Pick<WrittenMail, 'to' | 'cc' | 'bcc'>) => (['to', 'cc', 'bcc'] as const).flatMap((field) => mail[field].map((address, index) => ({ at: `${field}/${index}`, address: normalizeAddress(address) })))
 
 interface PersonNow {
   readonly at: string
