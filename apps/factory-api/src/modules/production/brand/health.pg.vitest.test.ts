@@ -310,6 +310,7 @@ describe('the keeper drops what the raise wrote (B-PR-17 planKeep, pure)', () =>
     stage: 'PREPARING',
     stageSet: null, // B-MS-004: no stage set by hand
     handFloor: null, // B-SC-003
+    farthestStage: null,
     health: 'ON_TRACK',
     healthSet: 'AT_RISK',
     healthReasonCode: 'CAPACITY',
