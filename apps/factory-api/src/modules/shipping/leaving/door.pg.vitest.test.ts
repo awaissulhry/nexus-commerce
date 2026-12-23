@@ -562,6 +562,14 @@ describe('"It left"', () => {
       const typed = await byCourier()
       await w.force(`UPDATE "Shipment" SET "manualTrackingNumber" = 'SEED-1' WHERE id = $1`, [typed])
       expect((await ship(typed)).status).toBe(200)
+      const ofBox = await byCourier()
+      await w.force(`UPDATE "Parcel" SET "manualTrackingNumber" = 'SEED-2' WHERE "shipmentId" = $1`, [ofBox])
+      expect((await ship(ofBox)).status).toBe(200)
+      // First to our own warehouse: the label the customer gave is for the way after that.
+      const { id: first } = await packed({ ourWarehouse: true })
+      await w.force(`UPDATE "Shipment" SET "transportBy" = 'CARRIER', "carrierName" = 'Seed Express', "carrierCode" = 'seed' WHERE id = $1`, [first])
+      await w.force(`UPDATE "ShipmentWarehouseLeg" SET "customerLabelFileId" = $2 WHERE "shipmentId" = $1`, [first, newId()])
+      expect(asks(await ship(first))).toEqual([MISSING])
       // The account is paused: nothing can be bought, so nothing is asked.
       await w.force(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE id = $1`, [account])
       expect((await ship(await byCourier())).status).toBe(200)

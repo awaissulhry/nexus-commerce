@@ -74,14 +74,15 @@ export async function boxesWithoutCourierLabel(db: CommandTx, shipment: Pick<Shi
   if (shipment.transportBy !== 'CARRIER') return 0
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { integrationAccountId: true, testMode: true } })
   if (settings?.testMode !== false) return 0
-  const header = await db.shipment.findUnique({ where: { id: shipment.id }, select: { integrationAccountId: true, manualTrackingNumber: true } })
-  if (!header || header.manualTrackingNumber) return 0
+  const header = await db.shipment.findUnique({ where: { id: shipment.id }, select: { integrationAccountId: true } })
+  // One box with a number typed by hand: no label is bought beside it.
+  if (!header || (await bookedByHand(db, shipment.id))) return 0
   const accountId = await carrierAccountIdOf(db, { ...shipment, integrationAccountId: header.integrationAccountId }, settings.integrationAccountId)
   const account = accountId ? await db.integrationAccount.findUnique({ where: { id: accountId }, select: { provider: true, companyId: true, status: true } }) : null
   if (!account || account.provider !== 'SENDCLOUD' || account.companyId !== shipment.companyId || account.status === 'PAUSED' || account.status === 'DISABLED') return 0
-  const boxes = await db.parcel.findMany({ where: { shipmentId: shipment.id, manualTrackingNumber: null }, select: LABEL_PARCEL_SELECT })
+  const boxes = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: LABEL_PARCEL_SELECT })
   const without = boxes.filter((box) => !isLabelled(labelParcelOf(box))).length
-  return without > 0 && (await givenLabelIds(db, shipment)).length > 0 ? 0 : without
+  return without > 0 && (await givenLabelIds(db, shipment, true)).length > 0 ? 0 : without
 }
 
 /**
