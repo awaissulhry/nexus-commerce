@@ -222,6 +222,15 @@ export async function ok(browser: Browser | Person, method: Method, url: string,
 /** A fresh step-up (TOTP) for the person's next signing act. */
 export const stepped = (world: World, who: Person) => stepUp(world.h, who.browser, who.secret)
 
+/** Labels that were printed after the check: who packs has the garments in the hands, and says of every one "The labels are on and good". */
+export async function labelsLookedAt(who: Parameters<typeof ok>[0], workOrderId: string, garments: number): Promise<void> {
+  const owed = () => ok(who, 'GET', `/production/serials/owed?workOrderId=${workOrderId}`)
+  const before = await owed()
+  expect(before).toMatchObject({ total: 0, toLook: garments })
+  for (const line of before.lines as { workOrderSizeId: string; toLook: number }[]) await ok(who, 'POST', '/production/serials/owed/looked', { workOrderSizeId: line.workOrderSizeId, quantity: line.toLook })
+  expect(await owed()).toMatchObject({ total: 0, toLook: 0 })
+}
+
 /** A browser for a one-off link (the customer, the supplier): the token travels in `x-factory-link`, never a cookie. */
 export function linkBrowser(world: World, token: string) {
   const browser = new Browser(world.h.app)

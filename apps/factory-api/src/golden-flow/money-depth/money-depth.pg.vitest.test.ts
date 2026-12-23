@@ -11,7 +11,7 @@ import type { SearchIndexer } from '../../platform/search/indexer'
 import { indexNewTenants } from '../../platform/search/indexing'
 import { runSdiPoll } from '../../modules/invoicing/sdi/poll'
 import { runTrackingPoll } from '../../modules/shipping/labels/poll'
-import { admin, announce, floorWorker, linkBrowser, linkTokenSentTo, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
+import { admin, announce, floorWorker, labelsLookedAt, linkBrowser, linkTokenSentTo, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
 import { assertEveryHandler, everyHandler, searchIndexers, settler } from '../daily/testing/day'
 
 /**
@@ -518,6 +518,7 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
       keep(release.id)
     }
     await settle()
+    await labelsLookedAt(G.tablets.PACKING, G.wo.id, PIECES)
     for (const bundle of G.bundles as Json[]) await done('PACKING', bundle)
     expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: true })
     const completed = (await ok(P.planner, 'POST', `/production/work-orders/${G.wo.id}/complete`, {})).workOrder
