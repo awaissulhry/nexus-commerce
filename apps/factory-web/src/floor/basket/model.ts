@@ -207,8 +207,11 @@ export type Dock =
    * It waits for its final inspection (a page of its own): the inspection writes its Done, so none stands here. `pause`: who works on it may pause.
    */
   | { readonly kind: 'inspection'; readonly pause: boolean }
-  /** No good piece is left in it: nothing to start or to finish. Who works on it may pause; a wrong count is the team leader's. */
-  | { readonly kind: 'empty'; readonly pause: boolean }
+  /**
+   * Nothing to start or to finish here, and why. noGoodPiece: none is left in it (a wrong count is the team leader's). signAgain: it came back to the
+   * check, and only who checks signs it. Who works on it may pause.
+   */
+  | { readonly kind: 'stop'; readonly why: 'noGoodPiece' | 'signAgain'; readonly pause: boolean }
   /** Checked, and its release waits (the page says what for): on to the next basket. */
   | { readonly kind: 'nextBasket' }
 
@@ -256,7 +259,8 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (view.inspection === 'WAITS') return { kind: 'inspection', pause: view.work.state === 'WORKING' && (view.work.mine || leader) }
   // Past its check by hand: Packing does not take it (the page says where it goes).
   if (view.inspection === 'NOT_CHECKED') return { kind: 'none' }
-  if (garmentsHere(view.basket) === 0) return { kind: 'empty', pause: view.work.state === 'WORKING' && (view.work.mine || leader) }
+  const stop = garmentsHere(view.basket) === 0 ? 'noGoodPiece' : view.inspection === 'SIGN' ? 'signAgain' : null
+  if (stop) return { kind: 'stop', why: stop, pause: view.work.state === 'WORKING' && (view.work.mine || leader) }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
     // owr-s5-17 (F) → owr-s5-41 (full list row 5, the Owner's yes of 2026-12-02; look W-6 `otherpaused`; P/fplus.js:137 floorDock,

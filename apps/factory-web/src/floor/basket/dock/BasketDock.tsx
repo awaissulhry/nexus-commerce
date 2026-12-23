@@ -143,8 +143,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       )
       if (!model.inspects) note = { words: tb('dock.waitsInspection') }
       break
-    case 'empty':
-      note = { words: tb('dock.noGoodPiece'), tone: 'warning' }
+    case 'stop':
+      note = { words: tb(`dock.${dock.why}`), tone: 'warning' }
       two = dock.pause
       row = (
         <>
@@ -153,7 +153,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
               {fw('dock.pause')}
             </FloorButton>
           ) : null}
-          {ask}
+          {dock.why === 'noGoodPiece' ? ask : null}
         </>
       )
       break

@@ -44,6 +44,10 @@
       "fix": "Qui non c’è niente da premere. Chi lo controlla apre Collaudo finale.",
       "open": "Apri Collaudo finale"
     },
+    "SIGN_AGAIN": {
+      "message": "{code} è tornato alla Qualità.",
+      "fix": "Apri la sua pagina: chi lo controlla spunta i punti e firma di nuovo."
+    },
     "NOT_CHECKED": {
       "message": "{code} non è ancora controllato.",
       "fix": "Portalo prima alla Qualità. Si imballa dopo il controllo."

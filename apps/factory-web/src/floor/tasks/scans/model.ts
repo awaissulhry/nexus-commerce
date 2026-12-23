@@ -392,6 +392,7 @@ export type CorrectionReason = (typeof CORRECTION_REASONS)[number]
 export const KNOWN_REFUSALS = [
   // a product with a final inspection on a page of its own
   'WAITS_INSPECTION',
+  'SIGN_AGAIN',
   'NOT_CHECKED',
   'REPLACED',
   'VOIDED',

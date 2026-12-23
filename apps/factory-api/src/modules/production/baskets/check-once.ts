@@ -293,6 +293,8 @@ async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['s
     timeZone: seen.timeZone,
     track: undefined,
     officeCheck: context.audience === 'office',
+    // Its check is signed below, in the same command.
+    inspected: true,
   })
   // Every garment of the basket is looked at: the sample is the lot, and no defect is accepted.
   const opened = await openInCommand(

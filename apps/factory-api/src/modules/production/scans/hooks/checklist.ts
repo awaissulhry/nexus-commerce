@@ -2,7 +2,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
-import { notCheckedRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
+import { notCheckedRefusal, signAgainRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
 import type { ScanOperation, ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandTools } from '../../../../core/command'
@@ -36,7 +36,7 @@ export async function checklistHoldInCommand(
     readonly moves: readonly MoveFact[]
     /** Entered for a person by a team leader or the office: the kit's reason, when one was given. */
     readonly hand: { readonly override: OverrideInput | undefined } | null
-    /** The final inspection itself writes this Done (baskets/passed-lot.ts). */
+    /** The final inspection itself writes this Done (baskets/passed-lot.ts), or the check signed in the same press (baskets/check-once.ts). */
     readonly inspected?: boolean | undefined
   },
 ): Promise<void> {
@@ -67,6 +67,7 @@ type AtStep = { readonly workOrder: { readonly id: string; readonly styleId: str
 async function inspectionRefusal(db: Reader, at: AtStep, way: CheckWay | null): Promise<ScanRefusal | null> {
   const state = await inspectionStateOf(db, { workOrder: at.workOrder, bundleId: at.bundleId, route: at.route, operationId: at.operationId, way })
   if (state === 'WAITS') return waitsForInspectionRefusal(at.bundleCode)
+  if (state === 'SIGN') return signAgainRefusal(at.bundleCode)
   return state === 'NOT_CHECKED' ? notCheckedRefusal(at.bundleCode) : null
 }
 

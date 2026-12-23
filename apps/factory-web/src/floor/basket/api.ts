@@ -247,8 +247,8 @@ export const basketReadSchema = z.object({
   /** Optional (no default): an older server, or a reader who may not read inspections. */
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
-  /** Its product is checked by a final inspection on a page of its own: it WAITS for it here, or it is NOT_CHECKED behind the quality step. */
-  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable().optional(),
+  /** Its product is checked by a final inspection on a page of its own: it WAITS for it here, or it is NOT_CHECKED behind the quality step. SIGN: it came back to the check, and this reader may not sign it. */
+  inspection: z.enum(['WAITS', 'SIGN', 'NOT_CHECKED']).nullable().optional(),
   /** Another team's, and this person helps that team today. */
   helpsTeam: z.boolean().optional(),
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),

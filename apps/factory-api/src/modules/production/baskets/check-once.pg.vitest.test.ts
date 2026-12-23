@@ -1159,7 +1159,7 @@ describe('who checks one basket after the other types the PIN once in ten minute
 
   beforeAll(async () => {
     await addLot('QUICK', ['H42'])
-    await sewnOrder('quick', await salesOrderLine(15, 'SO-QUICK'), 5, 'H42')
+    await sewnOrder('quick', await salesOrderLine(16, 'SO-QUICK'), 6, 'H42')
     const [one, two, three, four] = BASKETS.quick as [Json, Json, Json, Json]
     for (const basket of [one, two, three]) await tickAll(basket)
     await tickAll(four, ['ZIPS'])
@@ -1258,6 +1258,30 @@ describe('who checks one basket after the other types the PIN once in ten minute
     expect(await reportsOf(five, 'quick')).toBe(1)
     expect((await basketRead(bench, five)).inspection).toBeNull()
     expect(await packed('quick', five)).not.toBe('refusal/NOT_CHECKED')
+  })
+})
+
+describe('a basket that came back to Quality', () => {
+  it('takes no plain Done there: the ticket and the press say that it is signed again, it stays, and the signature moves it on', async () => {
+    const six = BASKETS.quick[5]!
+    const done = async () => bench.send('POST', '/production/scans', { clientScanId: press(), code: six.code, workOrderOperationId: opOf('quick', 30), good: 1 })
+    // The first time a plain Done says that the step is done; its release asks for the signature.
+    await tickAll(six)
+    const first = await done()
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    expect((await basketRead(bench, six)).inspection).toBeNull()
+    await leaderMoves('quick', six, 20, 'BACK')
+    await report('sew1', 'quick', six, 20)
+    await tickAll(six)
+    const again = await done()
+    expect([again.status, pathsOf(again.body.error)[0]]).toEqual([409, 'refusal/SIGN_AGAIN'])
+    expect(await as(bench, 'GET', `/production/scans/card?code=${six.code}`)).toMatchObject({ next: null, hint: { code: 'SIGN_AGAIN' } })
+    // Who may sign it reads no stop on its page: the points and the press are there.
+    const page = await basketRead(bench, six)
+    expect([page.place.operationId, page.inspection, page.check.rights.mayPass]).toEqual([opOf('quick', 30), null, true])
+    await pressBench(six)
+    expect((await basketRead(bench, six)).place.operationId).toBe(opOf('quick', 40))
+    expect(await packed('quick', six)).not.toBe('refusal/NOT_CHECKED')
   })
 })
 

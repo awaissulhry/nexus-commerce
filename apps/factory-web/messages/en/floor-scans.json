@@ -44,6 +44,10 @@
       "fix": "Nothing to press here. Who inspects it opens Final inspection.",
       "open": "Open Final inspection"
     },
+    "SIGN_AGAIN": {
+      "message": "{code} came back to Quality.",
+      "fix": "Open its page: who checks it ticks the points and signs again."
+    },
     "NOT_CHECKED": {
       "message": "{code} is not checked yet.",
       "fix": "Take it to Quality first. It is packed after its check."
