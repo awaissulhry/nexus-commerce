@@ -386,6 +386,16 @@ describe('the label says what the printer said, and a full box that waits for it
       expect((await boxOf('omar', box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: false })
     })
 
+    it('sent, failed and sent again by hand: it waits once more, so it can be taken back whole', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      await w.force(`UPDATE "PrintJob" SET status = 'FAILED', "sentAt" = now(), "relayJobId" = 'relay-3', "failedAt" = now(), "lastError" = 'No paper.' WHERE "recordId" = $1`, [boxId])
+      const [job] = await jobsOf(boxId)
+      const retried = await w.call('warehouse', 'POST', `/print/jobs/${job!.id}/retry`, { version: job!.version })
+      expect(retried.status, retried.text).toBe(200)
+      expect((await again(box.id, boxId)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: false, oldLabelMayCome: false })
+    })
+
     it("the courier's label is another label: it says nothing of ours, and stays at the printer", { timeout: SLOW }, async () => {
       const { box, boxId } = await full()
       await close('pia', box.id, boxId)

@@ -326,7 +326,9 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('opened-again-sent')).toContain('Throw it away, also if it comes out only now')
   })
   it('two labels may come out: the page says which one is right', () => {
-    expect(html('two-labels')).toMatch(/Two labels may come out: put on the one that says [\d.]+ kg/)
+    // The printer prints them one after the other. Never by the weight: the label does not print it unless somebody chose it.
+    expect(html('two-labels')).toContain('Two labels may come out. The last one is the right one.')
+    expect(html('two-labels')).not.toMatch(/fw-px-label[^]*?\d kg[^]*?<\/div>/)
     expect(html('done')).not.toContain('Two labels')
   })
   it('a closed box without a weight is weighed first; the next box is not a second blue button', () => {

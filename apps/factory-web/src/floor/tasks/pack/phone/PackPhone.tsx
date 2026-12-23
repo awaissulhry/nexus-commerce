@@ -237,6 +237,7 @@ export function PackPhone() {
     setElsewhere(null)
     pressKey.current = null
     pressBox.current = null
+    setWeighBox(null)
     weightLeft.current = null
     setSettling(false)
     void readList().then((answer) => {
@@ -497,6 +498,7 @@ export function PackPhone() {
       feedback('error')
       // Somebody took the box over meanwhile: the page says who, with the way to take it back.
       if (answer.problem.kind === 'refused' && answer.problem.code === 'PACKED_BY_OTHER') {
+        setWeighBox(null)
         setWeight({ open: false, busy: false, problem: null })
         return void read()
       }
@@ -630,6 +632,7 @@ export function PackPhone() {
         setElsewhere(null)
         return setSaid(null)
       case 'weigh':
+        setWeighBox(null)
         return setWeight({ open: true, busy: false, problem: null })
       case 'weightClose':
         weightLeft.current = fullKey
