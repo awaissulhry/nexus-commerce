@@ -655,6 +655,7 @@
     "no": "No",
     "act": {
       "open": "Open",
+      "addLine": "Fill the lines",
       "confirm": "Confirm",
       "send": "Send…",
       "withdraw": "Withdraw this order. It is kept under “Withdrawn”.",

@@ -13,7 +13,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -691,9 +691,11 @@ function OfficeDraftContainer() {
     const mayConfirm = office ? office.may.confirm ?? manages : null
     if (mayConfirm === null) return // the office read is not in yet: wait for it
     arrivedConfirm.current = true
-    if (mayConfirm) confirmOrder.actions.onOpen?.()
     const next = new URLSearchParams(window.location.search)
     next.delete('confirm')
+    // Nothing is ordered on it yet: its lines, not a window that can only say no.
+    if (saysNothing(productRowsOf(record.request))) next.set('tab', 'lines')
+    else if (mayConfirm) confirmOrder.actions.onOpen?.()
     router.replace(`${window.location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { scroll: false })
   }, [confirmAsked, load, record, office, manages, confirmOrder.actions, router])
   // ---- end owb-of6

@@ -5,8 +5,9 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { decideGate } from '../../compliance/gates/gate'
 import { countryOf, marketOfCountry, readMarkets } from '../../compliance/gates/facts'
-import { leathersNotListed } from '../../product/leathers/not-listed'
-import { requestLineLeathersOf } from '../portal-ordering/choice-leather'
+import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { leathersNotListed, type PickedLeather } from '../../product/leathers/not-listed'
+import { pickedLeatherWord, requestLineLeathersOf } from '../portal-ordering/choice-leather'
 import { readLines } from '../portal-ordering/store'
 
 /**
@@ -59,10 +60,19 @@ export async function printStops(tx: CommandTx, request: { readonly id: string; 
 }
 
 /** The lines whose leather is not in their product's list of materials: said here, because nobody else would before it is cut. */
-export async function leatherAhead(tx: CommandTx, request: { readonly id: string }): Promise<Ahead[]> {
+export async function leatherAhead(tx: CommandTx, request: { readonly id: string }, planned: readonly Pick<PlannedLine, 'requestLineId' | 'styleId'>[]): Promise<Ahead[]> {
   const lines = await readLines(tx, [request.id])
   const leathers = await requestLineLeathersOf(tx, lines)
-  const picked = lines.flatMap((line) => { const leather = leathers.get(line.id); return line.styleId !== null && leather ? [{ styleId: line.styleId, valueId: leather.valueId }] : [] })
+  // The products it is made of: the row's own, or the one the office picks in this window (the leather then in the customer's words).
+  const picked = lines.flatMap((line): PickedLeather[] => {
+    const own = leathers.get(line.id)
+    const styles = new Set([...planned.filter((made) => made.requestLineId === line.id).map((made) => made.styleId), ...(line.styleId !== null ? [line.styleId] : [])])
+    return [...styles].flatMap((styleId): PickedLeather[] => {
+      if (own && (styleId === line.styleId || line.kind === 'CATALOGUE')) return [{ styleId, valueId: own.valueId }]
+      const words = pickedLeatherWord(line.choices)
+      return words === null ? [] : [{ styleId, words }]
+    })
+  })
   return (await leathersNotListed(tx, picked)).map(({ style, ordered, listed }): Ahead => {
     const leather = { ordered, listed: listed.join(', ') }
     return { code: 'LEATHER', stops: 'NOTHING', words: `${style.name} is ordered in ${leather.ordered}; its list of materials says ${leather.listed}.`, on: { type: 'Style', id: style.id, label: style.name }, leather }

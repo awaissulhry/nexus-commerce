@@ -435,6 +435,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           <DraftOverview
             page={model.page ?? null /* N32 (Session 3) */}
             record={record}
+            ours={model.band?.ours === true}
             life={life.life}
             number={number}
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}

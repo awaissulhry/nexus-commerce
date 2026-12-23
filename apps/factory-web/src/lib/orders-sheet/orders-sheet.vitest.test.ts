@@ -206,6 +206,9 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
   // Sent order's main button is Open (its Confirm is the blue chip in Waits · news and the bulk band's).
   it('the act: Confirm on a draft the office may confirm, else Open (a Sent order too); the customer withdraws or asks to cancel', () => {
     expect(mainActOf(DRAFT, 'office')).toEqual({ act: 'confirm', primary: true })
+    // Nothing is ordered on it yet: its lines, never a Confirm that can only say no.
+    const blank = { ...DRAFT.lines[0]!, product: null, text: ' ' }
+    expect([mainActOf({ ...DRAFT, lines: [] }, 'office'), mainActOf({ ...DRAFT, lines: [blank] }, 'office')]).toEqual([{ act: 'addLine', primary: true }, { act: 'addLine', primary: true }])
     expect(mainActOf(SENT_TEXT, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf({ ...DRAFT, may: { ...DRAFT.may, confirm: false } }, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf(IN_PRODUCTION, 'office')).toEqual({ act: 'open', primary: false })

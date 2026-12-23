@@ -259,6 +259,11 @@ describe('everything that stands in the way is said at once', () => {
     const said = await leathers()
     expect(said).toEqual([{ code: 'LEATHER', stops: 'NOTHING', words: expect.stringContaining('is ordered in Kangaroo; its list of materials says'), on: { type: 'Style', id: G.style, label: expect.any(String) }, leather: { ordered: 'Kangaroo', listed: expect.stringMatching(/cowhide/i) } }])
     expect((await lookNow(draft)).held).toBeNull()
+    // A row in the customer's words that gets its product only in this window: its leather in words is compared with that product's list.
+    const inWords = await draftWith({ kind: 'DESCRIBED', description: 'Made-up jackets as in the picture', quantity: 1, choices: [{ topic: 'Material', options: ['Cowhide', 'Kangaroo'], picked: 'Kangaroo' }] })
+    const row = (await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1`, [inWords.id]))[0]!.id
+    const picked = await ok('sales', 'POST', `${requestUrl(inWords.id)}/confirm/look`, { version: inWords.version, as: 'ORDER', map: [{ lineId: row, into: [{ styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 1 }] }] }] })
+    expect((picked.ahead as Json[]).filter((stop) => stop.code === 'LEATHER')).toMatchObject([{ on: { id: G.style }, leather: { ordered: 'Kangaroo' } }])
     // The leather the list says is no news.
     await inLeather(cowhide)
     expect(await leathers()).toEqual([])

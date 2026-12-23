@@ -655,6 +655,7 @@
     "no": "No",
     "act": {
       "open": "Apri",
+      "addLine": "Compila le righe",
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",

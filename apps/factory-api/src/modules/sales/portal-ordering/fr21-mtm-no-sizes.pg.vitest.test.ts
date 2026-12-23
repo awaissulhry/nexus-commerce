@@ -544,7 +544,11 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
 
     it('a row in words counted by person: Anna in size 50 and Bo with a sheet: only Bo’s suit is cut to it', () =>
       inSizes(async () => {
-        const { orderId, warnings } = await confirmed(await counted('DESCRIBED', { Anna: '50', Bo: null }))
+        const draft = await counted('DESCRIBED', { Anna: '50', Bo: null })
+        // The window says before the press that a garment of this row is made to measure: nobody wrote so in it.
+        const look = await ok('sales', 'POST', `${confirmOf(draft.id)}/look`, { version: draft.version, as: 'ORDER' })
+        expect((look.notes as Json[]).filter((note) => note.code === 'BECOMES_MEASURED')).toEqual([{ code: 'BECOMES_MEASURED', who: [], seqs: [1] }])
+        const { orderId, warnings } = await confirmed(draft)
         // The office's page names whose each line is to a reader of measurements, and says nothing of it to anybody else.
         const people = async (session: string) => ((await ok(session, 'GET', `/sales/orders/${orderId}`)).order.lines as Json[]).map((line) => line.madeFor)
         expect(await people('sales')).toEqual([{ names: ['Made-up Anna'], count: 1 }, { names: ['Made-up Bo'], count: 1 }])

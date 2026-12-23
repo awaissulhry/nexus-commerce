@@ -49,6 +49,8 @@
   "next": {
     "title": "Next step",
     "DRAFT": "The customer still writes it.",
+    "fillLines": "Fill the lines: what they order, and how many.",
+    "confirmOurs": "Check the lines, then confirm the order.",
     "SENT": "Read it and confirm the order.",
     "CONFIRMED": "Print and start the work: the pages and the basket cards.",
     "IN_PRODUCTION": "Each basket follows the route of its line.",
@@ -269,6 +271,11 @@
       "WAITS_MEASURES": "This order will wait: the measures are not checked yet",
       "who": "It is made, not confirmed. {who} is asked. The customer hears “confirmed” only after that.",
       "nobody": "It is made, not confirmed. The customer hears “confirmed” only after that."
+    },
+    "becomesMeasured": {
+      "title_one": "Line {seqs}: a garment is made to measure",
+      "title_other": "Lines {seqs}: garments are made to measure",
+      "words": "Their person sent a sheet of measures. Each gets a line of its own and is cut to that sheet."
     },
     "yesWhenPriced": {
       "title": "A second person is asked when the price is there",

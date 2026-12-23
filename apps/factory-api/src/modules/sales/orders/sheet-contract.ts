@@ -270,6 +270,8 @@ export const requestBandContract = defineContract({
       people: z.array(output({ id: id(), name: z.string(), customer: z.boolean() })).optional(),
       /** owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it — the sheet's "With the designer". */
       withDesigner: z.boolean(),
+      /** A person of the office started it: a draft waits for us, not for the customer. */
+      ours: z.boolean(),
       /**
        * owr-s1-r5-3: what "Send the design for approval" sends from the page — the request's own chosen picture and its customer's language;
        * null: no picture chosen yet.
