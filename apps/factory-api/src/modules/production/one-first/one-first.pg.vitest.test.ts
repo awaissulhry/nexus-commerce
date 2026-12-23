@@ -615,6 +615,28 @@ describe('an order in several colours: a first piece speaks for its own', () => 
     expect([confirm.statusCode, ((confirm.json() as Json).error.issues as Json[]).map((issue) => issue.path)]).toEqual([409, [`stands/WorkOrder/${firstWork}`]])
   })
 
+  it('the other colour was printed, the one that waited was released by hand since: "Take back the print" takes back what it started, and nothing else', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const lines = await linesOf(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
+    const print = await go(`/production/orders/${id}/print-and-start`)
+    const [own] = await admin<{ line: string; colour: string }>(`SELECT l.id::text AS line, l."colourwayId"::text AS colour FROM "FirstPiece" f JOIN "SalesOrderLine" l ON l.id = f."salesOrderLineId" WHERE f.id = $1`, [piece.id])
+    const waits = lines.filter((line) => line.colour === own!.colour)
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: own!.line }] }, 201)
+    const url = `/production/work-orders/${workOrder.id}/release`
+    const body = { version: workOrder.version, materialOverride: { reason: 'Made-up: the rest comes tomorrow' } }
+    const asked = await call('manager', 'POST', url, body)
+    if (asked.statusCode !== 200) await ok('manager', 'POST', url, { ...body, override: { reason: 'Made-up: they said yes by phone', codes: ((asked.json() as Json).error.issues as Json[]).map((issue) => String(issue.path).slice('override/'.length)) } })
+    // The order's list says which part goes back; one press, without naming the print.
+    const [act] = ((await ok('sales', 'GET', `/sales/orders/${id}/take-backs`)).acts as Json[]).filter((one) => one.kind === 'PRINT')
+    expect(act).toMatchObject({ print: { id: print.printId, of: [expect.stringContaining(' · ')] }, door: { stands: [] } })
+    expect(await ok('sales', 'POST', `/production/orders/${id}/print-start/take-back`, {})).toMatchObject({ baskets: print.baskets })
+    const alive = await admin<{ id: string; line: string }>(`SELECT DISTINCT w.id::text AS id, c."salesOrderLineId"::text AS line FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND w.status NOT IN ('CANCELLED', 'DRAFT')`, [id])
+    expect(alive.map((row) => row.id)).toContain(workOrder.id)
+    expect(alive.every((row) => waits.some((line) => line.id === row.line))).toBe(true)
+  })
+
   it('the confirm takes back every print of the order, when nothing of it was started', async () => {
     const id = await order('CONFIRMED', { whole: true })
     const { piece, basket } = await started(id)
@@ -645,6 +667,68 @@ describe('an order in several colours: a first piece speaks for its own', () => 
     expect(now.refusal).toBeNull()
     expect((now.lines as Json[]).length).toBeGreaterThan(0)
     expect((await started(id)).piece.id).not.toBe(two.piece.id)
+  })
+})
+
+describe('one prepared work order that makes two orders', () => {
+  const cellOf = async (id: string, not: string | null = null) => (await admin<{ line: string; size: string; quantity: number }>(`SELECT s."lineId"::text AS line, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 AND s.size IS DISTINCT FROM $2 ORDER BY l.seq, s.id LIMIT 1`, [id, not]))[0]!
+  const made = (id: string) => admin<{ id: string; status: string; size: string; quantity: number; from: string | null }>(`SELECT w.id::text AS id, w.status::text AS status, c.size, c.quantity, w."splitFromId"::text AS "from" FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND w.status <> 'CANCELLED' ORDER BY w.number, c.size`, [id])
+  /** One draft for a size of each, as the plan makes it; the other order's customer has a wish that nobody answered. */
+  async function shared(mine: string, other: string): Promise<{ draft: string; otherCell: Json }> {
+    const own = await cellOf(mine)
+    const theirs = await cellOf(other, own.size)
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { lines: [own, theirs].map((cell) => ({ salesOrderLineId: cell.line, sizes: [{ size: cell.size, quantity: cell.quantity }] })) }, 201)
+    await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) SELECT $2, "tenantId", "companyId", "partyId", id, 'CANCEL', 'OPEN' FROM "SalesOrder" WHERE id = $1`, [other, newId()])
+    return { draft: workOrder.id, otherCell: theirs }
+  }
+  const untouched = async (other: string, draft: string, cell: Json) => {
+    expect(await made(other)).toEqual([{ id: draft, status: 'DRAFT', size: cell.size, quantity: cell.quantity, from: null }])
+    expect(await admin(`SELECT o.status::text AS status, (SELECT count(*)::int FROM "OrderPrint" p WHERE p."salesOrderId" = o.id) AS prints, (SELECT count(*)::int FROM "Bundle" b WHERE b."workOrderId" = $2) AS baskets FROM "SalesOrder" o WHERE o.id = $1`, [other, draft])).toEqual([{ status: 'CONFIRMED', prints: 0, baskets: 0 }])
+  }
+  const go = async (session: string, url: string, body: Json = {}): Promise<Json> => {
+    const first = await call(session, 'POST', url, body)
+    if (first.statusCode < 300) return first.json()
+    const codes = [...new Set(((first.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path.split('/').at(-1)!))]
+    // The wish of the other order is no question of this one.
+    expect(codes, first.body).not.toContain('CUSTOMER_ASKS')
+    const words = 'Made-up: it comes tomorrow'
+    return ok(session, 'POST', url, { ...body, ...(url.endsWith('print-and-start') ? { materialReason: words } : {}), override: { reason: words, codes } })
+  }
+
+  it('"Print and start" starts its own order only: the other one stays prepared as it was, and both histories say it', async () => {
+    const [mine, other] = [await order(), await order()]
+    const { draft, otherCell } = await shared(mine, other)
+    const all = await piecesOf(mine)
+    // Looking writes nothing: the draft is whole.
+    await ok('sales', 'GET', `/production/orders/${mine}/print-start`)
+    expect((await made(mine)).map((row) => row.id)).toEqual([draft])
+
+    const print = await go('sales', `/production/orders/${mine}/print-and-start`)
+    await untouched(other, draft, otherCell)
+    const started = await made(mine)
+    expect(started.every((row) => row.status === 'RELEASED' && row.id !== draft)).toBe(true)
+    expect(started.reduce((sum, row) => sum + row.quantity, 0)).toBe(all)
+    expect(started.filter((row) => row.from === draft)).toHaveLength(1)
+    const [kept] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.printAndStart' AND "recordId" = $1`, [mine])
+    expect(kept!.after.divided).toHaveLength(1)
+    expect(await admin(`SELECT 1 AS one FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after ? 'splitTo'`, [draft])).toHaveLength(1)
+    // Its own print asks its own wish; and the first one goes back without touching it.
+    expect(await paths('sales', `/production/orders/${other}/print-and-start`, {})).toContain('problem/CUSTOMER_ASKS')
+    expect(await ok('sales', 'POST', `/production/orders/${mine}/print-start/take-back`, { printId: print.printId })).toMatchObject({ baskets: print.baskets })
+    await untouched(other, draft, otherCell)
+  })
+
+  it('"Make the rest" the same', async () => {
+    const [mine, other] = [await order(), await order()]
+    const { piece, basket } = await started(mine)
+    await finish(basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const [open] = await admin<{ line: string; size: string; quantity: number }>(`SELECT s."lineId"::text AS line, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.size <> (SELECT size FROM "FirstPiece" WHERE id = $2) ORDER BY s.id LIMIT 1`, [mine, piece.id])
+    const theirs = await cellOf(other, open!.size)
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { lines: [open!, theirs].map((cell) => ({ salesOrderLineId: cell.line, sizes: [{ size: cell.size, quantity: cell.quantity }] })) }, 201)
+    await go('sales', `/production/orders/${mine}/make-the-rest`)
+    await untouched(other, workOrder.id, theirs)
+    expect((await made(mine)).reduce((sum, row) => sum + row.quantity, 0)).toBe(await piecesOf(mine))
   })
 })
 

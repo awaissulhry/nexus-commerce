@@ -7,13 +7,14 @@
  *   PRINTED_ROUTE   printed, with pieces still to follow and a way of its own through the factory: fixed with its papers
  *   ROUTE_GONE      sales picked a way of the product that the new version has not
  *   PLANNED         a prepared work order of it that the planning board or a question holds
+ *   HELD            a prepared work order of it is on hold: nothing of a held one changes until the hold is lifted
  *   TOGETHER        prepared in one work order with an order that stays
  *   YES             the customer said yes to the version it has, and the change is one they see: a person's tick takes it along
  *   LEFT            a person took the tick off
  *
  * What stays is made to its own version: the print says so and asks for a tick (work-orders/release-overrides OLD_VERSION).
  */
-export const STAY_WHYS = ['OVER', 'SHIPPED', 'PRINTED_ROUTE', 'ROUTE_GONE', 'PLANNED', 'TOGETHER', 'YES', 'LEFT'] as const
+export const STAY_WHYS = ['OVER', 'SHIPPED', 'PRINTED_ROUTE', 'ROUTE_GONE', 'PLANNED', 'HELD', 'TOGETHER', 'YES', 'LEFT'] as const
 export type StayWhy = (typeof STAY_WHYS)[number]
 /** The reasons a person may tick away; the others are facts. */
 export const mayTick = (why: StayWhy | null): boolean => why === null || why === 'YES' || why === 'LEFT'

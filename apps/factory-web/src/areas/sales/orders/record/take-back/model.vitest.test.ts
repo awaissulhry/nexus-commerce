@@ -8,7 +8,7 @@ import { ApiError } from '../../../../../lib/api/errors'
 import { actsSaid, confirmLeaves, leavesOf, needsWindow, refusalText } from './model'
 
 const door = { offered: true, held: null, stands: [], asksReason: false }
-const act = (kind: TakeBackAct['kind'], over: Partial<TakeBackAct> = {}): TakeBackAct => ({ kind, at: '2026-12-01T10:00:00.000Z', by: 'Seed Sales', from: null, to: null, told: false, door, ...over }) as TakeBackAct
+const act = (kind: TakeBackAct['kind'], over: Partial<TakeBackAct> = {}): TakeBackAct => ({ kind, at: '2026-12-01T10:00:00.000Z', by: 'Seed Sales', from: null, to: null, told: false, print: null, door, ...over }) as TakeBackAct
 const read = (acts: TakeBackAct[], confirm: Partial<TakeBacks['confirm']> = {}): TakeBacks => ({ orderId: 'o', number: 'SEED-SO-1', version: 3, acts, confirm: { paperSent: [], depositAsked: false, teamsStay: false, draftWorkOrders: [], ...confirm }, asksEnded: 0 })
 const f = createTranslator('en', CATALOGUE.en[ORDER_FLOW_NS] ?? {})
 
@@ -26,6 +26,10 @@ describe('"Take back…" of an order', () => {
       for (const row of said) expect(`${row.title} ${row.line}`, locale).not.toMatch(/tb\.|[{}]|undefined|Invalid/)
       expect(said.map((row) => row.held)).toEqual([null, null, null, null, null, null])
     }
+  })
+  it('an order that started in parts: the row says which part goes back; the whole order says nothing more', () => {
+    const title = (of: string[]) => actsSaid(read([act('PRINT', { print: { id: 'p-1', of } })]), f, 'en')[0]!.title
+    expect([title(['Race suit · Red']), title([])]).toEqual(['Print and start: only Race suit · Red', 'Print and start'])
   })
   it('names what stands in the way, with the record to open; without the right it says so', () => {
     const words = { en: 'B-0405 was scanned', it: 'B-0405 è stato letto' }
