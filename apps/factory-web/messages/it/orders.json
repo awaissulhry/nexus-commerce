@@ -335,7 +335,7 @@
     "dockLabel": "La conversazione dell'ordine",
     "more": "Altro per questo ordine",
     "tabsLabel": "Sezioni dell'ordine",
-    "customerRef": "Ordine del cliente {ref}",
+    "customerRef": "Numero d'ordine del cliente {ref}",
     "fromQuote": "Dal preventivo {number} v{revision}",
     "changed": "Questo ordine è cambiato alle {time}",
     "reload": "Ricarica",
@@ -537,11 +537,11 @@
   },
   "orderFacts": {
     "ref": {
-      "title": "Ordine del cliente di {number}",
-      "same": "È già l'ordine del cliente",
-      "go": "Cambia l'ordine del cliente",
+      "title": "Numero d'ordine del cliente per {number}",
+      "same": "È già il numero d'ordine del cliente",
+      "go": "Cambia il numero",
       "hint": "Vuoto: nessuno. Si stampa sull'ordine e sui suoi documenti.",
-      "done": "L'ordine del cliente è cambiato."
+      "done": "Il numero d'ordine del cliente è cambiato."
     },
     "shipTo": {
       "title": "Dove si spedisce {number}",
@@ -1045,7 +1045,7 @@
   "amend": {
     "failed": "Non è stato possibile verificare la modifica.",
     "field": {
-      "customerRef": "Ordine del cliente",
+      "customerRef": "Numero d'ordine del cliente",
       "requestedDate": "Data richiesta"
     },
     "held": {
@@ -1195,7 +1195,7 @@
     "shipTo": "Il cliente non ha un indirizzo di consegna valido: aggiungilo prima al cliente.",
     "promiseDate": "La data promessa è oggi o dopo.",
     "requestedDate": "La data richiesta è oggi o dopo.",
-    "customerRef": "L'ordine del cliente è troppo lungo.",
+    "customerRef": "Il numero d'ordine del cliente è troppo lungo.",
     "deposit": "L'acconto è sopra 0 e al massimo 100 per cento, oppure nessuno.",
     "number": "L'azienda non ha una numerazione per gli ordini: un amministratore la aggiunge in Numerazione.",
     "terms": "I termini di pagamento non sono validi.",
@@ -1458,7 +1458,7 @@
     "contactHint": "Se c'è, si sceglie il contatto per gli ordini.",
     "contactDefault": "Quello del cliente",
     "noEmail": "senza e-mail",
-    "customerRef": "Ordine del cliente",
+    "customerRef": "Numero d'ordine del cliente",
     "customerRefHint": "Il loro numero d'ordine, stampato sui documenti.",
     "numberLoading": "Lettura del prossimo numero…",
     "numberUnknown": "Il numero si dà alla conferma dell'ordine.",
@@ -1887,7 +1887,7 @@
     },
     "facts": {
       "title": "Dati dell'ordine",
-      "customerRef": "Ordine del cliente"
+      "customerRef": "Numero d'ordine del cliente"
     }
   },
   "mtm": {
@@ -2186,6 +2186,7 @@
   "bandMenu": {
     "makeWorkOrders": "Crea ordini di lavoro…",
     "changeShipTo": "Cambia l'indirizzo di consegna…",
+    "changeCustomerRef": "Cambia il numero d'ordine del cliente…",
     "whoAnswers": "Chi risponde al cliente…"
   },
   "elsewhere": {
