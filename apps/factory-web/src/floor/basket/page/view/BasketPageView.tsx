@@ -53,6 +53,7 @@ import { SignSheet, type SignAction, type SignSheetModel } from '../../check/Sig
 import { SizeChip } from '../../check/SizeChip'
 import { CountWaits } from '../../counts/CountWaits'
 import type { QualityStep } from '../../api'
+import { MeasuresHere } from '../../measures/MeasuresHere'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -378,7 +379,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         ) : null}
         {/* A problem that was told: who has it, on the first screen */}
         <ProblemCard read={view} onChanged={changed} />
-        {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} /> : null}
+        {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} bundleId={view.basket.id} leftOut={view.basket.toMeasure.nameLeftOut === true && !(view.basket.ownColumns ?? []).some((fact) => fact.nameLeftOut)} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
@@ -476,16 +477,19 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
 /** "Design page" longer than this many letters draws smaller, on one line (owb-fl-lm6 row 4). */
 const DESIGN_LONG = 14
 
-/** Made to measure: where the measurements are (on the paper, never on this screen), and what to do when the paper is not there. */
-function MeasureLine({ toMeasure, base }: { readonly toMeasure: ToMeasure; readonly base: string | null }) {
+/** Made to measure: where the measurements are (on the paper; here only for who lays the garment out or cuts it), and what to do when the paper is not there. */
+function MeasureLine({ toMeasure, base, bundleId, leftOut }: { readonly toMeasure: ToMeasure; readonly base: string | null; readonly bundleId: string; /** A name stood in the office's words on this page. */ readonly leftOut: boolean }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   return (
-    <div className="fw-bk-needs" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
+    <div className="fw-bk-needs fw-ms-card" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
       <Ruler aria-hidden="true" />
       <div className="fw-bk-needs-text">
         <span className="fw-bk-needs-title">{fw(toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>
         {base ? <span>{tb('measure.base', { size: base })}</span> : null}
+        {leftOut ? <small>{fw('measure.nameLeftOut')}</small> : null}
+        {toMeasure.measures === 'START_FIRST' ? <span>{fw('measure.startFirst')}</span> : null}
+        {toMeasure.measures === 'OPEN' ? <MeasuresHere key={bundleId} bundleId={bundleId} /> : null}
       </div>
     </div>
   )
@@ -667,11 +671,14 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
   return (
     <div className="fw-bk-card">
       <ul className="fw-bk-facts" aria-label={tb('facts.label')}>
-        <li className="fw-bk-fact">
-          <Tag aria-hidden="true" />
-          <span className="nds-vh">{tb('facts.customer', { code: basket.customerCode })}</span>
-          <bdi aria-hidden="true">{basket.customerCode}</bdi>
-        </li>
+        {/* (None on a garment made to one person's measures whose customer is a private person.) */}
+        {basket.customerCode ? (
+          <li className="fw-bk-fact">
+            <Tag aria-hidden="true" />
+            <span className="nds-vh">{tb('facts.customer', { code: basket.customerCode })}</span>
+            <bdi aria-hidden="true">{basket.customerCode}</bdi>
+          </li>
+        ) : null}
         {basket.team ? (
           <li className="fw-bk-fact">
             <TeamChip team={{ name: basket.team.name, ...teamPictureOf(basket.team) }} />
@@ -728,6 +735,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
               <MessageSquare aria-hidden="true" />
               <span className="nds-vh">{tb('facts.says')} </span>
               <bdi>{ownFactWords(fact, locale, tb)}</bdi>
+              {fact.nameLeftOut ? <small>{fw('measure.nameLeftOut')}</small> : null}
             </li>
           ))}
       </ul>
@@ -735,7 +743,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         <p key={fact.columnId} className="fw-bk-says">
           <MessageSquare aria-hidden="true" />
           <span>
-            <b>{fw('facts.says')}</b> <bdi>{fact.value}</bdi>
+            <b>{fw('facts.says')}</b> <bdi>{fact.value}</bdi> {fact.nameLeftOut ? <small>{fw('measure.nameLeftOut')}</small> : null}
           </span>
         </p>
       ))}
