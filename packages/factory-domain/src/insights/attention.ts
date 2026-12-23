@@ -249,11 +249,11 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   INVOICE_SDI: rule({
     kind: 'INVOICE_SDI',
     category: 'ALERT',
-    label: 'Invoices SDI rejected or did not take, not delivered, or without their files',
+    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued',
     view: INVOICES_VIEW,
     act: [INVOICES_ISSUE],
     decide: 'OPEN',
-    live: ['invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
+    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
   }),
   QUOTE_APPROVAL: rule({
     kind: 'QUOTE_APPROVAL',
