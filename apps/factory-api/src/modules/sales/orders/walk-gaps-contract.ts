@@ -112,7 +112,8 @@ export const askAcceptanceContract = defineContract({
       /** The order's version after the ask. */
       version: z.number().int(),
       amendment: output({ id: id(), revision: z.number().int() }),
-      approvalRequestId: id(),
+      /** null: a second person of the factory is asked about the price first; the customer is asked by itself after their yes. */
+      approvalRequestId: id().nullable(),
       /** The buyer's address the link went to; owr-s3-asks: null — asked in the portal only (no buyer with an e-mail). */
       sentTo: z.string().nullable(),
     }),
@@ -125,7 +126,7 @@ export const askAcceptanceContract = defineContract({
  * version · waiting: the customer was asked already · noBuyer: nobody to ask (no portal person who may
  * answer, no buyer with an e-mail). ./acceptance-state.ts ACCEPTANCE_HELD keys.
  */
-export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer'] as const
+export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'second', 'secondNo', 'noBuyer'] as const
 export type AcceptanceHeldCode = (typeof ACCEPTANCE_HELD_CODES)[number]
 
 /**

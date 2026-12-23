@@ -21,6 +21,13 @@ describe('G2: the button only when it applies (the server\'s `may`), held words 
     expect(askAcceptanceDoorOf({ state: MAY, agreement: 'sendNew', manage: true })).toEqual({ kind: 'ask' })
   })
   // owr-s2-16 (pins moved to owr-s2-9c's code, #2353): the door reads `heldCode`, never the English sentence.
+  it('a second person of the factory answers first, or said no: the button is held and says why (en + it)', () => {
+    for (const heldCode of ['second', 'secondNo'] as const) {
+      expect(askAcceptanceDoorOf({ state: { may: false, held: 'Any words.', heldCode }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: { key: `owr.accept.${heldCode}` } })
+      for (const locale of ['en', 'it'] as const) expect(flow(locale, `owr.accept.${heldCode}`)).toMatch(/second/)
+    }
+  })
+
   it('the customer has no buyer to e-mail (heldCode noBuyer) → the button HELD with this page\'s words (en + it)', () => {
     expect(askAcceptanceDoorOf({ state: { may: false, held: 'Any words.', heldCode: 'noBuyer' }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: { key: 'owr.accept.noBuyer' } })
     expect(flow('en', 'owr.accept.noBuyer')).toBe('Nobody at the customer can answer: no portal person who sees prices and may approve, and no buyer with an e-mail. Add one on the customer (the Orders role).')

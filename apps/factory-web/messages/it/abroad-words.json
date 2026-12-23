@@ -1,0 +1,137 @@
+{
+  "orders": {
+    "summary": {
+      "vat": "Imposta",
+      "vatLater": "L’imposta arriva con la fattura",
+      "grossConsumer": "Totale, imposta inclusa",
+      "totalNoVat": "Totale senza imposta"
+    },
+    "lines": {
+      "vatNature": "Imposta {nature}",
+      "col": {
+        "unitGross": "Prezzo unitario (imposta incl.)",
+        "vat": "Imposta"
+      }
+    },
+    "docType": {
+      "TD01": "Fattura",
+      "TD02": "Fattura di acconto",
+      "TD04": "Nota di credito",
+      "TD24": "Fattura differita",
+      "TD05": "Nota di debito"
+    },
+    "payment": {
+      "noInvoice": "Per questo acconto non si fa una fattura."
+    },
+    "newOrder": {
+      "customerHint": "Nome, codice o numero fiscale.",
+      "noTax": "Ancora nessun dato fiscale: i prezzi sono senza imposta, che arriva con la fattura."
+    },
+    "priceCheck": {
+      "col": {
+        "value": "Senza imposta"
+      },
+      "valueOf": "{line}: prezzo del cliente senza imposta"
+    },
+    "moneyTab": {
+      "totals": {
+        "tile": {
+          "total": "Totale ordine · imposta inclusa",
+          "totalNoVat": "Totale ordine · senza imposta"
+        },
+        "hint": {
+          "netVat": "{net} + imposta {vat}"
+        },
+        "transport": {
+          "ALL": "il trasporto, {amount} senza imposta, arriva in fattura",
+          "DELIVERY": "il trasporto arriva in fattura: {amount} senza imposta per ogni consegna",
+          "BOX": "il trasporto arriva in fattura: {amount} senza imposta per ogni collo"
+        }
+      },
+      "hand": {
+        "REPLACE_DEPOSIT": {
+          "never": "L'importo di un acconto non si modifica mai: la richiesta vecchia resta com'era, con la sua cronologia."
+        }
+      },
+      "price": {
+        "info": "Il nostro prezzo accanto a quello del cliente (il suo ordine, il suo portale, o inserito da noi), riga per riga, imposta esclusa, al centesimo. Non è una verifica del listino. Una differenza accettata a mano si riapre da sola quando cambia uno dei due prezzi.",
+        "exact": "Senza imposta, al centesimo. Differenza = il nostro prezzo meno quello del cliente."
+      }
+    },
+    "problem": {
+      "write": {
+        "issue": {
+          "company": "La fattura non si può ancora emettere: i dati della società per le fatture non sono completi (numero fiscale, indirizzo). Non è stato registrato nulla."
+        }
+      }
+    }
+  },
+  "finance": {
+    "action": {
+      "downloadPdf": "Scarica il PDF"
+    },
+    "basis": {
+      "GROSS": "Prezzi con imposta",
+      "NET": "Prezzi senza imposta"
+    },
+    "check": {
+      "LINE": "Una riga non è completa (descrizione, quantità, prezzo o imposta)."
+    },
+    "col": {
+      "vat": "Imposta"
+    },
+    "credit": {
+      "amount": "Importo con imposta",
+      "body": "Una nota di credito corregge una fattura emessa: è una nuova bozza che controlli ed emetti come ogni fattura. Gli importi sono positivi.",
+      "modes": {
+        "amountHint": "Un importo con la sua imposta (un abbuono)."
+      }
+    },
+    "csv": {
+      "vat": "Imposta"
+    },
+    "docs": {
+      "draft": {
+        "body": "Il documento si crea quando la fattura prende il suo numero."
+      },
+      "pdf": "{number} (PDF)",
+      "pdfWhat": "La fattura, da leggere, stampare e inviare"
+    },
+    "lines": {
+      "col": {
+        "vat": "Imposta"
+      }
+    },
+    "money": {
+      "deductedHere": "Detratto in questa fattura: {amount} (con imposta)"
+    },
+    "record": {
+      "sendCopyHint": "Scrivi al cliente dalla conversazione e allega il PDF"
+    },
+    "recordPay": {
+      "customerHint": "Nome, codice o numero fiscale"
+    },
+    "settings": {
+      "company": {
+        "vat": "Numero fiscale"
+      }
+    },
+    "tab": {
+      "lines": "Righe e imposta"
+    },
+    "totals": {
+      "col": {
+        "vat": "Imposta"
+      },
+      "summary": "Riepilogo dell’imposta",
+      "vat": "Imposta"
+    },
+    "vat": {
+      "whyLabel": "Perché senza imposta: {code}",
+      "whyTitle": "Perché senza imposta?"
+    },
+    "fromDdts": {
+      "valueHint": "Senza imposta; la bozza la aggiunge"
+    }
+  }
+}

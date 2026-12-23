@@ -50,7 +50,9 @@ export function withPackage(facts: Pieces, draft: PiecesDraft, pack: WaitingPack
 export function draftOf(facts: Pieces, locale: string, packageId: string | null = null, whole = false): PiecesDraft {
   const pack = packageOf(facts, { forPackage: packageId })
   const plain = plainDraft(facts, locale)
-  const start = whole ? withWeight(facts, { ...plain, pieces: everything(facts) }, locale) : plain
+  // All that is there, and nothing of it left before: it goes in the boxes it lies in.
+  const all = whole && facts.left === facts.shipment.garments
+  const start = whole ? withWeight(facts, { ...plain, pieces: everything(facts), packages: all ? (facts.boxes ?? 1) : 1 }, locale) : plain
   return pack ? withPackage(facts, start, pack, locale) : start
 }
 function plainDraft(facts: Pieces, locale: string): PiecesDraft {

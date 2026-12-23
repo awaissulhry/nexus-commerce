@@ -6,7 +6,7 @@ import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
 import { basketNameOf, deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
-import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
+import { BasketSub, RowSize, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
 import { isSizeCode, SizeChip } from '../../check/SizeChip'
@@ -22,7 +22,7 @@ import './home.css'
  * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
  * owr-s5-17 (look row W-82 (4)): the number is the basket's NAME ("B-0001J1", model basketNameOf), never its card code.
  * owr-s5-40 step 2 (P/floor.js fbRow `FW(…)`): on an Urdu floor every chip's word is the Urdu word above its small English word.
- * The size of its garments stands big at the end of the row, in the place of the round "›". For who checks: "2nd person" on a checked
+ * The size of its garments stands big at the end of the row, in the place of the round "›" (made to measure: said under the name instead). For who checks: "2nd person" on a checked
  * basket that a second person must release, "Release waits" on one whose release waits for something else (a paper).
  * Fix round 21 Dec (FR-5, R3 #12): `savedHere` — this person's own act on the basket still kept on the phone: "Saved here" after the state.
  */
@@ -31,8 +31,8 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
   const fwh = useFloorWords(HELP2_NAMESPACE)
   const dept = deptOf(row.step.department, locale)
   const sub = subLineOf({ code: row.customerCode, label: row.label ?? null, pieces: row.pieces ?? null }, usePiecesWord())
-  // Made to measure has its own words in the chip; any other size that is words stands on a line of its own
-  const inChip = Boolean(row.toMeasure) || isSizeCode(row.size)
+  // Only a size of a few signs goes into the chip; words ("Made to measure", "One size fits all") lie over nothing on a line of their own
+  const inChip = !row.toMeasure && isSizeCode(row.size)
   return (
     <button type="button" className={`fw-bkc ${dept ? departmentToneClass(dept.tone) : ''}`} data-problem={row.flags.problem ? 'true' : undefined} onClick={onOpen}>
       <span className="fw-bkc-pic">
@@ -42,7 +42,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never the card code */}
         <bdi className="fw-bkc-id">{basketNameOf(row.code)}</bdi>
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
-        {row.size && !inChip ? <bdi className="fw-bkc-size">{row.size}</bdi> : null}
+        {row.toMeasure ? <RowSize size={null} toMeasure /> : row.size && !inChip ? <bdi className="fw-bkc-size">{row.size}</bdi> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
           {/* Quality sent it back: said on the list, before anybody opens it */}
@@ -90,7 +90,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         </span>
       </span>
       {inChip ? (
-        <SizeChip size={row.size ?? ''} toMeasure={Boolean(row.toMeasure)} stacked />
+        <SizeChip size={row.size ?? ''} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">
           {rtl ? <ChevronLeft /> : <ChevronRight />}

@@ -98,6 +98,18 @@ export function FloorSync() {
   if (!me) return null
   const model = syncModel(queueSnapshot, { workerId: me.worker.id, numberKinds: numberKindsOf(me.permissions), now: new Date(), frame, ui, update: store.appUpdate.step })
 
+  const drop = async (key: string) => {
+    try {
+      if (key.startsWith('server:')) await queue.discardServer(key.slice('server:'.length))
+      else await queue.discard(key)
+      feedback('success')
+      setUi((current) => ({ ...current, open: null, confirm: false }))
+    } catch {
+      feedback('error')
+      setUi((current) => ({ ...current, confirm: false }))
+    }
+  }
+
   const onAction = async (action: SyncAction) => {
     switch (action.type) {
       case 'lineview':
@@ -110,23 +122,14 @@ export function FloorSync() {
         return setUi((current) => ({ ...current, open: null, confirm: false }))
       case 'discard':
         return setUi((current) => ({ ...current, confirm: true }))
+      case 'putAway':
+        return drop(action.key)
       case 'cancel':
         return setUi((current) => ({ ...current, confirm: false }))
       case 'recorded':
         return setUi((current) => ({ ...current, showRecorded: action.show }))
       case 'confirm': {
-        const key = ui.open
-        if (!key) return
-        try {
-          if (key.startsWith('server:')) await queue.discardServer(key.slice('server:'.length))
-          else await queue.discard(key)
-          feedback('success')
-          setUi((current) => ({ ...current, open: null, confirm: false }))
-        } catch {
-          feedback('error')
-          setUi((current) => ({ ...current, confirm: false }))
-        }
-        return
+        return ui.open ? drop(ui.open) : undefined
       }
     }
   }

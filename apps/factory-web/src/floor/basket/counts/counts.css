@@ -68,3 +68,11 @@
   white-space: normal;
   font-size: var(--nds-font-size-md);
 }
+
+/* The team leader's answer to a new count: No beside a wide Yes, under the words. */
+.fw-cnt-answer {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nds-density-gap);
+}

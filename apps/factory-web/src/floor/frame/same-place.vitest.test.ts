@@ -18,6 +18,14 @@ describe('what stands where the last press was', () => {
     expect(heldFor(DONE, undo({ acts: false }), 1_000 + SAME_PLACE.bounceMs)).toBe(0)
   })
 
+  it('a window closed, then a big button pressed elsewhere on it: meant, and pressed; near the last tap it is the second tap of the same hand', () => {
+    const wide = undo({ name: 'Step 2 of 4', left: 16, top: 640, right: 374, bottom: 780, acts: false })
+    expect(heldFor(DONE, wide, 1_200, null, { x: 250, y: 700 })).toBe(0)
+    expect(heldFor(DONE, wide, 1_200, null, { x: 130, y: 725 })).toBeGreaterThan(0)
+    // Where acts are done the whole button waits, wherever it is pressed.
+    expect(heldFor(DONE, { ...wide, acts: true }, 1_200, null, { x: 250, y: 700 })).toBeGreaterThan(0)
+  })
+
   it('the same act again, and an act at another place, are never held', () => {
     expect(heldFor({ ...DONE, name: 'Next' }, undo({ name: 'Next' }), 1_050)).toBe(0)
     expect(heldFor(DONE, undo({ left: 209, right: 346 }), 1_050)).toBe(0)

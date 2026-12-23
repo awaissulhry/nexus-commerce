@@ -68,7 +68,7 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     expect(html).toContain('B-0431')
     expect(html).toContain('This basket is with another team.')
     expect(html).toContain('Team Noor')
-    expect(count(html, 'Help: take it')).toBe(1)
+    expect(count(html, 'Take it for the other team')).toBe(1)
     expect(html).toContain('Stitching')
     expect(html).not.toContain('Ask the team leader')
     // The card draws no basket inside (no facts, no tiles): nothing of the other team's work.
@@ -77,7 +77,7 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     // Its order: the number, the words, the chip, then the button.
     expect(html.indexOf('B-0431')).toBeLessThan(html.indexOf('This basket is with another team.'))
     expect(html.indexOf('This basket is with another team.')).toBeLessThan(html.indexOf('Team Noor'))
-    expect(html.indexOf('Team Noor')).toBeLessThan(html.indexOf('Help: take it'))
+    expect(html.indexOf('Team Noor')).toBeLessThan(html.indexOf('Take it for the other team'))
   })
 
   it('held (focusable, its reason said) with no network, while a tap goes, or with no department picked; the server\'s words under it', () => {
@@ -95,7 +95,7 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     const html = draw(createElement(BasketPageView, { model: pageModel(basketRead({ restricted: 'RESTRICTED' })), onAction: () => undefined }))
     expect(html).toContain('Only a named worker opens this basket.')
     expect(html).toContain('Ask the team leader')
-    expect(html).not.toContain('Help: take it')
+    expect(html).not.toContain('Take it for the other team')
     expect(takesToHelp({ restricted: 'RESTRICTED', basket: basketRead().basket })).toBe(false)
     expect(takesToHelp({ restricted: 'OTHER_TEAM', basket: basketRead().basket })).toBe(true)
     expect(takesToHelp({ restricted: null, basket: basketRead().basket })).toBe(false)

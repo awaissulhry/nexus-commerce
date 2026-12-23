@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
 import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
-import { filterChoices, matchChoice } from './choices'
+import { filterChoices, isCurrent, matchChoice, takesRow } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
@@ -13,6 +13,7 @@ import { MONEY_DOTS, maskText } from '../money-privacy/mask'
 import { GridCell, markOf, refusalOf } from './view/cells'
 import { ChangesBar } from './view/ChangesBar'
 import { LineCards, rowMenuOf } from './view/LineCards'
+import { ListCellEditor } from './view/ListCellEditor'
 import { TickedBar } from './view/TickedBar'
 import { SaveWords } from './view/LinesGrid'
 import { I18nProvider } from '../i18n/provider'
@@ -119,6 +120,27 @@ describe('a refused row (the words stand in the row; the typed value stays; the 
     expect(markOf({ key: 'r-2' }, 'colour', at(none, ['product', 'colour']))).toBeNull()
     expect(markOf({ key: 'r-1' }, 'product', at(none))).toBe('Red is no longer made.')
     expect(markOf({ key: 'r-1' }, 'colour', at(typedInto(none, [{ key: 'r-1', cells: { colour: { kind: 'words', text: 'Blue' } } }]), ['product', 'colour']))).toBeNull()
+  })
+})
+
+describe('the keys of an open list', () => {
+  it('Tab takes the marked row only when the person typed or moved in the list; Enter always, but never the value the cell has', () => {
+    const passing = { meant: false, own: false }
+    expect([takesRow('Tab', passing), takesRow('Tab', { meant: true, own: false }), takesRow('Tab', { meant: false, own: true })]).toEqual([false, true, false])
+    expect([takesRow('Enter', passing), takesRow('Enter', { meant: false, own: true }), takesRow('Enter', { meant: true, own: true })]).toEqual([true, false, true])
+    expect([isCurrent({ value: 'p1', label: 'Seed jacket' }, 'Seed jacket'), isCurrent({ value: 'p1', label: 'Seed jacket' }, 'p1'), isCurrent({ value: '', label: '' }, '')]).toEqual([true, true, false])
+  })
+  it('a screen reader hears that a list is open, its marked row, and how to leave it', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = catalogueFor(locale, 'lines-grid') as Record<string, string>
+      const labels = { search: 'Search', keysHint: '', newLabel: '', newHint: '', other: '', otherHint: '', otherWords: () => '', none: '', ownWords: '', takeWords: '', backToList: '', reading: '', spoken: words['list.spoken']!, spokenSheet: words['list.spokenSheet']! }
+      const html = renderToStaticMarkup(createElement(ListCellEditor, { value: 'Seed suit', options: [{ value: 'p1', label: 'Seed jacket' }, { value: 'p2', label: 'Seed suit' }], labels, label: 'Product' }))
+      const marked = /aria-activedescendant="([^"]+)"/.exec(html)![1]!
+      expect(html).toMatch(/role="combobox"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*role="combobox"/)
+      expect(html.slice(html.indexOf(`id="${marked}"`)), 'the list opens on the cell’s own value').toMatch(/^[^>]*>[\s\S]*?Seed suit/)
+      expect(html).toContain(words['list.spoken']!.replace(/'/g, '&#x27;'))
+      expect(words['list.spoken']).toMatch(/Tab/)
+    }
   })
 })
 
@@ -337,7 +359,7 @@ describe('typing goes on while a row is saved (the last look: letters were lost,
 
   it('a save never makes new column definitions: they hang on what a column IS, and read the newest column when they are asked', () => {
     // Next round 2026-12-18 (E5, Owner D4 = A; pin moved): + `room` — the price band's pin follows the grid's width (pin-fit.ts), never a save.
-    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t, room])')
+    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t, room, passOn])')
     expect(grid).toContain('const now = () => byIdRef.current.get(column.colId) ?? column')
     expect(grid).toContain('cellRendererParams: () => ({ gridColumn: now() })')
   })

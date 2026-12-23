@@ -23,6 +23,20 @@ interface FlowBundle {
   readonly quantity: number
 }
 
+/**
+ * The flows of many bundles (the boards): two reads for all of them, and the full read above only of those that were split, split off or sent to
+ * rework. `standing` holds every bundle's own standing scans.
+ */
+export async function bundleFlowsOf<S extends ScanFact>(db: Reader, bundles: readonly (FlowBundle & { readonly workOrderId: string; readonly parentBundleId: string | null })[], operationsOf: ReadonlyMap<string, readonly ScanOperation[]>, standing: ReadonlyMap<string, S>): Promise<Map<string, Pick<Flow<S>, 'quantity' | 'standing'>>> {
+  const ids = bundles.map((bundle) => bundle.id)
+  const split = await db.bundle.findMany({ where: { parentBundleId: { in: ids } }, select: { parentBundleId: true } })
+  const mended = await db.reworkOrder.findMany({ where: { bundleId: { in: ids }, status: { not: 'CANCELLED' } }, select: { bundleId: true } })
+  const own = new Set([...split.map((row) => row.parentBundleId), ...mended.map((row) => row.bundleId), ...bundles.filter((bundle) => bundle.parentBundleId !== null).map((bundle) => bundle.id)])
+  const out = new Map<string, Pick<Flow<S>, 'quantity' | 'standing'>>()
+  for (const bundle of bundles) out.set(bundle.id, own.has(bundle.id) ? await bundleFlowOf(db, bundle, operationsOf.get(bundle.workOrderId) ?? [], new Map([...standing].filter(([, scan]) => scan.bundleId === bundle.id))) : { quantity: bundle.quantity, standing: standing as Map<string, S> })
+  return out
+}
+
 async function reworksOf(db: Reader, bundleId: string): Promise<FlowRework[]> {
   return db.reworkOrder.findMany({
     where: { bundleId, status: { not: 'CANCELLED' } },

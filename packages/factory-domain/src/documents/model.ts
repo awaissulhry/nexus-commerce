@@ -214,6 +214,8 @@ export interface PaidBefore {
   readonly amountMinor: MinorUnits
   /** False: this invoice cannot take it whole; it is said, and not taken off. */
   readonly takenOff: boolean
+  /** Not taken off, and no invoice comes after this one. */
+  readonly over?: boolean | undefined
 }
 
 /** The totals, computed by the issuing module (one rounding point, A1 §2.1); the layout only prints them. */

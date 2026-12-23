@@ -110,6 +110,12 @@ export interface LogContext {
 /** owr-s2-32 step 2: the audit action of a basket moved by hand (its order's row carries `after.from` / `after.to`, the route steps). */
 export const BASKET_MOVE_ACTION = 'production.baskets.move'
 
+/** A basket moved back to be worked again: "Sent back", with the reason beside it, not one more move. */
+const isSentBackRow = (row: { readonly action: string; readonly after: unknown }): boolean => {
+  const after = row.action === BASKET_MOVE_ACTION && typeof row.after === 'object' && row.after !== null ? (row.after as Record<string, unknown>) : null
+  return after?.kind === 'BACK' && after.reason === 'REDO'
+}
+
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
 const DAY = /^\d{4}-\d{2}-\d{2}/
@@ -310,7 +316,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null
-      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : actionFaceOf(row.action)
+      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : actionFaceOf(row.action)
       const who = whoFaceOf(
         {
           audience: row.audience,

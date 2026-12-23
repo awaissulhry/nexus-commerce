@@ -896,7 +896,9 @@
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",
-      "noBuyer": "Dal cliente non può rispondere nessuno: nessuna persona del portale che vede i prezzi e può approvare, e nessun compratore con un’e-mail. Aggiungine uno sul cliente (il ruolo Ordini)."
+      "noBuyer": "Dal cliente non può rispondere nessuno: nessuna persona del portale che vede i prezzi e può approvare, e nessun compratore con un’e-mail. Aggiungine uno sul cliente (il ruolo Ordini).",
+      "second": "Prima risponde sul prezzo una seconda persona della fabbrica. Al cliente si chiede da solo, dopo il suo sì.",
+      "secondNo": "La seconda persona ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si chiede al cliente."
     },
     "charge": {
       "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",

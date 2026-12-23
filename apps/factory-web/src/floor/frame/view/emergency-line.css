@@ -1,0 +1,30 @@
+/* The site's emergency number, one line, pressed with a glove on (EmergencyLine.tsx). */
+.fw-emergency-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-block-size: var(--nds-density-control-h);
+  padding: var(--nds-space-8) var(--nds-space-16);
+  border: 2px solid var(--nds-danger);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  text-decoration: none;
+}
+.fw-emergency-line > svg {
+  flex: none;
+  width: var(--nds-density-icon);
+  height: var(--nds-density-icon);
+}
+.fw-emergency-words {
+  flex: 1;
+  min-width: 0;
+}
+.fw-emergency-number {
+  flex: none;
+  font-size: calc(var(--nds-density-font-body) * 1.6);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}

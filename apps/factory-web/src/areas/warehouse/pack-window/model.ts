@@ -209,6 +209,10 @@ export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], o
   return note.due && label.due ? 'done.printed' : note.due ? 'done.notePrinted' : label.due ? 'done.labelPrinted' : 'done.packedOnly'
 }
 
+/** After these words a paper still has to be printed: the message carries the one button that does it. */
+const STILL_TO_PRINT: readonly string[] = ['done.opened', 'done.notOpened', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted']
+export const printsNext = (papers: string): boolean => STILL_TO_PRINT.includes(papers)
+
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
   const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))

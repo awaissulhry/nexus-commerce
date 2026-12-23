@@ -13,16 +13,48 @@ import { RECORD, type InvoiceRow, type Reader } from './store'
  *                             (IN_PAYMENT_LIST). From a list that is still a draft it is taken out.
  *   its credit notes          those with their yes come off what is transferred and are settled with it; one that still waits for its yes
  *                             stops the payment (CREDIT_NOTE_WAITS) unless the person pays the invoice whole: the credit note stays open.
- *                             One in another currency than its invoice comes off nothing, and stops it the same way.
+ *                             One in another currency than its invoice comes off nothing, and stops it the same way; so does one of the
+ *                             supplier that comes off no open invoice (it names none, or one that is paid), until a person says which one it
+ *                             is for (nameInvoice).
  */
 
 const CREDIT_COLUMNS = { id: true, number: true, status: true, companyId: true, partyId: true, currency: true, grossTotal: true, withholdingAmount: true, creditOfId: true, matchStatus: true, paidOn: true, paymentRef: true } as const
 
-/** The open credit notes that name these invoices, by invoice. One in another currency than its invoice counts as one without a yes. */
+/** The open credit notes of these suppliers that come off no open invoice (they name none, or one that is paid), by supplier, company and currency. */
+async function namelessCreditsOf(db: Reader, invoices: readonly { readonly companyId: string; readonly partyId: string; readonly currency: string }[]) {
+  const by = new Map<string, { id: string; number: string; amount: number; currency: string }[]>()
+  if (invoices.length === 0) return by
+  const rows = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', OR: [{ creditOfId: null }, { creditOf: { status: { in: ['PAID', 'VOIDED'] } } }], status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] }, partyId: { in: [...new Set(invoices.map((row) => row.partyId))] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  for (const row of rows) by.set(sideOf(row), [...(by.get(sideOf(row)) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency }])
+  return by
+}
+const sideOf = (row: { readonly companyId: string; readonly partyId: string; readonly currency: string }): string => `${row.companyId}|${row.partyId}|${row.currency}`
+
+export interface OpenCredit {
+  readonly id: string
+  readonly number: string
+  readonly amount: number
+  readonly currency: string
+  /** Said yes to, and it comes off this invoice. */
+  readonly hasYes: boolean
+  /** It names this invoice; false: it comes off no open one, a person says which one it is for. */
+  readonly named: boolean
+}
+
+/**
+ * The open credit notes that name these invoices, by invoice, and beside each the supplier's own that come off no open one. One in another currency than
+ * its invoice counts as one without a yes.
+ */
 export async function openCreditsOf(db: Reader, invoiceIds: readonly string[]) {
   const rows = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: { in: [...invoiceIds] }, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: { ...CREDIT_COLUMNS, creditOf: { select: { currency: true } } }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] })
-  const by = new Map<string, { id: string; number: string; amount: number; currency: string; hasYes: boolean }[]>()
-  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency, hasYes: row.status === 'APPROVED' && row.currency === row.creditOf?.currency }])
+  const by = new Map<string, OpenCredit[]>()
+  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency, hasYes: row.status === 'APPROVED' && row.currency === row.creditOf?.currency, named: true }])
+  const invoices = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: [...invoiceIds] }, kind: 'INVOICE' }, select: { id: true, companyId: true, partyId: true, currency: true } })
+  const nameless = await namelessCreditsOf(db, invoices)
+  for (const invoice of invoices) {
+    const own = nameless.get(sideOf(invoice)) ?? []
+    if (own.length > 0) by.set(invoice.id, [...(by.get(invoice.id) ?? []), ...own.map((credit) => ({ ...credit, hasYes: false, named: false }))])
+  }
   return by
 }
 
@@ -118,6 +150,8 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
   if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.` }])
   const waiting = credits.find((credit) => credit.status !== 'APPROVED')
   if (waiting) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${waiting.number} for invoice ${invoice.number} has no yes yet: say yes to it first, or pay the invoice whole.` }])
+  const [nameless] = (await namelessCreditsOf(tx, [invoice])).get(sideOf(invoice)) ?? []
+  if (nameless) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${nameless.number} of this supplier is open and comes off no invoice: say which one it is for, or pay invoice ${invoice.number} whole.` }])
   if (credits.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) > payableOf(invoice)) throw new RefusedError([{ code: 'CREDITS_OVER', message: `The credit notes for invoice ${invoice.number} are more than the invoice: settle them with the supplier, or pay the invoice whole.` }])
   for (const credit of credits) await settleCredit(tools, credit, invoice.id, paid)
   return credits.map((credit) => credit.id)

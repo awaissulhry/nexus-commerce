@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import type { DecidedCheck } from '@nexus/factory-domain/quality/release/rules'
 import type { CommandTx } from '../../../core/command'
 import { labelledPerCell } from '../../production/serials/label-log'
@@ -46,6 +47,8 @@ export const INSPECTION_COLUMNS = {
   openedByTriggerId: true,
   /** The basket it judges (passed on the basket's own page); null: a lot of the work order. */
   bundleId: true,
+  /** The baskets a lot looks at (./lot-baskets.ts). */
+  lotBaskets: true,
   notMakerStatement: true,
   decidedAt: true,
   signatureSha256: true,
@@ -130,11 +133,11 @@ export async function readReversals(db: Reader, where: Prisma.QualityReleaseReve
 }
 
 /** The decided inspections as goods on hold read them (quality/release judgedAgain): one of a basket with the basket's cell. */
-export async function decidedChecksOf(db: Reader, rows: readonly Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'bundleId' | 'lotSize'>[]): Promise<DecidedCheck[]> {
+export async function decidedChecksOf(db: Reader, rows: readonly Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'bundleId' | 'lotSize' | 'lotBaskets'>[]): Promise<DecidedCheck[]> {
   const decided = rows.filter((row) => row.decidedAt !== null && (row.status === 'PASSED' || row.status === 'FAILED'))
-  const bundleIds = [...new Set(decided.flatMap((row) => (row.bundleId ? [row.bundleId] : [])))]
+  const bundleIds = [...new Set(decided.flatMap((row) => (row.bundleId ? [row.bundleId] : lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId))))]
   const cells = new Map(bundleIds.length === 0 ? [] : (await db.bundle.findMany({ where: { id: { in: bundleIds } }, select: { id: true, workOrderSizeId: true } })).map((bundle) => [bundle.id, bundle.workOrderSizeId]))
-  return decided.map((row) => ({ id: row.id, status: row.status, decidedAt: row.decidedAt!, bundleId: row.bundleId, workOrderSizeId: row.bundleId ? (cells.get(row.bundleId) ?? null) : null, lotSize: row.lotSize })).sort((a, b) => a.decidedAt.getTime() - b.decidedAt.getTime())
+  return decided.map((row) => ({ id: row.id, status: row.status, decidedAt: row.decidedAt!, bundleId: row.bundleId, workOrderSizeId: row.bundleId ? (cells.get(row.bundleId) ?? null) : null, lotSize: row.lotSize, baskets: lotBasketsOf(row.lotBaskets).map(({ bundleId, garments }) => ({ bundleId, garments, workOrderSizeId: cells.get(bundleId) ?? null })) })).sort((a, b) => a.decidedAt.getTime() - b.decidedAt.getTime())
 }
 
 // ---- who made the garments (four eyes) --------------------------------------------------------------------------------------
@@ -188,6 +191,13 @@ export async function releasedPerCell(db: Reader, cellIds: readonly string[]): P
   const v = new Map(reversed.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
   return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0 }]))
 }
+
+/**
+ * One opening, change or signature of a final inspection of a work order at a time (two openings never take the same basket; a rule that opens one takes it
+ * too: ../triggers/open.ts). Taken before any lock of a scan or a release.
+ */
+export const lockFinalInspections = (tx: CommandTx, workOrderId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.final-inspection', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
 /** The garments an inspection released (reversed ones too: the lot's cap). */
 export async function releasedFrom(db: Reader, inspectionId: string): Promise<number> {

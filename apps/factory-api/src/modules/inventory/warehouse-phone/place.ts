@@ -29,7 +29,7 @@ export async function standAtWarehouse(caller: CommandCaller, idempotencyKey?: s
     caller,
     { name: 'floor.session.atWarehouse', idempotencyKey: idempotencyKey ?? `${context.deviceId}.warehouse.${sessionId}.${Math.floor(serverClock.now().getTime() / 60_000)}`, input: {} },
     async (tools) => {
-      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: null, stationId: null, atWarehouse: true }, select: { id: true } })
+      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: null, stationId: null, placeToldAt: null, atWarehouse: true }, select: { id: true } })
       tools.audit({ action: 'floor.session.atWarehouse', recordType: 'FloorSession', recordId: sessionId, companyId: facts.site.companyId, siteId: context.siteId, after: { atWarehouse: true, departmentId: null, stationId: null } })
       return { sessionId }
     },

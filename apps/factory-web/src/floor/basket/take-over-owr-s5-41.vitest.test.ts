@@ -66,7 +66,8 @@ describe('what the Start sends', () => {
 
   it('the basket page sends the route of startRouteOf, and says a refused take over in a leader\'s words', () => {
     const page = readFileSync(new URL('./page/BasketPage.tsx', import.meta.url), 'utf8')
-    expect(page.match(/timing\(startRouteOf\(view\)\)/g)).toHaveLength(2)
+    // One start for the dock's button and for the first point of the check at Quality.
+    expect(page.match(/timing\(startRouteOf\(view\), then\)/g)).toHaveLength(1)
     expect(page).not.toContain("timing(view.work.state === 'PAUSED' ? 'resume' : 'start')")
     expect(page).toContain("const takeOver = route === 'start' && view.work.state === 'PAUSED' && !view.work.mine")
     expect(page).toContain('if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem')

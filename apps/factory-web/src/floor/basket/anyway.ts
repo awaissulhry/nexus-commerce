@@ -1,5 +1,6 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { OVERRIDE_REASONS, overrideReasonLabel, overrideReasonText } from '@nexus/factory-domain/production/guards/rules'
+import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rules'
+import { ALL_REASONS } from '../tasks/shared/override-reasons'
 import type { ApiClient } from '../../lib/api/client'
 import type { Translate } from '../../lib/i18n/messages'
 import type { OverrideWarning } from '../../lib/window-shell/override'
@@ -123,8 +124,8 @@ export const PASSED_KIND: Readonly<Record<string, 'QUALITY_HOLD' | 'HOLD' | 'FIR
  */
 export function passReasonWords(reason: string, locale: string): string {
   const text = reason.trim()
-  for (const tile of OVERRIDE_REASONS) {
-    const alone = overrideReasonText(tile.code, null)
+  for (const tile of ALL_REASONS) {
+    const alone = tile.label.en
     if (text === alone) return overrideReasonLabel(tile, locale)
     if (text.startsWith(`${alone}: `)) {
       const words = text.slice(alone.length + 2).trim()

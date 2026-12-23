@@ -94,6 +94,7 @@ export const SCAN_REFUSALS = [
   'NO_OPERATION_HERE',
   'OTHER_KIND',
   'ALREADY_REPORTED',
+  'COUNT_STANDS',
   'PREVIOUS_NOT_REPORTED',
   'MORE_THAN_BUNDLE',
   'MORE_THAN_PASSED',
@@ -149,6 +150,9 @@ export const SCAN_REFUSALS = [
   // "Passed and release" of one basket and its quick undo (quality/release/basket).
   'CHECK_NOT_HERE',
   'CHECK_ON_ITS_PAGE',
+  // a product with a final inspection of its own page (quality/final/lots)
+  'WAITS_INSPECTION',
+  'NOT_CHECKED',
   'CHECK_POINTS',
   'BASKET_RELEASED',
   'CHECK_SIGNED',
@@ -835,6 +839,22 @@ export function correctionApprovalRefusal(facts: CorrectionApprovalFacts): ScanR
 export function decidedRefusal(status: 'PENDING' | 'APPROVED' | 'REFUSED'): ScanRefusal | null {
   return status === 'PENDING' ? null : refusal('DECIDED_ALREADY', `This correction was ${status.toLowerCase()} already.`, 'Reload the list.')
 }
+
+/**
+ * A basket that came back is counted at this step already: its second Done moves it on and writes no second count (one standing report for each
+ * basket and step). A garment found bad meanwhile is a loss that count does not hold; it is never thrown away with the Done. On the floor the Done
+ * becomes an ask to correct the count (baskets/garments cameBackCounts), and the basket waits for the yes; entered by the office or for somebody
+ * else, it is refused with this, for they have the correction itself.
+ */
+export const countStandsRefusal = (bundleCode: string): ScanRefusal =>
+  refusal('COUNT_STANDS', `Bundle ${bundleCode} came back, and its count at this step stands already: a garment found bad now is not in it.`, 'Correct that count instead: once it is approved, the basket goes on by itself.')
+
+/** The basket's count waits for a yes already: until then it stays. */
+export const countWaitsRefusal = (bundleCode: string): ScanRefusal =>
+  refusal('ASKED_ALREADY', `Bundle ${bundleCode}: a correction of its count at this step waits for a decision.`, "Wait for your team leader's answer: after a yes it goes on by itself, after a no press Done again.")
+
+/** Why such a correction is asked, as the team leader and the office read it. */
+export const CAME_BACK_REASON = 'Found bad when the basket came back'
 
 // ---- the device's clock -----------------------------------------------------------------------------------------------------------------
 

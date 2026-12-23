@@ -70,7 +70,7 @@ function InvoicesList({ model, actions }: { model: InvoicesListModel; actions?: 
       data ? (
         <span className="fw-fin-cell">
           <span>{t(`docType.${data.docType}`)}</span>
-          <span className="fw-fin-cell-sub">{data.docType}</span>
+          {!model.abroad && <span className="fw-fin-cell-sub">{data.docType}</span>}
         </span>
       ) : null
     const CustomerCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <span className="fw-fin-ellipsis">{data.partyName || '—'}</span> : null)
@@ -106,23 +106,24 @@ function InvoicesList({ model, actions }: { model: InvoicesListModel; actions?: 
             { colId: 'gross', headerName: t('col.gross'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: Amount('grossTotal') },
           ]
         : []),
-      { colId: 'sdi', headerName: t('col.sdi'), field: 'status', minWidth: 150, flex: 1, cellRenderer: SdiCell },
+      // The tax office's own channel is Italy's: outside it there is no such state.
+      ...(model.abroad ? [] : [{ colId: 'sdi', headerName: t('col.sdi'), field: 'status' as const, minWidth: 150, flex: 1, cellRenderer: SdiCell }]),
       ...(model.can.price ? [{ colId: 'pay', headerName: t('col.payment'), minWidth: 150, flex: 1, cellRenderer: PayCell }] : []),
       { colId: 'due', headerName: t('col.due'), field: 'dueDate', minWidth: 100, flex: 0.7, cellRenderer: DueCell },
       actionsColumn<InvoiceRow>({
         items: (data) => [
           { id: 'open', label: t('list.open'), href: invoiceHref(data.id) },
           { id: 'tab', label: t('list.openNewTab'), href: invoiceHref(data.id), target: '_blank' },
-          ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
+          ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : model.abroad ? [] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
           ...(model.can.recordPayments && (data.openAmount ?? 0) > 0 ? [{ id: 'pay', label: t('step.recordPayment'), href: `${model.prefix}/finance/payments?new=1&invoice=${data.id}` }] : []),
           // B-W2a-80: the row verbs Credit note and the readable XML (a new tab).
           ...(data.status !== 'DRAFT' && data.docType !== 'TD04' && model.can.manageInvoices ? [{ id: 'credit', label: t('action.creditNote'), href: `${invoiceHref(data.id)}?tab=lines&do=credit` }] : []),
-          ...(data.status !== 'DRAFT' && !data.filesPending ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
+          ...(data.status !== 'DRAFT' && !data.filesPending && !model.abroad ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
         ],
         menuLabel: (data) => t('list.rowMenu', { number: data.number ?? t('list.draft') }),
       }),
     ]
-  }, [t, d, locale, model.prefix, model.today, model.can.price, model.can.recordPayments, model.can.manageInvoices])
+  }, [t, d, locale, model.prefix, model.today, model.can.price, model.can.recordPayments, model.can.manageInvoices, model.abroad])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const term = model.filter ?? ''

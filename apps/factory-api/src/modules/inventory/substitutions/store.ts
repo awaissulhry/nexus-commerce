@@ -136,18 +136,39 @@ export const unitsOf = (item: SubstituteItemRow): ItemUnits => ({
 
 /**
  * What was given of each substitute and is not back (its base unit): of the moves that gave it and are not reversed, what the work order still
- * holds of that very lot or hide, so what went back to stock unused counts no more.
+ * holds of that very lot or hide, so what went back to stock unused counts no more. Two substitutes of one lot share what is held, the older
+ * first: a part that came back is missing once, never at neither.
  */
 export async function givenOf(db: Reader, rows: readonly Pick<SubstitutionRow, 'id' | 'moveIds'>[]): Promise<ReadonlyMap<string, Decimal>> {
   const ids = rows.flatMap((row) => row.moveIds)
-  const moves = byId(ids.length === 0 ? [] : await db.stockMove.findMany({ where: { id: { in: ids }, reversals: { none: {} } }, select: { id: true, workOrderId: true, itemId: true, itemColourId: true, lotId: true, hideId: true, baseQuantity: true } }))
+  if (ids.length === 0) return new Map(rows.map((row) => [row.id, ZERO]))
+  const workOrderIds = unique((await db.stockMove.findMany({ where: { id: { in: ids } }, select: { workOrderId: true }, distinct: ['workOrderId'] })).map((move) => move.workOrderId))
+  const beside = await db.materialSubstitution.findMany({ where: { workOrderId: { in: workOrderIds }, status: { in: ['APPROVED', 'ISSUED'] }, NOT: { moveIds: { isEmpty: true } } }, select: { id: true, moveIds: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  // A row just written in this command counts as it is given here.
+  const all = [...beside.map((row) => rows.find((entry) => entry.id === row.id) ?? row), ...rows.filter((row) => !beside.some((entry) => entry.id === row.id))]
+  const moves = byId(await db.stockMove.findMany({ where: { id: { in: all.flatMap((row) => row.moveIds) }, reversals: { none: {} } }, select: { id: true, workOrderId: true, itemId: true, itemColourId: true, lotId: true, hideId: true, baseQuantity: true } }))
   const goods = (of: { workOrderId: string | null; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => [of.workOrderId, of.itemId, of.itemColourId, of.lotId, of.hideId].join('|')
-  const held = new Map((await readAtWorkOrders(db, unique([...moves.values()].map((move) => move.workOrderId)), { itemId: { in: unique([...moves.values()].map((move) => move.itemId)) } })).map((row) => [goods(row), dec(row.quantity)]))
-  return new Map(rows.map((row) => {
+  const held = new Map((await readAtWorkOrders(db, workOrderIds, { itemId: { in: unique([...moves.values()].map((move) => move.itemId)) } })).map((row) => [goods(row), Dec.max(ZERO, dec(row.quantity))]))
+  const given = new Map<string, Decimal>()
+  for (const row of all) {
     const gave = new Map<string, Decimal>()
     for (const move of row.moveIds.flatMap((id) => moves.get(id) ?? [])) gave.set(goods(move), (gave.get(goods(move)) ?? ZERO).plus(dec(move.baseQuantity)))
-    return [row.id, [...gave].reduce((sum, [of, quantity]) => sum.plus(Dec.max(ZERO, Dec.min(quantity, held.get(of) ?? ZERO))), ZERO)]
-  }))
+    let sum = ZERO
+    for (const [of, quantity] of gave) {
+      const part = Dec.min(quantity, held.get(of) ?? ZERO)
+      held.set(of, (held.get(of) ?? ZERO).minus(part))
+      sum = sum.plus(part)
+    }
+    given.set(row.id, sum)
+  }
+  return given
+}
+
+/** "Nobody needs the rest" was said of it: it ended with less given than was asked. It never opens again: the line asks its own material. */
+export async function endedShort(db: Reader, row: Pick<SubstitutionRow, 'status' | 'moveIds' | 'baseQuantity'>): Promise<boolean> {
+  if (row.status !== 'ISSUED') return false
+  const gave = await db.stockMove.aggregate({ where: { id: { in: [...row.moveIds] } }, _sum: { baseQuantity: true } })
+  return dec(gave._sum.baseQuantity).lt(dec(row.baseQuantity))
 }
 
 /**

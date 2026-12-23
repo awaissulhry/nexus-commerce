@@ -224,7 +224,8 @@
       "counts": {
         "second": "{actor} asks you for the second yes: count {record} of {title}",
         "apply": "{actor} counted {title}. Look at count {record} and write it into the stock",
-        "approved": "{actor} said yes to count {record} of {title}: write it into the stock"
+        "approved": "{actor} said yes to count {record} of {title}: write it into the stock",
+        "takenBack": "{actor} took back count {record} of {title}: the stock is as it was before"
       },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
@@ -290,6 +291,7 @@
         "links": "Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again",
         "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
         "connected": "{actor} connected the mailbox {title}: mails leave from it now",
+        "connectedLooks": "{actor} connected the mailbox {title}: mails leave from it now, and the app looks there for letters that say “this mail did not arrive”",
         "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
         "paused": "{actor} paused the mailbox {title}: mails wait",
         "refuses": "The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why",

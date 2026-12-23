@@ -9,6 +9,6 @@ import { expect, it } from 'vitest'
  */
 it('the background program loads', { timeout: 120_000 }, () => {
   const api = fileURLToPath(new URL('..', import.meta.url))
-  const ended = spawnSync(process.execPath, ['--import', 'tsx', 'src/background.ts'], { cwd: api, encoding: 'utf8', timeout: 110_000, env: { PATH: process.env.PATH, FACTORY_ENV: 'local' } })
+  const ended = spawnSync(process.execPath, ['--import', 'tsx', 'src/background.ts'], { cwd: api, encoding: 'utf8', timeout: 110_000, env: { FACTORY_ENV: 'local' } })
   expect(`${ended.stdout}${ended.stderr}`).toMatch(/^usage: background\.js <worker\|scheduler>/m)
 })

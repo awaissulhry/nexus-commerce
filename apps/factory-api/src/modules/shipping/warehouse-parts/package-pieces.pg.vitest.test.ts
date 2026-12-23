@@ -214,7 +214,7 @@ describe('three suits, sent one by one', () => {
     expect(await statusOf(id)).toBe('DELIVERED')
     // Later, only who may take a delivery back; and a delivery somebody said in another way is not taken back from here.
     await w.force(`UPDATE "TrackingEvent" SET "recordedAt" = "recordedAt" - interval '1 hour' WHERE "shipmentId" = $1`, [id])
-    expect(refusal(await arrived(parts[1]!, false, 'answerer'))).toBe('refusal/OVER')
+    expect(refusal(await arrived(parts[1]!, false, 'answerer'))).toBe('refusal/ASK_BACK')
     await w.force(`UPDATE "TrackingEvent" SET "carrierStatusCode" = NULL WHERE "shipmentId" = $1`, [id])
     expect(refusal(await arrived(parts[1]!, false))).toBe('refusal/OVER')
     expect(await statusOf(id)).toBe('DELIVERED')

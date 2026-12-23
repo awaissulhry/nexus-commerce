@@ -16,6 +16,7 @@ import type { Reader } from '../scans/store'
  *   shift   the shift the leader is in: the team's line's calendar, else the site's; a day whose calendar names no shift counts from 8:00 to
  *           18:00 at the site. null: none near
  *   day     the site's day at the shift's start (never later than today)
+ *   running the start of the shift that runs by the clock, whoever is asked; of two that overlap the one that began last. null: none runs
  *   label   the shift's name ("Morning"), as a handover note names it: of the writer's OWN shift, also some minutes after its end
  *   start   from when on something is of this work day: midnight, or the first arrivals of a shift that began before it
  */
@@ -24,6 +25,7 @@ export interface WorkDay {
   readonly day: BusinessDate
   readonly start: Date
   readonly shift: LeaderShift | null
+  readonly running: Date | null
   readonly label: string
 }
 
@@ -75,7 +77,8 @@ export async function workDayOf(db: Reader, input: WorkDayInput): Promise<WorkDa
   const { shifts, labelOf } = await shiftsOf(db, input, today)
   const shift = shiftOf(shifts, await signInsOf(db, input, midnight), input.now)
   const day = shift && shift.start < midnight ? businessDate(shift.start, zone) : today
-  return { today, day, start: shift && day < today ? new Date(shift.start.getTime() - LEADER_DAY.earlyMs) : midnight, shift, label: labelOf(day, shift?.start ?? input.now) }
+  const running = shifts.filter(({ start, end }) => start <= input.now && input.now < end).reduce<Date | null>((last, { start }) => (last && last > start ? last : start), null)
+  return { today, day, start: shift && day < today ? new Date(shift.start.getTime() - LEADER_DAY.earlyMs) : midnight, shift, running, label: labelOf(day, shift?.start ?? input.now) }
 }
 
 /** The work day of the leader signed in on this device. */

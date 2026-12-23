@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canLookForReturned, isOwnWriter, isReturnWriter, readReturnReport, RETURN_SERVERS, returnedMailId, returnedNote, returnedWhyOf, returnReasonOf } from './returned'
+import { canLookForReturned, isOwnWriter, isReturnWriter, readReturnReport, RETURN_SERVICES, returnedMailId, returnedNote, returnedWhyOf, returnReasonOf } from './returned'
 
 /** The report as Google writes it (made up: the names, the numbers and the addresses). */
 const report = (address: string, status: string, diagnostic: string, action = 'failed') =>
@@ -72,9 +72,11 @@ describe('the letter', () => {
   })
 
   it('is the mail service’s own only when its own check on top of the letter says so', () => {
-    const { own } = RETURN_SERVERS.GMAIL!
+    const own = RETURN_SERVICES.GMAIL!
     const GOOD = 'From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com;\r\n dkim=pass header.i=@googlemail.com;\r\n dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=googlemail.com\r\n'
     expect(isOwnWriter(GOOD, own)).toBe(true)
+    // Its long form, with everything Google also writes there.
+    expect(isOwnWriter('From: "Mail Delivery Subsystem" <MAILER-DAEMON@GoogleMail.com>\r\nAuthentication-Results: mx.google.com;\r\n       dkim=pass header.i=@googlemail.com header.s=20230601 header.b="aB/c+1";\r\n       spf=pass (google.com: best guess record for domain of postmaster@mail-x.google.com designates 209.85.220.69 as permitted sender) smtp.helo=mail-x.google.com;\r\n       dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=googlemail.com;\r\n       dara=neutral header.i=@seed-a.example\r\n', own)).toBe(true)
     for (const [why, head] of Object.entries({
       'another server': GOOD.replace('mailer-daemon@googlemail.com', 'mailer-daemon@customer.example'),
       'no check': 'From: <mailer-daemon@googlemail.com>\r\n',
@@ -82,6 +84,21 @@ describe('the letter', () => {
       'a check of another name': GOOD.replace('header.from=googlemail.com', 'header.from=customer.example'),
       'a check that came with the letter, under the real one': `From: <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com; dmarc=fail header.from=googlemail.com\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=googlemail.com\r\n`,
       'written by somebody else': GOOD.replace('mx.google.com;', 'mx.customer.example;'),
+      'the pass inside a quoted address': `From: <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com; spf=none smtp.mailfrom="x; dmarc=pass header.from=googlemail.com; y"@customer.example; dmarc=fail header.from=googlemail.com\r\n`,
+      'the pass inside a comment in a comment': 'From: <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com; spf=none (a (b) ; dmarc=pass header.from=googlemail.com ;) smtp.helo=x\r\n',
+      'a quote that never ends': `${GOOD.trimEnd()} "\r\n`,
+      'a hidden sign': `${GOOD.trimEnd()} \\(\r\n`,
+      'two results': GOOD.replace(' dmarc=pass', ' dmarc=fail header.from=googlemail.com;\r\n dmarc=pass'),
+      'two results, one written wide': GOOD.replace(' dmarc=pass', ' dmarc = fail header.from=googlemail.com;\r\n dmarc=pass'),
+      'passed is not pass': GOOD.replace('dmarc=pass', 'dmarc=passed'),
+      'only the beginning of the domain': GOOD.replace('header.from=googlemail.com', 'header.from=googlemail.com.customer.example'),
+      'only the end of the word': GOOD.replace('header.from=googlemail.com', 'x-header.from=googlemail.com'),
+      'two domains': GOOD.replace('header.from=googlemail.com', 'header.from=customer.example header.from=googlemail.com'),
+      'a server whose name begins so': GOOD.replace('mx.google.com;', 'mx.google.com.customer.example;'),
+      'a domain whose name ends so': GOOD.replace('mailer-daemon@googlemail.com', 'mailer-daemon@not-googlemail.com'),
+      'the good address only in the name': GOOD.replace('Mail Delivery Subsystem <mailer-daemon@googlemail.com>', '"mailer-daemon@googlemail.com" <mailer-daemon@customer.example>'),
+      'two addresses': GOOD.replace('<mailer-daemon@googlemail.com>', '<mailer-daemon@customer.example>, <mailer-daemon@googlemail.com>'),
+      'two From lines': `From: <mailer-daemon@customer.example>\r\n${GOOD}`,
       'a person there': GOOD.replace('mailer-daemon@googlemail.com', 'ada@googlemail.com'),
     })) expect(isOwnWriter(head, own), why).toBe(false)
   })
