@@ -18,6 +18,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { TaskProblem } from '../../shared/task-api'
 import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway' // owr-ov-c54web (C54)
+import { OnlyNamed } from '../../shared/view/OnlyNamed'
 import { ListFooter, ProblemState, TaskCard, TaskLine, Ticks, type PinProblem, type TickState } from '../../shared/view/TaskParts'
 import { MeasureStep as SharedMeasureStep } from '../../shared/view/MeasureStep'
 import { tilesOf, type PickerReason } from '../../reasons/model'
@@ -76,7 +77,7 @@ export type ScanKind = Exclude<InlineKind, 'ROVING'>
 
 export type InlineStep =
   | { readonly kind: 'noPermission' }
-  | { readonly kind: 'kinds'; readonly open: readonly CheckRow[] | null }
+  | { readonly kind: 'kinds'; readonly open: readonly CheckRow[] | null; /** Restricted orders this person is not named for: a number, never which. */ readonly onlyNamed?: number }
   | { readonly kind: 'scan'; readonly check: ScanKind; readonly wrong?: { readonly why: 'notBundle' | 'notFound' | 'notOnTablet' | 'otherFactory' | 'typo'; readonly code: string } | null }
   | { readonly kind: 'loading'; readonly code: string }
   | { readonly kind: 'fpOperation'; readonly card: BundleCard }
@@ -306,7 +307,8 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
               })}
             </FloorTileGrid>
           </section>
-          <FirstPieceRows rows={step.open} t={t} time={time} send={send} />
+          <OnlyNamed count={step.onlyNamed} />
+          {step.onlyNamed && step.open?.length === 0 ? null : <FirstPieceRows rows={step.open} t={t} time={time} send={send} />}
         </>
       )
       break
@@ -507,10 +509,13 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
             <p className="fw-floor-muted" aria-busy="true">
               {t('roving.loading')}
             </p>
+          ) : step.board.tiles.length === 0 && step.board.onlyNamed ? (
+            <OnlyNamed count={step.board.onlyNamed} />
           ) : step.board.tiles.length === 0 ? (
             <FloorState tone="info" icon={<TrafficCone />} title={t('roving.empty.title')} text={t('roving.empty.body')} />
           ) : (
             <section className="fw-floor-stack" aria-labelledby="fw-in-roving">
+              <OnlyNamed count={step.board.onlyNamed} />
               <h2 id="fw-in-roving" className="fw-floor-section-title">
                 {t('roving.title')}
               </h2>
@@ -926,14 +931,14 @@ function Notice({ notice, refusal, t }: { notice: TaskProblem | null; refusal: (
   if (notice.kind === 'refused') {
     const own = refusal(notice.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={notice}>
         {own ? `${own.message} ${own.fix}` : `${notice.message} ${notice.fix ?? ''}`.trim()}
       </TaskLine>
     )
   }
   const kind = notice.kind === 'stepUp' ? 'forbidden' : notice.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={notice}>
       {t(`problem.${kind}.title`)}
     </TaskLine>
   )

@@ -1,3 +1,4 @@
+import { linesWordedFor } from '../../../platform/portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import { addressLine } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
@@ -33,7 +34,7 @@ export async function sendToOf(db: Client, siteId: string, language: DocumentLan
 export async function sendBackMailWords(db: Client, returnId: string, language: DocumentLanguage): Promise<string | null> {
   const rma = await db.returnAuthorisation.findUnique({ where: { id: returnId }, select: { status: true, siteId: true, customerSeq: true } })
   if (rma?.status !== 'AUTHORISED') return null
-  const lines = (await db.returnLine.findMany({ where: { returnId, removedAt: null }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { description: true, size: true, quantity: true, outcomeWanted: true, creditWithoutReturn: true } })).filter((line) => expectsGoods(line) && !line.creditWithoutReturn)
+  const lines = (await linesWordedFor(db, await db.returnLine.findMany({ where: { returnId, removedAt: null }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { salesOrderLineId: true, description: true, size: true, quantity: true, outcomeWanted: true, creditWithoutReturn: true } }), language)).filter((line) => expectsGoods(line) && !line.creditWithoutReturn)
   const sendTo = await sendToOf(db, rma.siteId, language)
   return lines.length > 0 && sendTo ? sendBackWords({ language, number: customerRefOrDash('RETURN', rma.customerSeq), sendTo, lines }) : null
 }

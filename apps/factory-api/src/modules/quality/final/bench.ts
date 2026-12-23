@@ -30,6 +30,12 @@ export interface BenchQuery {
 const CANDIDATES = 200
 
 export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) {
+  const { workOrders, closed } = await benchOf(caller, query)
+  return { workOrders, onlyNamed: closed.length }
+}
+
+/** The same, with which work orders wait and are closed to this person (never sent: the queue counts each once). */
+export async function benchOf(caller: CommandCaller, query: BenchQuery) {
   const context = inspectorOf(caller)
   const number = query.number?.trim()
   const where: Prisma.WorkOrderWhereInput = {
@@ -113,6 +119,6 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       })
       if (rows.length >= query.limit) break
     }
-    return { workOrders: rows, onlyNamed: number ? closed.size : (await atQuality(db, [...closed])).filter((order) => order.baskets.length + order.gone.length + order.toRelease.length > 0).length }
+    return { workOrders: rows, closed: number ? [...closed] : (await atQuality(db, [...closed])).filter((order) => order.baskets.length + order.gone.length + order.toRelease.length > 0).map((order) => order.workOrderId) }
   })
 }

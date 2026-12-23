@@ -1,3 +1,4 @@
+import { languageOfParty, productNamesByCode } from '../../../platform/portal/product-name'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -53,6 +54,9 @@ export async function linkDocumentsOf(request: FastifyRequest) {
     const shipment = await readShipment(client, link.record.id)
     return shipment ? { now: (await readDocuments(client, shipment)).documents.documents, annulled: await annulledNotesOf(client, shipment.id), replaced: await replacedPapersOf(client, shipment.id) } : { now: [], annulled: [], replaced: [] }
   })
+  const papers = linkDocuments(seen.shared, documents.now, documents.annulled, documents.replaced)
+  // Who opens the link signed in nowhere: a product by the name of the customer's language.
+  const names = await system.withClient(async (client) => productNamesByCode(client, papers.flatMap((entry) => entry.style?.code ?? []), await languageOfParty(client, link.partyId)))
   return {
     shipment: {
       number: seen.shipment.number,
@@ -61,7 +65,7 @@ export async function linkDocumentsOf(request: FastifyRequest) {
       deliveredAt: seen.shipment.deliveredAt ? toUtcIso(seen.shipment.deliveredAt) : null,
     },
     link: { expiresAt: toUtcIso(link.expiresAt), usesLeft: Math.max(0, link.maxUses - link.uses) },
-    documents: linkDocuments(seen.shared, documents.now, documents.annulled, documents.replaced).map((entry) => ({ ...entry, style: entry.style ? { ...entry.style } : null })),
+    documents: papers.map((entry) => ({ ...entry, style: entry.style ? { ...entry.style, name: names.get(entry.style.code) ?? entry.style.name } : null })),
   }
 }
 

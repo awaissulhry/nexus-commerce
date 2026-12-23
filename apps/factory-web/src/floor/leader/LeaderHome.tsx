@@ -31,7 +31,7 @@ import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
 import { keepTeam, keptTeamOf } from './kept'
 import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter, MISSING_ID } from './model'
-import { teamToName, type ToName } from './day/to-name'
+import { nameOfRow, teamToName, type ToName } from './day/to-name'
 import { bringIntoView } from '../frame/into-view'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
@@ -39,7 +39,7 @@ import { TeamAskWindowView } from './view/TeamAskWindowView'
 // owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
 import { HandoverWindow } from './HandoverWindow'
 import { HAND_NS, handoverVoiceUrl, seeHandoverNote } from './handover'
-import { handFactsOf } from './day/model'
+import { DAY_NS, handFactsOf } from './day/model'
 import { undoStore } from '../basket/undo/store'
 import { forYouWordsOf } from '../basket/for-you'
 import { HELP2_NAMESPACE } from '../basket/help/words'
@@ -101,6 +101,7 @@ export function LeaderHome() {
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
   const thelp = useT(HELP2_NAMESPACE)
+  const td = useT(DAY_NS)
   const [allOpen, setAllOpen] = useState(false)
   /** The head's picks when every basket was opened (frame/phone-head: it moves with each pick). */
   const [wholeTeam, setWholeTeam] = useState<number | null>(null)
@@ -434,7 +435,7 @@ export function LeaderHome() {
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
-      {naming && team ? <GiveWindow open namesOnly onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
+      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: nameOfRow(naming) }), question: td('toName.who') }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover ? (
         <HandoverWindow

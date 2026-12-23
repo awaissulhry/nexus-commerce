@@ -1,3 +1,4 @@
+import { unwrittenWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { z } from 'zod'
 import { choiceSchema, lineShipToReadSchema, lineShipToSchema } from '../../order-draft/schema'
 import { materialChoiceOf, type ModelStyle } from '../../order-lines/model'
@@ -109,12 +110,15 @@ export const knownOf =
 
 /**
  * The words a person wrote in a line's description (an older line carries the customer's words there); null where the server filled it
- * itself with the product and its colour ("SUIT-27 Race suit - Red", sales/quotes/lines `defaultLineDescription`), which is no note.
+ * itself with the product and its colour ("SUIT-27 Race suit - Red", factory-domain sales/orders/line-words), in whatever language: no note.
  */
 export function typedDescriptionOf(line: { readonly description: string | null; readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly name: string } | null }): string | null {
   const words = line.description?.trim() ?? ''
   if (words === '') return null
-  return line.style && words.startsWith(`${line.style.code} ${line.style.name}`.trim()) ? null : words
+  if (!line.style) return words
+  const { code, name } = line.style
+  const made = words.startsWith(`${code} ${name}`.trim()) || unwrittenWordsOf(words, { code, colour: line.colourway?.name ?? '', names: [name] }) !== null
+  return made ? null : words
 }
 
 /** A new line asked, as a row of the grid reads one. `material`: the pick of its Material choice. */

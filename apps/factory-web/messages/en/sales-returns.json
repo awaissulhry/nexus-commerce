@@ -876,7 +876,11 @@
     "title": "Send back {number}",
     "unrepairedPpe": "A protective garment going back unrepaired and unchecked: tell the customer in writing that it may no longer protect.",
     "useLive": "Use DDT {number}, already issued under Shipping",
-    "stays": "Press it when the garment goes. It cannot be taken back: the paper gets its number, and the customer reads “Sent back”."
+    "stays": "Press it when the garment goes. It cannot be taken back: the paper gets its number, and the customer reads “Sent back”.",
+    "told_one": "{count} person of {customer} hears it at once, in the portal and by e-mail: what was done, and who brings it.",
+    "told_other": "{count} people of {customer} hear it at once, in the portal and by e-mail: what was done, and who brings it.",
+    "nobody": "Nobody of {customer} uses the portal, so nobody is told. Tell them yourself.",
+    "nobodyReads": "Nobody of {customer} may read returns in the portal, so nobody is told. Tell them yourself."
   },
   "ship": {
     "cancelled": "Cancelled",

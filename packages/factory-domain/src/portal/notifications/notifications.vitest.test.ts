@@ -74,6 +74,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(said('portal.accounting.ready', 'ottobre 2026', {}, 'it')).toBe('È pronto ottobre 2026: i file contabili di Factory Spa')
     expect(said('portal.accounting.changed', 'October 2026', { number: 'EXP-2026-0014' }, 'en')).toBe('Something changed in October 2026: the new files of Factory Spa are in EXP-2026-0014')
     expect(said('portal.accounting.changed', 'ottobre 2026', { number: 'EXP-2026-0014' }, 'it')).toBe('Qualcosa è cambiato in ottobre 2026: i nuovi file di Factory Spa sono in EXP-2026-0014')
+    expect(said('portal.accounting.more', 'October 2026', { number: 'EXP-2026-0014' }, 'en')).toBe('There are more files for October 2026: Factory Spa added them in EXP-2026-0014')
   })
 
   // Next round PR-6 (D5): "Reminder: Accept quote — (by 13 Nov)" — the API labels a record with no number of its own "—"; the bell

@@ -1,5 +1,6 @@
+import { productNamesIn } from '../portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
-import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
+import type { ApprovalLocale, Words } from '@nexus/factory-domain/approvals-out/kinds'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -28,7 +29,7 @@ interface Basics {
   readonly companyId: string | null
   readonly siteId: string | null
   readonly partyId: string | null
-  readonly label: string
+  readonly label: string | Words
   /** Why the record takes no request now (closed, cancelled), or null. */
   readonly closed: string | null
 }
@@ -46,20 +47,21 @@ function sampleAdapter(recordType: string, view: Permission, ask: Permission, ba
     async read(client, recordId): Promise<ApprovalRecord | null> {
       const row = await basics(client, recordId)
       if (!row) return null
+      const label = typeof row.label === 'string' ? sameWords(row.label) : row.label
       const held =
         row.companyId === null
-          ? `${row.label} is shared by every company: ask on a quote or an order of the customer.`
+          ? `${label.en} is shared by every company: ask on a quote or an order of the customer.`
           : row.partyId === null
-            ? `${row.label} is made for no customer or supplier: ask on its quote or order.`
+            ? `${label.en} is made for no customer or supplier: ask on its quote or order.`
             : row.closed
-      return { companyId: row.companyId ?? '', siteId: row.siteId, partyId: row.partyId, label: sameWords(row.label), held, thread: { type: recordType, id: recordId } }
+      return { companyId: row.companyId ?? '', siteId: row.siteId, partyId: row.partyId, label, held, thread: { type: recordType, id: recordId } }
     },
     async fileRecords(client, recordId) {
       return fileRecords ? fileRecords(client, recordId) : [{ type: recordType, id: recordId }]
     },
     async content(client, request, locale: ApprovalLocale) {
       const row = await basics(client, request.recordId)
-      return { facts: row ? [{ label: words(locale, labelWords.it, labelWords.en), value: row.label }] : [], revisedOrder: null }
+      return { facts: row ? [{ label: words(locale, labelWords.it, labelWords.en), value: typeof row.label === 'string' ? row.label : row.label[locale] }] : [], revisedOrder: null }
     },
     // owr-s3-asks (N14 item 6): asked on an order that ended: no answer any more (its ask is withdrawn by sales.asksEndWithOrder).
     ...(recordType === 'SalesOrder' ? { answerHeld: async (client: Client, request: RequestRef, locale: ApprovalLocale) => orderEndedWords((await client.salesOrder.findUnique({ where: { id: request.recordId }, select: { status: true } }))?.status, locale) } : {}),
@@ -75,7 +77,10 @@ export const SAMPLE_ADAPTERS: readonly RecordAdapter[] = Object.freeze([
     PRODUCT_STYLES_MANAGE,
     async (client, id) => {
       const row = await client.style.findUnique({ where: { id }, select: { companyId: true, brandPartyId: true, code: true, name: true } })
-      return row ? { companyId: row.companyId, siteId: null, partyId: row.brandPartyId, label: `${row.code} ${row.name}`, closed: null } : null
+      if (!row) return null
+      // Asked of its brand: each reader reads the product by the name it knows it by.
+      const nameIn = async (locale: 'it' | 'en') => `${row.code} ${(await productNamesIn(client, [id], locale)).get(id) ?? row.name}`
+      return { companyId: row.companyId, siteId: null, partyId: row.brandPartyId, label: { it: await nameIn('it'), en: await nameIn('en') }, closed: null }
     },
     { it: 'Modello', en: 'Style' },
   ),

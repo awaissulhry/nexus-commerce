@@ -155,7 +155,7 @@ const taps = (html: string) => (html.match(/<button/g) ?? []).length
 
 describe('the first screen', () => {
   it('a restricted basket at its check: two rows at most, a button only where somebody can be named; the window gets those people alone', () => {
-    const row = (n: number, people: { key: string; name: string }[] = []) => ({ bundleId: `b-${n}`, code: `BN-DEMO-${n}`, people })
+    const row = (n: number, people: { key: string; name: string }[] = []) => ({ kind: n === 1 ? ('IN_LINE' as const) : ('CHECK' as const), bundleId: `b-${n}`, code: `BN-DEMO-${n}`, operationId: `op-${n}`, people })
     const quinn = { key: 'w-9', name: 'Quinn Demo' }
     for (const locale of LOCALES) {
       const html = draw(createElement(ToNameLines, { rows: [row(1, [quinn]), row(2), row(3, [quinn])], onName: () => undefined }), locale)
@@ -165,6 +165,8 @@ describe('the first screen', () => {
     }
     expect(draw(createElement(ToNameLines, { rows: [], onName: () => undefined }))).toBe('')
     expect(teamToName(team(), row(1, [quinn])).people.map((person) => person.name)).toEqual(['Quinn Demo'])
+    // While nothing is cut the row has the work order's number, said as it is.
+    expect(draw(createElement(ToNameLines, { rows: [{ ...row(1, [quinn]), code: 'WO-DEMO-7', uncut: true }], onName: () => undefined }))).toContain('WO-DEMO-7')
   })
 
   it('the number of missing people is a button that leads to where it is set; it names nobody, and the other numbers are none', () => {

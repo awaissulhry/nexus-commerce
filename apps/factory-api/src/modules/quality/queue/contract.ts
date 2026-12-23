@@ -64,7 +64,7 @@ export const queueContract = defineContract({
     kind: kind.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(100),
   }),
-  response: { 200: output({ asOf: instant(), scope: z.enum(['mine', 'all']), rows: z.array(queueRow), capped: z.boolean() }) },
+  response: { 200: output({ asOf: instant(), scope: z.enum(['mine', 'all']), rows: z.array(queueRow), /** Restricted orders with a check that waits and this person is not named for today (the floor): a number only. */ onlyNamed: z.number().int(), capped: z.boolean() }) },
 })
 
 /** What one record is, for the screen that records it: the module's own answers. */

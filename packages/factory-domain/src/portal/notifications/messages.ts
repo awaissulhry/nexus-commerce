@@ -2,6 +2,7 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from '../../sales/customer-numbers'
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
+import { repairBackWords } from '../../sales/repairs-depth/told'
 import { packageNoticeWords } from '../../shipping-packages/words'
 import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
 import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
@@ -98,6 +99,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.no': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said no to {label}{why}', it: 'Abbiamo detto no a {label}{why}' },
   'portal.package.looks_again': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We are looking at {label} again', it: 'Stiamo guardando di nuovo {label}' },
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
+  // A repaired garment goes back to its customer ({label}: the garment as they name it; {back}: what was done and how it goes, sales/repairs-depth/told).
+  'portal.repair.sent_back': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: {back}', it: '{label}: {back}' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
@@ -117,6 +120,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // The accountant's: a month was handed over (its numbered export), or handed over again with what changed ({number}: that export's).
   'portal.accounting.ready': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: '{label} is ready: the accounting files of {company}', it: 'È pronto {label}: i file contabili di {company}' },
   'portal.accounting.changed': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'Something changed in {label}: the new files of {company} are in {number}', it: 'Qualcosa è cambiato in {label}: i nuovi file di {company} sono in {number}' },
+  // A later export that only added what no earlier one carried: nothing they hold has changed.
+  'portal.accounting.more': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'There are more files for {label}: {company} added them in {number}', it: 'Ci sono altri file per {label}: {company} li ha aggiunti in {number}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
   'portal.order.change_accepted': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Your change request on {yours} was accepted', it: 'La vostra richiesta di modifica per {yours} è stata accettata' },
@@ -288,4 +293,5 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{carrier}', () => pack.carrier)
     .replace('{comes}', () => pack.comes)
     .replace('{why}', () => pack.why)
+    .replace('{back}', () => repairBackWords(notice.params, locale))
 }

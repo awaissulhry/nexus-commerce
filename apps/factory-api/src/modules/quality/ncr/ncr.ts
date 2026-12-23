@@ -331,9 +331,9 @@ async function openRegister(tools: CommandTools, row: NcrRow, description: strin
   const workOrder = row.workOrderId ? await tools.tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, styleId: true } }) : null
   // The finding in our words; what the customer said in the return or the complaint it was raised from stands behind their mark.
   const said = await customerTextsOf(tools.tx, row)
-  const title = toldApart(row.title, said)
-  const finding = toldApart(description?.trim() || (row.description ?? ''), said)
-  const ours = description?.trim() ? finding.ours || `Nonconformance ${row.number}.` : `Nonconformance ${row.number}: ${title.ours}.${finding.ours ? ` ${finding.ours}` : ''}`
+  const title = toldApart(said.title, said.texts)
+  const finding = toldApart(description?.trim() || (row.description ?? ''), said.texts)
+  const ours = description?.trim() ? finding.ours || `Nonconformance ${row.number}.` : `Nonconformance ${row.number}${title.ours ? `: ${title.ours.replace(/\.$/, '')}` : ''}.${finding.ours ? ` ${finding.ours}` : ''}`
   const theirs = [...new Set(description?.trim() ? finding.theirs : [...title.theirs, ...finding.theirs])]
   const opened = await openRegisterEntryFor(tools, {
     companyId: row.companyId,

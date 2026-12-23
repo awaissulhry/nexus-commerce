@@ -471,7 +471,7 @@
     "done_one": "{number} is made: {month}, {count} file.",
     "done_other": "{number} is made: {month}, {count} files.",
     "doneBody": "Download the files and hand them to the accountant; then lock the month.",
-    "doneSeen": "On the accountant's page now, and told: {names}. You can lock the month.",
+    "doneSeen": "On the accountant's page now: {names}. We tell them at once. You can lock the month.",
     "filesLabel": "The files of {number}",
     "openFiles": "Open the files in a new tab",
     "nothing": "Nothing changed in {month} since {number}",

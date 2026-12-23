@@ -155,6 +155,10 @@
     "nobody": "Ordine riservato, e adesso nessuno della Qualità ha fatto l’accesso. Quando arriva qualcuno, lo scegli qui.",
     "pick": "Scegli chi…",
     "more_one": "Dopo questi ne aspetta {count}",
-    "more_other": "Dopo questi ne aspettano {count}"
+    "more_other": "Dopo questi ne aspettano {count}",
+    "title_line": "{code}: chi della Qualità?",
+    "why_line": "Ordine riservato: scegli chi lo controlla oggi, anche in linea.",
+    "window": "Chi controlla {code} oggi",
+    "who": "Chi lo controlla?"
   }
 }

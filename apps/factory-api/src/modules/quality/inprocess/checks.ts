@@ -38,6 +38,7 @@ import { checkViewOf } from './views'
 // B-W2b-GF5 (G361): W1's maker rule (the final inspection's): who made garments of the work order never signs for it.
 import { identityOf, madeAny, type Identity } from '../final/facts'
 import { makersOf } from '../final/store'
+import { assertNamedFor } from '../final/named-only'
 
 /**
  * In-process checks (B-W2b-99; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of line, MES-127; design
@@ -255,6 +256,7 @@ export async function openCheck(caller: CommandCaller, body: OpenBody, idempoten
   if (body.decision && !ONE_STEP_KINDS.includes(body.kind)) throw invalid('A first piece is decided after its checklist, signed with the PIN.', [{ path: 'decision', message: 'A first piece is opened first, then decided and signed.' }])
   if (body.note && body.note.length > LIMITS.note) throw invalid('The note is too long.', [{ path: 'note', message: `At most ${LIMITS.note} characters.` }])
   const where = await whereOf(caller, context, body)
+  await assertNamedFor(caller, context, where.workOrder?.id)
   if (where.workOrder) {
     const allowed: readonly string[] = body.kind === 'FIRST_PIECE' ? STARTABLE : RUNNING
     if (!allowed.includes(where.workOrder.status)) refuse({ code: 'WORK_ORDER_NOT_RUNNING', message: `Work order ${where.workOrder.number} is ${where.workOrder.status.toLowerCase().replace(/_/g, ' ')}: ${body.kind === 'FIRST_PIECE' ? 'a first piece is asked while it is released or in progress' : 'its work is checked while it is released, in progress or on hold'}.`, fix: 'Check a work order the line is running.' })
@@ -363,6 +365,7 @@ export async function checkFor(caller: CommandCaller, context: Checker, checkId:
   if (!row) throw new NotFoundError('Check not found.')
   // B-PR-06: a check on a work order also needs its customer (another customer's check is not found).
   assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, row, 'Check', await caller.withClient((db) => workOrderReachFor(db, row.workOrderId)))
+  await assertNamedFor(caller, context, row.workOrderId)
   return row
 }
 

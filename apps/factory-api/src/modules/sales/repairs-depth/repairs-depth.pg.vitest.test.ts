@@ -7,6 +7,12 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seed as seedReturns } from '../../../../../../packages/factory-db/seed/returns'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { textOf } from '../../../adapters/ses/fake'
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { SOURCES } from '../../insights/sources'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -447,3 +453,93 @@ describe("PR-1d: a repair the office made for another customer of a garment of P
   })
 })
 // ── end PR-1d ──
+
+describe('a repaired garment: its safety check stands on Today, and its customer hears that it goes back', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const system = () => callerFor(h.database, systemContext(T, `sent-back-${newId()}`))
+  const grants = (parties: 'all' | string[], permissions: Permission[]) => [{ permissions, companies: 'all' as const, sites: 'all' as const, parties }]
+  const CHECKS: Permission[] = ['sales.repairs.view', 'sales.repairs.check']
+  const waiting = async (parties: 'all' | string[] = 'all') => {
+    const actor = { audience: 'office' as const, tenantId: T, grants: grants(parties, CHECKS) }
+    const answer = await SOURCES.REPAIR_TO_CHECK!({ caller: callerFor(h.database, { ...actor, actorId: newId(), requestId: newId() }), viewer: { actor, now: h.clock.now() } as never })
+    return answer.candidates.filter((row) => row.record.id === asked.id)
+  }
+  /** The row as the office's commands would leave it (their own rules are tested beside them). */
+  const put = (set: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "RepairOrder" SET ${set} WHERE id = '${asked.id}'; END $$`)
+  const peopleById = async () => new Map((await admin<{ id: string; email: string }>('SELECT id, email FROM "User" WHERE "tenantId" = $1', [T])).map((row) => [row.id, row.email]))
+  const news = async () => { const who = await peopleById(); return (await admin<{ userId: string; recordLabel: string; params: Json; messageKey: string }>(`SELECT "userId", "recordLabel", params, "messageKey" FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'portal.repair.sent_back'`, [asked.id])).map((row) => ({ ...row, email: who.get(row.userId) })) }
+  const mails = (email: string) => h.ses.mails.filter((mail) => mail.to[0] === email).map((mail) => textOf(mail.raw)).filter((text) => text.includes('on its way back to you') || text.includes('in viaggio verso di voi'))
+  let ddtId = ''
+  const sent = async (to = 'SHIPPED') => {
+    const event = { eventId: newId(), type: 'repair.stage_changed', tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
+    await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+  }
+
+  it('stands on Today of who may sign it from the repair to the signature, and again after another repair; never for another customer’s people', async () => {
+    await put(`stage = 'REPAIRED', "repairedAt" = now(), "safetyCheckRequired" = true, "safetyCheckResult" = NULL, "safetyCheckedAt" = NULL`)
+    const [row] = await waiting()
+    expect(row).toMatchObject({ kind: 'REPAIR_TO_CHECK', state: 'WAITS', record: { type: 'RepairOrder', id: asked.id, label: asked.number }, scope: { partyId: P1 } })
+    expect(await waiting([P1])).toHaveLength(1)
+    expect(await waiting([newId()])).toEqual([])
+    await put(`"safetyCheckResult" = 'PASS', "safetyCheckedAt" = now() + interval '1 minute'`)
+    expect(await waiting()).toEqual([])
+    await put(`"repairedAt" = now() + interval '1 hour'`)
+    expect((await waiting()).map((entry) => entry.state)).toEqual(['AGAIN'])
+    // A check that failed is no check to sign: the repair goes back into work.
+    await put(`"safetyCheckResult" = 'FAIL', "safetyCheckedAt" = now() + interval '2 hours'`)
+    expect(await waiting()).toEqual([])
+  })
+
+  it('tells the people of its customer once it left: what was done and who brings it, by bell and mail, never a number or a note of ours', async () => {
+    const [ddt] = await admin<{ id: string }>('SELECT id FROM "Ddt" WHERE "tenantId" = $1 LIMIT 1', [T])
+    ddtId = ddt!.id
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Ddt" SET "transportBy" = 'CARRIER', carrier = '{"name":"Made-up Courier"}' WHERE id = '${ddtId}'; END $$`)
+    // One of them reads Italian, and the product has an Italian name of its own.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "User" SET locale = 'it' WHERE email = '${people.viewer}'; UPDATE "Style" SET "nameI18n" = '{"it":"Giacca inventata","en":"Made-up jacket"}' WHERE id = (SELECT "styleId" FROM "RepairOrder" WHERE id = '${asked.id}'); DELETE FROM "StyleText" WHERE "styleId" = (SELECT "styleId" FROM "RepairOrder" WHERE id = '${asked.id}'); END $$`)
+    // The office's window counted who will hear it.
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 2, inPortal: 2 })
+    // An event whose repair came back into work before the notice was made tells nothing; so does another stage.
+    await sent()
+    await sent('REPAIRED')
+    expect(await news()).toEqual([])
+
+    await put(`stage = 'SHIPPED', "shippedAt" = now(), "safetyCheckResult" = 'PASS', "safetyCheckedAt" = "repairedAt", "internalNote" = 'MADE-UP: worn by a big rider'`)
+    await sent()
+    const told = await news()
+    expect(told.map((row) => row.email).sort()).toEqual([people.buyer, people.viewer].sort())
+    for (const row of told) {
+      expect(row.params).toEqual({ done: 'REPAIRED', fetched: false, carrier: 'Made-up Courier' })
+      expect(JSON.stringify(row)).not.toMatch(/REP-|MADE-UP/)
+    }
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toBeNull()
+    // Each by the product's name in their own language: the notice, the mail, and their page of the repair.
+    const labelOf = (email: string) => told.find((row) => row.email === email)!.recordLabel
+    expect([labelOf(people.buyer), labelOf(people.viewer)]).toEqual([expect.stringContaining('Made-up jacket'), expect.stringContaining('Giacca inventata')])
+    expect(mails(people.viewer)[0]).toContain('Giacca inventata')
+    expect((await ok(browsers.buyer, `/portal/repairs/${asked.id}`)).repair.garment.style.name).toBe('Made-up jacket')
+    // At once, one mail each, with one address: their page of the repair.
+    for (const email of [people.buyer, people.viewer]) {
+      const [text, ...more] = mails(email)
+      expect(more).toEqual([])
+      expect(text).toContain('Made-up Courier')
+      expect(text).toContain(`/open/RepairOrder/${asked.id}`)
+      expect(text).not.toMatch(/REP-\d|MADE-UP/)
+    }
+    expect(mails(people.other)).toEqual([])
+    // Their bell says it in words.
+    const bell = (await ok(browsers.buyer, '/portal/notifications')).items as Json[]
+    expect(JSON.stringify(bell)).toContain('on its way back to you with Made-up Courier')
+  })
+
+  it('without the portal, or without the right to read returns there, nobody hears it, and the office’s window knows which', async () => {
+    await put(`stage = 'REPAIRED', "shippedAt" = NULL`)
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalSettings" SET "portalOn" = false WHERE "partyId" = '${P1}'; END $$`)
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 0, inPortal: 0 })
+    // The portal on, and nobody of them may read returns there: the window says that, not that nobody uses it.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalSettings" SET "portalOn" = true WHERE "partyId" = '${P1}'; UPDATE "Role" SET permissions = array_remove(permissions, 'portal.returns.view') WHERE "tenantId" = '${T}' AND key IN ('customer-buyer', 'customer-viewer'); END $$`)
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair.hearsOfIt).toEqual({ people: 0, inPortal: 2 })
+    const before = (await news()).length
+    await put(`stage = 'SHIPPED', "shippedAt" = now()`)
+    await sent()
+    expect((await news()).length).toBe(before)
+  })
+})

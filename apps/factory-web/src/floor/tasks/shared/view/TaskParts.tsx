@@ -88,10 +88,21 @@ export function TaskCard({
   )
 }
 
-/** A short line inside a task with an icon and words (never colour alone). */
-export function TaskLine({ tone, icon, children, alert }: { tone: 'info' | 'success' | 'warning' | 'danger'; icon: ReactNode; children: ReactNode; alert?: boolean }) {
+/**
+ * A short line inside a task with an icon and words (never colour alone).
+ * `answers`: what a press was answered with. The line then comes into view: at the end of a long page it stood below the bar with the buttons, and the
+ * press looked as if nothing had happened. A screen reader hears it as an alert.
+ */
+export function TaskLine({ tone, icon, children, alert, answers }: { tone: 'info' | 'success' | 'warning' | 'danger'; icon: ReactNode; children: ReactNode; alert?: boolean; answers?: TaskProblem }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (!answers) return
+    // Once the page is drawn again: the press may have moved it to its top.
+    const show = window.setTimeout(() => line.current?.scrollIntoView({ block: 'center' }), 80)
+    return () => window.clearTimeout(show)
+  }, [answers])
   return (
-    <p className="fw-floor-notice" data-tone={tone} role={alert ? 'alert' : tone === 'danger' || tone === 'warning' ? 'note' : 'status'}>
+    <p ref={line} className="fw-floor-notice" data-tone={tone} role={alert ? 'alert' : tone === 'danger' || tone === 'warning' ? 'note' : 'status'}>
       <span className="fw-floor-inline-icon" aria-hidden="true">
         {icon}
       </span>
