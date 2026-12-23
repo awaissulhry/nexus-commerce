@@ -144,7 +144,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             await shipShipment(api, row.id, row.version, passed)
             gone.push(row)
             void lastLabelCame(api, row.id, passed.override?.codes ?? []).then(late(row))
-            void lastNoteCame(api, row.id, passed.override?.codes ?? []).then(lateNote(row))
+            void lastNoteCame(api, row.id).then(lateNote(row))
           }
         } catch (error) {
           const seen = stoppedOf(error)
