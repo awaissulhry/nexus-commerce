@@ -60,6 +60,8 @@ describe('check-mailbox-reading', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     ['one in a script beside src', 'packages/factory-db/scripts/read.mjs', "import net from 'net'\nexport default net\n", /scripts\/read\.mjs:1 {2}names the module net/],
     ['one in the web', 'apps/factory-web/src/lib/x.ts', "import { connect } from 'node:tls'\nexport { connect }\n", /names the module node:tls/],
     ['a package that reads mail', 'apps/factory-api/package.json', '{ "dependencies": { "imapflow": "1.0.0" } }', /factory-api\/package\.json {2}holds imapflow/],
+    ['one in the whole project', 'package.json', '{ "dependencies": { "mail-listener5": "2.1.1" } }', /^ {2}package\.json {2}holds mail-listener5/m],
+    ['a mail service’s general package', 'apps/factory-web/package.json', '{ "dependencies": { "@microsoft/microsoft-graph-client": "3.0.7", "googleapis": "144.0.0" } }', /holds @microsoft\/microsoft-graph-client[^]*holds googleapis/],
     ['such a package under another name', 'packages/factory-domain/package.json', '{ "devDependencies": { "helper": "npm:node-imap@1" } }', /holds helper, which reads mail/],
   ])('fails on %s', (_label, path, text, expected) => {
     const run = guard({ path, text })
@@ -76,6 +78,8 @@ describe('check-mailbox-reading', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       ['FROM CONTENT-TYPE IN-REPLY-TO REFERENCES\\)', 'FROM SUBJECT CONTENT-TYPE IN-REPLY-TO REFERENCES\\)', 'the sentences it may say'],
       ["host: 'imap.gmail.com'", "host: 'imap.other.example'", 'the servers it reads'],
       ['class Talk {', 'export class Talk {', 'what it gives to others'],
+      ['    if (!ALLOWED.some(', '    if (false && !ALLOWED.some(', 'the line that refuses every other sentence'],
+      ["    this.socket.write(`${tag} ${command}\\r\\n`)\n", '', 'the places where it writes'],
       ['    const lines: (readonly Piece[])[] = []\n', '    const lines: (readonly Piece[])[] = []\n    this.socket.write(command)\n', 'the places where it writes'],
     ] as const) {
       expect(wall.split(from).length, from).toBe(2)

@@ -263,6 +263,8 @@ export function replyRefusal(error: unknown): string | null {
   const where = paths(error)
   // Glitch hunt C10: no mail can go from here yet (no ready sending address) — the text back in the box, never a Retry that fails the same way.
   if (where.includes('refusal/NO_SENDER')) return 'notice.noSender'
+  if (where.includes('refusal/NOT_THIS_COMPANY')) return 'notice.notThisCompany'
+  if (where.includes('refusal/OTHER_COMPANY_PAPER')) return 'notice.otherCompanyPaper'
   if (error.kind === 'conflict' && where.includes('refusal/OTHER_PARTY')) return 'notice.outside'
   if (error.kind === 'conflict' && where.includes('refusal/HIDDEN_OUTSIDE')) return 'notice.hidden'
   if (error.kind === 'invalid' && where.some((path) => /^body\/(to|cc|bcc)(\/|$)/.test(path))) return 'notice.badRecipient'
