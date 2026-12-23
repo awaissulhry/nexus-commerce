@@ -3,6 +3,7 @@ import { decimalOf, QUANTITY_SCALE, type Uom } from '../../product/units/units'
 import type { Decimal } from 'decimal.js'
 import type { DemandPart, MaterialPegging } from '../mrp/net'
 import type { PurchaseFacts } from './readiness'
+import { byPriority, isRanked } from '../allocation-priority/rank'
 
 /**
  * WHAT IS MISSING FOR AN ORDER, counted once for every page that says it (Stock, Production, Print and start): "needs 9 m², there is 5.5,
@@ -266,6 +267,8 @@ export interface ShortPart {
   readonly sample: boolean
   readonly day: BusinessDate
   readonly quantity: string
+  /** The order's rank, only where the plan shares this material out by rank: such an order is served first, whatever its day. */
+  readonly rank?: number
 }
 /** Who misses this material, and how much nobody is bringing: not here, and on no order that went to a supplier. */
 export function shortPartsOf(pegging: MaterialPegging, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined): ShortPart[] {
@@ -277,7 +280,8 @@ export function shortPartsOf(pegging: MaterialPegging, purchaseOf: (purchaseOrde
       if (supply.kind === 'STOCK' || supply.kind === 'RESERVATION' || sent) open = open.minus(decimalOf(supply.quantity))
     }
     for (const share of later.get(part.key) ?? []) open = open.minus(decimalOf(share.quantity))
-    return open.gt(0) ? [{ orderId: part.orderId, sample: part.sample !== undefined, day, quantity: q(open) }] : []
+    const rank = pegging.allocation === 'PRIORITY' && isRanked(part) ? { rank: part.rank! } : {}
+    return open.gt(0) ? [{ orderId: part.orderId, sample: part.sample !== undefined, day, quantity: q(open), ...rank }] : []
   })
 }
 
@@ -296,9 +300,11 @@ export function coverShares(parts: readonly ShortPart[], cover: Pick<MissingCove
   let written = decimalOf(cover.written)
   let here = atLeastZero(all.minus(written).minus(decimalOf(cover.toBuy)))
   const take = (from: Decimal, want: Decimal): Decimal => (from.gt(want) ? want : from)
-  return [...parts]
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
-    .map((part) => {
+  // The plan's own turn (../allocation-priority/rank): ranked orders first, then by day.
+  return parts
+    .map((part, index) => ({ part, day: part.day, index }))
+    .sort(byPriority)
+    .map(({ part }) => {
       let open = decimalOf(part.quantity)
       const waits = take(here, open)
       here = here.minus(waits)
