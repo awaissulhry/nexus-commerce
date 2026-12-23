@@ -37,7 +37,7 @@ const SOLVER: Readonly<Record<string, Solver>> = {
 }
 export const solverOf = (code: string): Solver => SOLVER[code] ?? 'PRODUCTS'
 /** A made-to-measure piece is no size of the product: its measures are looked for on the order. */
-export const solverOfProblem = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): Solver => (isMeasured(problem) ? 'OFFICE' : solverOf(problem.code))
+export const solverOfProblem = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): Solver => (isMeasured(problem) ? 'OFFICE' : problem.params?.noSteps ? 'PRODUCTS' : solverOf(problem.code))
 
 /** Names that other reads bring: materials that are short, certificates that are missing. Absent: not read (yet), the count alone is said. */
 export interface MissingNames {

@@ -1,3 +1,4 @@
+import { NO_STEPS_PATH } from './release-overrides'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { NOT_COUNTED_WORDS, type UnusableReason } from '../../planning/usable'
@@ -164,7 +165,7 @@ export function workCentreCheck(siteCode: string, steps: number, missing: readon
   if (steps === 0) {
     const message = "The version's routing has no step: the floor would have nothing to scan."
     // owr-ov-bmig (BLOCKS B12): its own path — passed with a reason (NO_WORK_CENTRE: the work order goes with no operation).
-    return blocked('WORK_CENTRES', message, [{ path: 'checks/WORK_CENTRES/none', message }])
+    return blocked('WORK_CENTRES', message, [{ path: NO_STEPS_PATH, message }])
   }
   if (missing.length > 0) {
     return blocked(
