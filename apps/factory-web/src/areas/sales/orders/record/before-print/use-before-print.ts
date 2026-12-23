@@ -10,7 +10,7 @@ import { missingRowsOf, saysWhatIsMissing, type BeforePrint } from './model'
  * What the first print of an order still waits for, read ONCE for its page: the list on top, the next step, the band's button and what waits
  * all say this one answer. Null: the order is not confirmed, or it printed already.
  */
-export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: boolean): BeforePrint | null {
+export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: boolean, readsMoney = true): BeforePrint | null {
   const [preview, setPreview] = useState<PrintPreview | null>(null)
   const [materials, setMaterials] = useState<MaterialsRead | null>(null)
   const [checks, setChecks] = useState<BeforePrint['checks']>('reading')
@@ -20,7 +20,7 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   const id = order?.id ?? null
   const version = order?.version ?? null
   useEffect(() => {
-    // The print's checks are read only by who may print; everybody else still reads which price comes later.
+    // The print's checks are read only by who may print; everybody else who reads money still reads which price comes later.
     if (!asks || !mayPrint || id === null) return
     const abort = new AbortController()
     printStartPreview(api, id, abort.signal).then(
@@ -41,7 +41,7 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   }, [asks, mayPrint])
   return useMemo(() => {
     if (!asks || order === null) return null
-    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, materials ? { planned: materials.planned, short: materials.missing.length } : {})
+    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, { ...(materials ? { planned: materials.planned, short: materials.missing.length } : {}), readsMoney })
     return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length }
-  }, [asks, order, preview, materials, checks, mayPrint])
+  }, [asks, order, preview, materials, checks, mayPrint, readsMoney])
 }

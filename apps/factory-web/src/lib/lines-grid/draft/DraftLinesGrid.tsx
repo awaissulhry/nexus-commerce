@@ -230,6 +230,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   const delivers = lines.length === 0 || lines.some((line) => line.shipTo !== undefined)
   const byPersonWhy = useCallback((line: DraftGridLine | null) => (line?.byPerson ? t('draft.byPerson') : null), [t])
   const personCell = useCallback((person: NonNullable<DraftGridLine['person']>) => person.name.trim() || personPlaceWords(person.place)[locale], [locale])
+  const severalPeople = lines.some((line) => (line.person !== null && line.rowsOfLine > 1) || line.peopleHidden !== null)
   const opensPeople = !!actions?.onSizes
   const people = useMemo(() => (opensPeople ? { onOpen: (row: GridRow<DraftGridLine>) => (row.line?.byPerson ? now.current.actions?.onSizes?.(row.line.lineId) : undefined) } : {}), [opensPeople])
 
@@ -331,9 +332,10 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         band: 'howMany',
         label: t('col.person'),
         width: 130,
-        hiddenAtFirst: true,
+        // Rows of several people look the same without their names.
+        hiddenAtFirst: !severalPeople,
         cardAt: 9,
-        text: (line) => (line?.person ? [personCell(line.person), line.person.number].filter(Boolean).join(' · ') : ''),
+        text: (line) => (line?.person ? [personCell(line.person), line.person.number].filter(Boolean).join(' · ') : line?.peopleHidden ? t('draft.people', { count: line.peopleHidden }) : ''),
         ...people,
       },
       {
@@ -392,7 +394,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, severalPeople, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {

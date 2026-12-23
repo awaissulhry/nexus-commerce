@@ -244,6 +244,8 @@ export const customLineSchema = z.object({
   people: z.array(personSchema),
   /** By person, no one typed, a measurement sheet on the line: "People: in the attached sheet" (review A5). */
   peopleInSheet: z.boolean(),
+  /** This reader may not read who the people are: they are counted, without a name. */
+  peopleHidden: z.boolean().optional(),
   note: z.string().nullable(),
   problems: z.array(problemSchema),
   /** "Your price" (price grain only). */

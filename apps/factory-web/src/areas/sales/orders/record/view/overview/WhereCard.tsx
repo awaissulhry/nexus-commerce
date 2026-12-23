@@ -285,7 +285,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       <WhereHero orderId={order.id}
         number={order.number}
         read={model.flow.picture.read}
-        mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <div className="fw-flow-mock"><MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} attach={attach} />{send}</div>}
+        mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <div className="fw-flow-mock"><MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} approved={design.state === 'APPROVED'} attach={attach} />{send}</div>}
         // N16 (owner round 2026-12-17, Session 3): the step set by hand — "Shipped · set by hand. The facts say: Ready to ship.", who, when,
         // why, Undo over the steps, and the hand step in the strip; the next step, the departments and each line go on saying the facts.
         said={handShown ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} line /> : null}
