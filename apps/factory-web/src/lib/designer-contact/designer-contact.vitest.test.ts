@@ -223,6 +223,13 @@ describe('the note of a design in the chat', () => {
     expect(mark(design({ status: 'APPROVED', at: answered }), 'designer')).toContain(`Approved, ${time(answered)}`)
     expect(mark(design({ status: 'REFUSED', by: 'Bianca Brand', at: answered }))).toContain('Bianca Brand asks for a change')
     expect(mark(design(null, { state: 'DECLINED' }))).toContain('Not sent')
+    // The office took the answer back: it is no yes any more, for either of them.
+    for (const reader of ['office', 'designer'] as const) {
+      const back = mark(design({ status: 'BACK', at: answered }), reader)
+      expect(back).toContain(`The answer was taken back, ${time(answered)}`)
+      expect(back).not.toContain('Approved')
+    }
+    expect(mark(design({ status: 'BACK', at: answered }), 'office', 'it')).toContain('La risposta è stata ritirata')
   })
 
   it('a design that waits has no such line: its card over the box asks for the look', () => {

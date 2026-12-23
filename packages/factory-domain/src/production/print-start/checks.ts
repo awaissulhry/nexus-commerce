@@ -1,7 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { Words } from '../../sales/portal-ordering/rules'
 import { LABEL_NUMBER_PATH, type ReleaseCheckCode, type ReleaseChecklist } from '../work-orders/release'
-import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
+import { NO_STEPS_PATH, passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
 
 /**
  * "Print and start the work" runs today's release checks first (owb- order workflow, S3 ss2 step 2.1; settle L1, plan.md § 5 A + H,
@@ -205,6 +205,9 @@ export interface PrintCheckAnswer {
 
 const wordsOf = (issue: Issue): string => issue.message
 
+/** A product without steps: nothing is missing in the factory. Of one that this press puts in use first, its own stop (NO_STEPS) says it already. */
+const NO_STEPS_WORDS: Words = Object.freeze({ en: 'The product has no steps yet: nothing of it is scanned on its way through the factory.', it: 'Il prodotto non ha ancora fasi: niente viene letto lungo il suo percorso in fabbrica.' })
+
 /**
  * Every problem of every work order (each BLOCKED check's problems, in the checks' order) and of the print, classed; refused when
  * one is not a WARN; a material shortage asks for a reason, and (owr-ov-b1) a release stop this person may pass is listed under its
@@ -212,13 +215,22 @@ const wordsOf = (issue: Issue): string => issue.message
  */
 export function printProblems(checks: readonly WorkOrderChecks[], extras: readonly ExtraProblem[] = [], rights: ReleaseOverrideRights = { scope: false }): PrintCheckAnswer {
   const problems: PrintProblem[] = []
+  /** Passed with the press and said by another line. */
+  const saidElsewhere = new Set<string>()
+  const saysNoSteps = (product: ProblemProduct | undefined) => product !== undefined && extras.some((extra) => extra.override === 'NO_STEPS' && extra.product?.id === product.id)
   for (const entry of checks) {
     for (const check of entry.checklist.checks) {
       if (check.state !== 'BLOCKED') continue
       for (const issue of check.problems) {
         const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? (issue.path === LABEL_NUMBER_PATH ? LABEL_NUMBER : check.code)
-        const params = entry.params?.[issue.path] // vid PR-17
-        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}), ...(issue.words ? { said: issue.words } : {}) })
+        const noSteps = issue.path === NO_STEPS_PATH
+        if (noSteps && saysNoSteps(entry.product)) {
+          saidElsewhere.add(code)
+          continue
+        }
+        const params = entry.params?.[issue.path] ?? (noSteps ? { noSteps: 1 } : undefined) // vid PR-17
+        const said = issue.words ?? (noSteps ? NO_STEPS_WORDS : undefined)
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}), ...(said ? { said } : {}) })
       }
     }
   }
@@ -230,7 +242,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
     needsMaterialReason: listed.has('MATERIAL'),
-    overrideCodes: [...new Set<string>([...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)), ...productCodes])],
+    overrideCodes: [...new Set<string>([...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code) || saidElsewhere.has(code)), ...productCodes])],
   }
 }
 

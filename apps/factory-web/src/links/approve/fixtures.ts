@@ -153,6 +153,17 @@ const APPROVED = page({
   receipt: 'SENT',
 })
 
+const PUT_BACK = page({
+  request: {
+    status: 'APPROVED',
+    decided: 'Approvato — firmato da Anna Esempio alle 10:42 del 10 nov. Revocato da noi: le foto erano di un altro modello. La risposta non vale più: la grafica si chiede di nuovo.',
+    reversed: { at: '2026-11-12T09:00:00.000Z', words: 'Revocato da noi: le foto erano di un altro modello.' },
+    answer: { at: '2026-11-10T09:42:00.000Z', typedName: 'Anna Esempio', words: null, markupFileId: null },
+    version: 3,
+  },
+  may: { answer: false, withChanges: false, held: 'Questa richiesta ha già una risposta.' },
+})
+
 const REFUSED = page({
   request: {
     kind: 'PROOF',
@@ -190,6 +201,7 @@ export const designScreen = defineDesignScreen<ApproveViewModel>({
     { id: 'held', label: 'Held: the record moved on', model: model({ page: page({ may: { answer: false, withChanges: true, held: 'L’ordine SO-2026-0042 è stato annullato: questa richiesta non serve più.' } }) }), note: 'The reason on top; the sign button and Mark the photo held with it, never disabled.' },
     { id: 'file-problem', label: 'A photo can’t be read (answering still possible)', model: model({ files: { [id(1)]: { src: null, problem: true }, [id(2)]: { src: DETAIL, problem: false } } }) },
     { id: 'files-loading', label: 'The photos are still loading', model: model({ files: {} }) },
+    { id: 'put-back', label: 'Decided · we put the answer back', model: model({ page: PUT_BACK, answer: 'done' }), note: 'No green "Approved": the answer counts no more, and why.' },
     { id: 'decided', label: 'Decided · approved with changes, receipt sent', model: model({ page: APPROVED, answer: 'done' }), note: 'EndState: the answer as signed, what happens next, the receipt by e-mail, the reference, whom to ask.' },
     { id: 'decided-refused', label: 'Decided · refused, the receipt did not go', model: model({ page: REFUSED, files: PROOF_READ, answer: 'done' }) },
     { id: 'loading', label: 'Loading the request', model: model({ page: null, files: {} }), note: 'Skeleton in the shape of the page; "Still loading…" after about a second.' },

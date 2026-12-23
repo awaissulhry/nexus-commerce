@@ -59,6 +59,7 @@
     "GATE_WAITING": "The gate it passed waits again.",
     "SWATCH_UNDECIDED": "The swatch is undecided again.",
     "ASK_AGAIN": "The new date stands: the customer is asked again.",
+    "DESIGN_ASK_AGAIN": "The answer counts no more: the design is asked again.",
     "MARK_ONLY": "The answer stays, marked as reversed.",
     "other": "The answer is marked as reversed."
   },

@@ -39,7 +39,7 @@ export const OWN_WORD_CODE = 'OWN_WORD'
 export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000, answer: 4000, typedNameMin: 2, typedName: 200 })
 
 /** What a reversal does to its record (mirror of production-brand/override REVERSE_EFFECTS; an unknown one is said plainly). */
-export const KNOWN_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'MARK_ONLY'] as const
+export const KNOWN_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'DESIGN_ASK_AGAIN', 'MARK_ONLY'] as const
 
 /** Every refusal code the two routes send (`refusal/<CODE>`), each with its words in the catalogue. */
 export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED'] as const

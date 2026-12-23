@@ -41,8 +41,11 @@ export function startAsksOf(preview: Asked): StartAsk[] {
   if (preview.state !== 'READY' || preview.refused) return []
   const codes = [...(preview.needsMaterialReason ? ['MATERIAL'] : []), ...(preview.overrideCodes ?? [])]
   const { warnings } = problemGroupsOf(preview.problems)
+  // A product without steps passes with the code of a missing work place, and no place is missing: it is the product that is not finished.
+  const noSteps = !warnings.some((problem) => problem.code === 'NO_WORK_CENTRE' && !problem.params?.noSteps)
+  const keyOf = (code: string): AskKey => (code === 'NO_WORK_CENTRE' && noSteps ? 'PRODUCT' : askOf(code))
   return ASK_KEYS.flatMap((key) => {
-    const mine = codes.filter((code) => askOf(code) === key)
+    const mine = codes.filter((code) => keyOf(code) === key)
     return mine.length > 0 ? [{ key, codes: mine, problems: warnings.filter((problem) => mine.includes(problem.code)) }] : []
   })
 }
