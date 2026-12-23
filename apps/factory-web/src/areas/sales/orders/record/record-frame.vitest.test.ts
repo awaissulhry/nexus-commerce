@@ -1020,10 +1020,12 @@ describe('F-OS T.1 — the Shipments tab\'s design cases (the states the seed la
   }
   // owb-ss-lm1d (the S3 lead's yes: the prototype's tab, nothing lost): one line per shipment with its next step and the door to its page in
   // Warehouse — the DDT, the parcels and their typing, the proof, "Split from" and "Travels without a DDT" are on that page now.
-  it('split: the answer names the tracking problem; the packed one\'s next step into Warehouse; every line opens its shipment', () => {
+  it('split: the answer names the tracking problem; the packed one leaves from here; every line opens its shipment', () => {
     const text = shipmentsOf('os-split')
     expect(textOf(draw('os-split'))).toContain('has 1 tracking problem') // the answer line, above #left
-    expect(text).toContain('Next: buy the labels ›')
+    // The packed one leaves from here, with one press: a label nobody bought holds nothing.
+    expect(text).toMatch(/SH-2026-0072 .* Packed It left /)
+    expect(text).not.toContain('buy the labels')
     expect(draw('os-split')).toContain('aria-label="Open shipment SH-2026-0071"')
     // The parcels' numbers are typed on the shipment's page (Carrier), never on this tab.
     expect(text).not.toContain('Tracking numbers…')

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
 import { newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
@@ -292,11 +292,25 @@ describe('what became of the labels a press sent', () => {
     let turn = 0
     return { get: () => { const prints = answers[Math.min(turn++, answers.length - 1)]; return prints ? Promise.resolve({ prints }) : Promise.reject(new Error('offline')) } } as unknown as ApiClient
   }
-  const now = () => Promise.resolve()
-  it('they came out, or one failed; a read that fails is tried again, and with none at all the page says nothing', async () => {
+  const no = () => Promise.resolve()
+  /** Ten seconds pass between two looks. */
+  const clock = () => {
+    let at = 0
+    return () => (at += 10_000)
+  }
+  const came = (answers: Parameters<typeof api>[0], boxIds = ['b1']) => newLabelsCame(api(answers), 'sh-1', boxIds, no, clock())
+  it('of the boxes the press sent: they came out, or one failed, or the printer is silent; never read, or nothing sent: the page says nothing', async () => {
     const waits = [{ parcelId: 'b1', state: 'WAITS' }]
-    expect(await newLabelsCame(api([waits, waits, [{ parcelId: 'b1', state: 'PRINTED' }]]), 'sh-1', now)).toBe('CAME')
-    expect(await newLabelsCame(api([null, waits, [{ parcelId: 'b1', state: 'FAILED' }]]), 'sh-1', now)).toBe('LATE')
-    expect([await newLabelsCame(api([null]), 'sh-1', now), await newLabelsCame(api([[]]), 'sh-1', now)]).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect(await came([waits, [{ parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
+    expect(await came([null, [{ parcelId: 'b1', state: 'FAILED' }]])).toBe('LATE')
+    expect(await came([waits])).toBe('LATE')
+    expect([await came([null]), await came([waits], [])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+  })
+  it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
+    expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
+  })
+  it('with nothing left to print the window says "printed" only when the printer said it of every box', () => {
+    expect(allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }] })).toBe(true)
+    expect([allCameOut({}), allCameOut({ prints: [] }), allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'FAILED' }] })]).toEqual([false, false, false])
   })
 })
