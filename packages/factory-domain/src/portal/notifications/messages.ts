@@ -117,6 +117,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // The accountant's: a month was handed over (its numbered export), or handed over again with what changed ({number}: that export's).
   'portal.accounting.ready': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: '{label} is ready: the accounting files of {company}', it: 'È pronto {label}: i file contabili di {company}' },
   'portal.accounting.changed': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'Something changed in {label}: the new files of {company} are in {number}', it: 'Qualcosa è cambiato in {label}: i nuovi file di {company} sono in {number}' },
+  // A later export that only added what no earlier one carried: nothing they hold has changed.
+  'portal.accounting.more': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'There are more files for {label}: {company} added them in {number}', it: 'Ci sono altri file per {label}: {company} li ha aggiunti in {number}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
   'portal.order.change_accepted': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Your change request on {yours} was accepted', it: 'La vostra richiesta di modifica per {yours} è stata accettata' },
