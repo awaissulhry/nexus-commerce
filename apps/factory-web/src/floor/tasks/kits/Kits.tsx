@@ -38,6 +38,7 @@ import {
   type RejectKind,
 } from './model'
 import { KitsView, type KitsAction } from './view/KitsView'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-181 (`/floor/kits`): Send a kit or Receive back; the site's orders for it (or the one a scanned number names);
@@ -475,7 +476,7 @@ export function FloorKits() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         stage: noPermission ? 'noPermission' : stage,
         may,
         mode,

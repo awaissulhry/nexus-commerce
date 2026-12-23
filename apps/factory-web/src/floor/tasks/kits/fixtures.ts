@@ -153,6 +153,6 @@ export const designScreen = defineDesignScreen<KitsViewModel>({
     { id: 'received-inspection-inspector', label: 'W2b: … and the receiver may inspect it', model: backBase({ stage: 'received', may: { send: true, receive: true, inspect: true }, received: { good: 3, defective: 1, scrapped: 0, returned: 0, inspection: { id: 'iin-7', number: 'IIN-DEMO-0007' } } }) },
     { id: 'error', label: 'Server not answering', model: { frame: frame(), online: true, stage: 'pick', may, mode: 'send', orders: [], problem: { problem: { kind: 'unavailable' }, code: null } } },
     { id: 'no-permission', label: 'No permission', model: { frame: frame(), online: true, stage: 'noPermission', may: { send: false, receive: false } }, note: 'Without the kit permission the tile is not shown either: fail closed.' },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: { frame: frame(), online: true, stage: 'pick', may, mode: 'send', orders: rows, held: true } },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: { frame: frame(), online: true, stage: 'pick', may, mode: 'send', orders: rows, held: 'tile.held.notice' } },
   ],
 })

@@ -12,6 +12,7 @@ import { fetchBin, fetchBinDone, fetchToCount, finishOrKeep, keepBin, keptBin, k
 import { binOfCode, endsAtOnce, padBounds, placeCodeOf, quantityText, unitName, unitOfScan, withLine, type BinDone, type BinRead, type CountLast, type CountPad, type KeptUnit, type ToCount } from './model'
 import { takeHandedCount } from './handoff'
 import { CountView, type CountAction, type CountFinish, type CountProblem, type CountStep } from './view/CountView'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-178 (`/floor/count`; B-W2b-310 on B-W2b-299's API): Count at the warehouse. What to count is the site's running
@@ -417,7 +418,7 @@ export function FloorCount() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         step: may ? step : { kind: 'noPermission' },
         toCount,
         toCountAsOf,

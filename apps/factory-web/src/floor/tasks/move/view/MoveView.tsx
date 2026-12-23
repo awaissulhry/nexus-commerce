@@ -18,6 +18,7 @@ import { HeldLine, ListFooter, ProblemState, TaskLine, Ticks, UndoStrip } from '
 import { codeOfTask, isLate, KIND_TONE, quantityOf, type WarehouseTask } from '../../mywork/warehouse/model'
 import { fromOf, goesTo, knownRefusal, num, padOf, placeActOf, placeHeld, purposeOf, QUALITY_TONE, quarantineTaskOf, taskOfMove, type MoveLast, type MoveScan } from '../model'
 import '../move.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-177 — Move & put away (B-W2b-308; design floor.move; SCM-202 put away, SCM-218 move between bins, QHS-078 the quarantine
@@ -60,7 +61,7 @@ export interface MoveViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   step: MoveStep
   /** What waits to be moved (put-aways, moves, quarantine moves); null: not read yet. */
   tasks?: readonly WarehouseTask[] | null
@@ -175,7 +176,7 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
         {phone ? null : (
           <ScanInput
             label={t('what.scan.label')}
-            hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
+            hint={model.held ? floor(model.held) : t('what.scan.hint')}
             scannedLabel={scanWords.scannedLabel}
             keyboardLabel={scanWords.keyboardLabel}
             disabled={Boolean(model.held)}
@@ -292,7 +293,7 @@ function placeScanOf(model: MoveViewModel, t: Translate, floor: Translate): { re
   const goes = scan ? goesTo(scan, taskOfMove(scan, from, model.taskId ?? null), purposeOf(from)) : null
   const asked = scan ? (quarantineTaskOf(scan)?.to?.code ?? null) : null
   const hint = model.held
-    ? floor('tile.held.notice')
+    ? floor(model.held)
     : model.busy
       ? t('where.held.busy')
       : held
@@ -312,11 +313,11 @@ function phoneScanOf(model: MoveViewModel, t: Translate, floor: Translate): { re
   const rests = Boolean(model.held) || Boolean(model.busy)
   switch (model.step.kind) {
     case 'what':
-      return { hint: model.held ? floor('tile.held.notice') : t('what.scan.label'), resting: rests }
+      return { hint: model.held ? floor(model.held) : t('what.scan.label'), resting: rests }
     case 'reading':
       return { hint: t('what.reading', { code: model.step.code }), resting: true }
     case 'task':
-      return { hint: model.held ? floor('tile.held.notice') : taskWords(t, model.step.task), resting: rests }
+      return { hint: model.held ? floor(model.held) : taskWords(t, model.step.task), resting: rests }
     case 'hand': {
       const place = placeScanOf(model, t, floor)
       return { hint: place.hint === t('where.scan.hint') ? t('where.scan.label') : place.hint, resting: rests || place.held !== null }
@@ -359,7 +360,7 @@ function TaskStep({ task, model, t, amount, time, now, camProps, scanWords, send
       {model.frame.phone ? null : (
         <ScanInput
           label={placeOnly ? t('where.scan.label') : t('what.scan.label')}
-          hint={model.held ? floor('tile.held.notice') : instruction}
+          hint={model.held ? floor(model.held) : instruction}
           scannedLabel={scanWords.scannedLabel}
           keyboardLabel={scanWords.keyboardLabel}
           disabled={Boolean(model.held) || Boolean(model.busy)}

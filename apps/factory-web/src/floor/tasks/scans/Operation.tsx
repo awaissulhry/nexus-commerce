@@ -91,6 +91,7 @@ import { useOrderChangeGate } from '../mywork/use-order-change-gate'
 import { fetchWorkOrderNotes } from '../mywork/api'
 import { NO_WORK, OperationView, type CountsStep, type DoneLine, type LastStrip, type OperationAction, type OperationStep, type Work } from './view/OperationView'
 import type { OverrideModel } from './view/OverrideDialog'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-090 (`/floor/operation`): a scanned bundle ticket opens its card (`GET /production/scans/card`), the
@@ -148,7 +149,7 @@ export function FloorOperation() {
     WORK.clear()
     WORK_PERSON = me.worker.id
   }
-  const held = Boolean(me?.notice.blocksScans)
+  const held = me ? heldByNotice(me.notice) : null
   const [step, setStep] = useState<OperationStep>(allowed ? { kind: 'scan' } : { kind: 'noPermission' })
   const [last, setLast] = useState<LastAction | null>(null)
   const [receipt, setReceipt] = useState(false)
