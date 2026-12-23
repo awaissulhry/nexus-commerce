@@ -336,7 +336,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
           {model.leathers.rows.map((leather) => (
             <Banner key={leather.valueId} tone="warning" title={t('materials.leather.title', { leather: leather.nameI18n?.[locale] ?? leather.name })}>
               <p>
-                {t(leather.cut.length > 0 ? 'materials.leather.cut' : 'materials.leather.none', { cut: leather.cut.join(', ') })} {model.leathers.library ? <Link href={`${model.prefix}/products/options/${encodeURIComponent(model.leathers.library)}`}>{t('materials.leather.library')}</Link> : <Link href={partHref(model, 'bom')}>{t('materials.leather.open')}</Link>}
+                {t(leather.cut.length > 0 ? 'materials.leather.cut' : 'materials.leather.none', { cut: leather.cut.join(', ') })} {model.leathers.library ? <Link href={`${model.prefix}/products/options/${encodeURIComponent(model.leathers.library)}?tab=effects`}>{t('materials.leather.library')}</Link> : <Link href={partHref(model, 'bom')}>{t('materials.leather.open')}</Link>}
               </p>
             </Banner>
           ))}

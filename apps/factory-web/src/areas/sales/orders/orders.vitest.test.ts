@@ -1684,7 +1684,8 @@ describe('F-OP-102: the band primary by state, in place, and the ⋯ re-cut (set
 
   it('a printed order says how many lines no work was started for; before the print, and when the order is over, none', async () => {
     const { linesNeverStarted } = await import('./model')
-    const line = (released: number, extra: Record<string, unknown> = {}) => ({ takenOut: false, feeKind: null, closedShort: null, progress: { released }, ...extra })
+    // `released` is Quality's word there: pieces in work and not checked yet are in work all the same.
+    const line = (inWorkOrders: number, extra: Record<string, unknown> = {}) => ({ takenOut: false, feeKind: null, closedShort: null, progress: { inWorkOrders, released: 0 }, ...extra })
     const of = (status: string, printedAt: string | null, lines: readonly unknown[]) => linesNeverStarted({ status, chain: { printedAt }, lines } as never)
     const lines = [line(3), line(0), line(0, { takenOut: true }), line(0, { closedShort: { quantity: 1 } })]
     expect(of('IN_PRODUCTION', '2027-03-01T08:00:00.000Z', lines)).toBe(1)

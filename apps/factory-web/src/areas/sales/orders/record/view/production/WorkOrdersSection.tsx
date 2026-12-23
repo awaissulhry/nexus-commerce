@@ -126,10 +126,10 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />
       <div className="fw-pt-wo-foot">
         {never > 0 ? (
-          <>
+          <div className="fw-so-inline">
             <p className="fw-pt-hint">{t('productionTab.wo.neverStarted', { count: never })}</p>
             {model.can.printStart ? <StartRestButton orderId={order.id} number={order.number} onDone={() => actions?.onReload?.()} /> : null}
-          </>
+          </div>
         ) : null}
         {never === 0 && uncovered > 0 && mayMake && work && (work.workOrders.length > 0 || work.mtm.length > 0) ? <p className="fw-pt-hint">{t('production.uncovered', { count: uncovered })}</p> : null}
         {work && work.workOrdersLeftOut > 0 ? <p className="fw-pt-hint">{t('overview.linked.leftOut', { count: work.workOrdersLeftOut })}</p> : null}
