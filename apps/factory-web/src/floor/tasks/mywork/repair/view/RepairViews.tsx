@@ -27,6 +27,8 @@ export interface RepairLineModel {
   readonly step: 'IN' | 'OUT'
   readonly good?: number
   readonly scrap?: number
+  /** OUT: the office put the basket back at Quality; whoever mended it takes it there. */
+  readonly toQuality?: boolean | undefined
   readonly ticks: TickState
   /** The refusal's code, when the office refused it. */
   readonly refusal?: string | null
@@ -249,7 +251,7 @@ export function RepairLine({ line }: { line: RepairLineModel }) {
       : (line.words ?? t('repair.refused', { code: line.code }))
     : line.step === 'IN'
       ? t('repair.saidIn', { code: line.code })
-      : t('repair.saidOut', { code: line.code, good: line.good ?? 0, scrap: line.scrap ?? 0 })
+      : t(line.toQuality ? 'repair.saidOutQuality' : 'repair.saidOut', { code: line.code, good: line.good ?? 0, scrap: line.scrap ?? 0 })
   return (
     <TaskLine tone={refused ? 'danger' : 'success'} icon={<Wrench />} alert={refused}>
       {words} <Ticks state={line.ticks} />

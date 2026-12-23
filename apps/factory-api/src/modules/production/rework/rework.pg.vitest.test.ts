@@ -390,7 +390,10 @@ describe('the rework loop (MES-126): garments go back to an operation and return
     // Op 30 passed one of the rework bundle: Op 40 takes one.
     const over = await refusedReport('pack', reworkChild, 2)
     expect(refusalOf(over)).toBe('refusal/MORE_THAN_PASSED')
-    await reported('pack', reworkChild, 1)
+    // Mended, and nobody looked at it since: the basket is back at the final check by itself, and Op 40 takes it after that.
+    expect(refusalOf(await refusedReport('pack', reworkChild, 1))).toBe('refusal/NOT_CHECKED')
+    const [back] = await admin<{ kind: string; reason: string; seq: number }>(`SELECT m.kind::text, m.reason::text, o.seq FROM "BasketMove" m JOIN "WorkOrderOperation" o ON o.id = m."toOperationId" WHERE m."bundleId" = $1 ORDER BY m."serverTime" DESC LIMIT 1`, [reworkChild.id])
+    expect(back).toEqual({ kind: 'BACK', reason: 'REDO', seq: 30 })
     expect(await counts(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'production.rework_moved' AND payload->>'reworkId' = $1`, [rework.id])).toBe(2)
   })
 
