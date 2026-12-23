@@ -26,6 +26,16 @@ import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
 import { linesAtStart, startProblems } from '../one-first/yes'
+import { whoseLinesOf } from '../../sales/portal-ordering/whose-lines'
+
+/** What is asked about a line that is cut to one person's measures. */
+const MEASURE_CODES: ReadonlySet<string> = new Set(['MEASUREMENTS', 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS'])
+/** By the line's number: for whom it is, as the customer typed it (sales/portal-ordering/whose-lines); nobody can say: not in it. */
+async function namesByLine(db: Parameters<typeof whoseLinesOf>[0], partyId: string, lines: readonly { readonly id: string; readonly seq: number }[]): Promise<Map<number, string>> {
+  const facts = await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, seq: true, orderId: true, quantity: true } })
+  const whose = await whoseLinesOf(db, partyId, facts)
+  return new Map(facts.flatMap((line) => { const names = whose.get(line.id)?.names ?? []; return names.length > 0 ? [[line.seq, names.join(', ')] as const] : [] }))
+}
 
 /**
  * GET /production/orders/:orderId/print-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6; the
@@ -97,6 +107,9 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
     const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
+    // "Line 20 has no measures": whose they are is what the office asks next. A name, for the same reader alone.
+    const aboutMeasures = new Set(answer.problems.flatMap((problem) => (MEASURE_CODES.has(problem.code) && problem.params?.line !== undefined ? [problem.params.line] : [])))
+    const whoOf = seesSheets && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
     // owb-ss2b: page 1 of each line's design file is placed when a place is saved for it.
     const places = await placementsOf(db, order.id)
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
@@ -149,7 +162,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         ...workOrders.map((workOrder) => ({ workOrderId: workOrder.id, number: workOrder.number, styleCode: workOrder.styleCode, pieces: workOrder.cells.reduce((sum, cell) => sum + cell.quantity, 0), status: workOrder.status })),
         ...groups.map((group) => ({ workOrderId: null, number: null, styleCode: group.styleCode, pieces: group.pieces, status: null })),
       ],
-      problems: answer.problems.map((problem) => ({ ...problem, ...(problem.product ? { product: { ...problem.product, name: called.get(problem.product.id) } } : {}) })),
+      problems: answer.problems.map((problem) => ({ ...problem, ...(problem.product ? { product: { ...problem.product, name: called.get(problem.product.id) } } : {}), ...(MEASURE_CODES.has(problem.code) && whoOf.has(Number(problem.params?.line)) ? { who: whoOf.get(Number(problem.params?.line))! } : {}) })),
       refused: answer.refused,
       needsMaterialReason: answer.needsMaterialReason,
       overrideCodes: [...answer.overrideCodes], // owr-print-override, owr-ov-b1

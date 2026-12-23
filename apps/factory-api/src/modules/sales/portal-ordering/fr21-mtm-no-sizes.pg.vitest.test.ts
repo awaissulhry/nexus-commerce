@@ -409,7 +409,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     await covered(true)
     const { preview, cells } = await printedWith(orderId)
     expect(codesOf(preview)).not.toContain('SIZES_TO_FOLLOW')
-    expect((preview.problems as Json[]).filter((problem) => problem.code === 'MEASUREMENTS').map((problem) => [problem.class, problem.params])).toEqual([['WARN', { line: 20 }], ['WARN', { line: 30 }]])
+    expect((preview.problems as Json[]).filter((problem) => problem.code === 'MEASUREMENTS').map((problem) => [problem.class, problem.params, problem.who])).toEqual([['WARN', { line: 20 }, 'Made-up Rider Sette'], ['WARN', { line: 30 }, 'Made-up Rider Otto']])
     // One garment for one person: its own work order, so its own basket.
     expect(cells.map((cell) => [cell.line, cell.size, cell.quantity, cell.status])).toEqual([[10, '50', 1, 'RELEASED'], [20, 'MTM', 1, 'RELEASED'], [30, 'MTM', 1, 'RELEASED']])
     expect(new Set(cells.map((cell) => cell.workOrderId)).size).toBe(3)
@@ -545,6 +545,10 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     it('a row in words counted by person: Anna in size 50 and Bo with a sheet: only Bo’s suit is cut to it', () =>
       inSizes(async () => {
         const { orderId, warnings } = await confirmed(await counted('DESCRIBED', { Anna: '50', Bo: null }))
+        // The office's page names whose each line is to a reader of measurements, and says nothing of it to anybody else.
+        const people = async (session: string) => ((await ok(session, 'GET', `/sales/orders/${orderId}`)).order.lines as Json[]).map((line) => line.madeFor)
+        expect(await people('sales')).toEqual([{ names: ['Made-up Anna'], count: 1 }, { names: ['Made-up Bo'], count: 1 }])
+        expect(await people('manager')).toEqual([null, null])
         expect(warnings.filter((words) => words.includes('of measures'))).toEqual([])
         expect(await floorOf(orderId)).toEqual([['50', null, false], ['MTM', 'Bo', true]])
       }))
