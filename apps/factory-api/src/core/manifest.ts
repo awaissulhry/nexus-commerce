@@ -248,7 +248,16 @@ export async function checkAccess(request: FastifyRequest, authenticate: Authent
   seenSessions.set(request, context)
   if (!(entry.audiences as readonly string[]).includes(context.audience)) throw new ForbiddenError()
   request.factoryContext = context
+  enterRoute(entry, context)
+}
 
+/**
+ * Whether a session passes a route's entry: its audience, its scope's record and its permission; throws the refusal. The access check asks it for the
+ * route that was called; an answer that carries several questions asks it again for each of them, with that question's own entry.
+ */
+export function enterRoute(entry: RouteManifestEntry, context: RequestContext): void {
+  if (entry.audiences === PUBLIC) return
+  if (!(entry.audiences as readonly string[]).includes(context.audience)) throw new ForbiddenError()
   const record = scopedRecord(entry.scope, context)
   if (record && !Object.values(record)[0]) {
     throw new ForbiddenError(`This route works inside one ${entry.scope}; the request names none.`)
