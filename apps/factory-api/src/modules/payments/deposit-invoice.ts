@@ -13,7 +13,7 @@ import { filesAfterIssue } from '../invoicing/issue'
 import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { mayOn } from '../invoicing/store'
 import { carryInCommand, carryRefused } from './deposit-carry'
-import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
+import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, notOntoOf, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
 import { lockAll, lockMoney } from './locks'
 import { assertMay, officeContextOf } from './store'
@@ -116,7 +116,7 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const amount = Math.min(placed - made, paidOnRequest - invoiced)
   if (amount <= 0) return { outcome: 'exists', companyId: request.companyId }
   // An invoice of the goods that did not take this money off stands: it goes onto that one first, never on a second invoice for the same money.
-  const parts = depositMoneyParts({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request, serverClock.now())), goods: await goodsInvoicedOf(db, request) })
+  const parts = depositMoneyParts({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request, serverClock.now())), goods: await goodsInvoicedOf(db, request, await notOntoOf(db, request.id)) })
   if (parts.some((part) => part.goes === 'GOODS_INVOICE')) return { outcome: 'onto', companyId: request.companyId }
   const own = parts.find((part) => part.goes === 'OWN_INVOICE')
   return own ? { outcome: 'owed', amount: own.amount, companyId: request.companyId } : { outcome: 'not_required', companyId: request.companyId }

@@ -54,6 +54,13 @@ describe('where each allocation goes', () => {
     expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 0)]).problem).toContain('stay for its next invoice')
     expect(depositCarryPlan(paidNone, allocations, []).problem).toContain('has no issued invoice')
   })
+  it('one step back: never by itself onto the invoice it was taken off, only when a person names it', () => {
+    const not = new Set(['i1'])
+    const invoices = [invoice('i1', 20_000), invoice('i2', 50_000)]
+    expect(went(depositCarryPlan(paidNone, allocations, invoices, null, not))).toEqual([['a1', 'i2', 30_000], ['a2', 'i2', 6_000]])
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 20_000)], null, not).problem).toContain('taken off the invoices of order SO-2026-0007 again')
+    expect(went(depositCarryPlan(paidNone, allocations, invoices, 'i1', not))).toEqual([['a1', 'i1', 20_000]])
+  })
   it('nothing left: carried already', () => {
     expect(depositCarryPlan(paidNone, [], [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }]).problem).toContain('carried onto the invoice already')
   })

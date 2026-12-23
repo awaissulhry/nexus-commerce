@@ -149,6 +149,8 @@ export interface InvoiceMailFacts {
   readonly credited?: MinorUnits
   /** What they paid before that this invoice does not take: it stays for the next one. */
   readonly kept?: MinorUnits
+  /** Nothing of the order is left to invoice: what stays is more than it asks, and theirs. */
+  readonly keptIsOver?: boolean
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -185,7 +187,7 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const rest = it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`
   const said = (): string[] => {
     const lines: string[] = []
-    if (onPaperSum > already) lines.push(it ? `Dell'acconto scritto sulla fattura vi abbiamo restituito ${money(onPaperSum - already)}.` : `We gave ${money(onPaperSum - already)} of the deposit on the invoice back to you.`)
+    if (onPaperSum > already) lines.push(it ? `Dell'acconto scritto sulla fattura ${money(onPaperSum - already)} non è più contato qui.` : `${money(onPaperSum - already)} of the deposit on the invoice is no longer counted here.`)
     else lines.push(...deposits)
     if (credited > 0) lines.push(it ? `Nota di credito: ${money(credited)}.` : `Credit note: ${money(credited)}.`)
     if (left <= 0) lines.push(already > 0 ? (it ? 'È già pagata: grazie.' : 'It is paid already: thank you.') : it ? 'Non c’è più niente da pagare.' : 'Nothing is left to pay.')
@@ -195,7 +197,10 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
     return lines
   }
   const paid = facts.creditNote || (already === 0 && credited === 0 && onPaperSum === 0) ? [] : said()
-  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? [] : [it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`]
+  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? [] 
+    : facts.keptIsOver
+      ? [it ? `Avete pagato ${money(facts.kept!)} in più di quanto chiede l'ordine: diteci se restituirli o tenerli per il prossimo ordine.` : `You paid ${money(facts.kept!)} more than the order asks: tell us if we send it back or keep it for your next order.`]
+      : [it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`]
   const parts = facts.creditNote || left <= 0 ? [] : facts.payBy
   const by = parts.length === 1 ? (it ? `Da pagare entro il ${day(parts[0]!.dueDate)}.` : `Please pay it by ${day(parts[0]!.dueDate)}.`) : `${it ? 'Da pagare' : 'Please pay'}: ${parts.map((part) => (it ? `${money(part.amountMinor)} entro il ${day(part.dueDate)}` : `${money(part.amountMinor)} by ${day(part.dueDate)}`)).join(', ')}.`
   const pay = parts.length === 0 ? null : `${by} ${it ? 'Il conto è sulla fattura.' : 'The account stands on the invoice.'}`
