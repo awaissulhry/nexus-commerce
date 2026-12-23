@@ -65,7 +65,13 @@ export function floorAppVersion(): string {
   return (explicit || buildId() || 'dev').slice(0, MAX_VERSION)
 }
 
-/** `GET /floor/version`: the version, never cached. */
+/**
+ * Whether a device of the floor keeps the one page for a load without a network (./no-network, sw/push.ts). FACTORY_FLOOR_NO_NETWORK_PAGE=off
+ * switches it off without a new build: read per request.
+ */
+export const floorKeepsPage = (): boolean => process.env.FACTORY_FLOOR_NO_NETWORK_PAGE?.trim().toLowerCase() !== 'off'
+
+/** `GET /floor/version`: the version, and whether the page without a network is kept; never cached. */
 export function floorVersionResponse(): Response {
-  return new Response(JSON.stringify({ version: floorAppVersion() }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
+  return new Response(JSON.stringify({ version: floorAppVersion(), noNetworkPage: floorKeepsPage() }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
 }

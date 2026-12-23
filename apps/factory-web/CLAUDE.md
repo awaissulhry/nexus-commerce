@@ -1077,3 +1077,5 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `tsconfig.json` has `noUncheckedIndexedAccess: false`: tsc checks the DS source this app compiles, and the DS is not
   written for it. `vitest.config.ts` compiles the DS's JSX (`oxc`), as the Commerce web's does.
 - Environment only as `process.env.FACTORY_…` (`scripts/factory/check-env-loader.mjs`).
+  `FACTORY_FLOOR_NO_NETWORK_PAGE=off` (read per request, no build) takes the floor's one stored page (`src/floor/no-network`) off every device at its next
+  load; its worker stays for the alarm and hears no request any more.
