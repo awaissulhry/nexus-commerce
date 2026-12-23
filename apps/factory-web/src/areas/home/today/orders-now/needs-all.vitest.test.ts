@@ -36,7 +36,8 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
     expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1')
     expect(ordersOf({ orders: [{ id: '1', number: 'SEED-1' }, { id: '2', number: 'SEED-2' }], count: 5 })).toEqual({ named: 'SEED-1, SEED-2', more: 3 })
-    expect([plainAmount('12.5000'), plainAmount('3.0000'), plainAmount('40')]).toEqual(['12.5', '3', '40'])
+    const t = createTranslator('en', catalogueFor('en', 'today', 'office'))
+    expect(['12.5000', '3.0000', '40'].map((quantity) => plainAmount({ quantity, uom: 'M' }, 'en', t))).toEqual(['12.5 m', '3 m', '40 m'])
   })
 
   it('"Get the factory ready" is for who keeps the company', () => {

@@ -58,7 +58,7 @@ export interface SyncViewModel {
   numbers: readonly { kind: ScanIdKind; left: number; low: boolean }[]
   refused: readonly RefusedRowModel[]
   waiting: readonly (SyncRow & { sending: boolean; again: boolean })[]
-  recorded: readonly (SyncRow & { recordedAt: string })[]
+  recorded: readonly (SyncRow & { recordedAt: string; /** The final inspection that passed the basket wrote this Done. */ readonly byInspection?: boolean })[]
   showRecorded: boolean
   /** A refused row open as a step screen. */
   open: string | null
@@ -408,7 +408,7 @@ export function SyncView({ model, onAction, onFrame }: SyncViewProps) {
               <div id="sync-recorded-list">
                 <FloorList label={t('sync.recorded.title')}>
                   {model.recorded.map((row) => (
-                    <FloorListRow key={row.key} icon={<CheckCheck />} tone="success" title={what(row)} meta={t('sync.recorded.at', { device: time(row.at), server: time(row.recordedAt) })} status={t('sync.recorded.status')} />
+                    <FloorListRow key={row.key} icon={<CheckCheck />} tone="success" title={what(row)} meta={t('sync.recorded.at', { device: time(row.at), server: time(row.recordedAt) })} status={t(row.byInspection ? 'sync.recorded.byInspection' : 'sync.recorded.status')} />
                   ))}
                 </FloorList>
               </div>

@@ -5,7 +5,7 @@ import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { BODY_PARTS, FILING_STATES, INCIDENT_KINDS, INCIDENT_REFUSALS, INJURY_NATURES } from '@nexus/factory-domain/safety/incidents/rules'
+import { BODY_PARTS, FILING_STATES, INCIDENT_KINDS, INCIDENT_REFUSALS, INJURY_NATURES, UNNAMED_COLLEAGUE } from '@nexus/factory-domain/safety/incidents/rules'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -22,6 +22,7 @@ import { designScreen } from './fixtures'
 import {
   addressOf,
   addressTerms,
+  cancelHeld,
   closeHeld,
   editBody,
   editDraftOf,
@@ -47,6 +48,7 @@ import {
   tilePress,
   TRAINING_HELD,
   withKind,
+  whoFirst,
 } from './model'
 import { designScreen as printScreen } from './print/fixtures'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -130,6 +132,10 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect(closeHeld(record())).toBe('held.actionsOpen')
     expect(closeHeld(record({ actions: [] }))).toBe('held.filingWaiting')
     expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [] } }))).toBeNull()
+    // What is still owed to INAIL holds it too, and says in words what to write.
+    expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBe('refusal.OWES_DAYS')
+    // A report that was a mistake is cancelled with its reason, whatever it still asks.
+    expect(cancelHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBeNull()
     expect(closeHeld(record({ canManage: false }))).toBe('held.noManage')
     expect(filingHeld(record({ canPeople: false }))).toBe('held.noPeople')
     expect(filingHeld(record({ kind: 'HAZARD' }))).toBe('held.notInjury')
@@ -149,7 +155,25 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     const fresh = filingDraftOf(null, PEOPLE)
     expect(fresh.personId).toBe(PEOPLE[0]!.id)
     expect(filingDraftHeld(fresh, null, facts)).toBe('held.filing.absence')
-    expect(filingDraftHeld({ ...fresh, expectedAbsenceDays: '0' }, null, facts)).toBe('refusal.NO_FILING_NEEDED')
+    // 0 is an answer: it is kept on the person, and there is no filing; with a certificate beside it something is wrong.
+    expect(filingDraftHeld({ ...fresh, expectedAbsenceDays: '0' }, null, facts)).toBeNull()
+    expect(filingPlan({ ...fresh, expectedAbsenceDays: '0' }, null)).toEqual({ none: { personId: PEOPLE[0]!.id }, add: null, edit: null, file: null, receipt: null })
+    expect(filingDraftHeld({ ...fresh, expectedAbsenceDays: '0', certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, null, facts)).toBe('refusal.NO_FILING_NEEDED')
+    // A colleague without a staff record: 0 days is an answer, a report needs the record first; nobody named: who it was comes before the window.
+    const byHand = { ...PEOPLE[0]!, id: 'p-9', employee: null, outsideName: 'Seed Colleague', colleague: true, filings: 0 }
+    const nobody = { ...byHand, outsideName: UNNAMED_COLLEAGUE }
+    const of = (days: string) => filingDraftHeld({ ...fresh, personId: 'p-9', expectedAbsenceDays: days }, null, { ...facts, people: [byHand] })
+    expect([of('0'), of('3')]).toEqual([null, 'held.filing.who'])
+    expect([whoFirst([byHand]), whoFirst([nobody])?.id, whoFirst([nobody, { ...PEOPLE[0]!, filings: 0 }]), whoFirst([nobody, { ...PEOPLE[0]!, filings: 1 }])?.id]).toEqual([null, 'p-9', null, 'p-9'])
+    // Of two hurt people the one without an answer is chosen; of two without, nobody.
+    const [one] = PEOPLE
+    const other = { ...one!, id: 'p-2' }
+    expect(filingDraftOf(null, [{ ...one!, filings: 1 }, { ...other, filings: 0 }]).personId).toBe('p-2')
+    expect(filingDraftOf(null, [{ ...one!, filings: 0, noDaysReport: true }, { ...other, filings: 0 }]).personId).toBe('p-2')
+    expect(filingDraftOf(null, [{ ...one!, filings: 0 }, { ...other, filings: 0 }]).personId).toBeNull()
+    // Whose life it is, is never guessed: a driver from outside was hurt beside our one worker, so nobody is chosen.
+    expect(filingDraftOf(null, [{ ...one!, filings: 0 }], true, 2)).toMatchObject({ fatal: true, personId: null })
+    expect(filingDraftOf(null, [{ ...one!, filings: 0 }], true, 1)).toMatchObject({ fatal: true, personId: one!.id })
     expect(filingPlan({ ...fresh, expectedAbsenceDays: '5', certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, null)).toMatchObject({ add: { incidentPersonId: PEOPLE[0]!.id, expectedAbsenceDays: 5, certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, edit: null, file: null })
     const due = FILINGS[0]!
     const draft = filingDraftOf(due, PEOPLE)
@@ -166,7 +190,7 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect([filingDraftOf(null, PEOPLE, true).fatal, filingDraftOf(null, PEOPLE).fatal]).toEqual([true, false])
     const fatal = { ...filingDraftOf(null, PEOPLE), fatal: true }
     expect(filingDraftHeld(fatal, null, facts)).toBeNull()
-    expect(filingPlan(fatal, null)).toEqual({ add: { incidentPersonId: PEOPLE[0]!.id, fatal: true }, edit: null, file: null, receipt: null })
+    expect(filingPlan(fatal, null)).toEqual({ none: null, add: { incidentPersonId: PEOPLE[0]!.id, fatal: true }, edit: null, file: null, receipt: null })
     expect(filingDraftHeld({ ...fatal, expectedAbsenceDays: '5' }, null, facts)).toBe('refusal.FATAL_NO_CERTIFICATE')
     expect(filingDraftHeld({ ...fatal, certificateReceivedAt: '2026-11-01T09:00:00.000Z' }, null, facts)).toBe('refusal.FATAL_NO_CERTIFICATE')
     expect(filingDraftHeld({ ...fatal, filedAt: '2026-10-31T07:00:00.000Z', protocolNumber: 'P-9' }, null, facts)).toBe('refusal.FILED_BEFORE_EVENT')

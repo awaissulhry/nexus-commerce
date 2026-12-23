@@ -261,6 +261,12 @@ export function labelState(input: { readonly current: boolean; readonly job: Job
   return input.job === 'PDF' || input.current ? 'madePdf' : input.before ? 'old' : 'failed'
 }
 
+/**
+ * An older label of the box may still come out: how the person knows it. By its turn only when the good one is on its way or printed at the same
+ * printer (`first`); when the good one did not print, or nobody printed it yet, the only one that comes out is the old one.
+ */
+export const oldLabelSays = (label: LabelState, first: boolean): 'done.twoPdf' | 'done.two' | 'done.oldComes' => (label === 'madePdf' ? 'done.twoPdf' : first && label !== 'failed' && label !== 'old' ? 'done.two' : 'done.oldComes')
+
 /** Why a label did not print, by the server's code: the words are the phone's. */
 export const LABEL_PROBLEMS = ['validation_failed', 'invalid_state', 'forbidden', 'conflict'] as const
 export const labelProblemOf = (code: string | null): (typeof LABEL_PROBLEMS)[number] | 'other' => ((LABEL_PROBLEMS as readonly (string | null)[]).includes(code) ? (code as (typeof LABEL_PROBLEMS)[number]) : 'other')

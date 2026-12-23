@@ -779,7 +779,9 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const toAlpha = w.h.ses.mails.filter((mail) => mail.to.includes(BRAND_ALPHA.contact.email))
     expect(toAlpha.some((mail) => mailText(mail.raw).includes(BRAND_ALPHA.fileName))).toBe(true)
     expect(toAlpha.filter((mail) => mail.raw.includes(BRAND_ALPHA.fileName))).toEqual([])
-    expect(JSON.stringify(await asBrand(alpha, seen, 'GET', `/files?recordType=SalesOrder&recordId=${id('sales:SO1')}`))).toContain(BRAND_ALPHA.fileName)
+    const onOrder = await asBrand(alpha, seen, 'GET', `/files?recordType=SalesOrder&recordId=${id('sales:SO1')}`)
+    expect((onOrder.files as Json[]).map((file) => file.originalName)).toContainEqual(expect.stringMatching(/^Document \d+ of your order \d+\.pdf$/))
+    expect(JSON.stringify(onOrder)).not.toContain(BRAND_ALPHA.fileName)
   })
 
   it('T33 the safety reports: Brand Beta’s door answers words only; once the company takes reports (its notice published, the switch on), a report of Brand Alpha’s is never met by Brand Beta, and a portal report answers its own number and words only', async () => {

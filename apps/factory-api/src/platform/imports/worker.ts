@@ -110,7 +110,7 @@ async function starterOf(caller: CommandCaller, userId: string | null): Promise<
     if (!user || user.status !== 'ACTIVE') return []
     return sessionGrants(user, await heldRoles(client, userId, serverClock.now()), true)
   })
-  return { audience: 'office', tenantId, grants }
+  return { audience: 'office', tenantId, userId, grants }
 }
 
 /** A failure in words for the job (an adapter's own message only when it is a domain error: those are for people). */

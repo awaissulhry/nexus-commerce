@@ -285,17 +285,17 @@ const teamLookOf = (team: { readonly id: string; readonly name: string; readonly
 
 /**
  * Of these baskets, the ones whose check quality signed or still owes and whose garments it never let go: a signed check of the basket with no
- * release, or a check of the whole order with no release of its cell. A release taken back later was one.
+ * release, or a check of the whole order with no release of its cell. A release taken back later was one; one its own inspector undid at once never was.
  */
 async function neverReleasedOf(db: Reader, baskets: readonly { readonly id: string; readonly workOrderId: string; readonly workOrderSizeId: string }[]): Promise<Set<string>> {
   if (baskets.length === 0) return new Set()
   const ids = baskets.map((basket) => basket.id)
   const signed = await db.inspection.findMany({ where: { status: 'PASSED', OR: [{ bundleId: { in: ids } }, { bundleId: null, workOrderId: { in: [...new Set(baskets.map((basket) => basket.workOrderId))] } }] }, select: { id: true, bundleId: true, workOrderId: true } })
-  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...new Set(baskets.map((basket) => basket.workOrderSizeId))] } }, select: { inspectionId: true, workOrderSizeId: true } })
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...new Set(baskets.map((basket) => basket.workOrderSizeId))] } }, select: { inspectionId: true, workOrderSizeId: true, quantity: true, reversals: { where: { quiet: true }, select: { quantity: true } } } })
   return new Set(
     baskets.flatMap((basket) => {
       const checks = signed.filter((check) => check.bundleId === basket.id || (check.bundleId === null && check.workOrderId === basket.workOrderId))
-      const released = releases.some((release) => release.workOrderSizeId === basket.workOrderSizeId && checks.some((check) => check.id === release.inspectionId))
+      const released = releases.some((release) => release.quantity > release.reversals.reduce((sum, undone) => sum + undone.quantity, 0) && release.workOrderSizeId === basket.workOrderSizeId && checks.some((check) => check.id === release.inspectionId))
       return checks.length > 0 && !released ? [basket.id] : []
     }),
   )

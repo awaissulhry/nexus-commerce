@@ -80,10 +80,10 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   const versions = (await tx.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, releasedAt: true } })).map((row) => ({ id: row.id, revision: row.revision, usedFrom: row.releasedAt }))
   // Only what stands on a version that was in use: a work order prepared on somebody's draft is theirs.
   const older = versions.filter((version) => version.usedFrom !== null && version.id !== to.id).map((version) => version.id)
-  const prepared = await preparedOf(tx, styleId, older)
+  const everyPrepared = await preparedOf(tx, styleId, older)
   const open = await linesToPrint(tx, styleId)
   const known = new Set(open.map((line) => line.id))
-  const more = prepared.flatMap((workOrder) => workOrder.lineIds).filter((id) => !known.has(id))
+  const more = everyPrepared.flatMap((workOrder) => workOrder.lineIds).filter((id) => !known.has(id))
   const all = [...open, ...(more.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(more)] } }, select: LINE }))]
   // A line with no version of its own takes the one in use at the print.
   const onOlder = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId) && (!ticks.only || ticks.only.includes(line.orderId)))
@@ -92,7 +92,8 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   const orderIds = [...new Set(onOlder.map((line) => line.orderId))]
   const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, companyId: true, partyId: true }, orderBy: [{ number: 'desc' }] })
   const printed = new Set((await tx.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
-  // An order that started in parts: what still waits behind its first piece takes the new version, what was started with the print keeps its own.
+  // An order that started in parts: what still waits behind its first piece takes the new version; everything else of it (started, prepared, on
+  // hold) keeps its own.
   const waiting = (await piecesWithRest(tx, [...printed])).filter((piece) => piece.line.styleId === styleId)
   const waits = new Set(waiting.map(thingOfPiece))
   const inParts = new Set(waiting.map((piece) => piece.salesOrderId))
@@ -101,6 +102,17 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const line of onOlder) ways.set(line.id, await pickedRoute(tx, line.id, to.id))
   const left = new Set(orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id))
   const lines = onOlder.filter((line) => !inParts.has(line.orderId) || waits.has(thingOfPiece({ salesOrderId: line.orderId, line })) || (!left.has(line.orderId) && ways.get(line.id) === null))
+  // A prepared work order goes along only whole: every line of it that stands on an older version goes, and of named orders (`only`) it makes
+  // nothing for another one. Else it keeps its version, and so does each order that is prepared in it.
+  const goes = new Set(lines.map((line) => line.id))
+  const lineById = new Map(all.map((line) => [line.id, line]))
+  const mayGo = (workOrder: Prepared): boolean => {
+    const mine = workOrder.lineIds.map((id) => lineById.get(id))
+    if (ticks.only && !(mine.length > 0 && mine.every((line) => line !== undefined && ticks.only!.includes(line.orderId)))) return false
+    return mine.every((line) => line === undefined || goes.has(line.id) || line.styleRevisionId === null || !older.includes(line.styleRevisionId))
+  }
+  const prepared = everyPrepared.filter(mayGo)
+  const heldTogether = new Set(everyPrepared.filter((workOrder) => !mayGo(workOrder)).flatMap((workOrder) => workOrder.lineIds.filter((id) => goes.has(id)).map((id) => lineById.get(id)!.orderId)))
   const yesses = await saidYesTo(tx, lines.map((line) => ({ ...line, styleRevisionId: line.styleRevisionId! })), versions, to)
 
   const lineOf = (orderId: string) => lines.filter((line) => line.orderId === orderId)
@@ -119,6 +131,7 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
     })
     if (why) stays.set(order.id, why)
   }
+  for (const id of heldTogether) if (!stays.has(id)) stays.set(id, 'TOGETHER')
   const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
   const together = prepared.map((workOrder) => [...new Set(workOrder.lineIds.flatMap((id) => orderOfLine.get(id) ?? []))])
   for (const [index, workOrder] of prepared.entries()) if (await draftHeld(tx, workOrder)) for (const id of together[index]!) if (!stays.has(id)) stays.set(id, 'PLANNED')

@@ -1,3 +1,4 @@
+import { countedPrices, type CountedOrder } from '../sales/order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -316,6 +317,8 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
   }
 
   // ---- the orders: the confirmed price (it never moves) and the customer's row of each line ----------------------------------
+  // The customer never reads a new price that our own second person has not said yes to: the one they know stands there until then.
+  const counted: ReadonlyMap<string, CountedOrder> = scope.door === 'portal' ? await countedPrices(db, orders.map((order) => order.id)) : new Map()
   for (const order of orders) {
     const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
     const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
@@ -340,6 +343,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
           const row = ownOfLine.get(line.id) ?? null
           const own = row === null ? null : row.unitPrice !== null ? text(row.unitPrice) : row.netAmount !== null && line.quantity > 0 ? priceText(new Dec(row.netAmount).dividedBy(new Dec(10).pow(places)).dividedBy(line.quantity)) : null
           const leather = leathers.get(line.id) ?? null
+          const known = counted.get(order.id)?.lines.get(line.id)
           return lineOf({
             lineId: line.id,
             seq: line.seq,
@@ -350,8 +354,8 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
             ownVersion: row?.version ?? null,
             editable,
             why,
-            factory: line.priceToFollow ? null : text(line.unitPrice), // to follow: no price yet, never a 0
-            source: line.priceSource ?? 'LIST',
+            factory: (known ?? line).priceToFollow ? null : text((known ?? line).unitPrice), // to follow: no price yet, never a 0
+            source: known?.other ? 'HAND' : (line.priceSource ?? 'LIST'),
             agreed: text(line.agreedUnitPrice),
             step: null,
             factoryVersion: line.version,

@@ -227,6 +227,19 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
+/** Rows written as an older build wrote them (before the copy rule and the content wall), the database's rules off for them. */
+async function replica(statements: readonly { readonly sql: string; readonly values?: unknown[] }[]): Promise<void> {
+  await admin('BEGIN')
+  try {
+    await admin('SET LOCAL session_replication_role = replica')
+    for (const statement of statements) await admin(statement.sql, statement.values ?? [])
+    await admin('COMMIT')
+  } catch (error) {
+    await admin('ROLLBACK')
+    throw error
+  }
+}
+
 describe('the library per account by role (SAL-086)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('shows the buyer the delivery, conformity and order documents, newest first, each in its fixed version; no invoice', async () => {
     const list = await ok(browsers.buyer, '/portal/customer-documents')
@@ -421,6 +434,32 @@ describe('conformity per style received (SAL-087) and Home', { timeout: SLOW_TES
     expect(series.filter((number) => JSON.stringify(answer).includes(number))).toEqual([])
   })
 
+  it('a wrong declaration that was taken back is marked, and names the right one beside it; the same PDF may stand for another product', async () => {
+    const wrong = byKind(await ok(browsers.quality, '/portal/customer-documents?group=CONFORMITY'), 'DECLARATION_OF_CONFORMITY')
+    expect(wrong.notValidSince).toBeNull()
+    const [copy] = await admin<{ sourceFileId: string }>(`SELECT "sourceFileId" FROM "StoredFile" WHERE id = $1`, [wrong.id])
+    const like = (id: string, from: string, more: string) => ({ sql: `INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'storageKey', f."storageKey" || $1::text${more}) FROM "StoredFile" f WHERE f.id = $2))`, values: [id, from] })
+    const declarations = async (versions = 'current') => ((await ok(browsers.quality, `/portal/customer-documents?group=CONFORMITY&versions=${versions}`)).items as Json[]).filter((item) => item.kind === 'DECLARATION_OF_CONFORMITY').map((item) => [item.id, item.notValidSince !== null, item.replacedBy?.id ?? null]).sort()
+    const [other, otherFile, source, right] = [newId(), newId(), newId(), newId()]
+    try {
+      await replica([{ sql: `UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, values: [copy!.sourceFileId] }])
+      expect(await declarations()).toEqual([[wrong.id, true, null]])
+      expect((await ok(browsers.quality, `/portal/customer-documents/${wrong.id}`)).document).toMatchObject({ current: false, notValidSince: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+      // The very same PDF is the paper of a product that is not on this shipment, and stands there: here it is wrong all the same.
+      await replica([
+        { sql: `INSERT INTO "ComplianceDocument" SELECT * FROM jsonb_populate_record(NULL::"ComplianceDocument", (SELECT to_jsonb(d) || jsonb_build_object('id', $1::uuid, 'styleId', (SELECT s.id FROM "Style" s WHERE s."tenantId" = d."tenantId" AND s.id <> d."styleId" AND NOT EXISTS (SELECT 1 FROM "ComplianceDocument" e WHERE e."styleId" = s.id) ORDER BY s.id LIMIT 1)) FROM "ComplianceDocument" d JOIN "StoredFile" f ON f."recordId" = d.id WHERE f.id = $2))`, values: [other, copy!.sourceFileId] },
+        like(otherFile, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'recordId', '${other}'`),
+      ])
+      expect(await declarations()).toEqual([[wrong.id, true, null]])
+      await replica([like(source, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'sha256', repeat('ab', 32)`), like(right, wrong.id, `, 'sourceFileId', '${source}', 'sha256', repeat('ab', 32)`)])
+      expect(await declarations()).toEqual([[right, false, null]])
+      expect(await declarations('all')).toEqual([[right, false, null], [wrong.id, true, right]].sort())
+    } finally {
+      await replica([{ sql: `DELETE FROM "StoredFile" WHERE id = ANY ($1::uuid[])`, values: [[otherFile, source, right]] }, { sql: `DELETE FROM "ComplianceDocument" WHERE id = $1`, values: [other] }, { sql: `UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = $1`, values: [copy!.sourceFileId] }])
+    }
+    expect(await declarations()).toEqual([[wrong.id, false, null]])
+  })
+
   it('a withdrawn declaration leaves the library; the style says a document is missing', async () => {
     const doc = byKind(await ok(browsers.quality, '/portal/customer-documents?group=CONFORMITY'), 'DECLARATION_OF_CONFORMITY')
     await admin(`UPDATE "ComplianceDocument" SET status = 'WITHDRAWN', version = version + 1 WHERE "tenantId" = $1 AND kind = 'DECLARATION_OF_CONFORMITY' AND status = 'ISSUED'`, [T])
@@ -480,18 +519,6 @@ describe("B-PR-44: an order line's files and its quote line's artwork under the 
 
 // ---- fix-pr-4 (the brand wall; the pr3m findings): an old copy of another customer's content, and the documents that carry prices -----
 describe("fix-pr-4: an old copy whose content is another customer's is never listed or opened; a proforma only for a role with prices", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  /** Rows written as an older build wrote them (before the copy rule and the content wall), the database's rules off for them. */
-  async function replica(statements: readonly { readonly sql: string; readonly values?: unknown[] }[]): Promise<void> {
-    await admin('BEGIN')
-    try {
-      await admin('SET LOCAL session_replication_role = replica')
-      for (const statement of statements) await admin(statement.sql, statement.values ?? [])
-      await admin('COMMIT')
-    } catch (error) {
-      await admin('ROLLBACK')
-      throw error
-    }
-  }
   /** A made-up file of a record, as the office's files panel keeps it (shared with the customer when `partyId` is given). */
   async function fileOn(recordType: string, recordId: string, originalName: string, partyId: string | null): Promise<string> {
     const store = await one<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY code LIMIT 1`, [T])

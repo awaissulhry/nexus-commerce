@@ -399,6 +399,9 @@ describe('B-PR-19 Quality & photos (GET /portal/production/:orderId/quality) —
     ])
     expect(line).toMatchObject({ ordered: 10, released: 5, style: { code: 'T-OWN-JKT-02' } })
     expect(JSON.stringify(read)).not.toMatch(/revers|taken.?back/i)
+    // The counts of the same order say the same pieces: the slip counts nowhere, the one taken back later stays counted.
+    const { progress } = await get('beta', `/portal/production/${w.b.salesOrderId}`)
+    expect(progress.lines.find((row: Json) => row.lineId === w.b.salesOrderLineId).sizes.map((size: Json) => [size.size, size.inspected])).toEqual([['50', 2], ['52', 3], ['54', 0]])
     // Part of the line is made on the mixed work order: its results stay ours, in words that name nobody.
     expect(line).toMatchObject({ sharedWork: true, sharedWorkWords: SHARED_WORK_WORDS })
     // Only its own order's lines.

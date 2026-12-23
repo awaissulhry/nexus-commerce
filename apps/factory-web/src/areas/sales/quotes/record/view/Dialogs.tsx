@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail } from '../../api'
@@ -40,8 +40,7 @@ export type QuoteDialogsActions = Pick<QuoteRecordActions, 'onDialog' | 'onAsk' 
 
 export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions }) {
   const t = useT('sales')
-  const [text, setText] = useState('')
-  useEffect(() => setText(''), [model.dialog])
+  const [text, setText] = useStateOf([model.dialog], '')
   if (!model.dialog) return null
   const close = () => actions?.onDialog?.(null)
   const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')

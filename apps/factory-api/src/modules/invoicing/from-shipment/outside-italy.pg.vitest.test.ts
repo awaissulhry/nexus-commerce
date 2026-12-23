@@ -25,6 +25,7 @@ import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { issuedInvoiceOf } from '../invoice-files'
+import { targetFacts } from '../../payments/online/store'
 import { paidBeforeOf } from '../deposit-paid'
 import { dressAsIssued } from '../paper-kept'
 import { autoCarryHandler } from '../../payments/auto-carry'
@@ -623,5 +624,11 @@ describe('two invoices of one order before the first took its deposit', () => {
     expect(await said(first!, 30_000)).toEqual([[20_222, true], [9_778, true], [10_555, false]])
     await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-10', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "grossTotal" = 30000, "salesOrderId" = $2 WHERE id = $1`, [first!.id, line!.orderId])
     expect(await said(second!, 50_000)).toEqual([[10_555, true]])
+    // Its pay page names a day to pay by only when its terms do.
+    const payBy = async () => (await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => targetFacts(client, 'INVOICE', first!.id as string)))!.dueDate
+    await force(`UPDATE "Invoice" SET "paymentTerms" = NULL WHERE id = $1`, [first!.id])
+    expect(await payBy()).toBeNull()
+    await force(`UPDATE "Invoice" SET "paymentTerms" = '{"installments":[{"amount":30000,"dueDate":"2027-01-31"}]}' WHERE id = $1`, [first!.id])
+    expect(await payBy()).toBe('2027-01-31')
   })
 })

@@ -44,11 +44,11 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
     expect(sheetPaper({ ...suit, customerName: null }, 'office').rows[1]!.value).toBe('Our range')
   })
 
-  it('a non-protective kind has no Protection row; its material is "Fabric" when none is named', () => {
+  it('a non-protective kind has no Protection row; its material is "Not chosen yet" when none is named, never a guess', () => {
     const hoodie = sheetPaper({ ...suit, productType: 'OTHER', typeName: 'Hoodie', ppeCategory: 'NOT_PPE', materials: [] }, 'office')
     expect(hoodie.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Revision'])
     expect(hoodie.rows[0]!.value).toBe('Hoodie')
-    expect(hoodie.rows[3]!.value).toBe('Fabric')
+    expect(hoodie.rows[3]!.value).toBe('Not chosen yet')
     // A protective kind with no leather yet: "Not chosen yet".
     expect(sheetPaper({ ...suit, materials: [] }, 'office').rows[3]!.value).toBe('Not chosen yet')
     // Trousers made as PPE are protective too.

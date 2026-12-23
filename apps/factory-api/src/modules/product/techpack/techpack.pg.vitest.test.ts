@@ -286,9 +286,9 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     expect(pages).toBeGreaterThan(1)
     expect(text.split(row.number).length - 1).toBe(pages)
     expect(answer.pdf.pages).toBe(pages)
-    // owr-s4-7s: the design's head on every page (Italian headings): "Per: Laboratorio", "Versione 1.0".
+    // owr-s4-7s: the design's head on every page (Italian headings): "Per: Laboratorio", "Copia 1.0".
     expect(text.split('Per: Laboratorio').length - 1).toBe(pages)
-    expect(text.split('Versione 1.0').length - 1).toBe(pages)
+    expect(text.split('Copia 1.0').length - 1).toBe(pages)
     expect(text.split('Nessun prezzo e nessun costo in nessuna pagina.').length - 1).toBe(pages)
     expect(text).not.toMatch(/€/)
     const suppliers = await admin<{ name: string }>(`SELECT DISTINCT p."legalName" AS name FROM "BomLine" l JOIN "Party" p ON p.id = l."supplierId" WHERE l."revisionId" = $1`, [rev1])

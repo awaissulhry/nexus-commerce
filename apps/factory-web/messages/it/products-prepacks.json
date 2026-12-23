@@ -111,8 +111,8 @@
   "protectors": {
     "title": "Protezioni",
     "failed": "Impossibile caricare il posizionamento protezioni",
-    "rule": "Ogni tasca accoglie una protezione per taglia. L'elenco è confrontato con la distinta base della versione e con i certificati; ciò che non concorda è segnalato qui, senza mai bloccare.",
-    "inBom": "in distinta",
+    "rule": "Ogni tasca accoglie una protezione per taglia. L'elenco è confrontato con la lista dei materiali della versione e con i certificati; ciò che non concorda è segnalato qui, senza mai bloccare.",
+    "inBom": "nella lista dei materiali",
     "level": "Livello {level}",
     "offline": "Non in linea: {count} modifica/e in attesa su questa pagina, inviate al ritorno della connessione.",
     "position": {
@@ -174,12 +174,12 @@
       "ITEM_BLOCKED": "{item} è bloccato per l'uso: il posizionamento {seq} ({pocket}) richiede un'altra protezione.",
       "ITEM_STANDARD": "{item} è provato secondo {itemStandard}; il posizionamento {seq} ({pocket}) richiede {standard}.",
       "ITEM_LEVEL": "{item} è una protezione di livello {level}; la tasca {pocket} richiede il livello {asked}.",
-      "NOT_IN_BOM": "{item} ({pocket}) non è nella distinta base di questa versione.",
-      "NOT_IN_BOM_SIZES": "La distinta base non ha {item} per le taglie {sizes}, dove la tasca {pocket} lo posiziona.",
+      "NOT_IN_BOM": "{item} ({pocket}) non è nella lista dei materiali di questa versione.",
+      "NOT_IN_BOM_SIZES": "La lista dei materiali non ha {item} per le taglie {sizes}, dove la tasca {pocket} lo posiziona.",
       "NO_ITEM_CERTIFICATE": "Nessun certificato valido copre {item} (posizionamento {seq}, {pocket}).",
       "ITEM_CERTIFICATE_LEVEL": "Il certificato {certificate} copre {item} secondo {certificateStandard} livello {level}; la tasca {pocket} richiede il livello {asked}.",
-      "BOM_NOT_PLACED": "{item} è in distinta per le taglie {sizes}, ma nessuna tasca lo posiziona lì.",
-      "BOM_NOT_PLACED_ALL": "{item} è in distinta (riga {seq}), ma nessuna tasca lo posiziona.",
+      "BOM_NOT_PLACED": "{item} è nella lista dei materiali per le taglie {sizes}, ma nessuna tasca lo posiziona lì.",
+      "BOM_NOT_PLACED_ALL": "{item} è nella lista dei materiali (riga {seq}), ma nessuna tasca lo posiziona.",
       "STYLE_CERTIFICATE_LEVEL": "Il certificato {certificate} è stato rilasciato con una protezione {pocket} di livello {level}; il posizionamento {seq} richiede il livello {asked}.",
       "STYLE_CERTIFICATE_POCKET": "Il certificato {certificate} è stato rilasciato con una protezione {pocket} (livello {level}); nessuna tasca ne posiziona una."
     },
@@ -202,8 +202,8 @@
       "add": "Aggiungi posizionamento",
       "save": "Salva",
       "pick": "Scegli una protezione",
-      "inBom": "Questa protezione è nella distinta base della versione.",
-      "notInBom": "Questa protezione non è ancora nella distinta base della versione: sarà segnalato.",
+      "inBom": "Questa protezione è nella lista dei materiali della versione.",
+      "notInBom": "Questa protezione non è ancora nella lista dei materiali della versione: sarà segnalato.",
       "standardHint": "Come la richiede il tipo certificato, con la sua edizione. Compilata dalla protezione quando la indica.",
       "levelHint": "Il livello 2 protegge di più; una protezione di livello 1 non serve dove è richiesto il 2.",
       "positionHint": "Dove si trova la tasca, come la leggono il reparto cucito e la nota informativa."

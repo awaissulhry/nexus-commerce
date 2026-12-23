@@ -303,7 +303,7 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
       <div className="fw-fin-card-head">
         <h2 className="fw-fin-h2">{t('bank.title')}</h2>
         {!model.editingBank && (
-          <Button size="sm" heldReason={model.can.manageBank ? null : t('held.noBank')} onClick={() => actions?.onEditBank?.(true)}>
+          <Button autoFocus={model.bankClosed === true} size="sm" heldReason={model.can.manageBank ? null : t('held.noBank')} onClick={() => actions?.onEditBank?.(true)}>
             {t('bank.edit')}
           </Button>
         )}
@@ -319,7 +319,7 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
         >
           {model.bankProblem && <Banner tone="danger" title={t(model.bankProblem.key, model.bankProblem.params)} />}
           <Field label={t('bank.holder')}>
-            <Input value={accountHolder} onChange={(event) => setAccountHolder(event.target.value)} maxLength={200} autoComplete="off" />
+            <Input autoFocus value={accountHolder} onChange={(event) => setAccountHolder(event.target.value)} maxLength={200} autoComplete="off" />
           </Field>
           <Field label={t('bank.iban')} error={problem ? t(problem) : undefined}>
             <Input value={iban} onChange={(event) => setIban(event.target.value)} maxLength={60} autoComplete="off" />

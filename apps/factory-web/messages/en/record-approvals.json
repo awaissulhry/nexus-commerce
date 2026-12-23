@@ -138,7 +138,8 @@
     "body_one": "{partner} opens it no more. Their answer stays, and the file stays with you.",
     "body_other": "{partner} opens them no more. Their answer stays, and the files stay with you.",
     "keep": "Leave it",
-    "go": "Take back"
+    "go": "Take back",
+    "already": "They are back already."
   },
   "problem": {
     "read": "The approval requests could not be read.",

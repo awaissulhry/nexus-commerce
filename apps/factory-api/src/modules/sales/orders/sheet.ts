@@ -1,5 +1,6 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
 import { waitsOfOrders } from '../orders-depth/approval'
+import { whoseYesOf } from '../orders-depth/whose-yes'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -325,6 +326,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const lastChanges = await lastChangesOf(client, page)
   const yesWaits = await waitsOfOrders(client, orderRows.filter((row) => row.status === 'PENDING_APPROVAL').map((row) => row.id))
   const yesIsOurs = new Set([...yesWaits].flatMap(([id, reasons]) => (reasons.length === 1 && reasons[0] === 'NO_REQUEST' ? [id] : [])))
+  const whoseYes = await whoseYesOf(client, context.tenantId, yesWaits, serverClock.now())
   // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
   const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
@@ -382,6 +384,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         customerOnHold,
         pieces: facts.pieces,
         // Its confirm was taken back, and nobody else is asked: every list of orders offers the Confirm, as its own page does.
+        // Who must say yes is said to who confirms orders, and to nobody else who only reads them.
+        waitsFor: mayManage ? (whoseYes.get(row.id) ?? null) : null,
         may: { confirm: mayManage && yesIsOurs.has(row.id), deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
         lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
@@ -430,6 +434,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       pieces: facts.pieces,
       // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`): a SENT request's cells
       // are typed as a draft's by the office with orders.manage (the right the confirmed row's AMEND reads too).
+      waitsFor: null,
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
       departments: requestDepartments.get(row.id) ?? null, // owr-s2-26: the request's bar (above)

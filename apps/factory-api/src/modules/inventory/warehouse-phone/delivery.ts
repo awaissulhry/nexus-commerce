@@ -27,6 +27,7 @@ import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from '..
 import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
 import { queueLotLabels, queueTags } from '../receiving/tags'
+import { withUndoLeft } from './undo-left'
 
 /** "3 pcs", "2,5 m": a quantity as people write it, in the paper's language. */
 const amountWords = (quantity: string, uom: Uom, locale: 'it' | 'en'): string =>
@@ -198,7 +199,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: what is not good was not written on the receipt')
     return false
   })
-  return { ...answer, faultsWritten: written, labels }
+  return { ...withUndoLeft(answer), faultsWritten: written, labels }
 }
 
 /**

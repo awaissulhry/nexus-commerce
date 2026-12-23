@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -72,10 +73,13 @@ const day = (value: Date | null): BusinessDate | null => (value === null ? null 
 const percentOf = (value: { toFixed(digits: number): string } | null): number | null => (value === null ? null : Number(value.toFixed(2)))
 
 /** The order's money, read once (see the module's head): the ONE rule's parts, the plan, the documents. */
-async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow, today: BusinessDate): Promise<MoneyFacts> {
+async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found: PortalOrderRow, today: BusinessDate): Promise<MoneyFacts> {
+  // At the prices the customer knows, while our own second person has not said yes to a new one.
+  const counted = (await reader.inTenant((client) => countedPrices(client, [found.id]))).get(found.id) ?? null
+  const order = orderAsCounted(found, counted)
   const deposits = await request.withClient((client) => readDeposits(client, order.id))
   const read = await reader.inTenant(async (client) => {
-    const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
+    const lines = linesAsCounted(await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } }), counted)
     const facts = await orderMoneyFactsOf(client, [order.id], lines)
     const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount })
     const parts = orderMoneyPartsOf({ ...orderFacts, ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })

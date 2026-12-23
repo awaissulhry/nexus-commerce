@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -17,7 +17,7 @@ import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChangeList, dayValue, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -170,6 +170,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
   assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
+  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   const currency = body.currency ?? 'EUR'
   const issues = [...listFieldProblems({ code: body.code, name: body.name, currency, note: body.note }), ...validityProblems(body.validFrom ?? null, body.validTo ?? null)]
   if (issues.length > 0) throw invalid(issues)
@@ -207,8 +208,7 @@ export interface UpdateListBody {
 /** PATCH /sales/price-lists/:listId: its code, name, the list it falls back to, its note (kind, currency, company fixed). */
 export async function updateList(caller: CommandCaller, listId: string, body: UpdateListBody, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const issues = listFieldProblems({ code: body.code, name: body.name, note: body.note })
   if (issues.length > 0) throw invalid(issues)
   if (body.code === undefined && body.name === undefined && body.baseListId === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
@@ -238,8 +238,7 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
  */
 export async function moveList(caller: CommandCaller, listId: string, move: 'archive' | 'reactivate', body: { version: number }, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const to = move === 'archive' ? 'ARCHIVED' : 'ACTIVE'
   const { result } = await command(caller, { name: `priceLists.${move}`, idempotencyKey, input: { listId, ...body }, record: { type: 'PriceList', id: listId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -286,6 +285,8 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
   const context = officeContextOf(caller)
   const seen = await readListFor(caller, listId)
   assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  const refused = action === 'add' ? await caller.withClient((client) => whyNotGive(client, actorOf(context), seen)) : null
+  if (refused) throw new ForbiddenError(refused)
   const ids = [...new Set(body.partyIds)].sort()
   const { result } = await command(caller, { name: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', idempotencyKey, input: { listId, ...body } }, async (tools) => {
     const { tx, now } = tools

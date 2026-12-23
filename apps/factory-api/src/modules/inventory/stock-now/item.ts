@@ -13,6 +13,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { uncountedItems } from '../../planning/counted'
 import { missingFor, stockNeedsOf } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { ITEM_PLANNING_SELECT, itemPlanningValuesOf } from '../../planning/settings/store'
@@ -57,6 +58,8 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
 
     const finished = item.kind === 'FINISHED'
     const live = finished ? null : await livePlanOf(client, site)
+    // Sewing thread, tape by the metre: no order counts it.
+    const counted = finished || !(await uncountedItems(client, site.id, [item.id])).has(item.id)
     const need = live ? stockNeedsOf(live).get(`${item.id}|${colourId ?? ''}`) : undefined
     const free = freeHere(need?.free ?? null, sum(own), need ? ZERO : ((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO))
     // The first order that is short, with everything it misses of this: when it comes, and the step it is needed at.
@@ -81,7 +84,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
         onHold: quantityText(sum(here.filter((part) => part.hold !== null))),
         ofCustomers: quantityText(sum(here.filter((part) => part.hold === null && part.lot?.ownerPartyId != null))),
         away: quantityText(sum(away)),
-        forOrders: finished ? null : (need?.forOrders ?? quantityText(ZERO)),
+        forOrders: finished || !counted ? null : (need?.forOrders ?? quantityText(ZERO)),
         missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
         free: finished ? null : free,
         inRolls: quantityText([...(await inRollsOf(client, here.filter((part) => part.hold === null && !part.place.blocked), item.baseUom)).values()].reduce<Decimal>((all, value) => all.plus(value), ZERO)),

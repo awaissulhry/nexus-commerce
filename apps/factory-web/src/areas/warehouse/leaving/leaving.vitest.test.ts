@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem } from './door'
+import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, printerSays, printSaid } from './door'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
@@ -141,5 +141,34 @@ describe('the way back', () => {
     const said = [...code.matchAll(/'((?:act|done|undo|problem|back)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
     expect(said.length).toBeGreaterThan(10)
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
+  })
+})
+
+describe('a label sent to the printer', () => {
+  /** A printer that says these, one read after the other (the last one again and again), on a clock that a sleep moves on. */
+  const at = (answers: readonly (readonly { parcelId: string; state: 'WAITS' | 'PRINTED' | 'FAILED' }[] | 'lost')[], stopsAt = Infinity) => {
+    let clock = 0
+    let reads = 0
+    const read = async () => {
+      const answer = answers[Math.min(reads++, answers.length - 1)]!
+      if (answer === 'lost') throw new Error('no network')
+      return answer
+    }
+    return { says: printerSays(['one', 'two'], read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => clock >= stopsAt }), clock: () => clock }
+  }
+  const [waits, one, both] = [[{ parcelId: 'one', state: 'WAITS' as const }], [{ parcelId: 'one', state: 'PRINTED' as const }, { parcelId: 'two', state: 'WAITS' as const }], [{ parcelId: 'one', state: 'PRINTED' as const }, { parcelId: 'two', state: 'PRINTED' as const }]]
+
+  it('is on paper only when the printer says all of them are printed', async () => {
+    expect([printSaid(['one', 'two'], waits), printSaid(['one', 'two'], one), printSaid(['one', 'two'], both), printSaid(['one'], [{ parcelId: 'one', state: 'FAILED' }])]).toEqual(['WAITS', 'WAITS', 'PRINTED', 'FAILED'])
+    expect(await at([waits, 'lost', one, both]).says).toBe('PRINTED')
+  })
+  it('did not come out when it failed, or when nothing came in twenty seconds; a printer that is off is never a yes', async () => {
+    expect(await at([waits, [{ parcelId: 'one', state: 'FAILED' }]]).says).toBe('LATE')
+    const off = at([waits])
+    expect(await off.says).toBe('LATE')
+    expect(off.clock()).toBeGreaterThanOrEqual(COMES_WITHIN_MS)
+  })
+  it('is not waited for any more when the person took the PDF', async () => {
+    expect(await at([waits, both], 3_000).says).toBe('STOPPED')
   })
 })

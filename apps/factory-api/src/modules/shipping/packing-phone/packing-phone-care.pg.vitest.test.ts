@@ -449,7 +449,14 @@ describe('the label says what the printer said, and a full box that waits for it
       expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: true })
       // Closed with another weight: two come out, and the page says so.
       await close('pia', had.box.id, had.boxId, '2.4')
-      expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ closed: true, oldLabelMayCome: true })
+      const says = async () => (({ closed, oldLabelMayCome, oldLabelFirst }) => [closed, oldLabelMayCome, oldLabelFirst])((await boxOf('pia', had.box.id)).bench.cartons[0])
+      expect(await says()).toEqual([true, true, true])
+      // The new one is at another printer, or it did not print: "the last one is right" would be wrong.
+      const [good] = await jobsOf(had.boxId)
+      await w.force(`UPDATE "PrintJob" SET "printerId" = $2 WHERE id = $1`, [good!.id, newId()])
+      expect(await says()).toEqual([true, true, false])
+      await w.force(`UPDATE "PrintJob" SET "printerId" = (SELECT "printerId" FROM "PrintJob" WHERE id = $2), status = 'FAILED' WHERE id = $1`, [good!.id, second!.id])
+      expect(await says()).toEqual([true, true, false])
     })
 
     it('two labels are said only when they differ, and a press that is sent again later takes nothing newer', { timeout: SLOW }, async () => {

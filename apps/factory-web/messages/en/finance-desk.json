@@ -64,7 +64,8 @@
     "draft": "Open the draft",
     "party": "Open the customer",
     "bank": "Type the bank account",
-    "companyPage": "Open our company"
+    "companyPage": "Open our company",
+    "look": "Give it your look"
   },
   "front": {
     "again": "Send it again…",
@@ -300,6 +301,7 @@
     "yes": "It is here, and booked"
   },
   "side": {
+    "plain": "Your papers have no look yet: this is the plain paper the customer gets.",
     "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",

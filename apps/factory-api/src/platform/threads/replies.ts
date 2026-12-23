@@ -6,7 +6,7 @@ import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/fact
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { isBodyData } from '@nexus/factory-domain/files/measurements'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
-import { mayOwnFileGo, twinHolds } from '@nexus/factory-domain/threads/chat/waiting'
+import { contentIsHeld, mayOwnFileGo, OWN_FILE_FOR_MS } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
@@ -170,17 +170,28 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     select: { ...OWN_FILE, id: true, companyId: true, partyId: true, visibility: true, sha256: true, contentType: true, supersededAt: true },
   })
   const walled = await contentWalledFor(tx, thread.partyId, fileIds)
-  // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of a file that lies here already.
-  const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true, recordType: true } })
-  const looked = [...fileIds, ...twins.map((twin) => twin.id)]
-  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: looked } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
-  const twinWalled = await contentWalledFor(tx, thread.partyId, twins.map((twin) => twin.id))
-  const known = new Set(
-    twins.flatMap((twin) => {
-      const withThisCustomer = twin.status === 'AVAILABLE' && twin.partyId === thread.partyId && twin.visibility.includes('PARTNER')
-      return twinWalled.has(twin.id) || twinHolds({ ...twin, onAMessage: carried.has(twin.id), measures: isBodyData(twin), withThisCustomer }, context.actorId) ? [twin.sha256] : []
-    }),
-  )
+  // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of a file that lies here as somebody's.
+  const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true } })
+  const twinIds = twins.map((twin) => twin.id)
+  const messages = await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds, ...twinIds] } }, select: { attachmentFileIds: true, authorId: true, createdAt: true } })
+  const carried = new Set(messages.flatMap((message) => message.attachmentFileIds))
+  const twinWalled = await contentWalledFor(tx, thread.partyId, twinIds)
+  const pictures = new Set(twinIds.length === 0 ? [] : [...(await tx.salesOrder.findMany({ where: { pictureFileId: { in: twinIds } }, select: { pictureFileId: true } })), ...(await tx.portalOrderRequest.findMany({ where: { pictureFileId: { in: twinIds } }, select: { pictureFileId: true } }))].map((row) => row.pictureFileId))
+  const ours = new Set((await tx.user.findMany({ where: { id: { in: twins.flatMap((twin) => (twin.createdById ? [twin.createdById] : [])) }, audience: 'OFFICE' }, select: { id: true } })).map((user) => user.id))
+  const isHeld = (sha256: string): boolean =>
+    contentIsHeld(
+      twins.filter((twin) => twin.sha256 === sha256).map((twin) => ({
+        ...twin,
+        onAMessage: carried.has(twin.id),
+        measures: isBodyData(twin),
+        byOffice: twin.createdById !== null && ours.has(twin.createdById),
+        forAMessage: messages.some((message) => message.attachmentFileIds.includes(twin.id) && message.authorId === twin.createdById && message.createdAt.getTime() - twin.createdAt.getTime() <= OWN_FILE_FOR_MS),
+        ordersPicture: pictures.has(twin.id),
+        walled: twinWalled.has(twin.id),
+        withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === thread.partyId && twin.visibility.includes('PARTNER'),
+      })),
+      context.actorId,
+    )
   const own = designerStepOf(actor, thread.recordType, wall) === 'WRITE'
   const byId = new Map(rows.map((row) => [row.id, row] as const))
   return fileIds.flatMap((fileId, index): Issue[] => {
@@ -196,9 +207,12 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     // An earlier version is never shared more widely (the database holds the same rule): the newest one goes.
     if (file.supersededAt !== null) return [{ path, message: 'There is a newer version of this file: take that one.' }]
     if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
-    if (!known.has(file.sha256) && can(actor, ORDERS_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId }) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)) return []
-    const words = chatDoorWords('NO_SHARE_RIGHT', 'office', 'en')
-    return [{ path: 'refusal/NO_SHARE_RIGHT', message: words }, { path, message: words }]
+    const mine = can(actor, ORDERS_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId }) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)
+    if (mine && !isHeld(file.sha256)) return []
+    // Never whose the same file is: only that it is no new one.
+    const code = mine ? 'SAME_FILE_HERE' : 'NO_SHARE_RIGHT'
+    const words = chatDoorWords(code, 'office', 'en')
+    return [{ path: `refusal/${code}`, message: words }, { path, message: words }]
   })
 }
 

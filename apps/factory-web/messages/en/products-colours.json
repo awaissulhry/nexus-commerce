@@ -3,8 +3,12 @@
     "intro": "One colour list for leather, textile and thread, with each colour's Pantone or RAL reference and what uses it; and each private-label customer's logos, label artwork, packaging rules and brand colours.",
     "new": "New colour"
   },
-  "keys": { "new": "New colour" },
-  "swatch": { "noHex": "no hex" },
+  "keys": {
+    "new": "New colour"
+  },
+  "swatch": {
+    "noHex": "no hex"
+  },
   "tile": {
     "unused": "Unused colours",
     "unusedHint": "No colourway, material colour or branding set uses them",
@@ -47,11 +51,30 @@
     "setsArchived_one": "{count} branding set archived.",
     "setsArchived_other": "{count} branding sets archived."
   },
-  "view": { "active": "Active", "unused": "Unused", "all": "All colours" },
-  "status": { "ACTIVE": "Active", "ARCHIVED": "Archived" },
-  "setStatus": { "ACTIVE": "In use", "ARCHIVED": "Archived" },
-  "system": { "PANTONE": "Pantone", "RAL": "RAL", "NCS": "NCS", "OWN": "Our own" },
-  "per": { "GARMENT": "per garment", "PACK": "per pack", "CARTON": "per carton" },
+  "view": {
+    "active": "Active",
+    "unused": "Unused",
+    "all": "All colours"
+  },
+  "status": {
+    "ACTIVE": "Active",
+    "ARCHIVED": "Archived"
+  },
+  "setStatus": {
+    "ACTIVE": "In use",
+    "ARCHIVED": "Archived"
+  },
+  "system": {
+    "PANTONE": "Pantone",
+    "RAL": "RAL",
+    "NCS": "NCS",
+    "OWN": "Our own"
+  },
+  "per": {
+    "GARMENT": "per garment",
+    "PACK": "per pack",
+    "CARTON": "per carton"
+  },
   "use": {
     "notInRole": "Not in your role: material colours need the materials right",
     "unused": "Not used",
@@ -169,7 +192,10 @@
     "problem": {
       "code": "1 to 40 capital letters or digits, with . _ - / inside.",
       "name": "Name the colour: 1 to 120 characters on one line.",
-      "names": { "it": "1 to 120 characters on one line.", "en": "1 to 120 characters on one line." },
+      "names": {
+        "it": "1 to 120 characters on one line.",
+        "en": "1 to 120 characters on one line."
+      },
       "reference": "Pantone, RAL and NCS colours need their reference; a reference needs its system; 1 to 40 characters.",
       "family": "1 to 40 characters on one line.",
       "hex": "A hex colour such as #1A1A1A.",
@@ -255,7 +281,7 @@
     "last": "Last already",
     "removeFile": "Remove {name} from the set",
     "rules": "Packaging rules",
-    "rulesHint": "How the brand's garments are packed and tagged. A rule with a material adds that line to a draft BOM (label lines).",
+    "rulesHint": "How the brand's garments are packed and tagged. A rule with a material adds that line to a draft list of materials (label lines).",
     "noRules": "No packaging rule.",
     "rule": "Rule {n}",
     "ruleKey": "Key",

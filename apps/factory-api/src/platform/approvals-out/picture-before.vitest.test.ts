@@ -13,7 +13,7 @@ function rows(over: { picture?: { id: string; setAt: number } | null; files?: Fi
   return {
     salesOrder: { findMany: async () => [{ id: 'order', ...picture }] },
     portalOrderRequest: { findMany: async () => [{ id: 'draft', pictureFileId: 'first', pictureSetAt: at(8), salesOrderId: 'order' }] },
-    salesOrderLine: { findMany: async ({ where }: { where: { takenOut?: boolean } }) => (over.lines ?? []).filter((id) => !(where.takenOut === false && id.startsWith('out'))).map((id) => ({ id, orderId: 'order', quoteLineId: null })) },
+    salesOrderLine: { findMany: async () => (over.lines ?? []).map((id) => ({ id, orderId: 'order', quoteLineId: null, takenOut: id.startsWith('out') })) },
     storedFile: {
       findMany: async ({ where }: { where: { recordType?: string; category?: string; id?: { in: string[] }; OR?: { id?: { in: string[] }; seriesId?: { in: string[] } }[] } }) => {
         if (where.recordType === 'ApprovalRequest') return (over.asked ?? []).map((sha256, index) => ({ id: `copy-${index}`, recordId: 'ask', sha256, sourceFileId: null }))
@@ -65,6 +65,8 @@ describe('what a design’s question was about', () => {
   })
   it('a line that was taken out of the order shows no drawing', async () => {
     expect(await moved({ lines: ['out'], files: [{ id: 'one', sha256: 'bear', at: 12, line: 'out' }], asked: ['lion'] })).toBe(false)
+    // Its drawing was copied to a line that stays: the copy is as old as the drawing.
+    expect(await moved({ lines: ['out', 'l2'], files: [{ id: 'one', sha256: 'bear', at: 8, line: 'out' }, { id: 'two', sha256: 'bear', at: 12, line: 'l2', source: 'one' }], asked: ['lion'] })).toBe(false)
   })
   it('asked on a draft that is an order now: what the order shows counts', async () => {
     const draft = { ...asked, recordType: 'PortalOrderRequest', recordId: 'draft' }

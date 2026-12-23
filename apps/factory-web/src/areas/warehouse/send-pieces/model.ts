@@ -29,6 +29,8 @@ export interface PiecesDraft {
   /** The weight was typed: it is no longer proposed. */
   readonly weighed: boolean
   readonly packages: number
+  /** The number of boxes was typed: it is no longer proposed. */
+  readonly counted: boolean
   readonly unpaid: boolean
 }
 
@@ -50,20 +52,20 @@ export function withPackage(facts: Pieces, draft: PiecesDraft, pack: WaitingPack
 export function draftOf(facts: Pieces, locale: string, packageId: string | null = null, whole = false): PiecesDraft {
   const pack = packageOf(facts, { forPackage: packageId })
   const plain = plainDraft(facts, locale)
-  // All that is there, and nothing of it left before: it goes in the boxes it lies in.
-  const all = whole && facts.left === facts.shipment.garments
-  const start = whole ? withWeight(facts, { ...plain, pieces: everything(facts), packages: all ? (facts.boxes ?? 1) : 1 }, locale) : plain
+  const start = whole ? withWeight(facts, { ...plain, pieces: everything(facts) }, locale) : plain
   return pack ? withPackage(facts, start, pack, locale) : start
 }
 function plainDraft(facts: Pieces, locale: string): PiecesDraft {
   const pieces: Record<string, number> = facts.left === 1 && freeOf(facts.goods[0]!) === 1 ? { [facts.goods[0]!.shipmentLineId]: 1 } : {}
-  return withWeight(facts, { forPackage: null, pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: facts.courier ?? '', number: '', taker: { name: '', plate: '' }, weight: '', weighed: false, packages: 1, unpaid: false }, locale)
+  return withWeight(facts, { forPackage: null, pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: facts.courier ?? '', number: '', taker: { name: '', plate: '' }, weight: '', weighed: false, packages: 1, counted: false, unpaid: false }, locale)
 }
 
 export const chosen = (draft: Pick<PiecesDraft, 'pieces'>): number => Object.values(draft.pieces).reduce((sum, quantity) => sum + quantity, 0)
 
-/** A weight nobody typed follows the pieces: their share of what the boxes weighed. */
-export function withWeight(facts: Pick<Pieces, 'boxGrams' | 'shipment'>, draft: PiecesDraft, locale: string): PiecesDraft {
+/** A weight nobody typed follows the pieces: their share of what the boxes weighed. So does the number of boxes: all of it goes in the boxes it lies in, some of it in one. */
+export function withWeight(facts: Pick<Pieces, 'boxGrams' | 'shipment' | 'boxes' | 'left'>, before: PiecesDraft, locale: string): PiecesDraft {
+  const whole = facts.left === facts.shipment.garments && chosen(before) === facts.left
+  const draft = before.counted ? before : { ...before, packages: whole ? (facts.boxes ?? 1) : 1 }
   if (draft.weighed) return draft
   const kg = partWeightKg(facts.boxGrams, facts.shipment.garments, chosen(draft))
   return { ...draft, weight: kg === null ? '' : locale === 'it' ? kg.replace('.', ',') : kg }
