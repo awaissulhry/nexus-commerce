@@ -98,6 +98,10 @@ export const totpSetupContract = defineContract({
   response: { 200: output({ secret: z.string(), otpauthUri: z.string() }) },
 })
 
+export const totpCancelContract = defineContract({
+  response: { 200: output({ status: z.literal('cancelled') }) },
+})
+
 export const totpConfirmContract = defineContract({
   body: input({ code: codeText }),
   /** Shown once: the web asks the person to keep them. */

@@ -126,3 +126,18 @@ export function softerRules(change: Change, group: unknown, row: unknown = null)
   })
   return [...new Set<SofterNews>([...found.map((rule) => rule.id), ...softerParts(change, group, row)])]
 }
+
+/**
+ * Does a company follow the rule for every company: it has no row of its own (`own` null), or its row says nothing of this rule. A row can stand
+ * there for another card's sake. Who releases counts always: the customers named for every company are added to its own.
+ */
+export function followsGroup(news: SofterNews, table: string, own: unknown): boolean {
+  if (own === null || own === undefined || news === 'whoReleases') return true
+  if (news === 'quoteMarginRole') return floorsOf(valueAt(own, 'marginFloorByRole')) === null
+  if (news === 'figureRoles') return (list(own, 'figureRoleKeys') ?? []).length === 0
+  return WATCHED_RULES.some((rule) => {
+    if (rule.id !== news || rule.table !== table || (WHOLE.has(rule.table) && !rule.follows)) return false
+    const answer = answerAt(own, [rule.path])
+    return answer === undefined || answer === null
+  })
+}
