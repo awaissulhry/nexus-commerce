@@ -14,15 +14,16 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 function setUp(answers: () => boolean | Promise<boolean>) {
   const calls: string[] = []
   const held: boolean[] = []
+  const pages: (string | undefined)[] = []
   let at = '/floor/operation'
   const moves = new FloorMoves({
     push: (path) => calls.push(`push ${path}`),
     replace: (path) => calls.push(`replace ${path}`),
     at: () => at,
     reachable: async () => answers(),
-    held: (value) => held.push(value),
+    held: (value, to) => (held.push(value), pages.push(to)),
   })
-  return { moves, calls, held, land: (path: string) => ((at = path), moves.arrived()), /** The address changed, and nobody says so. */ stand: (path: string) => void (at = path) }
+  return { moves, calls, held, pages, land: (path: string) => ((at = path), moves.arrived()), /** The address changed, and nobody says so. */ stand: (path: string) => void (at = path) }
 }
 
 describe('a floor move with the network gone', () => {
@@ -46,6 +47,16 @@ describe('a floor move with the network gone', () => {
     expect(held.at(-1)).toBe(true)
     await vi.advanceTimersByTimeAsync(HELD_SHOWN_MS)
     expect(held.at(-1)).toBe(false)
+  })
+
+  it('it says which page could not open: of Help the frame never says "later", it shows the number and the red button', async () => {
+    const { moves, pages } = setUp(() => false)
+    moves.push('/floor/help')
+    await vi.advanceTimersByTimeAsync(MOVE_WAIT_MS)
+    expect(pages.at(-1)).toBe('/floor/help')
+    const app = readFileSync(join(HERE, 'FloorApp.tsx'), 'utf8')
+    expect(app).toMatch(/held && ABOUT_HELP\.has[^\n]*setHurtHere/)
+    expect(app).toContain('moveHeld: moveHeld && hurtHere === null,')
   })
 
   it('another box on the same page has arrived with its address: the server is not asked for ever, and the box stays when the network goes later', async () => {

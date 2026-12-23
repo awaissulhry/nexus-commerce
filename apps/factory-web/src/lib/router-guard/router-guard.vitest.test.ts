@@ -66,6 +66,23 @@ describe('fx-12 — the router guard', () => {
     expect(sent).toHaveLength(2)
   })
 
+  it('a refused navigation leaves the app only when a server answers: with no network it fails as a lost connection does, and Next waits; a prefetch and a HEAD ask nobody', async () => {
+    const move = { headers: { rsc: '1' } }
+    for (const answers of [true, false]) {
+      const { win, sent, fetch } = fakeWindow('build')
+      installRouterGuard(win, 'build')
+      // The storing of the page failed again and again, until the guard holds the address.
+      for (let ask = 1; ask < STUCK_COUNT; ask++) await win.fetch(PAGE, router)
+      await expect(win.fetch(PAGE, router)).rejects.toMatchObject({ name: 'AbortError' })
+      expect(sent).toHaveLength(STUCK_COUNT - 1)
+      if (!answers) fetch.mockImplementation(async (input) => (sent.push(String(input)), Promise.reject(new TypeError('Failed to fetch'))))
+      await expect(win.fetch(PAGE, { method: 'HEAD', ...move })).rejects.toMatchObject({ name: 'AbortError' })
+      expect(sent).toHaveLength(STUCK_COUNT - 1)
+      await expect(win.fetch(PAGE, move), String(answers)).rejects.toMatchObject({ name: answers ? 'AbortError' : 'TypeError' })
+      expect(sent.at(-1)).toBe('/floor/version')
+    }
+  })
+
   it('an answer that names no build (an older server) is the router’s as before', async () => {
     const { win, sent } = fakeWindow(null)
     installRouterGuard(win, 'build')

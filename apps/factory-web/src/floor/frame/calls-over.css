@@ -121,3 +121,22 @@
   box-shadow: var(--nds-focus-ring);
   color: var(--nds-text);
 }
+/* A window that asks for a PIN on a low phone: its keys are lower, so that all four rows stand under the line of the calls (as on the sign-in page). */
+@media (max-height: 660px) {
+  .fw-floor-dialog .nds-floor-pin {
+    gap: var(--nds-space-8);
+  }
+  .fw-floor-dialog .nds-floor-pin-dots {
+    padding: 0;
+  }
+  .fw-floor-dialog .nds-floor-pin-keys {
+    grid-template-rows: repeat(4, calc(var(--nds-density-target-min) * 1.2));
+    row-gap: var(--nds-space-8);
+  }
+  .fw-floor-dialog .nds-floor-pin-key {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+    line-height: 1;
+  }
+}

@@ -31,6 +31,16 @@ describe('what the caller may believe', () => {
     for (const heard of [null, undefined]) expect(heardLineOf({ status: 'SENT', heard })?.key).toBe('heard.sent')
   })
 
+  it('a person hurt and no phone was reached: what to do now is said at once, with the number, not after half a minute; for no other call, and not when a phone was reached', () => {
+    const lost = { ...floor(true, ['Seed Red']), phones: { sent: 2, shown: 0, office: 0, nobody: true } }
+    const line = (extra: object, call: object = {}) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-calls']) }, createElement(HeardLine, { call: { status: 'SENT', heard: lost, ...call }, ...extra } as never))).replace(/<!-- -->/g, '')
+    const now = new Date().toISOString()
+    expect(line({ hurtSince: now, emergency: '112' })).toMatch(/Shout for help now, and call 112\.[^]*No phone could be reached\./)
+    expect(line({ hurtSince: now, emergency: null })).toContain('Shout for help now, and call the ambulance.')
+    expect(line({})).not.toContain('Shout')
+    expect(line({ hurtSince: now, emergency: '112' }, { heard: { ...lost, phones: { ...lost.phones, nobody: false } } })).not.toContain('Shout')
+  })
+
   it('somebody comes, or it is closed: nothing more to say', () => {
     for (const status of ['ON_THE_WAY', 'SOLVED', 'CANCELLED']) expect(say({ status, heard: floor(false) }), status).toBe('')
   })

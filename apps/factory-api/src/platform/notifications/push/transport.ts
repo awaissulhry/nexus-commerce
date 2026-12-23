@@ -3,22 +3,32 @@ import { webPushHttpAdapter, type WebPushAdapter } from '../../../adapters/web-p
 import { command, type CommandCaller } from '../../../core/command'
 import { systemContext } from '../../outbox/system'
 import { gatewayAccount, GatewayCallFailed, GatewayRefusal, type Gateway } from '../../gateway/gateway'
-import type { PushTransport } from './service'
+import type { PushRoad, PushTransport } from './service'
 import type { PushRequest } from './web-push'
 
 /**
- * The way out to the push services (staging and production): every push is one gateway call `push.send` of the tenant's WEB_PUSH account,
+ * The way out to the push services (staging and production): every push is one gateway call `push.send` of an account of provider WEB_PUSH,
  * so it has its limits, its kill switch (Admin › Connections › Pause) and its line in the ledger. Nobody opens an account with the push
- * services: the server's own key pair signs (the environment's FACTORY_VAPID_… values, never a table), so the tenant's account is made
- * by the first push. While the keys are missing nothing gets here and nothing is made (./service.ts says why push is not available).
+ * services: the server's own key pair signs (the environment's FACTORY_VAPID_… values, never a table), so a business's accounts are made
+ * by its first pushes. While the keys are missing nothing gets here and nothing is made (./service.ts says why push is not available).
  *
- * A push for a person who is hurt may not stand behind others, so the account is wide (600 a minute, 100 at once), a call waits at most
- * four seconds for the push service, and one that failed is tried once more. The circuit opens late and closes soon: one phone with a
+ * A business has TWO accounts, because a call for help never stands in one line with notices:
+ *
+ *   ALARM    the ring of a call for help (a person hurt) and its test. Whatever the notices do, its limits are its own
+ *   NOTICE   every other push: the bell on a phone that sleeps
+ *
+ * An account that is used up refuses, and that phone stays silent: so both are wide (a thousand phones at once, and again every ten seconds; with
+ * 100 at once and 600 a minute a busy moment threw rings away without a word). The push services take far more. A call waits at most four seconds
+ * for the push service, and one that failed is tried once more. The circuit opens late and closes soon, soonest for the alarm: one phone with a
  * broken address never silences the others.
  */
 
-export const WEB_PUSH_CODE = 'web-push'
+export const PUSH_LIMITS = Object.freeze({ rateLimitPerMinute: 6_000, rateLimitBurst: 1_000 })
 const OPERATION = Object.freeze({ name: 'push.send', idempotent: true, maxAttempts: 2, timeoutMs: 4_000 })
+export const PUSH_ROADS: Readonly<Record<PushRoad, { readonly code: string; readonly label: string; readonly circuitCooldownSeconds: number }>> = Object.freeze({
+  ALARM: { code: 'web-push-alarm', label: 'Calls for help on phones', circuitCooldownSeconds: 5 },
+  NOTICE: { code: 'web-push', label: 'Notices on phones', circuitCooldownSeconds: 15 },
+})
 
 /** The caller of a push: the tenant's system (a floor session never calls an outside service; the push is the factory's act). */
 function tenantSystem(caller: CommandCaller): CommandCaller {
@@ -29,45 +39,64 @@ function tenantSystem(caller: CommandCaller): CommandCaller {
   return view
 }
 
-const find = (caller: CommandCaller): Promise<string | null> =>
+const find = (caller: CommandCaller, road: PushRoad): Promise<{ readonly id: string; readonly narrow: boolean } | null> =>
   caller.withClient(async (db) => {
-    const rows = await db.integrationAccount.findMany({ where: { provider: 'WEB_PUSH', companyId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, status: true } })
-    return (rows.find((row) => row.status === 'ACTIVE') ?? rows[0])?.id ?? null
+    const row = await db.integrationAccount.findFirst({ where: { provider: 'WEB_PUSH', code: PUSH_ROADS[road].code }, select: { id: true, rateLimitPerMinute: true, rateLimitBurst: true } })
+    return row ? { id: row.id, narrow: row.rateLimitPerMinute < PUSH_LIMITS.rateLimitPerMinute || row.rateLimitBurst < PUSH_LIMITS.rateLimitBurst } : null
   })
 
-/** The tenant's WEB_PUSH account; the first push makes it. */
-async function accountOf(caller: CommandCaller): Promise<string> {
-  const known = await find(caller)
-  if (known) return known
+/** An account made before, with smaller numbers, gets these: once, by whichever push comes first. It never stands in the way of the push itself. */
+const widened = new Set<string>()
+async function widen(caller: CommandCaller, id: string, road: PushRoad): Promise<void> {
+  if (widened.has(id)) return
+  widened.add(id)
   try {
-    await command(caller, { name: 'notifications.connectPush', idempotencyKey: 'web-push-account', input: null }, async (tools) => {
+    await command(caller, { name: 'notifications.widenPush', input: { id } }, async (tools) => {
+      const data = { ...PUSH_LIMITS, label: PUSH_ROADS[road].label }
+      const { count } = await tools.tx.integrationAccount.updateMany({ where: { id, OR: [{ rateLimitPerMinute: { lt: PUSH_LIMITS.rateLimitPerMinute } }, { rateLimitBurst: { lt: PUSH_LIMITS.rateLimitBurst } }] }, data: { ...data, updatedAt: tools.now } })
+      if (count > 0) tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: data })
+      return { id }
+    })
+  } catch {
+    // The next push tries again.
+    widened.delete(id)
+  }
+}
+
+/** The tenant's account of this road; the first push on it makes it. */
+async function accountOf(caller: CommandCaller, road: PushRoad): Promise<string> {
+  const known = await find(caller, road)
+  if (known?.narrow) await widen(caller, known.id, road)
+  if (known) return known.id
+  const { code, label, circuitCooldownSeconds } = PUSH_ROADS[road]
+  try {
+    await command(caller, { name: 'notifications.connectPush', idempotencyKey: `${code}-account`, input: null }, async (tools) => {
       const id = newId()
-      // Room for many at once: a person hurt rings every phone of the floor, and may do so in the minute in which many notices go out.
       await tools.tx.integrationAccount.create({
-        data: { id, companyId: null, provider: 'WEB_PUSH', code: WEB_PUSH_CODE, label: 'Alarms and notices on phones', mode: 'LIVE', status: 'ACTIVE', rateLimitPerMinute: 6_000, rateLimitBurst: 1_000, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold: 20, circuitCooldownSeconds: 15, createdAt: tools.now, updatedAt: tools.now },
+        data: { id, companyId: null, provider: 'WEB_PUSH', code, label, mode: 'LIVE', status: 'ACTIVE', ...PUSH_LIMITS, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold: 20, circuitCooldownSeconds, createdAt: tools.now, updatedAt: tools.now },
         select: { id: true },
       })
-      tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: { provider: 'WEB_PUSH', mode: 'LIVE', status: 'ACTIVE' } })
+      tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: { provider: 'WEB_PUSH', code, mode: 'LIVE', status: 'ACTIVE' } })
       return { id }
     })
   } catch (error) {
     // Two pushes at the same moment: the other one made it.
-    const made = await find(caller)
-    if (made) return made
+    const made = await find(caller, road)
+    if (made) return made.id
     throw error
   }
-  const made = await find(caller)
+  const made = await find(caller, road)
   if (!made) throw new Error('The account of the push services could not be made.')
-  return made
+  return made.id
 }
 
 export function gatewayPushTransport(options: { readonly gateway: Gateway | (() => Gateway); readonly adapter?: WebPushAdapter }): PushTransport {
   const adapter = options.adapter ?? webPushHttpAdapter()
   const gateway = () => (typeof options.gateway === 'function' ? options.gateway() : options.gateway)
   return {
-    async send(request: PushRequest, from: CommandCaller): Promise<number> {
+    async send(request: PushRequest, from: CommandCaller, road: PushRoad = 'NOTICE'): Promise<number> {
       const caller = tenantSystem(from)
-      const accountId = await accountOf(caller)
+      const accountId = await accountOf(caller, road)
       try {
         // The ledger names the push service and the size, never the phone's address and never the words.
         return await gateway().call(gatewayAccount(caller, accountId), { ...OPERATION, request: { service: new URL(request.endpoint).hostname, urgency: request.headers.urgency, ttlSeconds: Number(request.headers.ttl), bytes: request.body.byteLength } }, (call) => adapter.send(call, request))

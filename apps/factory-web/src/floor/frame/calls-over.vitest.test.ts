@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { CallForMe } from '../calls/api'
 import { comerOf, followSizes, isSmall, nextSmallIn, sizedBy, WHOLE_MS } from './call-size'
-import { callsOver, isWriting, topWindow, watchTopWindow } from './calls-over'
+import { asksPin, callsOver, isWriting, topWindow, watchPin, watchTopWindow } from './calls-over'
 
 /** A call while a window is open. Made-up calls. */
 const call = (id: string, more: Partial<CallForMe> = {}) => ({ id, hurt: false, mine: false, here: false, closed: null, group: 'HELP', comers: [], ...more }) as unknown as CallForMe
@@ -32,6 +32,21 @@ it('the window on top: the last one opened; one under another is still, and is n
   const page = (list: unknown[]) => ({ querySelectorAll: () => list }) as unknown as Document
   expect(topWindow(page([]))).toBeNull()
   expect(topWindow(page([dialog('under', true), dialog('top', false)]))).toMatchObject({ name: 'top' })
+})
+
+it('a window that asks for a PIN, also one step later: every call is one line until a tap, and the keys keep the height of the phone', () => {
+  let pin: object | null = null
+  const window = { querySelector: () => pin } as unknown as HTMLElement
+  let look = () => undefined as void
+  const Observer = class { constructor(again: () => void) { look = again } observe() {} disconnect() {} } as unknown as typeof MutationObserver
+  const said: boolean[] = []
+  watchPin(window, (asks) => said.push(asks), Observer)
+  pin = {}
+  look()
+  expect([said, asksPin(window), asksPin(null)]).toEqual([[false, true], true, false])
+  const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
+  // A new ring opens nothing there, and the tap opens all of them.
+  expect(here).toMatch(/if \(inWindow && pin\) \{[^]*if \(first && !pinOpen\) return <CallLine [^\n]*more=\{more\.length\}[^\n]*setPinOpen\(true\)/)
 })
 
 it('the upper window closes by itself while a call waits: the card moves to the window that is left', () => {
@@ -129,7 +144,7 @@ describe('how big a call stands', () => {
   })
   it('small is no answer: the line only opens the card, and the button only makes it small', () => {
     const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
-    expect(here).toContain("<MakeSmall onPress={() => shrinks.forEach((call) => by(call.id, 'small'))} />")
+    expect(here).toContain("<MakeSmall onPress={() => (setPinOpen(false), shrinks.forEach((call) => by(call.id, 'small')))} />")
     expect(here).toContain("<CallLine key={call.id} call={call} sent={strip.sent[call.id]} onOpen={() => by(call.id, 'open')} />")
     // The half minute counts from the moment itself, not from a page opened hours ago.
     expect(here).toContain('nextSmallIn(followed, Date.now())')

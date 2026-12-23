@@ -7,7 +7,7 @@ import type { CallForMe } from '../calls/api'
 import { mineOf, shownCalls } from '../calls/model'
 import { CallsStrip, type CallsStripProps } from '../calls/view/CallsStrip'
 import { followSizes, isSmall, keepSizes, keptSizes, nextSmallIn, ringsOf, sizedBy, type CallSizes } from './call-size'
-import { callsOver, isWriting, watchTopWindow } from './calls-over'
+import { callsOver, isWriting, watchPin, watchTopWindow } from './calls-over'
 import { placeOf, putBack } from './keep-place'
 import { CallLine, MakeSmall } from './view/CallLine'
 import { restGround, restInside } from './window-ground'
@@ -19,6 +19,7 @@ import './calls-over.css'
  *   on the page   first of all, and in sight while a call waits for an answer, also when the page is scrolled down
  *   in a window   the same card at the top of the open window, with its presses: everything outside of a window takes no press and no key. The
  *                 window keeps what the person picked or typed, and what stands in it keeps its place under the finger (./keep-place.ts)
+ *   for a PIN     all of them are ONE line at the top of the window, until it is tapped: the keys of the PIN need the height of a phone
  *   small         one line at the same place (./call-size.ts), so that nobody says "I am coming" only to see their page again
  *
  *   the focus     goes to the card in a window (to the card, never to its button: a key meant for the window answers no call), and only when
@@ -52,7 +53,10 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
     return () => window.clearTimeout(timer)
   }, [followed, now])
 
-  const { host, over, came } = useOver(strip, covered)
+  const { host, over, came, pin } = useOver(strip, covered)
+  /** The cards were opened by a tap while the window asks for a PIN. */
+  const [pinOpen, setPinOpen] = useState(false)
+  if (!pin && pinOpen) setPinOpen(false)
   const by = (id: string, hand: 'small' | 'open') => {
     const at = Date.now()
     setNow(at)
@@ -60,6 +64,11 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
   }
   const cards = (shown: readonly CallForMe[], inWindow: boolean) => {
     if (!strip) return null
+    if (inWindow && pin) {
+      const [first, ...more] = shown
+      // Only a tap opens the cards here, never a new ring.
+      if (first && !pinOpen) return <CallLine call={first} sent={strip.sent[first.id]} more={more.length} onOpen={() => (setPinOpen(true), shown.forEach((call) => by(call.id, 'open')))} />
+    }
     // On the page the card of a call this person goes to stays whole: it scrolls away with the page, and "I am here" is on it.
     const small = shownCalls(shown, strip.sent, strip.cards).filter((call) => isSmall(followed[call.id], call, Math.max(now, followed[call.id]?.since ?? 0), strip.sent[call.id]) && !call.closed && (inWindow || !mineOf(call, strip.sent[call.id]).comes))
     const whole = shown.filter((call) => !small.includes(call))
@@ -82,7 +91,7 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
             onBasket={inWindow ? null : strip.onBasket}
           />
         </div>
-        {shrinks.length > 0 ? <MakeSmall onPress={() => shrinks.forEach((call) => by(call.id, 'small'))} /> : null}
+        {shrinks.length > 0 ? <MakeSmall onPress={() => (setPinOpen(false), shrinks.forEach((call) => by(call.id, 'small')))} /> : null}
         {small.filter((call) => !call.hurt).map(line)}
       </>
     )
@@ -104,8 +113,10 @@ const NONE: readonly CallForMe[] = []
 /** The open window, the calls that stand in it, and the one that came last. */
 function useOver(strip: CallsStripProps | null, covered: boolean) {
   const [host, setHost] = useState<HTMLElement | null>(null)
+  const [pin, setPin] = useState(false)
   const stood = useRef<{ readonly host: HTMLElement | null; readonly ids: Set<string>; came: string | null }>({ host: null, ids: new Set(), came: null })
   useEffect(() => watchTopWindow(document, setHost), [covered])
+  useEffect(() => (host ? watchPin(host, setPin) : setPin(false)), [host])
   if (stood.current.host !== host) stood.current = { host, ids: new Set(), came: null }
   const over = host && strip ? callsOver(strip.calls, strip.sent, strip.cards, stood.current.ids) : NONE
   for (const call of over) {
@@ -113,7 +124,7 @@ function useOver(strip: CallsStripProps | null, covered: boolean) {
     stood.current.ids.add(call.id)
   }
   if (over.length === 0) stood.current.came = null
-  return { host, over, came: stood.current.came }
+  return { host, over, came: stood.current.came, pin }
 }
 
 function InWindow({ came, host, first, shows, children }: { readonly came: string | null; readonly host: HTMLElement; readonly first: CallForMe | null; readonly shows: boolean; readonly children: ReactNode }) {

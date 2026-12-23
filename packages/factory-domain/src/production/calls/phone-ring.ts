@@ -144,6 +144,20 @@ export function nextRingAt(kind: RingKind, startedAt: Date, call: Pick<RingCallF
   return next - call.pressedAt.getTime() <= SHIFT_MS ? new Date(next) : null
 }
 
+/**
+ * A round that reached no phone at all (the push service is down, or nothing went out) is no ring: it goes again after 5 seconds, then 10, then every 20,
+ * never only at the next round of its rhythm. Null: it is over (a shift after the person called last; ten minutes for every other kind), or this
+ * kind makes no sound. `before`: the round before this one reached nobody either, and how long ago it was; null: it did reach somebody, or there was none.
+ */
+export function lostRingAgainAt(kind: RingKind, call: Pick<RingCallFacts, 'pressedAt' | 'arrivedAt'>, before: { readonly msAgo: number } | null, now: Date): Date | null {
+  if (kind === 'QUIET') return null
+  const wait = before === null ? 5 : before.msAgo <= 7.5 * SECOND ? 10 : 20
+  // Half a beat of the clock early, as every ring.
+  const next = now.getTime() + wait * SECOND - (RING.tickSeconds * SECOND) / 2
+  const until = kind === 'HURT' ? call.pressedAt.getTime() + SHIFT_MS : call.arrivedAt.getTime() + RING.startsWithinMs
+  return next <= until ? new Date(next) : null
+}
+
 export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeatedTtlSeconds : RING.singleTtlSeconds)
 
 // ---- what the lock screen says ------------------------------------------------------------------------------------------------------------
@@ -294,7 +308,7 @@ export interface RangFacts {
   readonly shown: number
   /** The devices of the office that said that they showed it: a phone, or a computer in a room that may be empty. */
   readonly office: number
-  /** Nobody could be told: no phone of the floor took it, and no device of the office showed it. */
+  /** Nobody could be told: no phone of the floor took it, and no device of the office showed it; or the last round reached nobody, whatever was before. */
   readonly nobody: boolean
 }
 
@@ -303,13 +317,18 @@ export interface RingRow {
   readonly phoneAlarmId: string | null
   readonly lastSentAt: Date | null
   readonly shownAt: Date | null
+  /** What became of the last ring on it. */
+  readonly outcome?: 'SENT' | 'FAILED' | 'GONE'
 }
+
+/** The last round reached nobody: no push service took it for any phone. */
+export const reachedNobody = (rings: readonly Pick<RingRow, 'outcome'>[]): boolean => rings.length > 0 && rings.every((ring) => ring.outcome === 'FAILED' || ring.outcome === 'GONE')
 
 export const rangOf = (rings: readonly RingRow[]): RangFacts => {
   const floor = rings.filter((ring) => ring.phoneAlarmId !== null)
   const sent = floor.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length
   const office = rings.filter((ring) => ring.phoneAlarmId === null && ring.shownAt !== null).length
-  return { sent, shown: floor.filter((ring) => ring.shownAt !== null).length, office, nobody: sent === 0 && office === 0 }
+  return { sent, shown: floor.filter((ring) => ring.shownAt !== null).length, office, nobody: (sent === 0 && office === 0) || reachedNobody(rings) }
 }
 
 // ---- can this phone ring ------------------------------------------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, isUnanswered, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
+import { lockPlaceOf, lockWordsOf, isUnanswered, lostRingAgainAt, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, reachedNobody, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
 import { isOldCall, LIFE_MS, RING_EVERY_MS, RING_LATER_MS, SHIFT_MS } from './ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
@@ -41,6 +41,28 @@ describe('does it ring at this moment', () => {
     expect(ringsNow(call('ASK_LOGO'), null, at(1))).toBe(false)
     expect(ringsNow(call('ASK_LOGO', { escalatedAt: at(600) }), null, at(601))).toBe(true)
     expect(ringsNow(call('SAFETY'), null, at(601))).toBe(false)
+  })
+})
+
+describe('a round that reached no phone is no ring', () => {
+  const seconds = (code: string, before: { msAgo: number } | null, now = 100) => {
+    const next = lostRingAgainAt(ringKindOf(code), call(code), before, at(now))
+    return next === null ? null : (next.getTime() - at(now).getTime()) / 1000
+  }
+  it('it goes again after 5 seconds, then 10, then every 20 (half a beat of the clock early), whatever its rhythm is', () => {
+    expect([seconds('SAFETY', null), seconds('SAFETY', { msAgo: 5_000 }), seconds('SAFETY', { msAgo: 10_000 }), seconds('SAFETY', { msAgo: 20_000 })]).toEqual([2.5, 7.5, 17.5, 17.5])
+    expect(seconds('MACHINE', null)).toBe(2.5)
+  })
+  it('a person hurt until a shift after they called, every other kind for ten minutes', () => {
+    expect(seconds('SAFETY', null, SHIFT_MS / 1000 - 10)).toBe(2.5)
+    expect(seconds('SAFETY', null, SHIFT_MS / 1000)).toBeNull()
+    expect(seconds('MACHINE', null, 601)).toBeNull()
+  })
+  it('the caller reads that no phone was reached, also when an earlier round reached some', () => {
+    const phone = (outcome: 'SENT' | 'FAILED' | 'GONE', sent = true) => ({ phoneAlarmId: 'p', lastSentAt: sent ? at(1) : null, shownAt: null, outcome })
+    expect(rangOf([phone('FAILED'), phone('GONE')])).toMatchObject({ sent: 2, nobody: true })
+    expect(rangOf([phone('FAILED'), phone('SENT')])).toMatchObject({ sent: 2, nobody: false })
+    expect([reachedNobody([]), reachedNobody([phone('FAILED', false)]), reachedNobody([phone('SENT')])]).toEqual([false, true, false])
   })
 })
 

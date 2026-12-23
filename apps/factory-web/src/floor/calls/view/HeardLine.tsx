@@ -47,6 +47,11 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
         <TaskLine tone="danger" icon={<PhoneCall />} alert>
           {emergency === null ? t('heard.unansweredAmbulance') : t('heard.unanswered', { number: emergency })}
         </TaskLine>
+      ) : hurtSince !== null && phones?.key === 'heard.noPhone' ? (
+        // No phone at all was reached: nobody waits half a minute to be told what to do.
+        <TaskLine tone="danger" icon={<PhoneCall />} alert>
+          {emergency === null ? t('heard.shoutAmbulance') : t('heard.shout', { number: emergency })}
+        </TaskLine>
       ) : null}
       {line ? (
         <TaskLine tone={line.tone} icon={line.tone === 'danger' ? <Megaphone /> : line.key === 'heard.seen' || line.key === 'heard.seenBy' ? <Eye /> : <Smartphone />} alert={line.tone === 'danger'}>

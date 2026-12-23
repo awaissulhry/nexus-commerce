@@ -134,7 +134,7 @@ describe('the head and the bar drawn', () => {
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
     // Only the two pages that say it themselves are left out.
     expect(app).toContain('const SAYS_UNSENT: ReadonlySet<string> = new Set([TASK_ROUTES.help, TASK_ROUTES.incident])')
-    expect(app).toContain('unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt')
+    expect(app).toContain('unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null)')
     const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-chat', 'floor-calls', 'floor-tasks']) }
     for (const path of ['/floor', '/floor/chat', '/floor/scan', '/floor/me', '/floor/board', '/floor/basket/B-0405']) {
       const at = (unsent: 'saved' | null) => {

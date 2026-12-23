@@ -147,13 +147,13 @@ async function work(options: { bell?: boolean; attempt?: number; again?: string 
     if (options.again ? row.subject !== options.again : done.has(row.id)) continue
     done.add(row.id)
     const caller = callerFor(h.database, systemContext(row.tenantId, `work-${row.id}`))
-    await callRingHandler().handle(envelopeOf(row), { caller, attempt: options.attempt ?? 1 })
+    await callRingHandler().handle(envelopeOf(row), { caller, attempt: options.attempt ?? 1, log: silent as never })
     if (options.bell) await fanOut(caller, envelopeOf(row))
   }
 }
 let offset = 0
 const clock = { now: () => new Date(Date.now() + offset) }
-const silent = { info() {}, warn() {}, error() {} }
+const silent: { info(): void; warn(): void; error: (...words: never[]) => void } = { info() {}, warn() {}, error: () => undefined }
 /** The clock that rings again, `seconds` from now. */
 const tick = async (seconds: number) => {
   offset = seconds * 1000
@@ -642,6 +642,75 @@ describe('only who is at work, on a phone that is theirs', () => {
     expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: 3 })
   })
 
+  /** One notice of the bell, as every other push that is no call for help. The push service does not know that phone: an answer (404), and it took its place in the line. */
+  const notice = () => push.transport!.send({ endpoint: `https://fcm.googleapis.com/fcm/send/not-here-${run}`, headers: { urgency: 'normal', ttl: '60' }, body: Buffer.from('a notice') } as never, callerFor(h.database, systemContext(A.tenant, `notice-${++count}`)))
+  const accounts = () => admin(`SELECT code, status::text AS status, "rateLimitPerMinute" AS minute, "rateLimitBurst" AS burst FROM "IntegrationAccount" WHERE provider = 'WEB_PUSH' AND "tenantId" = $1 ORDER BY code`, [A.tenant])
+  const ALL = { red: HURT, line: HURT, aider: HURT }
+
+  it('a call for help never stands in one line with notices: used up, paused or broken, their account takes nothing from the ring; an account of before, with the small numbers, is made wide by the first push', async () => {
+    expect(await notice()).toBe(404)
+    await replica(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 600, "rateLimitBurst" = 100 WHERE provider = 'WEB_PUSH' AND "tenantId" = $1`, [A.tenant])
+    // A hundred and fifty notices in one moment, while a person is hurt.
+    const [notices, { rang }] = await Promise.all([Promise.all(Array.from({ length: 150 }, notice)), hurt()])
+    expect(notices).toHaveLength(150)
+    expect(rang).toEqual(ALL)
+    expect(await accounts()).toEqual([{ code: 'web-push', status: 'ACTIVE', minute: 6_000, burst: 1_000 }, { code: 'web-push-alarm', status: 'ACTIVE', minute: 6_000, burst: 1_000 }])
+    // Somebody pauses the notices: a person hurt still rings.
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
+    await work()
+    await replica(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE code = 'web-push' AND "tenantId" = $1`, [A.tenant])
+    expect(await notice()).toBe(0)
+    expect((await hurt()).rang).toEqual(ALL)
+    await replica(`UPDATE "IntegrationAccount" SET status = 'ACTIVE' WHERE code = 'web-push' AND "tenantId" = $1`, [A.tenant])
+  })
+
+  it('the push service is down for twenty seconds: a round that reached nobody is no ring, so it goes again after 5, 10 and 10 seconds; the log and the caller are told, and the first moment it is back every phone rings', async () => {
+    const said: unknown[][] = []
+    silent.error = ((...words: unknown[]) => void said.push(words)) as never
+    // Every phone of the floor and of the office.
+    const all = (answer: number) => { for (const phone of phones.values()) if (phone.answer !== 410) phone.answer = answer }
+    const next = async (callId: string) => Number((await admin(`SELECT round(extract(epoch FROM ("nextRoundAt" - now())))::int AS s FROM "CallAlarm" WHERE "callId" = $1`, [callId]))[0]!.s)
+    try {
+      all(503)
+      const { id, rang } = await hurt()
+      expect(rang).toEqual({})
+      expect(await saidTo('caller', id)).toMatchObject({ phones: { sent: 0, shown: 0, office: 0, nobody: true } })
+      expect(said).toHaveLength(1)
+      expect(said[0]).toMatchObject([{ callId: id, phones: 3, answers: [503] }, 'a ring of a call for help reached no phone'])
+      // Not only at the next round of its rhythm.
+      expect(await next(id)).toBeLessThanOrEqual(3)
+      await older(id, 5)
+      await tick(0)
+      expect(await next(id)).toBeGreaterThan(3)
+      expect(await next(id)).toBeLessThanOrEqual(8)
+      await older(id, 10)
+      await tick(0)
+      expect(rangSince()).toEqual({})
+      expect(said).toHaveLength(3)
+      // Back: the next look rings every phone, and the caller reads it.
+      all(201)
+      await older(id, 10)
+      await tick(0)
+      expect(rangSince()).toEqual(expect.objectContaining(ALL))
+      expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: 3, nobody: false })
+      expect(said).toHaveLength(3)
+      // Half an hour later, in the slow rhythm: a round that reaches nobody does not wait two or ten minutes either.
+      await older(id, 31 * 60)
+      all(503)
+      await tick(0)
+      expect(await next(id)).toBeLessThanOrEqual(3)
+      expect(await saidTo('caller', id)).toMatchObject({ phones: { nobody: true } })
+      // The phones are well again for the cases after this one.
+      all(201)
+      await older(id, 5)
+      await tick(0)
+      expect(rangSince()).toEqual(expect.objectContaining(ALL))
+    } finally {
+      all(201)
+      silent.error = () => undefined
+    }
+  })
+
   it('nobody\'s phone could ring: the caller reads it', async () => {
     await signOut('SIGNED_OUT', 'red', 'line', 'inspector', 'aider')
     const { id, rang } = await hurt()
@@ -700,7 +769,7 @@ describe('only who is at work, on a phone that is theirs', () => {
     rangSince()
     let release: () => void = () => undefined
     const held = new Promise<void>((done) => (release = done))
-    const slow = createPushRuntime({ vapid: push.vapid, transport: { send: async (request, from) => (await held, push.transport!.send(request, from)) } })
+    const slow = createPushRuntime({ vapid: push.vapid, transport: { send: async (...one) => (await held, push.transport!.send(...one)) } })
     offset = 11_000
     const began = Date.now()
     expect(await ringAgain({ database: h.database, log: silent, clock, runtime: slow, wait: false })).toMatchObject({ rang: 1, failed: 0 })
@@ -802,8 +871,8 @@ describe('the office, and a server without keys', () => {
       rangSince()
       await tick(0)
       expect(Object.keys(rangSince())).toContain('red')
-      // And again two minutes later at the latest; after half an hour without a sign of life ten: then the call grows older and the clock
-      // stays, for the database takes no time more than five minutes ahead.
+      // And again two minutes later at the latest; after half an hour without a sign of life ten.
+      // Ten minutes go by for the call, not for the clock: the database refuses what happened more than five minutes in the future.
       if (minutes === 30) await older(sent.id, 605)
       await tick(minutes === 30 ? 0 : 125)
       expect(Object.keys(rangSince())).toContain('red')
