@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { RETURN_SERVERS } from '@nexus/factory-domain/email/returned'
+import { RETURN_SERVICES } from '@nexus/factory-domain/email/returned'
 import type { ReturnedAsk } from '../../platform/email-out/port'
 import { LETTERS_A_LOOK, lookForReturned, type ImapVisit } from './imap'
 import { MadeUpMailbox, returnedLetter, type MadeUpLetter } from './testing'
@@ -32,13 +32,13 @@ afterAll(() => mailbox.stop())
 beforeEach(() => mailbox.reset(PRIVATE))
 
 const road = () => mailbox.road({ open: () => Promise.reject(new Error('not this way')), secure: async (socket) => socket })
-const ask = (more: Partial<ReturnedAsk> = {}): ReturnedAsk => ({ since: SINCE, after: null, ours: async (id) => id === OURS, sentLately: () => Promise.reject(new Error('only the practice mailbox asks this')), ...more })
+const ask = (more: Partial<ReturnedAsk> = {}): ReturnedAsk => ({ since: SINCE, after: null, stuck: null, ours: async (id) => id === OURS, sentLately: () => Promise.reject(new Error('only the practice mailbox asks this')), ...more })
 const look = (more: Partial<ReturnedAsk> = {}, visit: Partial<ImapVisit> = {}) =>
-  lookForReturned({ host: 'imap.mail.example', port: 993, login: { user: 'orders@seed-a.example', password: 'abcdefghijklmnop' }, own: RETURN_SERVERS.GMAIL!.own, ask: ask(more), signal: AbortSignal.timeout(5_000), open: (signal) => road().open({ host: 'imap.mail.example', port: 993 }, true, signal), ...visit })
+  lookForReturned({ host: 'imap.mail.example', port: 993, login: { user: 'orders@seed-a.example', password: 'abcdefghijklmnop' }, own: RETURN_SERVICES.GMAIL!, ask: ask(more), signal: AbortSignal.timeout(5_000), open: (signal) => road().open({ host: 'imap.mail.example', port: 993 }, true, signal), ...visit })
 
 describe('a mailbox full of private letters', () => {
   it('is asked for letters of a mail server only; no letter of a person is opened, not even its subject', async () => {
-    expect(await look()).toEqual({ reports: [], letters: 2, strangers: 0, others: 2, at: { validity: 7, uid: 104 } })
+    expect(await look()).toEqual({ reports: [], letters: 2, strangers: 0, others: 2, skipped: 0, stuck: null, at: { validity: 7, uid: 104 } })
     expect(mailbox.wrong).toEqual([])
     // Two were named by the mail service (one calls itself "mailer-daemon", one is written by a person at a postmaster's address): who wrote
     // them and of what kind they are is seen, and that is the end.
@@ -139,6 +139,29 @@ describe('no', () => {
     expect(error).toMatchObject({ name: 'ImapError', step: 'sign_in', network: null })
     expect(String((error as Error).stack)).not.toContain('abcdefghijklmnop')
     expect(String((error as Error).message)).not.toContain(SECRET)
+  })
+
+  it('is about the key only when the mail service says that; every other no may be gone in a moment', async () => {
+    const said = async (answer: string) => {
+      mailbox.password = 'another'
+      mailbox.signInRefusal = answer
+      return ((await look().catch((caught: Error) => caught)) as { wrongKey?: boolean }).wrongKey
+    }
+    for (const answer of ['NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)', 'NO [ALERT] Application-specific password required: https://support.example.com (Failure)', 'NO [EXPIRED] made up']) expect(await said(answer), answer).toBe(true)
+    for (const answer of ['NO [UNAVAILABLE] Temporary System Error (Failure)', 'NO [ALERT] Too many simultaneous connections. (Failure)', 'NO', 'BAD made up']) expect(await said(answer), answer).toBe(false)
+  })
+
+  it('to one letter for ever hides no other: after three looks it is stepped over, and counted', async () => {
+    mailbox.reset([1, 2, 3].map(() => ({ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example' }) })))
+    mailbox.noAt = 102
+    let last = await look()
+    const seen = [[last.letters, last.skipped, last.stuck]]
+    for (const _ of [1, 2]) {
+      last = await look({ after: last.at, stuck: last.stuck })
+      seen.push([last.letters, last.skipped, last.stuck])
+    }
+    expect(seen).toEqual([[1, 0, { uid: 102, times: 1 }], [0, 0, { uid: 102, times: 2 }], [2, 1, null]])
+    expect([last.reports.length, last.at.uid]).toEqual([1, 103])
   })
 
   it('nobody there, or nobody who answers, ends in time', async () => {

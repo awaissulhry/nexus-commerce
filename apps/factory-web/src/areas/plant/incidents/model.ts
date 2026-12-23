@@ -208,8 +208,8 @@ export function reportHeldFirst(can: IncidentsCan, companyId: string | null): st
 export const filingsWaiting = (record: Pick<IncidentRecord, 'inail'>): number => record.inail.deadlines.filter((deadline) => deadline.status === 'WAITING_CERTIFICATE' || deadline.status === 'DUE').length
 export const actionsOpen = (record: Pick<IncidentRecord, 'actions'>): number => record.actions.filter((action) => action.status === 'OPEN').length
 
-/** Close (design pop:close "Held while actions are open or a filing is due"). */
-export function closeHeld(record: IncidentRecord): string | null {
+/** Cancel (a report made by mistake, with the reason): held while actions are open or a filing is due. */
+export function cancelHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
@@ -217,14 +217,14 @@ export function closeHeld(record: IncidentRecord): string | null {
   return null
 }
 
+/** Close (design pop:close): held as the cancelling is, and while somebody who was hurt is not named. */
+export const closeHeld = (record: IncidentRecord): string | null => cancelHeld(record) ?? (record.people.unnamed > 0 ? 'refusal.PERSON_NOT_NAMED' : null)
+
 export function reopenHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'CLOSED') return 'held.notClosed'
   return null
 }
-
-/** Cancel (a report made by mistake, with the reason): held as close is. */
-export const cancelHeld = (record: IncidentRecord): string | null => closeHeld(record)
 
 /** Edit the report (EditModeBar for the safety roles): manage, while OPEN. */
 export function editHeld(record: IncidentRecord): string | null {

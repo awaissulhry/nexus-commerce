@@ -11,6 +11,7 @@ import { markSeen, readCounts, readIncidents, readMachines, readPeople, readPlac
 import { addressOf, addressTerms, draftFromCall, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, todayIn, withAddress, type IncidentsAddress } from './model'
 import type { ListState, PageNotice, Read, ReportDialogState, ShowPeople } from './view-model'
 import { HurtCallsBlock } from './hurt-calls/use-hurt-calls'
+import { RefusedBlock } from './refused/use-refused'
 import { IncidentsView } from './view/IncidentsView'
 
 /**
@@ -239,15 +240,18 @@ export function IncidentsPage() {
     <IncidentsView
       calls={
         can.view ? (
-          <HurtCallsBlock
-            siteId={siteId}
-            turn={callsTurn}
-            onReport={(call, came) => {
-              setReport({ ...emptyReport(call.site.id), draft: draftFromCall(call, came) })
-              go({ report: true })
-            }}
-            onChanged={reread}
-          />
+          <>
+            {can.people ? <RefusedBlock siteId={siteId} prefix={prefix} turn={callsTurn} onChanged={reread} /> : null}
+            <HurtCallsBlock
+              siteId={siteId}
+              turn={callsTurn}
+              onReport={(call, came) => {
+                setReport({ ...emptyReport(call.site.id), draft: draftFromCall(call, came) })
+                go({ report: true })
+              }}
+              onChanged={reread}
+            />
+          </>
         ) : null
       }
       model={{

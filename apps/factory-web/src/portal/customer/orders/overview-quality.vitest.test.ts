@@ -7,7 +7,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { productionQualitySchema, type FinalInspection, type ProductionOrder, type ProductionQuality } from '../production/api'
-import { anyTakenBack, checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, qualityShared, reportNamesOf, waitingHrefOf } from '../production/model'
+import { checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, qualityShared, reportNamesOf, waitingHrefOf } from '../production/model'
 import type { OrderRecord } from './api'
 import { at, dayAt, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
@@ -16,7 +16,7 @@ import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from stat
 /**
  * F-PR-12c — the portal order › Overview (pp-w2; was Status & progress), part 3: + Quality & photos (production plan §4 "first piece, in-line, final
  * results and photos of its own goods — single-brand work orders only"; 06-tree P-ORD-quality; wall PW-P04). At the level Quality
- * & photos only (a lower level asks no read and draws nothing): per line and size the pieces released by quality and taken back
+ * & photos only (a lower level asks no read and draws nothing): per line and size the pieces released by quality
  * since, a line partly made on shared work said in the API's words; first-piece, cutting and end-of-line checks; each final
  * inspection with its lines, result, sampling, defects and "Open the report" when the factory issued one; what held its goods;
  * the photos shared on its order. Never the inspection's own number, a work order, an inspector, a worker, a line or a note.
@@ -88,11 +88,10 @@ function quality(over: Partial<ProductionQuality> = {}): ProductionQuality {
         colourway: BLACK,
         ordered: 30,
         released: 24,
-        reversed: 2,
         sizes: [
-          { size: '48', ordered: 10, released: 10, reversed: 0 },
-          { size: '50', ordered: 12, released: 10, reversed: 2 },
-          { size: '52', ordered: 8, released: 4, reversed: 0 },
+          { size: '48', ordered: 10, released: 10 },
+          { size: '50', ordered: 12, released: 10 },
+          { size: '52', ordered: 8, released: 4 },
         ],
         sharedWork: false,
         sharedWorkWords: null,
@@ -104,8 +103,7 @@ function quality(over: Partial<ProductionQuality> = {}): ProductionQuality {
         colourway: SAND,
         ordered: 16,
         released: 0,
-        reversed: 0,
-        sizes: [{ size: null, ordered: 16, released: 0, reversed: 0 }],
+        sizes: [{ size: null, ordered: 16, released: 0 }],
         sharedWork: true,
         sharedWorkWords: w('Inspection results are shared only for work made for you alone.', 'I risultati dei controlli si condividono solo per la produzione fatta interamente per voi.'),
       },
@@ -179,15 +177,14 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
     expect(textOf(draw())).toContain('Quality and photos')
   })
 
-  it('released by quality: per line the pieces of its own cells released and taken back, per size behind "Per size"', () => {
+  it('released by quality: per line the pieces of its own cells quality let go, per size behind "Per size"', () => {
     const text = textOf(draw())
     expect(text).toContain('Released by quality')
     expect(text).toContain(`Line 1 · ${STYLE.code} Nero`)
     expect(text).toContain('Line 2 · BX-210 Sabbia')
-    for (const head of ['Ordered', 'Released', 'Taken back']) expect(text).toContain(head)
-    // Taken back said once, as the column's meaning, because some were.
-    expect(text).toContain('Taken back: pieces released earlier that we took back to check again.')
-    expect(textOf(draw(withQuality(quality({ lines: quality().lines.map((line) => ({ ...line, reversed: 0, sizes: line.sizes.map((size) => ({ ...size, reversed: 0 })) })) }))))).not.toContain('Taken back: pieces')
+    for (const head of ['Ordered', 'Released']) expect(text).toContain(head)
+    // That a piece went back is the factory's own affair.
+    expect(text).not.toMatch(/taken back|took back/i)
     // Per size only for a line of several sizes.
     expect(text).toContain(`Line 1 · ${STYLE.code} Nero: per size`)
     expect(text).not.toContain('Line 2 · BX-210 Sabbia: per size')
@@ -253,7 +250,7 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
   })
 
   it('nothing checked yet: one line; being read: a placeholder; a failed read says so with Try again, keeping what was read', () => {
-    const empty = quality({ lines: quality().lines.map((line) => ({ ...line, released: 0, reversed: 0, sizes: line.sizes.map((size) => ({ ...size, released: 0, reversed: 0 })) })), finals: [], checks: [], holds: [], photos: [] })
+    const empty = quality({ lines: quality().lines.map((line) => ({ ...line, released: 0, sizes: line.sizes.map((size) => ({ ...size, released: 0 })) })), finals: [], checks: [], holds: [], photos: [] })
     const none = textOf(draw(withQuality(empty)))
     // owr-s2-6 (walk 87; moved on purpose — was "Nothing on this order has been checked by quality yet."): the design's answer line.
     expect(none).toContain('No photo yet. The factory sends photos here.')
@@ -278,7 +275,7 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
   it('Italian: the same parts in Italian words, and the customer is "voi" (never "tu")', () => {
     const html = draw({}, 'it')
     const text = textOf(html)
-    for (const words of ['Qualità e foto', 'Rilasciati dal controllo qualità', 'Ripresi', 'Controlli durante la produzione', 'Ispezione finale', 'Righe 1, 2', 'Aprite il rapporto', 'Blocchi', 'Altro sulla qualità']) expect(text).toContain(words)
+    for (const words of ['Qualità e foto', 'Rilasciati dal controllo qualità', 'Controlli durante la produzione', 'Ispezione finale', 'Righe 1, 2', 'Aprite il rapporto', 'Blocchi', 'Altro sulla qualità']) expect(text).toContain(words)
     // owr-s2-fx2 (moved with owr-s2-6 walk 87, on purpose; P/rec.js orderBody › photos `pf-grid`): the "Foto" part and its "Condivisa il"
     // rows became the design's grid of tiles — its name "Foto" and each tile's button name, in Italian with "voi".
     expect(html).toContain('class="fw-pord-photogrid" aria-label="Foto"')
@@ -353,13 +350,11 @@ describe('the rules behind it (production/model, F-PR-12c block)', () => {
     expect(qualityLinesOf(quality(), 'it', t)[1]!.shared).toContain('interamente per voi')
   })
 
-  it('qualityNothing and anyTakenBack', () => {
+  it('qualityNothing', () => {
     expect(qualityNothing(quality())).toBe(false)
-    const zero = quality().lines.map((line) => ({ ...line, released: 0, reversed: 0 }))
+    const zero = quality().lines.map((line) => ({ ...line, released: 0 }))
     expect(qualityNothing(quality({ lines: zero, finals: [], checks: [], holds: [], photos: [] }))).toBe(true)
     expect(qualityNothing(quality({ lines: zero, finals: [], checks: [], holds: [] }))).toBe(false)
-    expect(anyTakenBack(quality())).toBe(true)
-    expect(anyTakenBack(quality({ lines: zero }))).toBe(false)
   })
 
   it('finalLinesText, reportNamesOf: our words and the day, never the office’s number of the inspection', () => {

@@ -7,7 +7,7 @@ import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { FreshnessLine } from '../../../../lib/production/view/FreshnessLine'
 import type { FinalInspection, ProductionQuality, QualityPhoto } from '../../production/api'
-import { anyTakenBack, checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, reportNamesOf, type QualityLineRow } from '../../production/model'
+import { checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, reportNamesOf, type QualityLineRow } from '../../production/model'
 import { useOrderWords } from '../words'
 import { Loading, ReadFailed, SizeRunTable } from './parts'
 import { Section } from './sections' // owb-po-lm3: the design's section head (web D's kit, the same file)
@@ -100,7 +100,7 @@ function QualityBody({ read, fileHeld, actions }: { read: ProductionQuality; fil
       {results ? (
         <Disclosure summary={t('look.quality.more')}>
           <div className="fw-pord-stack">
-            <Released lines={qualityLinesOf(read, locale, t)} takenBack={anyTakenBack(read)} />
+            <Released lines={qualityLinesOf(read, locale, t)} />
             {read.checks.length > 0 ? <Checks read={read} /> : null}
             {read.finals.length > 0 ? <Finals finals={read.finals} fileHeld={fileHeld} actions={actions} /> : null}
             {read.holds.length > 0 ? <Holds read={read} /> : null}
@@ -123,26 +123,25 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 }
 
 /** Released by quality: per line (a phone stacks the rows), per size behind "Per size" when a line has several. */
-function Released({ lines, takenBack }: { lines: readonly QualityLineRow[]; takenBack: boolean }) {
+function Released({ lines }: { lines: readonly QualityLineRow[] }) {
   const { t } = useOrderWords()
-  const heads = [t('sizes.ordered'), t('production.quality.released.released'), t('production.quality.released.reversed')]
+  const heads = [t('sizes.ordered'), t('production.quality.released.released')]
   return (
     <Part id="fw-pord-quality-released" title={t('production.quality.released.title')}>
       <SummaryTable
         label={t('production.quality.released.label')}
         columns={[t('production.quality.released.line'), ...heads]}
-        widths={['46%', undefined, undefined, undefined]}
-        align={[undefined, 'right', 'right', 'right']}
+        widths={['52%', undefined, undefined]}
+        align={[undefined, 'right', 'right']}
         stackOnPhone
-        rows={lines.map((line) => ({ id: line.id, cells: [line.label, line.ordered, line.released, line.reversed] }))}
+        rows={lines.map((line) => ({ id: line.id, cells: [line.label, line.ordered, line.released] }))}
       />
-      {takenBack ? <p className="fw-pord-hint">{t('production.quality.released.reversedHint')}</p> : null}
       {lines.flatMap((line) => (line.shared ? [<p key={`shared-${line.id}`} className="fw-pord-hint">{t('production.quality.released.shared', { line: line.label, words: line.shared })}</p>] : []))}
       {lines
         .filter((line) => line.sizes.length > 1)
         .map((line) => (
           <Disclosure key={line.id} summary={t('production.quality.released.sizesOf', { title: line.label })}>
-            <SizeRunTable label={t('production.quality.released.sizesOf', { title: line.label })} run={{ heads, rows: line.sizes.map((size) => ({ size: size.size, cells: [size.ordered, size.released, size.reversed] })) }} />
+            <SizeRunTable label={t('production.quality.released.sizesOf', { title: line.label })} run={{ heads, rows: line.sizes.map((size) => ({ size: size.size, cells: [size.ordered, size.released] })) }} />
           </Disclosure>
         ))}
     </Part>

@@ -194,8 +194,13 @@ describe('private-label styles (PRD-010)', () => {
     view = (await tick(true)).privateLabel
     view = (await tick(false)).privateLabel
     expect(view).toMatchObject({ shownTo: 'WHO_HAS_IT', everyCustomer: { on: false } })
+    // Archived, it is for every customer no more; brought back, somebody ticks it again.
+    view = (await tick(true)).privateLabel
+    await ok('styles', 'POST', `${url}/archive`, { version: view.style.version })
+    expect((await read()).everyCustomer).toMatchObject({ on: false, stop: 'ARCHIVED' })
+    expect((await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.styles.archive'`, [styleId]))[0]).toMatchObject({ before: { forEveryCustomer: true }, after: { forEveryCustomer: false } })
     const written = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.styles.setEveryCustomer' ORDER BY at, id`, [styleId])
-    expect(written.map((row) => row.after.forEveryCustomer)).toEqual([true, true, false])
+    expect(written.map((row) => row.after.forEveryCustomer)).toEqual([true, true, false, true])
   })
 
   it('is the style spec: an in-production style under a change-order rule refuses it in words', async () => {

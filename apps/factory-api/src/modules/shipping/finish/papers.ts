@@ -91,7 +91,7 @@ async function notePages(files: FilesRuntime, caller: CommandCaller, note: { rea
 }
 
 /** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
-async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
+async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, withLabels: boolean, idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
   const { caller } = callers
   const context = officeContextOf(caller)
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
@@ -102,15 +102,16 @@ async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: st
   const ours: Uint8Array[] = []
   const bench = await caller.withClient((client) => readBench(client, shipment!.id))
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id))
-  if (filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
+  if (withLabels && filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
   const live = await caller.withClient((client) => liveDdtOf(client, shipment!.id))
   if (live) ours.push(...(await notePages(files, caller, live)))
   return { number: shipment!.number, theirs, ours }
 }
 
-export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipmentIds: readonly string[], idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
+/** `labels: false`: the label printer took the box labels already; a box never gets a second one from this PDF. */
+export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipmentIds: readonly string[], { labels = true }: { readonly labels?: boolean | undefined } = {}, idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
   const all: Awaited<ReturnType<typeof partsOf>>[] = []
-  for (const [index, shipmentId] of [...new Set(shipmentIds)].entries()) all.push(await partsOf(files, callers, shipmentId, idempotencyKey ? `${idempotencyKey}.${index}` : undefined))
+  for (const [index, shipmentId] of [...new Set(shipmentIds)].entries()) all.push(await partsOf(files, callers, shipmentId, labels, idempotencyKey ? `${idempotencyKey}.${index}` : undefined))
   const words = 'There is no paper of this shipment yet: pack it first.'
   if (all.every((entry) => entry.theirs.length + entry.ours.length === 0)) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
   const title = `${all.map((entry) => entry.number).join(', ')} label and note`

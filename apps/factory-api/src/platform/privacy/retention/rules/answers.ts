@@ -13,7 +13,7 @@ import type { RetentionType, SweepScope } from './type'
  * An answer that waited some seconds in the portal (ApprovalAnswerHold) needs no rule: it keeps nothing after its end.
  *
  * GATE-PRIVACY: the period is a suggestion (SUGGESTED_KEEP_MONTHS: c.c. art. 2220, ten years, as the papers themselves) until the privacy
- * consultant confirms it; a rule only reports until a person switches it on.
+ * consultant confirms it, and until then no rule is shorter (LEAST_KEEP_MONTHS; the database too); a rule only reports until a person switches it on.
  */
 
 /** The company of a scope, where every row has one. */

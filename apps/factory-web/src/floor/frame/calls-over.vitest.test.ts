@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { CallForMe } from '../calls/api'
 import { comerOf, followSizes, isSmall, nextSmallIn, sizedBy, WHOLE_MS } from './call-size'
-import { callsOver, isWriting, topWindow } from './calls-over'
+import { callsOver, isWriting, topWindow, watchTopWindow } from './calls-over'
 
 /** A call while a window is open. Made-up calls. */
 const call = (id: string, more: Partial<CallForMe> = {}) => ({ id, hurt: false, mine: false, here: false, closed: null, group: 'HELP', comers: [], ...more }) as unknown as CallForMe
@@ -32,6 +32,37 @@ it('the window on top: the last one opened; one under another is still, and is n
   const page = (list: unknown[]) => ({ querySelectorAll: () => list }) as unknown as Document
   expect(topWindow(page([]))).toBeNull()
   expect(topWindow(page([dialog('under', true), dialog('top', false)]))).toMatchObject({ name: 'top' })
+})
+
+it('the upper window closes by itself while a call waits: the card moves to the window that is left', () => {
+  const lower = { name: 'lower', still: true }
+  let open: { name: string; still: boolean }[] = [lower, { name: 'upper', still: false }]
+  const page = { body: {}, querySelectorAll: () => open.map((one) => ({ name: one.name, closest: () => (one.still ? {} : null) })) } as unknown as Document
+  const watched: { look: () => void; options?: MutationObserverInit; ended?: boolean }[] = []
+  class Observer {
+    private readonly own: (typeof watched)[number]
+    constructor(look: () => void) {
+      this.own = { look }
+      watched.push(this.own)
+    }
+    observe(_: unknown, options: MutationObserverInit) {
+      this.own.options = options
+    }
+    disconnect() {
+      this.own.ended = true
+    }
+  }
+  const tops: (string | null)[] = []
+  const end = watchTopWindow(page, (top) => tops.push((top as unknown as { name: string } | null)?.name ?? null), Observer as unknown as typeof MutationObserver)
+  const tell = (which: (options: MutationObserverInit) => unknown) => watched.filter((one) => which(one.options!)).forEach((one) => one.look())
+  // First the upper one is gone and the lower one is still; a moment later the lower one takes presses again.
+  open = [lower]
+  tell((options) => options.childList)
+  lower.still = false
+  tell((options) => options.attributeFilter?.includes('inert') && options.subtree)
+  expect(tops).toEqual(['upper', null, 'lower'])
+  end()
+  expect(watched.every((one) => one.ended)).toBe(true)
 })
 
 it('the frame of every page draws it', () => {

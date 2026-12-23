@@ -16,6 +16,8 @@ export const transfersOf = (actor: Actor): Prisma.TransferOrderWhereInput => {
 
 /** The rows whose column says this state (rules `transferLifecycle`). */
 function stateWhere(state: TransferLifecycle, withDifferences: readonly string[]): Prisma.TransferOrderWhereInput {
+  if (state === 'DRAFT') return { status: 'DRAFT', preparedAt: null }
+  if (state === 'PREPARED') return { status: 'DRAFT', preparedAt: { not: null } }
   if (state === 'IN_TRANSIT') return { status: 'SHIPPED' }
   if (state === 'RECEIVED') return { status: 'RECEIVED', id: { in: [...withDifferences] } }
   if (state === 'CLOSED') return { status: 'RECEIVED', id: { notIn: [...withDifferences] } }

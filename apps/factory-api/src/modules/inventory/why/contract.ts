@@ -100,6 +100,8 @@ export const whyContract = defineContract({
       gap: z.string(),
       /** The figure now (what the stock page shows), whatever `to` is. */
       onHandNow: z.string(),
+      /** What of it belongs to customers (their own lots). */
+      ofCustomers: z.string(),
       moves: z.number().int(),
       /** The period's last moves (at most 5), newest first. */
       last: z.array(moveLine),

@@ -58,6 +58,7 @@
     "missing_other": "Scrivi un prezzo per ancora {count} righe.",
     "wrong": "Un prezzo non è un numero che possiamo leggere.",
     "same": "Non è cambiato niente: scrivi un prezzo, o chiedi al cliente.",
+    "saidNo": "La seconda persona ha detto no a questo prezzo. Prima scrivi un altro prezzo.",
     "closed": "Questo ordine non prende più un nuovo prezzo.",
     "busy": "Sto salvando…",
     "free": "Un prezzo di 0: scrivi perché è gratis."

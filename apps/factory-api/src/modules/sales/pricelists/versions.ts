@@ -3,11 +3,14 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { activationPlan, changedRows, compareEntries, endProblems, entryKey, entryProblems, listPriceText, PRICE_LIST_LIMITS, validityProblems, type EntryInput } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { actorOf } from '../../../core/context'
+import { styleBrandWhere } from '../../product/styles/store'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../quotes/store'
-import { assertMayChangeList, claimVersion, copyVersionParts, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, priceOf, readListFor, refuseDatedKeys, VERSION_COLUMNS, versionFactsOf, versionsOf, versionViewOf, type ListRow } from './store'
+import { assertMayChangeList, claimVersion, copyVersionParts, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, priceOf, readListFor, refuseDatedKeys, seenPrices, VERSION_COLUMNS, versionFactsOf, versionsOf, versionViewOf, type ListRow } from './store'
 
 /**
  * A price list's versions and prices (B-W2a-19; SAL-165; design record "Price list": Prices — autosave per cell, draft
@@ -69,7 +72,7 @@ export async function compareVersions(caller: CommandCaller, listId: string, ver
     const after = rows.find((row) => row.id === versionId)
     const before = rows.find((row) => row.id === withId)
     if (!after || !before) throw new NotFoundError('Price list version not found.')
-    const entries = await client.priceListEntry.findMany({ where: { versionId: { in: [after.id, before.id] } }, select: ENTRY_COLUMNS })
+    const entries = await client.priceListEntry.findMany({ where: { versionId: { in: [after.id, before.id] }, ...seenPrices(actorOf(officeContextOf(caller))) }, select: ENTRY_COLUMNS })
     const of = (id: string): EntryInput[] => entries.filter((entry) => entry.versionId === id).map((entry) => ({ styleId: entry.styleId, colourwayId: entry.colourwayId, unitPrice: priceOf(entry.unitPrice) }))
     const compared = compareEntries(of(before.id), of(after.id))
     const styles = new Map((await client.style.findMany({ where: { id: { in: [...new Set(compared.map((row) => row.styleId))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
@@ -216,7 +219,7 @@ export async function setPrices(caller: CommandCaller, listId: string, versionId
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, body.version, now)
     if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active: its prices are fixed. Make the next version to change them.`)
-    await checkTargets(tx, list, entries)
+    await checkTargets(tx, list, entries, actorOf(officeContextOf(caller)))
     const existing = await tx.priceListEntry.findMany({ where: { versionId }, select: ENTRY_COLUMNS })
     // B-W2b-325 (SAL-167): a style with dated prices is changed under …/dated-prices.
     refuseDatedKeys(existing, entries)
@@ -245,8 +248,8 @@ export async function setPrices(caller: CommandCaller, listId: string, versionId
 }
 
 /** The styles and colourways a list's prices name: the list's company's (or every company's), not archived, active colourways. */
-async function checkTargets(tx: CommandTx, list: ListRow, entries: readonly EntryInput[]): Promise<void> {
-  const styles = new Map((await tx.style.findMany({ where: { id: { in: [...new Set(entries.map((entry) => entry.styleId))].filter(isUuid) } }, select: { id: true, code: true, companyId: true, status: true } })).map((row) => [row.id, row]))
+async function checkTargets(tx: CommandTx, list: ListRow, entries: readonly EntryInput[], actor: Actor): Promise<void> {
+  const styles = new Map((await tx.style.findMany({ where: { AND: [{ id: { in: [...new Set(entries.map((entry) => entry.styleId))].filter(isUuid) } }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, companyId: true, status: true } })).map((row) => [row.id, row]))
   const colourwayIds = [...new Set(entries.flatMap((entry) => (entry.colourwayId ? [entry.colourwayId] : [])))].filter(isUuid)
   const colourways = new Map((await tx.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, styleId: true, status: true } })).map((row) => [row.id, row]))
   const issues: Issue[] = []

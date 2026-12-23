@@ -17,7 +17,7 @@ import type { SiteRow } from '../store'
 
 async function rowsOf(caller: CommandCaller, site: SiteRow, itemId: string) {
   return caller.withClient(async (client) => {
-    const item = await readItem(client, itemId)
+    const item = await readItem(client, itemId, actorOf(officeContextOf(caller)))
     if (!item || (item.companyId !== null && item.companyId !== site.companyId)) throw new NotFoundError('Material not found.')
     const rows = await client.itemPlanning.findMany({ where: { siteId: site.id, itemId: item.id }, select: ITEM_PLANNING_SELECT, orderBy: { id: 'asc' } })
     return { item, rows }

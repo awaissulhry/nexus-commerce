@@ -298,7 +298,7 @@ export async function retryJob(caller: CommandCaller, jobId: string, input: { ve
     writer,
     { name: 'print.retry', idempotencyKey, input: { jobId, ...input }, record: { type: 'PrintJob', id: jobId, expectedVersion: input.version, transition: { machine: printJobMachine, to: 'QUEUED' } } },
     async ({ tx, audit, emit }) => {
-      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null }, select: COMMON })
+      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null, sentAt: null, relayJobId: null }, select: COMMON })
       audit({ recordType: 'PrintJob', recordId: jobId, companyId: row.companyId, siteId: row.siteId, before: { status: before.status, attempts: before.attempts, lastError: before.lastError }, after: { status: row.status, attempts: 0, ...(floorDevice ? { deviceId: floorDevice } : {}) } })
       emit({ type: 'print.job_queued', subject: jobId, companyId: row.companyId, siteId: row.siteId, payload: { jobId, printerId: row.printerId, payloadKind: row.payloadKind } })
       return jobView(row)
@@ -386,11 +386,14 @@ export async function dispatchJob(tools: DispatchTools, caller: CommandCaller, j
   }
   if (job.printer.mode === 'PDF') return fail('This printer prints from the browser as a PDF: print the PDF there.')
   if (!relay) return fail('No print relay serves this printer here.')
+  let relayJobId: string | null = null
   try {
     if (job.printer.status !== 'ACTIVE') throw new PrintRetryError(`The printer is ${job.printer.status.toLowerCase()}.`)
-    const submission = await relay.submit(await relayJobOf(tools, caller, job))
-    return (await recordDispatch(caller, job, { status: 'SENT', relayJobId: submission.relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
+    relayJobId = (await relay.submit(await relayJobOf(tools, caller, job))).relayJobId
+    return (await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
   } catch (error) {
+    // The relay has it, only our note of it failed (it was taken back in that very moment): noted once more, never "not sent".
+    if (relayJobId !== null) return (await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
     const message = error instanceof PrintRetryError ? error.message : relayMessage(error)
     if (isFinalRelayError(error) || job.attempts + 1 >= MAX_PRINT_ATTEMPTS) return fail(message)
     if (!(await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId))) return 'skipped'

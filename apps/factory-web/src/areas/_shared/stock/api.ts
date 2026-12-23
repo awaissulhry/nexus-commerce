@@ -55,6 +55,7 @@ const stockRowSchema = z.object({
   materialKind: z.string().optional(),
   supplier: named.nullable().optional(),
   waitsCrVi: z.boolean().optional(),
+  ofCustomer: z.boolean().optional(),
   onHand: z.string(),
   held: z.string(),
   /** B-W2a-11: what a hide's own HIDE reservation holds of this row (other reservations hold a site's stock: `reservations`). */

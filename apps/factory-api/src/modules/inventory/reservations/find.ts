@@ -152,7 +152,7 @@ export async function availableHides(client: FactoryClient, scope: { readonly si
   const db = client as Reader
   const facts = await readKeyFacts(db, { siteId: scope.siteId, itemId: scope.itemId, itemColourId: scope.itemColourId }, { withOrders: false })
   const taken = new Set(facts.rows.filter((row) => row.hideId && new Dec(row.quantity.toString()).greaterThan(row.issuedQuantity.toString())).map((row) => row.hideId!))
-  const parts = facts.stock.filter((part) => part.hideId && !part.held && !taken.has(part.hideId) && new Dec(part.onHand).greaterThan(0))
+  const parts = facts.stock.filter((part) => part.hideId && part.ownerPartyId == null && !part.held && !taken.has(part.hideId) && new Dec(part.onHand).greaterThan(0))
   const hideIds = parts.map((part) => part.hideId!)
   const hideRows = new Map((hideIds.length ? await client.hide.findMany({ where: { id: { in: hideIds } }, select: { id: true, code: true, state: true, grade: true, gradeId: true, lotId: true } }) : []).map((row) => [row.id, row]))
   const lotRows = new Map((await client.lot.findMany({ where: { id: { in: [...new Set([...hideRows.values()].map((row) => row.lotId))] } }, select: { id: true, receivedAt: true } })).map((row) => [row.id, row]))

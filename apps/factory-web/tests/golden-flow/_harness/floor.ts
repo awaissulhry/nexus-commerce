@@ -367,3 +367,9 @@ export async function waiting(page: Page): Promise<number> {
     return queue?.getSnapshot().items.filter((item) => item.state === 'waiting').length ?? -1
   })
 }
+
+/** A floor signing act: the PIN pad ("Your PIN", or the plan bench's "Sign with your PIN") opens when the 2-minute window of the last PIN has passed. */
+export async function signWithPin(page: Page, pin: string): Promise<void> {
+  const pad = page.getByRole('group', { name: 'Your PIN', exact: true }).or(page.getByRole('group', { name: 'Sign with your PIN', exact: true }))
+  if (await pad.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await typePin(page, pin)
+}

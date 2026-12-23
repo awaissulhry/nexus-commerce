@@ -895,7 +895,9 @@
     },
     "accept": {
       "ask": "Ask {customer} to accept",
-      "noBuyer": "Nobody at the customer can answer: no portal person who sees prices and may approve, and no buyer with an e-mail. Add one on the customer (the Orders role)."
+      "noBuyer": "Nobody at the customer can answer: no portal person who sees prices and may approve, and no buyer with an e-mail. Add one on the customer (the Orders role).",
+      "second": "A second person of the factory answers about the price first. The customer is asked by itself, after their yes.",
+      "secondNo": "The second person said no to this price. Set another price first, then the customer is asked."
     },
     "charge": {
       "info": "Extra costs, like a rush fee or a special logo. Only people who see prices read the amounts.",

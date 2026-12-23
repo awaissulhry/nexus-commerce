@@ -12,8 +12,10 @@ import {
   createContract,
   ddtDownloadContract,
   ddtPrintContract,
+  leaveContract,
   listContract,
   optionsContract,
+  prepareContract,
   receiveContract,
   recordContract,
   removeLineContract,
@@ -25,7 +27,7 @@ import {
 } from './contract'
 import { manifest } from './manifest'
 import { receiveTransfer, settleDifference } from './receive'
-import { printDdtAgain, shipTransfer } from './ship'
+import { leaveTransfer, leaveTransferBack, prepareTransfer, printDdtAgain, shipTransfer } from './ship'
 import { mustManageEither, visibleTransfer } from './store'
 import { addLine, cancelTransfer, createTransfer, listTransfers, removeLine, transferOptions, transferRecord, transferStock, updateLine, updateTransfer } from './transfers'
 
@@ -60,6 +62,14 @@ export default defineRoutes('inventory.transfers', manifest, async (app) => {
   app.post('/inventory/transfer-orders/:transferId/ship', { schema: shipContract }, async (request) =>
     shipTransfer(processFiles(), request, request.params.transferId, request.body, idempotencyKeyFrom(request), (error) => request.log.error({ err: error }, 'transfer DDT PDF not stored')),
   )
+
+  app.post('/inventory/transfer-orders/:transferId/prepare', { schema: prepareContract }, async (request) =>
+    prepareTransfer(processFiles(), request, request.params.transferId, request.body, idempotencyKeyFrom(request), (error) => request.log.error({ err: error }, 'transfer DDT PDF not stored')),
+  )
+
+  app.post('/inventory/transfer-orders/:transferId/leave', { schema: leaveContract }, async (request) => ({ transfer: await leaveTransfer(request, request.params.transferId, request.body, idempotencyKeyFrom(request)) }))
+
+  app.post('/inventory/transfer-orders/:transferId/leave/back', { schema: leaveContract }, async (request) => ({ transfer: await leaveTransferBack(request, request.params.transferId, request.body, idempotencyKeyFrom(request)) }))
 
   app.post('/inventory/transfer-orders/:transferId/receive', { schema: receiveContract }, async (request) => ({ transfer: await receiveTransfer(request, request.params.transferId, request.body, idempotencyKeyFrom(request)) }))
 
