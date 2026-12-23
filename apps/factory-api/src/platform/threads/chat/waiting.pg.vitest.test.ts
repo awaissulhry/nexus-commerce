@@ -196,15 +196,20 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       const twice = `twice ${newId()}`
       await made(plain, twice)
       for (const id of [await lies(theCustomers), (await made(plain, twice)).id]) await undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [id] }, `wait-${newId()}`)).waiting.id)
-      // Three everyday ways. An internal note first, then the customer; one notice to several customers; a picture this customer has from a question.
       const goes = async (fileId: string) => undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [fileId] }, `wait-${newId()}`)).waiting.id)
       const saysInside = async (caller: CommandCaller, bytes: string, recordId = order) => postNote(caller, { type: 'SalesOrder', id: recordId }, { body: 'Made-up: is this good?', mentions: [], attachments: [(await made(caller, bytes, { recordId })).id], forFloor: false })
-      const note = `a note first ${newId()}`
-      await saysInside(plain, note)
-      await goes((await made(plain, note)).id)
-      const notice = `closed for the holidays ${newId()}`
-      await saysInside(plain, notice, other!.id)
-      await goes((await made(plain, notice)).id)
+      // Our own people's photo in another customer's chat can show that customer's goods, whoever took it; a colleague's paper in an internal note is no new file.
+      for (const [caller, where] of [[owner(), other!.id], [plain, other!.id], [owner(), order], [plain, order]] as const) {
+        const bytes = `known already ${newId()}`
+        await saysInside(caller, bytes, where)
+        await refused((await made(plain, bytes)).id, 'SAME_FILE_HERE')
+      }
+      // The same photo twice to this same customer, and a picture they have from a question.
+      const twiceSent = `sent before ${newId()}`
+      const first = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [(await made(plain, twiceSent)).id] }, `wait-${newId()}`)).waiting
+      later(CHAT_WAIT_MS + 1)
+      expect(await sendDue(system(), first.id)).toBe('SENT')
+      await goes((await made(plain, twiceSent)).id)
       const fromAQuestion = `from a question ${newId()}`
       const [, copy] = [await made(owner(), fromAQuestion), await made(owner(), fromAQuestion)]
       await planted(h, [{ sql: `UPDATE "StoredFile" SET ${theCustomers} WHERE id = $1`, values: [copy.id] }])

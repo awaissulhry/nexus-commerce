@@ -59,23 +59,22 @@ describe('the writer’s own new file', () => {
     ]
     for (const over of never) expect(mayOwnFileGo({ ...file, ...over }, 'me', now), JSON.stringify(over)).toBe(false)
   })
-  it('the same content lies in the factory: theirs, a customer’s, a priced paper or measures hold it back; our own people’s photo holds nothing', () => {
-    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, byOffice: true, forAMessage: false, ordersPicture: false, walled: false, withThisCustomer: false }
+  it('the same content lies in the factory: another customer’s, a colleague’s, a note’s, a priced paper or measures hold it back', () => {
+    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, walled: false, withThisCustomer: false }
     const held = (...twins: Partial<TwinFile>[]) => contentIsHeld(twins.map((over) => ({ ...twin, ...over })), 'me')
     expect(held()).toBe(false)
-    expect(held({})).toBe(true) // a file of an order
-    // A note first, one notice to several customers, the same photo put into the box twice.
-    expect(held({ forAMessage: true, onAMessage: true })).toBe(false)
-    expect(held({ forAMessage: true, onAMessage: true, walled: true }, { forAMessage: true, onAMessage: true, withThisCustomer: true })).toBe(false)
+    // The same photo put into the box twice, or sent to this customer before.
     expect(held({ createdById: 'me' })).toBe(false)
+    expect(held({ createdById: 'me', onAMessage: true, withThisCustomer: true })).toBe(false)
     // The customer has it from a question; the office's own first one does not matter then.
     expect(held({}, { withThisCustomer: true, sourceFileId: 'the first one' })).toBe(false)
-    // Another customer's design that somebody puts into a note first is that customer's all the same.
-    expect(held({ walled: true, category: 'ARTWORK' }, { forAMessage: true, onAMessage: true })).toBe(true)
-    expect(held({ walled: true }, { withThisCustomer: true })).toBe(true)
-    // What a customer, a mail or the floor sent, an order's picture, a filed paper: never our own people's photo.
-    for (const over of [{ byOffice: false }, { ordersPicture: true }, { category: 'PROOF' }, { documentTypeCode: 'SEED' }, { sourceFileId: 'the first one' }]) expect(held({ forAMessage: true, onAMessage: true, ...over }), JSON.stringify(over)).toBe(true)
+    // A colleague's file; a paper that went into an internal note, also the writer's own.
+    expect(held({})).toBe(true)
+    expect(held({ onAMessage: true })).toBe(true)
+    expect(held({ createdById: 'me', onAMessage: true })).toBe(true)
+    // Another customer's chat or record: always, also our own people's photo, also when this customer has the same.
+    for (const over of [{ createdById: 'me' }, { onAMessage: true }, { category: 'ARTWORK' }, {}]) expect(held({ ...over, walled: true }, { withThisCustomer: true }), JSON.stringify(over)).toBe(true)
     // Prices and a body's measures: also when somebody at the customer may open the paper itself, the chat is read by everybody there.
-    for (const over of [{ priced: true }, { measures: true }]) expect(held({ createdById: 'me', withThisCustomer: true, forAMessage: true, ...over }), JSON.stringify(over)).toBe(true)
+    for (const over of [{ priced: true }, { measures: true }]) expect(held({ createdById: 'me', withThisCustomer: true, ...over }), JSON.stringify(over)).toBe(true)
   })
 })
