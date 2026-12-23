@@ -925,9 +925,10 @@
     "end": "End",
     "still": {
       "line": "{person} still sees money ({money}) everywhere “{wider}” reaches, because of “{limited}”.",
+      "lineOne": "One person still sees money ({money}) everywhere “{wider}” reaches, because of “{limited}”.",
       "do": "End one of the two, or limit “{wider}” in the same way.",
-      "more_one": "It is the same for one more person.",
-      "more_other": "It is the same for {count} more people."
+      "more_one": "One more person still sees more money than they were given.",
+      "more_other": "{count} more people still see more money than they were given."
     },
     "further": {
       "title": "These two roles do not go together for {name}",
