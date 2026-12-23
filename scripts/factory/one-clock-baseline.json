@@ -276,7 +276,6 @@
   "apps/factory-api/src/modules/product/versions/drift.ts": 1,
   "apps/factory-api/src/modules/product/versions/read.ts": 1,
   "apps/factory-api/src/modules/product/where-used/where-used.ts": 2,
-  "apps/factory-api/src/modules/production/baskets/board-store.ts": 1,
   "apps/factory-api/src/modules/production/baskets/board.ts": 1,
   "apps/factory-api/src/modules/production/baskets/check-once.ts": 2,
   "apps/factory-api/src/modules/production/baskets/check-state.ts": 2,
