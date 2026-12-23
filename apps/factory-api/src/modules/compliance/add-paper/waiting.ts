@@ -34,12 +34,14 @@ import { openPapersOfWorkOrder } from './read'
  */
 async function openQuestions(db: FactoryClient, now: Date) {
   const orders = await db.workOrder.findMany({
-    where: { status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] }, styleRevision: { is: { typeChangeReviews: { some: { status: { in: [...HOLDING_STATUSES] }, certificate: { status: { in: ['VALID', 'SUSPENDED'] } } } } } } },
+    // A repair is of a garment that has its label, and Quality releases it by no final check.
+    where: { kind: { not: 'REPAIR' }, status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] }, styleRevision: { is: { typeChangeReviews: { some: { status: { in: [...HOLDING_STATUSES] }, certificate: { status: { in: ['VALID', 'SUSPENDED'] } } } } } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, status: true, styleRevisionId: true, companyId: true, siteId: true, partyId: true },
   })
   const waiting = await withGarmentsToRelease(db, orders.filter((order) => order.status === 'COMPLETED').map((order) => order.id), now)
-  return orders.filter((order) => order.status !== 'COMPLETED' || waiting.has(order.id))
+  // The orders in work first: only so many are looked at in one read.
+  return [...orders.filter((order) => order.status !== 'COMPLETED'), ...orders.filter((order) => order.status === 'COMPLETED' && waiting.has(order.id))]
 }
 /** Of these orders: those whose baskets hold more garments of a size than Quality released of it (what was lost on the way is in no basket). */
 async function withGarmentsToRelease(db: FactoryClient, workOrderIds: readonly string[], now: Date): Promise<ReadonlySet<string>> {

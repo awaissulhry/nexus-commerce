@@ -1717,11 +1717,17 @@ describe('a change to the approved type that waits for its answer: no reason pas
     const baskets = (await admin<{ id: string }>(`SELECT id::text FROM "Bundle" WHERE status = 'ACTIVE' AND "workOrderId" = ANY($1::uuid[])`, [orders.map((row) => row.id)])).map((row) => `'${row.id}'`).join(', ')
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id IN (${orders.map((row) => `'${row.id}'`).join(', ')}); COMMIT;`)
     const completed = await asked()
+    // A repair has its label already, and no final check releases it: it asks nothing.
+    const kinds = new Map((await admin<{ id: string; kind: string }>(`SELECT id::text, kind::text FROM "WorkOrder" WHERE id = ANY($1::uuid[])`, [orders.map((row) => row.id)])).map((row) => [row.id, row.kind]))
+    const kindIs = (kindOf: (id: string) => string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${orders.map((row) => `UPDATE "WorkOrder" SET kind = '${kindOf(row.id)}' WHERE id = '${row.id}'`).join('; ')}; COMMIT;`)
+    await kindIs(() => 'REPAIR')
+    const repairs = await asked()
+    await kindIs((id) => kinds.get(id)!)
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Bundle" SET status = 'VOID' WHERE id IN (${baskets}); COMMIT;`)
     const none = await asked()
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Bundle" SET status = 'ACTIVE' WHERE id IN (${baskets}); ${orders.map((row) => `UPDATE "WorkOrder" SET status = '${row.status}' WHERE id = '${row.id}'`).join('; ')}; COMMIT;`)
     await passed('PASSED')
-    expect([completed.map((item) => item.record.id), none]).toEqual([[certificateId], []])
+    expect([completed.map((item) => item.record.id), repairs, none]).toEqual([[certificateId], [], []])
     expect(early.map((item) => [item.record.id, item.severity, item.words.blocks.key])).toEqual([[certificateId, 'MEDIUM', 'PAPER_MISSING.CERTIFICATE_CHECK.blocks']])
   })
 
