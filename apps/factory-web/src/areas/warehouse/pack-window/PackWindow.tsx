@@ -256,7 +256,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // A label sent to a printer is no label on the box: a silent printer is said while the box is still there, or the driver.
     for (const { shipment, labels } of done)
-      if (labels.printed) void newLabelsCame(api, shipment.id).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))
+      if (labels.printed) void newLabelsCame(api, shipment.id, labels.boxIds ?? []).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     const ids = done.map((entry) => entry.shipment.id)

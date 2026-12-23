@@ -45,7 +45,7 @@ const printed = { printed: z.boolean(), problem: z.string().nullable() }
 export const finishedSchema = z.object({
   shipment: ref,
   boxes: z.array(z.object({ parcelId: z.string(), seq: z.number(), of: z.number() })),
-  labels: z.object({ ...printed, due: z.boolean() }),
+  labels: z.object({ ...printed, due: z.boolean(), /** The boxes whose label this press sent (absent on an older answer). */ boxIds: z.array(z.string()).optional() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
   waits: z.object({ asked: z.boolean() }).nullable().optional(),

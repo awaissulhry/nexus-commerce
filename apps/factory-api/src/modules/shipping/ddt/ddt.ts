@@ -87,8 +87,8 @@ import { withCreditHolds } from '../../sales/credit/check'
 
 /** The DDT's request as the routes pass it. */
 export interface IssueBody extends DdtRequest {
-  /** With `ship`: the press prints the box labels itself (../finish), so one that is not true any more is not asked about. */
-  readonly printsLabels?: boolean | undefined
+  /** With `ship`: the press prints the box labels itself (../finish); asked about are those that were old before it began. */
+  readonly printsLabels?: { readonly oldBefore: readonly string[] } | undefined
   readonly version?: number | undefined
   readonly internalNote?: string | null | undefined
   /** B-W2b-19 (Intrastat): the mode of transport the DDT keeps; default the shipment's. */
@@ -215,7 +215,7 @@ interface LeavingPassed {
 async function assertMayLeave(
   tools: CommandTools,
   shipment: ShipmentHeader,
-  asked: { readonly mayPass: boolean; readonly toOurWarehouse: boolean; readonly printsLabels: boolean; readonly override?: OverrideInput | undefined; readonly overrides?: readonly OrderWarningKind[] | undefined },
+  asked: { readonly mayPass: boolean; readonly toOurWarehouse: boolean; readonly printsLabels: { readonly oldBefore: readonly string[] } | null; readonly override?: OverrideInput | undefined; readonly overrides?: readonly OrderWarningKind[] | undefined },
 ): Promise<LeavingPassed> {
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
@@ -227,7 +227,7 @@ async function assertMayLeave(
     law: { holds: await lawHoldsFor(tools.tx, shipment), mayPass: asked.mayPass },
     // shipGoods then skips its own collection check: `collectionChecked`.
     more: [...(waits ? [waits] : []), ...(await collectionChecksOf(tools, shipment)), ...(open ? [open] : [])],
-    boxLabels: asked.printsLabels ? 'PRINTS' : 'ASK',
+    ...(asked.printsLabels ? { boxLabels: 'PRINTS', oldBefore: asked.printsLabels.oldBefore } : { boxLabels: 'ASK' }),
     override: asked.override,
     // What was seen and passed at the packing is not asked again.
     overrides: [...(asked.overrides ?? []), ...before],
@@ -293,7 +293,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (state.length > 0) throw new InvalidStateError(state.join(' '))
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
-  const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), printsLabels: body.printsLabels === true, override: body.override, overrides: body.overrides }) : { now: [], before: [] }
+  const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), printsLabels: body.printsLabels ?? null, override: body.override, overrides: body.overrides }) : { now: [], before: [] }
   const { draft, problems } = draftDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)
@@ -564,7 +564,7 @@ export async function shipShipment(
 export async function shipInCommand(
   tools: CommandTools,
   shipmentId: string,
-  body: { periodLockOverride?: PeriodLockOverride | undefined; shippedAt?: string | undefined; reason?: string | null | undefined; overrides?: readonly OrderWarningKind[] | undefined; override?: OverrideInput | undefined; /** The press prints the box labels itself (../finish). */ printsLabels?: boolean | undefined },
+  body: { periodLockOverride?: PeriodLockOverride | undefined; shippedAt?: string | undefined; reason?: string | null | undefined; overrides?: readonly OrderWarningKind[] | undefined; override?: OverrideInput | undefined; /** The press prints the box labels itself (../finish). */ printsLabels?: { readonly oldBefore: readonly string[] } | undefined },
   mayPassPapers: boolean,
 ): Promise<void> {
   const current = await lockedStatus(tools, shipmentId, ['PACKED'], 'it leaves')
@@ -583,7 +583,7 @@ export async function shipInCommand(
   // ── end B-OS-014 ──
   // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
   // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
-  const passed = await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: (await legOf(tools.tx, current.id)) !== null, printsLabels: body.printsLabels === true, override: body.override, overrides: body.overrides })
+  const passed = await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: (await legOf(tools.tx, current.id)) !== null, printsLabels: body.printsLabels ?? null, override: body.override, overrides: body.overrides })
   const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
   tools.audit({
     recordType: 'Shipment',

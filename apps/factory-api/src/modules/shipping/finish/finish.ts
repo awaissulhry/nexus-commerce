@@ -77,6 +77,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   const { tx } = tools
   let shipment = (await readShipment(tx, shipmentId))!
   if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
+  // The boxes that carry an old label now, before this press weighs or fills one: only these can be printed before it.
+  const oldBefore = body.leaves ? labelsDue(await readBench(tx, shipment.id), { status: shipment.status, office: true }).map((box) => box.id) : []
   const seen = new Set<string>([...(await seenAtPacking(tx, shipment)), ...(body.overrides ?? [])])
   // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
   const credit = () => creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
@@ -114,8 +116,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     await recordInCommand(tools, shipment.id, { collectedByName: collectorOf(body.collectedBy.name), ...(body.collectedBy.plate ? { vehiclePlate: plateOf(body.collectedBy.plate) } : {}) })
   }
-  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
-  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: { oldBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: { oldBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
   tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
@@ -203,7 +205,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   return {
     shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
     boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
-    labels: { due: due.length > 0, ...labels },
+    labels: { due: due.length > 0, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [] },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
     waits: done.waits,

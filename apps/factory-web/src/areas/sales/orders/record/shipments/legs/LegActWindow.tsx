@@ -129,7 +129,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   // Asked at once (no window drawn): closing the question closes the act.
   const door = useDoor({ busy, act: t('leg.sendOn.act'), who: 'later', onDismiss: () => (drawn ? undefined : onClose()) })
   /** What became of the new box labels of this press. */
-  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[]; readonly why?: 'RIGHT' | 'PRINTER' | null | undefined; /** They were sent to the printer there: whether they come out is not known yet. */ readonly atPrinter?: boolean } | null>(null)
+  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[]; readonly why?: 'RIGHT' | 'PRINTER' | null | undefined; /** The boxes whose label the press sent there. */ readonly sent?: readonly string[] | undefined; /** They were sent to the printer there: whether they come out is not known yet. */ readonly atPrinter?: boolean } | null>(null)
   // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
   const sendOn = async (target: Leg, body: Parameters<typeof forwardShipment>[2]) => {
     let answer: Forwarded | null = null
@@ -147,7 +147,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     }
     await forward()
     const labels = (answer as Forwarded | null)?.newLabels ?? null
-    sent.current = labels ? { ...labels, atPrinter: labels.boxes > 0 && labels.missing.length === 0 } : null
+    sent.current = labels ? { ...labels, atPrinter: labels.missing.length === 0 && (labels.sent ? labels.sent.length > 0 : labels.boxes > 0) } : null
   }
   const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}, who: DoorDraft['who'] | null = null) => {
     if (busy) return
@@ -167,7 +167,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       // A label sent is no label on the box: what the printer says of it comes after, when the page may be another one.
       const boxes = sent.current?.boxes ?? 1
       if (waits)
-        void newLabelsCame(api, target.shipmentId).then((said) => {
+        void newLabelsCame(api, target.shipmentId, sent.current?.sent ?? []).then((said) => {
           if (said === 'CAME') toast(t('leg.newLabel.over', { count: boxes }), 'success', { duration: 6_000 })
           if (said === 'LATE') {
             toast(t('leg.newLabel.late', { count: boxes }), 'danger', { duration: 15_000 })
