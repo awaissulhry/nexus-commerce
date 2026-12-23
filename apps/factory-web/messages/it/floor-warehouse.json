@@ -230,7 +230,7 @@
       "TOO_LATE": "Troppo tardi per riprenderla qui. L’ufficio può farlo",
       "USED": "Una parte è già stata spostata o usata: {things}. Prima riportala",
       "offline": "Nessuna rete. Riprova quando torna",
-      "unavailable": "L’ufficio non risponde. Riprova",
+      "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
       "other": "Non si è potuta prendere"
     },
     "putThem": "Mettilo qui",
@@ -345,9 +345,9 @@
       "LOT_NOT_SENT": "Una parte è bloccata: prima serve il sì della Qualità. Dillo all’ufficio",
       "NO_LOT_SERIES": "L’ufficio deve prima impostare i numeri di questa sede. Diglielo",
       "offline": "Niente rete. Riprova quando torna",
-      "unavailable": "L’ufficio non risponde. Riprova",
+      "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
       "other": "Non ha funzionato. Dillo all’ufficio"
     }
   },
-  "goesItself": "Ancora nessuna risposta. Parte da solo quando torna la rete. Fino ad allora i numeri restano fermi."
+  "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi."
 }

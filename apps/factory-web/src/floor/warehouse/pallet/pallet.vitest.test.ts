@@ -44,7 +44,7 @@ describe('a pallet between our plants', () => {
     expect(text({ online: false })).toContain('This needs the network')
     // Nobody answered: the numbers are held, and it says what happens.
     const waits = text({ online: false, waits: true })
-    expect(waits).toContain('It goes by itself when the network is back')
+    expect(waits).toContain('it goes by itself when the network is back')
     expect(waits).toContain('inert')
     expect(waits).not.toContain('This needs the network')
     expect(text({}, 'it')).toContain('È arrivato')
