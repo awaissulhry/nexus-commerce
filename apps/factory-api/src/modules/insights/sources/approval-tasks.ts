@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
+import { APPROVALS_RULES_MANAGE, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { events as approvalEvents } from '@nexus/factory-domain/approvals/events'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -28,10 +28,18 @@ import { capped, CHECK_LIMIT, SOURCE_LIMIT, type Source } from './common'
 
 const ROW = { id: true, fingerprint: true, preview: true, kind: true, recordType: true, recordId: true, companyId: true, siteId: true, summary: true, requestedAt: true, dueAt: true, requestedById: true, createdById: true, requestedByWorkerId: true } as const satisfies Prisma.ApprovalTaskSelect
 
+/** The wall between customers for one load of Today: both sources below ask it for the same viewer, it is read once. */
+const walls = new WeakMap<Viewer, ReturnType<typeof customerWall>>()
+function wallOf(db: Reader, viewer: Viewer): ReturnType<typeof customerWall> {
+  const wall = walls.get(viewer) ?? customerWall(db, viewer.actor)
+  walls.set(viewer, wall)
+  return wall
+}
+
 export const approvalTask: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const roles = await approverRolesOf(db, viewer.personId, viewer.now)
-    const found = await db.approvalTask.findMany({ where: { AND: [waitingFor(viewer.actor, viewer.personId, roles), await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
+    const found = await db.approvalTask.findMany({ where: { AND: [waitingFor(viewer.actor, viewer.personId, roles), await wallOf(db, viewer)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     let left: Set<string> | null = null
     const candidates: AttentionCandidate[] = []
@@ -65,7 +73,7 @@ export const approvalTask: Source = async ({ caller, viewer }) =>
 const LEFT_ALONE_MS = 24 * 60 * 60_000
 export const yesAgain: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
-    const found = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING' }, askedBy(viewer.personId), await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT + 1, select: ROW })
+    const found = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING' }, askedBy(viewer.personId), await wallOf(db, viewer)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, CHECK_LIMIT)
     const candidates: AttentionCandidate[] = []
     for (const row of await othersOrders(db, viewer)) {
@@ -156,6 +164,33 @@ async function taskOf(context: RuleContext, taskId: string) {
   })
 }
 
+/**
+ * Nobody can say yes to it: its rule names a role or a person that is not there, asked it, or is kept to other customers. It would wait for ever in
+ * silence, so who asked and who keeps the rules hear it, once, with the request itself. Only who can open what it is about.
+ */
+async function nobodyCan(context: RuleContext, task: NonNullable<Awaited<ReturnType<typeof taskOf>>>, label: string): Promise<Draft[]> {
+  const place = { companyId: task.companyId, ...(task.siteId ? { siteId: task.siteId } : {}) }
+  const drafts: Draft[] = []
+  // Who asked is taken by name: they may be beyond the first people that are read.
+  for (const userId of new Set([...(task.requestedById ? [task.requestedById] : []), ...(await context.people())])) {
+    const reader = await context.reader(userId)
+    if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, APPROVALS_VIEW, place)) continue
+    if (userId !== task.requestedById && !can(reader.actor, APPROVALS_RULES_MANAGE, { companyId: task.companyId })) continue
+    if (!(await reachesSubject(context.tx, reader.actor, task.recordType, task.recordId))) continue
+    drafts.push({
+      userId,
+      category: 'APPROVAL',
+      record: { type: 'ApprovalTask', id: task.id, label },
+      companyId: task.companyId,
+      anchor: `approval:${task.id}`,
+      messageKey: 'notifications.approval.taskNobody',
+      params: { title: task.summary, kind: task.kind, taskId: task.id },
+      actorId: null,
+    })
+  }
+  return drafts
+}
+
 export const APPROVAL_TASK_NOTICES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'insights.approvalTaskAsked',
@@ -167,6 +202,7 @@ export const APPROVAL_TASK_NOTICES: readonly FanOutRule[] = Object.freeze([
       const askers = await askersOfTask(context.tx, task)
       const deciders = await decidersOf(context.tx, context.tenantId, task, task, askers, context.now, task)
       const label = await subjectLabel(context.tx, task)
+      if (deciders.length === 0) return nobodyCan(context, task, label)
       const drafts: Draft[] = []
       for (const decider of deciders) {
         const reader = await context.reader(decider.id)
