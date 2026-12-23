@@ -17,6 +17,7 @@ import type { PartnerDraft, PartnerRule } from './types'
  *
  *   our yes            "We approved your return 4: please send the goods back (by 30 Oct)…"; when nothing comes back: "…send nothing back"
  *   a new day          the last day for the goods moved, while they are still with the customer
+ *   rows changed       our last word about sending is no longer true: "now please send the goods back", or "send nothing back any more"
  *   our no             with the words the office wrote for the customer
  *   cancelled by us    only when they were told to send the goods
  *   keep it            every piece is credited without the goods
@@ -40,7 +41,12 @@ const ROW = {
   statusReason: true,
 } as const
 
+/**
+ * The return under its lock: two events of it are told one after the other, so the second reads what the first told (two boxes received at the
+ * same moment are one "it is here").
+ */
 async function returnOf(tx: CommandTx, id: string) {
+  await tx.$queryRaw`SELECT id FROM "ReturnAuthorisation" WHERE id = ${id}::uuid FOR UPDATE`
   const rma = await tx.returnAuthorisation.findUnique({ where: { id }, select: ROW })
   if (!rma) return null
   const lines = await tx.returnLine.findMany({ where: { returnId: id, removedAt: null }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { outcomeWanted: true, creditWithoutReturn: true, disposition: true, exchangeSize: true, receivedQuantity: true } })
@@ -68,7 +74,13 @@ const dueOf = (rma: Return): { readonly dueAt: string | null } => ({ dueAt: rma.
 /** The last thing the customer was told of this return, of these keys. */
 const lastTold = (tx: CommandTx, returnId: string, keys?: readonly PartnerMessageKey[]) =>
   tx.notification.findFirst({ where: { recordType: RECORD, recordId: returnId, messageKey: { startsWith: 'portal.return.', ...(keys ? { in: [...keys] } : {}) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true, params: true } })
-const TOLD_TO_SEND: readonly PartnerMessageKey[] = ['portal.return.authorised', 'portal.return.new_day']
+const TOLD_TO_SEND: readonly PartnerMessageKey[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
+const TOLD_NOTHING_BACK: readonly PartnerMessageKey[] = ['portal.return.nothing_back', 'portal.return.now_nothing', 'portal.return.keep_it']
+/** Our last word about sending: true "send it", false "send nothing", null: none yet. */
+async function lastWordIsSend(tx: CommandTx, returnId: string): Promise<boolean | null> {
+  const last = await lastTold(tx, returnId, [...TOLD_TO_SEND, ...TOLD_NOTHING_BACK])
+  return last ? (TOLD_TO_SEND as readonly string[]).includes(last.messageKey) : null
+}
 
 /** "It is here" waits until the warehouse can no longer take it back (its own Undo, minutes). */
 export function hereNoticeWaitMs(event: { readonly type: string; readonly occurredAt: string }, now: Date): number {
@@ -105,6 +117,20 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
     },
   },
   {
+    // A row added, taken out or changed: what comes back may be another thing than our last word said. No word yet: our yes, still on its way
+    // to them, reads the rows as they are.
+    name: 'portalNews.returnRowsChanged',
+    events: ['return.lines_changed'],
+    async drafts({ tx }, raw) {
+      const rma = await returnOf(tx, payload<{ returnId: string }>(salesEvents, 'return.lines_changed', raw).returnId)
+      if (rma?.status !== 'AUTHORISED') return []
+      const comesBack = goodsComeBack(rma.lines)
+      const said = await lastWordIsSend(tx, rma.id)
+      if (said === null || said === comesBack) return []
+      return comesBack ? told(rma, 'portal.return.now_send', PORTAL_RETURNS_REQUEST, dueOf(rma)) : told(rma, 'portal.return.now_nothing', PORTAL_RETURNS_REQUEST)
+    },
+  },
+  {
     name: 'portalNews.returnRefused',
     events: ['return.status_changed'],
     async drafts({ tx }, raw) {
@@ -121,7 +147,7 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
       const event = payload<{ returnId: string; from: string; to: string }>(salesEvents, 'return.status_changed', raw)
       if (event.to !== 'CANCELLED' || event.from !== 'AUTHORISED') return []
       const rma = await returnOf(tx, event.returnId)
-      if (rma?.status !== 'CANCELLED' || !(await lastTold(tx, rma.id, TOLD_TO_SEND))) return []
+      if (rma?.status !== 'CANCELLED' || (await lastWordIsSend(tx, rma.id)) !== true) return []
       // Their own cancel is no news to them.
       if (await tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: rma.id, action: 'portalReturns.cancel' }, select: { id: true } })) return []
       return told(rma, 'portal.return.cancelled', PORTAL_RETURNS_REQUEST)
@@ -143,8 +169,8 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
     async drafts({ tx }, raw) {
       const event = payload<{ returnId: string; receiptId: string }>(salesEvents, 'return.received', raw)
       // Said by mistake and taken back, or checked already: then its answer is the news.
-      const receipt = await tx.returnReceipt.findUnique({ where: { id: event.receiptId }, select: { back: { select: { id: true } } } })
       const rma = await returnOf(tx, event.returnId)
+      const receipt = await tx.returnReceipt.findUnique({ where: { id: event.receiptId }, select: { back: { select: { id: true } } } })
       if (!receipt || receipt.back || rma?.status !== 'RECEIVED') return []
       // Several boxes: the first that stands tells it, once.
       return (await lastTold(tx, rma.id, ['portal.return.here'])) ? [] : told(rma, 'portal.return.here', PORTAL_RETURNS_VIEW)
@@ -165,6 +191,12 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
       const last = (before?.params ?? null) as { outcomes?: unknown; sizes?: unknown } | null
       if (last && JSON.stringify([last.outcomes, last.sizes ?? []]) === JSON.stringify([outcomes, sizes])) return []
       return told(rma, 'portal.return.answered', PORTAL_RETURNS_VIEW, { outcomes, sizes })
+    },
+    // "It is here: we look at it now" is over with the answer: it is not in tomorrow's summary.
+    async settles({ tx }, raw) {
+      const event = payload<{ returnId: string; inspected: boolean }>(salesEvents, 'return.decided', raw)
+      if (!event.inspected) return []
+      return (await tx.notification.findMany({ where: { recordType: RECORD, recordId: event.returnId, messageKey: 'portal.return.here', doneAt: null }, select: { id: true } })).map((notice) => notice.id)
     },
   },
 ])
