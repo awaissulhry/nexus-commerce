@@ -144,8 +144,8 @@ interface SendFacts {
 }
 
 /** An account that is not ours in the quote's terms, or in the words of its lines; what the papers in use name already is no news. */
-async function strangeAccountOf(db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, version: { readonly termsText: string | null; readonly paymentTerms: string | null }, lines: readonly { readonly description: string }[]) {
-  const said = { terms: [version.termsText, version.paymentTerms], lines: [lines.map((line) => line.description).join('\n')] }
+async function strangeAccountOf(db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, version: { readonly termsText: string | null; readonly paymentTerms: string | null }, lines: readonly { readonly description: string | null }[]) {
+  const said = { terms: [version.termsText, version.paymentTerms], lines: [lines.map((line) => line.description ?? '').join('\n')] }
   if (!(await strangeAccountIn(db, quote.companyId, [...said.terms, ...said.lines]))) return { terms: null, lines: null }
   const known = await wordsOfLooksInUse(db, quote.companyId, quote.partyId)
   return { terms: await strangeAccountIn(db, quote.companyId, said.terms, known), lines: await strangeAccountIn(db, quote.companyId, said.lines, known) }
