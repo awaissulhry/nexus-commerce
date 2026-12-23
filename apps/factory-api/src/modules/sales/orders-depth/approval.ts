@@ -102,6 +102,7 @@ export async function priceYesOpen(db: Reader, orderId: string): Promise<'WAITS'
 
 const SPLITS_FOLLOWED = 10
 export interface PriceTask {
+  readonly id: string
   readonly status: string
   /** The order it was asked on: this one, or the one it was split from since. */
   readonly recordId: string
@@ -119,9 +120,8 @@ export async function priceTaskOf(db: Reader, orderId: string): Promise<PriceTas
     const first = await db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], select: { requestedAt: true } })
     // Asked before the split: the question, and what became of it since, is about this part too.
     if (first && (until === undefined || first.requestedAt <= until)) {
-      const { requestedAt, ...newest } = await db.approvalTask.findFirstOrThrow({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, recordId: true, withdrawnById: true, decidedAt: true, preview: true, requestedAt: true } })
-      const over = await yesOverAt(db, id)
-      return { ...newest, over: over !== null && over >= (newest.decidedAt ?? requestedAt) }
+      const newest = await db.approvalTask.findFirstOrThrow({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, recordId: true, withdrawnById: true, decidedAt: true, preview: true } })
+      return { ...newest, over: (await yesOverOf(db, id)).has(newest.id) }
     }
     const split: { readonly at: Date; readonly after: unknown } | null = await db.auditLog.findFirst({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: id }, select: { at: true, after: true } })
     const from = ((split?.after ?? {}) as { readonly splitFrom?: unknown }).splitFrom
@@ -133,7 +133,22 @@ export async function priceTaskOf(db: Reader, orderId: string): Promise<PriceTas
 }
 const ON_ORDER = { kind: 'SALES_ORDER', recordType: 'SalesOrder' } as const
 
-const yesOverAt = async (db: Reader, orderId: string): Promise<Date | null> => (await db.auditLog.findFirst({ where: { action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true } }))?.at ?? null
+/**
+ * Nobody has to say yes any more to what this question asked, or to what was refused: what is asked later is a new question. The mark names the very
+ * question it ends. Its row is written when the press ends, so within the press it is kept beside its transaction.
+ */
+export function priceYesOverInCommand(tools: CommandTools, input: { readonly task: PriceTask; readonly companyId: string; readonly byOrderId: string }): void {
+  tools.audit({ action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: input.task.recordId, companyId: input.companyId, after: { taskId: input.task.id, by: input.byOrderId } })
+  OVER_IN_PRESS.set(tools.tx, new Set([...(OVER_IN_PRESS.get(tools.tx) ?? []), input.task.id]))
+}
+const OVER_IN_PRESS = new WeakMap<object, ReadonlySet<string>>()
+
+/** The questions on this order that are over. */
+async function yesOverOf(db: Reader, orderId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.auditLog.findMany({ where: { action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: orderId }, select: { after: true } })
+  const ids = rows.map((row) => ((row.after ?? {}) as { readonly taskId?: unknown }).taskId).filter((id): id is string => typeof id === 'string')
+  return new Set([...ids, ...(OVER_IN_PRESS.get(db) ?? [])])
+}
 
 /**
  * When the question began that waits now, or got a no: the first request since the last yes, or since nobody had to be asked any more. What was
@@ -142,10 +157,10 @@ const yesOverAt = async (db: Reader, orderId: string): Promise<Date | null> => (
 export async function openYesSince(db: Reader, orderId: string): Promise<Date | null> {
   const task = await priceTaskOf(db, orderId)
   if (!task) return null
-  const over = await yesOverAt(db, task.recordId)
+  const over = await yesOverOf(db, task.recordId)
   let since: Date | null = null
-  for (const one of await db.approvalTask.findMany({ where: { ...ON_ORDER, recordId: task.recordId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, requestedAt: true } })) {
-    if (one.status === 'APPROVED' || (over !== null && one.requestedAt <= over)) break
+  for (const one of await db.approvalTask.findMany({ where: { ...ON_ORDER, recordId: task.recordId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, requestedAt: true } })) {
+    if (one.status === 'APPROVED' || over.has(one.id)) break
     since = one.requestedAt
   }
   return since

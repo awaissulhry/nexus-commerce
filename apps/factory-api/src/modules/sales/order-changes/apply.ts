@@ -170,9 +170,10 @@ const valueOf = (marked: unknown): unknown => (isMarkedJson(marked) ? marked.val
 /**
  * Our second person said yes to the sum (or nobody is asked about it any more): the money of the changes that waited for it is asked now. The extra
  * deposit on what the order grew by and still is above, as the office asked it: a sum that is more than that by now, or a day that has passed, is
- * asked as usual. And the payment steps are made again for the total of today. Nothing waited: nothing happens.
+ * asked as usual. And the payment steps are made again for the total of today. Nothing waited: nothing happens. `wholeAsked`: a deposit on the whole
+ * order was asked just now, so what waited is in it: it is not asked a second time.
  */
-export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId: string): Promise<void> {
+export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId: string, wholeAsked = false): Promise<void> {
   const { tx } = tools
   await lockStepRequests(tools, orderId)
   await lockOrder(tx, orderId)
@@ -188,8 +189,8 @@ export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId:
     const grown = Math.min(grossNow - Number(valueOf(waited.at(-1)!.grossBefore) ?? order.grossAmount), waited.reduce((sum, row) => sum + Number(valueOf(row.growth) ?? 0), 0))
     const asked = stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, businessDate(tools.now))
     // A kind of deposit that was switched off meanwhile is not asked, and never stands in the way of the yes: who wanted it hears it.
-    const off = grown > 0 && asked && (asked.kind ?? (await orderDepositOf(tools, order)).kind) === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(tx, tenantOf(tools), order.companyId)).on
-    const depositRequestId = off ? null : await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked })
+    const off = !wholeAsked && grown > 0 && asked && (asked.kind ?? (await orderDepositOf(tools, order)).kind) === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(tx, tenantOf(tools), order.companyId)).on
+    const depositRequestId = off || wholeAsked ? null : await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked })
     if (off && since[0]!.actorId) tools.emit({ type: 'sales_order.price_not_asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, what: 'DEPOSIT', setById: since[0]!.actorId, partyId: order.partyId } })
     tools.audit({ action: DEPOSIT_OUT_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
   }
