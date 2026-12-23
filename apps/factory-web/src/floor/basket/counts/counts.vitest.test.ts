@@ -7,7 +7,9 @@ import { garmentsHere, myNextOf } from '../model'
 import { takeStart, wishStart } from '../start-next'
 import { correctDoor } from './correct-door'
 import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld } from './model'
-import { pieceCallOf, tellPiece, tellWords } from './tell'
+import { ApiError } from '../../../lib/api/errors'
+import { NOTE_MAX } from '../../tasks/help/model'
+import { joinTold, pieceCallOf, tellPiece, tellWords, wordsAdded } from './tell'
 
 /** A basket's counts on the phone, the first card of the home and its Start. Made-up baskets. */
 
@@ -142,18 +144,66 @@ describe('nothing in the basket is good: it stays, and the team leader is told w
     expect(tellWords('Torn', 'Torn')).toBe('Torn')
   })
 
-  it('no report is sent, so the basket does not go on; with no network the call is kept on the phone', async () => {
+  /** The office as the phone meets it: its call types, what it answers a call, and what was asked of it. */
+  const office = (over: { readonly raised?: object; readonly raise?: () => never; readonly details?: () => object } = {}) => {
+    const asked: { method: string; path: string; body?: unknown }[] = []
     const kept: { kind: string; payload: unknown }[] = []
-    const queue = { enqueue: async (kind: string, payload: unknown) => (kept.push({ kind, payload }), { clientEventId: 'c-1' }) }
-    const none = await tellPiece({ api: {} as never, queue: queue as never, online: false, deviceId: null, read: READ, note: 'Torn' })
-    expect(none).toEqual({ kind: 'noCall' })
-    expect(kept).toEqual([])
+    const types = { station: null, tiles: [{ type: { id: 't-damaged', kind: 'QUALITY', code: 'DAMAGED', labelIt: 'x', labelEn: 'x', labelI18n: {}, icon: null, colour: null }, open: null }], open: [] }
+    const api = {
+      get: async (path: string) => (path === '/auth/csrf' ? {} : types),
+      request: async (method: string, path: string, options: { body?: unknown }) => {
+        asked.push({ method, path, body: options.body })
+        if (path.endsWith('/details')) return (over.details ?? (() => ({})))()
+        return over.raise ? over.raise() : { call: { id: 'call-1', status: 'SENT', note: null, bundle: { id: 'b-1', code: 'BN-1' } }, existing: false, ...over.raised }
+      },
+    }
+    return { asked, kept, tell: (note: string, online = true) => tellPiece({ api: api as never, queue: { enqueue: async (kind: string, payload: unknown) => (kept.push({ kind, payload }), { clientEventId: 'c-1' }) } as never, online, deviceId: null, read: READ, note }) }
+  }
+
+  it('told: the office has the call with the reason; no report is sent, so the basket does not go on', async () => {
+    const here = office()
+    expect(await here.tell('Cannot be used: Torn')).toEqual({ kind: 'told' })
+    expect(here.asked).toEqual([{ method: 'POST', path: '/production/calls/station', body: expect.objectContaining({ typeId: 't-damaged', bundleId: 'b-1', note: 'Cannot be used: Torn' }) }])
+  })
+
+  it('the office does not answer, or is busy: the call is kept on the phone and is never called told', async () => {
+    const gone = office({ raise: () => { throw new ApiError('unavailable', 503, 'network', 'no answer') } })
+    expect(await gone.tell('Torn')).toEqual({ kind: 'saved', clientEventId: 'c-1' })
+    expect(gone.kept).toEqual([{ kind: 'andon.call.send', payload: expect.objectContaining({ bundleId: 'b-1', note: 'Torn' }) }])
+  })
+
+  it('a site that cannot call anybody says so and keeps nothing', async () => {
+    const here = office()
+    expect(await here.tell('Torn', false)).toEqual({ kind: 'noCall' })
+    expect(here.kept).toEqual([])
+  })
+
+  it('a call for this basket stands open already: the new reason goes onto it; when it cannot, nobody reads "told"', async () => {
+    const open = { call: { id: 'call-old', status: 'SEEN', note: 'Cannot be used: Zip', bundle: { id: 'b-1', code: 'BN-1' } }, existing: true }
+    const added = office({ raised: open, details: () => { throw new ApiError('conflict', 409, 'conflict', 'x') } })
+    expect(await added.tell('Cannot be used: Torn')).toEqual({ kind: 'notAdded' })
+    expect(added.asked.at(-1)).toEqual({ method: 'POST', path: '/production/calls/station/call-old/details', body: { note: 'Cannot be used: Zip + Cannot be used: Torn' } })
+    // The same reason again adds nothing.
+    const same = office({ raised: open })
+    expect(await same.tell('Cannot be used: Zip')).toEqual({ kind: 'told' })
+    expect(same.asked).toHaveLength(1)
+  })
+
+  it('the new words are never the part that is cut', () => {
+    expect(wordsAdded(null, 'Torn')).toBe('Torn')
+    const full = wordsAdded('a'.repeat(NOTE_MAX), 'Torn')
+    expect([full.length, full.endsWith(' + Torn')]).toEqual([NOTE_MAX, true])
+  })
+
+  it('three torn and two to repair: both are said, each with its number', () => {
+    expect(joinTold([{ count: 3, inEnglish: 'Cannot be used: Torn', asTapped: 'Torn' }, { count: 2, inEnglish: 'To repair: Seam', asTapped: 'Seam' }])).toEqual({ inEnglish: '3 × Cannot be used: Torn; 2 × To repair: Seam', asTapped: '3 × Torn; 2 × Seam' })
+    expect(joinTold([{ count: null, inEnglish: 'Torn', asTapped: 'Torn' }]).inEnglish).toBe('Torn')
   })
 
   it('three languages say it, the basket "stays here" in each', () => {
     for (const locale of FLOOR_LOCALES) {
       const words = messagesFor(locale, ['floor-counts'])['floor-counts']!
-      for (const key of ['one.title', 'one.stays', 'one.repair', 'one.bad', 'one.noCall', 'toMeasure', 'sendNone']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['one.title', 'one.stays', 'one.repair', 'one.bad', 'one.noCall', 'one.saved', 'one.notAdded', 'toMeasure', 'sendNone']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
   })
 })

@@ -1,4 +1,5 @@
 import { looksLikeAppPassword, MAIL_REFUSALS, mailboxAddressOf, mailboxServerOf, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
+import { canLookForReturned } from '@nexus/factory-domain/email/returned'
 import type { IntegrationAccount, IntegrationProvider } from '../api'
 import type { MailboxState, NotGoneMail, Waited } from './api'
 
@@ -127,8 +128,13 @@ export interface MailboxDraft {
   readonly password: string
   readonly host: string
   readonly port: MailboxPort
+  /** "Look for mails that came back" (asked only where the app can). */
+  readonly returned: boolean
 }
-export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', password: '', host: '', port: 465 }
+export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', password: '', host: '', port: 465, returned: true }
+
+/** Can the app look for mails that came back there? (The practice mailbox always.) */
+export const canAskReturned = (draft: Pick<MailboxDraft, 'service'>, mode: MailboxState['mode']): boolean => mode === 'FAKE' || canLookForReturned(draft.service)
 
 export type DraftProblems = Partial<Record<'address' | 'password' | 'host', string>>
 
@@ -161,11 +167,14 @@ export function firstNames(names: readonly string[], most = 3): { readonly shown
 
 // ---- the mails that did not go ----------------------------------------------------------------------------------------------------------
 
+/** Why it came back, as a key under `why`: a wrong address that nobody blocked says so. */
+export const backKey = (mail: { readonly back: string | null; readonly blocked: boolean }): string => `back.${mail.back === 'WRONG_ADDRESS' && !mail.blocked ? 'WRONG_NOT_BLOCKED' : mail.back}`
+
 /** Why it did not reach anybody, as a key under `why`. */
-export function whyKey(mail: Pick<NotGoneMail, 'status' | 'code' | 'waitingFor'>): string {
+export function whyKey(mail: Pick<NotGoneMail, 'status' | 'code' | 'waitingFor' | 'back' | 'blocked'>): string {
   if (mail.waitingFor) return `waits.${mail.waitingFor}`
-  if (mail.status === 'BOUNCED') return 'cameBack'
   if (mail.status === 'COMPLAINED') return 'complained'
+  if (mail.back) return backKey(mail)
   return mail.code ? `code.${mail.code}` : 'unknown'
 }
 /** A person must read first that it may arrive twice. */

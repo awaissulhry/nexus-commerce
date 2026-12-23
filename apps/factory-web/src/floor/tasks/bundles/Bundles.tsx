@@ -71,7 +71,7 @@ type Done =
   | { kind: 'split'; parentCode: string; childId: string; ticket: TicketContent; printProblem: string | null; quantity: number; reason: SplitReason; live: number }
 
 /** B-W2a-75: the split step: how many come off, why; the garments still in the bundle once the work order is read. */
-type Split = { quantity: number | null; reason: SplitReason | null; live: number | null; reading: boolean }
+type Split = { quantity: number | null; reason: SplitReason | null; live: number | null; reading: boolean; /** Asked only of a bundle with labels on some garments: how many of these have theirs. */ asksLabels?: boolean; labelled?: number | null }
 
 const cellLabel = (cell: { colourwayCode: string; size: string }) => `${cell.colourwayCode} ${cell.size}`
 
@@ -465,13 +465,15 @@ export function FloorBundles() {
 
   const confirmSplit = useCallback(async () => {
     if (screen.kind !== 'bundle' || screen.stage !== 'split' || !card || screen.busy || !online || !screen.split) return
-    const { quantity, reason, live } = screen.split
-    if (quantity === null || reason === null || quantity < 1 || (live !== null && quantity > splitMax(live))) return
+    const { quantity, reason, live, asksLabels, labelled } = screen.split
+    if (quantity === null || reason === null || quantity < 1 || (live !== null && quantity > splitMax(live)) || (asksLabels && labelled == null)) return
     const current = screen
     setScreen({ ...current, busy: true, problem: null })
-    const answer = await splitBundle(api, card.value.bundle.id, { quantity, reason, language: store.locale === 'en' ? 'en' : 'it' }, current.writeKey)
+    const answer = await splitBundle(api, card.value.bundle.id, { quantity, reason, language: store.locale === 'en' ? 'en' : 'it', asksLabels: true, ...(asksLabels && labelled != null ? { labelled } : {}) }, current.writeKey)
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void store.sessionEnded()
+      // One number more, and only here: some garments of the bundle have their label and some have none.
+      if (answer.problem.kind === 'refused' && answer.problem.code === 'LABELS_AT_SPLIT' && !asksLabels) return setScreen({ ...current, busy: false, writeKey: newIdempotencyKey(), split: { ...current.split!, asksLabels: true, labelled: null } })
       feedback('error')
       return setScreen({ ...current, busy: false, problem: answer.problem, writeKey: newIdempotencyKey() })
     }
@@ -564,6 +566,9 @@ export function FloorBundles() {
         return void openSplit()
       case 'splitQuantity':
         if (screen.kind === 'bundle' && screen.split) setScreen({ ...screen, split: { ...screen.split, quantity: action.value } })
+        return
+      case 'splitLabelled':
+        if (screen.kind === 'bundle' && screen.split) setScreen({ ...screen, problem: null, split: { ...screen.split, labelled: action.value } })
         return
       case 'splitReason':
         if (screen.kind === 'bundle' && screen.split) setScreen({ ...screen, split: { ...screen.split, reason: action.reason } })

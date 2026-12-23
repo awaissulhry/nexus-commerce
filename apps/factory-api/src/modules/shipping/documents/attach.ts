@@ -37,8 +37,8 @@ export function attachStateProblem(status: ShipmentStatus): string | null {
   return status === 'CANCELLED' ? 'The shipment is cancelled: its documents travel nowhere.' : 'The shipment is a DRAFT: its documents are attached once it is packed (its lines can still change).'
 }
 
-/** The copy's file name: the document's title (a DDT number holds a slash, which a file name may not). */
-const copyName = (document: ShipmentDocument): string => `${documentTitle(document).replace(/[\\/]/g, '-')}.pdf`
+/** The copy's file name: the document's title, the delivery note called as the customer calls it (its number holds a slash, which a file name may not). */
+const copyName = (document: ShipmentDocument, language: string | undefined): string => `${documentTitle(document, document.kind === 'DDT' && language === 'it' ? 'it' : 'en').replace(/[\\/]/g, '-')}.pdf`
 
 /** The command found nothing to copy or keep longer: it writes nothing (and so audits nothing). */
 class NothingToAttach extends Error {}
@@ -66,7 +66,7 @@ export async function attachDocuments(
       recordType: 'Shipment',
       recordId: shipment.id,
       kind: 'DOCUMENT',
-      originalName: copyName(document),
+      originalName: copyName(document, before.order?.language),
       visibility: ['PARTNER', 'LINK'],
       partyId: shipment.partyId,
       retainUntil,

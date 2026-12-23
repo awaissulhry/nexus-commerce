@@ -62,6 +62,19 @@ describe('the standard label of a product', () => {
     expect(words(view({ asks: askLines(ASKS, '/w/SEED', 'style-1', every) }, 'it'))).not.toMatch(/ask\.|do\.|\{\w+\}/)
   })
 
+  it('in a list of the page everything is a line of that list: the missing label first, each other thing once, with one button', () => {
+    const html = words(view({ line: 'This order was started without a garment label.', asks: askLines(ASKS.filter((ask) => ask.kind !== 'PAPER'), '/w/SEED', 'style-1', every), fillFailed: true }))
+    expect(html.startsWith('<li')).toBe(true)
+    expect(html).not.toMatch(/<ul|To print and release, it also needs/)
+    const lines = html.split('</li>').filter(Boolean)
+    expect(lines).toHaveLength(6)
+    expect(lines[0]).toContain('This order was started without a garment label.')
+    for (const line of lines) expect(line.match(/<button|<a /g) ?? [], line).toHaveLength(1)
+    // An act that did not go is said on its own line.
+    expect(lines[1]).toContain('The measures were not written.')
+    expect(words(view({ may: false, line: 'No label.' }))).toMatch(/^<li[^>]*>.*No label\..*Who keeps the labels makes it/)
+  })
+
   it('says in which languages it prints and why; what the law of the country may ask is the person\'s own choice', () => {
     const languages = { print: ['en', 'it'], from: 'PAPERS', added: [{ language: 'it', country: 'IT' }], law: [{ language: 'de', country: 'DE' }] }
     const html = words(view({ languages, extra: new Set() }))

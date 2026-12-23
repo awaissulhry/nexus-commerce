@@ -41,7 +41,7 @@ export interface QualityCheckModel {
   /** Who signs. */
   readonly signer: string
   /** "Make the standard label" of a product, drawn beside the wait that names it. */
-  readonly labelAct?: ((styleId: string) => ReactNode) | undefined
+  readonly labelAct?: ((styleId: string, line: ReactNode) => ReactNode) | undefined
   /** The labels that released garments still need (record-panels/labels-owed); nothing to say draws nothing. */
   readonly labelsOwed?: ReactNode
   /** What this reader may put right for a label that cannot print. */

@@ -146,9 +146,12 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   const expectedNumber = await caller.withClient((client) => expectedDdtNumber(client, shipment.companyId, draft.documentDate))
   // B-OP-032: never a draft of a Nexus DDT for goods that left with a paper one.
   const elsewhere = await caller.withClient((client) => madeElsewhereWords(client, shipment.id))
+  // What stops the note for the whole stops its preview too.
+  const waits = await caller.withClient(async (client) => wholeHeld(await piecesAskedOf(client, shipment.id)))
   const all: Issue[] = [
     ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
     ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), message: PART_WORDS.PARTS_LEFT.en }] : []),
+    ...(waits ? [{ path: partRefusalPath(waits), message: PART_WORDS[waits].en }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),

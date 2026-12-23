@@ -108,7 +108,7 @@ const lockPlanRow = (tx: Tools['tx'], planId: string) => tx.$queryRaw`SELECT 1 F
 
 function notDraft(row: VersionDbRow): PlanRefusedError {
   return row.status === 'APPROVED'
-    ? new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is approved: it is frozen with its checks (QHS-016). Draft a new version to change it.`)
+    ? new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is approved: it is frozen with its checks. Draft a new version to change it.`)
     : new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is retired: a retired version never changes.`)
 }
 

@@ -147,3 +147,21 @@ export function labelZpl(label: LaidOutLabel, stock: LabelStock, copies = 1): st
   commands.push(`^PQ${copies}`, '^XZ')
   return `${commands.join('\n')}\n`
 }
+
+/**
+ * Body data of one person on a label (a garment made to measure): marked in the print, so that no page reads it back from a print job. A comment
+ * to the printer (^FX), which prints it as it is. A text never starts a command (zplText), so nothing typed ends the mark.
+ */
+const BODY_DATA = '^FXbody data^FS'
+const BODY_DATA_END = '^FXend of body data^FS'
+export const asBodyData = (commands: readonly string[]): string[] => [BODY_DATA, ...commands, BODY_DATA_END]
+/** A label as a page shows it: "---" in the place of a person's measures. */
+export const withoutBodyData = (zpl: string): string =>
+  zpl
+    .split(BODY_DATA)
+    .map((part, index) => {
+      if (index === 0) return part
+      const end = part.includes(BODY_DATA_END) ? part.indexOf(BODY_DATA_END) : part.length
+      return `${part.slice(0, end).replace(/\^FD[\s\S]*?\^FS/g, '^FD---^FS')}${part.slice(end)}`
+    })
+    .join(BODY_DATA)

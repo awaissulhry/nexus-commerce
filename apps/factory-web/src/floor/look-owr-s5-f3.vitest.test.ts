@@ -67,7 +67,7 @@ describe('row 12 (look18 N2) — Who has what and Give to…: a person at work o
 
   it('both lists draw "Another team\'s basket" in the place of "Free" (en / it / ur), never a code', () => {
     // S5 N25 (pin moved): both lists draw ONE part, PersonChips (leader/view/parts.tsx).
-    expect(src('./leader/view/parts.tsx')).toContain("{person.elsewhere ? <ToneChip tone=\"slate\">{tb('give.elsewhere')}</ToneChip> : null}")
+    expect(src('./leader/view/parts.tsx')).toMatch(/person\.elsewhere \? \(\s*<ToneChip tone="slate" className="is-words">\s*\{tb\('give\.elsewhere'\)\}/)
     for (const view of ['./leader/view/LeaderHomeView.tsx', './leader/view/GiveWindowView.tsx']) expect(src(view)).toContain('<PersonChips person={person} />')
     const words = (lang: string) => JSON.parse(readFileSync(new URL(`../../messages/${lang}/floor-basket.json`, import.meta.url), 'utf8')).give.elsewhere
     expect([words('en'), words('it'), words('ur')]).toEqual(["Another team's basket", "Cesto di un'altra squadra", 'دوسری ٹیم کی ٹوکری'])

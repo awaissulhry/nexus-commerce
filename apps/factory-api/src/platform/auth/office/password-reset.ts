@@ -100,8 +100,8 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
 /**
  * May a password link go by mail alone to a person WITHOUT an authenticator? The factory's own mailbox keeps what it sent, so whoever opens it
  * could ask for the link, read it and come in as that person: then no, and their office helps with a link and a told code
- * (users/sign-in-link.ts). Yes for an Owner whom nobody could help: no other active Owner with an authenticator (which that help asks for) is
- * there, so nobody is ever locked out.
+ * (users/sign-in-link.ts). Yes for an Owner whom nobody in the app could help: no other active Owner with an authenticator (which that help
+ * asks for) is there. When even that help is only on paper, the server machine gives the way back (admin/first-company).
  */
 async function linkIsEnough(auth: OfficeAuth, tenantId: string, userId: string): Promise<boolean> {
   if (!(await auth.mailLeavesCopy(tenantId))) return true
@@ -172,6 +172,7 @@ export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyReq
         usedAt: true,
         expiresAt: true,
         codeHash: true,
+        kind: true,
         user: { select: { status: true, email: true, displayName: true, audience: true, tenant: { select: { status: true } } } },
       },
     }),
@@ -186,7 +187,7 @@ export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyReq
   if (reset.codeHash !== null) await proveCode(auth, request, token, { id: reset.id, codeHash: reset.codeHash }, body.code)
   const passwordHash = await hashPassword(body.password)
 
-  await auth.command(auth.contextFor(request, token.tenantId, token.userId), { name: 'auth.passwordReset', input: { resetId: reset.id } }, async ({ tx, now: at, audit }) => {
+  await auth.command(auth.contextFor(request, token.tenantId, token.userId), { name: 'auth.passwordReset', input: { resetId: reset.id } }, async ({ tx, now: at, audit, emit }) => {
     const { count } = await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null, expiresAt: { gt: at } }, data: { usedAt: at } })
     if (count !== 1) throw new NotFoundError(INVALID)
     const changed = await tx.user.updateMany({
@@ -198,6 +199,8 @@ export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyReq
     const ended = await endSessions(tx, { userId: token.userId, now: at, reason: 'PASSWORD_CHANGED' })
     audit({ recordType: 'User', recordId: token.userId, after: { passwordChangedAt: toUtcIso(at), sessionsEnded: ended } })
     audit({ action: 'auth.passwordResetUsed', recordType: 'PasswordReset', recordId: reset.id, after: { usedAt: toUtcIso(at) } })
+    // A password that a sign-in asked for came after the old one: no link, nothing to tell.
+    if (reset.kind === 'REQUESTED') emit({ type: 'user.password_by_link', subject: token.userId, companyId: null, payload: { userId: token.userId } })
     return null
   })
   return { status: 'password_set' }

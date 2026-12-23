@@ -4,8 +4,8 @@ import { requireStepUp } from '../../auth/office/account'
 import { officeAuthOf } from '../../auth/sessions/office-auth'
 import { processSecrets } from '../../secrets/service'
 import { processEmail } from '../../email-out/service'
-import { connectMailbox, disconnectMailbox, readMailbox, setDailyLimit, testMailboxAgain } from '../../email-out/mailbox/connect'
-import { connectMailboxContract, disconnectMailboxContract, mailboxLimitContract, readMailboxContract, testMailboxContract, waitedContract } from '../../email-out/mailbox/contract'
+import { connectMailbox, disconnectMailbox, readMailbox, setDailyLimit, setReturned, testMailboxAgain } from '../../email-out/mailbox/connect'
+import { connectMailboxContract, disconnectMailboxContract, mailboxLimitContract, mailboxReturnedContract, readMailboxContract, testMailboxContract, waitedContract } from '../../email-out/mailbox/contract'
 import { manifest } from './manifest'
 import { whatWaited } from '../../email-out/mailbox/waited'
 
@@ -17,6 +17,7 @@ import { whatWaited } from '../../email-out/mailbox/waited'
  *   POST /integrations/mailbox/test         the test mail again
  *   POST /integrations/mailbox/disconnect   the key is deleted
  *   PUT  /integrations/mailbox/limit        the most mails in 24 hours
+ *   PUT  /integrations/mailbox/returned     look for mails that came back, or not
  * The work is platform/email-out/mailbox. Pause and go on are the account's: POST /integrations/accounts/:accountId/{pause,resume}.
  */
 
@@ -41,4 +42,10 @@ export default defineRoutes('admin-mailbox', manifest, async (app) => {
   })
 
   app.put('/integrations/mailbox/limit', { schema: mailboxLimitContract }, async (request) => setDailyLimit(processEmail(), request, request.body, idempotencyKeyFrom(request)))
+
+  app.put('/integrations/mailbox/returned', { schema: mailboxReturnedContract }, async (request) => {
+    // On: the app reads something from then on. Off is one press.
+    if (request.body.on) requireStepUp(officeAuthOf(app), request)
+    return setReturned(processEmail(), request, request.body, idempotencyKeyFrom(request))
+  })
 })

@@ -284,6 +284,9 @@ export const splitBundleContract = defineContract({
     /** Why (the floor's reason tiles): rework, a recut, a hold. */
     reason: z.enum(SPLIT_REASONS),
     note: z.string().trim().min(1).max(200).optional(),
+    /** How many of them have their garment label: asked with 409 LABELS_AT_SPLIT where some of the bundle have it and some not, of a page that can ask (`asksLabels`). */
+    labelled: z.number().int().min(0).max(MAX_BUNDLE_SIZE).optional(),
+    asksLabels: z.boolean().optional(),
     /** The floor queue's id for this event (A1 §3.8): a resend under any key answers the bundle it made. */
     clientEventId: z.string().trim().min(1).max(80).optional(),
     /** The ticket's code from the tablet's own BUNDLE block (a ticket printed offline); only with clientEventId. */

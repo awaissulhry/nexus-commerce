@@ -48,7 +48,7 @@ export const forwardContract = defineContract({
       forwardedWithoutLabel: z.boolean(),
       version: z.number().int(),
       /** What became of the new labels (null: this press printed none): those that did not come out, and why. */
-      newLabels: output({ ...newLabels, problem: z.string().nullable() }).nullable(),
+      newLabels: output({ ...newLabels, problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable() }).nullable(),
     }),
   },
 })
@@ -74,6 +74,8 @@ const legView = output({
   arrivedAt: instant().nullable(),
   forwardedAt: instant().nullable(),
   forwardedWithoutLabel: z.boolean(),
+  /** The customer fetched the box at our warehouse: who took it, and the plate. */
+  takenBy: output({ name: z.string(), plate: z.string().nullable() }).nullable(),
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
   /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
   paymentDue: z.boolean(),

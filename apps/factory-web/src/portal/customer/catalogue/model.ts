@@ -1,3 +1,4 @@
+import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 import type { Locale } from '../../../lib/i18n/locales'
 import { isRange, type CataloguePicture, type RangeFilter, type StyleCard } from './api'
 import { storeUrl } from '../../../record-panels/store'
@@ -159,3 +160,5 @@ export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, s
 import { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind } from '@nexus/factory-domain/product/portal-designs/rules'
 export { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind }
 
+/** The sizes a card says: "sizes 48–56", or "one size" (never the code of a scale with one). */
+export const sizesWords = (range: string): [string, Readonly<Record<string, string>>] => (isOneSize(range) ? ['list.oneSize', {}] : ['list.sizes', { range }])

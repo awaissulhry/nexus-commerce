@@ -9,7 +9,6 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { TECHNICIAN_MAIL } from '../../connections/home/model'
 import { cellOf } from '../../shared/view/cells'
 import { ListKeysHelp } from '../../shared/view/parts'
 import type { Attention, AttentionItem } from '../api'
@@ -35,8 +34,6 @@ export function attentionWords(item: AttentionItem, t: Translate, locale: Locale
   }
 }
 
-/** Where it is repaired: a mail domain's records stand on the technician's page of Connections. */
-const fixOf = (item: AttentionItem): string => (item.kind === 'mailDomain' ? TECHNICIAN_MAIL : item.href)
 const rowId = (item: AttentionItem) => `${item.kind}:${item.href}:${item.subject ?? ''}`
 
 export function attentionColumns(ctx: { t: Translate; locale: Locale; prefix: string }): ColDef<AttentionItem>[] {
@@ -65,7 +62,7 @@ export function attentionColumns(ctx: { t: Translate; locale: Locale; prefix: st
       primary: {
         id: 'fix',
         label: t('sec.attention.fix'),
-        href: (item: AttentionItem) => `${prefix}${fixOf(item)}`,
+        href: (item: AttentionItem) => `${prefix}${item.href}`,
         ariaLabel: (item: AttentionItem) => `${t('sec.attention.fix')} ${attentionWords(item, t, locale)}`,
       },
     }),
@@ -122,7 +119,7 @@ function Section({ attention, prefix, onRetry, onOpen }: { attention: Read<Atten
               rowId={rowId}
               columns={columns}
               count={t('sec.attention.count', { count: value!.items.length })}
-              onOpen={(item) => onOpen?.(`${prefix}${fixOf(item)}`)}
+              onOpen={(item) => onOpen?.(`${prefix}${item.href}`)}
               onHelp={() => setHelp(true)}
               state={value!.items.length === 0 ? <EmptyState title={t('sec.attention.empty')} /> : undefined}
             />

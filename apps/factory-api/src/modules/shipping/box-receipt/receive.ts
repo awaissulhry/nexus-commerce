@@ -39,6 +39,8 @@ import { noBox, receiptEventsOf } from './store'
  *   the last box   in the same transaction: the shipment arrives at our warehouse (../warehouse-leg arriveInCommand) or is DELIVERED
  *                  (../own-transport recordWholeStatus) — the very writes of "It arrived at the warehouse" and of a status typed by
  *                  hand, so the order, the notices and the payment days follow as today
+ *   by a scan      a box marks itself when its code is scanned, except the one that would end the delivery: that one waits for a press. Asked
+ *                  here, behind the shipment's row: of two people who scan the last two boxes at one moment, one is marked and one waits
  *   undo           an "undone" event of the parcel; its status is the carrier's last word. Once the boxes delivered the shipment, the
  *                  delivery is undone first (POST …/undo-delivered, ../undo), which opens the last box again — but the person whose own
  *                  press made the delivery takes box and delivery back together, for a minute (ownLastPress): what follows a delivery
@@ -99,7 +101,7 @@ async function boxEvent(tools: CommandTools, current: ShipmentHeader, person: Bo
 const recorded = (tools: CommandTools, current: ShipmentHeader, events: number, status: TrackingStatus): void =>
   tools.emit({ type: 'shipment.tracking_recorded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, events, status, source: 'MANUAL', partyId: current.partyId } })
 
-export async function receiveInCommand(tools: CommandTools, current: ShipmentHeader, parcelId: string | null, person: BoxPerson): Promise<{ readonly received: number; readonly moved: 'ARRIVE' | 'DELIVER' | null }> {
+export async function receiveInCommand(tools: CommandTools, current: ShipmentHeader, parcelId: string | null, person: BoxPerson, options: { readonly byScan?: boolean } = {}): Promise<{ readonly received: number; readonly moved: 'ARRIVE' | 'DELIVER' | null }> {
   const { parcels, leg, facts, receipts } = await boxFactsOf(tools, current, person)
   const asked = parcelId === null ? parcels : parcels.filter((parcel) => parcel.id === parcelId)
   if (asked.length === 0) throw noBox()
@@ -107,6 +109,8 @@ export async function receiveInCommand(tools: CommandTools, current: ShipmentHea
   const open = asked.filter((parcel) => !receipts.has(parcel.id))
   const move = moveOfAllReceived({ status: current.status, transportBy: current.transportBy, leg, boxes: parcels.length, received: receipts.size + open.length })
   if (open.length === 0 && move === null) throw new NothingChanged()
+  // The box that ends the delivery is never marked by itself: a link to its page is not a hand on the box, and the days to pay start.
+  if (options.byScan && move !== null) throw new NothingChanged()
 
   const locale = await companyLocale(tools, current.companyId)
   for (const box of open) {

@@ -1,8 +1,8 @@
 import type { AdapterAccount } from '@nexus/factory-domain/ports/provider'
-import { visitMsOf } from '../../adapters/mailbox/mailbox'
+import { RETURNED_VISIT_MS, visitMsOf } from '../../adapters/mailbox/mailbox'
 import type { CommandCaller } from '../../core/command'
 import { gatewayAccount, ProviderError, type Gateway } from '../gateway/gateway'
-import type { IdentityState, MailAdapter, MailboxAdapter, MailboxKey, OutgoingMail, SentMail } from './port'
+import type { IdentityState, MailAdapter, MailboxAdapter, MailboxKey, OutgoingMail, ReturnedAsk, ReturnedLetters, SentMail } from './port'
 
 /**
  * The mail store behind the gateway (plan A1 §4; Commerce hard rule 4 for the factory): each operation is ONE gateway
@@ -12,6 +12,7 @@ import type { IdentityState, MailAdapter, MailboxAdapter, MailboxKey, OutgoingMa
  *
  *   mail.send   mail.create_identity   mail.get_identity
  *   mail.test   mail.check   the factory's own mailbox (provider MAILBOX): a test mail, a sign-in without a mail
+ *   mail.returned            the same: which of our mails came back (its row in the ledger: how many letters, never which)
  *
  * The ledger keeps the mail's id, template, number of recipients and size, never an address, a subject or a text.
  */
@@ -25,6 +26,8 @@ export interface MailAdapters {
   readonly fakeMailbox: MailboxAdapter | null
 }
 
+/** The ledger's name of a look into the mailbox: every one has its row. */
+export const RETURNED_OPERATION = 'mail.returned'
 /** A mail waits this long for its turn in the mailbox's rate limit (some links sent in one press). */
 const MAILBOX_TURN_MS = 15_000
 /** The gateway waits a little longer than the visit itself, so that the visit says whether the mail was given. */
@@ -38,6 +41,8 @@ export interface MailStorage {
   testMailbox(caller: CommandCaller, accountId: string, mail: OutgoingMail, key: MailboxKey | null): Promise<SentMail>
   /** The factory's own mailbox: does it still let us in? Nothing is sent. */
   checkMailbox(caller: CommandCaller, accountId: string): Promise<void>
+  /** The factory's own mailbox: which of our mails came back? */
+  lookForReturned(caller: CommandCaller, accountId: string, ask: ReturnedAsk): Promise<ReturnedLetters>
 }
 
 export function mailStorage(gateway: Gateway, adapters: MailAdapters): MailStorage {
@@ -72,6 +77,8 @@ export function mailStorage(gateway: Gateway, adapters: MailAdapters): MailStora
       ),
     checkMailbox: (caller, accountId) =>
       gateway.call(gatewayAccount(caller, accountId), { name: 'mail.check', idempotent: false, timeoutMs: answerMs(null) }, (call) => mailboxFor(call.account).check(call)),
+    lookForReturned: (caller, accountId, ask) =>
+      gateway.call(gatewayAccount(caller, accountId), { name: RETURNED_OPERATION, idempotent: false, timeoutMs: RETURNED_VISIT_MS + 3_000, request: { since: ask.since.toISOString().slice(0, 10) } }, (call) => mailboxFor(call.account).returned(call, ask)),
     createIdentity: (caller, accountId, domain) =>
       gateway.call(gatewayAccount(caller, accountId), { name: 'mail.create_identity', idempotent: true, request: { domain } }, (call) => adapterFor(call.account).createIdentity(call, domain)),
     getIdentity: (caller, accountId, domain) =>

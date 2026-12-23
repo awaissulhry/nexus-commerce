@@ -114,8 +114,14 @@
       "missing_other": "The new labels of boxes {boxes} did not print: print them before the boxes go.",
       "tag_one": "Box {boxes} has no new label",
       "tag_other": "Boxes {boxes} have no new label",
-      "print": "Print the new label"
-    }
+      "print": "Print the new label",
+      "why": {
+        "RIGHT": "You may not print there: ask somebody of the warehouse.",
+        "PRINTER": "Look at the label printer there."
+      }
+    },
+    "takenBy": "Taken by {name}",
+    "takenByPlate": "Taken by {name}, {plate}"
   },
   "warning": {
     "paymentDueAtShip": "A payment due before shipping is still open",

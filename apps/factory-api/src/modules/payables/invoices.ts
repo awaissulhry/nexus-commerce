@@ -308,7 +308,8 @@ async function duplicateProblem(db: Reader, input: { companyId: string; partyId:
   return live ? `Invoice ${input.number} of this supplier is already registered for ${year} (${dayOf(live.issueDate)}, ${live.source === 'SDI' ? 'from SDI' : 'typed'}, ${live.status.toLowerCase()}).` : null
 }
 
-async function creditedOf(db: Reader, creditOfId: string, invoice: { companyId: string; partyId: string; currency: string }): Promise<string> {
+/** The invoice a credit note names, when it may: of the same supplier, company and currency. */
+export async function creditedOf(db: Reader, creditOfId: string, invoice: { companyId: string; partyId: string; currency: string }): Promise<string> {
   const credited = isUuid(creditOfId) ? await db.supplierInvoice.findUnique({ where: { id: creditOfId }, select: { id: true, companyId: true, partyId: true, kind: true, currency: true, number: true } }) : null
   if (!credited || credited.companyId !== invoice.companyId || credited.partyId !== invoice.partyId || credited.kind !== 'INVOICE') throw refuse([{ path: 'body/creditOfId', message: "Not an invoice of this supplier and company (a credit note credits an invoice)." }])
   if (credited.currency !== invoice.currency) throw refuse([{ path: 'body/creditOfId', message: `Invoice ${credited.number} is in ${credited.currency} and this credit note in ${invoice.currency}: a credit note comes off an invoice of its own currency.` }])

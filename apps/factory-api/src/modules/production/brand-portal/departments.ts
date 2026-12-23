@@ -6,7 +6,7 @@ import { lineRouteFacts } from '../../product/line-routes/facts'
 import type { PortalReader } from '../../sales/portal-orders/access'
 import { mergedRoute } from '../../sales/portal-orders/departments'
 import type { PortalLine } from '../../sales/portal-orders/store'
-import { basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
+import { asCustomerSees, basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
 
 /**
  * owr-s2-where-tiles (the Owner's picture of "Where your order is", 2026-12-02; prototype ui.js:70 deptStrip, rec.js:99-100 placeWords /
@@ -62,7 +62,7 @@ export async function orderDepartments(request: FastifyRequest, reader: PortalRe
   const read = await reader.inTenant(async (client) => {
     // Its OWN customer's live baskets of this order only (the portal sheet's where): never a mixed or another customer's work order.
     const { facts, departments } = await basketFacts(client, { workOrder: { partyId: order.partyId }, workOrderSize: { salesOrderLine: { orderId: order.id, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
-    const baskets = facts.filter((basket) => basket.salesOrderId === order.id && basket.partyId === order.partyId)
+    const baskets = facts.filter((basket) => basket.salesOrderId === order.id && basket.partyId === order.partyId).map((basket) => asCustomerSees(basket, departments))
     const byId = new Map(departments.map((row) => [row.id, row] as const))
     for (const basket of baskets) if (basket.department) byId.set(basket.department.id, basket.department)
     let route: BoardDepartment[]
@@ -80,7 +80,7 @@ export async function orderDepartments(request: FastifyRequest, reader: PortalRe
         return row ? [row] : []
       })
     }
-    const here = (department: BoardDepartment): BasketFact[] => baskets.filter((basket) => !basket.ready && basket.department?.id === department.id)
+    const here = (department: BoardDepartment): BasketFact[] => baskets.filter((basket) => !basket.ready && basket.garments > 0 && basket.department?.id === department.id)
     const shown = route.flatMap((department) => here(department).slice(0, DEPARTMENT_PICTURES_MAX).map((basket) => basket.bundleId))
     const lineOf = new Map(
       shown.length > 0 ? (await client.bundle.findMany({ where: { id: { in: shown } }, select: { id: true, workOrderSize: { select: { salesOrderLineId: true } } } })).map((row) => [row.id, row.workOrderSize.salesOrderLineId] as const) : [],
@@ -101,7 +101,7 @@ export async function orderDepartments(request: FastifyRequest, reader: PortalRe
   }
   const departments = read.route.map((department): DepartmentTile => {
     const baskets = read.here(department)
-    return { ...wordsOf(department), pieces: sum(baskets.map((basket) => basket.quantity)), pictures: baskets.slice(0, DEPARTMENT_PICTURES_MAX).flatMap((basket) => pictureOf(basket.bundleId)) }
+    return { ...wordsOf(department), pieces: sum(baskets.map((basket) => basket.garments)), pictures: baskets.slice(0, DEPARTMENT_PICTURES_MAX).flatMap((basket) => pictureOf(basket.bundleId)) }
   })
   // The basket least far on: the first department of the route that holds one (the design's `whereOf(o).stage`, its lead basket).
   const lead = read.route.find((department) => read.here(department).length > 0) ?? null

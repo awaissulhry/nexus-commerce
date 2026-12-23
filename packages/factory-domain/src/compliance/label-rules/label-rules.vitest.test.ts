@@ -109,7 +109,7 @@ describe('class warnings (PRD-335)', () => {
     expect(noGerman.findings.map((entry) => entry.path)).toEqual(['phrases/warning.class-b/de'])
     const ready = byKey(labelRuleChecks(facts({ ...classB, phraseKeys: new Set(['warning.class-b']), texts }), market(), company)).classWarnings!
     expect(ready).toMatchObject({ outcome: 'WAITING', blocks: true })
-    expect(ready.words).toContain('GATE-PPE-TEXTS')
+    expect(ready.words).toContain('they print once a PPE consultant has said yes')
     expect(byKey(labelRuleChecks(facts({ ...classB, phraseKeys: new Set(['warning.class-b']), texts, ppeTextsApproved: true }), market(), company)).classWarnings!.outcome).toBe('PASS')
     const marking = labelMarking(facts({ ...classB, phraseKeys: new Set(['warning.class-b']), texts }), market(), company)
     expect(marking.warnings).toEqual([{ reason: 'CLASS_B', key: 'warning.class-b', texts: [{ language: 'it', text: 'Avvertenza B (esempio)' }, { language: 'en', text: 'Warning B (example)' }], draft: true }])

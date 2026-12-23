@@ -77,6 +77,9 @@ export type Person = z.infer<typeof personSchema>
 const labelWhySchema = z.object({
   size: z.string().nullable(),
   scaleId: z.string().nullable().optional(),
+  profileId: z.string().nullable().optional(),
+  again: z.object({ takenOn: z.string(), points: z.array(z.string()) }).nullable().optional(),
+  lacks: z.array(z.string()).optional(),
   open: z.array(z.object({ point: z.string(), missing: z.string() })).optional(),
   languages: z.array(z.string()),
   printer: z.object({ id: z.string(), code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
@@ -96,6 +99,8 @@ const waitSchema = z.object({
   papers: z.array(z.string()).optional(),
   /** The languages those papers are not on file in; empty or absent: there is none at all. */
   languages: z.array(z.string()).optional(),
+  /** Each of those papers with its own languages. */
+  lacks: z.array(z.object({ paper: z.string(), languages: z.array(z.string()) })).optional(),
   /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
   pass: z.string().nullable().optional(),
   /** Why no label can be printed. */
@@ -128,7 +133,7 @@ export const checkBasketSchema = z.object({
     .optional(),
   check: z
     .object({
-      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean(), /** What the release would wait for if the check were signed now. */ waits: z.array(waitSchema).optional() }).nullable(),
+      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean(), /** The garments have no label now: its points are asked when it is there. */ labelToCome: z.boolean().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(waitSchema).optional() }).nullable(),
       standing: standingSchema.nullable(),
     })
     .nullable()

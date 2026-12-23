@@ -1,12 +1,14 @@
 'use client'
 
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input } from '@nexus/ui/primitives'
+import { Button, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { SupplierInvoice } from '../../api'
 import { amountOf, decimalOf, PAYABLES_NAMESPACE, payProblem, unmappedLines } from '../../model'
-import type { LineDraft, RecordDialog, SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
+import { formatDate } from '../../../../../lib/i18n/format'
+import { dayInstant, money } from '../../../_shared/model'
+import { billsFor, type LineDraft, type RecordDialog, type SupplierInvoiceActions, type SupplierInvoiceModel } from '../record-model'
 
 const REASON_MAX = 500
 
@@ -14,7 +16,7 @@ const REASON_MAX = 500
  * The record's dialogs (each ONE write, with the invoice's version as read): Approve (a note), Accept difference with a
  * reason, Send to buyer (a message), Reject with reason (= dispute with the supplier), Withdraw approval, Reopen, Void (a
  * typed invoice), Mark paid (the day ≤ today and ≥ the invoice's, the bank's reference), Mark it as an invoice without PO,
- * a typed line (change or add) and Remove line. A refused write keeps the dialog open with the refusal in words.
+ * which invoice a credit note is for, a typed line (change or add) and Remove line. A refused write keeps the dialog open with the refusal in words.
  */
 export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions }) {
   const t = useT(PAYABLES_NAMESPACE)
@@ -125,6 +127,28 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
           </Field>
           <Field label={t('dialog.pay.ref')} required hint={t('dialog.pay.refHint')}>
             <Input size="sm" value={dialog.paymentRef} maxLength={100} onChange={(event) => set({ ...dialog, paymentRef: event.target.value })} />
+          </Field>
+        </div>
+      </Modal>
+    )
+  }
+  if (dialog.kind === 'names') {
+    const bills = model.bills ? billsFor(invoice, model.bills) : null
+    const same = dialog.creditOfId === (invoice.creditOf?.id ?? '')
+    return (
+      <Modal open onClose={close} title={t('dialog.names.title', { number: invoice.number })} size="sm" footer={footer(t('dialog.names.confirm'), same ? t('dialog.names.same') : null)}>
+        <div className="fw-fpy-stack">
+          {problem}
+          <p className="fw-fpy-muted">{t('dialog.names.body')}</p>
+          <Field label={t('dialog.names.invoice')} hint={bills === null ? t('dialog.names.reading') : bills.length === 0 ? t('dialog.names.none') : undefined}>
+            <Select value={dialog.creditOfId} onChange={(event) => set({ ...dialog, creditOfId: event.target.value })}>
+              <option value="">{t('dialog.names.noInvoice')}</option>
+              {(bills ?? []).map((bill) => (
+                <option key={bill.id} value={bill.id}>
+                  {[bill.number, formatDate(dayInstant(bill.issueDate), { locale }), bill.grossTotal === undefined ? null : money(bill.grossTotal, bill.currency, locale)].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </Select>
           </Field>
         </div>
       </Modal>

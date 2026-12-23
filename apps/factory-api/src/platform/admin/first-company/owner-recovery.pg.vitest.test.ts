@@ -55,8 +55,8 @@ afterAll(async () => {
 describe('refusals', () => {
   it('refuses an Owner who never signed in (that is --new-owner-link), an unknown business or address, a bad input', async () => {
     expect(await refusal(ownerSignInLink(h.database, { slug: INPUT.slug, email: INPUT.ownerEmail, webOrigin: WEB_ORIGIN }, settings()))).toContain('is invited in calm-thread: this command is for an active Owner (an Owner who never signed in: --new-owner-link)')
-    expect(await refusal(ownerResetTwoFactor(h.database, { slug: 'no-such-business', email: INPUT.ownerEmail }, settings()))).toBe('No business no-such-business on this database. Nothing was changed.')
-    expect(await refusal(ownerResetTwoFactor(h.database, { slug: INPUT.slug, email: 'nobody@example.com' }, settings()))).toBe('Nobody in calm-thread signs in as nobody@example.com. Nothing was changed.')
+    expect(await refusal(ownerResetTwoFactor(h.database, { webOrigin: WEB_ORIGIN, slug: 'no-such-business', email: INPUT.ownerEmail }, settings()))).toBe('No business no-such-business on this database. Nothing was changed.')
+    expect(await refusal(ownerResetTwoFactor(h.database, { webOrigin: WEB_ORIGIN, slug: INPUT.slug, email: 'nobody@example.com' }, settings()))).toBe('Nobody in calm-thread signs in as nobody@example.com. Nothing was changed.')
     expect(await refusal(ownerSignInLink(h.database, { slug: 'X', email: 'not-an-address', webOrigin: WEB_ORIGIN }, settings()))).toContain('No Owner sign-in link: slug:')
     expect(await refusal(ownerSignInLink(h.database, { slug: INPUT.slug, email: INPUT.ownerEmail, webOrigin: 'factory.example.com' }, settings()))).toContain('web origin')
     // the Owner joins (the first link), for the rest of the file
@@ -98,16 +98,28 @@ describe('the Owner lost the phone and the recovery codes', () => {
     await enrolTotp(h, browser)
     expect((await admin(`SELECT "totpConfirmedAt" IS NOT NULL AS on, cardinality("recoveryCodeHashes") AS codes FROM "User" WHERE id = $1`, [made.ownerId]))[0]).toMatchObject({ on: true })
 
-    const reset = await ownerResetTwoFactor(h.database, { slug: INPUT.slug, email: INPUT.ownerEmail }, settings())
-    expect(reset).toMatchObject({ tenantId: made.tenantId, ownerId: made.ownerId })
+    // Links from before lie somewhere: one the office made, one asked for a moment ago.
+    const lies = await ownerSignInLink(h.database, { slug: INPUT.slug, email: INPUT.ownerEmail, webOrigin: WEB_ORIGIN }, settings())
+    const reset = await ownerResetTwoFactor(h.database, { slug: INPUT.slug, email: INPUT.ownerEmail, webOrigin: WEB_ORIGIN }, settings())
+    expect(reset).toMatchObject({ tenantId: made.tenantId, ownerId: made.ownerId, earlierLinksStopped: 1 })
     expect(reset.sessionsEnded).toBeGreaterThan(0)
-    expect((await admin(`SELECT "totpSecretEnc" IS NULL AS gone, "totpConfirmedAt" IS NULL AS off, cardinality("recoveryCodeHashes") AS codes FROM "User" WHERE id = $1`, [made.ownerId]))[0]).toEqual({ gone: true, off: true, codes: 0 })
+    expect((await admin(`SELECT "totpSecretEnc" IS NULL AS gone, "totpConfirmedAt" IS NULL AS off, "passwordHash" IS NULL AS open, cardinality("recoveryCodeHashes") AS codes FROM "User" WHERE id = $1`, [made.ownerId]))[0]).toEqual({ gone: true, off: true, open: true, codes: 0 })
     expect((await browser.get('/auth/office/me')).status).toBe(401)
     const audit = await admin(`SELECT "actorId", before, after FROM "AuditLog" WHERE action = 'org.firstCompany.ownerResetTwoFactor'`)
-    expect(audit).toEqual([{ actorId: made.ownerId, before: { twoFactor: true }, after: { twoFactor: false, recoveryCodes: 0, sessionsEnded: reset.sessionsEnded, fromTheServer: true } }])
+    expect(audit).toEqual([{ actorId: made.ownerId, before: { twoFactor: true }, after: { twoFactor: false, recoveryCodes: 0, password: 'none', sessionsEnded: reset.sessionsEnded, earlierLinksStopped: 1, linkUntil: reset.expiresAt, fromTheServer: true } }])
+    expect(JSON.stringify(audit)).not.toContain(tokenOf(reset.link))
 
-    const again = new Browser(h.app)
-    const signedIn = await again.signIn(INPUT.slug, INPUT.ownerEmail, 'quiet-river-lantern-52')
-    expect(signedIn.body.status).toBe('signed_in') // the password; the role then sends them to set up a new authenticator
+    // Everything starts anew: neither the old password nor an old link opens anything, and "Forgot password" sends nothing.
+    expect((await new Browser(h.app).signIn(INPUT.slug, INPUT.ownerEmail, 'quiet-river-lantern-52')).status).toBe(401)
+    expect((await guestPost('/auth/office/password/reset', { token: tokenOf(lies.link), password: PASSWORD })).status).toBe(404)
+    const before = h.mailer.messages.length
+    expect((await guestPost('/auth/office/password/reset-request', { tenant: INPUT.slug, email: INPUT.ownerEmail })).body).toEqual({ status: 'requested' })
+    await h.app.officeAuth!.settled()
+    expect(h.mailer.messages).toHaveLength(before)
+
+    // The machine's own link: a new password, then the role sends them to set up a new authenticator.
+    expect((await guestPost('/auth/office/password/reset', { token: tokenOf(reset.link), password: 'bright-harbour-maple-61' })).body).toEqual({ status: 'password_set' })
+    const signedIn = await new Browser(h.app).signIn(INPUT.slug, INPUT.ownerEmail, 'bright-harbour-maple-61')
+    expect(signedIn.body.status).toBe('signed_in')
   })
 })

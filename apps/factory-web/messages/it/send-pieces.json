@@ -6,8 +6,7 @@
   "pieces_one": "{count} capo",
   "pieces_other": "{count} capi",
   "act": {
-    "print": "Spedisci e stampa",
-    "send": "È partito"
+    "print": "Spedisci e stampa"
   },
   "foot": "Il documento prende il numero ora.",
   "readFailed": "Non è stato possibile leggere la spedizione",
@@ -93,7 +92,8 @@
     "WHOLE_ASKED": "Un pacco aspetta alcuni di questi capi. Spedisci prima quelli.",
     "ANSWERED_NOW": "Qualcuno sta lavorando ora sui pacchi di questo cliente. Premi di nuovo.",
     "WHO_TAKES": "Di’ chi lo prende.",
-    "ANSWER_FIRST": "Il cliente chiede dei capi in un pacco. Rispondi prima a quel pacco."
+    "ANSWER_FIRST": "Il cliente chiede dei capi in un pacco. Rispondi prima a quel pacco.",
+    "ASK_BACK": "La spedizione risulta arrivata. Chiedi a chi può annullare una consegna."
   },
   "problem": {
     "lost": "Nessuna risposta. Riprova.",
@@ -183,5 +183,6 @@
     "free_other": "{count} capi sono liberi",
     "label": "L’etichetta del cliente si stampa insieme.",
     "noLabel": "L’etichetta del cliente non è ancora arrivata."
-  }
+  },
+  "titleWhole": "Inoltra da {warehouse}"
 }

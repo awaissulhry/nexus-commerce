@@ -274,7 +274,7 @@ describe('every link Security & health builds resolves to a route', () => {
     // The addresses platform/admin/security/attention.ts builds, one per kind.
     const built: Record<(typeof ATTENTION_KINDS)[number], string> = {
       integrationFailing: '/admin/connections/0190f0e2-6060-7000-8000-000000000001',
-      mailDomain: '/admin/connections#mail',
+      mailDomain: '/admin/connections?view=technician#mail',
       tabletUnseen: '/admin/devices/0190f0e2-6161-7000-8000-000000000002',
       drill: '/admin/security#backups',
       jobsFailed: '/admin/security#status',
@@ -287,9 +287,7 @@ describe('every link Security & health builds resolves to a route', () => {
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', NAMESPACE]) }, ...nodes))
     const hrefs = hrefsOf(html)
     expect(hrefs).toContain(`${PREFIX}/admin/roles/r1?tab=rules`)
-    // A mail domain's records stand on the technician's page; `#mail` alone is the page where the mailbox is connected.
-    const opened = { ...built, mailDomain: '/admin/connections?view=technician#mail' }
-    for (const kind of ATTENTION_KINDS) expect(hrefs, kind).toContain(`${PREFIX}${opened[kind]}`)
+    for (const kind of ATTENTION_KINDS) expect(hrefs, kind).toContain(`${PREFIX}${built[kind]}`)
     for (const href of hrefs) expect(routeOf(href), href).not.toBeNull()
     // The sections the attention links name are drawn by this page.
     const security = sectionsOf(render(designScreen as DesignScreen<unknown>, designScreen.cases[0]!.model, 'en'))

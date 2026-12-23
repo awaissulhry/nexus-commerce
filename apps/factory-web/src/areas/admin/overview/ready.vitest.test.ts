@@ -250,6 +250,9 @@ describe('the two lists', () => {
     expect(point('mail', { identities: ok([]) })).toMatchObject({ state: 'open', href: page, action: { label: 'open', href: page } })
     expect(point('mail', { identities: ok([box]) })).toMatchObject({ state: 'waiting', detail: { key: 'detail.mail.mailbox', params: { address: 'orders@seed-a.example' } }, action: { href: page } })
     expect(point('mail', { identities: ok([{ ...box, ready: true }]) })).toMatchObject({ state: 'done', detail: { params: { domain: 'orders@seed-a.example' } }, href: page })
+    // The mailbox leads: paused, a web address that is ready does not make the point done; working, its address is named.
+    expect(point('mail', { identities: ok([{ ...one, ready: true }, box]) })).toMatchObject({ state: 'waiting', detail: { key: 'detail.mail.mailbox' } })
+    expect(point('mail', { identities: ok([{ ...one, ready: true }, { ...box, ready: true }]) })).toMatchObject({ state: 'done', detail: { params: { domain: 'orders@seed-a.example' } } })
     expect(point('mail', { identities: ok([one]) })).toMatchObject({ state: 'waiting', detail: { key: 'detail.mail.waiting' }, action: { href: `${PREFIX}/admin/connections?view=technician#mail` } })
   })
 

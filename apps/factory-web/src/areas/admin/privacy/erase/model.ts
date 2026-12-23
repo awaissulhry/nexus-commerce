@@ -29,6 +29,10 @@ export const ERASURE_TYPES = [
   'AuditLog',
   // B-W2b-GF1 (F54): the files attached to what the person sent.
   'StoredFile',
+  // What they answered in the portal or through a link.
+  'ApprovalRequest',
+  'ApprovalAnswerHold',
+  'LinkEvidence',
 ] as const
 
 /** The columns the sources name, each worded `dp.erase.field.<name>`; any other: "other details". */
@@ -64,6 +68,13 @@ export const ERASURE_FIELDS = [
   'before',
   'after',
   'envelopeFrom',
+  'typedName',
+  'signedAs',
+  'answer',
+  'answerIpHash',
+  'answerUserAgent',
+  'ipHash',
+  'userAgent',
 ] as const
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set(ERASURE_TYPES)

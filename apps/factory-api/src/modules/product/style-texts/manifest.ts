@@ -14,4 +14,5 @@ export const manifest = defineManifest({
   'POST /product/styles/:styleId/texts/:language/remove': manage,
   'GET /product/styles/:styleId/private-label': view,
   'PUT /product/styles/:styleId/private-label': manage,
+  'PUT /product/styles/:styleId/for-every-customer': manage,
 })

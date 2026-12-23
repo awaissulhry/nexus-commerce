@@ -17,7 +17,8 @@
       "DAMAGED": "Damaged piece",
       "UNCLEAR": "Design not clear",
       "MACHINE": "Machine problem",
-      "PAPER": "Page lost or damaged"
+      "PAPER": "Page lost or damaged",
+      "SAFETY": "Someone is hurt"
     },
     "told": "Sent. Here you see who comes.",
     "toldOffice": "Sent to the office."

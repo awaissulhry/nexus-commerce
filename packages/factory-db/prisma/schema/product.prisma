@@ -506,6 +506,10 @@ model Style {
   /// (the default): the brand sells it under its own name or mark (PPE Reg. (EU) 2016/425 art. 12: the brand is the
   /// manufacturer) and is the DoC page's sender. Never true without a brand.
   soldUnderOurName      Boolean     @default(false)
+  /// Offered to EVERY customer: each of them finds it on its product page and may ask for it, also without a price list (its price to follow).
+  /// Off (the default): only who has it on a price list, has a price agreed for it, or ordered it. Never on a product of one brand, never on a
+  /// draft (the database's check); a person of the office ticks it, and reads who will see it before.
+  forEveryCustomer      Boolean     @default(false)
   /// W2b-4 (B-W2b-206; PRD-008): its product type (of its product type's kind of garment, of its company or tenant-wide);
   /// null: none.
   productTypeProfileId  String?     @db.Uuid
