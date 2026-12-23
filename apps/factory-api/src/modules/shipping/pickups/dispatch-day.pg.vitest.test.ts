@@ -14,6 +14,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, fixedClock } from '@nexus/factory-domain/core/time'
 import { weekdayOf } from '@nexus/factory-domain/shipping/queue/cutoff'
 // The factory-db seeds are no package export: a test reads them where they live.
+import { labelsAreOn } from '../../production/serials/testing/labels-on'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedMoney } from '../../../../../../packages/factory-db/seed/money'
 import type { ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
@@ -137,6 +138,7 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 12 } })
   await seedCore({ db: database, namespace: ns })
   seedA = (await seedMoney({ db: database, namespace: ns })).shipping
+  await labelsAreOn(admin)
   await admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [A.companyA])
   await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, 'SHIPMENT', 'MAIN', 'ALL', 'NEVER', 'SH-{N:5}', false) ON CONFLICT DO NOTHING`, [newId(), A.tenant, A.companyA])
   await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, 'DDT', 'MAIN', $4, 'YEARLY', '{N}/{YYYY}', true) ON CONFLICT DO NOTHING`, [newId(), A.tenant, A.companyA, YEAR])

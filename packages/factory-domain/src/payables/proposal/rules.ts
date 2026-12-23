@@ -9,7 +9,7 @@ import type { BusinessDate } from '../../core/time'
  *
  *   candidates   the company's supplier invoices APPROVED and not paid, in the currency, due by the week's Sunday (overdue
  *                included) or not dated, in no other live proposal; earliest due first, then the bigger discount
- *   a line       what is paid (the invoice's total less its withholding less the discount taken) to the supplier's ACTIVE
+ *   a line       what is paid (the invoice's total less its withholding, its credit notes with a yes and the discount taken) to the supplier's ACTIVE
  *                bank account in that currency (payableAccountOf: the verified one); none: the line is HELD ("No bank
  *                account — payments to this supplier are held") and the proposal is not approved while it holds one
  *   approve      by an active office person who did not make it (the database's rule too) and holds the approval right
@@ -43,6 +43,9 @@ export const PROPOSAL_REFUSALS = [
   'SECOND_APPROVER',
   'TOO_MUCH',
   'NOT_PAID_YET',
+  'CREDIT_NOTE_WAITS',
+  'CREDITS_COVER',
+  'CREDITS_CHANGED',
 ] as const
 export type ProposalRefusal = (typeof PROPOSAL_REFUSALS)[number]
 
@@ -60,6 +63,9 @@ export const PROPOSAL_WORDS: Readonly<Record<ProposalRefusal, { readonly en: str
   OWN_PROPOSAL: { en: 'You made this proposal, so someone else approves it.', it: "Hai preparato tu questa proposta: la approva un'altra persona." },
   SECOND_APPROVER: { en: 'You gave the first approval: a second person gives the other.', it: "Hai dato la prima approvazione: la seconda la dà un'altra persona." },
   TOO_MUCH: { en: "What is paid and the discount together are more than the invoice's total less its withholding.", it: "Pagato e sconto insieme superano il totale della fattura meno la ritenuta." },
+  CREDIT_NOTE_WAITS: { en: 'A credit note for one of these invoices has no yes yet: say yes to it first, or pay the invoice whole.', it: "Una nota di credito per una di queste fatture non ha ancora il sì: prima dalle il sì, oppure paga la fattura per intero." },
+  CREDITS_COVER: { en: 'Its credit notes are as much as the invoice, or more: nothing is transferred for it. Settle it by hand under We must pay.', it: 'Le sue note di credito valgono quanto la fattura, o di più: non si bonifica niente. Chiudila a mano in Dobbiamo pagare.' },
+  CREDITS_CHANGED: { en: 'A credit note changed what is to be paid: save the lines again.', it: "Una nota di credito ha cambiato l'importo da pagare: salva di nuovo le righe." },
   NOT_PAID_YET: { en: 'Record the payment once the transfers left the bank.', it: 'Registra il pagamento quando i bonifici sono partiti dalla banca.' },
 })
 
@@ -113,9 +119,9 @@ export function byDueAndDiscount<T extends CandidateFacts>(rows: readonly T[]): 
 /** What an invoice leaves to pay: its total less its withholding (the supplier's tax the company pays the state). */
 export const payableOf = (invoice: { readonly grossTotal: number; readonly withholdingAmount: number | null }): number => invoice.grossTotal - (invoice.withholdingAmount ?? 0)
 
-/** A line's amounts: the discount taken (0 or more) and what is paid; null when they do not fit the invoice. */
-export function lineAmounts(invoice: { readonly grossTotal: number; readonly withholdingAmount: number | null }, discountAmount = 0): { readonly amount: number; readonly discountAmount: number } | null {
-  const payable = payableOf(invoice)
+/** A line's amounts: the discount taken (0 or more) and what is paid, `creditsOff` (its credit notes with a yes) taken off; null when they do not fit the invoice. */
+export function lineAmounts(invoice: { readonly grossTotal: number; readonly withholdingAmount: number | null }, discountAmount = 0, creditsOff = 0): { readonly amount: number; readonly discountAmount: number } | null {
+  const payable = payableOf(invoice) - creditsOff
   if (!Number.isSafeInteger(discountAmount) || discountAmount < 0 || discountAmount >= payable) return null
   return { amount: payable - discountAmount, discountAmount }
 }

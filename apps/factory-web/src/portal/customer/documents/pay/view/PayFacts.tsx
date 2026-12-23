@@ -23,7 +23,7 @@ export function PayFacts({ bank, reference, onCopy }: { readonly bank: PayAccoun
   return (
     <dl className="fw-pay-facts">
       {fact(t('desk.to'), bank.accountHolder, bank.accountHolder)}
-      {fact('IBAN', ibanWords(bank.iban), bank.iban.replace(/\s+/g, ''))}
+      {bank.iban ? fact('IBAN', ibanWords(bank.iban), bank.iban.replace(/\s+/g, '')) : bank.accountNumber ? fact(t('desk.account'), bank.accountNumber, bank.accountNumber) : null}
       {bank.bic ? fact('BIC', bank.bic, bank.bic) : null}
       {bank.bankName ? fact(t('desk.bank'), bank.bankName, null) : null}
       {reference ? fact(t('desk.write'), reference, reference) : null}

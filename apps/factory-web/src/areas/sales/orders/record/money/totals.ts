@@ -16,8 +16,8 @@ import { moneyTotalOf, paidTooMuchOf } from '../band/model' // gh-s1-money-tab (
  *   answer       "Not settled yet · 2 things left" · "Settled · nothing left" · a cancelled order: "nothing more is owed"
  *   gaps         one row per gap of the order read's settlement (every orders.view reader, words only) with its door: Shipments ›,
  *                Invoices ↓ (invoices.view), Payments ↓ (a paid deposit with no deposit invoice)
- *   adds         How it adds up (price): Order total − never billed − credit notes − paid − written off = still to pay; then freight on
- *                the invoices in no order — rows only when not zero
+ *   adds         How it adds up (price): Order total (what was ordered + transport and other charges on its invoices) − never billed −
+ *                credit notes − paid − written off = still to pay — rows only when not zero
  *   facts        Deposit (in paid words: the amount PAID, M1-B11) · Payment terms · Margin now › (#margin, the margin grain: the margin
  *                read's now, else the order's) · Cost now (the cost grain)
  *   close        ⋯ Close unsettled… (orders.close: the band's own dialog), held in words until everything has shipped
@@ -140,6 +140,12 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
   let tiles: TotalsTile[] | null = null
   const total = moneyTotalOf(order) ?? 0
   const vatLater = order.taxMode === null && order.money?.vatLater !== false
+  // The transport is on no line of the order: it is in the total once its invoice asks it, and said before.
+  const charged = order.money?.charged ?? 0
+  const base = vatLater ? word('summary.vatLater') : order.netAmount !== undefined && order.vatAmount !== undefined ? word('moneyTab.totals.hint.netVat', { money: { net: order.netAmount, vat: order.vatAmount + (order.money?.vatInvoiced ?? 0) } }) : null
+  const coming = order.money?.transport?.amount ? word(`moneyTab.totals.transport.${order.money.transport.per}`, { money: { amount: order.money.transport.amount } }) : null
+  const more = charged > 0 ? word('moneyTab.totals.hint.charged', { money: { amount: charged } }) : coming
+  const totalHint = base && more ? word('moneyTab.totals.hint.and', { words: { first: base, second: more } }) : (base ?? more)
   if (price && order.grossAmount !== undefined) {
     tiles = [
       {
@@ -147,7 +153,7 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
         // Made without tax details: the total is without VAT until an invoice adds it.
         label: word(vatLater && total === order.grossAmount ? 'moneyTab.totals.tile.totalNoVat' : 'moneyTab.totals.tile.total'),
         amount: total,
-        hint: vatLater ? word('summary.vatLater') : order.netAmount !== undefined && order.vatAmount !== undefined ? word('moneyTab.totals.hint.netVat', { money: { net: order.netAmount, vat: order.vatAmount + (order.money?.vatInvoiced ?? 0) } }) : null,
+        hint: totalHint,
         door: null,
       },
     ]
@@ -178,11 +184,12 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
     // parts, neverBilledPartsOf): each its own row in its own words; together the same figure. A part of 0: no row.
     const chargesCredited = Math.min(neverBilled, Math.max(0, order.money?.neverBilledFees ?? 0))
     const piecesClosed = neverBilled - chargesCredited
-    const freight = (settlement?.invoices ?? []).reduce((sum, invoice) => sum + (invoice.freight ?? 0), 0)
     // gh-s1-money-tab (glitch hunt 12-07, C8): paid over what the order asks — its own row, so the sum adds up (… − paid + paid too much = 0).
     const over = paid !== null ? (paidTooMuchOf({ total, paid, neverBilled, credited, writtenOff }) ?? 0) : 0
     adds = [
-      { words: word('moneyTab.totals.adds.total'), amount: total, sign: 'plus' },
+      ...(charged > 0
+        ? [{ words: word('moneyTab.totals.adds.lines'), amount: total - charged, sign: 'plus' as const }, { words: word('moneyTab.totals.adds.charged'), amount: charged, sign: 'plus' as const }]
+        : [{ words: word('moneyTab.totals.adds.total'), amount: total, sign: 'plus' as const }]),
       ...(piecesClosed > 0 ? [{ words: word('moneyTab.totals.adds.neverBilled'), amount: piecesClosed, sign: 'minus' as const }] : []),
       ...(chargesCredited > 0 ? [{ words: word('moneyTab.totals.adds.chargesCredited'), amount: chargesCredited, sign: 'minus' as const }] : []),
       ...((credited ?? 0) > 0 ? [{ words: word('moneyTab.totals.adds.credited'), amount: credited ?? 0, sign: 'minus' as const }] : []),
@@ -190,7 +197,6 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
       ...(writtenOff > 0 ? [{ words: word('moneyTab.totals.adds.writtenOff'), amount: writtenOff, sign: 'minus' as const }] : []),
       ...(over > 0 ? [{ words: word('moneyTab.totals.adds.paidTooMuch'), amount: over, sign: 'plus' as const }] : []),
       { words: word('moneyTab.totals.adds.still'), amount: still, sign: 'sum' },
-      ...(freight > 0 ? [{ words: word('moneyTab.totals.adds.freight'), amount: freight, sign: 'aside' as const }] : []),
     ]
   }
 

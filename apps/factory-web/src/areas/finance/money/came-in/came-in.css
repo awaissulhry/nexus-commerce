@@ -55,3 +55,13 @@
   flex: 1;
   min-width: 0;
 }
+
+.fw-mci-which {
+  display: grid;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}

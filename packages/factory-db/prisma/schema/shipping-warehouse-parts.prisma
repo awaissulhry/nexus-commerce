@@ -24,6 +24,9 @@ model ShipmentWarehousePart {
   transportBy     TransportBy
   carrierName     String?
   trackingNumber  String?
+  /// The customer fetches them (transportBy RECIPIENT): who took them, and the plate.
+  collectedByName String?
+  vehiclePlate    String?
   packages        Int
   /// Kilograms, above 0.
   grossWeightKg   Decimal     @db.Decimal(18, 4)
@@ -33,6 +36,9 @@ model ShipmentWarehousePart {
   ddtId           String?     @db.Uuid
   sentAt          DateTime    @db.Timestamptz(3)
   sentById        String      @db.Uuid
+  /// It arrived at the one it was for: when and who said so; both empty again when that was a mistake. A sending taken back never arrived.
+  arrivedAt       DateTime?   @db.Timestamptz(3)
+  arrivedById     String?     @db.Uuid
   /// Taken back once: when, by whom and why (3 characters or more).
   takenBackAt     DateTime?   @db.Timestamptz(3)
   takenBackById   String?     @db.Uuid
@@ -48,8 +54,11 @@ model ShipmentWarehousePart {
   ddt       Ddt?        @relation(fields: [tenantId, partyId, ddtId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   labelFile StoredFile? @relation("ShipmentWarehousePartLabel", fields: [tenantId, labelFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   lines     ShipmentWarehousePartLine[]
+  packageLines PackageLine[]
 
   @@unique([tenantId, siteId, partyId, shipmentId, seq])
+  // The target of a package's line: a sending of the same customer.
+  @@unique([tenantId, partyId, id])
   // The target of its lines' reference: a part of the same shipment.
   @@unique([tenantId, siteId, shipmentId, id])
   @@index([tenantId, ddtId])

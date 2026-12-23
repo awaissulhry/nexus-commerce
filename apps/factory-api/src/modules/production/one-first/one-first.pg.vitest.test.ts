@@ -13,7 +13,7 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
-import { actorOf, testAuthenticator, type SessionContext } from '../../../core/context'
+import { actorOf, completeContext, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
@@ -413,7 +413,8 @@ describe('a wish of the customer that nobody settled, by every door that starts 
 
   it('"Make the rest" asks', async () => {
     const id = await order()
-    const { piece } = await started(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
     const wish = await asks(id, 'CANCEL')
     const rest = `/production/orders/${id}/make-the-rest`
@@ -537,7 +538,7 @@ describe('who hears what the customer says', () => {
   const heard = async (payload: Json) =>
     callerFor(database, systemContext(A.tenant, `one-first-${newId()}`)).withClient((client) =>
       client.$transaction(async (tx) => {
-        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!]!) }) as never }
+        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(completeContext(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!]!, newId())) }) as never }
         return { drafts: await rule!.drafts(context, payload), settles: await rule!.settles!(context, payload) }
       }),
     )

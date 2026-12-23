@@ -21,16 +21,24 @@ export async function partCustomsPaper(files: FilesRuntime, caller: CommandCalle
 export async function partPapers(files: FilesRuntime, caller: CommandCaller, partId: string): Promise<{ pdf: Buffer; fileName: string }> {
   const part = await readPart(caller, partId)
   const sees = seesValuesOf(officeContextOf(caller))
-  const [label, note, customs] = await caller.withClient(async (client) => {
+  const [label, asked, note, customs] = await caller.withClient(async (client) => {
     const noteId = part.ddtId && part.takenBackAt === null ? await pdfFileIdOf(client, part.ddtId) : null
-    return [part.labelFileId ? await client.storedFile.findFirst({ where: { id: part.labelFileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null, noteId ? await client.storedFile.findUnique({ where: { id: noteId }, select: PAPER_FILE }) : null, sees && part.takenBackAt === null ? await customsFilesOf(client, part) : []] as const
+    return [part.labelFileId ? await client.storedFile.findFirst({ where: { id: part.labelFileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null, await packageLabelOf(client, part.id), noteId ? await client.storedFile.findUnique({ where: { id: noteId }, select: PAPER_FILE }) : null, sees && part.takenBackAt === null ? await customsFilesOf(client, part) : []] as const
   })
   const theirs = label ? await fileAsPdf(files, caller, label) : []
+  if (asked && asked.id !== label?.id) theirs.push(...(await fileAsPdf(files, caller, asked)))
   const ours = note ? await fileAsPdf(files, caller, note) : []
   for (const file of customs) ours.push(...(await fileAsPdf(files, caller, file)))
   const words = 'There is no paper of these pieces.'
   if (theirs.length + ours.length === 0) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
   return joinPapers(`${partNumber(part)} label and note`, theirs, ours)
+}
+
+/** The customer's own label, when these pieces are of a package that goes with one (../packages: courier OWN_LABEL). */
+async function packageLabelOf(db: CommandTx, partId: string) {
+  const line = await db.packageLine.findFirst({ where: { warehousePartId: partId }, select: { package: { select: { courier: true, labelFileId: true } } } })
+  const fileId = line?.package.courier === 'OWN_LABEL' ? line.package.labelFileId : null
+  return fileId ? db.storedFile.findFirst({ where: { id: fileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null
 }
 
 /** The newest customs invoice and postal form of these pieces, their files. */

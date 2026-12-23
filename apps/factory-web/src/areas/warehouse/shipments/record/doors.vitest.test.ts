@@ -7,8 +7,7 @@ import { etaBody, etaDialogOf, etaHeld, etaProblem, overridesLabels, statusBody,
 import { etaMinDayOf, etaReasonNeeded } from '../booking/model' // F-OS-306
 import { DDT_REQUIRED_REFUSAL_CODES, ddtRequiredBody, ddtRequiredHeld, defaultPlaceOf, receiveHeld } from './doors'
 import { HAND_OVER_LIMITS, handOverBody, handOverTimeProblem } from './hand-over'
-import { handOverGoKey, handOverWarningsOf, legDdtReasonOf, withLegReason } from './doors' // owb-ss3
-import { ApiError } from '../../../../lib/api/errors' // owb-ss3
+import { handOverGoKey, legDdtReasonOf, withLegReason } from './doors' // owb-ss3
 import { ddtFormFor } from '../model' // owb-ss3
 
 /**
@@ -240,15 +239,8 @@ describe('owb-ss3: to our warehouse first on Warehouse\'s record', () => {
     expect(withLegReason(transfer, { arrivedAt: null }, false)).toBe(transfer)
   })
 
-  it('the 409 path: a hand-over refused with the payment warning says it in words; "Ship it anyway" sends it as overrides', () => {
-    const refused = new ApiError('conflict', 409, 'conflict', 'Check before you go on: A payment due before shipping is still open. Go on only if you mean it.', null, [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'A payment due before shipping is still open.' }])
-    expect(handOverWarningsOf(refused)).toEqual(['PAYMENT_DUE_AT_SHIP'])
-    expect(handOverGoKey(handOverWarningsOf(refused))).toEqual({ ns: 'ship-ways', key: 'handOver.anyway' })
+  it('what is open about it is said before the press, and the button says "Ship it anyway"', () => {
+    expect(handOverGoKey(['PAYMENT_DUE_AT_SHIP'])).toEqual({ ns: 'ship-ways', key: 'handOver.anyway' })
     expect(handOverGoKey(null)).toEqual({ ns: 'shipments', key: 'step.handOver' })
-    // A version that moved, a hold, another state: not a warning (said as today).
-    expect(handOverWarningsOf(new ApiError('conflict', 409, 'conflict', 'Changed.', null, [{ path: 'body/version', message: 'Changed.' }]))).toBeNull()
-    expect(handOverWarningsOf(new ApiError('invalid', 400, 'validation_failed', 'No.'))).toBeNull()
-    // The body: the time (if any) and the warnings read, nothing else.
-    expect({ ...handOverBody(null), overrides: handOverWarningsOf(refused) }).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
   })
 })

@@ -22,7 +22,9 @@
     "less": "One less",
     "more": "One more",
     "numbers_one": "Which one goes? {piece}",
-    "numbers_other": "Which {count} go? {piece}"
+    "numbers_other": "Which {count} go? {piece}",
+    "asked_one": "{count} is for a package",
+    "asked_other": "{count} are for a package"
   },
   "to": {
     "title": "To whom?",
@@ -42,7 +44,10 @@
     "name": "Courier",
     "number": "Tracking number",
     "later": "You can add it later",
-    "label": "Add the courier’s label"
+    "label": "Add the courier’s label",
+    "taker": "Who takes it?",
+    "plate": "Plate of the car",
+    "plateHint": "You can leave it empty"
   },
   "weight": {
     "title": "Weight",
@@ -61,7 +66,9 @@
     "address": "Fill in the address.",
     "carrier": "Say which courier.",
     "weight": "Give the weight.",
-    "unpaid": "A payment is open: tick that it goes anyway."
+    "unpaid": "A payment is open: tick that it goes anyway.",
+    "open": "Tick that it goes all the same.",
+    "plate": "Write the plate with letters and numbers only."
   },
   "why": {
     "NO_LEG": "This shipment does not go through our warehouse.",
@@ -78,15 +85,21 @@
     "NOTE_RIGHT": "You may not make or annul a delivery note. Ask the person who may.",
     "TAKEN_BACK": "It was taken back already.",
     "OVER": "The shipment arrived: this stays as it is.",
-    "PARTS_LEFT": "Some pieces left already: send the rest the same way."
+    "PARTS_LEFT": "Some pieces left already: send the rest the same way.",
+    "PIECES_ASKED": "A package of the customer waits for some of these. Send them with it, or choose others.",
+    "PACKAGE_MOVED": "The package changed. Look again.",
+    "CAME": "It arrived. Say first that it did not.",
+    "CAME_ALREADY": "Somebody said so already.",
+    "WHOLE_ASKED": "A package waits for some pieces of it. Send those first.",
+    "ANSWERED_NOW": "Somebody works on the packages of this customer just now. Press again.",
+    "WHO_TAKES": "Say who takes it."
   },
   "problem": {
     "lost": "No answer. Try again.",
     "moved": "Somebody changed this shipment. Look again.",
     "forbidden": "You may not do this. Ask the warehouse.",
     "not_found": "It is not there any more.",
-    "said": "This did not work",
-    "law": "It can not go yet: a paper of the law is missing."
+    "said": "This did not work"
   },
   "done": {
     "sent_one": "{count} piece left. {left} still there.",
@@ -96,7 +109,11 @@
     "note": "Delivery note {number}.",
     "notOpened": "The paper did not open: print it from the shipment.",
     "undone_one": "{count} piece is in our warehouse again.",
-    "undone_other": "{count} pieces are in our warehouse again."
+    "undone_other": "{count} pieces are in our warehouse again.",
+    "arrived_one": "{count} piece arrived.",
+    "arrived_other": "{count} pieces arrived.",
+    "notArrived_one": "{count} piece is on its way again.",
+    "notArrived_other": "{count} pieces are on their way again."
   },
   "card": {
     "left": "{left} of {all} are still there",
@@ -106,7 +123,10 @@
     "more": "More",
     "note": "note {number}",
     "noteGone": "note {number} annulled",
-    "isBack": "taken back"
+    "isBack": "taken back",
+    "arrived": "It arrived",
+    "notArrived": "It did not arrive",
+    "arrivedAt": "arrived {at}"
   },
   "back": {
     "title_one": "Take {count} piece back?",
@@ -145,5 +165,19 @@
       "NOT_EXPORT": "These pieces cross no customs border.",
       "NO_DESTINATION": "The address has no country."
     }
+  },
+  "asks": {
+    "title": "Send it all the same"
+  },
+  "pack": {
+    "which": "For a package, or not?",
+    "name": "Package {seq}",
+    "noNumber": "A package of the customer",
+    "none": "Not for a package",
+    "noneFree": "All that is there is asked for.",
+    "free_one": "{count} piece is free",
+    "free_other": "{count} pieces are free",
+    "label": "The customer’s own label prints with it.",
+    "noLabel": "The customer’s own label has not come yet."
   }
 }

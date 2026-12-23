@@ -365,8 +365,11 @@ export async function closeSheet(
         if ((again.sheet?.id ?? sheetId) !== sheetId || sheetFingerprint(carrierCode, day, [...closingSet(again).map((row) => row.id), ...again.letGo.map((row) => `-${row.id}`)]) !== fingerprint) throw refused('DAY_CHANGED')
         const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
         if (!again.sheet) await tx.dispatchManifest.create({ data: { id: sheetId, companyId: site.companyId, siteId: site.id, carrierCode, day: dateColumn(day), createdAt: tools.now, createdById: actorId }, select: { id: true } })
-        if (again.letGo.length > 0) await tx.shipment.updateMany({ where: { id: { in: again.letGo.map((row) => row.id) }, manifestId: sheetId }, data: { manifestId: null } })
         const adds = again.toAdd.map((row) => row.id)
+        // Their rows one after the other by id, as every act on several shipments takes them: two of them never wait for each other.
+        const touched = [...again.letGo.map((row) => row.id), ...adds]
+        if (touched.length > 0) await tx.$queryRaw`SELECT s."id" FROM "Shipment" s WHERE s."id" = ANY(${touched}::uuid[]) ORDER BY s."id" FOR UPDATE`
+        if (again.letGo.length > 0) await tx.shipment.updateMany({ where: { id: { in: again.letGo.map((row) => row.id) }, manifestId: sheetId }, data: { manifestId: null } })
         if (adds.length > 0) {
           const { count } = await tx.shipment.updateMany({ where: { id: { in: adds }, manifestId: null }, data: { manifestId: sheetId } })
           if (count !== adds.length) throw refused('DAY_CHANGED')

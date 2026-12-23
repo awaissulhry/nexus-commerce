@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { TRANSPORT_BY, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -21,8 +21,13 @@ const partSchema = z.object({
   transportBy: z.enum(TRANSPORT_BY),
   carrierName: z.string().nullable(),
   trackingNumber: z.string().nullable(),
+  collectedByName: z.string().nullable().optional(),
   note: z.object({ id: z.string(), number: z.string(), live: z.boolean() }).nullable(),
   sentAt: z.string(),
+  /** It came to the one it was for; null: nobody said so. */
+  arrivedAt: z.string().nullable().optional(),
+  /** The customer's package it left with. */
+  package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   takenBackAt: z.string().nullable(),
   back: held,
   /** Its own customs papers, over a customs border. */
@@ -39,10 +44,15 @@ export const piecesSchema = z.object({
   left: z.number(),
   held,
   may: z.boolean(),
-  goods: z.array(z.object({ shipmentLineId: z.string(), orderId: z.string(), order: z.string(), styleId: z.string(), name: z.string(), colour: z.string(), size: z.string(), left: z.number(), serials: z.array(z.string()) })),
+  goods: z.array(z.object({ shipmentLineId: z.string(), orderId: z.string(), order: z.string(), styleId: z.string(), name: z.string(), colour: z.string(), size: z.string(), left: z.number(), /** How many no package asks for. */ free: z.number().optional(), serials: z.array(z.string()) })),
+  /** Packages of the customer that wait for some of these pieces: they leave with their address and courier. */
+  packages: z
+    .array(z.object({ id: z.string(), seq: z.number().nullable(), pieces: z.array(z.object({ shipmentLineId: z.string(), quantity: z.number() })), to: addressSchema, transportBy: z.enum(TRANSPORT_BY).nullable(), carrierName: z.string().nullable(), ownLabel: z.object({ came: z.boolean() }).nullable() }))
+    .optional(),
   note: z.boolean(),
   courier: z.string().nullable().optional(),
   paymentDue: z.boolean(),
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   addresses: z.array(addressSchema),
   boxGrams: z.number().nullable(),
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -50,6 +60,7 @@ export const piecesSchema = z.object({
   parts: z.array(partSchema),
 })
 export type Pieces = z.infer<typeof piecesSchema>
+export type WaitingPackage = NonNullable<Pieces['packages']>[number]
 
 const at = (shipmentId: string): string => `/shipping/shipments/${encodeURIComponent(shipmentId)}/warehouse-parts`
 const part = (partId: string, what: string): string => `/shipping/warehouse-parts/${encodeURIComponent(partId)}/${what}`
@@ -59,10 +70,12 @@ export const readPieces = (api: ApiClient, shipmentId: string, signal?: AbortSig
 export interface SendBody {
   readonly version: number
   readonly pieces: readonly { readonly shipmentLineId: string; readonly quantity: number; readonly serials?: readonly string[] }[]
+  readonly packageId?: string
   readonly to: { readonly name: string; readonly line1: string; readonly line2?: string | null; readonly postalCode: string; readonly city: string; readonly province?: string | null; readonly country: string }
   readonly transportBy: TransportBy
   readonly carrierName: string | null
   readonly trackingNumber: string | null
+  readonly collectedBy?: { readonly name: string; readonly plate?: string }
   readonly packages: number
   readonly grossWeightKg: string
   readonly labelFileId?: string | null
@@ -76,6 +89,10 @@ export const sendPieces = (api: ApiClient, shipmentId: string, body: SendBody, k
 
 export const takePiecesBack = (api: ApiClient, partId: string, reason: string, key: string): Promise<{ pieces: number }> =>
   api.post(part(partId, 'take-back'), { body: { reason }, schema: z.object({ pieces: z.number() }), idempotencyKey: key })
+
+/** It arrived; false: that was said too early. */
+export const piecesArrived = (api: ApiClient, partId: string, arrived: boolean, key: string): Promise<unknown> =>
+  api.post(part(partId, 'arrived'), { body: { arrived }, schema: z.object({ shipmentId: z.string() }), idempotencyKey: key })
 
 export const setPiecesNumber = (api: ApiClient, partId: string, body: { readonly carrierName: string | null; readonly trackingNumber: string | null }): Promise<unknown> =>
   api.request('PUT', part(partId, 'tracking'), { body, schema: z.object({ shipmentId: z.string() }), idempotencyKey: newIdempotencyKey() })

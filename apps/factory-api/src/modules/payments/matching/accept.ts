@@ -13,7 +13,6 @@ import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-do
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { noteOf, WRITE_OFF_REFUSAL_WORDS, type WriteOffReason } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
 import { honourPeriodLocks } from '../../accounting/period-guard'
@@ -380,15 +379,14 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
     if (recordedPayment) {
       const paymentId = current.paymentId!
       await lockMoney(tx, tools.context, 'payment', paymentId)
-      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFromId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
       await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
       await lockAll(tx, tools.context, 'invoice', live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))
       if ((await tx.refund.count({ where: { paymentId, status: { in: ['DUE', 'PAID'] } } })) > 0) throw takeBackRefusal('REFUNDED', { en: 'Part of this payment is refunded or due to be: cancel or void the refund first, then take the acceptance back.', it: 'Parte di questo pagamento è rimborsata o lo sarà: prima annulla il rimborso, poi riprendi la conferma.' })
-      if (live.some((row) => row.carriedFromId !== null)) throw takeBackRefusal('CARRIED', UNDO_HELD_WORDS.CARRIED)
-      // A deposit this money had paid in full: asked for again while no invoice of it stands (the one rule of every way back of money).
-      const paidRequests = await tx.depositRequest.findMany({ where: { id: { in: live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) }, status: 'PAID' }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })
+      // A deposit keeps what its own invoices say (the one rule of every way back of money); one this money had paid in full is asked for again.
+      const paidRequests = await tx.depositRequest.findMany({ where: { id: { in: live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })
       for (const request of paidRequests) {
         const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
         if (!verdict.may) throw takeBackRefusal(verdict.code!, verdict.why!)

@@ -12,6 +12,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
+import { labelsAreOn } from '../../production/serials/testing/labels-on'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedMoney, type MoneySeed } from '../../../../../../packages/factory-db/seed/money'
 import type { ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
@@ -138,6 +139,7 @@ beforeAll(async () => {
   moneyA = await seedMoney({ db: database, namespace: ns.a })
   seedA = moneyA.shipping
   await seedMoney({ db: database, namespace: ns.b })
+  await labelsAreOn(admin)
   for (const [tenantId, companyId] of [
     [A.tenant, A.companyA],
     [B.tenant, B.companyA],

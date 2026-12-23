@@ -223,11 +223,17 @@ export function legMayOf(facts: Pick<LegFacts, 'shipmentStatus' | 'arrived' | 'f
 /**
  * The warnings when goods leave (settle L2, R39 (a): a payment due is a warning, not a hold): an OPEN before-shipping payment step
  * of any order on the shipment → PAYMENT_DUE_AT_SHIP, but only when the goods leave TO THE CUSTOMER — a shipment going to our own
- * warehouse first leaves without it (the goods stay ours); its Send on asks it.
+ * warehouse first leaves without it (the goods stay ours); its Send on asks it. The same moment asks about its price: a second person's yes that
+ * waits or was refused, and a piece that has no price yet. Never a stop.
  */
-export function leavingWarnings(facts: { readonly openBeforeShipping: number; readonly toOurWarehouse: boolean }): OrderWarningKind[] {
-  if (facts.toOurWarehouse || facts.openBeforeShipping <= 0) return []
-  return ['PAYMENT_DUE_AT_SHIP']
+export function leavingWarnings(facts: { readonly openBeforeShipping: number; readonly priceYes?: readonly ('WAITS' | 'NO')[]; readonly withoutPrice?: number; readonly toOurWarehouse: boolean }): OrderWarningKind[] {
+  if (facts.toOurWarehouse) return []
+  return [
+    ...(facts.openBeforeShipping > 0 ? (['PAYMENT_DUE_AT_SHIP'] as const) : []),
+    ...(facts.priceYes?.includes('NO') ? (['PRICE_YES_NO'] as const) : []),
+    ...(facts.priceYes?.includes('WAITS') ? (['PRICE_YES_WAITS'] as const) : []),
+    ...((facts.withoutPrice ?? 0) > 0 ? (['PRICE_TO_FOLLOW'] as const) : []),
+  ]
 }
 
 /** The snapshot of a warehouse site's address as a shipment's ship-to (SalesOrder.shipTo's shape), or null when it is not complete. */
