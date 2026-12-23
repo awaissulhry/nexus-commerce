@@ -15,6 +15,7 @@ import { readOperationsOf, workerNames, type Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
 import { shownPictures } from './pictures'
 import { BASKETS_MAX, basketFacts, basketPlacesOf, liveBasketIds, type BasketFact } from './board-store'
+import { stillHere } from './left'
 import { needSecondPerson, wentOnSince } from './check-list-store'
 import { garmentsNow, readFinalHeader } from './check-state'
 import { finalChecksOf } from './final-inspection'
@@ -39,7 +40,7 @@ export async function basketChecks(caller: CommandCaller) {
   return systemView(caller).withClient(async (db: Reader) => {
     // ---- which baskets: at the quality step, past it with the final inspection of their order still to come, sent back from it, or checked with
     //      the release still to come ----
-    const liveIds = await liveBasketIds(db, { workOrder: { is: scope } })
+    const liveIds = await liveBasketIds(db, await stillHere(db, { workOrder: { is: scope } }))
     const places = await basketPlacesOf(db, liveIds)
     const quality = new Set((await db.workOrderOperation.findMany({ where: { workOrderId: { in: [...new Set([...places.values()].map((place) => place.workOrderId))] }, workCentre: { kind: 'INSPECTION' } }, select: { id: true } })).map((row) => row.id))
     const atQuality = new Set(liveIds.filter((bundleId) => quality.has(places.get(bundleId)?.operationId ?? '')))
