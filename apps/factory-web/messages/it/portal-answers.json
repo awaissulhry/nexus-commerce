@@ -15,6 +15,7 @@
     "COUNTER_OFFER": "La nostra proposta",
     "ORDER_PRICE": "Prezzo"
   },
+  "kindOf": "{kind}: {name}",
   "strip": {
     "open": "Guardate {name}, {about}",
     "design_one": "{count} disegno aspetta il vostro sì.",

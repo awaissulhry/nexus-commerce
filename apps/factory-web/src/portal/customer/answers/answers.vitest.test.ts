@@ -8,6 +8,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { waitingApprovalSchema } from '../waiting/api'
 import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, pressesOf, saidOf, saidOfHolds, secondsOf, sendKeyOf, stepsOf, ticked, worded, writing, type Ask } from './model'
 import type { WaitingHold } from './api'
+import { answerWordsOf } from './words'
 import { AnswerStrip } from './view/AnswerStrip'
 
 /** The window that answers what the factory asks: what is asked, what a press sends, and the words before and after it. */
@@ -88,6 +89,13 @@ describe('the words', () => {
     const all = { en: messagesFor('en', [NS]), it: messagesFor('it', [NS]) }
     expect(keys(all.it).sort()).toEqual(keys(all.en).sort())
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: all.en }, createElement(AnswerStrip, { asks: three, files: { of: () => null, want: () => undefined }, onOpen: () => undefined })))
-    expect(html).toContain('aria-label="Look at Seed suit 1, Your order 11"')
+    expect(html).toContain('aria-label="Look at Design: Seed suit 1, Your order 11"')
+  })
+  it('two things of one order are told apart: what each one is comes first; in a sentence the name alone', () => {
+    const t = (key: string, params?: Readonly<Record<string, string | number>>) => Object.entries(params ?? {}).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), CATALOGUE.en['portal-answers']![key] ?? key)
+    const words = answerWordsOf(t, 'en')
+    const of = (kind: string, name: string | null) => ({ ...three[0]!, kind, name }) as (typeof three)[number]
+    expect([of('SAMPLE', 'Seed jacket'), of('COLOUR', 'Seed jacket'), of('PROOF', 'Seed jacket'), of('SAMPLE', null)].map(words.cardOf)).toEqual(['Sample: Seed jacket', 'Colour: Seed jacket', 'Design: Seed jacket', 'Sample'])
+    expect(words.nameOf(of('SAMPLE', 'Seed jacket'))).toBe('Seed jacket')
   })
 })

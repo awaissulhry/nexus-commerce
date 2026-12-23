@@ -99,8 +99,8 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
         const face = faceOf(ask)
         return (
           <li key={ask.id} data-ask={ask.id}>
-            <SelectableCard title={<Face file={face} files={files} name={words.nameOf(ask)} />} ariaLabel={t(draft.yes ? 'window.isYes' : 'window.isOpen', { name: words.nameOf(ask), about: words.aboutOf(ask) })} selected={draft.yes} onSelect={() => onTick(ask.id)} labels={{ selected: t('window.tick') }}>
-              <span className="fw-pans-name">{words.nameOf(ask)}</span>
+            <SelectableCard title={<Face file={face} files={files} name={words.cardOf(ask)} />} ariaLabel={t(draft.yes ? 'window.isYes' : 'window.isOpen', { name: words.cardOf(ask), about: words.aboutOf(ask) })} selected={draft.yes} onSelect={() => onTick(ask.id)} labels={{ selected: t('window.tick') }}>
+              <span className="fw-pans-name">{words.cardOf(ask)}</span>
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
               {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
             </SelectableCard>
