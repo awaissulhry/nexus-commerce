@@ -290,6 +290,14 @@ describe('a repair is on the floor', () => {
       // The number in the menu says the same.
       expect(await count()).toBeLessThan(counted)
       expect(await board(`?salesOrderId=${orderId}`)).toEqual(expect.arrayContaining(one.codes))
+      // On its way back it is still on the road: nobody can pack it. Received, it is here again.
+      await admin(`UPDATE "Shipment" SET status = 'RETURNED', "carrierReturnReceivedAt" = NULL WHERE id = $1`, [shipment])
+      expect((await board()).sort()).toEqual([...after].sort())
+      expect(await count()).toBeLessThan(counted)
+      await admin(`UPDATE "Shipment" SET "carrierReturnReceivedAt" = now() WHERE id = $1`, [shipment])
+      expect((await board()).sort()).toEqual([...live].sort())
+      expect(await count()).toBe(counted)
+      await admin(`UPDATE "Shipment" SET "carrierReturnReceivedAt" = NULL WHERE id = $1`, [shipment])
       // It came back to being packed: it is here again.
       await admin(`UPDATE "Shipment" SET status = 'PACKED' WHERE id = $1`, [shipment])
       expect((await board()).sort()).toEqual([...live].sort())
