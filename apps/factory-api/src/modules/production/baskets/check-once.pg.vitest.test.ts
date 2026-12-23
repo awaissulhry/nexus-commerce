@@ -250,7 +250,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off'
+type Orders = 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1197,7 +1197,7 @@ describe('who checks one basket after the other types the PIN once in ten minute
     expect((await basketRead(bench, four)).inspection).toBe('NOT_CHECKED')
     const refused = await report('pack', 'quick', four, 40, 409)
     expect(refused.error.issues[0]).toMatchObject({ path: 'refusal/NOT_CHECKED', message: expect.stringContaining('is not checked yet') })
-    expect(refused.error.issues[1].message).toContain('Bring it back to Quality')
+    expect(refused.error.issues[1].message).toContain('Take it to Quality first')
     await leaderMoves('quick', four, 30, 'BACK')
     expect((await basketRead(bench, four)).inspection).toBeNull()
     // Brought back as the page says, and not checked yet.
@@ -2317,6 +2317,27 @@ describe('a garment is released once, whatever number of inspections looked at i
       expect((await releaseOf(other, 5)).status).toBe(201)
       await ok('reverser', 'POST', `/quality/releases/${old!.id}/reverse`, { quantity: 5, reasonCode: 'DEFECT_FOUND_LATER', reason: 'It was mended (made up).' }, 201)
       expect((await releaseOf(second, 5)).status).toBe(201)
+    })
+
+    it('two inspections of two baskets that failed: a second person releases both with a reason, each once', async () => {
+      await addLot('TAKEN', ['H49'])
+      await sewnOrder('taken', await salesOrderLine(12, 'SO-TAKEN'), 2, 'H49')
+      const failed = async (basket: Json) => {
+        const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.taken.id, ...LOT, lotSize: 1, basketIds: [basket.id] }, 201)).inspection as Json
+        const found = (await as(inspector1.browser, 'PUT', `/quality/inspections/${opened.id}/defects`, { version: opened.version, defects: [{ defectClass: 'MAJOR', code: 'MADE-UP', quantity: 1 }] })).inspection as Json
+        await stepped(inspector1)
+        const decided = await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: found.version, result: 'FAIL', notMakerStatement: true, checklist: POINTS.map((code) => ({ code, ok: true })) })
+        expect(decided.inspection.status).toBe('FAILED')
+        return opened
+      }
+      const withReason = async (of: Json) => {
+        await stepped(inspector2)
+        return inspector2.browser.post('/quality/releases', { inspectionId: of.id, workOrderSizeId: cellOf('taken'), quantity: 1, override: { reason: 'The customer takes them as they are (made up).', codes: ['GARMENT_LABELS_OUTSIDE', 'RELEASE_WITHOUT_PASSED_INSPECTION'] } })
+      }
+      const [one, two] = [await failed(BASKETS.taken[0]!), await failed(BASKETS.taken[1]!)]
+      const answers = [await withReason(one), await withReason(two)]
+      expect(answers.map((answer) => answer.status), JSON.stringify(answers.map((answer) => answer.body))).toEqual([201, 201])
+      expect((await withReason(one)).status).toBe(409)
     })
   })
 })
