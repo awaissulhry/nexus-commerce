@@ -620,7 +620,7 @@
   },
   "users": {
     "noMail": {
-      "short": "Le e-mail non arrivano",
+      "short": "Nessuna mail",
       "BLOCKED": "Nessuna e-mail parte per {name}. {email} è bloccato dal {day}.",
       "CAME_BACK": "Nessuna e-mail raggiunge {name}. L’ultima a {email} è tornata indietro il {day}.",
       "news": "L’avviso sul conto bancario di {company} ({day}) non è arrivato a {name} per e-mail, e nell’app non è stato letto.",
