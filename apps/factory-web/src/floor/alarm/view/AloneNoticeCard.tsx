@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Ambulance, BellRing, Footprints, MapPin, MapPinCheck, Undo2, X } from 'lucide-react'
+import { Ambulance, BellOff, BellRing, Footprints, MapPin, MapPinCheck, Undo2, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
@@ -14,7 +14,7 @@ import '../../calls/calls.css'
 
 /**
  * A touched notice on a phone where nobody is signed in: what, where, and one button, before the PIN. "I am here" asks once, for after it everybody else is
- * quiet; "I cannot come" takes it back. It names nobody: whoever holds the phone may read it. A call that is about no person hurt says what and where; to answer it, its person signs in.
+ * quiet; "I cannot come" takes it back. Their shift is over: they may say that they are not in the factory, and this call rings no more here. It names nobody: whoever holds the phone may read it. A call that is about no person hurt says what and where; to answer it, its person signs in.
  */
 export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNotice; readonly number: string }) {
   const t = useT('floor-calls')
@@ -46,6 +46,7 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
           </p>
           {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
           {call.hurt ? <NumberLine number={number} /> : null}
+          {call.away && !call.mine ? <p className="fw-call-state">{fw('youAway')}</p> : null}
           {call.mine ? <p className="fw-call-state">{fw(call.here ? 'youHere' : arriving ? 'askHere' : 'youCome')}</p> : null}
           {call.comers.map((comer, index) => (
             <p key={index} className="fw-call-state">
@@ -77,6 +78,11 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
             {call.mine && (call.here || !arriving) ? (
               <FloorButton size="md" variant="secondary" block icon={<Undo2 />} aria-busy={busy} onClick={() => press('NOT_COMING')}>
                 {fw('act.cannot')}
+              </FloorButton>
+            ) : null}
+            {call.past && !call.away && !call.mine ? (
+              <FloorButton size="md" variant="secondary" block icon={<BellOff />} aria-busy={busy} onClick={() => press('AWAY')}>
+                {fw('act.away')}
               </FloorButton>
             ) : null}
           </div>

@@ -125,6 +125,28 @@ describe('what the caller reads of the phones', () => {
     expect(none).toContain('Sent to Omar, Tariq. Not seen yet.')
     expect(none).toContain('No phone could be reached.')
   })
+  it('a person hurt, and only phones of people whose shift is over ring: what to do stands first, in red, at once; those phones last and apart', () => {
+    const nobodyHere = 'Nobody here has this on the phone. Shout for help now, and call 112.'
+    const said = (heard: object, hurt = true) =>
+      html(createElement(HeardLine, { call: { status: 'SENT', heard: { at: 'FLOOR' as const, now: false, names: [], more: 0, ...heard } as never }, hurtSince: hurt ? new Date().toISOString() : null, emergency: '112' }))
+    const four = said({ phones: { sent: 0, shown: 0, office: 0, nobody: true, home: 4 } })
+    expect(four).toContain('Sent also to 4 phones of people whose shift is over.')
+    expect(four.indexOf(nobodyHere)).toBeGreaterThan(-1)
+    expect(four.indexOf(nobodyHere)).toBeLessThan(four.indexOf('Sent also'))
+    // One red line, not three; and never "no phone could be reached".
+    expect(four.match(/data-tone="danger"/g)).toHaveLength(1)
+    expect(four).not.toContain('could be reached')
+    // A device of the office shows it: the floor has nobody all the same.
+    const office = said({ phones: { sent: 0, shown: 0, office: 1, nobody: false, home: 1 } })
+    for (const words of ['Shout for help now, and call 112.', 'No phone on the floor could be reached.', '1 device in the office shows it.', 'Sent also to 1 phone of a person whose shift is over.']) expect(office).toContain(words)
+    // A phone at work has it: nothing of the phones at home.
+    const atWork = said({ now: true, names: ['Omar'], phones: { sent: 1, shown: 0, office: 0, nobody: false, home: 1 } })
+    expect(atWork).toContain('Sent to Omar. 1 phone in a pocket has not answered yet.')
+    expect(atWork).not.toContain('shift is over')
+    // No phone at all: as before.
+    const none = said({ phones: { sent: 0, shown: 0, office: 0, nobody: true } })
+    for (const words of ['Shout for help now, and call 112.', 'Nobody has this on the phone now.', 'No phone could be reached.']) expect(none).toContain(words)
+  })
 })
 
 it('the call of a touched notice stands first, but never before a person who is hurt', () => {
@@ -173,6 +195,17 @@ it('a person who said no is never asked again by itself: it is their own phone',
 describe('a touched notice where nobody is signed in', () => {
   const card = (over: Partial<AloneNotice['call']> = {}, more: Partial<AloneNotice> = {}, locale: FloorLocale = 'en') =>
     html(createElement(AloneNoticeCard, { number: '112', notice: { call: { id: 'c', status: 'SENT', hurt: true, replaced: false, place: { told: 'NEAR', name: 'Stitching', maybe: null }, minutes: 0, mine: false, here: false, comers: [], ...over }, busy: false, failed: false, press: () => undefined, ...more } }), locale)
+  it('after their shift a second button: "I am not in the factory"; pressed, it says that the alarm stays on, and "I am coming" stays', () => {
+    expect(card()).not.toContain('I am not in the factory')
+    const over = card({ past: true })
+    for (const words of ['I am coming', 'I am not in the factory']) expect(over).toContain(words)
+    const away = card({ past: true, away: true })
+    expect(away).toContain('This call rings no more on this phone. Your alarm stays on.')
+    expect(away).toContain('I am coming')
+    expect(away).not.toContain('I am not in the factory')
+    // Who comes takes that back first.
+    expect(card({ status: 'ON_THE_WAY', mine: true, past: true })).not.toContain('I am not in the factory')
+  })
   it('says what and where, with one button before the PIN: "I am coming", then "I am here"', () => {
     const first = card()
     for (const words of ['A person is hurt', 'Near Stitching', 'I am coming', '112']) expect(first).toContain(words)

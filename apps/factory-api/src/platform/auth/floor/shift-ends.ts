@@ -1,12 +1,13 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { FLOOR_SESSION, normalizeShiftEnds } from '@nexus/factory-domain/auth/floor/session'
-import { DEFAULT_PATTERN, shiftEndsOf, type Segment } from '@nexus/factory-domain/calendars/patterns'
+import { DEFAULT_PATTERN, latestDayEndsOf, type Segment } from '@nexus/factory-domain/calendars/patterns'
 import type { CommandTools, CommandTx } from '../../../core/command'
 
 /**
  * When the shifts of a site end (FloorSettings.shiftEnds): then everybody is signed out, also on their own phone; a site that names none keeps
  * an own phone signed in for twelve hours. "Get the factory ready" asks for them (platform/admin/setup), with the usual ones filled in: those
- * of the shifts in the site's own calendar, else in its company's, else the planning default (one shift, until 17:00).
+ * of the shifts in the site's own calendar, else in its company's, else the planning default (one shift, until 17:00); of the weekday that ends
+ * latest, because after the end a phone rings for no call any more (for a person hurt two hours longer: calls/phone-ring).
  */
 export interface SiteShiftEnds {
   readonly ends: readonly string[]
@@ -26,8 +27,8 @@ export async function siteShiftEnds(client: FactoryClient | CommandTx, sites: re
   return new Map(
     sites.map((site) => {
       const calendar = calendars.find((row) => row.scope === 'SITE' && row.siteId === site.id) ?? calendars.find((row) => row.scope === 'COMPANY' && row.companyId === site.companyId)
-      const fromCalendar = shiftEndsOf((calendar?.shiftPattern?.segments ?? []) as readonly Segment[])
-      const usual = fromCalendar.length > 0 ? fromCalendar : shiftEndsOf(DEFAULT_PATTERN.segments)
+      const fromCalendar = latestDayEndsOf((calendar?.shiftPattern?.segments ?? []) as readonly Segment[])
+      const usual = fromCalendar.length > 0 ? fromCalendar : latestDayEndsOf(DEFAULT_PATTERN.segments)
       return [site.id, { ends: own.get(site.id) ?? [], usual: usual.slice(0, FLOOR_SESSION.maxShiftEnds) }]
     }),
   )
@@ -43,7 +44,7 @@ export async function shiftEndsInCommand(tools: CommandTools, site: Place, ends:
   const row = await tx.floorSettings.findUnique({ where: { id: site.id }, select: { shiftEnds: true } })
   if (row && row.shiftEnds.length > 0) return false
   const shiftEnds = normalizeShiftEnds(ends)
-  if (row) await tx.floorSettings.update({ where: { id: site.id }, data: { shiftEnds }, select: { id: true } })
+  if (row) await tx.floorSettings.update({ where: { id: site.id }, data: { shiftEnds, version: { increment: 1 } }, select: { id: true } })
   else await tx.floorSettings.create({ data: { id: site.id, companyId: site.companyId, siteId: site.id, shiftEnds, createdAt: now, createdById: context.audience === 'office' ? context.actorId : null }, select: { id: true } })
   tools.audit({ recordType: 'FloorSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: row ? { shiftEnds: row.shiftEnds } : null, after: { shiftEnds } })
   return true
