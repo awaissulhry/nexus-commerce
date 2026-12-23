@@ -58,7 +58,7 @@ interface LineSpec {
   readonly agreed?: number
 }
 
-interface OrderSpec {
+export interface OrderSpec {
   readonly id: string
   readonly number: string
   readonly party: PartyRef
@@ -76,6 +76,8 @@ interface OrderSpec {
   readonly lines: readonly LineSpec[]
   /** The people on the order (P core.js:279; none: P shows "Add people" — round 2, GAPS-1 #12). */
   readonly people: readonly Person[]
+  /** Whose list names its pages (`files/manifest-<lane>.json`); none: this lane's. */
+  readonly pagesOf?: string
   /** FR-14: a FEE line after the goods (one charge: no sizes, no leather, no page, no work), for one of the order's styles. */
   readonly fee?: { readonly kind: 'DEVELOPMENT'; readonly style: string; readonly palette: string; readonly price: number; readonly description: string }
 }
@@ -162,7 +164,7 @@ const MONEY_OF: Readonly<Record<PartyRef, { readonly depositPct: number; readonl
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-interface Facts {
+export interface Facts {
   readonly people: Readonly<Record<Person, string>>
   readonly parties: Readonly<Record<PartyRef, { readonly id: string; readonly taxMode: 'IT_B2B' | 'EU_B2B'; readonly billTo: Prisma.InputJsonValue; readonly shipTo: Prisma.InputJsonValue; readonly shipToAddressId: string | null }>>
   readonly leather: { readonly groupId: string; readonly values: Readonly<Record<'KANGAROO' | 'COW', string>> }
@@ -183,7 +185,7 @@ const PORTAL_PEOPLE: ReadonlySet<Person> = new Set(['bianca', 'dario'])
 /** The system's actor (apps/factory-api core/context.ts SYSTEM_ACTOR_ID): the writer of the order's own moves. */
 const SYSTEM_ACTOR_ID = '00000000-0000-7000-8000-000000000000'
 
-async function readFacts(ctx: ProtoContext, client: FactoryClient): Promise<Facts> {
+export async function readFacts(ctx: ProtoContext, client: FactoryClient): Promise<Facts> {
   const byEmail = async (email: string) => must((await client.user.findFirst({ where: { email }, select: ID }))?.id, `the person ${email}`)
   const people: Record<Person, string> = {
     sam: await byEmail(OWNER_EMAIL.sam),
@@ -254,7 +256,7 @@ async function portalSettings(ctx: ProtoContext, facts: Facts): Promise<void> {
   }, facts.people.olivia)
 }
 
-async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts, spec: OrderSpec): Promise<void> {
+export async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts, spec: OrderSpec): Promise<void> {
   const party = facts.parties[spec.party]
   const people = facts.people
   const confirmedAt = ctx.ago({ days: spec.confirmedDaysAgo, hours: 2 })
@@ -436,7 +438,7 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
   for (const [index, line] of spec.lines.entries()) {
     const seq = index + 1
     const page = await ctx.putFile(client, {
-      lane: LANE,
+      lane: spec.pagesOf ?? LANE,
       key: `page:${spec.id}:${seq}`,
       companyId: ctx.companyA,
       recordType: 'SalesOrderLine',
