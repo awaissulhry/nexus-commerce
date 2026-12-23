@@ -1,4 +1,4 @@
-import { UNITS, type Uom } from './units'
+import type { Uom } from './units'
 
 /**
  * A unit as a person reads it beside a number, short, in their language: "12 pcs", "3.5 ft²", "4 pelli". ONE table for every page and every paper: a
@@ -32,7 +32,15 @@ const ALSO: Readonly<Record<string, Uom>> = Object.freeze({
 })
 
 /** What is counted one by one has a word for one: "1 pelle", "1 roll". */
-const COUNTED: ReadonlySet<string> = new Set<Uom>(['PAIR', 'HIDE', 'SIDE', 'ROLL', 'CONE', 'BOX'])
+const ONE: Readonly<Partial<Record<Uom, { readonly it: string; readonly en: string }>>> = Object.freeze({
+  PAIR: { it: 'paio', en: 'pair' },
+  HIDE: { it: 'pelle', en: 'hide' },
+  SIDE: { it: 'mezza pelle', en: 'side' },
+  ROLL: { it: 'rotolo', en: 'roll' },
+  CONE: { it: 'cono', en: 'cone' },
+  BOX: { it: 'scatola', en: 'box' },
+})
+const isOne = (quantity: string | undefined): boolean => quantity !== undefined && /^1(?:\.0+)?$/.test(quantity.trim())
 
 /**
  * A unit nobody knows is said as it was typed. None: nothing. A page in another language (Urdu, on the floor) reads the English ones. `quantity`: the
@@ -45,5 +53,5 @@ export function unitShort(uom: string | null | undefined, locale: string, quanti
   const unit = UNIT_SHORT[known] as { readonly it: string; readonly en: string } | undefined
   if (!unit) return typed
   const language = locale === 'it' ? 'it' : 'en'
-  return COUNTED.has(known) && quantity !== undefined && Number(quantity) === 1 ? UNITS[known].name[language] : unit[language]
+  return ((isOne(quantity) ? ONE[known] : undefined) ?? unit)[language]
 }
