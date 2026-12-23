@@ -13,6 +13,7 @@ import { marksOf, opensPoints, pointsOf, tapOf } from '../check/model'
 import { BASKET_NS } from '../parts'
 import '../basket.css'
 import '../check/check.css'
+import { CheckPinLine } from '../check/CheckPinLine'
 
 /**
  * owb-fl5 step 3 (design § 1 row 6, § 5zf B "Quality check"; P/fplus.js qcCard) — at Quality, while the basket is worked on: the
@@ -106,6 +107,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
           <bdi>{tb(model.tiles ? 'qc.countOf' : 'qc.count', { done: model.progress.done, total: model.progress.total })}</bdi>
         </span>
       </div>
+      {model.tiles && !model.packing ? <CheckPinLine /> : null}
       <div className="fw-bk-qc-grid">
         {model.steps.map((step) => {
           const words = step.photo ? tb('qc.photo', { words: step.words }) : step.words

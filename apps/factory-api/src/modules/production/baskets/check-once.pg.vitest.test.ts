@@ -183,6 +183,13 @@ async function credentials(workerId: string, roles: string[]): Promise<string> {
   await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [workerId, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
   return badge.body.code as string
 }
+/** So many minutes later, with the bench in use: a session that nobody touches ends before. */
+const later = async (minutes: number) => {
+  for (let left = minutes; left > 0; left -= 5) {
+    h.clock.advance(Math.min(5, left) * 60_000)
+    expect((await bench.get('/floor/me')).status).toBe(200)
+  }
+}
 const pin = async (browser: Browser) => expect((await browser.post('/floor/step-up', { pin: PIN })).status).toBe(200)
 
 // ---- made-up stock, work orders and baskets --------------------------------------------------------------------------------------
@@ -241,7 +248,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'start' | 'stuck' | 'held' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'lots' | 'round' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'once'
+type Orders = 'start' | 'stuck' | 'held' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'lots' | 'round' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'once' | 'quick'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -502,7 +509,7 @@ describe('at the bench: tick, tick, passed and released', () => {
   it('asks the PIN before anything is written; then one press reports, signs, prints the label and releases; the inspector is no maker', async () => {
     const basket = BASKETS.floor[0]!
     const clientEventId = press()
-    h.clock.advance(3 * 60_000)
+    await later(11)
     const noPin = await bench.send('POST', passUrl(basket), { clientEventId })
     expect([noPin.status, noPin.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
     expect(await inspectionsOf(basket)).toEqual([])
@@ -1070,6 +1077,62 @@ describe('who made the garments never checks them; who printed the order may', (
     await madeIn(true)
     expect(await pressOffice(inspector2, printed)).toMatchObject({ released: true })
     expect(await releasesOf(printed)).toEqual([expect.objectContaining({ user: inspector2.id })])
+  })
+})
+
+// ---- one PIN for ten minutes -----------------------------------------------------------------------------------------------------------
+
+describe('who checks one basket after the other types the PIN once in ten minutes', () => {
+  const WITHOUT = { override: { reason: 'The label is on the garment already.', codes: ['GARMENT_LABELS_OUTSIDE'] } }
+  const send = (basket: Json, body: Json = {}) => bench.send('POST', passUrl(basket), { clientEventId: press(), ...body })
+  const asked = async (basket: Json, body: Json = {}) => {
+    const answer = await send(basket, body)
+    return [answer.status, pathsOf(answer.body.error)]
+  }
+  const checkUntil = async () => ((await bench.get('/floor/me')).body as Json).session.checkUntil as string | null
+  const PIN_ASKED = [403, ['stepUp']]
+
+  beforeAll(async () => {
+    await addLot('QUICK', ['H42'])
+    await sewnOrder('quick', await salesOrderLine(14, 'SO-QUICK'), 4, 'H42')
+    const [one, two, three, four] = BASKETS.quick as [Json, Json, Json, Json]
+    for (const basket of [one, two, three]) await tickAll(basket)
+    await tickAll(four, ['ZIPS'])
+  })
+
+  it('good garments, one after the other: ten minutes from the PIN, not from the last check; each check keeps its name', async () => {
+    const [one, two, three] = BASKETS.quick as [Json, Json, Json]
+    await later(11)
+    expect([await checkUntil(), await asked(one)]).toEqual([null, PIN_ASKED])
+    await pin(bench)
+    const until = await checkUntil()
+    expect(Date.parse(until!) - h.clock.now().getTime()).toBe(10 * 60_000)
+    expect((await send(one)).status).toBe(201)
+    await later(9)
+    expect([(await send(two)).status, await checkUntil()]).toEqual([201, until])
+    expect((await inspectionsOf(two)).map((row) => row.worker)).toEqual([benchWorker])
+    await later(2)
+    expect([await checkUntil(), await asked(three)]).toEqual([null, PIN_ASKED])
+    expect(await inspectionsOf(three)).toEqual([])
+  })
+
+  it('a point that is not quite good, or a reason, asks the PIN each time; so does every other signature', async () => {
+    const [, , three, four] = BASKETS.quick as [Json, Json, Json, Json]
+    await pin(bench)
+    await later(3)
+    expect(await checkUntil()).not.toBeNull()
+    expect(await asked(three, WITHOUT)).toEqual(PIN_ASKED)
+    expect(await asked(four, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })).toEqual(PIN_ASKED)
+    expect((await bench.get('/people/myday')).status).toBe(403)
+  })
+
+  it('somebody else was on the tablet since: it is over at once', async () => {
+    const three = BASKETS.quick[2]!
+    expect(await checkUntil()).not.toBeNull()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "FloorSession" SELECT (jsonb_populate_record(NULL::"FloorSession", to_jsonb(f) || jsonb_build_object('id', '${newId()}', 'workerId', '${A.operatorA1}', 'tokenHash', md5(random()::text), 'pinVerifiedAt', NULL, 'startedAt', f."pinVerifiedAt" + interval '1 minute', 'lastSeenAt', f."pinVerifiedAt" + interval '1 minute', 'endedAt', f."pinVerifiedAt" + interval '2 minutes'))).* FROM "FloorSession" f WHERE f."workerId" = '${benchWorker}' AND f."endedAt" IS NULL ORDER BY f."startedAt" DESC LIMIT 1; COMMIT;`)
+    expect([await checkUntil(), await asked(three)]).toEqual([null, PIN_ASKED])
+    // Their own PIN opens it again.
+    expect((await pressBench(three)).garments).toBe(1)
   })
 })
 

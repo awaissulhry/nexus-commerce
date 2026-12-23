@@ -522,6 +522,8 @@
     "cancel": "Cancel"
   },
   "check": {
+    "pinHolds_one": "Quality: {name}, {count} minute left. The next check asks no PIN.",
+    "pinHolds_other": "Quality: {name}, {count} minutes left. The next check asks no PIN.",
     "size": "Size",
     "sizeWords": "size {size}",
     "back": "Back",

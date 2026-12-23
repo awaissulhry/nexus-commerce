@@ -39,7 +39,7 @@ import { passBasket } from './pass'
 import { passContract } from './pass-contract'
 // ---- end owr-s5-20 imports ----
 // The final check of one basket in one press, and its quick undo.
-import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
+import { requireFloorCheckPin, requireFloorStepUp } from '../../../platform/auth/floor/step-up'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { passAndRelease, passMany } from './check-once'
@@ -186,7 +186,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   const sign = (request: FastifyRequest) => () => (request.factoryContext?.audience === 'floor' ? requireFloorStepUp(officeAuthOf(app), request) : requireStepUp(officeAuthOf(app), request))
   app.post('/production/baskets/pass-and-release', { schema: passManyContract }, async (request) => passMany(request, request.body, { sign: sign(request) }))
   app.post('/production/baskets/:bundleId/pass-and-release', { schema: passAndReleaseContract }, async (request, reply) => {
-    const answer = await passAndRelease(request, request.params.bundleId, request.body, { sign: sign(request) })
+    const signCheck = request.factoryContext?.audience === 'floor' ? () => requireFloorCheckPin(officeAuthOf(app), request) : undefined
+    const answer = await passAndRelease(request, request.params.bundleId, request.body, { sign: sign(request), ...(signCheck ? { signCheck } : {}) })
     return reply.code(answer.replayed ? 200 : 201).send(answer)
   })
   app.post('/production/baskets/:bundleId/release/undo', { schema: undoReleaseContract }, async (request, reply) => {

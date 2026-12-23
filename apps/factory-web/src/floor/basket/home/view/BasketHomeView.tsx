@@ -1,5 +1,6 @@
 'use client'
 
+import { CheckPinLine } from '../../check/CheckPinLine'
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { HelpsTeamLine } from '../../HelpsTeamLine'
@@ -193,6 +194,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         {/* For who checks: the baskets to check as ONE list, a checked one whose release waits among them; the rest of the department under it. */}
         {lists?.toCheck ? (
           <HomeSection id="fw-bk-check" words={fw('check.toCheck')} count={lists.toCheck.rows.length} tone={department?.tone ?? null}>
+            <CheckPinLine />
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}

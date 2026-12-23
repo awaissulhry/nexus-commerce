@@ -1,5 +1,6 @@
 'use client'
 
+import { keepCheckPin } from './basket/check/check-pin'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { floorTimeZone, setFloorTimeZone } from './format'
 import { usePathname, useRouter } from 'next/navigation'
@@ -326,6 +327,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // Whose PIN signs a quality check now, and until when: gone with the person (basket/check/check-pin).
+  useEffect(() => keepCheckPin(me ? { name: me.worker.displayName, until: me.session.checkUntil ?? null } : null), [me])
   // A share-out, or something told, that waited here has its answer: the bar never goes on saying that it waits.
   const keptShare = undo.entry?.kind === 'give' || undo.entry?.kind === 'told' ? (undo.entry.kept?.clientEventId ?? null) : null
   const keptAnswer = keptShare === null ? undefined : queueSnapshot.items.find((item) => item.clientEventId === keptShare)

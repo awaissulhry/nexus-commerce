@@ -373,3 +373,18 @@ section > .fw-ck-head {
   font-size: 1.125rem;
   text-align: center;
 }
+
+/* whose PIN signs now, and for how long */
+.fw-ck-pin {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+}
+.fw-ck-pin > svg {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+}

@@ -522,6 +522,8 @@
     "cancel": "Annulla"
   },
   "check": {
+    "pinHolds_one": "Qualità: {name}, ancora {count} minuto. Il prossimo controllo non chiede il PIN.",
+    "pinHolds_other": "Qualità: {name}, ancora {count} minuti. Il prossimo controllo non chiede il PIN.",
     "size": "Taglia",
     "sizeWords": "taglia {size}",
     "back": "Indietro",

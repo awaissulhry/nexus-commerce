@@ -1,3 +1,4 @@
+import { checkPinTyped, keepCheckPin, minutesLeft } from './check-pin'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -309,5 +310,25 @@ describe('"Not good" and the home', () => {
 
   it('the size stands big', () => {
     expect(draw(createElement(SizeChip, { size: '52' }))).toContain('<bdi>52</bdi>')
+  })
+})
+
+describe('one PIN for ten minutes', () => {
+  it('the minutes left are whole ones, the last one until it is over', () => {
+    const now = Date.parse('2026-12-23T09:00:00.000Z')
+    expect(['2026-12-23T09:10:00.000Z', '2026-12-23T09:09:01.000Z', '2026-12-23T09:00:01.000Z', '2026-12-23T09:00:00.000Z', '2026-12-23T08:00:00.000Z'].map((until) => minutesLeft(until, now))).toEqual([10, 10, 1, 0, 0])
+  })
+
+  it('says whose name a check is signed in, on the points of a basket, never on the ticks of packing', () => {
+    const card = (packing: boolean) => draw(createElement(QcCard, { model: { steps: [LABELS], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing }, onAction: () => undefined }))
+    keepCheckPin({ name: 'Ines Inspector', until: null })
+    expect(card(false)).not.toContain('Ines Inspector')
+    checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
+    expect(card(false)).toContain('Quality: Ines Inspector, 10 minutes left.')
+    expect(card(true)).not.toContain('Ines Inspector')
+    // Gone with the person.
+    keepCheckPin(null)
+    checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
+    expect(card(false)).not.toContain('Ines Inspector')
   })
 })
