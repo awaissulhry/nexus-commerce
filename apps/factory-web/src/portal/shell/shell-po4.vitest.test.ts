@@ -42,8 +42,8 @@ describe('owb-po4.2 — the portal frame on the office’s rail and sub-sidebar'
     expect(railRow(html, '/p/BRAND-ALPHA/catalogue')).toContain('aria-label="Products"')
     expect(railRows(html).join('')).not.toContain('h10-nav-badge')
     expect(railRow(html, '/p/BRAND-ALPHA/people')).toContain('aria-label="People"')
-    // The top bar keeps the search ("your PO number works") and the bell.
-    expect(html).toContain('your PO number works')
+    // The top bar keeps the search ("your own order number works") and the bell.
+    expect(html).toContain('your own order number works')
   })
 
   // owb-po-lm6c (Owner rule 2026-11-28 22:14; one part, both doors): the office's DS WorkspaceSubheader, never pinned — its ONE button.

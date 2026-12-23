@@ -20,7 +20,7 @@
   "dialog": {
     "titleOne": "Production supervisor of {number}",
     "titleMany": "Production supervisor for {count} orders",
-    "orderWithPo": "{number} (PO {po})",
+    "orderWithPo": "{number} (their number {po})",
     "showAll": "Show all ({count})",
     "showFewer": "Show fewer",
     "customers_one": "{count} customer",

@@ -97,8 +97,8 @@ const THIS_COMPANY = Object.freeze({ en: 'this company', it: 'questa azienda' })
  */
 export function poNumberWords(who: PoNumberWho): { readonly en: string; readonly it: string } {
   return {
-    en: `${who.code} needs its purchase order number on every order with ${who.company ?? THIS_COMPANY.en}: type the customer's PO number (customer reference) before the order is confirmed.`,
-    it: `${who.code} vuole il suo numero d'ordine d'acquisto (PO) su ogni ordine con ${who.company ?? THIS_COMPANY.it}: scrivi il numero PO del cliente (Ordine del cliente) prima di confermare l'ordine.`,
+    en: `${who.code} wants its own order number on every order with ${who.company ?? THIS_COMPANY.en}: type the customer's order number before the order is confirmed.`,
+    it: `${who.code} vuole il proprio numero d'ordine su ogni ordine con ${who.company ?? THIS_COMPANY.it}: scrivi il numero d'ordine del cliente prima di confermare l'ordine.`,
   }
 }
 
@@ -109,7 +109,8 @@ export function poNumberProblem(required: boolean, customerRef: string | null | 
   return poNumberWords(who).en
 }
 
-const PO_SAID = /^(.+?) needs its purchase order number on every order with (.+): type the customer's PO number \(customer reference\) before the order is confirmed\.$/s
+/** As said now, and as kept with orders until 23 December 2026. */
+const PO_SAID = /^(.+?) (?:wants its own order number|needs its purchase order number) on every order with (.+): type the customer's (?:order number|PO number \(customer reference\)) before the order is confirmed\.$/s
 
 /** FR-2 (R2 #17): the API says the PO stop in English: the same in the reader's language; null: not these words. */
 export function poNumberIn(words: string, locale: 'it' | 'en'): string | null {

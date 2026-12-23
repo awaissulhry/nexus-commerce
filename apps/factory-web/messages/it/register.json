@@ -161,7 +161,7 @@
     "serialsHint": "Per un modello con una matricola per capo. Invio ne aggiunge una.",
     "serialsPlaceholder": "Aggiungi una matricola",
     "trace": "Dove sono questi capi?",
-    "traceHint": "Trova gli ordini di produzione, le spedizioni partite con i loro DDT e i clienti, prima di aggiungere la voce.",
+    "traceHint": "Trova gli ordini di lavoro, le spedizioni partite con i loro DDT e i clienti, prima di aggiungere la voce.",
     "tracing": "Ricerca in corso…",
     "traceNeeds": "Prima scegli un modello e aggiungi un numero di lotto o una matricola.",
     "traceFailed": "Non è stato possibile tracciare i capi",
@@ -220,7 +220,7 @@
   },
   "trace": {
     "countsLabel": "Dove sono i capi",
-    "workOrders": "Ordini di produzione",
+    "workOrders": "Ordini di lavoro",
     "concerned": "Interessati",
     "released": "Rilasciati",
     "packed": "Imballati",
@@ -231,13 +231,13 @@
     "noShippedGoods": "Nessuno di questi capi è uscito dalla fabbrica.",
     "problemsTitle_one": "{count} elemento non tracciabile",
     "problemsTitle_other": "{count} elementi non tracciabili",
-    "workOrdersTable": "Ordini di produzione interessati",
+    "workOrdersTable": "Ordini di lavoro interessati",
     "cellsTable": "Capi per colore e taglia",
     "shipmentsTable": "Spedizioni",
     "customersTable": "Clienti che li hanno ricevuti",
     "lotsTable": "Lotti di materiale",
     "col": {
-      "workOrder": "Ordine di produzione",
+      "workOrder": "Ordine di lavoro",
       "batch": "Lotto",
       "reach": "Portata",
       "via": "Trovato tramite",
@@ -250,7 +250,7 @@
       "garments": "Capi",
       "shipments": "Spedizioni",
       "lot": "Lotto",
-      "workOrders": "Ordini di produzione"
+      "workOrders": "Ordini di lavoro"
     },
     "reach": {
       "WHOLE": "Tutti i capi",
@@ -260,7 +260,7 @@
       "BATCH": "lotto",
       "SERIAL": "matricola",
       "LOT": "lotto di materiale",
-      "WORK_ORDER": "ordine di produzione",
+      "WORK_ORDER": "ordine di lavoro",
       "SHIPMENT": "spedizione"
     },
     "leftOn": "Partita il {date}",
@@ -300,7 +300,7 @@
   "affected": {
     "title": "Capi interessati",
     "sub": "Dove si trova ora ogni capo di questi lotti e matricole: prodotto, rilasciato, imballato, spedito (con DDT e cliente) o reso.",
-    "none": "Nessun ordine di produzione corrisponde a quanto indicato nella voce."
+    "none": "Nessun ordine di lavoro corrisponde a quanto indicato nella voce."
   },
   "event": {
     "title": "Cosa è successo",

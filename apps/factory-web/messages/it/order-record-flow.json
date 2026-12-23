@@ -626,7 +626,7 @@
       "customer": "Cliente",
       "facts": "Dati dell’ordine",
       "order": "Ordine",
-      "theirPo": "Il loro ordine",
+      "theirPo": "Il loro numero d'ordine",
       "overview": "Panoramica",
       "lines": "Righe",
       "tabs": "Le schede dell’ordine"

@@ -188,7 +188,7 @@
     "operationPlaceholder": "Cerca l’operazione",
     "scope": "Per quali articoli",
     "every": "Tutti gli articoli",
-    "everyHint": "Mostrata a questa operazione su ogni ordine di produzione.",
+    "everyHint": "Mostrata a questa operazione su ogni ordine di lavoro.",
     "revision": "Una versione di un articolo",
     "revisionHint": "Mostrata per prima sugli ordini di quella versione; gli altri usano quella per tutti gli articoli.",
     "style": "Articolo",

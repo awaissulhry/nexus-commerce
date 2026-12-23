@@ -118,7 +118,7 @@
       "noTerms": "no payment terms set (a new quote takes the sales settings)",
       "deposit": "{pct} deposit",
       "depositSettings": "deposit from the sales settings",
-      "po": "PO number required",
+      "po": "customer's order number required",
       "requirements_one": "{count} requirement",
       "requirements_other": "{count} requirements",
       "noRequirements": "no special requirements",
@@ -137,8 +137,8 @@
       "holds": "On hold: {count} holds",
       "waitHold_one": "{count} accepted quote waits for the hold",
       "waitHold_other": "{count} accepted quotes wait for the hold",
-      "waitPo_one": "{count} accepted quote waits for a PO number",
-      "waitPo_other": "{count} accepted quotes wait for a PO number",
+      "waitPo_one": "{count} accepted quote waits for the customer's order number",
+      "waitPo_other": "{count} accepted quotes wait for the customer's order number",
       "noIdentity": "No tax details yet: add them before the first invoice",
       "noSdi": "No SDI code or PEC",
       "viesEnds_one": "VIES proof ends in {count} day",
@@ -192,8 +192,8 @@
       "waitingTitle_one": "Waiting for the release: {count} accepted quote has no order yet",
       "waitingTitle_other": "Waiting for the release: {count} accepted quotes have no order yet",
       "waitingList": "Accepted quotes waiting for the release",
-      "theirPo": "Their PO {ref}",
-      "noPo": "No PO number yet",
+      "theirPo": "Their order number {ref}",
+      "noPo": "No customer's order number yet",
       "waitsTag": "Waits for the hold",
       "waitingHint": "Releasing makes no order by itself: make them in",
       "info": {
@@ -260,11 +260,11 @@
       "delivery": "Delivery",
       "companies": "With each of our companies",
       "companiesList": "Terms with each of our companies",
-      "colPo": "PO number",
+      "colPo": "Customer's order number",
       "youWork": "You work in it",
       "ownSince": "Its own terms · changed {date}",
       "usesCustomer": "Uses the customer's terms",
-      "poTag": "PO number required",
+      "poTag": "Customer's order number required",
       "change": "Change…",
       "waitsForIt": "waits for it",
       "waitsForCount_one": "{count} accepted quote waits for it",
@@ -290,7 +290,7 @@
         "list": "Pick its price list, or use the customer's."
       },
       "saved": "The terms with {company} were saved.",
-      "poSaved": "The PO number rule was saved for {company}.",
+      "poSaved": "The rule for the customer's order number was saved for {company}.",
       "more": "Actions for the terms with {company}",
       "back": "Back to the customer's terms…",
       "endedTerms": "{terms} · deposit {deposit}",
@@ -313,7 +313,7 @@
     "end": {
       "terms": "Payment terms: {own} → the customer's {theirs}",
       "deposit": "Deposit: {own} → {theirs}",
-      "po": "The PO number rule goes too: orders with {company} will no longer need the customer's PO number.",
+      "po": "The rule for the customer's order number goes too: orders with {company} will no longer need it.",
       "openKeep": "Open quotes and orders keep their own.",
       "done": "The terms with {company} ended: new quotes and orders take the customer's.",
       "refusedCredit": "A credit limit is set with this company meanwhile: its own terms stay while the limit is set."
@@ -393,7 +393,7 @@
       "po": {
         "sub": "{customer} · its orders with {company}",
         "oneCommand": "One command for {company} (its terms row), with its own result.",
-        "foot": "Open orders keep their own PO number, or none."
+        "foot": "Open orders keep their own customer's order number, or none."
       },
       "end": {
         "title": "Back to the customer's terms with {company}?",

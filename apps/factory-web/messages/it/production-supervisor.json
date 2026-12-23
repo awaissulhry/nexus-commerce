@@ -20,13 +20,13 @@
   "dialog": {
     "titleOne": "Supervisore di produzione di {number}",
     "titleMany": "Supervisore di produzione per {count} ordini",
-    "orderWithPo": "{number} (ordine cliente {po})",
+    "orderWithPo": "{number} (loro numero {po})",
     "showAll": "Mostra tutti ({count})",
     "showFewer": "Mostra meno",
     "customers_one": "{count} cliente",
     "customers_other": "{count} clienti",
-    "leftOut_one": "{count} ordine di produzione non ha un solo cliente: il suo supervisore non si imposta qui.",
-    "leftOut_other": "{count} ordini di produzione non hanno un solo cliente: il loro supervisore non si imposta qui.",
+    "leftOut_one": "{count} ordine di lavoro non ha un solo cliente: il suo supervisore non si imposta qui.",
+    "leftOut_other": "{count} ordini di lavoro non hanno un solo cliente: il loro supervisore non si imposta qui.",
     "now": "Ora: {name} · {from}",
     "nowNone": "Ora: ogni ordine segue il proprio supervisore o il predefinito del suo cliente.",
     "me": "Io ({name})",
@@ -38,7 +38,7 @@
     "nobodyMany": "Nessuno può essere supervisore di tutti questi ordini. Un supervisore deve essere attivo, ammesso su ogni cliente della selezione e avere il permesso misure.",
     "partial": "Potrebbe mancare qualcuno: l'elenco contiene le prime 500 persone.",
     "busy": "Impostazione del supervisore…",
-    "hint": "Il supervisore segue la conversazione dell'ordine e quelle dei suoi ordini di produzione. Al cliente non si dice chi è."
+    "hint": "Il supervisore segue la conversazione dell'ordine e quelle dei suoi ordini di lavoro. Al cliente non si dice chi è."
   },
   "result": {
     "label": "Un risultato per ordine",
@@ -74,8 +74,8 @@
     "noRight": "Impostare un supervisore di produzione richiede il permesso di gestire la produzione dei clienti.",
     "notYet": "Questo ordine aspetta un sì: il supervisore si sceglie quando è confermato.",
     "noLonger": "Questo ordine non è più in produzione: il supervisore resta.",
-    "noCustomerOrder": "Questi ordini di produzione non hanno un solo ordine cliente: non c'è un supervisore da impostare.",
-    "nothing": "Seleziona prima degli ordini di produzione.",
+    "noCustomerOrder": "Questi ordini di lavoro non hanno un solo ordine cliente: non c'è un supervisore da impostare.",
+    "nothing": "Seleziona prima degli ordini di lavoro.",
     "tooMany": "{count} ordini: al massimo {max} alla volta."
   },
   "close": "Chiudi",

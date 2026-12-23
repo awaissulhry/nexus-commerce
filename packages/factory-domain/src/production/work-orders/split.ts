@@ -140,7 +140,7 @@ export interface SplitPartyCell {
 /** Cells of several customers asked to move together, in words that name none of them. */
 export const ONE_CUSTOMER_SPLIT_WORDS: Readonly<{ en: string; it: string }> = Object.freeze({
   en: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).",
-  it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di produzione).',
+  it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).',
 })
 
 /**

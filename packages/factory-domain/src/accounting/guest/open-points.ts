@@ -43,7 +43,7 @@ const WORDS: Readonly<Record<CheckCode, Readonly<Record<PeriodLanguage, Words>>>
   INTRASTAT_COMPLETE: { en: ['# thing missing for Intrastat', '# things missing for Intrastat'], it: ['# dato mancante per l’Intrastat', '# dati mancanti per l’Intrastat'] },
   YEAR_END_SIGNED_OFF: { en: ['# year-end inventory not signed off', '# year-end inventories not signed off'], it: ['# inventario di fine anno non firmato', '# inventari di fine anno non firmati'] },
   STOCK_VALUED: { en: ['# stock move without its value', '# stock moves without their value'], it: ['# movimento di magazzino senza valore', '# movimenti di magazzino senza valore'] },
-  WORK_ORDERS_CLOSED: { en: ['# work order not closed', '# work orders not closed'], it: ['# ordine di produzione non chiuso', '# ordini di produzione non chiusi'] },
+  WORK_ORDERS_CLOSED: { en: ['# work order not closed', '# work orders not closed'], it: ['# ordine di lavoro non chiuso', '# ordini di lavoro non chiusi'] },
   MAPPING_COMPLETE: { en: ['# item without an account', '# items without an account'], it: ['# voce senza un conto', '# voci senza un conto'] },
   ENTRIES_BALANCE: { en: ['# entry that does not balance', '# entries that do not balance'], it: ['# scrittura che non quadra', '# scritture che non quadrano'] },
 })

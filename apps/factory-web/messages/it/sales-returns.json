@@ -323,7 +323,7 @@
     "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
     "authoriseFirst": "Prima di’ di sì o di no al reso.",
     "cancelRepaired": "Riparata: il capo torna al cliente (rispediscilo).",
-    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di produzione).",
+    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di lavoro).",
     "checkAfterRepair": "Il controllo di sicurezza si fa dopo la riparazione.",
     "closeInstead": "La merce è arrivata: chiudi il reso invece di annullarlo.",
     "completeWorkOrder": "Prima completa l’ordine di lavoro {number}: la riparazione è finita quando lo è il suo ordine.",
