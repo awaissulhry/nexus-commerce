@@ -1,12 +1,16 @@
+import type { FastifyRequest } from 'fastify'
+import { clientAddressOf } from '../../core/client-address'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { requireDevice } from '../auth/floor/device'
 import { requireFloorStepUp } from '../auth/floor/step-up'
-import { officeAuthOf } from '../auth/sessions/office-auth'
+import { AUTH_RATE_LIMITS, officeAuthOf } from '../auth/sessions/office-auth'
 import { systemCallerOf } from '../files/files'
 // B-W2b-52: offline conflicts to the lead (conflicts/).
 import { decideConflictContract, floorConflictContract, floorConflictsContract, officeConflictsContract } from './conflicts/contract'
 import { decideConflict, floorConflict, floorConflicts, officeConflicts } from './conflicts/conflicts'
-import { floorDiscardContract, listRefusedContract, mineContract, officeDiscardContract, refusedOneContract, syncContract } from './contract'
+import { deviceReportContract, floorDiscardContract, listRefusedContract, mineContract, officeDiscardContract, refusedOneContract, syncContract } from './contract'
+import { reportFromDevice } from './device-report'
 import { manifest } from './manifest'
 import { discardRefusedInOffice, listRefused, refusedOne } from './office'
 import { discardMine, mine, syncQueue } from './sync'
@@ -20,6 +24,11 @@ import { discardMine, mine, syncQueue } from './sync'
  */
 export default defineRoutes('floor-sync', manifest, async (app) => {
   app.post('/floor/sync', { schema: syncContract }, async (request) => syncQueue({ caller: request, system: systemCallerOf(request) }, request.body, idempotencyKeyFrom(request)))
+
+  // Its own count for each device: a tablet that sends again and again takes nobody else's.
+  const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
+  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: async (request: FastifyRequest) => `floor-report:${await requireDevice(officeAuthOf(app), request).then(({ device }) => device.id, () => clientAddressOf(request))}` } }
+  app.post('/floor/sync/device', { schema: deviceReportContract, config: alone }, async (request) => reportFromDevice(officeAuthOf(app), request, request.body))
 
   app.get('/floor/sync', { schema: mineContract }, async (request) => mine(request))
 
