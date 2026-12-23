@@ -635,7 +635,11 @@
     "connect": "Collega la tua casella",
     "goOn": "Fai riprendere la posta",
     "ask": "Il titolare o un amministratore può collegare la casella.",
-    "look": "Vai a Connessioni"
+    "look": "Vai a Connessioni",
+    "notYours": {
+      "title": "Il tuo ruolo non può mandare email per questa società",
+      "body": "Apri il cliente sotto una società dove puoi, o chiedi a un collega."
+    }
   },
   "start": {
     "withThis": "Inizia da questa pagina",

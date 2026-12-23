@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { INTEGRATIONS_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { EMAIL_SEND, INTEGRATIONS_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isMailboxIdentity } from '@nexus/factory-domain/email/mailbox'
 import { identityReady } from '@nexus/factory-domain/email/rules'
@@ -21,6 +21,8 @@ export interface MailNow {
   readonly because: NoMailBecause | null
   /** May this person connect a mailbox (integrations.manage over every company)? */
   readonly canConnect: boolean
+  /** May this person send mail in the name of this company (outbound.ts assertMaySendAs)? Said in the chat of a customer all companies share. */
+  readonly mayWrite: boolean
 }
 
 export async function mailNow(client: FactoryClient | Prisma.TransactionClient, actor: Actor, companyId: string | null, now: Date): Promise<MailNow> {
@@ -34,8 +36,9 @@ export async function mailNow(client: FactoryClient | Prisma.TransactionClient, 
     client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true } }),
   ])
   const canConnect = can(actor, INTEGRATIONS_MANAGE, {}) && companies.every((company) => can(actor, INTEGRATIONS_MANAGE, { companyId: company.id }))
+  const mayWrite = can(actor, EMAIL_SEND, companyId ? { companyId } : {})
   const sender = identities.find((identity) => identity.kind === 'CONVERSATION' && identityReady(identity)) ?? identities.find((identity) => identityReady(identity)) ?? null
-  if (sender) return { ready: true, from: sender.fromAddress, ownMailbox: isMailboxIdentity(sender), because: null, canConnect }
+  if (sender) return { ready: true, from: sender.fromAddress, ownMailbox: isMailboxIdentity(sender), because: null, canConnect, mayWrite }
   const status = statusOf(mailbox, now)
-  return { ready: false, from: null, ownMailbox: false, because: status === 'PAUSED' || status === 'STOPPED' || status === 'NO_ANSWER' ? status : 'NOT_CONNECTED', canConnect }
+  return { ready: false, from: null, ownMailbox: false, because: status === 'PAUSED' || status === 'STOPPED' || status === 'NO_ANSWER' ? status : 'NOT_CONNECTED', canConnect, mayWrite }
 }

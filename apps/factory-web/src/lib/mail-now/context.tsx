@@ -13,6 +13,8 @@ export interface MailNow {
   readonly ownMailbox: boolean
   readonly because: 'NOT_CONNECTED' | 'PAUSED' | 'STOPPED' | 'NO_ANSWER' | null
   readonly canConnect: boolean
+  /** May this person send mail in the name of the company they work in now? */
+  readonly mayWrite: boolean
   /** Where a mailbox is connected (`/w/<company>/admin/connections`). */
   readonly href: string
 }

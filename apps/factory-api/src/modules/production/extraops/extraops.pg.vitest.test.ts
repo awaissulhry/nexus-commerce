@@ -228,6 +228,10 @@ describe('the scan at it', () => {
     const undone = await ok('op', 'POST', `/production/scans/${answer.scan.id}/undo`, { clientScanId: cid('undo') }, 201)
     expect(undone.scan.kind).toBe('UNDO')
     await ok('op', 'POST', '/production/scans', report(row.id, step, 12), 201)
+    // It is no way past the final inspection of the product: the same basket is not packed.
+    await rules('WARN', 'WARN')
+    expect(refusalOf(await no('op', 'POST', '/production/scans', report(row.id, ops.pack, 12, { kindReason: 'Made-up reason' }), 409))).toBe('refusal/NOT_CHECKED')
+    await rules('STRICT', 'STRICT')
   })
 
   it('counts good garments only, and at most the bundle\'s own', async () => {

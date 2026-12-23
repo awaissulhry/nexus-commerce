@@ -215,7 +215,7 @@ describe('every office person reads the test modes where they work (B-W2b-F49)',
   })
 
   it('says to every office person whether mail can go from the company, and only our own address', async () => {
-    const none = { ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: false }
+    const none = { ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: false, mayWrite: expect.any(Boolean) }
     expect(await mailOf('buyer', T.companyA)).toEqual(none)
     const [account, identity] = [newId(), newId()]
     await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'SES', 'ses', 'ses', 'FAKE')`, [account, T.tenant])
@@ -224,7 +224,7 @@ describe('every office person reads the test modes where they work (B-W2b-F49)',
        VALUES ($1, $2, $3, 'CONVERSATION', 'mail.seed-a.example', 'noreply@mail.seed-a.example', 'Made-up', 'reply.seed-a.example', $4, 'SUCCESS', 'SUCCESS', true)`,
       [identity, T.tenant, T.companyA, account],
     )
-    expect(await mailOf('buyer', T.companyA)).toEqual({ ready: true, from: 'noreply@mail.seed-a.example', ownMailbox: false, because: null, canConnect: false })
+    expect(await mailOf('buyer', T.companyA)).toEqual({ ready: true, from: 'noreply@mail.seed-a.example', ownMailbox: false, because: null, canConnect: false, mayWrite: expect.any(Boolean) })
     // The other company of the same factory still has none.
     expect(await mailOf('buyer', T.companyB)).toEqual(none)
   })
