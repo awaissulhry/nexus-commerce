@@ -24,7 +24,7 @@ export async function repairFollowsWork(caller: CommandCaller, of: { readonly wo
   const where = 'repairId' in of ? { id: of.repairId } : { workOrderId: of.workOrderId }
   const seen = await caller.withClient(async (db) => {
     const repair = await db.repairOrder.findFirst({ where, select: { id: true, workOrderId: true } })
-    return repair?.workOrderId ? { repairId: repair.id, workOrder: await db.workOrder.findUnique({ where: { id: repair.workOrderId }, select: { id: true, number: true, status: true } }) } : null
+    return repair?.workOrderId ? { repairId: repair.id, workOrder: await db.workOrder.findUnique({ where: { id: repair.workOrderId }, select: { id: true, number: true, status: true, createdAt: true } }) } : null
   })
   if (!seen?.workOrder) return []
   const { repairId, workOrder } = seen
@@ -36,7 +36,8 @@ export async function repairFollowsWork(caller: CommandCaller, of: { readonly wo
         const now = await workOrderOf(tools.tx, repair)
         if (now.any?.id !== workOrder.id || stageMoveProblems(to, { number: repair.number, stage: repair.stage as RepairStage, workOrder: now.live }).length > 0) throw new NotNow()
         if (await estimateHoldInCommand(tools.tx, repair, to)) throw new NotNow()
-        const before = await tools.tx.auditLog.findFirst({ where: { action: NAME, recordType: 'RepairOrder', recordId: repair.id, AND: [{ after: { path: ['stage'], equals: to } }, { after: { path: ['workOrder'], equals: workOrder.number } }] }, select: { id: true } })
+        // Whoever moved it since this work order was made, a person or the work: it was there once with this work order, and somebody put it back.
+        const before = await tools.tx.repairStageEvent.findFirst({ where: { repairId: repair.id, stage: to, at: { gte: workOrder.createdAt } }, select: { id: true } })
         if (before) throw new NotNow()
         await moveStageInCommand(tools, repair, to, {
           data: to === 'REPAIRED' ? { repairedAt: tools.now } : {},

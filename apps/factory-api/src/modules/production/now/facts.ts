@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { notLeft } from '../baskets/left'
 import { NOT_A_REPAIR } from '../work-orders/repair-basket'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { CUSTOMER_PAUSE_REASON } from '@nexus/factory-domain/production-brand/accept'
@@ -76,27 +77,6 @@ export async function basketsNow(db: Reader, actor: Actor, sites: readonly SiteN
   }
   const read = await basketFacts(db, where, now, { profiles: true }, true)
   return { ...read, facts: await notLeft(db, read.facts) }
-}
-
-/**
- * Without the baskets whose garments left: a cell's sent garments take its ready baskets away, one after the other. When every garment of the
- * cell is gone, all its baskets are, also one that nobody scanned on to the end: a parcel handed over by hand leaves its basket where it was.
- */
-async function notLeft(db: Reader, facts: readonly BasketFact[]): Promise<BasketFact[]> {
-  const cells = [...new Set(facts.map((fact) => fact.workOrderSizeId))]
-  if (cells.length === 0) return [...facts]
-  const sent = await db.shipmentLine.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cells }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }, _sum: { quantity: true } })
-  const leftOf = new Map(sent.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  const allOf = new Map<string, number>()
-  for (const fact of facts) allOf.set(fact.workOrderSizeId, (allOf.get(fact.workOrderSizeId) ?? 0) + fact.quantity)
-  const gone = new Set(cells.filter((cell) => (leftOf.get(cell) ?? 0) > 0 && leftOf.get(cell)! >= allOf.get(cell)!))
-  return facts.filter((fact) => {
-    if (gone.has(fact.workOrderSizeId)) return false
-    const left = fact.ready ? (leftOf.get(fact.workOrderSizeId) ?? 0) : 0
-    if (left < fact.quantity) return true
-    leftOf.set(fact.workOrderSizeId, left - fact.quantity)
-    return false
-  })
 }
 
 export interface WorkNow {

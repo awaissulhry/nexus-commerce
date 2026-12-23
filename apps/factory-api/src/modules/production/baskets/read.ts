@@ -503,7 +503,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       })
   const changed = designNote ? { words: said(designWordsOf(designNote.text)).text, at: designNote.at, seen: false } : null
   const mend = (text: string | null | undefined) => (hidden || !text ? null : said(text).text)
-  const mended = repair ? { number: repair.number, problem: mend(repair.problem), /* What a fitting found are measures of a body: they stand on the alteration sheet only. */ workWanted: altered ? null : mend(repair.workWanted) } : null
+  // Who may not open the basket reads nothing of the repair, its number neither.
+  const mended = repair && !hidden ? { number: repair.number, problem: mend(repair.problem), /* What a fitting found are measures of a body: they stand on the alteration sheet only. */ workWanted: altered ? null : mend(repair.workWanted) } : null
   const written = notes.map((note) => ({ at: note.at, words: said(note.text).text, fileIds: [] }))
   const answerWords = answer ? said(answer.resolutionNote!.trim()).text : ''
   // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.

@@ -10,6 +10,8 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { systemView } from '../scans/access'
+import { NOT_A_REPAIR } from '../work-orders/repair-basket'
+import { notLeft } from './left'
 import { shownPictures } from './pictures'
 import type { BasketPictureView } from './pictures-contract'
 import { workerNames, type Reader } from '../scans/store'
@@ -141,7 +143,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
   const keeps = keepsBasket(asks)
   return systemView(caller).withClient(async (db) => {
     const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhere(asks, businessDate(now))]
-    if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId))
+    // The order's own pieces: a garment of it that came back to be mended is none of them (its team leader has it on the phone all the same).
+    if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId), NOT_A_REPAIR)
     const scope = query.scope ?? (context.audience === 'floor' ? 'team' : 'floor')
     // owr-s5-43 step 2: the team the board is scoped to (its own rows), so its baskets are the team's OWN only (below).
     let teamScope: { readonly id: string; readonly rows: readonly { readonly salesOrderId: string; readonly bundleIds: readonly string[] }[] } | null = null
@@ -158,7 +161,9 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     }
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
     // owr-s5-f3 (row 19): an order's own read also shows the baskets of its finished work (at Ready to ship); a board never.
-    const { facts: reached, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
+    const { facts: found, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
+    // What left the house stands on no board; an order's own read shows its finished baskets.
+    const reached = query.salesOrderId ? found : await notLeft(db, found)
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): the leader's "My team" (and a team's board in the office) holds
     // the team's OWN baskets only — a basket another team's row names (a split) leaves it, though this team's row of the whole order
     // reached it. "Whole floor" (scope floor) is unchanged.

@@ -17,7 +17,9 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { systemContext } from '../../../platform/outbox/system'
 import { callerFor } from '../../../core/command'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { orderDepartmentsIn } from '../../sales/portal-orders/departments'
 import { repairFollowsHandler } from '../../sales/repairs/follow-work'
+import { basketsOfOrders } from '../order-teams/read'
 
 /**
  * A repair on the floor (./repair-basket.ts), with the app's real routes on a throwaway PostgreSQL 17 database and the seeds of tenant A up to returns:
@@ -69,7 +71,16 @@ async function orderSays(): Promise<Json> {
   const lines = (await ok('planner', 'GET', `/production/work-orders/open-lines?salesOrderId=${orderId}`)).lines
   const now = ((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === orderId) ?? null
   const production = await call('planner', 'GET', `/sales/orders/${orderId}/production`)
-  return { lines, now: now && { pieces: now.pieces, toStart: now.toStart, leftOut: now.leftOut }, production: production.statusCode === 200 ? production.json() : production.statusCode }
+  // The order's own page counts its baskets with this read.
+  const board = await ok('planner', 'GET', `/production/baskets/board?salesOrderId=${orderId}`)
+  const mine = [...(board.columns as Json[]).flatMap((column) => (column.baskets as Json[]).map((one) => [column.department.shortName, one.code])), ...(board.readyToShip as Json[]).map((one) => ['ready', one.code]), ...(board.elsewhere as Json[]).map((one) => ['elsewhere', one.code])]
+  const system = callerFor(database, systemContext(A.tenant, newId()))
+  const order = (await admin<{ id: string; companyId: string; partyId: string; status: string }>(`SELECT id::text AS id, "companyId"::text AS "companyId", "partyId"::text AS "partyId", status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!
+  const teams = await system.withClient(async (db) => Object.fromEntries(await basketsOfOrders(db as never, [orderId])))
+  const bar = await system.withClient(async (db) => Object.fromEntries(await orderDepartmentsIn(db as never, [order as never], new Date(), undefined, 'customer')))
+  expect(now, 'the order stands on Production now, so the comparison says something').not.toBeNull()
+  expect(mine.length).toBeGreaterThan(0)
+  return { mine, teams, bar, lines, now: now && { pieces: now.pieces, toStart: now.toStart, leftOut: now.leftOut }, production: production.statusCode === 200 ? production.json() : production.statusCode }
 }
 
 let workOrder: Json = {}
@@ -175,9 +186,13 @@ describe('a repair is on the floor', () => {
     await ok('planner', 'POST', `/sales/repairs/${id}/receive`, { version: (await ok('planner', 'GET', `/sales/repairs/${id}`)).repair.version })
     await workerRuns()
     expect(await stage()).toBe('IN_REPAIR')
+    // A person says "repaired" and puts it back into repair: the work order that is complete, or closed later, does not say it once more.
     await ok('planner', 'POST', `/production/work-orders/${early.id}/complete`, {})
+    const byHand = async (to: string) => ok('planner', 'POST', `/sales/repairs/${id}/stage`, { version: (await ok('planner', 'GET', `/sales/repairs/${id}`)).repair.version, to, note: 'Test: by hand' })
+    await byHand('REPAIRED')
+    await byHand('IN_REPAIR')
     await workerRuns()
-    expect(await stage()).toBe('REPAIRED')
+    expect(await stage()).toBe('IN_REPAIR')
   })
 
   it('back in repair it gets a new work order and a new basket, through the steps that were chosen and no others', async () => {
@@ -188,6 +203,8 @@ describe('a repair is on the floor', () => {
     await done(second!.code, again.spec.operations[0].id)
     const page = await ok('sewer', 'GET', `/production/baskets/${second!.code}`)
     expect((page.route.steps as Json[]).map((step) => step.state)).toEqual(['DONE', 'HERE'])
+    // While it is in work: the order, its teams, its board and its customer's bar say what they said before.
+    expect(await orderSays()).toEqual(before)
     // The office's page of now: work of its own, never a row or a piece of the order it was sold on.
     const work = ((await ok('planner', 'GET', '/production/now')).rows as Json[]).filter((row) => (row.baskets as Json[]).some((one) => one.code === second!.code))
     expect(work).toEqual([expect.objectContaining({ kind: 'WORK', repair: true, orderId: null, number: again.number, reason: expect.any(String) })])
@@ -196,6 +213,81 @@ describe('a repair is on the floor', () => {
     const rows = [...home.here, ...home.comingNext, ...home.given] as Json[]
     for (const row of rows.filter((entry) => entry.code === second!.code)) expect(row.repair).toBe(true)
     for (const row of rows.filter((entry) => entry.code !== second!.code)) expect(row.repair).toBe(false)
+  })
+
+  it('at a Quality step it is looked at and Done: no release, no second label, no second number; and "Complete" asks nothing', async () => {
+    const [second] = await admin<{ id: string; code: string; work: string; style: string }>(`SELECT b.id::text AS id, b.code, w.id::text AS work, w."styleId"::text AS style FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w.kind = 'REPAIR' AND w.status IN ('RELEASED', 'IN_PROGRESS')`)
+    const papers = () => admin(`SELECT (SELECT count(*)::int FROM "GarmentSerial") AS serials, (SELECT count(*)::int FROM "GarmentLabelPrint") AS labels, (SELECT count(*)::int FROM "QualityRelease") AS releases`)
+    const before = await papers()
+    const [step] = await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq DESC LIMIT 1`, [second!.work])
+    const [tracking] = await admin<{ now: string }>(`SELECT "garmentTracking"::text AS now FROM "Style" WHERE id = $1`, [second!.style])
+    await admin('SET session_replication_role = replica')
+    try {
+      // The harder case: garments that have a number each.
+      await admin(`UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = $1`, [second!.style])
+      const page = await ok('sewer', 'GET', `/production/baskets/${second!.code}`)
+      expect(page.quality?.steps ?? []).toEqual([])
+      expect(page.inspection ?? null).toBeNull()
+      await done(second!.code, step!.id)
+    } finally {
+      await admin(`UPDATE "Style" SET "garmentTracking" = $2::"GarmentTracking" WHERE id = $1`, [second!.style, tracking!.now])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    expect(await papers()).toEqual(before)
+    expect(JSON.stringify(await ok('planner', 'GET', `/production/scans/work-orders/${second!.work}/wip`))).toContain('"readyToComplete":true')
+    const now = ((await ok('planner', 'GET', '/production/now')).rows as Json[]).find((row) => (row.baskets as Json[]).some((one) => one.code === second!.code))
+    expect(now).toMatchObject({ kind: 'WORK', repair: true, reason: 'READY', act: 'LOOK', group: 'DO' })
+  })
+
+  it('a repair owes no label: its garment has one, also when Quality released it again', async () => {
+    const owed = async () => (await ok('planner', 'GET', '/production/serials/owed')) as Json
+    const before = await owed()
+    const [cell] = await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [workOrder.id])
+    const [release, inspection] = [newId(), newId()]
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "Inspection" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $1::text, 'workOrderId', $2::text, 'bundleId', NULL, 'number', 'T-INS-REPAIR'))).* FROM "Inspection" i WHERE i."tenantId" = $3 AND i.status = 'PASSED' LIMIT 1`, [inspection, workOrder.id, A.tenant])
+      await admin(`INSERT INTO "QualityRelease" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", quantity, "releasedAt", "signatureSha256") SELECT $1, "tenantId", "companyId", "siteId", id, $2, $4, 1, now(), repeat('a', 64) FROM "WorkOrder" WHERE id = $3`, [release, cell!.id, workOrder.id, inspection])
+      expect(await owed()).toEqual(before)
+      // The same release of the work of an order would owe one.
+      await admin(`UPDATE "WorkOrder" SET kind = 'SIZE_GRID' WHERE id = $1`, [workOrder.id])
+      expect((await owed()).total).toBe(before.total + 1)
+    } finally {
+      await admin(`UPDATE "WorkOrder" SET kind = 'REPAIR' WHERE id = $1`, [workOrder.id])
+      await admin(`DELETE FROM "QualityRelease" WHERE id = $1`, [release])
+      await admin(`DELETE FROM "Inspection" WHERE id = $1`, [inspection])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
+  it('what left the house stands on no board, though its work order is open; the order itself still shows it', async () => {
+    const orderId = seeded.money.shipping.quality.production.salesOrderId
+    const board = async (query = '') => {
+      const read = await ok('planner', 'GET', `/production/baskets/board${query}`)
+      return [...(read.columns as Json[]).flatMap((column) => column.baskets as Json[]), ...read.readyToShip, ...read.elsewhere].map((one: Json) => one.code as string)
+    }
+    // A cell of the order's own work whose baskets stand on the board: all of it leaves.
+    const live = await board()
+    const cells = await admin<{ cell: string; codes: string[]; garments: number }>(`SELECT b."workOrderSizeId"::text AS cell, array_agg(b.code) AS codes, sum(b.quantity)::int AS garments FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b.status = 'ACTIVE' AND b."parentBundleId" IS NULL AND w.kind <> 'REPAIR' AND b.code = ANY($1) GROUP BY 1 ORDER BY 1`, [live])
+    const one = cells[0]!
+    const shipment = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $1::text, 'number', 'T-LEFT', 'status', 'SHIPPED'))).* FROM "Shipment" s WHERE s."tenantId" = $2 LIMIT 1`, [shipment, A.tenant])
+      const line = newId()
+      await admin(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'workOrderSizeId', $3::text, 'quantity', $4::int))).* FROM "ShipmentLine" l WHERE l."tenantId" = $5 LIMIT 1`, [line, shipment, one.cell, one.garments, A.tenant])
+      const after = await board()
+      for (const code of one.codes) expect(after, code).not.toContain(code)
+      expect(after.length).toBe(live.length - one.codes.length)
+      expect(await board(`?salesOrderId=${orderId}`)).toEqual(expect.arrayContaining(one.codes))
+      // It came back to being packed: it is here again.
+      await admin(`UPDATE "Shipment" SET status = 'PACKED' WHERE id = $1`, [shipment])
+      expect((await board()).sort()).toEqual([...live].sort())
+    } finally {
+      await admin(`DELETE FROM "ShipmentLine" WHERE "shipmentId" = $1`, [shipment])
+      await admin(`DELETE FROM "Shipment" WHERE id = $1`, [shipment])
+      await admin('SET session_replication_role = DEFAULT')
+    }
   })
 
   it('it can be cancelled: nothing of it was cut, so nobody is asked to lower it', async () => {

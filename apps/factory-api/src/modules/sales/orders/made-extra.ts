@@ -73,7 +73,7 @@ export async function materialUsedForExtra(
   for (const entry of extra) byLine.set(entry.lineId, (byLine.get(entry.lineId) ?? 0) + entry.count)
   const lineIds = [...byLine.keys()]
   if (lineIds.length === 0 || rows.length === 0) return out
-  const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { is: { status: { not: 'CANCELLED' } } } }, select: { id: true, salesOrderLineId: true, quantity: true } })
+  const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { is: { status: { not: 'CANCELLED' }, kind: { not: 'REPAIR' } } } }, select: { id: true, salesOrderLineId: true, quantity: true } })
   const planned = cells.length === 0 ? [] : await db.workOrderMaterial.findMany({ where: { workOrderSizeId: { in: cells.map((cell) => cell.id) } }, select: { workOrderSizeId: true, itemId: true, itemColourId: true, baseQuantity: true } })
   for (const row of rows) {
     const count = byLine.get(row.orderLineId) ?? 0
