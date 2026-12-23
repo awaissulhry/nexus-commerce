@@ -490,6 +490,7 @@
         "cameIn": "{customer} sent an order: {record}",
         "priceNotAsked": "{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself",
         "depositNotAsked": "{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now",
+        "depositInWhole": "{record}: your change has its yes. The customer is asked for one deposit on the whole order, not for the one you typed for the change",
         "cameWithoutPrice": "{customer} sent {record}: it has no price yet, you set it",
         "remindPrice": "{record} of {customer} waits for its price",
         "remindDesign": "{record} of {customer} waits for its design"

@@ -5,6 +5,7 @@ import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/p
 import type { CommandTools, CommandTx } from '../../../core/command'
 // B-W2b-303: what the order does with the decision (CONFIRMED with the yes; CANCELLED with the no).
 import { approvedInCommand, orderShapeOf, priceWholeOf, rejectedInCommand, SUBJECT_COLUMNS, wholeShapeOf } from '../../../modules/sales/orders-depth/approval'
+import { recheckSubject } from '../engine'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
 /**
@@ -26,11 +27,11 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
 
 const HELD_GONE_ON = (number: string, status: string) => `${number} is ${status}: a yes is asked only while an order waits for one.`
 
-async function readSubject(client: Reader, orderId: string): Promise<ApprovalSubject | null> {
+async function readSubject(client: Reader, orderId: string, asAtTheConfirm = false): Promise<ApprovalSubject | null> {
   const order = await client.salesOrder.findUnique({ where: { id: orderId }, select: SUBJECT_COLUMNS })
   if (!order) return null
   // An order that goes on asks about its price alone, whole: a part split off it meanwhile is still in the question (priceWholeOf).
-  const goesOn = order.status !== 'PENDING_APPROVAL'
+  const goesOn = order.status !== 'PENDING_APPROVAL' && !asAtTheConfirm
   const whole = goesOn ? await priceWholeOf(client, orderId) : [orderId]
   const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: whole } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, netAmount: true, priceSteps: true } })
   const sizes = lines.length === 0 ? [] : await client.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, orderBy: [{ lineId: 'asc' }, { size: 'asc' }], select: { lineId: true, size: true, quantity: true, unitPrice: true } })
@@ -99,6 +100,12 @@ function pricesAsked(lines: readonly AskedLine[], sizes: readonly { readonly lin
   return [...pieces].sort(([one], [other]) => (one < other ? -1 : 1)).map(([what, quantity]) => ({ what, quantity }))
 }
 
+/** Is the order of today the very one they said yes to? At the Confirm they saw it whole, with its head; later its pieces and prices alone. */
+export async function saidYesToThis(client: Reader, yes: Parameters<typeof recheckSubject>[0]): Promise<boolean> {
+  for (const asAtTheConfirm of [false, true]) if (recheckSubject(yes, SALES_ORDER_KIND, await readSubject(client, yes.recordId, asAtTheConfirm)).state === 'CURRENT') return true
+  return false
+}
+
 export const SALES_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
   kind: 'SALES_ORDER',
   recordType: 'SalesOrder',
@@ -106,7 +113,7 @@ export const SALES_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
   view: ORDERS_VIEW,
   ask: ORDERS_MANAGE,
   fields: SALES_ORDER_FIELDS,
-  read: readSubject,
+  read: (client: Reader, orderId: string) => readSubject(client, orderId),
   async lock(tx: CommandTx, recordId: string) {
     await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${recordId}::uuid FOR UPDATE`
   },
