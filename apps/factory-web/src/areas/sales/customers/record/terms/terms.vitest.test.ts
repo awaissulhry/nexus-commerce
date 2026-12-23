@@ -316,7 +316,7 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
 
   it('the waiting quotes by reason, with their numbers only with quotes.view (else the counts)', () => {
     const owner = holdSection(holdsInput())
-    expect(owner.waiting.hold.map((row) => said1(row.quote))).toEqual(['Q-2026-0118 rev. 2'])
+    expect(owner.waiting.hold.map((row) => said1(row.quote))).toEqual(['Q-2026-0118 v2'])
     expect(owner.waiting.po.map((row) => row.ref)).toEqual([null])
     expect(owner.waitingForHold).toBe(1)
     const pm = holdSection(holdsInput({ can: PM }))

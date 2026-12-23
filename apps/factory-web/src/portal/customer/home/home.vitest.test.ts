@@ -441,7 +441,7 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
   it('the design case: the revised order\'s row says what to do in English, its order first, no Italian word on the English page', () => {
     const en = textOf(caseHtml('lm-tasks', 'en'))
     expect(en).toContain('Re-confirm the changed order Your order 42 · version 2 · Due today')
-    expect(en).not.toMatch(/Ordine modificato|revisione/)
+    expect(en).not.toMatch(/Ordine modificato|versione/)
     const it = textOf(caseHtml('lm-tasks', 'it'))
     expect(it).toContain('Il vostro ordine 42 · versione 2')
     expect(it).not.toMatch(/Revised order|version 2/)

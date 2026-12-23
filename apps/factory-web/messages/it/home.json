@@ -526,7 +526,7 @@
       "why.STYLE_COMPLIANCE.compliance_declarations_manage": "Archivi le dichiarazioni di conformità e le note informative dei modelli.",
       "why.STYLE_COMPLIANCE.compliance_certificates_manage": "Tieni i certificati di esame UE del tipo.",
       "why.STYLE_COMPLIANCE.compliance_labels_manage": "Tieni i modelli delle etichette dei capi.",
-      "why.STYLE_COMPLIANCE.product_bom_release": "Rilasci le versioni dei modelli.",
+      "why.STYLE_COMPLIANCE.product_bom_release": "Rilasci le versioni di un prodotto.",
       "why.MAIL_TO_SORT.email_triage": "Smisti la posta ricevuta da questa azienda.",
       "why.NCR_DECISION.quality_ncr_approve": "Approvi le decisioni delle NC di questo stabilimento, e l'ha decisa qualcun altro.",
       "why.PORTAL_ORDER_REQUEST.orders_manage": "Prendi gli ordini di questo cliente.",

@@ -86,7 +86,7 @@ describe('F-OC-301 / 303: chips in the address, the fold, Restore as before…',
     // F-OC fx4: never useRouter (a design case and the tests draw the page outside the router: it threw there).
     expect(view).not.toMatch(/useRouter|usePathname/)
     expect(view).toContain('const restore = !ask && model.can.manage ? restoreOf(revised, locale) : null')
-    expect(view).toContain("actions?.onDialog?.({ kind: 'compare', amendmentId: version!.id })")
+    expect(view).toContain("actions?.onDialog?.({ kind: 'compare', amendmentId: revision!.id })")
     expect(view).toContain('<RowMenu order={order} prefix={model.prefix}')
     expect(view).not.toContain('<DiscussDoor')
     // A part that could not be read says so; the rest is shown — never "No changes".

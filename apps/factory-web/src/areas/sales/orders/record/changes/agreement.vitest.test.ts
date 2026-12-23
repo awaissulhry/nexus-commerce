@@ -67,7 +67,7 @@ describe('F-OC-203: the walls and the language — the sources say it', () => {
 
   it('L5: "Ask {customer}…" opens the ask window on the revision; the band\'s green "sent" tag is gone; the re-approval banner lands here', () => {
     const section = source('./view/AgreementSection.tsx')
-    expect(section).toContain("actions?.depth?.onDialog?.({ kind: 'askRevision', amendmentId: toAsk.amendmentId, version: toAsk.revision })")
+    expect(section).toContain("actions?.depth?.onDialog?.({ kind: 'askRevision', amendmentId: toAsk.amendmentId, revision: toAsk.revision })")
     expect(section).toContain('model.can.manage && model.can.askCustomer ? revisionToAskOf(changes) : null')
     expect(source('../../depth/view/DepthBand.tsx')).not.toContain('confirmation.sentTag')
     expect(source('../view/OrderRecordView.tsx')).toContain("`${tabHref(recordHref, 'changes', search)}#confirmation`")
