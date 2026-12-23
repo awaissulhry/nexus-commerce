@@ -20,10 +20,10 @@ import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { newLabelsCame } from '../leaving/labels-came'
-import { versionNow } from '../leaving/version-now'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
+import { packVersion } from './version-now'
 import { PackWindowView } from './view/PackWindowView'
 
 /**
@@ -183,7 +183,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
-      if (shipmentId && facts.shipment) moved.current = await versionNow(api, who, shipmentId, moved.current ?? facts.shipment.version)
+      if (shipmentId && facts.shipment) moved.current = await packVersion(api, who, shipmentId, facts, moved.current ?? facts.shipment.version)
       const round = await packRound<Finished>({
         works,
         made: finished.current,
