@@ -1,3 +1,4 @@
+import { unwritten } from '../../../platform/portal/product-name'
 import { countedPrices, linesAsCounted, orderAsCounted, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 // B-TH-105: the customer's own numbers.
@@ -605,7 +606,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       style: style ? { id: line.styleId, code: style.code, name: style.name } : null,
       colourway: colourway ? { code: colourway.code, name: colourway.name } : null,
       material: materialOf(line.id), // owr-b-83 (F16, S6): null = not decided yet
-      description: line.description,
+      description: line.description && style && colourway ? (unwritten(line.description, { code: style.code, name: style.name, colour: colourway.name }, style.name, reader.locale) ?? line.description) : line.description,
       measurement: profile ? { riderName: profile.riderName, revision: profile.revision } : null,
       baseSize: line.baseSize,
       quantity: line.quantity,

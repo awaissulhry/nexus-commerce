@@ -1,4 +1,4 @@
-import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
+import { namedFor, type ReaderLocale, linesWordedFor } from '../../../platform/portal/product-name'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
 import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -146,7 +146,7 @@ export async function stylesOf(db: Reader, ids: readonly (string | null)[], part
 export async function listCases(db: Reader, place: Place, options: ViewOptions, only?: ReadonlySet<string>) {
   const rmas = (await readReturns(db, place)).filter((row) => !only || only.has(`${RETURN_RECORD}:${row.id}`))
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
-  const lines = await readLines(db, rmas.map((row) => row.id))
+  const lines = await linesWordedFor(db, await readLines(db, rmas.map((row) => row.id)), options.locale)
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
   const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, options.locale)
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
@@ -186,7 +186,7 @@ export async function returnReasons(db: Reader) {
 /** One return as the customer reads it: Request and Status (design rec Return). */
 export async function returnRecord(db: Reader, place: Place, row: CaseRma, options: ViewOptions & { readonly mayRequest: boolean; readonly mayUpload: boolean }) {
   const status = row.status as ReturnStatus
-  const lines = await readLines(db, [row.id])
+  const lines = await linesWordedFor(db, await readLines(db, [row.id]), options.locale)
   const reasons = await reasonWords(db, RETURN_REASON_LIST)
   const tasks = await openTasksOn(db, place.partyId, [rmaRef(row)])
   const files = await sharedFilesOf(db, place.partyId, [rmaRef(row), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])

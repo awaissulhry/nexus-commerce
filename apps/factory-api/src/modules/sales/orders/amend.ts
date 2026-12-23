@@ -424,7 +424,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     if (input.id === undefined) {
       // It takes the place of a line of this order: its price stays what it was, also "still to come".
       const from = input.comesFrom === undefined ? undefined : pricedFrom.get(input.comesFrom)
-      const made = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: from?.priceToFollow ? '0' : input.unitPrice, description: input.description, note: input.note, ...(input.madeToMeasure === true ? { madeToMeasure: true } : {}) /* FR-2 (R2 #14) */ }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
+      const made = await newLineDraft(db, { companyId: order.companyId, language: order.language, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: from?.priceToFollow ? '0' : input.unitPrice, description: input.description, note: input.note, ...(input.madeToMeasure === true ? { madeToMeasure: true } : {}) /* FR-2 (R2 #14) */ }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
       if (isIssueList(made)) {
         issues.push(...made)
@@ -471,7 +471,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       const later = line.priceToFollow && (input.unitPrice === undefined || input.unitPrice === null)
       const draft = await newLineDraft(
         db,
-        { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
+        { companyId: order.companyId, language: order.language, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
         { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description === undefined ? line.description : input.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
         line.seq,
         at,

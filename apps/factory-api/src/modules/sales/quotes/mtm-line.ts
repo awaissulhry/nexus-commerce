@@ -190,7 +190,7 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
     const stops = await targetStopIssues(tx, current.companyId, wanted, null)
     if (stops.length > 0) throw overrideNeededOf(stops)
   }
-  const target = await lineTarget(tx, current.companyId, { styleId: unit.styleId, colourwayId: unit.colourwayId, styleRevisionId: unit.styleRevisionId }, null, unit.at)
+  const target = await lineTarget(tx, current.companyId, { styleId: unit.styleId, colourwayId: unit.colourwayId, styleRevisionId: unit.styleRevisionId }, null, unit.at, version.language)
   const facts = await unitFacts(tx, { styleId: target.style.id, colourwayId: target.colourway.id, profile: unit.profile, baseSize: unit.baseSize, seq }, unit.at, unit.override === undefined ? undefined : { tools, override: unit.override })
   const chain = await chainForQuote(tx, current, version, party, now, [target.style.id])
   const listed = listPriceOf(chain, version.taxMode, party, target.style.id, target.colourway.id)
@@ -277,7 +277,7 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
     const stops = await targetStopIssues(tx, current.companyId, wanted, null)
     if (stops.length > 0) throw overrideNeededOf(stops)
-    const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body')
+    const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body', version.language)
     const baseWanted = body.baseSize === undefined ? (profile && profile.id !== was.id ? undefined : line.baseSize) : body.baseSize
     const facts = await unitFacts(tx, { styleId: line.styleId, colourwayId: target.colourway.id, profile: next, baseSize: baseWanted, seq: line.seq }, 'body', { tools, override: body.override })
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }

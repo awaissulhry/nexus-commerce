@@ -1,3 +1,4 @@
+import { unwritten } from '../../../platform/portal/product-name'
 import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
@@ -135,7 +136,9 @@ async function portalCheckView(request: FastifyRequest, reader: PortalReader, fo
     currency: order.currency,
     lines: lines.map((line) => {
       const result = resultOf.get(line.id)!
-      const label = line.description?.trim() || [names.styles.get(line.styleId)?.code, names.colourways.get(line.colourwayId)?.code].filter(Boolean).join(' ')
+      const [style, colourway, words] = [names.styles.get(line.styleId), names.colourways.get(line.colourwayId), line.description?.trim()]
+      const said = words && style && colourway ? unwritten(words, { code: style.code, name: style.name, colour: colourway.name }, style.name, reader.locale) : null
+      const label = said ?? (words || [style?.code, colourway?.code].filter(Boolean).join(' '))
       return {
         lineId: line.id,
         seq: line.seq,

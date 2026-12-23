@@ -12,6 +12,8 @@ import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../auth/roles/system-roles'
 import { startHarness, type Browser, type Harness } from '../auth/sessions/testing/harness'
+import { LINE_QUIET_KEYS, quietLineWordsOf } from '../threads/threads'
+import { unwritten } from './product-name'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 
 /**
@@ -33,6 +35,8 @@ type Locale = keyof typeof PEOPLE
 const KEPT = 'ZZ factory'
 const NAMES: Readonly<Record<Locale, string>> = { it: 'ZZ italiano', en: 'ZZ english' }
 const TEXT = 'ZZ italiano testo'
+/** What the products were called when the seeds' lines were made: copied into words that nobody typed, and never to be read. */
+let before: string[] = []
 
 let h: Harness
 const browsers = {} as Record<Locale, Browser>
@@ -88,8 +92,12 @@ beforeAll(async () => {
       }
     }
   })
-  // Past the guards of a product in use: the names alone, in one go.
+  before = (await admin<{ name: string }>('SELECT DISTINCT name FROM "Style" WHERE "tenantId" = $1', [T])).map((row) => row.name)
+  // Past the guards of a product in use: the names alone, in one go; first the words that a line gets when nobody types any.
   await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+    UPDATE "SalesOrderLine" l SET description = s.code || ' ' || s.name || ' - ' || c.name FROM "Style" s, "Colourway" c WHERE s.id = l."styleId" AND c.id = l."colourwayId";
+    UPDATE "ReturnLine" r SET description = l.description FROM "SalesOrderLine" l WHERE l.id = r."salesOrderLineId";
+    UPDATE "InvoiceLine" i SET description = l.description FROM "SalesOrderLine" l WHERE l.id = i."salesOrderLineId";
     UPDATE "Style" SET name = '${KEPT} ' || code, "nameI18n" = jsonb_build_object('it', '${NAMES.it} ' || code, 'en', '${NAMES.en} ' || code);
     UPDATE "OptionValue" SET name = '${KEPT} ' || name, "nameI18n" = jsonb_build_object('it', '${NAMES.it} ' || name, 'en', '${NAMES.en} ' || name);
     INSERT INTO "StyleText" (id, "tenantId", "styleId", language, name, "createdAt", "updatedAt")
@@ -118,7 +126,17 @@ describe('a customer reads one name of a product, in their language, on every pa
     const other = locale === 'it' ? NAMES.en : NAMES.it
     const orders = await admin<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "companyId" = $2 AND "partyId" = $3 ORDER BY number`, [T, companyA, P1])
     expect(orders.length).toBeGreaterThan(1)
+    const ids = async (table: string, where = ''): Promise<string[]> => (await admin<{ id: string }>(`SELECT id FROM "${table}" WHERE "tenantId" = $1 AND "partyId" = $2 ${where}`, [T, P1])).map((row) => row.id)
+    // A draft made from an order of before: the page that opens it, and the same after it was sent.
+    freshGuard(h)
+    const made = await browsers[locale].send('POST', '/portal/order-requests', {}, { headers: { 'idempotency-key': `names-${newId()}` } })
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300)
+    const { id: draft, version } = ((made.body as Json).request ?? made.body) as Json
+    const filled = await browsers[locale].send('POST', `/portal/order-requests/${draft}/reorder`, { version, orderId: orders[0]!.id }, { headers: { 'idempotency-key': `names-${newId()}` } })
+    expect(filled.status, JSON.stringify(filled.body)).toBeLessThan(300)
     const pages = [
+      `/portal/order-requests/${draft}`,
+      '/portal/repairs',
       '/portal/home',
       '/portal/sales-orders/sheet?chip=ALL',
       '/portal/sales-orders',
@@ -138,14 +156,17 @@ describe('a customer reads one name of a product, in their language, on every pa
       '/portal/drafts',
       '/portal/catalogue',
       '/portal/search?q=SEED-JKT',
-      ...orders.flatMap(({ id }) => [...['', '/shipments', '/price-check', '/line-asks', '/log'].map((part) => `/portal/sales-orders/${id}${part}`), `/portal/production/${id}`]),
+      ...(await ids('ReturnAuthorisation')).map((id) => `/portal/returns/${id}`),
+      ...(await ids('ApprovalRequest', `AND "answeredAt" IS NULL`)).map((id) => `/portal/approvals/${id}`),
+      ...orders.flatMap(({ id }) => [`/portal/reorder/orders/${id}`, `/portal/threads/SalesOrder/${id}`]),
+      ...orders.flatMap(({ id }) => [...['', '/change-requests', '/change-requests/rules', '/shipments', '/price-check', '/line-asks', '/log'].map((part) => `/portal/sales-orders/${id}${part}`), `/portal/production/${id}`]),
     ]
     const said: string[] = []
     const wrong: string[] = []
     for (const url of pages) {
       const page = await read(locale, url)
       for (const { path, text } of page.texts) {
-        if (text.includes(KEPT) || text.includes(other)) wrong.push(`${url} ${path}: ${text}`)
+        if (text.includes(KEPT) || text.includes(other) || before.some((name) => text.includes(name))) wrong.push(`${url} ${path}: ${text}`)
         if (text.includes(NAMES[locale])) said.push(url)
       }
     }
@@ -157,6 +178,41 @@ describe('a customer reads one name of a product, in their language, on every pa
       expect(sheet.texts.some(({ text }) => text.includes(`${NAMES.it} SEED-JKT-02`))).toBe(false)
     }
     // The names are there, so the pages above were not empty.
-    for (const url of ['/portal/sales-orders/sheet?chip=ALL', '/portal/pricing/prices', '/portal/packages/pieces', `/portal/sales-orders/${orders[0]!.id}`]) expect(said, url).toContain(url)
+    for (const url of ['/portal/sales-orders/sheet?chip=ALL', '/portal/pricing/prices', '/portal/packages/pieces', `/portal/sales-orders/${orders[0]!.id}`, `/portal/order-requests/${draft}`, `/portal/reorder/orders/${orders[0]!.id}`]) expect(said, url).toContain(url)
+  })
+
+  it.each(['it', 'en'] as const)('%s: a product is found by any name it has: the reader\'s, the other language\'s, and the factory\'s on the papers', async (locale) => {
+    const lists = ['/portal/production', '/portal/pricing/prices', '/portal/customer-documents/conformity', '/portal/sales-orders/sheet?chip=ALL']
+    const full: string[] = []
+    for (const url of lists) {
+      const holds = async (q: string): Promise<boolean> => (await read(locale, `${url}${url.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}`)).texts.some(({ text }) => text.includes('SEED-JKT-01'))
+      if (!(await read(locale, url)).texts.some(({ text }) => text.includes('SEED-JKT-01'))) continue
+      full.push(url)
+      for (const name of [KEPT, NAMES.it, NAMES.en]) expect(await holds(`${name} SEED-JKT-01`), `${url} ${name}`).toBe(true)
+      expect(await holds('nobody calls it so'), url).toBe(false)
+    }
+    expect(full.length, full.join(' ')).toBeGreaterThan(2)
+  })
+
+  it('a line added in the chat of an order: words nobody typed say the reader\'s name, words somebody typed stay', async () => {
+    const [line] = await admin<{ id: string; orderId: string; code: string }>(`SELECT l.id, l."orderId", s.code FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" WHERE l."tenantId" = $1 AND l."partyId" = $2 AND s.code = 'SEED-JKT-01' LIMIT 1`, [T, P1])
+    const said = (locale?: Locale) =>
+      h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => [...(await quietLineWordsOf(client, { recordType: 'SalesOrder', recordId: line!.orderId }, [{ eventKey: [...LINE_QUIET_KEYS][0]!, eventArgs: { lineId: line!.id } }], locale)).values()][0]!.words)
+    expect(await said('it')).toContain(`${NAMES.it} ${line!.code}`)
+    expect(await said('en')).toContain(`${NAMES.en} ${line!.code}`)
+    expect(before.some((name) => name !== '')).toBe(true)
+    await admin(`UPDATE "SalesOrderLine" SET description = 'The jackets of the made-up team' WHERE id = $1`, [line!.id])
+    expect(await said('it')).toBe('The jackets of the made-up team')
+  })
+})
+
+describe('words of a line that nobody typed', () => {
+  const line = { code: 'SEED-JKT-01', name: 'Jacket of the factory', colour: 'Black' }
+  it('say the name of today in the reader\'s language, made to measure too; anything else a person typed', () => {
+    expect(unwritten('SEED-JKT-01 Old name - Black', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black')
+    expect(unwritten('SEED-JKT-01 Old name - Black, made to measure', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, su misura')
+    expect(unwritten('SEED-JKT-01 Old name - Black, size 50', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, taglia 50')
+    expect(unwritten('Jacket of the factory, Black, size 50', line, 'Jacket', 'en')).toBe('Jacket, Black, size 50')
+    for (const typed of ['Jackets for the team', 'SEED-JKT-01', 'SEED-JKT-01 - Black', 'SEED-JKT-01 Old name - Red', 'SEED-JKT-01 Old name - Blackish', 'Jacket of the factory, Blackish', '']) expect(unwritten(typed, line, 'Giacca', 'it')).toBeNull()
   })
 })

@@ -1,3 +1,4 @@
+import { linesWordedFor } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -102,7 +103,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
   const read = await reader.inTenant(async (db) => {
     const rmas = await readReturns(db, place)
     const ids = rmas.map((row) => row.id)
-    const lines = ids.length ? await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = ids.length ? await linesWordedFor(db, await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }), reader.locale) : []
     const live = lines.filter((line) => line.removedAt === null)
     const complaints = await readComplaints(db, place)
     const tasks = await openTasksOn(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...complaints.map((row) => ({ type: COMPLAINT_RECORD, id: row.id }))])

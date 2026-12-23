@@ -1,4 +1,4 @@
-import { productNamesIn, type ReaderLocale } from '../../../platform/portal/product-name'
+import { productNamesIn, type ReaderLocale, unwritten } from '../../../platform/portal/product-name'
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -67,7 +67,11 @@ export async function returnableFor(db: Reader, place: Place, scope: ClaimScope,
   const policy = await policyOf(db, place.companyId)
   const kept = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now, { partyId: place.partyId }) // FR-1h: the customer's own sight
   const names = locale ? await productNamesIn(db, [...new Set(kept.flatMap((row) => (row.style ? [row.style.id] : [])))], locale) : null
-  const rows = names ? kept.map((row) => (row.style ? { ...row, style: { ...row.style, name: names.get(row.style.id) ?? row.style.name } } : row)) : kept
+  const rows = kept.map((row) => {
+    if (!locale || !names || !row.style) return row
+    const name = names.get(row.style.id) ?? row.style.name
+    return { ...row, description: unwritten(row.description, { code: row.style.code, name: row.style.name, colour: row.colourway?.name ?? '' }, name, locale) ?? row.description, style: { ...row.style, name } }
+  })
   if (!scope.shipmentId) return rows
   const shipped = await db.shipmentLine.findMany({ where: { shipmentId: scope.shipmentId, partyId: place.partyId }, select: { salesOrderLineId: true, size: true } })
   const keys = new Set(shipped.map((line) => `${line.salesOrderLineId}|${line.size ?? ''}`))
