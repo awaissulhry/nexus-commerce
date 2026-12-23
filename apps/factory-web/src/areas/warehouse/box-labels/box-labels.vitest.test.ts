@@ -452,6 +452,15 @@ describe('the page draws every design case in both languages', () => {
     expect(draw('sizes')).not.toContain('The name prints only when Sizes is taken off.')
   })
 
+  it('one line says what a stranger reads: the product only where somebody chose it', () => {
+    const chosen = 'The name of the product is on it. Every stranger on the way reads what is in the box.'
+    const none = 'The name of the product is not on it. A stranger on the way does not read what is in the box.'
+    expect(draw('sizes')).toContain(chosen)
+    expect(draw('first')).toContain(none)
+    expect(draw('first')).not.toContain(chosen)
+    expect(startForm('en').rows.map((row) => row.id)).not.toContain('STYLE')
+  })
+
   it('an unfinished row is open with the field that has to be filled', () => {
     expect(draw('own-empty')).toContain('id="fw-bxl-field-mine-text"')
     expect(draw('own-empty')).toContain('Write the text')
