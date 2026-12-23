@@ -17,6 +17,7 @@ import { waitingCount } from '../../modules/sales/incoming/incoming'
 import { seenOrdersWhere, seenRequestsWhere } from '../../modules/sales/orders/access'
 import { ownOrdersOf } from '../../modules/sales/orders/on-the-order'
 import { looseScope } from '../../modules/shipping/shipments/backorder'
+import { heldBackOf } from '../../modules/shipping/shipments/held-back'
 import { officePricesNotEqualCount } from './prices-not-equal'
 
 /**
@@ -158,10 +159,15 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   if (!scope) return 0
   // The page's own rule (modules/shipping/shipments/ready.ts): releases less their reversals less the garments on shipments that
-  // are not CANCELLED (nor RETURNED and received back) > 0; a repair never ships here, nor a line that was closed short; a cell names its line
+  // are not CANCELLED (nor RETURNED and received back) less those that came back opened and wait for Quality > 0; a repair never ships here, nor a line that was closed short; a cell names its line
   // and its customer.
-  const cells = await client.$queryRaw<{ orderId: string; companyId: string; siteId: string; partyId: string }[]>`
-    SELECT DISTINCT o.id AS "orderId", w."companyId" AS "companyId", c."siteId" AS "siteId", c."partyId" AS "partyId"
+  const found = await client.$queryRaw<{ cellId: string; free: number; cameBack: boolean; orderId: string; companyId: string; siteId: string; partyId: string }[]>`
+    SELECT * FROM (SELECT c.id AS "cellId",
+           (COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
+         - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0)
+         - COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0))::int AS free,
+           EXISTS (SELECT 1 FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL) AS "cameBack",
+           o.id AS "orderId", w."companyId" AS "companyId", c."siteId" AS "siteId", c."partyId" AS "partyId"
       FROM "SalesOrder" o
       JOIN "SalesOrderLine" l ON l."orderId" = o.id
       JOIN "WorkOrderSize" c ON c."salesOrderLineId" = l.id
@@ -173,10 +179,10 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
        AND c."partyId" IS NOT NULL
        AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
        AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))
-       AND (${scope.parties === null}::boolean OR c."partyId" = ANY(${scope.parties ?? []}::uuid[]))
-       AND COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
-         - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0)
-         - COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0) > 0`
+       AND (${scope.parties === null}::boolean OR c."partyId" = ANY(${scope.parties ?? []}::uuid[]))) cell
+     WHERE free > 0`
+  const held = await heldBackOf(client, found.flatMap((cell) => (cell.cameBack ? [cell.cellId] : [])))
+  const cells = found.filter((cell) => cell.free > (held.get(cell.cellId) ?? 0))
   // The loose SQL scope unites the grants: each cell is checked again with can(), as the page checks it.
   const actor = actorOf(context)
   return new Set(cells.filter((cell) => can(actor, SHIPPING_VIEW, { companyId: cell.companyId, siteId: cell.siteId, partyId: cell.partyId })).map((cell) => cell.orderId)).size

@@ -42,13 +42,15 @@ export interface CellCount {
   readonly released: number
   readonly reversed: number
   readonly onShipments: number
+  /** Came back with the carrier opened or damaged, and Quality did not say yet that they are good (default none). */
+  readonly onHold?: number | undefined
 }
 
 /** Released less reversed: what quality lets leave the factory. */
 export const netReleased = (cell: CellCount): number => cell.released - cell.reversed
 
 /** What a cell can still put on a shipment (never below 0). */
-export const shippable = (cell: CellCount): number => Math.max(0, netReleased(cell) - cell.onShipments)
+export const shippable = (cell: CellCount): number => Math.max(0, netReleased(cell) - cell.onShipments - (cell.onHold ?? 0))
 
 /**
  * Why `more` garments of a cell cannot go on a shipment now (empty: they can). Only released garments ship (QHS-058,
@@ -57,7 +59,7 @@ export const shippable = (cell: CellCount): number => Math.max(0, netReleased(ce
 export function shippableProblems(cell: CellCount & { readonly label: string }, more: number): string[] {
   if (more <= shippable(cell)) return []
   return [
-    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals) and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
+    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals)${cell.onHold ? `, ${cell.onHold} came back opened and ${cell.onHold === 1 ? 'waits' : 'wait'} for Quality` : ''} and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
   ]
 }
 

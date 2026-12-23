@@ -11,7 +11,7 @@ import { DepthDialog, PartRead } from '../queue/shared/DepthDialog'
 import { failed, LOADING, ready, writeWords, type Read, type Words } from '../queue/shared/depth'
 import { DOOR_NAMESPACES, useDoorWords } from '../queue/shared/door-words'
 import { readCarrierReturn, receiveCarrierReturn, setDdtRequired, type CarrierReturn } from './doors-api'
-import { DDT_REQUIRED_REFUSAL_CODES, ddtRequiredBody } from './doors'
+import { DDT_REQUIRED_REFUSAL_CODES, ddtRequiredBody, receiveBody, toHold } from './doors'
 import { CancelDialog, TakeOffDialog, UnpackDialog, type DoorActions, type DoorModel } from './view/Dialogs'
 import { DdtRequiredDialog, ReceiveBackDialog } from './view/DoorDialogs'
 
@@ -139,7 +139,7 @@ function Door({ shipmentId, door, onDone, onClose }: { shipmentId: string; door:
           busy={busy}
           problem={said}
           onClose={onClose}
-          onGo={(form) => write((idempotencyKey) => receiveCarrierReturn(api, value.id, { version: read.version, ...(form.locationId ? { locationId: form.locationId } : {}), note: form.note.trim() || null }, idempotencyKey), { key: 'door.done.received', params: { number: value.number, count: read.garments } }, (error) => writeWords(error, 'door.receive.refusal', []))}
+          onGo={(form) => write((idempotencyKey) => receiveCarrierReturn(api, value.id, receiveBody(read, form), idempotencyKey), toHold(read, form) > 0 ? { key: 'door.done.receivedHold', params: { number: value.number, count: toHold(read, form) } } : { key: 'door.done.received', params: { number: value.number, count: read.garments } }, (error) => writeWords(error, 'door.receive.refusal', []))}
         />
       )
     }

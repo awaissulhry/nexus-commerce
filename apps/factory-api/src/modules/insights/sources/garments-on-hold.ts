@@ -6,14 +6,20 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { balancesFromSums } from '@nexus/factory-domain/inventory/ledger/moves'
 import { whoBrought } from '@nexus/factory-domain/inventory/stock-now/on-hold'
 import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
+import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { reachesWholeWarehouse } from '../../inventory/ledger/access'
 import { placesWithArea } from '../../inventory/locations-depth/areas'
 import { returnWall } from '../../sales/returns/bar'
+import { CARRIER_HOLD_KEY } from '../../shipping/shipments/held-back'
 import { capped, SOURCE_LIMIT, type Source } from './common'
 
 /** The most moves one read looks at: they are the garments' that lie there now. */
 const MAX_MOVES = 5000
+
+/** Marks a shipment among the lines of returns (what brought a garment here). */
+const SHIPMENT = 'shipment:'
+const heldShipmentOf = (key: string): string | null => (key.startsWith(`${CARRIER_HOLD_KEY}:`) ? `${SHIPMENT}${key.split(':')[1]!}` : null)
 
 /**
  * Finished garments that lie on a hold place (a return put them in quarantine, or a hand did): one row for each garment and place, by the
@@ -47,7 +53,7 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
             where: { itemId: { in: itemIds }, OR: [{ toLocationId: { in: ids } }, { fromLocationId: { in: ids } }] },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: MAX_MOVES,
-            select: { id: true, createdAt: true, itemId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, returnLineId: true, reversalOfId: true },
+            select: { id: true, createdAt: true, itemId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, returnLineId: true, reversalOfId: true, idempotencyKey: true },
           })
         : []
     const came = new Map(
@@ -57,7 +63,7 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
           moves.flatMap((move) => {
             if (move.itemId !== row.itemId || (move.toLocationId !== row.locationId && move.fromLocationId !== row.locationId)) return []
             const quantity = new Dec(move.baseQuantity.toString())
-            return [{ id: move.id, at: move.createdAt, change: move.toLocationId === row.locationId ? quantity : quantity.negated(), returnLineId: move.returnLineId, reversalOfId: move.reversalOfId }]
+            return [{ id: move.id, at: move.createdAt, change: move.toLocationId === row.locationId ? quantity : quantity.negated(), returnLineId: move.returnLineId ?? heldShipmentOf(move.idempotencyKey), reversalOfId: move.reversalOfId }]
           }),
           row.onHand,
         ),
@@ -65,12 +71,18 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
     )
     const since = (row: (typeof lying)[number]): Date => came.get(row)!.since ?? new Date(0)
     const { rows, complete } = capped([...lying].sort((a, b) => since(a).getTime() - since(b).getTime() || a.itemId.localeCompare(b.itemId)), SOURCE_LIMIT)
-    const lineIds = [...new Set(rows.flatMap((row) => came.get(row)!.returnLineIds))]
-    const numbers = new Map(
-      lineIds.length > 0
-        ? (await db.returnLine.findMany({ where: { id: { in: lineIds }, rma: { is: returnWall(viewer.actor) } }, select: { id: true, rma: { select: { number: true } } } })).map((line) => [line.id, line.rma.number])
-        : [],
-    )
+    // What brought it: the line of a return, or a shipment whose parcel the carrier brought back opened. Each only as far as this reader sees it.
+    const broughtBy = [...new Set(rows.flatMap((row) => came.get(row)!.returnLineIds))]
+    const shipmentIds = broughtBy.flatMap((id) => (id.startsWith(SHIPMENT) ? [id.slice(SHIPMENT.length)] : []))
+    const lineIds = broughtBy.filter((id) => !id.startsWith(SHIPMENT))
+    const numbers = new Map([
+      ...(lineIds.length > 0
+        ? (await db.returnLine.findMany({ where: { id: { in: lineIds }, rma: { is: returnWall(viewer.actor) } }, select: { id: true, rma: { select: { number: true } } } })).map((line): [string, string] => [line.id, line.rma.number])
+        : []),
+      ...(shipmentIds.length > 0
+        ? (await db.shipment.findMany({ where: { id: { in: shipmentIds }, AND: [scopeWhere(viewer.actor, SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput] }, select: { id: true, number: true } })).map((shipment): [string, string] => [`${SHIPMENT}${shipment.id}`, shipment.number])
+        : []),
+    ])
     const candidates = rows.map((row): AttentionCandidate => {
       const place = placeOf.get(row.locationId)!
       const pieces = row.onHand.toNumber()

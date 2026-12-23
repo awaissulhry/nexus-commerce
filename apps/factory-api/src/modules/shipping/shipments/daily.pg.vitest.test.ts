@@ -30,6 +30,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService, type SecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
+import { SOURCES } from '../../insights/sources'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../documents/testing/compliance'
 import { createCarrierRuntime, useCarrier } from '../labels/carrier'
 import { readableText } from '../../../testing/readable' // cw-fx9
@@ -103,7 +104,7 @@ const SESSIONS: Record<string, SessionContext> = {
   reverser: office(A.tenant, [grant(['inventory.reverse', 'inventory.stock.view'])]),
   /** gh-s4 (glitch hunt WO-1): finds a garment on the shelf (an adjustment in, valued). */
   // A protective garment found among the good ones is Quality's word (quality.lots.release).
-  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.stock.view', 'quality.lots.release', 'money.cost'])]),
+  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.transfer', 'inventory.reverse', 'inventory.stock.view', 'quality.lots.release', 'money.cost'])]),
   /** B-W2b-19: the carrier's freight cost needs the cost grain too. */
   freightCost: office(A.tenant, [grant(['shipping.view', 'shipping.freight.manage', 'money.cost'])]),
   /** Finance's standards (B-W2a-21): the shipped garment's frozen standard (B-W2a-F7). */
@@ -648,11 +649,14 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     const awaited = (await ok('viewer', 'GET', `/shipping/shipments/${S.sc}/carrier-return`)).carrierReturn
     expect(awaited).toMatchObject({ state: 'AWAITED', garments: 1, defaultLocationId: scheduleA.finishedLocationId, cells: [{ cellId: blk52(), garments: 1 }] })
     expect((await refused('viewer', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, {}, 403)).code).toBe('forbidden')
-    expect((await refused('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { locationId: newId() }, 400)).issues).toEqual([
+    expect((await refused('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { whole: true, locationId: newId() }, 400)).issues).toEqual([
       { path: 'body/locationId', message: 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' },
     ])
 
-    const back = await ok('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { note: 'Refused by the customer.' }, 201)
+    // A protective garment is in it: nobody puts it among the good ones without a word about the parcel.
+    expect(awaited).toMatchObject({ protective: 1, onHold: null })
+    expect(await refused('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, {}, 400)).toMatchObject({ message: expect.stringMatching(/came back closed and whole: one protective garment is in it/), issues: [{ path: 'body/whole', message: expect.any(String) }] })
+    const back = await ok('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { whole: true, note: 'Refused by the customer.' }, 201)
     expect(back.carrierReturn).toMatchObject({ state: 'RECEIVED', locationId: scheduleA.finishedLocationId, receivedById: (SESSIONS.warehouse as { actorId: string }).actorId })
     expect(back.valued).toBe(true)
     const moves = await admin(`SELECT id, reason::text AS reason, "fromLocationId", "toLocationId", "workOrderId", "shipmentLineId", reference, "baseQuantity"::text AS quantity, "idempotencyKey" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturn:${S.sc}:%`])
@@ -704,6 +708,41 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     expect(finished.finished.cells.find((entry: Json) => entry.cellId === blk52())).toMatchObject({ canReport: 0 })
   })
 
+  it('opened on its way: the protective garment waits on the hold place, and ships again only after Quality moved it among the good ones', async () => {
+    const sd = (await admin<{ id: string; number: string }>(`SELECT s.id, s.number FROM "Shipment" s JOIN "ShipmentLine" l ON l."shipmentId" = s.id WHERE l."workOrderSizeId" = $1 AND s.status = 'SHIPPED' ORDER BY s.id DESC LIMIT 1`, [blk52()]))[0]!
+    await admin(`UPDATE "Shipment" SET status = 'RETURNED', "returnedAt" = now() WHERE id = $1`, [sd.id])
+    const holds = (await ok('warehouse', 'GET', `/shipping/shipments/${sd.id}/carrier-return`)).carrierReturn
+    const holdId = holds.defaultHoldLocationId ?? holds.holdPlaces[0].id
+    expect((await refused('warehouse', 'POST', `/shipping/shipments/${sd.id}/carrier-return`, { whole: false, holdLocationId: scheduleA.finishedLocationId }, 400)).issues.map((issue: Json) => issue.path)).toEqual(['body/holdLocationId'])
+    const back = (await ok('warehouse', 'POST', `/shipping/shipments/${sd.id}/carrier-return`, { whole: false, holdLocationId: holdId, note: 'The box was open.' }, 201)).carrierReturn
+    expect(back).toMatchObject({ state: 'RECEIVED', locationId: null, onHold: { garments: 1, locationId: holdId } })
+    expect(await admin(`SELECT "toLocationId", "baseQuantity"::text AS quantity, note FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sd.id}:%`])).toEqual([{ toLocationId: holdId, quantity: '1.0000', note: expect.stringMatching(/came back opened or damaged\. Quality looks at it\. The box was open\.$/) }])
+    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [sd.id]))[0]!.after).toMatchObject({ whole: false, onHold: 1, holdLocationId: holdId, locationId: null })
+
+    const cellNow = async () => ((await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((cell) => cell.workOrderSizeId === blk52())
+    const again = { salesOrderId: so2(), lines: [{ workOrderSizeId: blk52(), quantity: 1 }] }
+    expect(await cellNow()).toBeUndefined()
+    expect((await refused('warehouse', 'POST', '/shipping/shipments', again, 409)).message).toMatch(/1 came back opened and waits for Quality/)
+
+    // Quality has it on Today, with the shipment's number for who sees shipments.
+    const today = async (permissions: Permission[]) => {
+      const actor = { audience: 'office' as const, tenantId: A.tenant, grants: [grant(permissions)] }
+      return (await SOURCES.GARMENT_ON_HOLD!({ caller: callerFor(database, { ...actor, actorId: newId(), requestId: newId() }), viewer: { actor, now: new Date() } as never })).candidates.map((row) => row.sentence.params?.returns ?? null)
+    }
+    expect([await today(['inventory.stock.view', 'quality.lots.release', 'shipping.view']), await today(['inventory.stock.view', 'quality.lots.release'])]).toEqual([[sd.number], [null]])
+
+    // Quality says that it is good: it lies with the good ones, and it is ready to ship again, from there.
+    const { itemId, siteId } = (await admin<{ itemId: string; siteId: string }>(`SELECT "itemId", "siteId" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sd.id}:%`]))[0]!
+    const good = { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, quantity: '1' }
+    await refused('adjuster', 'POST', '/inventory/transfers', good, 409)
+    await ok('adjuster', 'POST', '/inventory/transfers', { ...good, override: { reason: 'Looked at, it is good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
+    expect(await cellNow()).toMatchObject({ shippable: 1, inStock: 1 })
+    // That word taken back: it waits again.
+    const word = (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE reason = 'TRANSFER' AND "itemId" = $1 AND "fromLocationId" = $2 ORDER BY "createdAt" DESC LIMIT 1`, [itemId, holdId]))[0]!
+    await ok('adjuster', 'POST', `/inventory/moves/${word.id}/reverse`, { note: 'Test: the seam is open after all.' }, 201)
+    expect(await cellNow()).toBeUndefined()
+  })
+
   it('B-W2b-F1: a serial-tracked shipment received back puts its serials back to RELEASED, unpacked, to be packed again', async () => {
     const serials = await admin<{ id: string; status: string }>(`SELECT g.id, g.status::text AS status FROM "GarmentSerial" g JOIN "ShipmentLine" l ON l.id = g."shipmentLineId" WHERE l."shipmentId" = $1 ORDER BY g.id`, [sh2()])
     expect(serials.length).toBeGreaterThan(0)
@@ -716,7 +755,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
       `INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) SELECT $1, w."tenantId", w."styleId", c."colourwayId", c.size, 'SEED-JKT-03-F1-' || c.size FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
       [newId(), qa().serialCellId],
     )
-    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, {}, 201)).carrierReturn.state).toBe('RECEIVED')
+    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, { whole: true }, 201)).carrierReturn.state).toBe('RECEIVED')
     expect(await admin(`SELECT status::text AS status, "shipmentLineId" FROM "GarmentSerial" WHERE id = ANY($1::uuid[])`, [ids])).toEqual(ids.map(() => ({ status: 'RELEASED', shipmentLineId: null })))
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [sh2()]))[0]!.after.serialIds).toEqual(ids)
   })
