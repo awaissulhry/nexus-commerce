@@ -171,7 +171,7 @@
     "languageOne": "Written in {language}",
     "words": "Words ({language})",
     "wordsHint": "What the authority reads: the product, what was found, the risk, the corrective action.",
-    "leftOut": "What the customer said was left out: read the entry before you send this.",
+    "customerSpoke": "A customer spoke here, and their words stay inside: read the entry and this text before you send it.",
     "addLanguage": "Add language",
     "addLanguagePlaceholder": "de",
     "languageCode": "Type a language code of two or three letters (de, fr …).",

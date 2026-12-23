@@ -52,7 +52,7 @@ const NOTICE_SELECT = {
   note: true,
   version: true,
   createdAt: true,
-  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true, description: true } },
+  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true, description: true, sourceType: true, sourceId: true } },
   file: { select: { id: true, originalName: true, sizeBytes: true, status: true } },
 } as const satisfies Prisma.AuthorityNoticeSelect
 export type NoticeRow = Prisma.AuthorityNoticeGetPayload<{ select: typeof NOTICE_SELECT }>
@@ -71,10 +71,17 @@ export async function marketNames(db: Reader, codes: Iterable<string>): Promise<
   return out
 }
 
+/** Of these NCRs, those raised from what a customer sent or said: a short sentence of theirs may stand in the finding without its mark. */
+async function ncrsOfCustomers(db: Reader, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set()
+  return new Set((await db.nonconformance.findMany({ where: { id: { in: [...ids] }, sourceType: { in: ['Complaint', 'ReturnLine', 'ReturnAuthorisation'] } }, select: { id: true } })).map((row) => row.id))
+}
+
 /** The views of notices (names of people and markets read once). */
 export async function noticeViews(db: Reader, context: OfficeContext, rows: readonly NoticeRow[]): Promise<NoticeView[]> {
   const people = await namesFor(db, rows.map((row) => row.sentById))
   const markets = await marketNames(db, rows.map((row) => row.marketCode))
+  const fromCustomer = await ncrsOfCustomers(db, rows.filter((row) => row.status === 'DRAFT').flatMap((row) => (row.registerEntry.sourceType === 'Nonconformance' ? (row.registerEntry.sourceId ?? []) : [])))
   return rows.map((row) => {
     const scope = { companyId: row.companyId, partyId: row.registerEntry.partyId }
     const manage = mayOn(context, RECALL_MANAGE, scope)
@@ -91,7 +98,7 @@ export async function noticeViews(db: Reader, context: OfficeContext, rows: read
       channel: row.channel,
       decision: row.decision,
       words: wordsOf(row.words),
-      leftOut: row.status === 'DRAFT' && holdsCustomerWords(row.registerEntry.description),
+      customerSpoke: row.status === 'DRAFT' && (holdsCustomerWords(row.registerEntry.description) || fromCustomer.has(row.registerEntry.sourceId ?? '')),
       status: row.status,
       sentAt: iso(row.sentAt),
       sentBy: people(row.sentById),

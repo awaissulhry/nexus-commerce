@@ -45,7 +45,7 @@ const notice = (n: number, over: Partial<AuthorityNotice>): AuthorityNotice => (
   channel: 'SAFETY_BUSINESS_GATEWAY',
   decision: 'RISK',
   words: { it: WORDS_IT, en: WORDS_EN },
-  leftOut: false,
+  customerSpoke: false,
   status: 'DRAFT',
   sentAt: null,
   sentBy: null,
@@ -76,7 +76,7 @@ export const NOTICE_DRAFT = notice(2, {
   authorityName: 'Marktüberwachung Demo',
   channel: 'AUTHORITY_SITE',
   words: { de: 'Produkt: Motorradjacke DEMO-JKT-01, Charge B-DEMO-0139 (erfundene Daten).', en: WORDS_EN },
-  leftOut: true,
+  customerSpoke: true,
   createdAt: at(28, 10, 0),
 })
 const NOTICE_CANCELLED = notice(3, { marketCode: 'FR', market: { code: 'FR', name: 'France' }, authorityName: 'Surveillance du marché Démo', status: 'CANCELLED', cancelledAt: at(27, 11, 0), cancelReason: 'Garments never reached France (made-up).', createdAt: at(26, 16, 0) })

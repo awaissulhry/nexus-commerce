@@ -78,6 +78,37 @@ describe('words of ours that took in a customer’s text', () => {
     expect(apart(OURS, [null, ' ', '…'])).toEqual({ ours: OURS, theirs: [] })
   })
 
+  it('of a text that was found, its short sentences go too; between two of ours alone they stay', () => {
+    expect(apart('He wore the jacket on the motorway. Tape torn. My son died.', ['He wore the jacket on the motorway. My son died.'])).toEqual({ ours: 'Tape torn.', theirs: ['He wore the jacket on the motorway.', 'My son died.'] })
+    expect(apart('Tape torn. I fell. Lot 4.', ['I fell. He wore the jacket on the motorway.'])).toEqual({ ours: 'Tape torn. I fell. Lot 4.', theirs: [] })
+  })
+
+  it('their words inside a sentence of ours are ours: its meaning never turns', () => {
+    for (const [ours, theirs] of [
+      ['It is not true that the seam opened by itself; it was cut.', 'The seam opened by itself.'],
+      ['We checked that the zip was open at the top end.', 'The zip was open at the top end.'],
+      ['We checked that the zip was open at the top end.', 'The zip was open.'],
+      ['Nobody can say the seam opened by itself', 'The seam opened by itself.'],
+      ["We don't think it's the seam that opened by itself.", "It's the seam. That opened by itself."],
+    ] as const) expect(apart(ours, [theirs]), ours).toEqual({ ours, theirs: [] })
+    // Set apart by a sign, it is theirs again.
+    expect(apart('It is not true: the seam opened by itself. It was cut.', ['The seam opened by itself.'])).toEqual({ ours: 'It is not true. It was cut.', theirs: ['the seam opened by itself.'] })
+  })
+
+  it('the longest text (4,000 signs) of the shortest sentences is told apart in less than 50 ms, also when nothing of it is found', () => {
+    const longest = { same: 'a. '.repeat(1_333), numbers: Array.from({ length: 1_000 }, (_, at) => `${at}.`).join('\n'), oneSentence: `${'a '.repeat(1_999).trim()}.` }
+    for (const [name, text] of Object.entries(longest)) {
+      // The best of five: the first runs warm the engine up, and the machine may do other work beside.
+      const times = Array.from({ length: 5 }, () => {
+        const started = performance.now()
+        expect(apart(`${text} ${OURS}`, [text]).ours, name).toBe(OURS)
+        return performance.now() - started
+      })
+      expect(Math.min(...times), name).toBeLessThan(50)
+      expect(apart(`We say b ${text}`, [`${text} more`]).ours.startsWith('We say b'), name).toBe(true)
+    }
+  })
+
   it('a garment said by its codes, name, colour and size says nothing of the customer', () => {
     const garment = ['JKT-02', 'Track jacket', 'BLK', 'Black', 'size', '52']
     expect(onlyWordsOf('JKT-02 BLK, size 52', garment)).toBe(true)
