@@ -18,6 +18,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { callerFor } from '../../../core/command'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { orderDepartmentsIn } from '../../sales/portal-orders/departments'
+import { SOURCES } from '../../insights/sources'
 import { repairFollowsHandler } from '../../sales/repairs/follow-work'
 import { notLeft } from '../baskets/left'
 import { basketsOfOrders } from '../order-teams/read'
@@ -157,9 +158,17 @@ describe('a repair is on the floor', () => {
     await workerRuns()
     expect(await repairRow()).toEqual({ stage: 'IN_REPAIR', repairedAt: null })
     expect(JSON.stringify(await ok('planner', 'GET', `/production/scans/work-orders/${workOrder.id}/wip`))).toContain('"readyToComplete":true')
+    // Whoever completes work orders has it on Today, opened at the work order; the repair's page knows it too.
+    const waits = async () => {
+      const actor = { audience: 'office' as const, tenantId: A.tenant, grants: [{ permissions: OFFICE, companies: 'all' as const, sites: 'all' as const, parties: 'all' as const }] }
+      return (await SOURCES.REPAIR_TURN!({ caller: callerFor(database, { ...actor, actorId: newId(), requestId: newId() }), viewer: { actor, now: new Date() } as never })).candidates.map((row) => [row.state, row.record.type, row.record.id])
+    }
+    expect(await waits()).toEqual([['COMPLETE', 'WorkOrder', workOrder.id]])
+    expect((await ok('planner', 'GET', `/sales/repairs/${seeded.repairId}`)).repair.workFinished).toBe(true)
     expect((await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/complete`, {})).workOrder.status).toBe('COMPLETED')
     await workerRuns()
     expect(await repairRow()).toEqual({ stage: 'REPAIRED', repairedAt: expect.any(Date) })
+    expect((await waits()).map(([state]) => state)).not.toContain('COMPLETE')
     expect((await admin(`SELECT stage::text AS stage FROM "RepairStageEvent" WHERE "repairId" = $1 ORDER BY "repairVersion"`, [seeded.repairId])).map((row) => row.stage).slice(-2)).toEqual(['IN_REPAIR', 'REPAIRED'])
     // Sent back into repair by a person: the old work order moves it no more.
     const { repair } = await ok('planner', 'GET', `/sales/repairs/${seeded.repairId}`)
