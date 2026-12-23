@@ -181,6 +181,13 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 480px) {
+  .fw-mk-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-mk-sub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);

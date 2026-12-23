@@ -91,7 +91,7 @@ export function neighbourOf(queue: readonly string[], id: string, step: 1 | -1):
 
 /** What is decided: "Fit · round 2" for a round; a colour, leather or artwork its kind and style code. */
 export function decisionWhat(row: Pick<WaitingRead, 'kind' | 'round' | 'style'>, t: Translate, locale: 'it' | 'en'): string {
-  if (row.round && row.kind === 'SAMPLE') return row.round.label[locale].split(' · ').slice(1).join(' · ') || row.round.number
+  if (row.round && row.kind === 'SAMPLE') return row.round.label[locale]
   return [t(`kind.${row.kind}`), row.style?.code].filter(Boolean).join(' · ')
 }
 

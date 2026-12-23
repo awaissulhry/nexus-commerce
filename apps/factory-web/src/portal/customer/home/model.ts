@@ -231,16 +231,16 @@ function onePerProduct(lines: readonly HomeLine[]): HomeLine[] {
 
 /**
  * What the orders still need from the customer, order by order in the read's order: one row for the lines whose leather is not told, else
- * whose sizes are not (a free-text line asks nothing), then "Send the shipping label" when the factory's warehouse waits for it.
+ * whose sizes are not (a free-text line asks nothing; `mayTell` false: nothing is asked of who may not change a line), then "Send the shipping label" when the factory's warehouse waits for it.
  */
-export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale: Locale): WaitingRow<never>[] {
+export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale: Locale, mayTell = true): WaitingRow<never>[] {
   return (read?.items ?? []).flatMap((row): WaitingRow<never>[] => {
     const life = lifeOfRow(row)
     if (life === null) return []
     const href = pageHrefOf(prefix, pageOfRow(row))
     const picture = pictureOfRow(row)
     const number = numberOfRow(row, locale)
-    const asked = DETAIL_LIVES.includes(life) ? (row.lines ?? []).filter((line) => line.model.kind !== 'TEXT') : []
+    const asked = mayTell && DETAIL_LIVES.includes(life) ? (row.lines ?? []).filter((line) => line.model.kind !== 'TEXT') : []
     const noLeather = onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('leather') : line.material === null)))
     const open = noLeather.length > 0 ? noLeather : onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('sizes') : line.sizes === null)))
     const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? (open[0]!.product?.name ?? open[0]!.model.words) : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
@@ -347,6 +347,8 @@ export interface HomeWaitsInput<T extends WaitingTask> {
   readonly prefix: string
   readonly locale: Locale
   readonly allOrders?: number | null
+  /** They may change the lines of an order: the leather and the sizes are asked of nobody else. Left out: yes. */
+  readonly mayTell?: boolean
 }
 
 /**
@@ -357,7 +359,7 @@ export interface HomeWaitsInput<T extends WaitingTask> {
  */
 export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { readonly looks: readonly Ask[]; readonly rows: WaitingRow<T>[]; readonly count: number } {
   const { orders, prefix, locale } = input
-  const own = orderWaitsOf(orders, prefix, locale)
+  const own = orderWaitsOf(orders, prefix, locale, input.mayTell)
   const labels = own.filter((row) => row.kind === 'label')
   const asks = input.asks ?? []
   const looks = asks.filter((ask) => isLook(ask.kind))

@@ -76,7 +76,7 @@ export const finalStateSchema = z.object({
       released: z.number(),
       labelsPrinted: z.number(),
       releasable: z.number(),
-      readySerials: z.array(z.object({ id: z.string(), serial: z.string() })),
+      readySerials: z.array(z.object({ id: z.string(), serial: z.string(), /** Optional: an older API leaves it out. */ looked: z.boolean().optional() })),
       summary: z.string(),
       checks: z.array(check),
       secondPersonReasons: z.array(z.enum(SECOND_PERSON_REASONS)),
@@ -177,7 +177,7 @@ export const decide = (
   key: string,
 ) => write(api, 'POST', `/quality/inspections/${seg(inspectionId)}/decide`, body, inspectionAnswer, key)
 
-export const releaseCell = (api: ApiClient, body: { inspectionId: string; workOrderSizeId: string; quantity: number }, key: string) => write(api, 'POST', '/quality/releases', body, releaseAnswer, key)
+export const releaseCell = (api: ApiClient, body: { inspectionId: string; workOrderSizeId: string; quantity: number; /** Garments with a number of their own: which ones. */ serialIds?: readonly string[] }, key: string) => write(api, 'POST', '/quality/releases', body, releaseAnswer, key)
 
 export const printLabels = (api: ApiClient, workOrderId: string, cellId: string, key: string) =>
   write(api, 'POST', `/production/serials/work-orders/${seg(workOrderId)}/labels`, { cells: [{ workOrderSizeId: cellId }] }, labelsAnswer, key)

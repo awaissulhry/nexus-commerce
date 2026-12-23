@@ -271,6 +271,9 @@ describe('owb-ss-lm1d: the prototype\'s tab — one bar, chips that filter, the 
     const delivered = { id: 'delivered' as const, group: 'arrive' as const, label: { key: 'ships.act.delivered' }, held: null }
     expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, rowActs: [delivered] })).toEqual({ kind: 'row', act: delivered })
     expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, rowActs: [{ ...delivered, held: { key: 'x' } }] })).toBeNull()
+    // Through our warehouse: not while it lies there or is on its way there; sent on whole, yes; its pieces left one by one: each arrives by itself.
+    const milan = { status: 'SHIPPED' as const, held: false, to: { kind: 'warehouse' as const, name: 'Demo warehouse' } }
+    expect([{ ...milan, sentOn: false }, { ...milan, sentOn: true, apart: true }, { ...milan, sentOn: true, apart: false }].map((line) => nextActOf(line, { ...none, rowActs: [delivered] })?.kind ?? null)).toEqual([null, null, 'row'])
   })
 
   it('the note under a shipment at our warehouse: it waits for the label, or the label is here; elsewhere none', async () => {

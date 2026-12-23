@@ -11,7 +11,7 @@ import { suppressedAmong } from '../email-out/outbound'
 import { processEmail } from '../email-out/service'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { noticeMailedTo } from '../portal/notifications/mailed'
-import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label'
+import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { makeLinkInCommand } from './office'
 import { adapterOf } from './records'
@@ -59,7 +59,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
       locale,
       sender: asker ? { userId: asker.id, name: asker.displayName, email: asker.email } : null,
       // The same words as the ask's own mail (orders/ask-revised.ts): the customer's number of its order, never an amount.
-      mail: { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerRecordWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: refs.own(questionIn(request.question, locale)), dueAt: request.dueAt },
+      mail: { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerMailWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: refs.own(questionIn(request.question, locale)), dueAt: request.dueAt },
     }
   })
   if (!facts) return false

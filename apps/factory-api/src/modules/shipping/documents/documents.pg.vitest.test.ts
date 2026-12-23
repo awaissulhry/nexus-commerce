@@ -612,6 +612,50 @@ describe('a link that no longer opens (ask for a new link)', () => {
   })
 })
 
+describe('goods of two revisions of one product in one shipment', () => {
+  const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+  const copy = (table: string, from: string, other: Record<string, string>) =>
+    past(`INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", (SELECT to_jsonb(one) || '${JSON.stringify(other)}'::jsonb FROM "${table}" one WHERE one.id = '${from}'))`)
+
+  it('each paper is judged by the revision its goods were made to: the one taken back is replaced, the other stays; a PDF that is right for the other goods stands for them', async () => {
+    const [sb] = await admin<{ partyId: string; companyId: string; lineId: string; workOrderId: string; styleId: string }>(
+      `SELECT s."partyId", s."companyId", l.id AS "lineId", w.id AS "workOrderId", w."styleId" FROM "Shipment" s JOIN "ShipmentLine" l ON l."shipmentId" = s.id JOIN "WorkOrder" w ON w.id = l."workOrderId" WHERE s.id = $1`,
+      [S.sb],
+    )
+    const paper = async (body: Buffer) => (await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(body)]))[0]!
+    const [first, second] = [await paper(BODY.jkt2DocR1), await paper(BODY.jkt2DocR2)]
+    const [rev2] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = 2`, [sb!.styleId])
+    const [copied] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2`, [S.sb, sha(BODY.jkt2DocR1)])
+    const made = { order: newId(), line: newId(), onIt: newId(), sameElsewhere: newId() }
+    const linkId = newId()
+    const link = mintLinkToken({ tenantId: A.tenant, partyId: sb!.partyId, linkId })
+    await admin(`INSERT INTO "OneOffLink" (id, "tenantId", "companyId", "partyId", purpose, "recordType", "recordId", "tokenHash", email, "expiresAt", "maxUses", "createdById") VALUES ($1, $2, $3, $4, 'DOCUMENT_VIEW', 'Shipment', $5, $6, 'made.up@example.com', $7, 100, $8)`, [linkId, A.tenant, sb!.companyId, sb!.partyId, S.sb, linkTokenHash(link.value), new Date(clock.now().getTime() + DAY), SYSTEM_ACTOR_ID])
+    /** The declarations on the customer's page: whose PDF it is, and whether it still counts. */
+    const page = async () =>
+      ((await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents as Json[])
+        .filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY')
+        .map((document) => [document.sha256 === sha(BODY.jkt2DocR1) ? 'first' : 'second', document.replacedOn === null ? 'counts' : 'replaced'])
+        .sort()
+    try {
+      await copy('WorkOrder', sb!.workOrderId, { id: made.order, number: `SEED-WO-R2-${run}`, batchNumber: `SEED-BATCH-R2-${run}`, styleRevisionId: rev2!.id })
+      await copy('ShipmentLine', sb!.lineId, { id: made.line, workOrderId: made.order })
+      await copy('StoredFile', copied!.id, { id: made.onIt, sha256: sha(BODY.jkt2DocR2), sourceFileId: second.id, storageKey: `seed-second-${run}` })
+      expect(await page()).toEqual([['first', 'counts'], ['second', 'counts']])
+      await past(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${first.id}'`)
+      expect(await page()).toEqual([['first', 'replaced'], ['second', 'counts']])
+      // The two were swapped: that very PDF is the right one of the second revision. Goods of it are here, so it counts for them.
+      await past(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${second.id}'`)
+      await copy('StoredFile', first.id, { id: made.sameElsewhere, recordId: second.documentId, status: 'AVAILABLE', storageKey: `seed-same-${run}` })
+      expect(await page()).toEqual([['first', 'counts'], ['second', 'replaced']])
+      // Without those goods it is right for another shipment, and not for this one.
+      await past(`DELETE FROM "ShipmentLine" WHERE id = '${made.line}'`)
+      expect((await page())[0]).toEqual(['first', 'replaced'])
+    } finally {
+      await past(`DELETE FROM "ShipmentLine" WHERE id = '${made.line}'; DELETE FROM "WorkOrder" WHERE id = '${made.order}'; DELETE FROM "StoredFile" WHERE id IN ('${made.onIt}', '${made.sameElsewhere}'); DELETE FROM "OneOffLink" WHERE id = '${linkId}'; UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id IN ('${first.id}', '${second.id}')`)
+    }
+  })
+})
+
 describe('a wrong paper is taken back after it was copied onto a shipment', () => {
   const paperOf = async () => (await admin<{ id: string; documentId: string }>(`SELECT f.id, f."recordId" AS "documentId" FROM "StoredFile" f WHERE f.sha256 = $1 AND f."recordType" = 'ComplianceDocument'`, [sha(BODY.jkt3DocIt)]))[0]!
   const copyStatus = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE "sourceFileId" = $1 AND "recordType" = 'Shipment' AND "recordId" = $2`, [(await paperOf()).id, sh2()])).map((row) => row.status)

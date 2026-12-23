@@ -223,7 +223,7 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     expect(list.items.find((item: Json) => item.id === draftAsk.id)).toMatchObject({ kind: 'ARTWORK', status: 'OPEN', words: DRAFT_WORDS })
     const page = await as(buyerA, 'GET', `/portal/approvals/${sentAsk.id}`)
     // The seed's buyer reads Italian (its own language): the fact's label in it, the value its own number.
-    expect(page.content.facts).toEqual([{ label: expect.stringMatching(/^(Ordine|Order)$/), value: `#${own}` }])
+    expect(page.content.facts).toEqual([{ label: expect.stringMatching(/^(Ordine|Order)$/), value: expect.stringMatching(new RegExp(`^(Il vostro ordine|Your order) ${own}$`)) }])
     expect(page.may).toEqual({ answer: true, withChanges: true, held: null })
     expect(page.files).toHaveLength(1)
     for (const read of [list, page]) expect(JSON.stringify(read)).not.toMatch(/SEED-RQ-/)

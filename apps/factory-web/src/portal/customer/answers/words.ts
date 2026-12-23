@@ -23,12 +23,14 @@ export function answerWordsOf(t: AnswerWords['t'], locale: Locale): AnswerWords 
     const no = orderNoOf(about)
     return no !== null ? t('order', { n: no }) : about.replace(/^—\s*·?\s*/, '')
   }
+  // A sample says its round after the order: "Your order 2 · Pre-production · round 1".
+  const sampleWords = (about: string): string => [aboutWords(about), ...(about.startsWith('#') ? about.split(' · ').slice(1) : [])].join(' · ')
   return {
     t,
     locale,
     nameOf: (ask) => ask.name ?? t(`kind.${ask.kind}`),
     cardOf: (ask) => (ask.name ? t('kindOf', { kind: t(`kind.${ask.kind}`), name: ask.name }) : t(`kind.${ask.kind}`)),
-    aboutOf: (ask) => aboutWords(ask.about),
+    aboutOf: (ask) => (ask.kind === 'SAMPLE' ? sampleWords(ask.about) : aboutWords(ask.about)),
     aboutWords,
   }
 }

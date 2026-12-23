@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterPass, basketsOfLot, garmentsLookedAt, inspectionOfReport, lookedAt, lotBasketsOf, reportOfInspection } from './lots'
+import { afterPass, basketsOfLot, garmentsLookedAt, inspectionOfReport, lookedAt, lotBasketsOf, numberLookedAt, reportOfInspection } from './lots'
 
 /** Made-up baskets that wait at the quality step. */
 const waiting = [{ bundleId: 'a', garments: 10 }, { bundleId: 'b', garments: 12 }, { bundleId: 'c', garments: 5 }]
@@ -50,6 +50,24 @@ describe('did the inspection look at this basket as it stands now?', () => {
   it('an inspection of before the baskets were kept names none, and a broken row is none', () => {
     expect([lotBasketsOf(null), lotBasketsOf({}), lotBasketsOf([{ bundleId: 'b' }, null, 7])]).toEqual([[], [], []])
     expect(lotBasketsOf(lot)).toEqual(lot)
+  })
+})
+
+describe('did somebody look at the garment that has this number?', () => {
+  const nine = new Date('2026-12-10T09:00:00.000Z')
+  const split = (bundleId: string, from: string, at: string) => ({ bundleId, from: [{ bundleId: from, at: new Date(at) }] })
+  const of = (bundleId: string | null, looked: readonly string[], baskets: Parameters<typeof numberLookedAt>[1] = [{ bundleId: 'a' }, { bundleId: 'b' }]) => numberLookedAt({ bundleId, at: nine }, baskets, new Set(looked))
+
+  it('only when its own basket was looked at; a number of no basket is for a person to read', () => {
+    expect([of('a', ['a']), of('b', ['a']), of('a', []), of(null, ['a'])]).toEqual(['YES', 'NO', 'NO', 'SOME'])
+  })
+
+  it('garments that left its basket after the number was given took some numbers along, and nobody wrote which', () => {
+    const later = [{ bundleId: 'a' }, split('x', 'a', '2026-12-10T10:00:00.000Z')]
+    expect([of('a', ['a', 'x'], later), of('a', ['a'], later), of('a', ['x'], later), of('a', [], later)]).toEqual(['YES', 'SOME', 'SOME', 'NO'])
+    // They left before it was given: it is on a garment that stayed.
+    const before = [{ bundleId: 'a' }, split('x', 'a', '2026-12-10T08:00:00.000Z')]
+    expect([of('a', ['a'], before), of('a', ['x'], before), of('x', ['x'], before)]).toEqual(['YES', 'NO', 'YES'])
   })
 })
 

@@ -527,7 +527,7 @@ describe('F-CQ-304: Reply to N given a record type', () => {
         for (const key of ['each', 'result.label']) expect(say(replyKey(type, key)), `${locale} ${type} ${key}`).not.toMatch(/reply\.|\{/)
         expect(say(replyKey(type, 'todo.hint'), { customer: 'Brand Alpha' }), `${locale} ${type}`).toContain('Brand Alpha')
       }
-      expect(previewOf({ number: 'SEED-QT-0012', customerRef: null, customerSeq: 3, recordType: 'Quote' }, say), locale).toBe(locale === 'en' ? 'Your quote 3 (SEED-QT-0012)' : 'Il vostro preventivo 3 (SEED-QT-0012)')
+      expect(previewOf({ number: 'SEED-QT-0012', customerRef: null, customerSeq: 3, recordType: 'Quote' }, say), locale).toBe(locale === 'en' ? 'Your quote 3 (SEED-QT-0012)' : 'La vostra offerta 3 (SEED-QT-0012)')
       expect(previewOf({ number: 'SEED-INQ-0007', customerRef: null, customerSeq: 7, recordType: 'Inquiry' }, say), locale).toBe(locale === 'en' ? 'Your request 7 (SEED-INQ-0007)' : 'La vostra richiesta 7 (SEED-INQ-0007)')
       expect(previewOf({ number: 'SO-1', customerRef: null, customerSeq: 12 }, say), locale).toBe(say('reply.yourOrder', { seq: 12, number: 'SO-1' }))
     }

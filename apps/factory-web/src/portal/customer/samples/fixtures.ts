@@ -73,10 +73,10 @@ const pack = (n: number, revision: number, version: number, state: TechPack['sta
 })
 
 const round = (n: number, s: { id: string; code: string; name: string }, kind: RoundRead['kind'], roundNo: number, status: RoundRead['status'], over: Partial<RoundRead> = {}): RoundRead => {
-  const label = { it: `SR-2026-00${n} · ${kindIt[kind]} · giro ${roundNo}`, en: `SR-2026-00${n} · ${kindEn[kind]} · round ${roundNo}` }
+  const label = { it: `${kindIt[kind]} · giro ${roundNo}`, en: `${kindEn[kind]} · round ${roundNo}` }
   return {
     id: id(100 + n),
-    number: `SR-2026-00${n}`,
+    order: both(`Il vostro ordine ${n}`, `Your order ${n}`),
     kind,
     roundNo,
     label,
@@ -114,7 +114,7 @@ const waitingOf = (r: RoundRead, dueHours: number, question: { it: string; en: s
   recordId: r.id,
   label: { it: `Campione · ${r.label.it}`, en: `Sample · ${r.label.en}` },
   style: r.style,
-  round: { id: r.id, number: r.number, kind: r.kind, roundNo: r.roundNo, label: r.label },
+  round: { id: r.id, order: r.order, kind: r.kind, roundNo: r.roundNo, label: r.label },
   swatch: null,
   question: question.it,
   questions: question,
@@ -147,10 +147,10 @@ const WAITING_ALL: (WaitingRead & { questions: { it: string; en: string } })[] =
 const waitingIn = (locale: Locale): WaitingRead[] => WAITING_ALL.map(({ questions, ...row }) => ({ ...row, question: questions[locale] }))
 
 const STYLES: StyleRead[] = [
-  { ...JACKET, season: 'FW27', stage: 'FIT', latestRound: { id: ROUNDS[0]!.id, number: ROUNDS[0]!.number, kind: 'FIT', roundNo: 2, status: 'WAITING' }, nextDate: dayAt(1), waiting: 2, openRounds: 1, techPack: pack(41, 2, 3, 'DRAFT'), techPacks: [pack(41, 2, 3, 'DRAFT'), pack(42, 2, 2, 'NEWER_VERSION', 'it'), pack(43, 1, 1, 'NEWER_REVISION', 'en', 'OBSOLETE')] },
-  { ...PANTS, season: 'FW27', stage: 'PROTO', latestRound: { id: ROUNDS[1]!.id, number: ROUNDS[1]!.number, kind: 'PROTO', roundNo: 1, status: 'WAITING' }, nextDate: dayAt(-1), waiting: 1, openRounds: 2, techPack: pack(44, 1, 1, 'DRAFT', 'en'), techPacks: [pack(44, 1, 1, 'DRAFT', 'en')] },
-  { ...GLOVE, season: 'SS27', stage: 'SALESMAN', latestRound: { id: ROUNDS[3]!.id, number: ROUNDS[3]!.number, kind: 'SALESMAN', roundNo: 1, status: 'SENT' }, nextDate: dayAt(2), waiting: 0, openRounds: 1, techPack: pack(45, 1, 2, 'CURRENT', 'it', 'RELEASED'), techPacks: [pack(45, 1, 2, 'CURRENT', 'it', 'RELEASED')] },
-  { ...VEST, season: 'FW27', stage: 'PROTO', latestRound: { id: ROUNDS[4]!.id, number: ROUNDS[4]!.number, kind: 'PROTO', roundNo: 1, status: 'BEING_MADE' }, nextDate: dayAt(4), waiting: 0, openRounds: 1, techPack: null, techPacks: [] },
+  { ...JACKET, season: 'FW27', stage: 'FIT', latestRound: { id: ROUNDS[0]!.id, kind: 'FIT', roundNo: 2, status: 'WAITING' }, nextDate: dayAt(1), waiting: 2, openRounds: 1, techPack: pack(41, 2, 3, 'DRAFT'), techPacks: [pack(41, 2, 3, 'DRAFT'), pack(42, 2, 2, 'NEWER_VERSION', 'it'), pack(43, 1, 1, 'NEWER_REVISION', 'en', 'OBSOLETE')] },
+  { ...PANTS, season: 'FW27', stage: 'PROTO', latestRound: { id: ROUNDS[1]!.id, kind: 'PROTO', roundNo: 1, status: 'WAITING' }, nextDate: dayAt(-1), waiting: 1, openRounds: 2, techPack: pack(44, 1, 1, 'DRAFT', 'en'), techPacks: [pack(44, 1, 1, 'DRAFT', 'en')] },
+  { ...GLOVE, season: 'SS27', stage: 'SALESMAN', latestRound: { id: ROUNDS[3]!.id, kind: 'SALESMAN', roundNo: 1, status: 'SENT' }, nextDate: dayAt(2), waiting: 0, openRounds: 1, techPack: pack(45, 1, 2, 'CURRENT', 'it', 'RELEASED'), techPacks: [pack(45, 1, 2, 'CURRENT', 'it', 'RELEASED')] },
+  { ...VEST, season: 'FW27', stage: 'PROTO', latestRound: { id: ROUNDS[4]!.id, kind: 'PROTO', roundNo: 1, status: 'BEING_MADE' }, nextDate: dayAt(4), waiting: 0, openRounds: 1, techPack: null, techPacks: [] },
   { ...style(5, 'BA-HDY-27', 'Felpa Tecnica'), season: 'SS27', stage: 'APPROVED', latestRound: null, nextDate: null, waiting: 0, openRounds: 0, techPack: pack(46, 3, 1, 'CURRENT', 'it', 'RELEASED'), techPacks: [pack(46, 3, 1, 'CURRENT', 'it', 'RELEASED')] },
 ]
 
@@ -227,7 +227,7 @@ interface CaseInput {
 function shellOf(locale: Locale, input: CaseInput, page: SamplesViewModel | null): PortalShellViewModel {
   const t = words(locale)
   const can = input.can ?? BUYER
-  const waiting = page?.waiting?.length ?? 0
+  const waiting = page?.mayDecide ? (page.waiting?.length ?? 0) : 0
   return {
     brand: { name: 'Pelletteria Esempio', logoUrl: null, logoDarkUrl: null, accent: '#7a1f3d' },
     companyName: 'Pelletteria Esempio',
@@ -257,6 +257,7 @@ function pageOf(locale: Locale, input: CaseInput): SamplesViewModel {
     now: NOW,
     prefix: PREFIX,
     waiting: can('portal.approvals.view') ? waitingIn(locale) : null,
+    mayDecide: can('portal.approve'),
     styles: STYLES,
     rounds: ROUNDS,
     roundsTotal: ROUNDS.length,

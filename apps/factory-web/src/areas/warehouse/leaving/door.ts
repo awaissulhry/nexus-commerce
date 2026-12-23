@@ -73,6 +73,8 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
 export const COMES_WITHIN_MS = LABEL_COMES_WITHIN_MS
 /** The questions about a box's label (factory-domain shipping/leaving/door). One print answers them all. */
 export const BOX_LINES: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
+/** What a person says of the label on a box, by its code. */
+export const BOX_ANSWERS: readonly string[] = [BOX_LABEL_NEW_ON, BOX_LABEL_BY_HAND, BOX_LABEL_NOT_OUT]
 /**
  * Whether a person may say that the label is on the box: of one that never came out, or a new one that was sent, by whichever page, at any time. Of
  * one that is not true any more only after this window sent a new one (`anew`), for every box of the line: the old one is on the box too.
@@ -81,7 +83,7 @@ export const mayBeOnBox = (line: Pick<DoorLine, 'code' | 'of'>, anew: readonly s
 /**
  * The boxes a press prints, on the printer or as a PDF: those whose label is due, and those this window sent before that did not come out. A label
  * that was sent is not due any more in the server's list, also when the printer never answers: the next press still means it. With neither, those
- * another person just sent, still on their way. None at all: every label came out meanwhile.
+ * another person just sent, still on their way. None at all: there is nothing to print here any more.
  */
 export function boxesToPrint(read: { readonly due: readonly { readonly parcelId: string }[]; readonly prints?: Parameters<typeof printSaid>[1] | undefined }, before: readonly string[]): string[] {
   const is = (state: 'WAITS' | 'PRINTED') => (read.prints ?? []).filter((print) => print.state === state).map((print) => print.parcelId)
@@ -89,6 +91,8 @@ export function boxesToPrint(read: { readonly due: readonly { readonly parcelId:
   const mine = [...new Set([...read.due.map((box) => box.parcelId), ...before.filter((id) => !out.includes(id))])]
   return mine.length > 0 ? mine : is('WAITS')
 }
+/** With nothing left to print: whether the printer said of every label that it came out. Else nobody knows why none is due, and the window does not say "printed". */
+export const allCameOut = (read: { readonly prints?: Parameters<typeof printSaid>[1] | undefined }): boolean => (read.prints ?? []).length > 0 && read.prints!.every((print) => print.state === 'PRINTED')
 /** What the printer says of the labels just sent to it: all printed, one failed, or still on their way. */
 export function printSaid(boxIds: readonly string[], prints: readonly { readonly parcelId: string; readonly state: 'WAITS' | 'PRINTED' | 'FAILED' }[]): 'WAITS' | 'PRINTED' | 'FAILED' {
   const states = boxIds.map((id) => prints.find((print) => print.parcelId === id)?.state ?? 'WAITS')

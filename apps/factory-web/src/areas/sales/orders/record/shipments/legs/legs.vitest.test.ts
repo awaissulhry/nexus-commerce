@@ -101,6 +101,8 @@ describe('the new label with the customer’s address', () => {
   it('the message says to put the new paper over the old one, or which boxes have none', () => {
     expect(newLabelSaid(0, [])).toBeNull()
     expect(newLabelSaid(2, [])).toEqual({ key: 'leg.newLabel.over', params: { count: 2 } })
+    // Somebody said that the new label is on the box: nothing was sent, nothing is missing, and no message speaks of a printer.
+    expect(newLabelSaid(1, [], [])).toBeNull()
     expect(newLabelSaid(3, [box(1), box(3)])).toEqual({ key: 'leg.newLabel.missing', params: { count: 2, boxes: '1, 3' } })
   })
 })
