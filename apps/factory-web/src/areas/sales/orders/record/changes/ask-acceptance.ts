@@ -10,6 +10,7 @@ import type { AgreementState } from './agreement'
  *   may                            the button, pressable (orders.manage over the order, and nothing holds it)
  *   heldCode noBuyer               the button HELD with its words — the one reason the design would still draw it (a person must add
  *                                  the buyer on the customer first)
+ *   heldCode second · secondNo     the same: a second person of the factory is asked about the price first, or said no to it
  *   heldCode closed · nothingSaved no button: the design draws none (nothing to accept; the tag already says agreed or waiting)
  *   · accepted · waiting
  *   no `may`, no `held`            no right (no orders.manage): no button
@@ -29,7 +30,7 @@ export interface AskAcceptanceView {
  * owr-s2-16 (owr-s2-9c's read): the server's held codes (apps/factory-api/src/modules/sales/orders/walk-gaps-contract.ts
  * ACCEPTANCE_HELD_CODES) — the web words each one; the English sentence is no longer matched.
  */
-export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer'] as const
+export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'second', 'secondNo', 'noBuyer'] as const
 export type AcceptanceHeldCode = (typeof ACCEPTANCE_HELD_CODES)[number]
 
 const NOTHING_TO_ASK: readonly AcceptanceHeldCode[] = ['closed', 'nothingSaved', 'accepted', 'waiting']
@@ -45,7 +46,7 @@ export function askAcceptanceDoorOf(input: { readonly state: AskAcceptanceView |
   if (state.may) return { kind: 'ask' }
   if (state.held === null) return null
   const code = state.heldCode ?? null
-  if (code === 'noBuyer') return { kind: 'held', words: { key: 'owr.accept.noBuyer' } }
+  if (code === 'noBuyer' || code === 'second' || code === 'secondNo') return { kind: 'held', words: { key: `owr.accept.${code}` } }
   if (code !== null && NOTHING_TO_ASK.includes(code)) return null
   // No code (an older answer) or a refusal this page does not know yet: the server's own words (never a silent button that refuses on press).
   return { kind: 'held', words: state.held }

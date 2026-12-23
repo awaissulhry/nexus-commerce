@@ -211,7 +211,7 @@ function AskRevisionDialog({ order, model, actions }: { order: Order; model: Ord
       size="md"
       done={
         reach ? (
-          <Banner tone="success" title={reach.reach === 'email' ? t('changesTab.ask.doneEmail', { customer, email: reach.email }) : t('changesTab.ask.donePortal', { customer })}>
+          <Banner tone="success" title={reach.reach === 'email' ? t('changesTab.ask.doneEmail', { customer, email: reach.email }) : t(reach.reach === 'afterYes' ? 'changesTab.ask.doneAfterYes' : 'changesTab.ask.donePortal', { customer })}>
             {/* gh-s1-ask-links (glitch hunt B1): no e-mail went — the link, once, with Copy. */}
             {reach.reach === 'link' ? <LinkOnce url={reach.url} /> : null}
           </Banner>

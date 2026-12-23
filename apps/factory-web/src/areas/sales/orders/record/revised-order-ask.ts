@@ -1,3 +1,4 @@
+import { secondFirstOf } from '@nexus/factory-domain/sales/order-price/second-first'
 import type { ApiClient } from '../../../../lib/api/client'
 import { askApproval, type AskBody } from '../../../../record-panels/approvals/api'
 import { getParty, getQuote } from '../../quotes/api'
@@ -28,8 +29,9 @@ export const ASK_DAYS = 7
  * Where the ask went: an e-mail to the recipient (and the portal task), or the portal task only (no e-mail address on file).
  * gh-s1-ask-links (glitch hunt B1): `link` = no e-mail went (no address on file, or the company has no sending address yet: mail off) —
  * the portal task, and the link the API answered once, for the office to pass on. Before, with mail off the ask's 400 asked nobody.
+ * `afterYes` = a second person of the factory is asked about the price first: the customer is asked by itself, after their yes.
  */
-export type AskReach = { readonly reach: 'email'; readonly email: string } | { readonly reach: 'portal' } | { readonly reach: 'link'; readonly url: string }
+export type AskReach = { readonly reach: 'email'; readonly email: string } | { readonly reach: 'portal' } | { readonly reach: 'link'; readonly url: string } | { readonly reach: 'afterYes' }
 
 /**
  * The revision a save asks the customer about — a plain change saved with the tick (`reacceptance: NEEDED`), a priced change the
@@ -73,7 +75,11 @@ export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId
  */
 export async function askRevisedOrder(api: ApiClient, order: Pick<Order, 'language' | 'partyId' | 'chain'>, amendmentId: string, question: string, read: { readonly quotes: boolean }, known?: { readonly name: string; readonly email: string } | null): Promise<AskReach> {
   const recipient = known !== undefined ? known : await askRecipientOf(api, order, read)
-  const answer = await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient))
+  const answer = await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient)).catch((error: unknown) => {
+    if (error instanceof Error && secondFirstOf(error.message) === 'WAITS') return null
+    throw error
+  })
+  if (answer === null) return { reach: 'afterYes' }
   if (answer.url) return { reach: 'link', url: answer.url }
   return recipient ? { reach: 'email', email: recipient.email } : { reach: 'portal' }
 }

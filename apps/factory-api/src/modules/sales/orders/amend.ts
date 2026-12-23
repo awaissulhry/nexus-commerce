@@ -8,7 +8,7 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, pricesMoved, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
@@ -1070,9 +1070,7 @@ export async function amendInCommand(
   // What the second person is asked, or said yes to, is another sum now: they are asked first, the customer after them. A split moves the same
   // pieces at the same prices to another order: it asks nothing.
   if (options.leftOutMoved !== true) {
-    const priceWas = new Map(plan.before.lines.map((line) => [line.id, line]))
-    const moved = plan.priced.lines.filter((line) => line.id !== null && !priceWas.get(line.id)?.priceToFollow && Number(line.unitPrice) !== Number(priceWas.get(line.id)?.unitPrice ?? line.unitPrice))
-    await yesOnNewSumInCommand(tools, order.id, { priceMoved: moved.length > 0, wentUp: moved.some((line) => Number(line.unitPrice) > Number(priceWas.get(line.id!)!.unitPrice)) })
+    await yesOnNewSumInCommand(tools, order.id, { priceMoved: pricesMoved(plan.before, after), was: { orderId: order.id, netAmount: plan.before.header.netAmount, lines: plan.before.lines } })
   }
   // B-W2b-309: sales_order.change_priced; the customer's materials of the changed lines follow their sizes.
   await afterAmendment(tools, fresh, { amendmentId, revision, changedLineIds, extras })
