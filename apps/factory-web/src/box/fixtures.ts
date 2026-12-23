@@ -30,7 +30,8 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'open', label: 'On the way: what is inside, Received at the bottom', model: page() },
     { id: 'received', label: 'Received: the green head, what is still to come, Undo', model: page({ boxes: withReceived(sampleBoxes(), [1, 2]) }) },
-    { id: 'by-scan', label: 'Marked by the scan itself: the foot says so, Undo', model: page({ scanned: true, byScan: true, boxes: withReceived(sampleBoxes(), [1, 2]) }) },
+    { id: 'last-to-come', label: 'Scanned, the last one to come: nothing is marked, one big button', model: page({ scanned: true, boxes: withReceived(sampleBoxes(), [1, 3]) }) },
+    { id: 'by-scan', label: 'It marked itself: the foot says so, Undo', model: page({ scanned: true, byScan: true, boxes: withReceived(sampleBoxes(), [1, 2]) }) },
     { id: 'last-own', label: 'The last box, in the minute after its own press: Undo', model: page({ scanned: true, byScan: true, boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'DELIVERED' } }) },
     { id: 'last', label: 'The last box, later: delivered; Undo is the factory\'s', model: page({ boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'DELIVERED', may: { receive: true, held: null, undoHeld: 'DELIVERED' } } }) },
     { id: 'at-our-warehouse', label: 'The last box at our warehouse: the shipment arrived there', model: page({ door: 'office', company: 'SCA', boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'AT_OUR_WAREHOUSE' } }) },
