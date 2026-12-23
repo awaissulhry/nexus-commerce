@@ -215,7 +215,7 @@ describe('SCR-268 design cases', () => {
     const html = (id: string, locale: 'it' | 'en') =>
       renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(designScreen.view, { model: designScreen.cases.find((item) => item.id === id)!.model })))
     expect(html('normal', 'en')).toMatch(/October 2026: open when it was handed over.*1 delivery without its invoice.*On 05\/11\/2026:.*DDT 412.*2 payments not matched to what they pay.*On 12\/11\/2026:.*Written for you by Officina Demo/s)
-    expect(html('normal', 'it')).toMatch(/ottobre 2026: aperto alla consegna.*1 consegna senza la sua fattura/s)
+    expect(html('normal', 'it')).toMatch(/ottobre 2026: aperto quando il mese è stato consegnato.*1 consegna senza la sua fattura/s)
     expect(html('quarter', 'en').match(/open when it was handed over/g)).toHaveLength(1)
     expect(html('month-empty', 'en')).not.toContain('open when it was handed over')
     expect(html('elsewhere', 'en')).toMatch(/This month is not on this page.*Show the months of Officina Demo/s)

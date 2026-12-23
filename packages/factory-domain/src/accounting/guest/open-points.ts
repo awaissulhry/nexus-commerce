@@ -58,7 +58,7 @@ export function openPointWords(point: Pick<OpenPoint, 'code' | 'count'>, languag
 
 const FILE = {
   en: { name: 'what-was-open.txt', title: (company: string) => `What was open when it was handed over, in the words of ${company}` },
-  it: { name: 'cosa-era-aperto.txt', title: (company: string) => `Che cosa era aperto alla consegna, nelle parole di ${company}` },
+  it: { name: 'cosa-era-aperto.txt', title: (company: string) => `Che cosa era aperto quando il mese è stato consegnato, nelle parole di ${company}` },
 } as const
 
 /** The day a word was written, as the accountant's page writes days (31/10/2026). */

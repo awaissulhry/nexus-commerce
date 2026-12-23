@@ -34,7 +34,7 @@
     },
     "someMissing_one": "{count} mese di questo periodo non è ancora consegnato: chiedete all'amministrazione.",
     "someMissing_other": "{count} mesi di questo periodo non sono ancora consegnati: chiedete all'amministrazione.",
-    "open": "{month}: aperto alla consegna",
+    "open": "{month}: aperto quando il mese è stato consegnato",
     "openOn": "Il {date}:",
     "openWords": "Scritto per voi da {company} in quel giorno. Un punto chiuso nel frattempo va via da qui con la prossima esportazione del mese.",
     "elsewhere": "Questo mese non è su questa pagina",
