@@ -6,15 +6,15 @@ import { defineStage } from './_harness/stages'
 import { answerOf, byApi, dialog, press } from './_harness/ui'
 import { words } from './_harness/words'
 
-const PIECES = 2
+const PIECES = 3
 const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10)
 
 export default defineStage({
   proves:
-    'garments that each have a number of their own: the print starts the work and makes a basket for each; each label prints with its own number; the inspector reads every one; without the papers of the law none is released; then they are released by number, one after the other, on the tablet',
+    'garments that each have a number of their own: the print starts the work and makes a basket for each; each label prints with its own number; the inspector reads every one; without the papers of the law none is released; the garments of the baskets that were inspected are released by number, one after the other, on the tablet, and never the one nobody looked at',
   async run(flow) {
-    const order = await flow.step('an order of two jackets that each get a number of their own', async () => {
-      byApi('an order typed by the Owner: two of the made-up jacket whose garments each get a number (the order pages have stages of their own)')
+    const order = await flow.step('an order of three jackets that each get a number of their own', async () => {
+      byApi('an order typed by the Owner: three of the made-up jacket whose garments each get a number (the order pages have stages of their own)')
       const owner = await flow.desk('owner')
       const styles = (await flow.read(owner.page, '/product/styles?q=SEED-JKT-03&limit=5')).styles as Record<string, any>[]
       const style = styles.find((entry) => entry.code === 'SEED-JKT-03')!
@@ -47,19 +47,18 @@ export default defineStage({
       const device = await tablet(flow, 'QC')
       const { page } = device
       const manager = await flow.desk('manager')
-      const codes = ((await flow.read(manager.page, `/production/bundles?workOrderId=${workOrder.id}`)).bundles as Record<string, any>[]).map((bundle) => bundle.code as string)
-      expect(codes).toHaveLength(PIECES)
+      const made = ((await flow.read(manager.page, `/production/bundles?workOrderId=${workOrder.id}`)).bundles as Record<string, any>[]).map((bundle) => ({ id: bundle.id as string, code: bundle.code as string }))
+      expect(new Set(made.map((basket) => basket.code)).size).toBe(PIECES)
       await signIn(flow, device, await worker(flow, 'qc'))
       await tile(page, 'Operation')
       const finish = page.getByRole('button', { name: /^Finish · 1 good/ })
-      for (const code of codes) {
+      for (const { code } of made) {
         await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })
         await press(finish)
         await drained(page)
       }
-      return codes
+      return made
     })
-    expect(new Set(baskets).size).toBe(PIECES)
 
     const device = await tablet(flow, 'PACK')
     const { page } = device
@@ -77,11 +76,14 @@ export default defineStage({
       await flow.shot(page, 'serial-labels-printed')
       const serials = (printed.printed as Record<string, any>[]).flatMap((cell) => cell.serials as Record<string, any>[])
       expect(new Set(serials.map((serial) => serial.bundleId)).size, 'each number goes with its own basket').toBe(PIECES)
-      return serials.map((serial) => serial.serial as string)
+      // In the order the numbers were given: the first one is of the oldest basket.
+      return serials.map((serial) => ({ id: serial.id as string, serial: serial.serial as string, basket: baskets.find((basket) => basket.id === serial.bundleId)!.code }))
     })
-    expect(new Set(numbers).size, 'each garment has a number of its own').toBe(PIECES)
+    expect(new Set(numbers.map((number) => number.serial)).size, 'each garment has a number of its own').toBe(PIECES)
+    const [older, first, second] = numbers as [(typeof numbers)[number], (typeof numbers)[number], (typeof numbers)[number]]
 
-    await inspectTheLot(flow, workOrder, numbers)
+    // The inspector takes two of the three baskets; the oldest one waits.
+    await inspectTheLot(flow, workOrder, { numbers: [first.serial, second.serial], leaveOut: older.basket })
 
     await flow.step('the inspector files the papers of the law that this product does not have yet', async () => {
       const inspector = await flow.desk('inspector')
@@ -92,37 +94,54 @@ export default defineStage({
 
     const byNumber = async () =>
       Object.fromEntries((((await flow.read((await flow.desk('inspector')).page, `/production/serials/work-orders/${workOrder.id}/serials`)).serials ?? []) as Record<string, any>[]).map((serial) => [serial.serial as string, serial.status as string]))
-    await flow.step('the inspector releases them by number: first one, the other stays; then the other', async () => {
-      const bench = await tablet(flow, 'QC')
-      const { page } = bench
-      await signIn(flow, bench, await worker(flow, 'bench'))
-      await tile(page, 'Final inspection')
-      await scanUntil(page, workOrder.number, page.getByText(/^INS-.* · passed/), { field: "Scan the work order's traveller" })
-      const pick = (number: string) => page.getByRole('group', { name: words('floor-final')('release.which'), exact: true }).getByRole('button', { name: number, exact: true })
-      const release = async (count: number) =>
-        answerOf(page, 'POST', /^\/quality\/releases$/, async () => {
-          await press(page.getByRole('button', { name: words('floor-final')('release.confirm', { count }), exact: true }))
-          await signWithPin(page, WORKERS.bench.pin)
-        })
-      const [first, second] = numbers as [string, string]
-      await quiet(page)
-      await press(page.getByRole('button', { name: 'Release', exact: true }).last(), 60_000)
-      // Every garment that can go is picked; one tap leaves one here.
-      for (const number of numbers) await expect(pick(number)).toHaveAttribute('aria-pressed', 'true')
-      await press(pick(second))
-      await expect(pick(second)).toHaveAttribute('aria-pressed', 'false')
-      await flow.shot(page, 'serial-release')
-      await release(1)
-      expect(await byNumber()).toEqual({ [first]: 'RELEASED', [second]: 'MADE' })
-      const back = page.getByRole('button', { name: 'This work order' })
+    const bench = await tablet(flow, 'QC')
+    const pick = (number: string) => bench.page.getByRole('group', { name: words('floor-final')('release.which'), exact: true }).getByRole('button', { name: number, exact: true })
+    const openRelease = async () => {
+      const back = bench.page.getByRole('button', { name: 'This work order' })
       if (await back.isVisible()) await back.click()
-      await quiet(page)
-      await press(page.getByRole('button', { name: 'Release', exact: true }).last(), 60_000)
-      await expect(pick(first)).toHaveCount(0)
-      await expect(pick(second)).toHaveAttribute('aria-pressed', 'true')
+      await quiet(bench.page)
+      await press(bench.page.getByRole('button', { name: 'Release', exact: true }).last(), 60_000)
+    }
+    const openOrder = async () => {
+      await signIn(flow, bench, await worker(flow, 'bench'))
+      await tile(bench.page, 'Final inspection')
+      await scanUntil(bench.page, workOrder.number, bench.page.getByText(/^INS-.* · passed/).first(), { field: "Scan the work order's traveller" })
+    }
+    const release = async (count: number) =>
+      answerOf(bench.page, 'POST', /^\/quality\/releases$/, async () => {
+        await press(bench.page.getByRole('button', { name: words('floor-final')('release.confirm', { count }), exact: true }))
+        await signWithPin(bench.page, WORKERS.bench.pin)
+      })
+    await flow.step('the inspector releases the two she looked at, by number, one after the other; the one nobody looked at is not on the list', async () => {
+      await openOrder()
+      await openRelease()
+      // Every garment she looked at is picked; one tap leaves one here.
+      for (const { serial } of [first, second]) await expect(pick(serial)).toHaveAttribute('aria-pressed', 'true')
+      await expect(pick(older.serial)).toHaveCount(0)
+      await press(pick(second.serial))
+      await expect(pick(second.serial)).toHaveAttribute('aria-pressed', 'false')
+      await flow.shot(bench.page, 'serial-release')
+      const { release: made } = await release(1)
+      expect(await byNumber()).toEqual({ [older.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'MADE' })
+      await openRelease()
+      await expect(pick(first.serial)).toHaveCount(0)
+      await expect(pick(second.serial)).toHaveAttribute('aria-pressed', 'true')
+      byApi('the release that no page offers: the number of the garment nobody looked at, named by hand')
+      const office = await flow.desk('inspector')
+      const refused = await flow.write(office.page, 'POST', '/quality/releases', { inspectionId: made.inspectionId, workOrderSizeId: made.workOrderSizeId, quantity: 1, serialIds: [older.id] }, 409)
+      expect(JSON.stringify(refused)).toContain(`${older.serial} was not looked at in this inspection`)
       await release(1)
-      expect(await byNumber()).toEqual({ [first]: 'RELEASED', [second]: 'RELEASED' })
-      await flow.shot(page, 'serial-released')
+      expect(await byNumber()).toEqual({ [older.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'RELEASED' })
+      await flow.shot(bench.page, 'serial-released')
+    })
+
+    await inspectTheLot(flow, workOrder, { numbers: [older.serial], round: ' (the basket that waited)' })
+    await flow.step('inspected too, the oldest garment is released', async () => {
+      await openOrder()
+      await openRelease()
+      await expect(pick(older.serial)).toHaveAttribute('aria-pressed', 'true')
+      await release(1)
+      expect(new Set(Object.values(await byNumber()))).toEqual(new Set(['RELEASED']))
     })
 
     // The inspector read each number off its label, so nobody is asked to look at these labels once more.
