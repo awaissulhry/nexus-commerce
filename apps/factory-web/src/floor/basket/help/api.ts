@@ -9,7 +9,7 @@ import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../tasks/shared/task-api'
-import { CALL_ANSWER, CALL_SEND } from '../../tasks/help/model'
+import { CALL_ANSWER, CALL_SEND, sawPress } from '../../tasks/help/model'
 
 /**
  * owb-fl8 — the calls of a basket's problems and asks on a phone (pick C: no floor chat; settles 2–5 of _owb-fl-common.md;
@@ -127,10 +127,11 @@ export type AnswerStep = 'ON_THE_WAY' | 'SOLVED' | 'CANCELLED'
 /** To a person hurt also: I am here, and I cannot come (floor/calls). */
 export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
+/** `pressedAt`: a person hurt, when they pressed last as this screen knows it; it goes with the end of the call only. */
+export const answerPayload = (callId: string, step: HurtStep, pressedAt: string | null = null): Record<string, unknown> => ({ callId, step, ...(step === 'SOLVED' || step === 'CANCELLED' ? sawPress({ pressedAt }) : {}) })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep, pressedAt: string | null = null) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step, pressedAt))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 

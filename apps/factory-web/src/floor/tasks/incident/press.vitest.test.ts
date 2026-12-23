@@ -209,6 +209,27 @@ describe('the red button and the place, pressed on the page', () => {
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
   })
 
+  it('no network, and the first call still waits: another person hurt is kept too, once the first press is no double tap any more; the page counts them', async () => {
+    const waits = (id: string, secondsAgo: number) => ({ ...kept('waiting'), clientEventId: id, occurredAt: new Date(Date.now() - secondsAgo * 1000).toISOString() })
+    world.items = [waits('e-0', 5)]
+    expect(draw()).toContain('One moment: you have only just pressed.')
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([])
+    world.items = [waits('e-0', 60)]
+    expect(draw()).toMatch(/NOT SENT YET[^]*Another person is hurt: call for them too/)
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
+    world.items = [waits('e-0', 60), waits('e-1', 5)]
+    expect(draw()).toContain('2 calls wait here, one for each person.')
+  })
+
+  it('"By mistake" that was refused, because the call was pressed again since: the page says so, and the call stands there as open', () => {
+    world.station = stationWith(outCall('Stitching'))
+    expect(draw()).not.toContain('They called again.')
+    world.items = [{ ...kept('recorded'), clientEventId: 'e-9', kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' }, state: 'refused', refusal: { code: 'CALLED_AGAIN', message: '', fix: null } }]
+    expect(draw()).toMatch(/Help is called: Safety\.[^]*They called again\. Look at the hurt person first\./)
+  })
+
   it('the place is told: it is not asked again', () => {
     world.station = stationWith(outCall('Stitching'))
     draw()

@@ -45,8 +45,9 @@ export type HelpButton =
   | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
   /** Somebody else closed it: who, as a role. */
   | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
-  | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null; readonly sentAt?: string }
+  /** `pressedAt`: when the last one was pressed on this device; `count`: how many wait, one for each person hurt. */
+  | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null; readonly pressedAt?: string | null; readonly count?: number }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null; readonly sentAt?: string; /** Their "By mistake" was refused: the call was pressed again since. */ readonly notOver?: boolean }
 
 /** Where the page says what became of the red button. */
 export const HURT_STATE_ID = 'fw-in-hurt-state'
@@ -170,7 +171,11 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
               <strong>{t('emergency.helpOpen.SENT', { call: help.label })}</strong> <Ticks state={help.ticks} />
             </p>
           ) : (
-            <NotSentYet number={model.number} ticks={help.ticks} />
+            <>
+              <NotSentYet number={model.number} ticks={help.ticks} count={help.count ?? 1} />
+              {/* No network: a second person hurt is kept too. While it is on its way the card of the call brings this button. */}
+              {help.ticks === 'saved' && help.pressedAt ? <AnotherPerson waits sentAt={help.pressedAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
+            </>
           )}
         </div>
       )
@@ -186,6 +191,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
+          {help.notOver ? <p className="fw-in-emergency-line" role="alert">{tc('calledAgain')}</p> : null}
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
           {help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}

@@ -42,6 +42,7 @@
   "helpedMeans": "After “Yes” nobody comes any more.",
   "nobodyCame": "Nobody has come yet.",
   "failed": "It did not go. Press again.",
+  "calledAgain": "They called again. Look at the hurt person first. Then press it again.",
   "more_one": "{count} more call",
   "more_other": "{count} more calls",
   "less": "Show less",
@@ -70,7 +71,9 @@
     "title": "NOT SENT YET",
     "do": "Call {number}. Call out loud.",
     "doAmbulance": "Call the ambulance. Call out loud.",
-    "goes": "Nobody knows of it. It goes by itself when the network is there."
+    "goes": "Nobody knows of it. It goes by itself when the network is there.",
+    "many": "{count} calls wait here, one for each person.",
+    "rests": "One moment: you have only just pressed."
   },
   "closed": {
     "FIRST_AIDER": "A first aider closed this call.",

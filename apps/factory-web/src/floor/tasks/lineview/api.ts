@@ -32,6 +32,8 @@ const lineCall = z.object({
   type: z.object({ id: z.string(), code: z.string(), kind: z.enum(CALL_KINDS), labelIt: z.string(), labelEn: z.string(), labelI18n: words, icon: z.string().nullable(), colour: z.string().nullable() }),
   station: place,
   sentAt: z.string(),
+  /** A person hurt: when they pressed last, as this screen knows it. */
+  pressedAt: z.string().nullable().optional(),
   /** B-W2b-81 (MES-137): what a material call asks (a reason tile and a quantity, decimal text). */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),

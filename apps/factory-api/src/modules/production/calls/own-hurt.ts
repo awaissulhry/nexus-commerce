@@ -30,11 +30,13 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
   const rows = await caller.withClient((db) =>
     db.helpCall.findMany({
       where: { siteId: context.siteId, perPerson: true, status: { in: [...OPEN_CALL_STATUSES] }, OR: [{ workerId: context.actorId }, { workerId: null, deviceId: context.deviceId }] },
-      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
-      take: 5,
+      // The newest: calls that nobody ever closed must not stand before the one of now.
+      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+      take: 20,
       select: CALL_COLUMNS,
     }),
   )
+  rows.reverse()
   if (rows.length === 0) return []
   return Promise.all(rows.filter((row) => !isOldCall(row, row.comers, now)).map(async (row) => {
     const heard = await heardWords(caller, row)
