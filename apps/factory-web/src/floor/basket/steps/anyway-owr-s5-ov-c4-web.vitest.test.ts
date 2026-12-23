@@ -81,6 +81,11 @@ describe('owr-s5-ov-c4-web (C42) — who may send Ready to ship before the last 
 })
 
 describe('owr-s5-ov-c4-web (C42) — which answer opens the window', () => {
+  it('409 override/COUNT_WAITS: the team leader reads that a new count waits for their yes or no', () => {
+    expect(packFirstWarningsOf(taskProblemOf(passable(['COUNT_WAITS'])), (key) => fb('en', key))).toEqual([{ code: 'COUNT_WAITS', words: fb('en', 'steps.countWaits') }])
+    expect(fb('it', 'steps.countWaits')).toContain('sì o no')
+  })
+
   it('409 override/PACK_FIRST: one line in the floor\'s own words ("Pack it first"), never the API\'s English', () => {
     const say = (key: string) => fb('en', key)
     expect(packFirstWarningsOf(taskProblemOf(passable(['PACK_FIRST'])), say)).toEqual([{ code: 'PACK_FIRST', words: fb('en', 'steps.packFirst') }])

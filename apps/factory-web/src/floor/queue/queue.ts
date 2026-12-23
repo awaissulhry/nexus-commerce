@@ -4,7 +4,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { discardRefused, fetchMine, sendDeviceHurt, sendQueue, type MineAnswer, type SentEvent } from './api'
-import { applyAnswers, applyClosed, HURT_AGAIN_MS, isCall, isHurt, isLow, nextSend, NOBODY, pruned, SEND_LIMIT_MS, sendLimitOf, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
+import { applyAnswers, applyClosed, HURT_AGAIN_MS, isCall, isHurt, isLow, nextSend, NOBODY, overtakenCalls, pruned, SEND_LIMIT_MS, sendLimitOf, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, mergeMeta, type Meta, type QueueStorage } from './storage'
 import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
@@ -201,6 +201,7 @@ export class FloorQueue {
     if (!workerId) return
     // owr-s5-24 step 7: what the screen knew and the payload does not say (a help call's basket code and type code), for My record only.
     addSent(sentEntryOf(kind, payload, clientEventId, workerId, this.now(), note))
+    this.leave([{ kind, payload, workerId, occurredAt: this.now().toISOString() }])
   }
 
   async enqueue(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId?: string): Promise<QueueItem> {
@@ -396,6 +397,7 @@ export class FloorQueue {
         const changed = items.filter((item, index) => item !== this.snapshot.items[index])
         const numbers = answer.blocks ? withBlocks(this.meta.numbers, answer.blocks.scanTag, answer.blocks.blocks) : this.meta.numbers
         await this.persist(changed, { lastSentAt: answer.serverTime, numbers })
+        this.leave(changed.filter((item) => item.state === 'recorded'))
         this.set({ clock: answer.clock, problem: null })
         // Everything answered was taken; another round after the calls, and when the send was full.
         if (calls) continue
@@ -428,6 +430,11 @@ export class FloorQueue {
       await this.persist(items.filter((item, index) => item !== this.snapshot.items[index]))
     }
     this.set({ server })
+  }
+
+  /** A refused call leaves the list when the same call went out later (model.ts overtakenCalls); not now (no network): at the next one. */
+  private leave(went: readonly Pick<QueueItem, 'kind' | 'payload' | 'workerId' | 'occurredAt'>[]): void {
+    for (const item of overtakenCalls(this.snapshot.items, went)) void this.discard(item.clientEventId).catch(() => undefined)
   }
 
   /** "Discard" (design sync.discard): the refused action will not be recorded; the team leader sees it was discarded. */

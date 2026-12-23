@@ -45,7 +45,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
 import type { BasketPictureView } from '../../production/baskets/pictures-contract'
-import { orderLinesArtwork } from '../configurator/artwork'
+import { orderLinesArtwork } from '../configurator/line-designs'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'

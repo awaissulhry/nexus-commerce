@@ -401,23 +401,34 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     await ok('taker', 'POST', `/inventory/now/acts/${second.moveIds[0]}/back`, {}, 200)
     expect(await seen()).toMatchObject({ status: 'APPROVED', issuedAt: null, given: '2.0000', left: '2.0000', moveIds: [...first.moveIds, ...third.moveIds] })
     expect((await walk()).stops).toEqual(['2.0000'])
+    // All of it back to stock unused: the substitute is asked again; that return taken back: it lies at the work order, so it is given.
+    await give()
+    const unused = async (quantity: string) => {
+      const { lot, item } = (await seen()).substitute
+      return (await ok('boss', 'POST', `/inventory/picking/work-orders/${W.wo1}/return`, { ...(lot ? { lotId: lot.id } : { itemId: item.id }), quantity, toLocationId: P.bulk }, 201)).return as Json
+    }
+    const all = await unused('4')
+    expect(await seen()).toMatchObject({ status: 'APPROVED', issuedAt: null, given: '0.0000', left: '4.0000' })
+    // Where it lies now: a part at its shelf, a part where it was put back.
+    expect((await walk()).stops.reduce((sum: number, quantity: string) => sum + Number(quantity), 0)).toBe(4)
+    await ok('taker', 'POST', `/inventory/picking/moves/${all.id}/reverse`, { note: 'It was used (made-up).' }, 201)
+    expect(await seen()).toMatchObject({ status: 'ISSUED', given: '4.0000', left: '0.0000' })
+    await ok('taker', 'POST', `/inventory/now/acts/${(await seen()).moveIds.at(-1)}/back`, {}, 200)
+    expect(await seen()).toMatchObject({ status: 'APPROVED', given: '2.0000', left: '2.0000' })
     // The rest is not needed: it ends with what was given, and the line asks for its own material again.
     const ended = (await ok('picker', 'POST', `/inventory/substitutions/${protectorSub.id}/withdraw`, { version: (await seen()).version, reason: 'Two are enough (made-up).' }, 200)).substitution
     expect(ended).toMatchObject({ status: 'ISSUED', given: '2.0000', left: '0.0000', withdrawReason: null })
     expect(await walk()).toEqual({ substituted: '2.0000', toPick: '12.0000', stops: [] })
-    // Back to stock unused: a part of it, and the line asks for that much of its own material; all of it, and the substitute is asked again.
-    const unused = async (quantity: string) => (await ok('boss', 'POST', `/inventory/picking/work-orders/${W.wo1}/return`, { ...(ended.substitute.lot ? { lotId: ended.substitute.lot.id } : { itemId: ended.substitute.item.id }), quantity, toLocationId: P.bulk }, 201)).return
+    // Back to stock unused, a part and then all of it: the line asks for that much of its own material. Somebody said that nobody needs the rest, so
+    // it never opens again beside what was given in its place.
     await unused('0.5')
     expect(await seen()).toMatchObject({ status: 'ISSUED', given: '1.5000', left: '0.0000' })
     expect(await walk()).toEqual({ substituted: '1.5000', toPick: '12.5000', stops: [] })
     const last = await unused('1.5')
-    expect(await seen()).toMatchObject({ status: 'APPROVED', issuedAt: null, given: '0.0000', left: '4.0000' })
-    // Where it lies now: a part at its shelf, a part where it was put back.
-    expect((await walk()).stops.reduce((sum: number, quantity: string) => sum + Number(quantity), 0)).toBe(4)
-    // The way back of that return: half a piece is still back, so the rest stays asked.
+    expect(await seen()).toMatchObject({ status: 'ISSUED', given: '0.0000', left: '0.0000' })
+    expect(await walk()).toEqual({ substituted: '0.0000', toPick: '14.0000', stops: [] })
     await ok('taker', 'POST', `/inventory/picking/moves/${last.id}/reverse`, { note: 'It was used (made-up).' }, 201)
-    expect(await seen()).toMatchObject({ status: 'APPROVED', given: '1.5000', left: '2.5000' })
-    await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'ISSUED', "issuedAt" = now() WHERE id = $1`, [protectorSub.id])).resolves.toBeDefined()
+    expect(await seen()).toMatchObject({ status: 'ISSUED', given: '1.5000', left: '0.0000' })
     await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL WHERE id = $1`, [protectorSub.id])).rejects.toThrow(/once a move of it is reversed or all of it is back/)
     // The database keeps it: no move leaves it but a reversed one, and a part given is never "withdrawn".
     await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL, "moveIds" = '{}' WHERE id = $1`, [protectorSub.id])).rejects.toThrow(/only once it is reversed/)
@@ -520,5 +531,53 @@ describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () 
     expect((await ok('overrider', 'POST', `/inventory/substitutions/${id}/issue`, { hideIds: [hides[1]] }, 201)).substitution).toMatchObject({ status: 'ISSUED', given: '40.0000', left: '0.0000' })
     await ok('taker', 'POST', `/inventory/picking/moves/${one1.moveIds[0]}/reverse`, { note: 'One of them (made-up).' }, 201)
     expect(await one<Json>(`SELECT status::text, cardinality("moveIds") AS moves FROM "MaterialSubstitution" WHERE id = $1`, [id])).toEqual({ status: 'APPROVED', moves: 1 })
+  })
+})
+
+describe('another lot of the line’s own material', () => {
+  it('given, it is given of the line: what is left to bring stays the same, and nothing is counted twice; two of one lot share what is held', async () => {
+    const lot = await one<Json>(`SELECT l.id, l."itemColourId" AS colour FROM "Lot" l WHERE l."tenantId" = $1 AND l.code = 'SEED-LOT-LIN-W36'`, [A.tenant])
+    const add = async (quantity: string) => {
+      const id = newId()
+      await admin('BEGIN')
+      try {
+        await admin('SET LOCAL session_replication_role = replica')
+        await admin(
+          `INSERT INTO "MaterialSubstitution" SELECT (jsonb_populate_record(NULL::"MaterialSubstitution", to_jsonb(m) || jsonb_build_object('id', $1::text, 'toItemId', m."fromItemId"::text, 'toItemColourId', $2::text, 'toLotId', $3::text, 'alternateId', NULL, 'quantity', $4::text, 'baseQuantity', $4::text, 'status', 'APPROVED', 'decidedAt', now(), 'issuedAt', NULL, 'moveIds', '[]'::jsonb, 'approvalTaskId', NULL, 'decidedById', NULL, 'withdrawnAt', NULL, 'withdrawReason', NULL, 'createdAt', now()))).*
+             FROM "MaterialSubstitution" m WHERE m."workOrderId" = $5 AND m."bomLineId" = $6 ORDER BY m."createdAt" LIMIT 1`,
+          [id, lot.colour, lot.id, quantity, W.wo1, W.line20],
+        )
+      } finally {
+        await admin('COMMIT')
+      }
+      return id
+    }
+    const line = async () => {
+      const { workOrders } = await ok('picker', 'GET', `/inventory/pick-lists/work-orders/${W.wo1}`)
+      const found = workOrders[0].lines.find((entry: Json) => entry.itemId === I.lining && entry.itemColourId === lot.colour)
+      return { toPick: Number(found.toPick), issued: Number(found.issued) }
+    }
+    const open = async () => Number((await ok('picker', 'GET', `/inventory/substitutions/options?workOrderId=${W.wo1}&bomLineId=${W.line20}`)).line.open)
+    await admin(
+      `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") SELECT $1, "tenantId", "companyId", "siteId", 'OPENING', "itemId", "itemColourId", id, $3, 10, 'M', 10, $4, now() FROM "Lot" WHERE id = $2`,
+      [newId(), lot.id, P.bulk, `own-lot-${run}`],
+    )
+    const [without, openWithout] = [await line(), await open()]
+    const id = await add('1')
+    const before = await line()
+    expect(before.toPick).toBeCloseTo(without.toPick - 1, 4)
+    const openBefore = await open()
+    expect(openBefore).toBeCloseTo(openWithout - 1, 4)
+    const issued = await ok('boss', 'POST', `/inventory/substitutions/${id}/issue`, {}, 201)
+    expect(issued).toMatchObject({ issued: '1.0000', substitution: { status: 'ISSUED', kind: 'OWN_MATERIAL' } })
+    // The metre is given of the line: it asks for as much as before, and as much may still be asked.
+    expect(await line()).toEqual({ toPick: before.toPick, issued: before.issued + 1 })
+    expect(await open()).toBeCloseTo(openBefore, 4)
+    // A second one of the same lot; a quarter of a metre comes back unused: it is missing once.
+    const second = await add('0.5')
+    await ok('boss', 'POST', `/inventory/substitutions/${second}/issue`, {}, 201)
+    await ok('boss', 'POST', `/inventory/picking/work-orders/${W.wo1}/return`, { lotId: lot.id, quantity: '0.25', toLocationId: P.bulk }, 201)
+    const given = async (which: string) => Number((await ok('picker', 'GET', `/inventory/substitutions/${which}`)).substitution.given)
+    expect([await given(id), await given(second)]).toEqual([1, 0.25])
   })
 })

@@ -58,3 +58,20 @@ export function WorkerMark({ name, mine, full }: { readonly name: string; readon
     </span>
   )
 }
+
+/** "Size 52" beside a row's number: the first thing a worker asks for. Made to measure is said in its place (check/SizeChip.tsx is the big one). */
+export function RowSize({ size, toMeasure = false }: { readonly size: string | null | undefined; readonly toMeasure?: boolean }) {
+  const tb = useT('floor-basket')
+  if (!toMeasure && !size) return null
+  return (
+    <span className="fw-rw-size">
+      {toMeasure ? (
+        tb('design.toMeasure')
+      ) : (
+        <>
+          {tb('check.size')} <bdi>{size}</bdi>
+        </>
+      )}
+    </span>
+  )
+}

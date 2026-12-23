@@ -8,6 +8,7 @@ export const paperMailSchema = z.object({
   id: z.string(),
   /** CAME_BACK: a wrong address, a full mailbox, or refused. */
   back: z.enum(RETURN_REASONS).nullable(),
+  blocked: z.boolean(),
   state: z.enum(['GOES', 'WAITS', 'WENT', 'NOT_GONE', 'NOT_SURE', 'CAME_BACK', 'STOPPED']),
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),

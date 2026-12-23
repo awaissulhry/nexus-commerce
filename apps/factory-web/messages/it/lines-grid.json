@@ -48,7 +48,9 @@
     "ownWords": "Scrivetelo con parole vostre",
     "takeWords": "Usa queste parole",
     "backToList": "Torna alla lista",
-    "reading": "Leggiamo i vostri prodotti…"
+    "reading": "Leggiamo i vostri prodotti…",
+    "spoken": "È aperto un elenco. Le frecce scorrono, Invio sceglie, Tab o Esc lo lasciano com'era.",
+    "spokenSheet": "È aperto un elenco. Le frecce scorrono, Invio sceglie, Esc lo chiude com'era."
   },
   "cell": {
     "choose": "Scegli o scrivi…",

@@ -175,6 +175,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
       leavingAsks: asks,
       addresses: await addressesOf(client, shipment!),
       boxGrams: boxes.length > 0 && boxes.every((box) => box.grossWeightKg !== null) ? boxes.reduce((sum, box) => sum + Math.round(Number(box.grossWeightKg!.mul(1000).toFixed(0))), 0) : null,
+      boxes: Math.max(1, boxes.length),
       labelFiles: labels.map((file) => ({ id: file.id, name: file.originalName })),
       customs: { from: border.from, by: border.by, mine: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment!) && seesValuesOf(context), sees: seesValuesOf(context) },
       parts: parts.map((part) => {

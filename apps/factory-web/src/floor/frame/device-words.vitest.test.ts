@@ -16,9 +16,24 @@ describe('"this tablet" on a phone', () => {
     }
   })
 
-  it('a tablet and a computer keep the words as written', () => {
+  it('one name for the device in the hand: no text calls it "this device" on a phone or a tablet', () => {
+    for (const device of ['phone', 'tablet'] as const) {
+      for (const locale of LANGUAGES) {
+        const words = wordsForDevice(messagesFor(locale, FLOOR_NAMESPACES), locale, device)
+        const wrong = Object.entries(words).flatMap(([namespace, keys]) => Object.entries(keys).filter(([, text]) => /\bthis device\b|\bquesto dispositivo\b|اس ڈیوائس (?:میں|پر|سے|کو)/i.test(text)).map(([key]) => `${namespace}.${key}`))
+        expect(wrong, `${device} ${locale}`).toEqual([])
+      }
+    }
+    expect(['phone', 'tablet'].map((device) => say('No network: saved on this device.', 'en', device as 'phone'))).toEqual(['No network: saved on this phone.', 'No network: saved on this tablet.'])
+    expect(say('Salvato su questo dispositivo.', 'it', 'tablet')).toBe('Salvato su questo tablet.')
+    expect(say('اس ڈیوائس میں محفوظ ہے۔', 'ur', 'tablet')).toBe('اس ٹیبلٹ میں محفوظ ہے۔')
+    expect(say('Another device; a device.', 'en')).toBe('Another device; a device.')
+  })
+
+  it('a computer keeps the words as written', () => {
     const words = messagesFor('en', FLOOR_NAMESPACES)
-    expect(wordsForDevice(words, 'en', 'tablet')).toBe(words)
+    expect(wordsForDevice(words, 'en', 'device')).toBe(words)
+    expect(say('Saved on this tablet.', 'en', 'tablet')).toBe('Saved on this tablet.')
     expect(say('Saved on this tablet.', 'en', 'device')).toBe('Saved on this tablet.')
   })
 

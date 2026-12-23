@@ -18,6 +18,7 @@ import type { ReturnedAsk, ReturnedLetters } from '../port'
 import { processEmail } from '../service'
 import { RETURNED_OPERATION } from '../store'
 import { mailboxOf, statusOf, writeSettings, type Mailbox, type MailboxSettings } from './account'
+import { placesOf, RETURNED_AT } from './still-true'
 import { saidOf } from './said'
 
 /**
@@ -31,8 +32,10 @@ import { saidOf } from './said'
  *               Nothing was sent, or it is paused or stopped: nobody looks.
  *   ours        a letter counts only when it names a mail that THIS mailbox sent (its Message-ID, asked in this tenant alone) and an
  *               address that this very mail went to. Anything else changes nothing.
- *   then        a wrong address: the mail came back (BOUNCED) and the address is blocked, as a mail domain's service would say it; a full
- *               mailbox or a refusal is noted on the mail. Who sent it gets the task by the handlers of delivery-status/tasks.ts.
+ *   then        a wrong address: the mail came back (BOUNCED); a full mailbox or a refusal is noted on the mail. Who sent it gets the task by the
+ *               handlers of delivery-status/tasks.ts.
+ *   blocked     by itself only on the word of the mail service whose mailbox it is, and never an address of our own office people. Another mail
+ *               server says so (or somebody who received our mail and calls himself one): a person presses "Block this address" (delivery/again.ts).
  *   kept        on the mail: the state and the code. In the ledger, the log and the audit: how many, never which letter, never a word.
  *   no entry    the reading door does not open (mails still go): it is said once, and nobody tries the key there again until a person does.
  */
@@ -43,7 +46,7 @@ const bounceNoted = mailDepthEvents[3]
 const DAY_MS = 24 * 60 * 60_000
 
 export type ReturnedSettings = NonNullable<MailboxSettings['returned']>
-export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, problem: null, problemAt: null })
+export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, noes: 0, stuck: null, problem: null, problemAt: null })
 
 /** May this mailbox be asked at all? (The practice one always: it makes its letters itself.) */
 export const canLook = (mailbox: Pick<Mailbox, 'mode' | 'settings'>): boolean => mailbox.mode === 'FAKE' || canLookForReturned(mailbox.settings.service)
@@ -64,14 +67,20 @@ async function isTime(db: Db, mailbox: Mailbox | null, now: Date): Promise<boole
 
 const mailsOf = (accountId: string, now: Date) => ({ identity: { accountId }, sentAt: { gt: new Date(now.getTime() - RETURNED_MAIL_DAYS * DAY_MS) } }) as const satisfies Prisma.EmailOutboundWhereInput
 
+/** The addresses of our own office people among these. */
+export async function officeAmong(db: Db, addresses: readonly string[]): Promise<ReadonlySet<string>> {
+  const people = await db.user.findMany({ where: { audience: 'OFFICE', status: { not: 'DEACTIVATED' }, email: { in: [...addresses], mode: 'insensitive' } }, select: { email: true } })
+  return new Set(people.map((person) => normalizeAddress(person.email)))
+}
+
 /** Writes down what the letters say about our mails. Inside a command; answers how many of each. */
-async function apply(tools: CommandTools, mailbox: Mailbox, letters: ReturnedLetters): Promise<{ wrong: number; full: number; refused: number; later: number; notOurs: number }> {
+async function apply(tools: CommandTools, mailbox: Mailbox, letters: ReturnedLetters): Promise<{ wrong: number; blocked: number; full: number; refused: number; later: number; notOurs: number }> {
   const { tx, now } = tools
-  const counts = { wrong: 0, full: 0, refused: 0, later: 0, notOurs: 0 }
-  for (const { ids, report } of letters.reports) {
+  const counts = { wrong: 0, blocked: 0, full: 0, refused: 0, later: 0, notOurs: 0 }
+  for (const { mailId, own, report } of letters.reports) {
     counts.later += report.later
     if (report.failed.length === 0) continue
-    const named = await tx.emailOutbound.findFirst({ where: { emailMessageId: { in: [...new Set([...ids, ...report.mailIds])] }, ...mailsOf(mailbox.id, now) }, orderBy: { queuedAt: 'desc' }, select: { id: true } })
+    const named = await tx.emailOutbound.findFirst({ where: { emailMessageId: mailId, ...mailsOf(mailbox.id, now) }, select: { id: true } })
     if (named) await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${named.id}::uuid FOR UPDATE`
     const mail = named ? await tx.emailOutbound.findUnique({ where: { id: named.id }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, status: true, bounceKind: true, to: true, cc: true, bcc: true } }) : null
     const sentTo = new Set([...(mail?.to ?? []), ...(mail?.cc ?? []), ...(mail?.bcc ?? [])].map(normalizeAddress))
@@ -84,7 +93,12 @@ async function apply(tools: CommandTools, mailbox: Mailbox, letters: ReturnedLet
     const wrong = failed.filter((entry) => returnReasonOf(entry.code) === 'WRONG_ADDRESS')
     if (wrong.length > 0) {
       counts.wrong++
-      for (const { address, code } of wrong) await suppress(tools, address, 'BOUNCE', code, now, mail.id)
+      const ourPeople = own ? await officeAmong(tx, wrong.map((entry) => entry.address)) : null
+      const blocked = wrong.filter((entry) => ourPeople !== null && !ourPeople.has(entry.address))
+      for (const { address, code } of blocked) await suppress(tools, address, 'BOUNCE', code, now, mail.id)
+      counts.blocked += blocked.length
+      // Where the wrong addresses stand in the mail (never the addresses): for "Send to the new address" and "Block this address".
+      tools.audit({ action: RETURNED_AT, recordType: 'EmailOutbound', recordId: mail.id, companyId: mail.companyId, after: { at: placesOf(mail).filter((place) => wrong.some((entry) => entry.address === place.address)).map((place) => place.at), blocked: blocked.length, byTheMailService: own } })
       if (mail.status === 'BOUNCED') continue
       await tx.emailOutbound.update({ where: { id: mail.id }, data: { status: 'BOUNCED', bouncedAt: now, lastError: returnedNote(wrong[0]!.code) }, select: { id: true } })
       tools.audit({ action: 'email.cameBack', recordType: 'EmailOutbound', recordId: mail.id, companyId: mail.companyId, before: { status: mail.status }, after: { status: 'BOUNCED', code: wrong[0]!.code, addresses: wrong.length } })
@@ -125,7 +139,8 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
   const ask: ReturnedAsk = {
     since: new Date(now.getTime() - RETURNED_DAYS * DAY_MS),
     after: kept.validity === null ? null : { validity: kept.validity, uid: kept.uid },
-    ours: (mailIds) => inTenant(async (client) => (await client.emailOutbound.count({ where: { emailMessageId: { in: [...mailIds] }, ...mailsOf(mailbox.id, now) } })) > 0),
+    stuck: kept.stuck,
+    ours: (mailId) => inTenant(async (client) => (await client.emailOutbound.count({ where: { emailMessageId: mailId, ...mailsOf(mailbox.id, now) } })) > 0),
     sentLately: () => inTenant(async (client) => (await client.emailOutbound.findMany({ where: { ...mailsOf(mailbox.id, now), status: 'SENT', bounceKind: null }, orderBy: { sentAt: 'desc' }, take: 200, select: { emailMessageId: true, to: true, cc: true, bcc: true } })).map((row) => ({ mailId: row.emailMessageId, addresses: [...row.to, ...row.cc, ...row.bcc].map(normalizeAddress) }))),
   }
   const look = options.look ?? ((asked, accountId, what) => processEmail().mail.lookForReturned(asked, accountId, what))
@@ -136,36 +151,43 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
     if (!(error instanceof GatewayRefusal || error instanceof GatewayCallFailed)) throw error
     const problem = saidOf(error)
     options.log.info({ tenantId, problem }, 'nobody could look for mails that came back')
-    if (problem === 'WRONG_PASSWORD' || problem === 'KEY_LOST') await noEntry(caller, settings, mailbox, problem)
+    // The key is wrong: at once. Any other no may be gone in a moment: at the third one, one after the other. Silence is no answer.
+    const wrongKey = problem === 'WRONG_PASSWORD' || problem === 'KEY_LOST'
+    if (wrongKey || (error instanceof GatewayCallFailed && problem === 'NOT_NOW')) await saidNo(caller, settings, mailbox, problem, wrongKey)
     return true
   }
   // Nothing came: nothing is written but the ledger's row of the look.
   let counts: Awaited<ReturnType<typeof apply>> | null = null
-  if (letters.letters > 0) {
+  if (letters.letters > 0 || letters.stuck || kept.stuck || kept.noes > 0) {
     ;({ result: counts } = await runCommand(caller, { name: 'email.returned', input: { accountId: mailbox.id, letters: letters.letters } }, async (tools) => {
       const done = await apply(tools, mailbox, letters)
       const current = await mailboxOf(tools.tx)
       // Switched off, or another mailbox meanwhile: what came back is true all the same, and the place in the old one is not kept.
-      if (current?.settings.returned?.on && current.settings.address === mailbox.settings.address) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned, ...letters.at } })
-      tools.audit({ action: 'email.returned', recordType: 'IntegrationAccount', recordId: mailbox.id, after: { letters: letters.letters, strangers: letters.strangers, others: letters.others, ...done } })
+      if (current?.settings.returned?.on && current.settings.address === mailbox.settings.address) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned, ...letters.at, stuck: letters.stuck, noes: 0 } })
+      tools.audit({ action: 'email.returned', recordType: 'IntegrationAccount', recordId: mailbox.id, after: { letters: letters.letters, strangers: letters.strangers, others: letters.others, skipped: letters.skipped, ...done } })
       return done
     }, settings))
   }
-  options.log.info({ tenantId, letters: letters.letters, ours: letters.reports.length, strangers: letters.strangers, others: letters.others, ...counts }, 'looked for mails that came back')
+  options.log.info({ tenantId, letters: letters.letters, ours: letters.reports.length, strangers: letters.strangers, others: letters.others, skipped: letters.skipped, ...counts }, 'looked for mails that came back')
   return true
 }
 
-/** The key does not open the reading door: nobody tries it again until a person does, and who keeps the connections hears it. */
-async function noEntry(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem): Promise<void> {
+/** So many times no, one after the other, and nobody asks any more. */
+const NOES = 3
+/** The reading door does not open. Is it the key, or the third no: nobody tries it again until a person does, and who keeps the connections hears it. */
+async function saidNo(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem, wrongKey: boolean): Promise<void> {
   await runCommand(caller, { name: 'email.returnedStopped', input: { accountId: mailbox.id, problem } }, async (tools) => {
     const current = await mailboxOf(tools.tx)
     // Another key meanwhile: this answer was not about it.
     const same = current?.settings.returned?.on && current.credentialsSecretId === mailbox.credentialsSecretId
-    if (same) {
-      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, problem, problemAt: toUtcIso(tools.now) } })
+    const noes = same ? current.settings.returned!.noes + 1 : 0
+    const stops = same && (wrongKey || noes >= NOES)
+    if (same && !stops) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, noes } })
+    if (stops) {
+      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, noes: 0, problem, problemAt: toUtcIso(tools.now) } })
       tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'RETURNS_STOPPED', problem } }))
     }
-    tools.audit({ recordType: 'IntegrationAccount', recordId: mailbox.id, after: { looksForReturned: same ? 'stopped' : 'unchanged', problem } })
+    tools.audit({ recordType: 'IntegrationAccount', recordId: mailbox.id, after: { looksForReturned: stops ? 'stopped' : same ? 'tries again' : 'unchanged', problem, ...(same ? { noes } : {}) } })
     return null
   }, settings)
 }

@@ -165,6 +165,10 @@ export function suggestedLot(order: { readonly finished: number | null; readonly
  * The plan the bench starts from: EVERY garment of the lot, no defect accepted (the strictest plan; no table claimed).
  * W1 has no ISO 2859-1 tables (W2b): the inspector states the customer's plan by changing the numbers before opening.
  */
+// ---- which baskets it looks at: lib/lot-picks ------------------------------------------------------------------------------------------
+
+export { allTaken, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
+
 export function suggestedPlan(lotSize: number): Plan {
   return { lotSize, sampleSize: lotSize, inspectionLevel: '100%', aqlMajor: '0', aqlMinor: '0', acceptMajor: 0, acceptMinor: 0 }
 }

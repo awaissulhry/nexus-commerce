@@ -388,7 +388,7 @@ describe('the W2b-0 golden flow: the W2a follow-ups through the HTTP routes', { 
     await settle()
   })
 
-  it('D03 finance invoices the order (an immediate TD01 typed from the order) and issues it; the open items name the caparra waiting to be carried', async () => {
+  it('D03 finance invoices the order (an immediate TD01 typed from the order) and issues it; what was paid before comes off it by itself', async () => {
     const draft = (
       await ok(
         P.finance,
@@ -406,20 +406,17 @@ describe('the W2b-0 golden flow: the W2a follow-ups through the HTTP routes', { 
     keep(draft.id)
     await settle()
     const { items } = await ok(P.finance, 'GET', `/payments/open-items?companyId=${companyA()}&partyId=${S().p1}`)
-    expect(items.find((item: Json) => item.id === G.invoice.id)).toMatchObject({ noInvoiceDepositAmount: G.deposit.amount, depositToCarry: [{ depositRequestId: G.deposit.id, amount: G.deposit.amount }], carriedDepositAmount: 0 })
+    expect(items.find((item: Json) => item.id === G.invoice.id)).toMatchObject({ noInvoiceDepositAmount: null, depositToCarry: [], carriedDepositAmount: G.deposit.amount })
   })
 
-  it('D04 finance carries the caparra onto the invoice in ONE command: the allocation reversed and placed on the invoice; twice is refused', async () => {
-    const carried = await ok(P.finance, 'POST', `/payments/deposit-requests/${G.deposit.id}/carry`, { invoiceId: G.invoice.id })
-    expect(carried).toMatchObject({ depositRequestId: G.deposit.id, orderId: G.order.id, amount: G.deposit.amount, carried: [{ paymentId: G.payment.id, invoiceId: G.invoice.id, amount: G.deposit.amount }] })
-    const rows = await admin<Json>(w, `SELECT amount, "invoiceId", "reversalOfId", "carriedFromId" FROM "PaymentAllocation" WHERE "paymentId" = $1 ORDER BY "createdAt", amount`, [G.payment.id])
+  it('D04 the caparra went onto the invoice in ONE command of the system: the allocation reversed and placed on the invoice; a person finds nothing left to carry', async () => {
+    const rows = await admin<Json>(w, `SELECT amount, "invoiceId", "reversalOfId", "carriedFromId", "createdById" FROM "PaymentAllocation" WHERE "paymentId" = $1 ORDER BY "createdAt", amount`, [G.payment.id])
     expect(rows).toHaveLength(3)
-    expect(rows.find((row) => row.invoiceId === G.invoice.id)).toMatchObject({ amount: G.deposit.amount, carriedFromId: expect.any(String) })
-    const { items } = await ok(P.finance, 'GET', `/payments/open-items?companyId=${companyA()}&partyId=${S().p1}`)
-    expect(items.find((item: Json) => item.id === G.invoice.id)).toMatchObject({ noInvoiceDepositAmount: null, depositToCarry: [], carriedDepositAmount: G.deposit.amount })
+    expect(rows.find((row) => row.invoiceId === G.invoice.id)).toMatchObject({ amount: G.deposit.amount, carriedFromId: expect.any(String), createdById: null })
+    expect(await admin(w, `SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'payment.deposit_carried' AND payload->>'depositRequestId' = $1`, [G.deposit.id])).toEqual([{ n: 1 }])
     const again = await ok(P.finance, 'POST', `/payments/deposit-requests/${G.deposit.id}/carry`, { invoiceId: G.invoice.id }, 409)
     expect(again.error.message).toContain('carried onto the invoice already')
-    expect(await settle()).toEqual(expect.arrayContaining(['payment.deposit_carried', 'payment.allocated', 'payment.allocation_reversed']))
+    await settle()
   })
 
   // ---- Q: a numbered hold; an NCR from the defects picked -------------------------------------------------------------------

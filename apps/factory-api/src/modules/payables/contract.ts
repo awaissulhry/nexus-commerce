@@ -348,6 +348,8 @@ export const removeLineContract = defineContract({
 export const versionContract = defineContract({ params: invoiceParams, body: input({ version: version() }), response: one })
 export const reasonContract = defineContract({ params: invoiceParams, body: input({ version: version(), reason: reason() }), response: one })
 export const reopenContract = defineContract({ params: invoiceParams, body: input({ version: version(), reason: reason().optional() }), response: one })
+/** Which invoice an open credit note is for; null: none. */
+export const namesContract = defineContract({ params: invoiceParams, body: input({ version: version(), creditOfId: id().nullable() }), response: one })
 export const approveContract = defineContract({ params: invoiceParams, body: input({ version: version(), note: z.string().trim().max(PAYABLES_LIMITS.note).nullish() }), response: one })
 export const payContract = defineContract({
   params: invoiceParams,

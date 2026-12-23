@@ -39,6 +39,7 @@ export function LegMarks({ leg, status = null, acts, onAct, onNewLabel }: { leg:
         </>
       ) : null}
       {chip.kind === 'sentOn' ? <Tag tone="neutral">{chip.withoutLabel ? t('leg.chip.sentOnNoLabel') : t('leg.chip.sentOn')}</Tag> : null}
+      {chip.kind === 'sentOn' && leg.takenBy ? <span>{t(leg.takenBy.plate ? 'leg.takenByPlate' : 'leg.takenBy', { name: leg.takenBy.name, plate: leg.takenBy.plate ?? '' })}</span> : null}
       {chip.kind === 'sentOn' && leg.newLabel && leg.newLabel.missing.length > 0 ? (
         <>
           <Tag tone="danger">

@@ -378,9 +378,15 @@ describe('before the invoice', () => {
     const kept = await admin(`SELECT id, "vatNumber" FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [A.brand])
     expect(kept.length).toBeGreaterThan(0)
     await force(`UPDATE "PartyTaxIdentity" SET "vatNumber" = NULL, "fiscalCode" = NULL WHERE "partyId" = $1`, [A.brand])
-    expect(paths((await look()).problems)).toContain('party/taxIdentity/vatNumber')
+    expect((await look()).problems).toContainEqual(expect.objectContaining({ code: 'NO_TAX_NUMBER', path: 'party/taxIdentity/vatNumber' }))
     const [again] = await ask([{ ddtIds: [ddt.id] }])
-    expect(paths(again!.problems)).toContain('party/taxIdentity/vatNumber')
+    expect(paths(again!.problems)).toContain('override/NO_TAX_NUMBER')
+    // A small shop has none: said once, on an invoice that went to it without one.
+    const went = await draft()
+    await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-0', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "billTo" = '{"kind":"PLAIN","name":"Seed","taxNumber":null}' WHERE id = $1`, [went.id])
+    expect(paths((await look()).problems)).not.toContain('party/taxIdentity/vatNumber')
+    await force(`DELETE FROM "InvoiceLine" WHERE "invoiceId" = $1`, [went.id])
+    await force(`DELETE FROM "Invoice" WHERE id = $1`, [went.id])
     for (const row of kept) await force(`UPDATE "PartyTaxIdentity" SET "vatNumber" = $2 WHERE id = $1`, [row.id, row.vatNumber])
   })
 

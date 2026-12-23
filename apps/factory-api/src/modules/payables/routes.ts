@@ -25,6 +25,7 @@ import {
   reopenInboxContract,
   sdiStatusContract,
   sendToBuyerContract,
+  namesContract,
   settleClaimContract,
   versionContract,
   xmlContract,
@@ -50,6 +51,7 @@ import { payMany, takeBackPaid } from './to-pay/pay'
 import { toPay } from './to-pay/to-pay'
 import { bookFeeContract, subcontractMatchContract } from './subcontract-match/contract'
 import { bookInvoiceFee, invoiceSubcontractMatch } from './subcontract-match/match'
+import { nameInvoice } from './names-invoice'
 
 /**
  * Payables (B-W2a-62; FIN-136, FIN-137; design finance.payables, SCR-153 "Supplier invoices"): supplier and
@@ -78,6 +80,7 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.post('/payables/invoices/:invoiceId/dispute', { schema: reasonContract }, async (request) => disputeInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/reopen', { schema: reopenContract }, async (request) => reopenInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/void', { schema: reasonContract }, async (request) => voidInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.post('/payables/invoices/:invoiceId/names', { schema: namesContract }, async (request) => nameInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/settle-claim', { schema: settleClaimContract }, async (request) => settleClaim(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/payables/invoices/:invoiceId/approve', { schema: approveContract }, async (request) => approveInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))

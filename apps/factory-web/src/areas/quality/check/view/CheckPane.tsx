@@ -11,7 +11,7 @@ import { basketNameOf } from '../../../../lib/production/basket-name'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, mayGoWithout, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, stillWaits, type GroupId, type Point } from '../model'
+import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, labelsToCome, marked, mayGoWithout, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, stillWaits, type GroupId, type Point } from '../model'
 import type { OnAction, QualityCheckModel } from './model'
 import { WaitLine } from './Outcome'
 import { WithoutLabel } from './WithoutLabel'
@@ -68,8 +68,12 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
   const points = baskets ? pointsOf(baskets) : []
   const { draft } = model
   const faults = faultsOf(draft)
-  const held = pressHeld({ rows, baskets, points, draft })
   const ahead = aheadOf(rows, baskets ?? [])
+  const toCome = labelsToCome(baskets ?? [], model.labelReason)
+  const held = pressHeld({ rows, baskets, points, draft, toCome })
+  // No piece chosen has its label: its points are not shown as something to look at.
+  const noLabel = rows.length > 0 && rows.every((row) => toCome.has(row.bundleId))
+  const shown = noLabel ? points.filter((point) => point.group !== 'LABELS') : points
   const missing = aheadGroups(rows, ahead)
   const asksLabel = missing.some(({ wait }) => mayGoWithout(wait))
   const words = pressWords(rows, splitOf(rows, draft, new Map([...ahead].map(([bundleId, waits]) => [bundleId, stillWaits(waits, model.labelReason)]))))
@@ -89,21 +93,21 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
         <>
           {missing.length > 0 ? (
             <Banner tone="warning" title={t('ahead.title')}>
-              <ul className="fw-q-lines">
+              <ul className="fw-qc-things">
                 {missing.map(({ wait, sizes }) => (
-                  <WaitLine key={`${wait.code}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
+                  <WaitLine key={`${wait.code}:${wait.labelWhy?.size ?? ''}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
                 ))}
               </ul>
               {asksLabel ? <WithoutLabel reason={model.labelReason} busy={model.busy} onReason={(reason) => onAction({ type: 'labelReason', reason })} /> : null}
             </Banner>
           ) : null}
           <div className="fw-qc-bar">
-            <b>{t('groups', { groups: GROUPS.length, points: points.length })}</b>
+            <b>{t('groups', { groups: noLabel ? GROUPS.length - 1 : GROUPS.length, points: shown.length })}</b>
             <span className="fw-q-actions">
               <Button size="sm" variant="link" aria-expanded={wide} onClick={() => setWide((open) => !open)}>
-                {wide ? t('showLess') : t('showAll', { count: points.length })}
+                {wide ? t('showLess') : t('showAll', { count: shown.length })}
               </Button>
-              <Button size="sm" aria-pressed={isAllMarked(points, draft)} heldReason={model.busy ? t('held.busy') : null} onClick={() => onAction({ type: 'draft', draft: allGood(points, draft) })}>
+              <Button size="sm" aria-pressed={isAllMarked(shown, draft)} heldReason={model.busy ? t('held.busy') : null} onClick={() => onAction({ type: 'draft', draft: allGood(shown, draft) })}>
                 <CheckCheck size={14} aria-hidden /> {t('allGood')}
               </Button>
             </span>
@@ -111,6 +115,16 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
           <ul className="fw-qc-groups">
             {GROUPS.map((group) => {
               const members = bodyOf(group)
+              if (group === 'LABELS' && noLabel)
+                return (
+                  <li key={group} className="fw-qc-group-card">
+                    <span className="fw-qc-group-icon" />
+                    <span className="fw-qc-text">
+                      <b>{t(`group.${group}`)}</b>
+                      <span className="fw-q-hint">{t('group.toCome')}</span>
+                    </span>
+                  </li>
+                )
               const wrong = faults.some((fault) => members.some((point) => point.key === fault.key))
               const done = members.every((point) => draft.marks[point.key] !== undefined)
               return (

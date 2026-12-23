@@ -332,13 +332,14 @@ export const cancelContract = defineContract({ params: incidentParams, body: inp
 // ---- people (protected) --------------------------------------------------------------------------------------------------
 
 const personParams = input({ incidentId: id(), personId: id() })
-const personWriteOut = output({ person: output({ id: id(), version: z.number().int().optional(), removed: z.boolean().optional() }), replayed: z.boolean() })
+const personWriteOut = output({ person: output({ id: id(), version: z.number().int() }), replayed: z.boolean() })
+const personAwayOut = output({ person: output({ id: id(), removed: z.boolean() }), replayed: z.boolean() })
 
 export const addPersonContract = defineContract({ params: incidentParams, body: personIn, response: { 200: personWriteOut, 201: personWriteOut } })
 export const editPersonContract = defineContract({ params: personParams, body: personIn.extend({ version: version() }), response: { 200: personWriteOut } })
 /** One hurt person of ours: INAIL needs no report by days for them; and the way back. */
 export const answerDaysContract = defineContract({ params: personParams, body: input({ version: version() }), response: { 200: personWriteOut } })
-export const removePersonContract = defineContract({ params: personParams, body: input({ version: version() }), response: { 200: personWriteOut } })
+export const removePersonContract = defineContract({ params: personParams, body: input({ version: version() }), response: { 200: personAwayOut } })
 
 const personOut = output({
   id: id(),

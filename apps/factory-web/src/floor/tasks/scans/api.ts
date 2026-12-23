@@ -291,13 +291,22 @@ export interface OverrideSign {
   readonly note?: string
 }
 
-const overridden = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }) })
+/**
+ * What a Done answers, whichever way it went (pressed, with a team leader's PIN, entered for somebody): the report it wrote; or none, when the
+ * basket had come back and this Done moved it on (`movedGroupId`: that move, for its Undo) or asked for a new count (`countAsked`).
+ */
+export const doneAnswerSchema = z.object({
+  scan: z.object({ id: z.string(), serverTime: z.string() }).nullable(),
+  movedGroupId: z.string().nullable().optional(),
+  countAsked: z.boolean().optional(),
+})
+export type DoneAnswer = z.infer<typeof doneAnswerSchema>
 
 /** The held report, as it would have been sent, with the team leader's PIN and reason (the PIN goes in the body and nowhere else). */
-export function overrideReport(api: ApiClient, clientScanId: string, report: Readonly<Record<string, unknown>>, sign: OverrideSign): Promise<TaskOutcome<z.infer<typeof overridden>>> {
+export function overrideReport(api: ApiClient, clientScanId: string, report: Readonly<Record<string, unknown>>, sign: OverrideSign): Promise<TaskOutcome<DoneAnswer>> {
   return floorWrite(api, 'POST', '/production/guards/override', {
     body: { report: { ...report, clientScanId }, lead: { ...sign.lead, pin: sign.pin }, reasonCode: sign.reasonCode, ...(sign.note ? { note: sign.note } : {}) },
-    schema: overridden,
+    schema: doneAnswerSchema,
     idempotencyKey: clientScanId,
   })
 }

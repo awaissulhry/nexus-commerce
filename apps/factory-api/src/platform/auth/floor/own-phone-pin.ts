@@ -1,6 +1,9 @@
+import type { FastifyRequest } from 'fastify'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { OWN_PHONE_PIN_ISSUE, staysSignedIn } from '@nexus/factory-domain/auth/floor/session'
 import type { CommandTools } from '../../../core/command'
+import type { Clock } from '../../../core/time'
+import { floorSessionOf } from './authenticator'
 import { floorSteppedUp } from './step-up'
 
 /**
@@ -15,10 +18,10 @@ const WORDS = 'Enter your PIN first: this passes a stop.'
 /** The refusal: `stepUp` (the PIN opens it) and the issue that says the app may ask it by itself and send the act again. */
 export class OwnPhonePinError extends DomainError {
   override name = 'OwnPhonePinError'
-  constructor() {
-    super('forbidden', WORDS, [
+  constructor(words: string = WORDS) {
+    super('forbidden', words, [
       { path: 'stepUp', message: 'Required.' },
-      { path: OWN_PHONE_PIN_ISSUE, message: WORDS },
+      { path: OWN_PHONE_PIN_ISSUE, message: words },
     ])
   }
 }
@@ -32,4 +35,14 @@ export async function pinOnOwnPhone({ tx, context, now }: Pick<CommandTools, 'tx
   // No open session: the request came in with one (the authenticator), so it ended this moment; the next request asks a new sign-in.
   if (!device?.currentSession || !staysSignedIn(device)) return
   if (device.currentSession.workerId !== context.actorId || !floorSteppedUp(device.currentSession.pinVerifiedAt, now)) throw new OwnPhonePinError()
+}
+
+/**
+ * A yes or a no that needs the PIN, on any page of the floor and on any device, the shared tablet too: as step-up.ts requireFloorStepUp, and the
+ * refusal lets the app ask the PIN over the page and send the same act again, so a page needs no PIN step of its own.
+ */
+export function requireFloorSignature(auth: { readonly clock: Clock }, request: FastifyRequest, words: string): void {
+  const session = floorSessionOf(request)
+  if (floorSteppedUp(session.pinVerifiedAt, auth.clock.now())) return
+  throw new OwnPhonePinError(words)
 }

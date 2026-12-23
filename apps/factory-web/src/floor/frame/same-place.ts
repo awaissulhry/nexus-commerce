@@ -2,7 +2,8 @@
  * Never two different acts at the same place, one right after the other. A hand that presses "Done" twice (a glove, a slow network, "did it
  * take it?") meets what stands there NOW: after "Done" that was "Undo", after "Start" it was "Done", after "I am coming" it was "Solved".
  *
- *   within `bounceMs` of a press     another act at that place is not pressed, wherever it is on the page
+ *   within `bounceMs` of a press     another act at that place is not pressed, wherever it is on the page. The same hand's second tap lands near the
+ *                                    first (`nearPx`): a press elsewhere on a big button that also covers that place is meant, and goes
  *   within `holdMs`                  neither is an act where acts are done (HOLDS: the page's foot, a window's own buttons, a call's card). It
  *                                    looks pale meanwhile, so nobody meets a dead button, and is there again by itself
  *   never held                       the same act again ("Next", "Next"; a digit twice), a press by keyboard, and a telephone number
@@ -10,12 +11,12 @@
  * Only the LAST press counts: who presses something else in between means what they press. One listener for the whole floor (FloorApp), so
  * no page can forget it.
  */
-export const SAME_PLACE = Object.freeze({ bounceMs: 700, holdMs: 3_000, /** Pressed again while it was held: this much quiet before it is free. */ quietMs: 900 })
+export const SAME_PLACE = Object.freeze({ bounceMs: 700, nearPx: 48, holdMs: 3_000, /** Pressed again while it was held: this much quiet before it is free. */ quietMs: 900 })
 
 /** Where acts are done. */
 export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls'
 const ACT = 'button, a[href], [role="button"], [role="switch"]'
-const FREE = 'a[href^="tel:"]'
+const FREE = 'a[href^="tel:"], [data-hurt-button]'
 
 export interface Press {
   /** Where the finger was. */
@@ -37,10 +38,11 @@ export interface Standing {
   readonly acts: boolean
 }
 
-/** How long (ms, from `now`) what stands there now may not be pressed; 0: it may. `held`: the last press that was held back there. */
-export function heldFor(last: Press | null, standing: Standing, now: number, held: number | null = null): number {
+/** How long (ms, from `now`) what stands there now may not be pressed; 0: it may. `held`: the last press that was held back there; `finger`: where it is pressed. */
+export function heldFor(last: Press | null, standing: Standing, now: number, held: number | null = null, finger: { readonly x: number; readonly y: number } | null = null): number {
   if (!last || last.name === standing.name) return 0
   if (last.x < standing.left || last.x > standing.right || last.y < standing.top || last.y > standing.bottom) return 0
+  if (!standing.acts && finger && Math.hypot(finger.x - last.x, finger.y - last.y) > SAME_PLACE.nearPx) return 0
   const free = last.at + (standing.acts ? SAME_PLACE.holdMs : SAME_PLACE.bounceMs)
   if (now >= free && (held === null || now >= held + SAME_PLACE.quietMs)) return 0
   return Math.max(free, held === null ? 0 : held + SAME_PLACE.quietMs) - now
@@ -87,7 +89,7 @@ export function guardSamePlace(target: Window = window): () => void {
     // A press by keyboard has no place; one beside every button is none.
     if (!act || event.detail === 0) return
     const now = target.performance.now()
-    if (!act.matches(FREE) && act.getAttribute('aria-disabled') !== 'true' && heldFor(last, standingOf(act), now, held) > 0) {
+    if (!act.matches(FREE) && act.getAttribute('aria-disabled') !== 'true' && heldFor(last, standingOf(act), now, held, { x: event.clientX, y: event.clientY }) > 0) {
       held = now
       event.preventDefault()
       event.stopImmediatePropagation()

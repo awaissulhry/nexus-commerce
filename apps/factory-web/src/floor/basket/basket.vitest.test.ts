@@ -521,7 +521,7 @@ describe('the basket home at 390 px', () => {
       draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: homeOf({ ...home, otherTeam: count }, []), ...extra }), onAction: () => undefined }), 'en')
     const one = otherTeam(1)
     expect(one).toContain('1 basket of another team waits here')
-    expect(one).toContain('Help: take it')
+    expect(one).toContain('Take it for the other team')
     expect(otherTeam(3)).toContain('3 baskets of another team wait here')
     expect(otherTeam(0)).not.toContain('another team')
     // A button on a phone; with the scan field on the page (a tablet) the line only says it.

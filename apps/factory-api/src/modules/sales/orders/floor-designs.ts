@@ -2,7 +2,7 @@ import type { FileAudience } from '@nexus/factory-db'
 import { NEW_DESIGN_ON_FLOOR_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { fileLivePartyId } from '../../../platform/files/record-scope'
-import { designOf, lineDesigns, orderLinesArtwork } from '../configurator/artwork'
+import { designOf, lineDesigns, orderLinesArtwork } from '../configurator/line-designs'
 import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from './floor-picture'
 import type { Reader } from './log'
 

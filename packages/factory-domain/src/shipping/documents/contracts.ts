@@ -114,6 +114,8 @@ export const linkDocumentView = output({
   availableAt: instant(),
   /** A delivery note that was annulled since: not valid any more. */
   annulled: z.boolean(),
+  /** A paper of the product that was wrong and was taken back on that day (YYYY-MM-DD): it travelled with goods, the right one stands beside it. */
+  replacedOn: z.string().nullable(),
 })
 
 export const linkDocumentsView = output({

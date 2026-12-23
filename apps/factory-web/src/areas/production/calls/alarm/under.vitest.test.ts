@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Call } from '../api'
+import { watchMade, wouldLose } from './leaving'
+import { callKeyOf, stillOpen } from './model'
+import { guard, shield } from './use-stray'
+
+/** What lies under the page "Someone is hurt" stays as it was: windows, short menus, drawers and typed words. Every name is made up. */
+
+const T = Date.parse('2026-12-23T10:00:00.000Z')
+afterEach(() => vi.useRealTimers())
+
+/** The page's listeners on a stand-in of the window; `heard`: what everybody behind them still hears (they listen after). */
+function stand() {
+  vi.useFakeTimers()
+  vi.setSystemTime(T)
+  const page = new EventTarget()
+  const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState })
+  const escaped = vi.fn()
+  const said: boolean[] = []
+  const stop = guard(page as unknown as Window, doc as unknown as Document, { said: (is) => said.push(is), escape: escaped })
+  const heard: string[] = []
+  for (const kind of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click']) page.addEventListener(kind, (event) => heard.push(`${kind} ${(event as KeyboardEvent).key ?? ''}`.trim()))
+  const send = (kind: string, more: object = {}) => {
+    const event = Object.assign(new Event(kind, { cancelable: true }), { repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...more })
+    page.dispatchEvent(event)
+    return event
+  }
+  const show = (visibilityState: DocumentVisibilityState) => {
+    doc.visibilityState = visibilityState
+    doc.dispatchEvent(new Event('visibilitychange'))
+  }
+  return { send, heard, escaped, said, stop, show, later: (ms: number) => vi.setSystemTime(Date.now() + ms) }
+}
+
+describe('what lies under the page', () => {
+  it('Escape closes the page only: a drawer under it, which listens too, never hears it', () => {
+    const { send, heard, escaped, later } = stand()
+    send('keydown', { key: 'Escape' })
+    expect(escaped).not.toHaveBeenCalled()
+    later(3_000)
+    expect(send('keydown', { key: 'Escape' }).defaultPrevented).toBe(true)
+    send('keyup', { key: 'Escape' })
+    expect(escaped).toHaveBeenCalledTimes(1)
+    expect(heard).toEqual([])
+  })
+
+  it('a press on the page is no press outside for a short menu or a small window under it: only the click itself arrives', () => {
+    const { send, heard, later } = stand()
+    later(1_500)
+    for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) send(kind)
+    expect(send('click', { detail: 1 }).defaultPrevented).toBe(false)
+    expect(heard).toEqual(['click'])
+  })
+
+  it('Enter and the arrows do what the browser does with them, and nothing behind hears them; Tab stays with the page', () => {
+    const { send, heard, later } = stand()
+    later(3_000)
+    expect(send('keydown', { key: 'Tab' }).defaultPrevented).toBe(false)
+    for (const key of ['ArrowDown', 'Enter', ' ']) {
+      expect(send('keydown', { key }).defaultPrevented, key).toBe(false)
+      expect(send('keyup', { key }).defaultPrevented, key).toBe(false)
+    }
+    expect(heard).toEqual(['keydown Tab'])
+  })
+
+  it('a click that does not count is said and arrives nowhere; closed, the page listens to nothing any more', () => {
+    const { send, heard, said, stop } = stand()
+    send('pointerdown')
+    expect(send('click', { detail: 1 }).defaultPrevented).toBe(true)
+    expect(heard).toEqual([])
+    expect(said.at(-1)).toBe(true)
+    stop()
+    send('keydown', { key: 'Enter' })
+    expect(heard).toEqual(['keydown Enter'])
+  })
+})
+
+it('the small page after "I am coming": its Escape and its presses are its own too, everything else is as in any window', () => {
+  const page = new EventTarget()
+  const escaped = vi.fn()
+  const stop = shield(page as unknown as Window, escaped)
+  const heard: string[] = []
+  for (const kind of ['keydown', 'mousedown', 'pointerdown', 'click']) page.addEventListener(kind, () => heard.push(kind))
+  const send = (kind: string, more: object = {}) => page.dispatchEvent(Object.assign(new Event(kind, { cancelable: true }), { repeat: false, ...more }))
+  send('keydown', { key: 'Escape' })
+  for (const kind of ['pointerdown', 'mousedown', 'click']) send(kind)
+  send('keydown', { key: 'Enter' })
+  expect(escaped).toHaveBeenCalledTimes(1)
+  expect(heard).toEqual(['click', 'keydown'])
+  stop()
+  send('keydown', { key: 'Escape' })
+  expect(escaped).toHaveBeenCalledTimes(1)
+})
+
+it('the time runs only while the page can be seen: a tab that comes back begins anew', () => {
+  const { send, show, later, heard } = stand()
+  later(500)
+  show('hidden')
+  later(60_000)
+  show('visible')
+  send('pointerdown')
+  expect(send('click', { detail: 1 }).defaultPrevented).toBe(true)
+  expect(send('keydown', { key: 'Tab' }).defaultPrevented).toBe(true)
+  later(3_000)
+  send('pointerdown')
+  expect(send('click', { detail: 1 }).defaultPrevented).toBe(false)
+  expect(heard).toEqual(['click'])
+})
+
+describe('whether a move to the call would take something away', () => {
+  const page = ({ windows = [], asks = false }: { windows?: { ours?: boolean }[]; asks?: boolean } = {}) => {
+    const target = Object.assign(new EventTarget(), { document: { querySelectorAll: () => windows.map((part) => ({ closest: () => (part.ours ? {} : null) })) } })
+    if (asks) target.addEventListener('beforeunload', (event) => event.preventDefault())
+    return target as unknown as Window
+  }
+  it('a page with nothing open and nothing made: no; the page itself is no other window', () => {
+    expect(wouldLose(false, page())).toBe(false)
+    expect(wouldLose(false, page({ windows: [{ ours: true }] }))).toBe(false)
+  })
+  it('another window, something the person made here, or a page that asks before it is left: yes', () => {
+    expect(wouldLose(false, page({ windows: [{ ours: true }, {}] }))).toBe(true)
+    expect(wouldLose(true, page())).toBe(true)
+    expect(wouldLose(false, page({ asks: true }))).toBe(true)
+  })
+})
+
+describe('what a person makes on a page', () => {
+  /** An act of the person on a part of the page; `inside`: what it lies in, by its selector. */
+  const act = (kind: string, inside: string[]) => {
+    const target = new EventTarget()
+    let made = 0
+    const stop = watchMade(target as unknown as Window, () => void (made += 1))
+    const event = new Event(kind)
+    Object.defineProperty(event, 'target', { value: { closest: (which: string) => (inside.some((part) => which.split(',').some((one) => one.trim() === part)) ? {} : null) } })
+    target.dispatchEvent(event)
+    stop()
+    target.dispatchEvent(event)
+    return made
+  }
+  it('words, dates, a file, a choice of a list, a tick, a file that is dropped: each of them counts', () => {
+    expect(act('input', [])).toBe(1)
+    expect(act('change', [])).toBe(1)
+    expect(act('drop', [])).toBe(1)
+    for (const role of ['option', 'radio', 'checkbox', 'switch', 'menuitemradio', 'menuitemcheckbox']) expect(act('click', [`[role="${role}"]`]), role).toBe(1)
+  })
+  it('a usual click, the page number of a list, and an act on the page itself: nothing', () => {
+    expect(act('click', [])).toBe(0)
+    expect(act('input', ['.ag-paging-panel'])).toBe(0)
+    expect(act('click', ['[role="option"]', '.fw-hurt-screen'])).toBe(0)
+    expect(act('input', ['.fw-hurt-coming'])).toBe(0)
+  })
+})
+
+it('the small page goes when the call is over, and only then', () => {
+  const one = (id: string) => ({ id, place: null, who: null, number: '112', href: '#' })
+  const calls = [{ id: 'a', open: true }, { id: 'b', open: false }] as Call[]
+  const all = [one('a'), one('b'), one('c')]
+  expect(stillOpen(all, calls)).toEqual([all[0]])
+  // Nothing went: the same list, so the page is not drawn again.
+  const kept = [one('a')]
+  expect(stillOpen(kept, calls)).toBe(kept)
+})
+
+it('on a low screen the page can be moved, and the number stands before the buttons', () => {
+  const css = readFileSync(new URL('./hurt-screen.css', import.meta.url), 'utf8')
+  expect(css.match(/\n\.fw-hurt \{[^}]*\}/)?.[0]).toMatch(/align-content: safe center;[\s\S]*overflow-y: auto;/)
+  const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
+  expect(view.indexOf('<EmergencyLine')).toBeGreaterThan(0)
+  // New browsers answer scrollIntoView with a promise: given back from an effect it breaks the whole page at the next press.
+  expect(view).toContain('if (model.failed) void failed.current?.scrollIntoView(')
+  expect(view.indexOf('<EmergencyLine')).toBeLessThan(view.indexOf('className="fw-hurt-touch"'))
+})
+
+it('the small page after "I am coming" waits while another person who is hurt stands there: both listen to the presses, and theirs come first', () => {
+  const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
+  expect(screen.match(/<ComingView/g)).toHaveLength(1)
+  expect(screen).toMatch(/\{alarm \? \(\s*<HurtScreenView[\s\S]*?\/>\s*\) : \(\s*<ComingView/)
+})
+
+it("the call's own window opened in a tab of its own does not get the page over it at once; when everybody is called anew it does", () => {
+  const call = (count: number, comingAt: string | null = null) => ({ id: 'c1', ring: { count, comingAt } }) as unknown as Call
+  expect(callKeyOf(call(1))).toBe(callKeyOf(call(1)))
+  expect(callKeyOf(call(2))).not.toBe(callKeyOf(call(1)))
+  expect(callKeyOf(call(1, '2026-12-23T10:00:00.000Z'))).not.toBe(callKeyOf(call(1)))
+})
+
+it('the page is drawn above menus, drawers, notes and hints, for they are drawn above a usual window', () => {
+  const css = readFileSync(new URL('./hurt-screen.css', import.meta.url), 'utf8')
+  expect(css).toMatch(/\.nds-backdrop:has\(> \.fw-hurt-coming\) \{\s*z-index: var\(--nds-z-tooltip\);/)
+  expect(css).toMatch(/\.nds-backdrop:has\(> \.fw-hurt-screen\) \{\s*z-index: calc\(var\(--nds-z-tooltip\) \+ 1\);/)
+  // So its own button says "Sending…" itself: a hint would lie under the page.
+  expect(readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')).toContain("{model.busy ? t('busy') : t('come')}")
+})

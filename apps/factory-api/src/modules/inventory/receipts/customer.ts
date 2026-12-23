@@ -11,7 +11,7 @@ import { CUSTOMER_MATERIAL_LIMITS, quantityProblem } from '@nexus/factory-domain
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { planNewLinesInCommand, recountInCommand } from '../../sales/customer-materials/store'
+import { lockGoodsOf, planNewLinesInCommand, recountInCommand } from '../../sales/customer-materials/store'
 import { officeContextOf } from '../ledger/access'
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber, receiptNumber } from './numbers'
@@ -91,6 +91,7 @@ export const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$que
 export async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean, only?: readonly { readonly itemId: string; readonly itemColourId: string | null }[]): Promise<{ readonly said: number; readonly asked: number }> {
   const { tx, now } = tools
   await lockOrder(tools, order.id)
+  await lockGoodsOf(tx, order.partyId)
   if (all) await planNewLinesInCommand(tools, order)
   const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id, ...(only ? { OR: only.map(({ itemId, itemColourId }) => ({ itemId, itemColourId })) } : {}) }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true, itemColourId: true }, orderBy: { id: 'asc' } })
   const waits = rows.filter((row) => row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity))
@@ -162,13 +163,13 @@ export async function receiveFromCustomerInCommand(
   // Its materials are written on the order: its row first, before the stock, as whoever changes the order takes them.
   if (order) await lockOrder(tools, order.id)
   // Then one delivery of a customer at a time: two for two of its orders share what is counted below.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.customer-goods', ${party.id}::uuid), 0))`
+  await lockGoodsOf(tx, party.id)
   const items = await tx.item.findMany({ where: { id: { in: [...new Set(body.lines.map((line) => line.itemId))] } }, select: { id: true, code: true, tracking: true, baseUom: true } })
   const lineIssues: Issue[] = []
   body.lines.forEach((line, index) => {
     const item = items.find((entry) => entry.id === line.itemId)
     if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, message: 'Material not found.' })
-    else if (item.tracking !== 'LOT') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'not tracked by lot'}: a customer's own material is received as lots (the lot carries its owner).` })
+    else if (item.tracking !== 'LOT' && item.tracking !== 'NONE') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'tracked piece by piece'}: a customer's own material is received as lots (the lot carries its owner).` })
   })
   if (lineIssues.length > 0) throw invalid(lineIssues)
   const receiptId = newId()
@@ -286,6 +287,8 @@ export async function returnToCustomer(caller: CommandCaller, body: CustomerRetu
   const { result } = await command(caller, { name: 'inventory.returnToCustomer', idempotencyKey, input: body }, async (tools) => {
     const party = await customerOf(tools, body.partyId, { context, site })
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
+    if (order) await lockOrder(tools, order.id)
+    await lockGoodsOf(tools.tx, party.id)
     const lots = await tools.tx.lot.findMany({ where: { id: { in: body.lines.map((line) => line.lotId) } }, select: { id: true, code: true, itemId: true, itemColourId: true, siteId: true, ownerPartyId: true } })
     const lineIssues: Issue[] = []
     body.lines.forEach((line, index) => {

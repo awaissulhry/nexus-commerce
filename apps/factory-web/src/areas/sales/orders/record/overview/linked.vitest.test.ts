@@ -101,14 +101,14 @@ describe('F-OO-207: Linked records — one row per kind through the ONE count ru
       { key: 'linked.inv.issuedOf', params: { count: counts.invoices.issued }, of: [{ key: 'linked.inv.creditNote', params: { count: 1 } }, { key: 'linked.inv.deposit', params: { count: 1 } }] },
       { key: 'linked.inv.draft', params: { count: 1 } },
     ])
-    // Shipments before any DDT: "no DDT yet" (never "shipped").
+    // Shipments before any DDT: "no delivery note yet" (never "shipped").
     const packed = { ...MIXED, chain: { ...MIXED.chain, shipments: [{ id: 's1', number: 'SH-1', status: 'PACKED', shippedAt: null, deliveredAt: null }] } }
     expect(rowOf(linkedRowsOf(input(packed)), 'shipments')!.parts).toEqual([{ key: 'linked.ship.noDdt' }])
   })
 
   it('draws EN + IT: the label, the value as one real link ("… ›"), in the kinds\' order', () => {
     const want = {
-      en: ['Work orders 5 · 2 in work · 1 draft · 1 on hold · 1 done · 1 cancelled ›', 'Shipments 2 · last DDT 101/2026 · 1 cancelled ›', 'Invoices 3 issued (1 credit note, 1 deposit invoice) · 1 draft ›'],
+      en: ['Work orders 5 · 2 in work · 1 draft · 1 on hold · 1 done · 1 cancelled ›', 'Shipments 2 · last delivery note 101/2026 · 1 cancelled ›', 'Invoices 3 issued (1 credit note, 1 deposit invoice) · 1 draft ›'],
       it: ['Ordini di lavoro 5 · 2 in lavorazione · 1 in bozza · 1 in sospeso · 1 finito · 1 annullato ›', 'Spedizioni 2 · ultimo DDT 101/2026 · 1 annullata ›', 'Fatture 3 emesse (1 nota di credito, 1 fattura di acconto) · 1 in bozza ›'],
     } as const
     for (const locale of ['en', 'it'] as const) {

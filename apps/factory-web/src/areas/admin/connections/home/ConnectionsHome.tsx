@@ -16,7 +16,7 @@ import { listCompanies } from '../../shared/api'
 import { stepUpProblem } from '../../shared/model'
 import { listAccounts, setPaused, type IntegrationAccount } from '../api'
 import { listBlocked, unblockAddress, type BlockedAddress } from '../delivery/api'
-import { checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, setReturned, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
+import { blockAddress, checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, setReturned, stopMail, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
 import { canAskReturned, checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
 import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
@@ -75,6 +75,7 @@ function Home({ view }: { readonly view: View }) {
   const [said, setSaid] = useState<MailboxProblem | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [done, setDone] = useState<Tried | null>(null)
+  const [asksReturned, setAsksReturned] = useState(false)
   const [asksCode, setAsksCode] = useState(false)
   const [code, setCode] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
@@ -230,6 +231,9 @@ function Home({ view }: { readonly view: View }) {
     if (answer.problem) return setSaid(answer.problem)
     setDraft((current) => ({ ...current, password: '' }))
     setDone(answer)
+    // Asked once, of a mailbox that is new here: whoever kept the same one has answered already.
+    const { mailbox } = answer.state
+    setAsksReturned(open?.kind === 'connect' && !open.only && mailbox?.address !== open.was && mailbox?.returned.possible === true && !mailbox.returned.on)
     void loadHome()
     void loadNotSent()
   }
@@ -392,6 +396,20 @@ function Home({ view }: { readonly view: View }) {
     }
   }
 
+  const block = async (row: NotGoneMail) => {
+    setBusyMail(row.id)
+    try {
+      await blockAddress(api, row.id)
+      toast(t('said.blocked'), 'success')
+    } catch (error) {
+      toast(words(error), 'danger')
+    } finally {
+      setBusyMail(null)
+      void loadNotSent()
+      void loadBlocked()
+    }
+  }
+
   const let_ = async (row: BlockedAddress) => {
     setBusy(true)
     setRefused(null)
@@ -413,8 +431,8 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
-        actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
+        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited), asksReturned }}
+        actions={{ onReturned: () => void yesReturned(), onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )
   } else if (open?.kind === 'disconnect' && mail?.mailbox) {
@@ -459,7 +477,7 @@ function Home({ view }: { readonly view: View }) {
         {view === 'not-sent' && (
           <NotSentList
             model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, blockedHref: hrefOf('blocked'), now, busy: busyMail }}
-            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
+            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onBlock: (row) => void block(row), onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
           />
         )}
         {view === 'blocked' && <BlockedList model={{ addresses: blocked.rows, canLet: blocked.canLet, problem: blocked.problem, now }} actions={{ onLet: (row) => (setRefused(null), setOpen({ kind: 'let', row })), onRetry: () => void loadBlocked() }} />}
@@ -467,6 +485,29 @@ function Home({ view }: { readonly view: View }) {
       {window}
     </>
   )
+
+  /** "Yes" right after connecting: the code is fresh, so it is one press; when it is no longer, the window asks for it. */
+  async function yesReturned() {
+    const known = done?.state.mailbox
+    if (!known) return
+    setBusy(true)
+    try {
+      const state = await setReturned(api, { version: known.version, on: true })
+      setMail(state)
+      setDone((current) => (current ? { ...current, state } : current))
+    } catch (error) {
+      if (isApiError(error) && error.kind === 'step_up') {
+        setAsksCode(true)
+        setRefused(null)
+        setOpen({ kind: 'returned' })
+      } else {
+        toast(words(error), 'danger')
+        void loadHome()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   /** On: said in its window first, with a fresh code. */
   async function submitReturned() {

@@ -124,7 +124,7 @@ export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts
 /** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
 export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
 /** What the side says before the press: every stop, and what would leave the customer without a way to pay. */
-export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START'].includes(problem.code))
+export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START', 'NO_TAX_NUMBER'].includes(problem.code))
 
 /** An invoice of a company outside Italy (no tax office) with no day to pay by: said before the press, it stops nobody. */
 export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType'>): boolean => look.taxOffice === null && look.dueDate === null && look.docType !== 'TD04'

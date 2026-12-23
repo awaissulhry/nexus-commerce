@@ -740,7 +740,7 @@ export function FloorOperation() {
     const answer = await overrideReport(api, work.clientScanId, work.body, sign)
     if (!answer.ok) return wrong(answer.problem)
     setOverride(null)
-    if (work.target === 'report') return reported(work.from!, { clientEventId: work.clientScanId, scanId: answer.value.scan.id }, answer.value.scan.serverTime)
+    if (work.target === 'report') return reported(work.from!, { clientEventId: work.clientScanId, scanId: answer.value.scan?.id ?? null }, answer.value.scan?.serverTime ?? new Date().toISOString())
     // A stack row: it leaves the stack; the rest stay.
     const rows = takeOffStack(work.rows, work.rowId!)
     feedback('success')

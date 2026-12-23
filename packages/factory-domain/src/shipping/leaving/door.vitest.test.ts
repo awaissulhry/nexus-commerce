@@ -8,6 +8,8 @@ const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took i
 describe('what is asked where goods leave', () => {
   it('garments without a label, and a box label that is not true any more; nothing where all is well', () => {
     expect([labelsOwedCheck(0), labelsOwedCheck(1)?.words, labelsOwedCheck(2)?.said?.it]).toEqual([null, '1 garment has no label yet.', '2 capi non hanno ancora l’etichetta.'])
+    // Printed is not on the garment yet: a label that nobody looked at is asked about in the same line.
+    expect([labelsOwedCheck(0, 1)?.words, labelsOwedCheck(1, 3)?.words, labelsOwedCheck(0, 2)?.said?.it, labelsOwedCheck(0, 2)?.code]).toEqual(['Nobody has looked at the label of 1 garment yet.', '1 garment has no label yet. Nobody has looked at the labels of 3 garments yet.', 'Nessuno ha ancora guardato le etichette di 2 capi.', 'GARMENT_LABELS_OWED'])
     // A box nobody printed a label for is not asked about.
     expect(boxLabelsCheck([{ seq: 1, printedBefore: false }])).toBeNull()
     expect(boxLabelsCheck([{ seq: 1, printedBefore: true }, { seq: 2, printedBefore: false }])?.words).toMatch(/^The label of box 1 must be printed again/)

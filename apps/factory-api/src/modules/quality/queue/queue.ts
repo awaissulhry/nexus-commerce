@@ -4,7 +4,6 @@ import { countWords, inspectedNow } from '@nexus/factory-domain/quality/final/pl
 import { sampleWords } from '@nexus/factory-domain/quality/incoming/rules'
 import {
   blockOf,
-  garmentsToInspect,
   isMine,
   KIND_WORDS,
   oldestWaitingSince,
@@ -203,7 +202,8 @@ async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: 
   for (const order of bench) {
     const companyId = companies.get(order.id)
     if (!companyId || (query.companyId && companyId !== query.companyId)) continue
-    const garments = garmentsToInspect({ finished: order.finished, released: order.released, inOpenInspections: inOpen.get(order.id) ?? 0 })
+    // What a scan of the order would open: the baskets that no inspection looks at (../final/waits-inspection.ts).
+    const garments = order.waiting.free
     if (garments <= 0) continue
     const record = { companyId, siteId: order.siteId }
     rows.push(

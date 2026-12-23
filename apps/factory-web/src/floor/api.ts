@@ -32,6 +32,8 @@ const session = z.object({
   endsAt: z.string(),
   idleMinutes: z.number(),
   stepUpUntil: z.string().nullable(),
+  /** Until when that PIN signs normal quality checks (optional: an older API leaves it out). */
+  checkUntil: z.string().nullable().optional(),
 })
 const noticeGate = z.object({ noticeId: z.string().nullable(), label: z.string().nullable(), acknowledged: z.boolean(), due: z.boolean(), blocksScans: z.boolean() })
 

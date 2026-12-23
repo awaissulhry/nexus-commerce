@@ -51,8 +51,9 @@ export function collectionOf(read: Collection | null, can: CollectionAbilities):
     const edit = open && (!left || value === null) && (part !== 'SIGNATURE' || can.upload)
     return { part, value, edit }
   })
-  const missing = COLLECTION_PART_KEYS.filter((part) => values[part] === null)
-  const stuck = rows.some((row) => row.value === null && !row.edit)
+  // Which parts are asked is the country's (the server says it): one that is not may still be typed.
+  const missing = COLLECTION_PART_KEYS.filter((part) => values[part] === null && read.missing.includes(part))
+  const stuck = rows.some((row) => missing.includes(row.part) && !row.edit)
   return { rows, left, missing, held: stuck ? heldOf(read, can) : null }
 }
 

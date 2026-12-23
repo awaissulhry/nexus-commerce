@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CalendarDays, Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert, UserX } from 'lucide-react'
+import { CalendarDays, Clock, Hourglass, Package, Pause, Pin, Play, RotateCcw, TriangleAlert, UserX } from 'lucide-react'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
@@ -69,6 +69,11 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
             {t(`state.${state}`)}
           </BoardFlag>
         )}
+        {card.sentBack ? (
+          <BoardFlag tone="yellow" icon={<RotateCcw />}>
+            {t('card.cameBack')}
+          </BoardFlag>
+        ) : null}
         {hasProblem(card) ? (
           <BoardFlag tone="red" icon={<TriangleAlert />}>
             {t('card.problem')}

@@ -1,7 +1,8 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
 import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
-import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
+import { garmentsAt } from '../../production/baskets/garments'
+import type { ScanFact, ScanOperation, ScanRefusal } from '../../production/scans/rules'
 import { OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
 import { LABELS_OUTSIDE, openChecks, releaseChecks, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
@@ -57,14 +58,14 @@ export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): Releas
  * same code as on the check's own page), and the record keeps the words. The label of a garment traced by its own serial stays a stop: the
  * label is what carries the number.
  */
-export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
+export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
 /**
  * Why there is no label: the order was started with a revision that names none; there is no label printer, or its labels are smaller; the
- * size says no body measures, or the usual ones that nobody looked at; a language of the buyer is not on it; its words do not fit; it was retired; its certificate does not hold the
- * garment; a rule of the label print refuses it; or something else on it.
+ * size says no body measures, or the usual ones that nobody looked at; the garment is made to measure, and those measures are missing, not
+ * confirmed, or not the same as when the person was measured again; a language of the buyer is not on it; its words do not fit; it was retired; its certificate does not hold the garment; a rule of the label print refuses it; or something else on it.
  */
 export type LabelWait = (typeof LABEL_WAITS)[number]
-const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
+const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', PERSON: 'NO_PERSON_MEASURES', PERSON_NO_POINT: 'PERSON_NO_POINT', PERSON_TO_CHECK: 'PERSON_TO_CHECK', PERSON_CHANGED: 'PERSON_CHANGED', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
 export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: boolean): LabelWait {
   if (refusal.code === 'CERTIFICATE') return 'CERTIFICATE'
   if (!named) return 'NO_TEMPLATE'
@@ -76,7 +77,7 @@ export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: 
  * A garment may be released before it has this label: there is no label or no printer for it yet, or the office still writes something on
  * it. Never for what the law or a certificate says of the garment itself, and never for a reason nobody has a name for.
  */
-const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
+const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
 export const labelMayWait = (label: LabelWait): boolean => MAY_WAIT.has(label)
 
 /** The override code a wait is passed with, by how the style traces its garments and why it has no label; null: no reason passes it. */
@@ -100,6 +101,12 @@ export function labelReasonWords(reason: string, language: string | null | undef
 
 /** Whether the press has labels to print for these garments (a release needs one for each). */
 export const labelsMissing = (facts: ReleaseFacts, garments: number): boolean => (facts.tracking === 'SERIAL' ? facts.serials.available < garments : facts.labels.printed < facts.cell.netReleased + garments)
+
+/**
+ * The garments have no label now: whoever signs can look at none, also where the same press prints it a moment later. Its points are asked once,
+ * when it is sewn in ("The label is on and good", production/serials/owed).
+ */
+export const labelStillToPrint = labelsMissing
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
 
@@ -126,17 +133,10 @@ export const pointsOpenRefusal = (basket: string, message: string, fix: string):
  * The garments of ONE basket that its check signs: what the step before passed on to the quality step, and never more than its own standing
  * reports from the quality step on call good. A garment that was found bad there (scrap, or rework that is not finished) is no good garment
  * because the rest of the basket came back; back from a finished rework it is one again, and a corrected count counts as corrected.
- * `flow` is the basket's flow (production/bundles/split bundleFlow), `route` its own route.
+ * `flow` is the basket's flow (production/bundles/split bundleFlow), `route` its own route. The count itself is production/baskets/garments.
  */
 export function garmentsAtCheck(basket: { readonly id: string; readonly code: string }, route: readonly ScanOperation[], passStepId: string, flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }): number {
-  const step = route.find((operation) => operation.id === passStepId)
-  if (!step) return flow.quantity
-  const cap = capAt(route, step, { code: basket.code, quantity: flow.quantity }, flow.standing, basket.id)
-  const good = scannedOperations(route).flatMap((operation) => {
-    const report = operation.seq >= step.seq ? flow.standing.get(standingKey(basket.id, operation.id)) : undefined
-    return report ? [report.goodQuantity] : []
-  })
-  return Math.max(0, Math.min(flow.quantity, ...(cap.ok ? [cap.cap] : []), ...good))
+  return garmentsAt(basket, route, passStepId, flow)
 }
 
 /** Every garment of the basket is counted as scrap or waits in a rework: there is none to sign for. */

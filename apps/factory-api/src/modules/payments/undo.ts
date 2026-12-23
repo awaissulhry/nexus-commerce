@@ -10,9 +10,9 @@ import { depositInvoiceHolds, undoVerdictOf, type UndoFacts } from '@nexus/facto
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
-import { settleOrders } from '../invoicing/from-shipment/settlement'
+import { ordersOfInvoices, settleOrders } from '../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../sales/deposits/deposits'
-import { lockMoney } from './locks'
+import { lockAll, lockMoney } from './locks'
 import { letTheInvoiceAsk } from './deposit-asked'
 import { paidOnDeposits } from './paid-on-deposit'
 import { refundedOf } from './refunds'
@@ -21,8 +21,9 @@ import { allocatedOf, officeContextOf, officePayment, paymentDetail, readPayment
 /**
  * B-OM-017 (order money tab, lead L5): undo a payment on a deposit request — POST /payments/:paymentId/undo { depositRequestId,
  * reason, version?, periodLockOverride? }, payments.record (and payments.void when the payment pays nothing after). ONE command:
- * the payment's money lock, then the request's (reverseAllocation's order); every live allocation of the payment on THIS request
- * reversed (append-only rows, the reason in their note); when the payment then pays nothing, voided with the same reason (the
+ * the payment's money lock, then the request's, then those of the invoices its money moved onto (reverseAllocation's order); every live
+ * allocation of the payment on THIS request, and every part of it that was moved from here onto an invoice, reversed (append-only rows, the
+ * reason in their note): it was this deposit's money, wherever it lies now; when the payment then pays nothing, voided with the same reason (the
  * void's checks: nothing refunded, the month's HARD lock refused, a SOFT one with an override reason); the request's order settled
  * again at the end. A request it had paid in full is asked for again. Held in words (the plan read's verdict, factory-domain money-plan
  * `undoVerdictOf`): a deposit invoice (TD02) of the request issued and not credited in full ("a credit note first, in Finance"),
@@ -91,25 +92,31 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is voided already: there is nothing to undo.')
       const request = await tx.depositRequest.findUnique({ where: { id: body.depositRequestId }, select: { id: true, status: true, fiscalDocument: true, orderId: true, partyId: true } })
       if (!request || request.partyId !== current.partyId) throw new NotFoundError('Deposit request not found on this payment.')
-      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: current.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: current.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFrom: { select: { depositRequestId: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
-      const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id) && row.depositRequestId === request.id)
+      const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id) && (row.depositRequestId === request.id || (row.invoiceId !== null && row.carriedFrom?.depositRequestId === request.id)))
       if (live.length === 0) throw new InvalidStateError('This payment places nothing on this deposit request: there is nothing to undo.')
       // Held in words, as the plan read says it (its verdict; the HARD month lock is the void's own refusal below).
       const standing = await tx.paymentWriteOff.findFirst({ where: { paymentId: current.id, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })
-      const verdict = await depositUndoVerdict(tx, request, standing !== null, live.reduce((sum, row) => sum + row.amount, 0))
+      const invoiceIds = [...new Set(live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))].sort()
+      await lockAll(tx, tools.context, 'invoice', invoiceIds)
+      const verdict = await depositUndoVerdict(tx, request, standing !== null, live.reduce((sum, row) => sum + (row.depositRequestId ? row.amount : 0), 0))
       if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, message: verdict.why!.en }])
       // Said paid in full by this money: asked for again, before its money comes off.
       await reopenDepositInCommand(tools, request.id, reason)
-      // The payment's allocations on this request reversed (append-only rows).
+      // Its places reversed, on the request and on the invoices it moved onto (append-only rows).
       const reversed: string[] = []
       for (const allocation of live) {
         const id = newId()
-        await tx.paymentAllocation.create({ data: { id, companyId: current.companyId, partyId: current.partyId, paymentId: current.id, invoiceId: null, depositRequestId: request.id, amount: -allocation.amount, reversalOfId: allocation.id, note: reason, createdAt: now, createdById: actorIdOf(tools) }, select: { id: true } })
-        tools.audit({ action: 'payments.reverseAllocation', recordType: 'PaymentAllocation', recordId: id, companyId: current.companyId, after: { paymentId: current.id, reversalOfId: allocation.id, target: 'DEPOSIT_REQUEST', targetId: request.id, amount: markMoney('price', -allocation.amount) }, reason })
-        tools.emit({ type: 'payment.allocation_reversed', subject: current.id, companyId: current.companyId, payload: { paymentId: current.id, allocationId: id, reversalOfId: allocation.id, target: 'DEPOSIT_REQUEST', targetId: request.id, partyId: current.partyId } })
+        const target = allocation.invoiceId ? ('INVOICE' as const) : ('DEPOSIT_REQUEST' as const)
+        const targetId = allocation.invoiceId ?? request.id
+        await tx.paymentAllocation.create({ data: { id, companyId: current.companyId, partyId: current.partyId, paymentId: current.id, invoiceId: allocation.invoiceId, depositRequestId: allocation.depositRequestId, amount: -allocation.amount, reversalOfId: allocation.id, note: reason, createdAt: now, createdById: actorIdOf(tools) }, select: { id: true } })
+        tools.audit({ action: 'payments.reverseAllocation', recordType: 'PaymentAllocation', recordId: id, companyId: current.companyId, after: { paymentId: current.id, reversalOfId: allocation.id, target, targetId, amount: markMoney('price', -allocation.amount) }, reason })
+        tools.emit({ type: 'payment.allocation_reversed', subject: current.id, companyId: current.companyId, payload: { paymentId: current.id, allocationId: id, reversalOfId: allocation.id, target, targetId, partyId: current.partyId } })
         reversed.push(allocation.id)
       }
+      // Once all goods are invoiced their invoice asks for it, not the deposit as well.
+      await letTheInvoiceAsk(tools, [request.id])
       // A payment that pays nothing now is voided with the same reason (the rest of one that pays more stays on it, in Finance).
       let voided = false
       if ((await allocatedOf(tx, current.id)) === 0) {
@@ -126,7 +133,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       const undone = live.reduce((sum, row) => sum + row.amount, 0)
       tools.audit({ action: 'payments.undoDepositPayment', recordType: 'Payment', recordId: current.id, companyId: current.companyId, before: { status: 'RECEIVED', depositRequestId: request.id }, after: { depositRequestId: request.id, reversed, amount: markMoney('price', undone), voided }, reason })
       // Taking money back unsettles a settled order: announced at the end (its 'order' lock last).
-      await settleOrders(tools, request.orderId ? [request.orderId] : [])
+      await settleOrders(tools, [...new Set([...(request.orderId ? [request.orderId] : []), ...(await ordersOfInvoices(tx, invoiceIds))])])
       return { reversed, voided }
     },
   )

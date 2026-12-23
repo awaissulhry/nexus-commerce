@@ -175,7 +175,7 @@ describe('first piece: the plan', () => {
     expect(concessionWarningsOf({ kind: 'conflict', message: null, warnings: [warning] })).toEqual([warning])
     expect(concessionWarningsOf({ kind: 'conflict', message: null, warnings: [warning, { code: 'OTHER', words: 'x' }] })).toBeNull()
     expect(concessionWarningsOf({ kind: 'conflict', message: null })).toBeNull()
-    expect(concessionWarningsOf({ kind: 'refused', code: 'PLAN_RESULTS', message: 'Critical check A failed: the check cannot pass (QHS-002).', fix: null })).toBeNull()
+    expect(concessionWarningsOf({ kind: 'refused', code: 'PLAN_RESULTS', message: 'Critical check A failed: the check cannot pass.', fix: null })).toBeNull()
   })
   it('owr-ov-c54web: says the concession in both languages, the check named', () => {
     for (const words of [en, it_]) {

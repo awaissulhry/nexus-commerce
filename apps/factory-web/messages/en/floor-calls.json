@@ -50,6 +50,7 @@
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
+  "ambulanceToo": "Badly hurt? Call the ambulance too.",
   "callAgain": "Call again: it rings once more",
   "alone": {
     "called": "Help is called.",
@@ -66,6 +67,7 @@
   "notSent": {
     "title": "NOT SENT YET",
     "do": "Call {number}. Call out loud.",
+    "doAmbulance": "Call the ambulance. Call out loud.",
     "goes": "Nobody knows of it. It goes by itself when the network is there."
   },
   "closed": {
@@ -109,6 +111,7 @@
     "noPhone": "No phone could be reached.",
     "comes": "{name} is coming.",
     "comesSomeone": "Somebody is coming.",
-    "unanswered": "Nobody has answered yet. Shout for help now, and call {number}."
+    "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
+    "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance."
   }
 }

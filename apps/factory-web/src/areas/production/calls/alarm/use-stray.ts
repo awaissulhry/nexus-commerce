@@ -1,57 +1,109 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { clickCounts, handsAt, keyDown, pointerDown } from './stray'
+import { useEffect, useRef, useState } from 'react'
+import { backAtTheKeys, clickCounts, handsAt, keyDown, ofTheBrowser, pointerDown } from './stray'
 
-/** Only the system's keys (copy, reload, another window): they answer nothing, and the browser keeps them. */
-const ofTheSystem = (event: KeyboardEvent) => event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key) || /^F\d+$/.test(event.key)
+/** Before everybody else: the page's own window and all that lies under it listen on the document and the window too. */
+const FIRST = { capture: true } as const
+/** A press on the page is a press outside for a short menu or a small window under it: they would close, with the words in them. */
+const PRESSES = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const
 
 /**
- * While the page "Someone is hurt" stands there: a key or a click that was meant for something else reaches nothing, neither its buttons nor
- * the page behind it (./stray.ts says which). `what`: another call on the same page is another page. True: something did not count, so the page
- * says how to answer.
+ * Listens for the page "Someone is hurt" while it stands there. A key or a click that was meant for something else reaches nothing (./stray.ts
+ * says which); what is meant for the page reaches the page, and nothing under it. Returns the end of it.
  */
-export function useStray(what: string): boolean {
-  const [said, setSaid] = useState(false)
-  useEffect(() => {
-    let hands = handsAt(Date.now())
-    setSaid(false)
-    // A key that the page did not take when it went down does nothing when it comes up either (a space presses then).
-    const taken = new Set<string>()
-    const stop = (event: Event) => {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    }
-    const down = (event: KeyboardEvent) => {
-      if (ofTheSystem(event)) return
-      const next = keyDown(hands, { key: event.key, repeat: event.repeat, at: Date.now() })
-      hands = next.hands
-      setSaid(hands.said)
-      if (next.takes) return void taken.add(event.key)
+export function guard(page: Window, document: Document, tell: { readonly said: (is: boolean) => void; readonly escape: () => void }): () => void {
+  let hands = handsAt(Date.now())
+  // A key that the page did not take when it went down does nothing when it comes up either (a space presses then).
+  const taken = new Set<string>()
+  const stop = (event: Event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  const down = (event: KeyboardEvent) => {
+    // The browser does what it does with its own keys.
+    if (ofTheBrowser(event)) return event.stopImmediatePropagation()
+    const next = keyDown(hands, { key: event.key, repeat: event.repeat, at: Date.now() })
+    hands = next.hands
+    tell.said(hands.said)
+    if (!next.takes) {
       taken.delete(event.key)
-      stop(event)
+      return stop(event)
     }
-    const up = (event: KeyboardEvent) => {
-      if (ofTheSystem(event) || taken.delete(event.key)) return
-      stop(event)
-    }
-    const press = () => {
-      hands = pointerDown(hands, Date.now())
-      setSaid(hands.said)
-    }
-    const click = (event: MouseEvent) => (clickCounts(hands, event.detail > 0) ? undefined : stop(event))
-    // Before everybody else: the page's own window and the lists behind it listen on the document and the window too.
-    const first = { capture: true } as const
-    window.addEventListener('keydown', down, first)
-    window.addEventListener('keyup', up, first)
-    window.addEventListener('pointerdown', press, first)
-    window.addEventListener('click', click, first)
-    return () => {
-      window.removeEventListener('keydown', down, first)
-      window.removeEventListener('keyup', up, first)
-      window.removeEventListener('pointerdown', press, first)
-      window.removeEventListener('click', click, first)
-    }
+    taken.add(event.key)
+    // The window goes round its own buttons with Tab. Escape is ours: a drawer under the page would close with it.
+    if (event.key === 'Tab') return
+    if (event.key !== 'Escape') return event.stopImmediatePropagation()
+    stop(event)
+    tell.escape()
+  }
+  const up = (event: KeyboardEvent) => (taken.delete(event.key) || ofTheBrowser(event) ? event.stopImmediatePropagation() : stop(event))
+  const press = (event: Event) => {
+    event.stopImmediatePropagation()
+    if (event.type !== 'pointerdown') return
+    hands = pointerDown(hands, Date.now())
+    tell.said(hands.said)
+  }
+  const click = (event: MouseEvent) => {
+    if (clickCounts(hands, event.detail > 0, Date.now())) return
+    tell.said(true)
+    stop(event)
+  }
+  const seen = () => {
+    if (document.visibilityState !== 'visible') return
+    hands = handsAt(Date.now())
+    tell.said(false)
+  }
+  const back = (event: Event) => {
+    if (event.target === page) hands = backAtTheKeys(hands, Date.now())
+  }
+  page.addEventListener('keydown', down, FIRST)
+  page.addEventListener('keyup', up, FIRST)
+  for (const kind of PRESSES) page.addEventListener(kind, press, FIRST)
+  page.addEventListener('click', click, FIRST)
+  page.addEventListener('focus', back)
+  document.addEventListener('visibilitychange', seen)
+  return () => {
+    page.removeEventListener('keydown', down, FIRST)
+    page.removeEventListener('keyup', up, FIRST)
+    for (const kind of PRESSES) page.removeEventListener(kind, press, FIRST)
+    page.removeEventListener('click', click, FIRST)
+    page.removeEventListener('focus', back)
+    document.removeEventListener('visibilitychange', seen)
+  }
+}
+
+/** For the small page after "I am coming": its Escape and the presses on it are its own, so what is open under it stays open. */
+export function shield(page: Window, escape: () => void): () => void {
+  const down = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) escape()
+  }
+  const press = (event: Event) => event.stopImmediatePropagation()
+  page.addEventListener('keydown', down, FIRST)
+  for (const kind of PRESSES) page.addEventListener(kind, press, FIRST)
+  return () => {
+    page.removeEventListener('keydown', down, FIRST)
+    for (const kind of PRESSES) page.removeEventListener(kind, press, FIRST)
+  }
+}
+
+export function useShield(onEscape: () => void): void {
+  const escape = useRef(onEscape)
+  escape.current = onEscape
+  useEffect(() => shield(window, () => escape.current()), [])
+}
+
+/** `what`: another call on the same page is another page. True: something did not count, so the page says how to answer. */
+export function useStray(what: string, onEscape: () => void): boolean {
+  const [said, setSaid] = useState(false)
+  const escape = useRef(onEscape)
+  escape.current = onEscape
+  useEffect(() => {
+    setSaid(false)
+    return guard(window, document, { said: setSaid, escape: () => escape.current() })
   }, [what])
   return said
 }

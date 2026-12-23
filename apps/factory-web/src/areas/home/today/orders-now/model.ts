@@ -76,7 +76,7 @@ export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>
 
 // ---- owb-of-lm1 (LOOK MATCH, prototype office.js officeToday): "Needs you" — the orders' next acts, in the prototype's order ----------
 
-export type NeedKind = 'confirm' | 'askYes' | 'waitsYes' | 'designChange' | 'print' | 'designWaits' | 'problem' | 'ship' | 'labelHere' | 'labelWaits'
+export type NeedKind = 'confirm' | 'askYes' | 'waitsYes' | 'designChange' | 'designBefore' | 'print' | 'designWaits' | 'problem' | 'ship' | 'labelHere' | 'labelWaits'
 
 /**
  * owr-s2-5 step 1 (O5 a; prototype office.js:46 "Problem on B-…: <kind>") — one basket's open problem as the board read sends it
@@ -101,7 +101,7 @@ export interface Need {
   /** problem with the board: the ONE basket it is on ("Problem on B-0405: Material missing"). */
   readonly basket?: BasketProblem
 }
-const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, askYes: 0, waitsYes: 0, designChange: 1, print: 2, designWaits: 3, problem: 4, ship: 5, labelHere: 6, labelWaits: 6 }
+const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, askYes: 0, waitsYes: 0, designChange: 1, designBefore: 1, print: 2, designWaits: 3, problem: 4, ship: 5, labelHere: 6, labelWaits: 6 }
 /**
  * The rights behind each card of "Needs you", any one of them: the ones its act asks on the order's page and on the server. Confirm: who
  * manages the order; so is a design the customer wants changed, or has not answered. Print and start: its own right. A problem on the floor: who answers the floor's calls, and who manages the order (they
@@ -112,6 +112,7 @@ const NEED_RIGHTS: Readonly<Record<NeedKind, readonly string[]>> = {
   askYes: ['orders.manage'],
   waitsYes: ['orders.manage'],
   designChange: ['orders.manage'],
+  designBefore: ['orders.manage'],
   designWaits: ['orders.manage'],
   print: ['production.print.start'],
   problem: ['production.calls.answer', 'orders.manage'],
@@ -129,7 +130,7 @@ export const doesOrderActs = (permissions: readonly string[]): boolean => (Objec
 export const WAITS_FOR_OTHERS: ReadonlySet<NeedKind> = new Set<NeedKind>(['waitsYes', 'designWaits', 'labelWaits'])
 
 /** Its tone (the prototype's: blue · violet · red · emerald · slate). */
-export const NEED_TONE = { confirm: 'blue', askYes: 'blue', waitsYes: 'slate', designChange: 'yellow', print: 'violet', designWaits: 'slate', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
+export const NEED_TONE = { confirm: 'blue', askYes: 'blue', waitsYes: 'slate', designChange: 'yellow', designBefore: 'yellow', print: 'violet', designWaits: 'slate', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
 
 /** The floor's problem codes Today words (prototype core.js PROBLEMS); another code says "Problem on B-…" alone. */
 export const PROBLEM_KINDS = ['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER'] as const
@@ -163,6 +164,7 @@ export function whoseYesText(row: Pick<SheetRowRead, 'waitsFor'>, roleName: (rol
   if (!waits || waits.what === 'MEASUREMENTS') return null
   return [waits.role ? roleName(waits.role) : null, waits.people.join(', ') || null].filter((part): part is string => part !== null).join(': ') || null
 }
+const DESIGN_NEED = { WAITS: 'designWaits', CHANGE: 'designChange', BEFORE: 'designBefore', APPROVED: null } as const
 const DESIGN_STILL: ReadonlySet<SheetRowRead['life']> = new Set(['SENT', 'CONFIRMED', 'IN_PRODUCTION'])
 export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketProblem[] | null = null): readonly Need[] {
   const out: Need[] = []
@@ -172,7 +174,8 @@ export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketP
     else if (row.life === 'CONFIRMED') out.push({ kind: 'print', row })
     else if (row.life === 'READY_TO_SHIP') out.push({ kind: 'ship', row })
     else if (row.life === 'AT_OUR_WAREHOUSE') out.push({ kind: row.news.label === 'RECEIVED' ? 'labelHere' : 'labelWaits', row })
-    if (DESIGN_STILL.has(row.life) && (row.news.design === 'CHANGE' || row.news.design === 'WAITS')) out.push({ kind: row.news.design === 'CHANGE' ? 'designChange' : 'designWaits', row })
+    const design = row.news.design === null ? null : DESIGN_NEED[row.news.design]
+    if (DESIGN_STILL.has(row.life) && design) out.push({ kind: design, row })
     if (baskets === null && row.news.problems > 0) out.push({ kind: 'problem', row, problems: row.news.problems })
   }
   if (baskets !== null) {

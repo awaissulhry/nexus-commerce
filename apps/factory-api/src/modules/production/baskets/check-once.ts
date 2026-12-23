@@ -7,10 +7,11 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
+import { saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
-import { checkAnswers, checkedBasketOf, LABEL_POINTS, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
+import { checkAnswers, checkedBasketOf, LABEL_POINTS, labelStillToCome, labelToComeNote, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type NotThere, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
 import {
   changedMeanwhileRefusal,
   garmentsAtCheck,
@@ -18,6 +19,7 @@ import {
   isPaperWait,
   labelsMissing,
   labelMayWait,
+  labelStillToPrint,
   labelWaitOf,
   notAtTheCheckRefusal,
   nothingToCheckRefusal,
@@ -51,11 +53,11 @@ import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
-import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
+import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
-import { clearsIt, paperLanguagesOf, papersOf } from './check-state'
+import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 
@@ -123,7 +125,7 @@ interface Looked {
   readonly stationId: string | null
   readonly timeZone: string
   readonly printer: { readonly printer: LabelPrinterRow | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
-  readonly languages: Awaited<ReturnType<typeof languagesOf>>
+  readonly forWhom: Awaited<ReturnType<typeof forWhomOf>>
   readonly labels: LabelGate
   /** Why these garments get no label now; what no reason passes comes first. */
   readonly labelStop: LabelStop | null
@@ -181,10 +183,12 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const maker = makerCheck(identity, facts.makers, header.number)
   if (maker.made) throw new MakerRefusedError(maker.words)
 
-  let stage: Looked['stage']
+  /** The stage, once it is known whether the garments have their label. */
+  let stageOf: (labelToCome: boolean) => Looked['stage']
   let garments: number
   if (facts.check && inspection) {
-    stage = { kind: 'RELEASE', check: facts.check }
+    const check = facts.check
+    stageOf = () => ({ kind: 'RELEASE', check })
     garments = inspection.lotSize
   } else {
     if (!mayOn(context, QUALITY_INSPECTIONS_RECORD, header) || (context.audience === 'floor' && !mayScan(context, PRODUCTION_SCAN, header))) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.")
@@ -193,35 +197,42 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     const at = await caller.withClient((db: Reader) => basketStepsAt(db, { workOrder: header, route: facts.route, operationId, bundleId: bundle.id, moves: facts.moves }))
     if (at.way?.way !== 'TILES') return refuse(onItsPageRefusal(bundle.code, at.way?.way === 'PAGE' ? at.way.why : 'PLAN'))
     const ticks = ticksThatCount(at, await caller.withClient((db: Reader) => readTicks(db, bundle.id, operationId)))
-    const answered = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
-    const notThere = header.labelTemplateId === null ? { codes: LABEL_POINTS, note: noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) } : null
-    const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => !notThere || !(LABEL_POINTS as readonly string[]).includes(fault.code)), notThere)
-    if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
-    if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
-      return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))
-    }
+    const ticked = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
+    const noLabel = header.labelTemplateId === null ? noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) : null
     if (facts.makers.unnamed && body.notMakerStatement !== true) return refuse(statementRefusal(bundle.code))
-    const ownSteps = context.audience === 'office' ? lookedAt(at.steps, answered, new Set(answers.faults.map((fault) => fault.code)), new Set(body.steps ?? [])) : []
-    // The step's own list holds its Done (the report's rule): said before the signature.
-    const held = checklistHold(openSteps(at.steps.filter((step) => !step.tile && !ownSteps.some((own) => own.code === step.code)), ticks), { bundleCode: bundle.code })
-    if (held) return refuse(held)
     if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
     // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
     garments = facts.good - facts.out
     if (garments < 1) return refuse(releasedBasketRefusal(bundle.code))
-    stage = { kind: 'PASS', operationId, answers, ownSteps }
+    stageOf = (labelToCome) => {
+      // Without a label nobody can look at one: the record says that it is not there, and why, whatever was ticked of its points. A fault of a point
+      // the law asks for is still no pass, unless the order went out without a label at all.
+      const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
+      const answered = notThere ? labelStillToCome(ticked) : ticked
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), notThere)
+      if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
+      if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
+        return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))
+      }
+      const ownSteps = context.audience === 'office' ? lookedAt(at.steps, answered, new Set(answers.faults.map((fault) => fault.code)), new Set(body.steps ?? [])) : []
+      // The step's own list holds its Done (the report's rule): said before the signature.
+      const held = checklistHold(openSteps(at.steps.filter((step) => !step.tile && !ownSteps.some((own) => own.code === step.code)), ticks), { bundleCode: bundle.code })
+      if (held) return refuse(held)
+      return { kind: 'PASS', operationId, answers, ownSteps }
+    }
   }
 
   const printer = await pressPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
+  const forWhom = await forWhomOf(caller, header, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers: facts.makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, basketId: bundle.id, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers: facts.makers }),
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
   const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
-  const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, languages, gate: labels, certificateSaid: !gate.certificate.allowed })
+  const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
+  const stage = stageOf(labelStillToPrint(gate.facts, garments) && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)
@@ -234,7 +245,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       throw pass ? new OverrideNeededError([{ code: pass, words: refusal.message, overridable: true }]) : new ReleaseRefusedError([{ code: 'LABELS', state: 'OPEN', message: refusal.message, fix: refusal.fix }])
     }
   }
-  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, labelStop, compliance: { wait, pending } }
+  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, forWhom, labels, labelStop, compliance: { wait, pending } }
 }
 
 interface Passed {
@@ -245,7 +256,7 @@ interface Passed {
   readonly resumed: boolean
   readonly inspection: { readonly id: string; readonly number: string | null }
   readonly release: { readonly id: string; readonly number: string | null; readonly releasedAt: string } | null
-  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
+  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly lacks?: readonly { readonly paper: Paper; readonly languages: readonly string[] }[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
   readonly scanId: string | null
   readonly printerId: string | null
   readonly printed: PrintedLine[]
@@ -296,7 +307,7 @@ async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['s
     { context, header, inspectionId: opened.id, binding: null, photoCounts: new Map(), identity, may: { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }, makers },
     { version, result: 'PASS', checklist: stage.answers.answers, ...(faults.length > 0 ? { overrideReason: faults.join(' · ') } : {}), ...(body.notMakerStatement !== undefined ? { notMakerStatement: body.notMakerStatement } : {}) },
   )
-  return { inspectionId: opened.id, scanId: 'moved' in report ? null : report.id }
+  return { inspectionId: opened.id, scanId: 'id' in report ? report.id : null }
 }
 
 async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndReleaseBody): Promise<Passed> {
@@ -344,7 +355,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
       garments,
       printer: seen.printer.printer,
       noPrinter: seen.printer.refusal,
-      languages: seen.languages,
+      forWhom: seen.forWhom,
       compliance: seen.labels,
     })
     printed = labelled.printed
@@ -383,7 +394,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     resumed: stage.kind === 'RELEASE',
     inspection: { id: inspectionId, number: inspection.number },
     release,
-    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
+    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), lacks: lacksOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
     printed,
@@ -420,7 +431,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
+      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
     replayed,
@@ -453,14 +464,17 @@ async function pressed(caller: CommandCaller, context: Inspector, seen: Looked, 
   }
 }
 
+/** A check as most of them are: this person looked, every point is good or not on the garment, and nothing is passed with a reason. */
+const isNormalCheck = (seen: Looked, body: PassAndReleaseBody): boolean => seen.stage.kind === 'PASS' && seen.stage.answers.faults.length === 0 && !body.override
+
 /** POST /production/baskets/:bundleId/pass-and-release (see the file's head). */
-export async function passAndRelease(caller: CommandCaller, bundleId: string, body: PassAndReleaseBody, options: { readonly sign: Sign }): Promise<PassAndReleaseAnswer> {
+export async function passAndRelease(caller: CommandCaller, bundleId: string, body: PassAndReleaseBody, options: { readonly sign: Sign; /** The signature of a normal check (left out: as every other). */ readonly signCheck?: Sign }): Promise<PassAndReleaseAnswer> {
   const context = inspectorOf(caller)
   const key = keyOf(context, body.clientEventId)
   const before = await pressedBefore(caller, context, bundleId, key)
   if (before) return answerOf(caller, context, before, true)
   const seen = await look(caller, context, bundleId, body)
-  await options.sign()
+  await (isNormalCheck(seen, body) ? (options.signCheck ?? options.sign) : options.sign)()
   return pressed(caller, context, seen, body, key)
 }
 

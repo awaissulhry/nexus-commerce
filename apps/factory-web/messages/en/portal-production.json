@@ -51,7 +51,8 @@
     "notStarted_other": "{count} orders not started yet:",
     "elsewhere_one": "{count} order in work, with no department to show now:",
     "elsewhere_other": "{count} orders in work, with no department to show now:",
-    "more": "Some pieces of very large orders are not shown here. Open the order to see them."
+    "more": "Some pieces of very large orders are not shown here. Open the order to see them.",
+    "notBegun": "The work on your pieces has not begun yet. You will see them in these columns as soon as it does."
   },
   "use": {
     "hint": "Urgent orders go first among your orders when we next plan."

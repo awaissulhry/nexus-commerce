@@ -60,12 +60,12 @@ type Orders = ReadonlyMap<string, { readonly id: string; readonly customerSeq: n
 const ordersOf = async (db: Reader | CommandTx, partyId: string, ids: readonly string[]): Promise<Orders> =>
   new Map(ids.length === 0 ? [] : (await db.salesOrder.findMany({ where: { id: { in: [...new Set(ids)] }, partyId }, select: { id: true, customerSeq: true, customerRef: true } })).map((row) => [row.id, row]))
 
-/** An order as its customer names it: its own number, else its PO; never the factory's. */
+/** An order as its customer names it: its PO, else its own number; never the factory's. */
 function ownWords(order: { readonly customerSeq: number | null; readonly customerRef: string | null }): { it: string; en: string } | null {
-  const own = customerNumberOf('ORDER', order.customerSeq)
-  if (own) return { ...own.words }
   const po = order.customerRef?.trim()
-  return po ? { it: po, en: po } : null
+  if (po) return { it: po, en: po }
+  const own = customerNumberOf('ORDER', order.customerSeq)
+  return own ? { ...own.words } : null
 }
 
 export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<ReadonlyMap<string, PayFacts>> {
