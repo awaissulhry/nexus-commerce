@@ -196,6 +196,12 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
   return serials.map((serial) => serial.serial)
 }
 
+/** The warnings about a payment or a price that a leaving went on with: said yes to by this press, or at the packing before it. */
+interface LeavingPassed {
+  readonly now: readonly OrderWarningKind[]
+  readonly before: readonly OrderWarningKind[]
+}
+
 /**
  * What is asked before the goods leave (../leaving/door.ts askAtTheDoor), with what only this door asks: a change of the customer's package
  * that waits for its answer, who fetched the goods, the bag and the tag that nobody ticked. The papers of the law are a stop for the EU that a
@@ -206,10 +212,11 @@ async function assertMayLeave(
   tools: CommandTools,
   shipment: ShipmentHeader,
   asked: { readonly mayPass: boolean; readonly toOurWarehouse: boolean; readonly boxLabels: boolean; readonly override?: OverrideInput | undefined; readonly overrides?: readonly OrderWarningKind[] | undefined },
-): Promise<OrderWarningKind[]> {
+): Promise<LeavingPassed> {
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   const open = await packagingOpenOf(tools.tx, shipment.id)
+  const before = await seenAtPacking(tools.tx, shipment)
   const { warnings, passed } = await askAtTheDoor(tools, shipment, {
     toOurWarehouse: asked.toOurWarehouse,
     // The EU's law stops goods for the EU, also when they lie in our warehouse first (../documents/law.ts).
@@ -219,11 +226,14 @@ async function assertMayLeave(
     boxLabels: asked.boxLabels,
     override: asked.override,
     // What was seen and passed at the packing is not asked again.
-    overrides: [...(asked.overrides ?? []), ...(await seenAtPacking(tools.tx, shipment))],
+    overrides: [...(asked.overrides ?? []), ...before],
   })
   if (shipment.packageId && passed.some((check) => check.code === PACKAGE_CHANGE_WAITS)) await goesAsAgreed(tools, shipment.packageId)
-  return warnings
+  const now = warnings.filter((kind) => asked.overrides?.includes(kind))
+  return { now, before: warnings.filter((kind) => !now.includes(kind)) }
 }
+/** What the history keeps of it: what the person of this press passed, and apart what somebody saw when it was packed (their name is on that row). */
+const passedAfter = (passed: LeavingPassed) => ({ ...passedWarningsAfter(passed.now), ...(passed.before.length > 0 ? { seenAtPacking: [...passed.before] } : {}) })
 
 const shipmentState = async (tools: CommandTools, shipmentId: string) => {
   const row = (await readShipment(tools.tx, shipmentId))!
@@ -276,7 +286,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (state.length > 0) throw new InvalidStateError(state.join(' '))
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
-  const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), boxLabels: body.printsLabels !== true, override: body.override, overrides: body.overrides }) : []
+  const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), boxLabels: body.printsLabels !== true, override: body.override, overrides: body.overrides }) : { now: [], before: [] }
   const { draft, problems } = draftDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)
@@ -333,7 +343,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
     after: { number: number.formatted, documentDate: number.documentDate, shipmentId: current.id, reason: draft.reason, transportBy: draft.transportBy, startAt: draft.startAt, packages: draft.packages, grossWeightKg: draft.grossWeightKg, replacement },
   })
   if (shipped !== null) {
-    tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'PACKED' }, after: { status: 'SHIPPED', ddt: number.formatted, serials: shipped, /* owb- */ ...passedWarningsAfter(passed) } })
+    tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'PACKED' }, after: { status: 'SHIPPED', ddt: number.formatted, serials: shipped, /* owb- */ ...passedAfter(passed) } })
   }
   tools.emit({ type: 'ddt.issued', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { ddtId: id, shipmentId: current.id, number: number.formatted, documentDate: number.documentDate, replacement, shipped: shipped !== null } })
   return { ddt: ddtView((await readDdt(tools.tx, id))!, null), shipment: await shipmentState(tools, current.id) }
@@ -574,7 +584,7 @@ export async function shipInCommand(
     companyId: current.companyId,
     siteId: current.siteId,
     before: { status: 'PACKED' },
-    after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedWarningsAfter(passed), /* owr-s3-4 (B9): left with no carrier chosen — a warning, never a 409 */ ...leftWarningsAfter(leftWarningsOfShipment(current)) },
+    after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedAfter(passed), /* owr-s3-4 (B9): left with no carrier chosen — a warning, never a 409 */ ...leftWarningsAfter(leftWarningsOfShipment(current)) },
     ...(reason ? { reason } : {}), // B-OS-014
   })
 }

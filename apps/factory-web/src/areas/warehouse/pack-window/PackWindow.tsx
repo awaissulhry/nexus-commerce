@@ -18,7 +18,7 @@ import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/doo
 import { useDoor } from '../leaving/use-door'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
-import { packRound, type PackWork, type Stopped } from './round'
+import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
 /**
@@ -69,14 +69,15 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   /** What this window made so far, by its goods' name; and the key of each try: the same body sent again is never packed twice. */
   const finished = useRef(new Map<string, Finished>())
   const keys = useRef(new Map<string, { readonly body: string; readonly key: string }>())
-  /** Orders that stay because the door asks something nobody answered, and why. */
-  const stays = useRef<unknown>(null)
+  /** Why each order that is not packed stays, by its name; taken away when it is packed after all. */
+  const stays = useRef(new Map<string, unknown>())
+  const lastWorks = useRef<readonly PackWork[]>([])
   const door = useDoor({
     busy,
     act: t('act.both'),
     who: 'later',
     // Of several orders some are packed already: closing the question ends the press with those, and says why the others stay.
-    onDismiss: () => (finished.current.size > 0 ? conclude({ failed: stays.current, paperFailed: null, labelFailed: false, all: target.kind === 'orders' ? target.orders.length : 1 }) : undefined),
+    onDismiss: () => (finished.current.size > 0 ? conclude({ opened: facts && printsItself(facts) && !file ? null : 'no', labelFailed: false }) : undefined),
   })
   const opened = useRef(false)
   const shipmentId = target.kind === 'shipment' ? target.shipmentId : null
@@ -161,16 +162,21 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           }))
     // Who fetches the goods goes with the press itself: they never leave without the name.
     const collectedBy = who?.who.name.trim() ? { name: who.who.name.trim(), ...(plateOf(who.who.plate) ? { plate: plateOf(who.who.plate) } : {}) } : null
+    lastWorks.current = works
+    for (const name of answers?.keys() ?? []) stays.current.delete(name)
+    // A press from the window itself begins anew: only what is made stays made.
+    if (!answers) stays.current.clear()
     setBusy(true)
     setProblem(null)
     let labelFailed = false
-    let paperFailed: unknown = null
+    let paper: 'yes' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
       const round = await packRound<Finished>({
         works,
         made: finished.current,
-        answers,
+        ...(answers ? { answers } : {}),
+        skips: new Set(stays.current.keys()),
         asks: (error) => doorStopsOf(error) !== null,
         finish: (work, own) => {
           const body = collectedBy ? { ...own, collectedBy } : own
@@ -182,31 +188,28 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         },
       })
       asked = round.asked
-      if (round.failed) throw round.failed
+      for (const stopped of [...round.asked, ...(round.failed ? [round.failed] : [])]) stays.current.set(nameOf(stopped.work.item), stopped.error)
       // Something is asked: the papers come after the answer, all together.
       if (asked.length > 0) throw asked[0]!.error
       const done = [...finished.current.values()]
-      if (done.length === 0) throw stays.current
+      if (done.length === 0) throw round.failed?.error ?? [...stays.current.values()][0]
       if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch(() => void (labelFailed = true))
-      if (printsItself(facts) && !file) return null
+      if (paper === null) return null
       return papersOf(api, done.map((entry) => entry.shipment.id)).catch((error: unknown) => {
-        paperFailed = error
+        paper = packProblem(error).key === 'problem.NOTE_NOT_READY' ? 'notReady' : 'no'
         throw error
       })
     }
     let failed: unknown = null
     try {
-      if (printsItself(facts) && !file) await run()
+      if (paper === null) await run()
       else await openPdfWhenMade(async () => (await run())!, `${facts.shipment?.number ?? 'shipping'}.pdf`)
     } catch (error) {
       failed = error
     } finally {
       setBusy(false)
     }
-    if (asked.length > 0) {
-      stays.current = asked[0]!.error
-      if (door.askAll(asked.map(({ work, error, before }) => ({ error, item: work.item, before })), (next, said) => void press(next, said))) return
-    }
+    if (asked.length > 0 && door.askAll(asked.map(({ work, error, before }) => ({ error, item: work.item, before })), (next, said) => void press(next, said))) return
     if (finished.current.size === 0) {
       door.close()
       const said = packProblem(failed)
@@ -214,10 +217,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }
-    conclude({ failed: finished.current.size < works.length ? (stays.current ?? failed) : failed, paperFailed, labelFailed, all: works.length })
+    conclude({ opened: failed && paper === 'yes' ? 'no' : paper, labelFailed })
   }
   /** It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back. */
-  const conclude = ({ failed, paperFailed, labelFailed, all }: { readonly failed: unknown; readonly paperFailed: unknown; readonly labelFailed: boolean; readonly all: number }) => {
+  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
     if (!facts) return
     const done = [...finished.current.values()]
     opened.current = false
@@ -226,19 +229,19 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     onClose()
     const made = target.kind === 'orders'
     const left = done.every((entry) => entry.left)
-    const openedAs = printsItself(facts) && !file ? null : !failed ? 'yes' : paperFailed && packProblem(paperFailed).key === 'problem.NOTE_NOT_READY' ? 'notReady' : 'no'
     const papers = papersSaid(done, openedAs)
     // With goods that left, the paper is said only when it did not come: the driver still stands there.
     const short = left && MISSING_PAPER.includes(papers)
     const waits = waitsSaid(done)
-    // Of several orders one was refused: which stop it was stays said, the rest is made.
+    // Of several orders some stay: each with its own reason, and those nobody tried any more.
+    const open = notMade(lastWorks.current, finished.current, stays.current)
     const whyNot = (error: unknown): string => {
       const asks = doorStopsOf(error)
       if (asks) return asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ')
       const said = packProblem(error)
       return said.detail ?? t(said.key)
     }
-    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, done.length < all ? t('done.some', { done: done.length, all }) : null, done.length < all ? whyNot(failed) : null].filter(Boolean).join(' ')
+    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     doneWithUndo({

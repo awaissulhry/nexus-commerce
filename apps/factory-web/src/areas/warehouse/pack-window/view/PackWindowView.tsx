@@ -178,7 +178,8 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
         </section>
       ) : null}
 
-      {asksOf(facts).length > 0 && (facts.may.leave || leavesWith(facts, draft)) ? (
+      {/* One by one each order asks for itself at the door: what is read here is of the first one only. */}
+      {draft.way !== 'EACH' && asksOf(facts).length > 0 && (facts.may.leave || leavesWith(facts, draft)) ? (
         <>
         <OpenPoints kinds={asksOf(facts)} shipmentIds={facts.shipment ? [facts.shipment.id] : []} />
         <label className="fw-pww-tick is-warning">

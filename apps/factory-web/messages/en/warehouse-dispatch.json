@@ -313,7 +313,8 @@
       "notReady": "Not ready to leave: check its delivery note and labels in the shipment.",
       "gone": "It is no longer there.",
       "failed": "It could not be sent: try again.",
-      "asks": "{what} Open the shipment and press “It left”: it asks there."
+      "asks": "{what} Open the shipment and press “It left”: it asks there.",
+      "rule": "{what}"
     },
     "held": {
       "noRight": "Your role cannot hand shipments over.",

@@ -120,6 +120,34 @@ describe('"It left"', () => {
   })
 })
 
+describe('a leaving that was taken back', () => {
+  it('asks about the money again: a payment somebody passed before is no yes for the next one', async () => {
+    const { id } = await packed()
+    const milestone = newId()
+    await w.force(`INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", 92, 'BEFORE_SHIPPING', 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`, [milestone, w.orders.alpha2])
+    try {
+      // Open again and packed in one press that sees the payment: "It left" does not ask what was just seen.
+      const back = await post(`/shipping/packing/${id}/take-back`)
+      expect(back.status, back.text).toBe(200)
+      const again = await post(`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, overrides: ['PAYMENT_DUE_AT_SHIP'], print: false })
+      expect(again.status, again.text).toBe(200)
+      const gone = await post(`/shipping/shipments/${id}/ship`)
+      expect(gone.status, gone.text).toBe(200)
+      // Who pressed "It left" saw no payment: the history says who did, and when.
+      expect(await lastOf(id, 'shipping.ship')).toMatchObject({ seenAtPacking: ['PAYMENT_DUE_AT_SHIP'] })
+      expect(await lastOf(id, 'shipping.ship')).not.toHaveProperty('passedWarnings')
+      const undone = await post(`/shipping/shipments/${id}/undo-shipped`, { reason: 'The payment did not come' })
+      expect(undone.status, undone.text).toBe(200)
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['warning/PAYMENT_DUE_AT_SHIP'])
+      expect((await post(`/shipping/shipments/${id}/ship`, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).status).toBe(200)
+      expect(await lastOf(id, 'shipping.ship')).toMatchObject({ passedWarnings: ['PAYMENT_DUE_AT_SHIP'] })
+      expect(await lastOf(id, 'shipping.ship')).not.toHaveProperty('seenAtPacking')
+    } finally {
+      await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+  })
+})
+
 describe('goods the customer fetches, and a floor device', () => {
   it('"Pack… and it leaves" with goods the customer fetches and garments without a label: all is asked once, and they never leave without the name', async () => {
     const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)

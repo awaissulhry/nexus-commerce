@@ -144,7 +144,9 @@
     "beforeTheDriver": "Its paper did not come out: print it before the driver goes.",
     "waitsAsked": "It can not leave yet: the customer is over the credit limit. The yes is asked.",
     "waitsToAsk": "It can not leave yet: the customer is over the credit limit. Ask Finance for a yes.",
-    "packedNoLabel": "{number} is packed. The label is NOT printed: open the row's menu, “Paper and label again (PDF)”. The warehouse makes the delivery note."
+    "packedNoLabel": "{number} is packed. The label is NOT printed: open the row's menu, “Paper and label again (PDF)”. The warehouse makes the delivery note.",
+    "stays": "{number} stays: {why}",
+    "notTried": "Not tried yet: {numbers}."
   },
   "papers": {
     "title": "Papers",

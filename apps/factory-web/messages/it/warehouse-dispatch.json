@@ -313,7 +313,8 @@
       "notReady": "Non è pronta a partire: controlla DDT ed etichette nella spedizione.",
       "gone": "Non c'è più.",
       "failed": "Non si è potuta inviare: riprova.",
-      "asks": "{what} Apri la spedizione e premi “È partito”: lì te lo chiede."
+      "asks": "{what} Apri la spedizione e premi “È partito”: lì te lo chiede.",
+      "rule": "{what}"
     },
     "held": {
       "noRight": "Il tuo ruolo non può consegnare spedizioni.",

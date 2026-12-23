@@ -1,4 +1,4 @@
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 import { refusalOf, words, type Read, type Words } from '../queue/shared/depth'
 import { doorStopsOf } from '../../leaving/door'
@@ -143,6 +143,9 @@ export function handOverRefusal(error: unknown, locale: string = 'en'): Words {
   if (code === 'INCOMPLETE' || overrideWarningsOf(error)?.some((warning) => warning.code === 'COLLECTION_INCOMPLETE')) return words('handOver.why.collects')
   if (code === 'ON_HOLD' || code === 'QUALITY_HOLD') return words('handOver.why.held')
   if (!isApiError(error)) return words('handOver.why.failed')
+  // A rule of the country the goods go to: no answer passes it, so the server's own sentence says what is missing.
+  const rule = error.issues.find((issue) => issuePath(issue).startsWith('gate/'))?.message
+  if (rule) return words('handOver.why.rule', { what: rule })
   // What the door asks is answered on the shipment itself (../../leaving): here it is said, with where.
   const asks = doorStopsOf(error)
   if (asks) return words('handOver.why.asks', { what: asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ') })

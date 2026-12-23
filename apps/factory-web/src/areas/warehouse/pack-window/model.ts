@@ -164,12 +164,11 @@ export function createsOf(target: PackFor & { kind: 'orders' }, draft: Pick<Pack
   if (draft.way === 'EACH') return target.orders.map((order) => ({ salesOrderId: order.id, destination, lines: order.lines }))
   return [{ salesOrderId: first.id, ...(target.orders.length > 1 ? { salesOrderIds: target.orders.map((order) => order.id) } : {}), destination, lines: target.orders.flatMap((order) => order.lines) }]
 }
-/** One by one: each order in one box of its own weight. */
+/** One by one: each order in one box of its own weight. What the window says of a payment or a price is read of the first order only, so nothing of it is passed: each order asks at the door. */
 export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): FinishInput => ({
   boxes: [{ grossWeightKg: weightOf(draft.weights[orderId] ?? '') ?? '0' }],
   ...transportOf(facts, { ...draft, number: '' }),
   ...(leavesWith(facts, draft) ? { leaves: true } : {}),
-  ...passedOf(facts, draft),
 })
 
 /** The words of a refusal the window knows by its code; `detail`: the server's own sentence where the code says too little. */

@@ -648,6 +648,22 @@ describe('a wrong paper is taken back after it was copied onto a shipment', () =
   })
 })
 
+describe('goods that leave our own warehouse', () => {
+  it('get the right paper of the law, on the link the customer has, and no second mail', async () => {
+    const [copy] = await admin<{ id: string; sourceFileId: string }>(`SELECT id, "sourceFileId" FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2 AND status = 'AVAILABLE'`, [sh2(), sha(BODY.jkt3DocIt)])
+    const now = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2 ORDER BY "createdAt", id`, [sh2(), sha(BODY.jkt3DocIt)])).map((row) => row.status)
+    // Taken off while the goods lay in our warehouse; the right one is on file by now.
+    await admin(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, [copy!.id])
+    const mails = ses.mails.length
+    const left = (type: string) => shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: newId(), type, version: 1, tenantId: A.tenant, payload: { shipmentId: sh2(), number: 'SEED' } } as never, { caller: system(), attempt: 1 })
+    await left('shipment.forwarded')
+    expect(await now()).toEqual(['REMOVED', 'AVAILABLE'])
+    await left('shipment.part_sent')
+    expect(await now()).toEqual(['REMOVED', 'AVAILABLE'])
+    expect(ses.mails.length).toBe(mails)
+  })
+})
+
 describe('no mail can carry the link', () => {
   const tasks = () => admin<{ status: string; title: string; description: string; who: string | null }>(`SELECT t.status::text AS status, t.title, t.description, u."displayName" AS who FROM "Task" t LEFT JOIN "User" u ON u.id = t."assigneeId" WHERE t."recordType" = 'Shipment' AND t."recordId" = $1 ORDER BY t."createdAt"`, [sh2()])
   const mailOff = (off: boolean) => admin(`UPDATE "EmailIdentity" SET status = $1::"EmailIdentityStatus" WHERE "companyId" = (SELECT "companyId" FROM "Shipment" WHERE id = $2) AND status::text = $3`, [off ? 'DISABLED' : 'ACTIVE', sh2(), off ? 'ACTIVE' : 'DISABLED'])
