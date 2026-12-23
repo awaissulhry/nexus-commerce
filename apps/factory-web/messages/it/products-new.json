@@ -127,6 +127,7 @@
     "failed": "Non è stato creato. Riprova.",
     "lost": "Nessuna risposta. Premi di nuovo: non viene mai creato due volte.",
     "read": "Non è stato possibile leggere i prodotti.",
+    "lists": "Non è stato possibile leggere i tipi e le taglie. Premi ancora: vengono riletti.",
     "kindFits": "Questo tipo non va bene per il prodotto copiato. Scegline un altro.",
     "forbidden": "Qui non puoi creare un prodotto."
   },
