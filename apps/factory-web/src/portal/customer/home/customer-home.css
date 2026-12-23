@@ -524,15 +524,31 @@ a.fw-pch-kpi:focus-visible {
 
   .fw-pch-newest {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--nds-space-10);
+    gap: var(--nds-space-4) var(--nds-space-10);
     padding: var(--nds-space-8) var(--nds-space-12);
     border: 1px solid var(--nds-border-subtle);
     border-radius: var(--nds-radius-xl);
     background: var(--nds-surface);
     color: var(--nds-text);
     text-decoration: none;
+  }
+
+  /* Where the order stands goes under its words: beside them a long one left the words a few letters. */
+  .fw-pch-newest > :first-child {
+    grid-row: 1 / span 2;
+  }
+
+  .fw-pch-newest > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .fw-pch-newest > :last-child {
+    grid-row: 1 / span 2;
+    grid-column: 3;
   }
 
   .fw-pch-newest-words {
@@ -545,9 +561,13 @@ a.fw-pch-kpi:focus-visible {
     text-overflow: ellipsis;
   }
 
-  /* the order's number is never cut */
-  .fw-pch-newest-words > :not(:first-child) {
-    white-space: nowrap;
+  /* An order's subject takes a second line before it is cut; the order's number is never cut. */
+  .fw-pch-newest-words > :not(:first-child),
+  .fw-pch-ocard-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
 
   .fw-pch-kpis {
