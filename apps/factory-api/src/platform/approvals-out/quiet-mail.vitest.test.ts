@@ -15,7 +15,7 @@ vi.mock('./store', () => ({ RECORD: 'ApprovalRequest', localeOf: (value: string 
 vi.mock('./mail', () => ({
   mailReadyFor: async () => state.ready,
   queueMail: async (_tools: unknown, mail: Record<string, unknown>) => (queued.push(mail), 'outbound-1'),
-  deliverMail: async (_system: unknown, _id: string, body: string) => (sent.push(body), 'SENT'),
+  deliverMail: async (_system: unknown, _id: string, mail: { body: string; link: string | null }) => (sent.push(`${mail.body} [button: ${mail.link}]`), 'SENT'),
 }))
 vi.mock('../email-out/outbound', () => ({ suppressedAmong: async (_tx: unknown, addresses: string[]) => new Set(state.bounced ? addresses : []) }))
 vi.mock('../portal/notifications/mailed', () => ({ noticeMailedTo: async () => noticed }))
@@ -52,6 +52,7 @@ describe('the mail of a quiet ask', () => {
     expect(queued).toEqual([expect.objectContaining({ to: 'ordini@cliente.example', locale: 'it', record: { type: 'OneOffLink', id: links[0]!.id }, sender: { userId: 'user-1', name: 'Ada Conti', email: 'ada@pelletteria.example' } })])
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('https://factory.example/l#token=fresh')
+    expect(sent[0]).toContain('[button: https://factory.example/l#token=fresh]')
     expect(sent[0]).toContain('12')
     expect(sent[0]).not.toContain('SO-2026-0007')
   })
