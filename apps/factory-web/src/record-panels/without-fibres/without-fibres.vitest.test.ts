@@ -33,6 +33,13 @@ describe('a label without fibres', () => {
     expect(html).toContain('Fill in the weight of Canvas')
   })
 
+  it('a substitute: both materials are named, and nobody is sent to the wrong one', () => {
+    const html = draw({ why: { parts: ['LINING'], materials: [{ id: 'm-1', code: 'T-1', name: 'Mesh lining', lacks: 'SUBSTITUTE', by: 'Cotton lining' }] } })
+    expect(html).toContain('This work order got Cotton lining in place of Mesh lining: the fibres of Mesh lining would be wrong on it.')
+    expect(html).not.toContain('<a ')
+    expect(html).toContain('Print without them…')
+  })
+
   it('who may do neither reads who does it, and has no button', () => {
     const html = draw({ may: { fill: false, print: false } })
     expect(html).toContain('The office fills them in')

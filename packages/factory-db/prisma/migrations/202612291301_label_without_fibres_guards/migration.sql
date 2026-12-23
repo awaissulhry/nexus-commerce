@@ -5,7 +5,8 @@
 -- HoldPass of the work order, naming the label (LabelTemplate): one yes for all its garments. Fibres filled in later are printed.
 --
 --   factory_hold_pass_check   REDEFINED from 202612032031_production_floor_overrides_guards, its whole body; LABEL_FIBRES marks what is new:
---                             no basket, the code LABEL_WITHOUT_FIBRES, a label of the work order's own product or a shared one, once per work order
+--                             no basket, the code LABEL_WITHOUT_FIBRES, a label of the work order's own product or a shared one, what it is for (named),
+--                             and never the same thing twice for one work order
 -- No grant and no policy changes: HoldPass keeps its own.
 
 CREATE OR REPLACE FUNCTION "factory_hold_pass_check"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -35,6 +36,13 @@ BEGIN
   code := CASE NEW."kind"::text WHEN 'QUALITY_HOLD' THEN 'QUALITY_HOLD' WHEN 'PRODUCTION_HOLD' THEN 'WORK_ORDER_ON_HOLD' WHEN 'LABEL_FIBRES' THEN 'LABEL_WITHOUT_FIBRES' ELSE 'FIRST_PIECE_PENDING' END;
   IF NOT "factory_override_allows"(code) THEN
     RAISE EXCEPTION 'production: hold pass % is given only in an act that passes % with a reason (the override kit)', NEW."id", code
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- What a LABEL_FIBRES yes was for: something, each once; nothing for the other kinds.
+  IF NEW."named" IS NULL OR (NEW."kind"::text = 'LABEL_FIBRES') <> (cardinality(NEW."named") > 0)
+     OR cardinality(NEW."named") <> (SELECT count(DISTINCT n) FROM unnest(NEW."named") AS n WHERE btrim(n) <> '') THEN
+    RAISE EXCEPTION 'production: hold pass % names what it is for, each once, when it lets a label print without fibres, and only then', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;
 
@@ -77,7 +85,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.hold-pass', NEW."tenantId", NEW."recordId", NEW."bundleId"), 0));
   IF EXISTS (SELECT 1 FROM "HoldPass" p
               WHERE p."tenantId" = NEW."tenantId" AND p."recordId" = NEW."recordId" AND p."kind" = NEW."kind" AND p."bundleId" IS NOT DISTINCT FROM NEW."bundleId"
-                AND (NEW."kind"::text <> 'LABEL_FIBRES' OR p."workOrderId" = NEW."workOrderId")) THEN
+                AND (NEW."kind"::text <> 'LABEL_FIBRES' OR (p."workOrderId" = NEW."workOrderId" AND p."named" && NEW."named"))) THEN
     RAISE EXCEPTION 'production: record % is passed already for this basket (or run); a pass is given once', NEW."recordId"
       USING ERRCODE = 'check_violation';
   END IF;

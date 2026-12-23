@@ -406,6 +406,9 @@ model HoldPass {
   recordId         String       @db.Uuid
   /// Why, in the person's words: 3 to 500 characters, not blank (the guard; the kit's reason).
   reason           String
+  /// LABEL_FIBRES exactly: what the yes was for, each once ("<part>|<why>|<material>[|<substitute>]", factory-domain textile-rules
+  /// LacksOnMaterial `key`); what is not among them asks again. Empty for every other kind.
+  named            String[]     @default([])
   /// When, and by whom: the floor person (only where the site names workers) and their employee, or the office person
   /// (givenByUserId); the floor device it was given on (null: the office).
   givenAt          DateTime     @default(now()) @db.Timestamptz(3)

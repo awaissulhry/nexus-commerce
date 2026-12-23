@@ -307,21 +307,18 @@ export interface GarmentLabelQuestion {
   readonly fibres?: GarmentFibres | undefined
 }
 
-/** What the labels of a work order lack in any of its colours; its materials only for who may know them by name. */
-export function lackingIn(typed: readonly CompositionPart[], fibres: Pick<GarmentFibres, 'colours' | 'named'>): { readonly parts: Component[]; readonly materials: LacksOnMaterial[] } {
-  const each = fibres.colours.map((lines) => labelFibres(typed, lines))
-  return {
-    parts: COMPONENTS.filter((part) => each.some((one) => one.missing.includes(part))),
-    materials: fibres.named ? [...new Map(each.flatMap((one) => one.materials).map((material) => [`${material.id}|${material.lacks}`, material])).values()] : [],
-  }
+/** What the labels of a work order lack in any of its colours, and nobody said yes to; each once. */
+export function lackingIn(typed: readonly CompositionPart[], colours: GarmentFibres['colours'], said: ReadonlySet<string> = new Set()): LacksOnMaterial[] {
+  return [...new Map(colours.flatMap((lines) => labelFibres(typed, lines).materials).filter((material) => !said.has(material.key)).map((material) => [material.key, material])).values()]
 }
+export const partsOf = (lacks: readonly Pick<LacksOnMaterial, 'part'>[]): Component[] => COMPONENTS.filter((part) => lacks.some((one) => one.part === part))
 
 export interface GarmentFibres {
   readonly lines: readonly LineFacts[]
   /** The same of every colour of the work order: "Print without them" is said for all its garments, so all that is missing is named. */
   readonly colours: readonly (readonly LineFacts[])[]
-  /** The labels that print without the fibres nobody knows (ids of labels), as somebody said with a reason. */
-  readonly without: ReadonlySet<string>
+  /** What somebody said yes to, with a reason, for each label (its id): it prints without the fibres of these (LacksOnMaterial `key`). */
+  readonly without: ReadonlyMap<string, ReadonlySet<string>>
   /** The reader may know the materials by name. */
   readonly named: boolean
 }
@@ -338,6 +335,8 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, made: true, date: question.date })
   const typed = factsOf(row)
   const said = question.fibres ? labelFibres(typed.composition, question.fibres.lines) : null
+  const yes = question.fibres?.without.get(row.id) ?? new Set<string>()
+  const open = question.fibres ? lackingIn(typed.composition, question.fibres.colours, yes) : []
   // Fibres beside leather ask for the phrase of the parts of animal origin, where the label has its words.
   const animal = said !== null && said.composition.length > 0 && computeComposition(question.fibres!.lines).animalParts.length > 0 && typed.languages.every((language) => animalOriginText(typed.layout, language) !== null)
   const facts = said ? { ...typed, composition: [...said.composition], animalOriginPhrase: typed.animalOriginPhrase || animal } : typed
@@ -347,7 +346,7 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
     size: cell.size,
     certificate: cell.certificate,
     identification: question.identification,
-    lacksFibres: said && said.missing.length > 0 ? { ...lackingIn(typed.composition, question.fibres!), without: question.fibres!.without.has(row.id) } : null,
+    lacksFibres: said && said.missing.length > 0 ? { parts: partsOf(open), materials: question.fibres!.named ? open : [], without: said.materials.every((material) => yes.has(material.key)) } : null,
     manufactured: question.manufactured,
     date: question.date,
     sample: false,

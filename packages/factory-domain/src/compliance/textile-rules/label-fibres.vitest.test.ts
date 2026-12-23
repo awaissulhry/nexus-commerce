@@ -13,7 +13,7 @@ describe('the fibres of a garment label', () => {
   })
 
   it('a lining without fibres is said, with its material; filled in on the material, the label prints it', () => {
-    expect(labelFibres([], [LEATHER, line(20, 'LINING', null)])).toEqual({ composition: [], missing: ['LINING'], materials: [{ id: 'm20', code: 'T-20', name: 'Material 20', lacks: 'FIBRES' }] })
+    expect(labelFibres([], [LEATHER, line(20, 'LINING', null)])).toEqual({ composition: [], missing: ['LINING'], materials: [{ id: 'm20', code: 'T-20', name: 'Material 20', part: 'LINING', lacks: 'FIBRES', key: 'LINING|FIBRES|m20' }] })
     expect(labelFibres([], [LEATHER, line(20, 'LINING', POLYESTER)])).toEqual({ composition: [{ part: 'lining', fibres: POLYESTER }], missing: [], materials: [] })
   })
 
@@ -28,6 +28,20 @@ describe('the fibres of a garment label', () => {
     const said = labelFibres([], [line(10, 'TEXTILE', POLYESTER), line(20, 'TEXTILE', cotton)])
     expect(said.missing).toEqual(['SHELL'])
     expect(said.materials.map(({ code, lacks }) => [code, lacks])).toEqual([['T-10', 'WEIGHT'], ['T-20', 'WEIGHT']])
+  })
+
+  it('a cotton substitute for a polyester lining: the label never says polyester by itself, whether the list says it or the label was written from it', () => {
+    const cotton = line(21, 'LINING', [{ fibre: 'cotton', percent: '100' }]).material
+    const swapped = { ...line(20, 'LINING', POLYESTER), replacedBy: [cotton] }
+    for (const typed of [[], [{ part: 'lining', fibres: POLYESTER }], [{ part: 'Inserti', fibres: POLYESTER }]]) {
+      const said = labelFibres(typed, [LEATHER, swapped])
+      expect(JSON.stringify(said.composition)).not.toContain('polyester')
+      expect(said.missing).toEqual(['LINING'])
+      expect(said.materials).toMatchObject([{ name: 'Material 20', by: 'Material 21', lacks: 'SUBSTITUTE', key: 'LINING|SUBSTITUTE|m20|m21' }])
+    }
+    // The other parts keep their words; a substitute made of the same changes nothing.
+    expect(labelFibres([{ part: 'outer', fibres: POLYESTER }], [line(10, 'TEXTILE', POLYESTER), swapped]).composition).toEqual([{ part: 'outer', fibres: POLYESTER }])
+    expect(labelFibres([], [{ ...swapped, replacedBy: [line(22, 'LINING', POLYESTER).material] }])).toMatchObject({ composition: [{ part: 'lining' }], missing: [] })
   })
 
   it('a part in the words of the writer that nobody here knows: nothing is said missing, and nothing is added', () => {

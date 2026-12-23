@@ -3093,7 +3093,7 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // Two people at once: one yes, kept with its reason; then the same press prints, and the fibres filled in later stand on the label.
     const both = await Promise.all([1, 2].map(() => without('labeller', 'The fibres are on another label.')))
     expect(both.map((answer) => answer.statusCode), both.map((answer) => answer.body).join()).toEqual([200, 200])
-    expect(await admin(`SELECT kind::text, reason, "bundleId", "recordId"::text AS label FROM "HoldPass" WHERE "workOrderId" = $1`, [WO.sheets.id])).toEqual([{ kind: 'LABEL_FIBRES', reason: 'The fibres are on another label.', bundleId: null, label: template }])
+    expect(await admin(`SELECT kind::text, reason, named, "bundleId", "recordId"::text AS label FROM "HoldPass" WHERE "workOrderId" = $1`, [WO.sheets.id])).toEqual([{ kind: 'LABEL_FIBRES', reason: 'The fibres are on another label.', named: [`LINING|FIBRES|${lining[0]!.id}`], bundleId: null, label: template }])
     expect((await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'labelWithoutFibres' ORDER BY at LIMIT 1`, [WO.sheets.id]))[0]!.after.labelWithoutFibres).toMatchObject({ labelTemplateId: template, parts: ['LINING'] })
     const now = await printNow()
     expect(now).toMatchObject({ printed: 6, waits: [] })
@@ -3102,6 +3102,24 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // Nothing is missing any more: there is nothing to say yes to.
     expect((await without('labeller', 'The fibres are on another label.')).statusCode).toBe(409)
     expect(pdfFlatText((await fetched(now.pdf)).rawPayload)).toContain('100% polyester')
+    // The work order gets a cotton lining in its place: the list and the label's own words speak of a material that is not in the garments.
+    const cottonLining = newId()
+    const substitute = newId()
+    await fibresAre([{ fibre: 'polyester', percent: '100' }], [{ part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', '${cottonLining}', 'code', 'SEED-LIN-COT', 'name', 'Cotton lining (made up)', 'composition', '[{"fibre":"cotton","percent":"100"}]'::jsonb))).* FROM "Item" i WHERE i.id = '${lining[0]!.id}';
+      INSERT INTO "MaterialSubstitution" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", "bomLineId", "fromItemId", "toItemId", quantity, uom, "baseQuantity", reason, "ruleAnswer", status)
+      SELECT '${substitute}', '${A.tenant}', '${A.siteA1}', w.id, w."styleRevisionId", b.id, b."itemId", '${cottonLining}', 1, b.uom, 1, 'Short (made up).', '{}', 'APPROVED' FROM "WorkOrder" w JOIN "BomLine" b ON b."revisionId" = w."styleRevisionId" AND b."itemId" = '${lining[0]!.id}' WHERE w.id = '${WO.sheets.id}' LIMIT 1; COMMIT;`)
+    // The yes of before was for something else: it is asked again, with both materials.
+    expect((await fetched(now.pdf)).statusCode).toBe(409)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = '${cellOf('sheets')}'; COMMIT;`)
+    expect(await printNow()).toMatchObject({ printed: 0, waits: [{ label: 'NO_FIBRES', labelWhy: { parts: ['LINING'], materials: [{ id: lining[0]!.id, lacks: 'SUBSTITUTE', by: 'Cotton lining (made up)' }] } }] })
+    expect((await without('labeller', 'The fibres are on another label.')).statusCode).toBe(200)
+    const swapped = await printNow()
+    expect(swapped).toMatchObject({ printed: 6, waits: [] })
+    expect(pdfFlatText((await fetched(swapped.pdf)).rawPayload)).not.toMatch(/polyester/)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "HoldPass" WHERE "workOrderId" = $1`, [WO.sheets.id]))[0]!.n).toBe(2)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "MaterialSubstitution" WHERE id = '${substitute}'; DELETE FROM "Item" WHERE id = '${cottonLining}'; COMMIT;`)
     await fibresAre(lining[0]!.composition, typed)
     await shared(`'${A.style}'`)
     await admin(`UPDATE "Printer" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [active])

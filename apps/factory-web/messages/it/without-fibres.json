@@ -17,5 +17,6 @@
   "failed": "Nessuna risposta. Riprova.",
   "weight": "A un suo tessuto, {material}, manca il peso: le fibre non si possono calcolare.",
   "fillWeight": "Scrivi il peso di {material}",
-  "forAll": "Vale per tutte le etichette di quest’ordine di lavoro. Non si può annullare."
+  "forAll": "Vale per tutte le etichette di quest’ordine di lavoro. Non si può annullare.",
+  "substitute": "Quest’ordine di lavoro ha ricevuto {by} al posto di {material}: le fibre di {material} sarebbero sbagliate."
 }

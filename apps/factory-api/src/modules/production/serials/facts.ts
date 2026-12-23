@@ -281,7 +281,7 @@ export interface ForWhom {
   /** What the certificate says today of the garments that name a record of measures (by garmentKey): it compares them, and the floor's own role may not read them. */
   readonly certificates: ReadonlyMap<string, GateAnswer>
   /** What the garments are made of, colour by colour, and the labels that print without the fibres nobody knows; null: made to no version. */
-  readonly fibres: { readonly lines: ReadonlyMap<string, readonly LineFacts[]>; readonly without: ReadonlySet<string>; readonly named: boolean } | null
+  readonly fibres: { readonly lines: ReadonlyMap<string, readonly LineFacts[]>; readonly without: ReadonlyMap<string, ReadonlySet<string>>; readonly named: boolean } | null
   /** What left of these sizes, basket by basket: no label goes on those garments any more. */
   readonly left: Left
 }
@@ -292,10 +292,12 @@ export async function fibresOfWork(client: Reader, header: Pick<LabelHeader, 'id
   const lines = new Map<string, readonly LineFacts[]>()
   // Every colour of the work order, whatever sizes are asked now.
   for (const id of new Set((await client.workOrderSize.findMany({ where: { workOrderId: header.id }, select: { colourwayId: true }, orderBy: { colourwayId: 'asc' } })).map((cell) => cell.colourwayId))) {
-    lines.set(id, (await revisionLines(client, { styleId: header.styleId, revisionId: header.styleRevisionId, size: null, only: [id] })).colourways[0]?.lines ?? [])
+    lines.set(id, (await revisionLines(client, { styleId: header.styleId, revisionId: header.styleRevisionId, size: null, only: [id], workOrderId: header.id })).colourways[0]?.lines ?? [])
   }
-  const passes = await client.holdPass.findMany({ where: { workOrderId: header.id, kind: 'LABEL_FIBRES' }, select: { recordId: true } })
-  return { lines, without: new Set(passes.map((pass) => pass.recordId)), named }
+  const passes = await client.holdPass.findMany({ where: { workOrderId: header.id, kind: 'LABEL_FIBRES' }, select: { recordId: true, named: true } })
+  const without = new Map<string, Set<string>>()
+  for (const pass of passes) without.set(pass.recordId, new Set([...(without.get(pass.recordId) ?? []), ...(pass.named ?? [])]))
+  return { lines, without, named }
 }
 
 /** For whom these cells are made: the office reads it, the floor through the tenant's system context. */

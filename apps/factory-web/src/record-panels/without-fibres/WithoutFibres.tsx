@@ -74,16 +74,19 @@ export function WithoutFibresView({ why, open, busy, failed, prefix, may, onOpen
   const locale = useLocale()
   const [own, setOwn] = useState('')
   const list = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
-  const material = why?.materials?.[0]
+  const materials = why?.materials ?? []
+  const nameOf = (one: (typeof materials)[number]) => one.name || one.code
+  // What a material's own page can put right; a substitute is put right by nobody there.
+  const material = materials.find((one) => one.lacks !== 'SUBSTITUTE')
   const held = busy ? t('busy') : null
   const short = own.trim().length < OVERRIDE_REASON.min ? t('short') : null
   return (
     <span className="fw-nf">
-      <span>{t('names', { parts: list((why?.parts ?? []).map((part) => t(`part.${part}`))) })}{material?.lacks === 'WEIGHT' ? ` ${t('weight', { material: material.name || material.code })}` : ''}</span>
+      <span>{t('names', { parts: list((why?.parts ?? []).map((part) => t(`part.${part}`))) })}{materials.map((one) => (one.lacks === 'FIBRES' ? '' : ` ${t(one.lacks === 'WEIGHT' ? 'weight' : 'substitute', { material: nameOf(one), by: one.by ?? '' })}`)).join('')}</span>
       <span className="fw-nf-acts">
         {may.fill && material ? (
           <Button size="sm" asChild>
-            <Link href={`${prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t(material.lacks === 'WEIGHT' ? 'fillWeight' : 'fill', { material: material.name || material.code })}</Link>
+            <Link href={`${prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t(material.lacks === 'WEIGHT' ? 'fillWeight' : 'fill', { material: nameOf(material) })}</Link>
           </Button>
         ) : null}
         {may.print ? (

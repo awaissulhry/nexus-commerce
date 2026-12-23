@@ -49,7 +49,7 @@ export type LabelAsk =
   | { readonly kind: 'MEASURES'; readonly scaleId: string; readonly sizes: string[]; readonly usual: boolean }
   | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string; readonly sizes: string[] }
   | { readonly kind: 'PAPER'; readonly paper: DocumentKind; readonly languages: string[] }
-  | { readonly kind: 'FIBRES'; readonly parts: Component[]; readonly materials: LacksOnMaterial[] }
+  | { readonly kind: 'FIBRES'; readonly parts: Component[]; readonly materials: Omit<LacksOnMaterial, 'key'>[] }
   | { readonly kind: 'CERTIFICATE' }
   | { readonly kind: 'NO_PRINTER'; readonly siteId: string; readonly site: string }
   | { readonly kind: 'PRINTER_TOO_SMALL'; readonly siteId: string; readonly site: string; readonly printer: NonNullable<LabelWhy['printer']>; readonly label: { readonly widthMm: string; readonly heightMm: string } }
