@@ -248,7 +248,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
           </span>
           <span className="fw-pww-weight">
             <span aria-hidden>{t('weight.boxes')}</span>
-            <NumberStepper size="sm" min={1} max={99} value={draft.packages} onChange={(packages) => set({ packages })} aria-label={t('weight.boxes')} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
+            <NumberStepper size="sm" min={1} max={99} value={draft.packages} onChange={(packages) => set({ packages, counted: true })} aria-label={t('weight.boxes')} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
           </span>
           {draft.by === 'CARRIER' ? (
             <>

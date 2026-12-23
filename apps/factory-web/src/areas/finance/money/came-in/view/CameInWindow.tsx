@@ -21,6 +21,8 @@ export interface CameInModel {
   readonly today: string
   /** The paper the window was opened from. */
   readonly first: string | null
+  /** The customer says it paid: nobody has seen the money yet. */
+  readonly said?: boolean
   readonly customers: { readonly q: string; readonly found: readonly (CameInCustomer & { readonly sub: string })[] | null; readonly problem: string | null }
   /** The open papers; `within`: the little this person may write off when the bank kept it. */
   readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null; readonly within?: number | null }
@@ -99,6 +101,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
         }}
       >
         {model.problem && <Banner tone="danger" title={f(model.problem.key, model.problem.params)} />}
+        {model.said && <Banner tone="info" title={t('in.said')} />}
         {model.asks.same && <Banner tone="warning" title={t('in.same.title')}>{t('in.same.body')}</Banner>}
         <div className="fw-fin-two">
           {draft.customer ? (

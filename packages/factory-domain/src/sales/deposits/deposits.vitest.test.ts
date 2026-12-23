@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bankDetailsOf, maskIban, normaliseIban } from './bank'
-import { customerPaperNumber, quoteDocumentNumber } from '../quotes/document'
-import { CAPARRA_RULE, depositReference, depositRequestFor, paymentInstructions } from './deposits'
+import { newId } from '../../core/ids'
+import { CAPARRA_RULE, depositCode, depositReference, depositRequestFor, paymentInstructions } from './deposits'
 
 /**
  * The deposit request of an accepted quote (B-W1-24; SAL-195, FIN-066; Q12), pure. Amounts made up: a gross of
@@ -41,46 +41,34 @@ describe('the deposit request of an accepted version', () => {
 })
 
 describe('how to pay it (Q12: bank transfer)', () => {
-  it('amount, due date, the reference naming the quote, the company account', () => {
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: 'Q-2026-0001 v2', bank: EXAMPLE_BANK, language: 'it' })
-    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto offerta Q-2026-0001 v2', bank: EXAMPLE_BANK })
+  const ID = '0190f0e2-1111-7000-8000-00000000002a'
+  const REFERENCE = depositReference(ID, { order: { customerRef: null, customerSeq: 14 }, quote: null }, 'it')
+  it('amount, due date, the reference, the company account', () => {
+    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', reference: REFERENCE, bank: EXAMPLE_BANK, language: 'it' })
+    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto ordine 14 D00000042', bank: EXAMPLE_BANK })
     expect(instructions.text).toBe(
-      "Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto offerta Q-2026-0001 v2».",
+      'Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto ordine 14 D00000042».',
     )
   })
 
   it('without bank details on record, the page says they follow', () => {
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', documentNumber: 'Q-2026-0001 v2', bank: null, language: 'en' })
+    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', reference: 'Deposit quote 3 D00000042', bank: null, language: 'en' })
     expect(instructions.bank).toBeNull()
-    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quotation Q-2026-0001 v2". Our bank details will follow separately.')
-    expect(depositReference('Q-1 v1', 'en')).toBe('Deposit quotation Q-1 v1')
+    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quote 3 D00000042". Our bank details will follow separately.')
   })
 
-  // B-OM-009 (order money tab M3-B7): a request made on an order names the order, never a quotation.
-  it('a request made on an order: the reference names the order', () => {
-    expect(depositReference('SO-0012', 'it', 'ORDER')).toBe('Acconto ordine SO-0012')
-    expect(depositReference('SO-0012', 'en', 'ORDER')).toBe('Deposit order SO-0012')
-    expect(depositReference('Q-1 v1', 'it', 'QUOTE')).toBe('Acconto offerta Q-1 v1')
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: 'SO-0012', documentKind: 'ORDER', bank: null, language: 'it' })
-    expect(instructions.reference).toBe('Acconto ordine SO-0012')
-    expect(instructions.text).toContain('causale «Acconto ordine SO-0012»')
+  it('the reference: the order or the quote as the customer calls it, then the code of this one deposit; only signs a bank takes', () => {
+    const order = { customerRef: ' PO#88 / red ', customerSeq: 14 }
+    expect(depositReference(ID, { order, quote: { customerSeq: 3 } }, 'en')).toBe('Deposit order PO 88 / red D00000042')
+    expect(depositReference(ID, { order: null, quote: { customerSeq: 3 } }, 'it')).toBe('Acconto offerta 3 D00000042')
+    expect(depositReference(ID, { order: null, quote: null }, 'it')).toBe('Acconto D00000042')
   })
 
-  // Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): every paper the customer reads names the quote by the
-  // customer's own number ("#3 v2"), but the bank's reference (causale) KEEPS the office number: "#3" alone is per customer, so
-  // only the office's series stays unique for the factory's bank (as the pay page since owr-s3-11).
-  it('Q2 = A: the reference keeps the office number, unique, while the papers name the customer’s own number', () => {
-    const office = quoteDocumentNumber('QT-2026-0007', 2)
-    expect(office).toBe('QT-2026-0007 v2')
-    expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
-    for (const language of ['it', 'en'] as const) {
-      const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: office, bank: EXAMPLE_BANK, language })
-      expect(instructions.reference).toBe(language === 'it' ? 'Acconto offerta QT-2026-0007 v2' : 'Deposit quotation QT-2026-0007 v2')
-      expect(instructions.text).toContain(instructions.reference)
-      expect(instructions.reference).not.toContain('#3')
-    }
-    // Two customers' quote 3 version 2 read the same on their papers; their references differ.
-    expect(depositReference(quoteDocumentNumber('QT-2026-0007', 2), 'it')).not.toBe(depositReference(quoteDocumentNumber('QT-2026-0011', 2), 'it'))
+  it('a deposit keeps its code; two deposits have two', () => {
+    expect(depositCode(ID)).toBe('D00000042')
+    const codes = new Set(Array.from({ length: 200 }, () => depositCode(newId())))
+    expect(codes.size).toBe(200)
+    for (const code of codes) expect(code).toMatch(/^D\d{8}$/)
   })
 })
 

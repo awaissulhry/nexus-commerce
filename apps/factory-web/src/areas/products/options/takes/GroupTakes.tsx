@@ -12,7 +12,7 @@ import { TakesCard, type TakesModel } from './view/TakesCard'
  * What a chosen value of the option group takes (B-W2b-374; XF3:05), on the group's Options tab: reads GET …/takes and writes
  * PUT …/takes at the group's version; a write moves the group's version, so the record reads the group again (`onChanged`).
  */
-export function GroupTakes({ api, groupId, refreshKey, onChanged }: { api: ApiClient; groupId: string; /** The group's version: a change elsewhere reads it again. */ refreshKey: string; onChanged: () => void }) {
+export function GroupTakes({ api, groupId, refreshKey, newGroupHref, onChanged }: { api: ApiClient; groupId: string; newGroupHref?: string | undefined; /** The group's version: a change elsewhere reads it again. */ refreshKey: string; onChanged: () => void }) {
   const online = useOnline()
   const [read, setRead] = useState<TakesModel['read']>({ status: 'loading' })
   const [view, setView] = useState<TakesView | null>(null)
@@ -56,7 +56,7 @@ export function GroupTakes({ api, groupId, refreshKey, onChanged }: { api: ApiCl
     }
   }, [api, draft, groupId, onChanged, saving, view])
 
-  const model: TakesModel = { read, view, draft, saveHeld: takesHeld({ view, draft, online, saving }), notice, offline: !online }
+  const model: TakesModel = { read, view, draft, saveHeld: takesHeld({ view, draft, online, saving }), notice, offline: !online, newGroupHref }
   return (
     <TakesCard
       model={model}

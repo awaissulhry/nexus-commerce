@@ -14,7 +14,7 @@ import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } fr
 import { ORDER_GROUPS } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
 import { boxesView } from '../../shipping/box-receipt/contract' // box labels with a QR
-import { PICTURES_MAX } from '../../product/images/small-pictures' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
+import { PICTURES_MAX } from '../../product/images/small-pictures-answer' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
 // owb- po1.4 (order workflow): the customer's own columns (the shared answer shapes).
 import { ownColumn, ownValue, recordOwnColumns } from '../own-columns/schemas'
 // owb- po2.2 (order workflow): the customer's Money tab and its "I paid" notice.

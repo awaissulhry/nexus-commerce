@@ -104,6 +104,18 @@ describe('the release gate', () => {
     expect(check.fix).toBe('Was a basket mended and looked at again? Take its old release REL-7 back first, then release it from this inspection.')
   })
 
+  it('the old release that is named is the one of the basket that was mended, not the newest one; beside it nothing waits', () => {
+    // Ten were looked at and five are released: of the basket that was mended since. Another basket waits for its first release.
+    const cell = { label: 'BLK 52', pieces: 20, netReleased: 5, looked: { garments: 10, release: 'REL-9' } }
+    const of = (before: { garments: number; release: string } | undefined, quantity: number | null = null) =>
+      facts({ quantity, cell, inspection: { label: 'INS-9', status: 'PASSED', lotSize: 5, releasedFrom: 0, looked: { garments: 5, released: 0, before } }, labels: { printed: 20 } })
+    expect([releasable(of({ garments: 5, release: 'REL-4' })), releasable(of({ garments: 2, release: 'REL-4' })), releasable(of(undefined))]).toEqual([0, 3, 5])
+    const check = releaseChecks(of({ garments: 5, release: 'REL-4' }, 5)).find((entry) => entry.code === 'QUANTITY')!
+    expect([check.state, check.fix]).toEqual(['OPEN', 'Was a basket mended and looked at again? Take its old release REL-4 back first, then release it from this inspection.'])
+    expect(check.message).toBe('5 garment(s) of BLK 52 were looked at, and 5 are released already (REL-4): 0 more can go. A garment is released once. 5 asked.')
+    expect(releaseChecks(of(undefined, 5)).find((entry) => entry.code === 'QUANTITY')!.state).toBe('OK')
+  })
+
   it('an inspection that names no basket releases nothing, says so, and says the way out; an old one keeps its number', () => {
     const lot = (looked: { garments: number; released: number; nothing?: boolean } | undefined) => facts({ inspection: { label: 'INS-9', status: 'PASSED', lotSize: 6, releasedFrom: 0, looked } })
     const none = lot({ garments: 0, released: 0, nothing: true })

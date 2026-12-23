@@ -115,3 +115,9 @@
   gap: var(--nds-space-4);
   font-weight: var(--nds-font-weight-bold);
 }
+/* The dark ground took no press for a moment (window-ground.ts): the way out is here. */
+.nds-modal-x[data-look-here] {
+  border-radius: var(--nds-density-radius);
+  box-shadow: var(--nds-focus-ring);
+  color: var(--nds-text);
+}

@@ -59,7 +59,14 @@ export function PalletPage() {
     setState((before) => (before === 'ready' ? before : answer.problem.kind === 'notFound' ? 'notFound' : answer.problem.kind === 'offline' ? 'offline' : 'unavailable'))
   }, [api, id, sessionEnded])
   const again = useRef<() => Promise<void>>(async () => undefined)
+  /** A press nobody answered: the numbers are held until it is known, and it goes again by itself. */
+  const [waits, setWaits] = useState(false)
   useEffect(() => void (can && done === null ? (press.current?.open ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done])
+  useEffect(() => {
+    if (!waits || !online) return
+    const next = window.setInterval(() => void again.current(), 5_000)
+    return () => window.clearInterval(next)
+  }, [waits, online])
   useEffect(() => {
     if (!done) return
     const clock = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -93,15 +100,20 @@ export function PalletPage() {
     setBusy('say')
     setProblem(null)
     const body = { version, less: side === 'COMES' ? lessBody(less) : [] }
-    if (!press.current?.open) press.current = { side, body, key: newIdempotencyKey(), open: true }
+    // The same press after an error is the same one still; other numbers are another.
+    if (!press.current?.open) press.current = { side, body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
     const answer = sent.side === 'COMES' ? await itCame(api, id, sent.body, sent.key) : await itLeft(api, id, sent.body.version, sent.key)
     setBusy(null)
     if (!answer.ok) {
       sent.open = unanswered(answer.problem)
+      setWaits(sent.open)
+      // Said once: it is held, and it goes by itself.
+      if (sent.open) return waits ? undefined : void feedback('warning')
       return failed(answer.problem)
     }
     press.current = null
+    setWaits(false)
     undoKey.current = null
     feedback('success')
     setNow(Date.now())
@@ -153,5 +165,5 @@ export function PalletPage() {
   }
 
   if (!me) return null
-  return <PalletView model={{ frame: { ...frame, title: t('pallet.title') }, state: can ? state : 'noRight', page, less, open, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told }} onAction={onAction} onFrame={onFrame} />
+  return <PalletView model={{ frame: { ...frame, title: t('pallet.title') }, state: can ? state : 'noRight', page, less, open, online, waits, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told }} onAction={onAction} onFrame={onFrame} />
 }

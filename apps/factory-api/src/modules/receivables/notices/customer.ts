@@ -1,6 +1,7 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { paymentNoticeMail, type NoticeHeld } from '@nexus/factory-domain/receivables/notices/notices'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import type { CommandCaller } from '../../../core/command'
 import { sendEmail } from '../../../platform/email-out/outbound'
@@ -42,8 +43,8 @@ export async function sendPaymentNotice(caller: CommandCaller, paymentId: string
     const payment = check.payment
     const party = await tx.party.findUniqueOrThrow({ where: { id: payment.partyId }, select: { legalName: true, language: true } })
     const company = await tx.company.findUniqueOrThrow({ where: { id: payment.companyId }, select: { legalName: true, tradeName: true } })
-    const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: payment.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { amount: true, invoice: { select: { number: true } }, depositRequest: { select: { order: { select: { number: true } } } } } })
-    const placed = allocations.map((row) => ({ number: row.invoice?.number ?? row.depositRequest?.order?.number ?? '', amount: row.amount })).filter((row) => row.number !== '')
+    const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: payment.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { amount: true, invoice: { select: { number: true } }, depositRequest: { select: { order: { select: { customerRef: true, customerSeq: true } } } } } })
+    const placed = allocations.map((row) => ({ number: row.invoice?.number ?? (row.depositRequest?.order ? customerOrderRefOf(row.depositRequest.order) : null) ?? '', amount: row.amount })).filter((row) => row.number !== '')
     const placedTotal = allocations.reduce((sum, row) => sum + row.amount, 0)
     const language = party.language === 'it' ? 'it' : 'en'
     const companyName = company.tradeName ?? company.legalName

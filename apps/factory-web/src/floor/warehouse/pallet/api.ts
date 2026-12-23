@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
+import { undoFromNow } from '../api'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
 
 /** A pallet between our plants (apps/factory-api modules/inventory/warehouse-phone/transfers): what is on it, the one press, and the way back. */
@@ -16,9 +17,9 @@ const at = (id: string): string => `/inventory/warehouse-phone/transfers/${seg(i
 export const readPallet = (api: ApiClient, id: string): Promise<TaskOutcome<Pallet>> => floorRead(api, at(id), { schema: page })
 
 const part = z.object({ name: z.string(), quantity: z.string(), uom: z.string() })
-const came = z.object({ number: z.string(), things: z.number(), toMark: z.array(z.object({ name: z.string(), code: z.string(), place: z.string().nullable(), old: z.string().nullable() })), placed: z.array(part.extend({ place: z.string() })), missing: z.array(part), labels: z.number().nullable(), undoUntil: z.string() })
+const came = z.object({ number: z.string(), things: z.number(), toMark: z.array(z.object({ name: z.string(), code: z.string(), place: z.string().nullable(), old: z.string().nullable() })), placed: z.array(part.extend({ place: z.string() })), missing: z.array(part), labels: z.number().nullable(), undoSeconds: z.number() }).transform(undoFromNow)
 export type PalletCame = z.infer<typeof came>
-const left = z.object({ number: z.string(), plant: z.string(), undoUntil: z.string() })
+const left = z.object({ number: z.string(), plant: z.string(), undoSeconds: z.number() }).transform(undoFromNow)
 export type PalletLeft = z.infer<typeof left>
 
 /** `key`: the same until the office answered: sent again over a bad network it is one press. */

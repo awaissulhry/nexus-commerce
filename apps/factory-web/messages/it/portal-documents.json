@@ -153,7 +153,9 @@
       "FILE": "Apri il file in una nuova scheda"
     },
     "askInvoice": "Chiedi di questa fattura",
-    "versionNo": "Versione {version}"
+    "versionNo": "Versione {version}",
+    "notValid": "Non vale più dal {date}",
+    "rightOne": "Apri quello giusto"
   },
   "for": {
     "shipment": "Spedizione {label}",
@@ -374,7 +376,10 @@
       "forbidden": "Questo documento non fa parte del vostro accesso.",
       "notReady": "Questo documento non si può aprire ora: riprovate più tardi.",
       "unavailable": "Il servizio non risponde: riprovate tra un momento."
-    }
+    },
+    "notValid": "Questo documento non vale più dal {date}",
+    "rightThere": "Era sbagliato. Quello giusto è nei vostri documenti.",
+    "rightComes": "Era sbagliato. Quello giusto comparirà nei vostri documenti."
   },
   "bar": {
     "new": "Nuovi",

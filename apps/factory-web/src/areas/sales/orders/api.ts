@@ -911,29 +911,6 @@ export function sendDepositLink(api: ApiClient, depositRequestId: string, messag
   return api.post(`/payments/deposit-requests/${encodeURIComponent(depositRequestId)}/link`, { body: { ...(message?.trim() ? { message: message.trim() } : {}), ...(contactId ? { contactId } : {}) }, schema: linkAnswerSchema, idempotencyKey: newIdempotencyKey() })
 }
 
-const invoiceRefSchema = z.object({ id: z.string(), number: z.string().nullable(), docType: z.string(), status: z.string(), issueDate: z.string().nullable() })
-
-const depositReceivedSchema = z.object({
-  payment: z.object({ id: z.string(), amount: z.number().optional(), receivedOn: z.string(), externalRef: z.string() }),
-  depositRequest: z.object({ id: z.string(), status: z.string() }),
-  depositInvoice: z.object({ required: z.boolean(), invoice: invoiceRefSchema.nullable(), filesPending: z.boolean() }),
-})
-export type DepositReceived = z.infer<typeof depositReceivedSchema>
-
-/**
- * "Deposit received": records the bank transfer, places it on the request (never more than it still asks), marks it
- * PAID when covered, and issues the TD02 when the rule asks one and `issueDepositInvoice` is on (invoices.issue and a
- * fresh step-up: the API answers 403 `stepUp` first).
- */
-export function recordDepositPayment(
-  api: ApiClient,
-  // F-OM-202 (P1-B1): + the reason the payment goes into a SOFT-locked month (asked when the API answers period/SOFT_LOCKED).
-  body: { depositRequestId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; issueDepositInvoice: boolean; periodLockOverride?: { reason: string } },
-  idempotencyKey: string,
-): Promise<DepositReceived> {
-  return api.post('/payments/deposit-received', { body, schema: depositReceivedSchema, idempotencyKey })
-}
-
 // ---- invoices: the SDI state, the send, the settlement ---------------------------------------------------------------------
 
 export const sdiSchema = z.object({

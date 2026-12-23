@@ -6,6 +6,7 @@ import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/pay
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { suggestOldestFirst, unplacedOf } from '@nexus/factory-domain/payments/refunds'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import type { CommandCaller } from '../../core/command'
 import { paymentTermsOf } from '../invoicing/facts'
 import { balancesOf, unplacedPayments } from './credit-balance'
@@ -94,6 +95,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
           target: 'DEPOSIT_REQUEST' as const,
           id: request.id,
           number: null,
+          code: depositCode(request.id) as string | null,
           docType: null,
           fiscalDocument: request.fiscalDocument,
           stepKind: kind === 'DEPOSIT' || kind === 'BEFORE_SHIPPING' ? kind : null,
@@ -116,6 +118,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
         target: 'INVOICE' as const,
         id: invoice.id,
         number: invoice.number,
+        code: null,
         docType: invoice.docType,
         fiscalDocument: null,
         stepKind: null,

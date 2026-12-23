@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { asksMoreThan, salesOrderFacts, type OrderShape } from '../orders-depth/rules'
+import { asksMoreThan, salesOrderFacts, watchedBy, type OrderShape } from '../orders-depth/rules'
 import { pricesMoved, type SnapshotLine } from '../amendments/amendments'
+import { knownPriceOf } from './rules'
 import { SECOND_FIRST_WORDS, secondFirstOf } from './second-first'
 
 const list = (unitPrice: string) => [{ kind: 'LIST', unitPrice }]
@@ -18,8 +19,13 @@ describe('what a second person said yes to, against the order of today', () => {
     expect([asksMoreThan(['orderValue'], before, half), asksMoreThan(['discountPct'], before, half)]).toEqual([false, true])
   })
 
-  it('a rule on a word is never "more"; a line without a list price has no discount', () => {
-    expect(asksMoreThan(['customerCode', 'priorityLevel'], before, shape(900_000, [goods(100, '90')]))).toBe(false)
+  it('a rule that names no number looks at the sum: every order, one customer, urgent; a rule on a discount looks at the discount alone', () => {
+    const dearer = shape(900_000, [goods(100, '90', list('100'))])
+    for (const named of [[], ['customerCode'], ['priorityLevel', 'fromQuote']]) expect(asksMoreThan(watchedBy(named), before, dearer), named.join()).toBe(true)
+    expect([watchedBy(['discountPct', 'customerCode']), asksMoreThan(watchedBy(['discountPct', 'customerCode']), before, dearer)]).toEqual([['discountPct', 'customerCode'], false])
+  })
+
+  it('a line without a list price has no discount', () => {
     expect(asksMoreThan(['discountPct'], before, shape(90_000, [goods(10, '90')]))).toBe(false)
   })
 })
@@ -37,4 +43,18 @@ describe('did a price move', () => {
 
 it('an ask that waits for the second person is told from every other refusal', () => {
   expect([secondFirstOf(SECOND_FIRST_WORDS.WAITS.en), secondFirstOf(SECOND_FIRST_WORDS.NO.en), secondFirstOf('Somebody else changed it.')]).toEqual(['WAITS', 'NO', null])
+})
+
+describe('the price of a line the customer knows', () => {
+  const now = { lineId: 'l1', price: '130', agreed: false, bySize: null } as Parameters<typeof knownPriceOf>[0]
+  const row = (before: string | null, price: string, said: 'NOT_ASKED' | 'NO_ANSWER' | 'YES' | 'NO') => ({ before, price, said })
+
+  it('its last yes, else the one before the first change; a first price is none they know; nothing said of it: the price it has', () => {
+    expect(knownPriceOf(now, [], null)).toBe('130')
+    expect(knownPriceOf(now, [row('100', '130', 'NOT_ASKED')], null)).toBe('100')
+    expect(knownPriceOf(now, [row('120', '130', 'NO'), row('100', '120', 'YES'), row('90', '100', 'NOT_ASKED')], null)).toBe('120')
+    expect(knownPriceOf(now, [row(null, '130', 'NO_ANSWER')], null)).toBeNull()
+    expect(knownPriceOf({ ...now, agreed: true }, [row('100', '130', 'NOT_ASKED')], null)).toBe('130')
+    expect(knownPriceOf({ ...now, price: null }, [], null)).toBeNull()
+  })
 })

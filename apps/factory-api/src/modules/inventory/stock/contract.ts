@@ -51,6 +51,8 @@ export const overviewContract = defineContract({
           location: named,
           item,
           colour: named.nullable(),
+          /** A customer gave it: it is theirs, without a cost and a value. */
+          ofCustomer: z.boolean(),
           lot: output({ id: id(), code: z.string(), qualityStatus: z.enum(LOT_QUALITY_STATUSES) }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
           /** N33: the material's kind, the lot's supplier, and a lot that waits for its Cr VI result (the filter bar and the tile read them). */
@@ -78,16 +80,18 @@ export const overviewContract = defineContract({
           item,
           colour: named.nullable(),
           onHand: z.string(),
+          /** What of it belongs to customers: in no value, and not available to anybody else. */
+          ofCustomers: z.string(),
           held: z.string().nullable(),
           /** What open reservations hold at the sites shown; null as of a past date. */
           reserved: z.string().nullable(),
-          /** On hand − held − reserved; negative when over-reserved; null as of a past date. */
+          /** On hand − held − reserved, of ours alone; negative when over-reserved; null as of a past date. */
           available: z.string().nullable(),
           overReserved: z.boolean().nullable(),
           hides: z.number().int(),
           heldHides: z.number().int().nullable(),
           locations: z.number().int(),
-          /** The sum of the rows' values; null when one has no cost. */
+          /** The sum of the rows' values, of ours alone; null when one has no cost. */
           value: money.cost(amountMinor().nullable()),
           currency: currency().optional(),
         }),

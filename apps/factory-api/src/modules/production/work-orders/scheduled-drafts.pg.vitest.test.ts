@@ -79,7 +79,13 @@ async function copySeedOperations(workOrderId: string): Promise<number> {
   )
   return result.rowCount ?? 0
 }
-const release = (workOrderId: string, version: number) => call('POST', `/production/work-orders/${workOrderId}/release`, { version, materialOverride: { reason: 'The rest of the leather arrives next week (made up).' } })
+/** SEED-SO-0002 has an open wish of its customer: a release by hand asks about it, and it is passed in words. The board is what these tests look at. */
+const release = async (workOrderId: string, version: number) => {
+  const send = (more: object = {}) => call('POST', `/production/work-orders/${workOrderId}/release`, { version, materialOverride: { reason: 'The rest of the leather arrives next week (made up).' }, ...more })
+  const first = await send()
+  const asked = first.statusCode === 409 && ((first.json().error.issues ?? []) as { path: string }[]).some((issue) => issue.path === 'override/CUSTOMER_ASKS')
+  return asked ? send({ override: { reason: 'Agreed with the customer by phone (made up).', codes: ['CUSTOMER_ASKS'] } }) : first
+}
 const tray = 'Send it back to the tray on the planning board (Planning › Planning board)'
 
 /** A made-up CONFIRMED order of SEED-JKT-02 BLK to the brand P1 at company A that fixes no revision. */
