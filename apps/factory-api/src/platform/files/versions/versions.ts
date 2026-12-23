@@ -43,6 +43,7 @@ import {
   type Sharing,
 } from '../rules'
 import type { FilesRuntime } from '../service'
+import { questionFileStays } from '../question-files'
 import { plainFloorNames, walledForOutside } from '../content-wall' // fix-wall-1; session 5 N23
 import { pricedFileProblem } from '@nexus/factory-domain/files/priced' // B-CP-014
 import { seriesOf, supersedeEarlierVersions } from './supersede'
@@ -102,14 +103,6 @@ export interface VersionPlan {
   readonly priced: boolean
 }
 
-/**
- * A file the customer reads in a question (or read when they answered it) stays that file: their yes is for that picture. Another one is another question.
- */
-function questionFileStays(file: { readonly recordType: string; readonly visibility: readonly string[] }): void {
-  if (file.recordType === 'ApprovalRequest' && file.visibility.some((audience) => audience === 'PARTNER' || audience === 'LINK')) {
-    throw new ConflictError('The customer reads this file in a question: it stays as it is. Take the question back and ask again with the new file.')
-  }
-}
 const conflict = (refusal: string | null): void => {
   if (refusal !== null) throw new ConflictError(refusal)
 }

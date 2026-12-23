@@ -8,6 +8,7 @@ import { mayOnThread, resolveRecord } from '../threads/records'
 import { ownOrderHolds } from '../threads/order-wall' // the designer's wall
 import { wallPartyOf } from '../threads/records' // B-PR-08a part 2
 import type { FileView } from './contract'
+import { questionFileStays } from './question-files'
 import { contextOf, mayWrite, prepareFileCopy, readVisible, recordGeneratedFile, withRecordParty } from './files'
 import { ownerOf, readsThroughModule } from './owned'
 import { normaliseVisibility, type FileAudience, type FileKind } from './rules'
@@ -80,6 +81,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
   }
   const sharing = await withRecordParty(caller, body, { visibility: normaliseVisibility(body.visibility ?? ['OFFICE']), companyId: target.companyId ?? null, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_UPLOAD, sharing)
+  questionFileStays({ recordType: body.recordType, visibility: sharing.visibility })
   // B-TH-231: shared beyond the office it is files.manage, as at upload and afterwards (COL-050).
   // END CHECK (fix wave 3c; B-TH-025/026 on B-TH-231): a copy shared as its source already is — with the same customer's portal —
   // tells that customer nothing new, so files.upload carries it (the carry of Make order and Make style draft, done by sales or

@@ -111,6 +111,8 @@ export const groundOf = (app: FastifyInstance, request: FastifyRequest, who: Pic
   link: who.via === 'LINK' ? request : null,
 })
 
+const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => new Set(seen).size === now.length && now.every((id) => seen.includes(id))
+
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await ground.caller.withClient((client) => readPartner(client, requestId))
@@ -144,7 +146,11 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
   const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
-  if (body.files !== undefined && (body.files.length !== files.length || body.files.some((id) => !files.includes(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+  if (body.files !== undefined && !sameFiles(body.files, files)) {
+    // A page never shows a file that may not reach them (files/content-wall): it is not asked for either.
+    const walled = await walledForOutside(ground.caller, files)
+    if (!sameFiles(body.files, files.filter((id) => !walled.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+  }
   return { row, kind, system, markupFile, files }
 }
 
@@ -502,6 +508,7 @@ export async function answerInPortal(app: FastifyInstance, request: FastifyReque
 export interface ManyItem {
   readonly requestId: string
   readonly version: number
+  readonly files?: readonly string[] | undefined
 }
 
 /** What became of one request of the batch. */
@@ -559,7 +566,7 @@ export async function answerManyInPortal(
       continue
     }
     const key = manyKeyOf(idempotencyKey, userId, row.id)
-    const body: AnswerBody = { decision: 'APPROVED', typedName: input.typedName, version: item.version }
+    const body: AnswerBody = { decision: 'APPROVED', typedName: input.typedName, version: item.version, files: item.files }
     // A retry of the same batch: this request's answer ran already (its receipt); nothing runs twice.
     const replayed = key !== undefined && (await answeredBefore(request, key, userId))
     if (!replayed) {

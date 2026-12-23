@@ -68,6 +68,7 @@ import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMI
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
 import { unsentPortalFiles } from '../threads/chat/unsent-files'
+import { questionFileStays } from './question-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
@@ -575,6 +576,7 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   // ---- end B-OF-014
   // B-TH-003: through the generic route a portal or link share reaches the record's own party only.
   const sharing: Sharing = path.generic ? await withRecordParty(caller, input, asked) : asked
+  questionFileStays({ recordType: input.recordType, visibility: sharing.visibility })
   const retention = retentionFor(input.kind, input.retainUntil ? new Date(input.retainUntil) : null, now)
   // B-TH-083: the tick files it as a measurement sheet (a document, an attachment or a photo of one; never for a floor).
   const category: FileCategory | null = input.measurementSheet ? MEASUREMENT_SHEET_CATEGORY : (input.category ?? null)
@@ -1076,6 +1078,7 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
 export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { version?: number | undefined; reason?: string | undefined }, idempotencyKey?: string) {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  questionFileStays(before)
   assertTransition(fileMachine, before.status, 'DELETED', { legalHold: before.legalHold, retainUntil: before.retainUntil, now: runtime.clock.now() })
   // B-OF-012: a paper Nexus made (a generated document, an invoice's file, a proof of delivery, a return label) is never removed.
   if ((await caller.withClient((client) => madePapersOf(client, [fileId]))).size > 0) throw new ConflictError(MADE_WORDS.delete)
@@ -1147,6 +1150,7 @@ export async function setVisibility(
   })
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
+  questionFileStays(before, { recordType: before.recordType, visibility: sharing.visibility })
   return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
 }
 

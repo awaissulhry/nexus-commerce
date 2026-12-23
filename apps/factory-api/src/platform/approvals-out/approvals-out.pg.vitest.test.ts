@@ -211,7 +211,9 @@ describe('a sample asked on an order, answered by link with changes and a marked
   it('REFUSED in words: changes without saying which; the answer then signs, marks the photo and closes the link', async () => {
     const empty = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: '', typedName: 'Anna Demo' }, 400)
     expect(pathsOf(empty)).toEqual(['body/answer'])
-    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
+    // The yes of a page that showed other files is none.
+    await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo', files: [newId()] }, 409)
+    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', files: [photoCopy], markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
     expect(answered.request.decided).toMatch(/^Approved with changes — signed by Anna Demo at /)
     expect(answered.may.answer).toBe(false)
     expect(answered.receipt).toBe('SENT')

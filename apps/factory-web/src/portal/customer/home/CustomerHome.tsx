@@ -189,7 +189,7 @@ function HomeContainer() {
     }
     const page = current.page
     setApprove({ ...current, answer: 'busy', problem: null, field: null })
-    answerApproval(api, page.request.id, { decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: page.request.version })
+    answerApproval(api, page.request.id, { decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: page.request.version, files: page.files.map((file) => file.id) })
       .then((answered) => {
         setApprove((now) => (now?.requestId === page.request.id ? { ...now, page: answered, answer: 'done' } : now))
         frame.refreshTasks()

@@ -241,6 +241,8 @@ const answerFields = {
   answer: z.string().max(APPROVAL_LIMITS.answer).nullish(),
   typedName: z.string().max(APPROVAL_LIMITS.typedName + 50),
   markup: markup.nullish(),
+  /** The question's files that were on the screen: the yes is for those (left out: an older page, not asked). */
+  files: z.array(id()).max(APPROVAL_LIMITS.files).optional(),
 }
 
 export const linkApproveContract = defineContract({
