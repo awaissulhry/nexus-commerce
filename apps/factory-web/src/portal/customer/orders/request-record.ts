@@ -42,6 +42,8 @@ export interface RequestFrame {
   readonly refuseReason: string | null
   /** The order it became (the page sends the person there): an accepted request. */
   readonly orderId: string | null
+  /** The factory's offer that answers it, while no order came of it yet; null: none. */
+  readonly offer: NonNullable<DraftRecord['request']['offer']> | null
   readonly lines: number
   readonly pieces: number
   readonly wanted: string | null
@@ -60,7 +62,8 @@ export interface RequestFrame {
  */
 export function requestFrameOf(record: DraftRecord, words: { orderName: string; locale?: 'it' | 'en' }, rights: { mayOrder: boolean; mayDraft: boolean; preview: boolean }): RequestFrame {
   const request = record.request
-  const life = lifeOfStatus(request.status)
+  // Answered with an offer and no order made of it yet: nothing is confirmed.
+  const life = lifeOfStatus(request.status === 'ACCEPTED' && request.offer && !request.salesOrder ? 'SENT' : request.status)
   const subject = request.subject?.trim() ? request.subject.trim() : null
   // owr-s2-22: a sent order's own number ("Your order 7"); a draft none (D7: the server sends none, and a draft never draws one).
   const name = request.status !== 'DRAFT' && request.yourNumber ? request.yourNumber.words[words.locale ?? 'en'] : words.orderName
@@ -83,6 +86,7 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string; 
     closed: closedOf(request.status),
     refuseReason: request.status === 'REFUSED' ? request.refuseReason?.trim() || null : null,
     orderId: request.status === 'ACCEPTED' ? (request.salesOrder?.id ?? null) : null,
+    offer: request.status === 'ACCEPTED' && !request.salesOrder ? (request.offer ?? null) : null,
     lines: lineCountOf(request),
     pieces: request.summary.pieces,
     wanted: request.requestedDate,

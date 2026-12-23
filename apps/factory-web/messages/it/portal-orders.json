@@ -999,6 +999,8 @@
       "deposit": "L'acconto è aperto",
       "depositPart": "L'acconto è pagato in parte",
       "reads": "La fabbrica legge il vostro ordine e lo conferma",
+      "offer": "L’offerta {number} aspetta il vostro sì o no",
+      "openOffer": "Aprite l’offerta",
       "designHelp": "La fabbrica lavora alle vostre grafiche",
       "designAsked": "La fabbrica ha la vostra richiesta di aiuto con la grafica",
       "openFiles": "Apri File",

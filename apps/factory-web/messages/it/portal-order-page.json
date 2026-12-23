@@ -26,6 +26,33 @@
       "started": "La fabbrica lavora già al disegno. Per cambiare una riga, scrivete alla fabbrica nella chat.",
       "open": "Aprite l'ordine"
     },
+    "offer": {
+      "PREPARED": {
+        "head": "La fabbrica vi prepara un’offerta",
+        "next": "Arriva per e-mail. Ora non dovete fare nulla."
+      },
+      "SENT": {
+        "head": "La fabbrica vi ha mandato la sua offerta",
+        "next": "Aspetta il vostro sì o no: il link è nell’e-mail.",
+        "nextUntil": "Aspetta il vostro sì o no fino al {day}: il link è nell’e-mail."
+      },
+      "ACCEPTED": {
+        "head": "Avete detto di sì all’offerta",
+        "next": "La fabbrica ne fa il vostro ordine."
+      },
+      "DECLINED": {
+        "head": "Avete detto di no all’offerta",
+        "next": "Scrivete alla fabbrica se ne volete un’altra."
+      },
+      "EXPIRED": {
+        "head": "L’offerta è scaduta",
+        "next": "Scrivete alla fabbrica se ne volete una nuova."
+      },
+      "TAKEN_BACK": {
+        "head": "La fabbrica ha ritirato la sua offerta",
+        "next": "Scrivete alla fabbrica: vi dice come si va avanti."
+      }
+    },
     "look": {
       "draft": "Bozza",
       "nextDraft": "Inviatelo alla fabbrica quando siete pronti."
@@ -213,6 +240,8 @@
     "head": {
       "noPrice": "La fabbrica non ha ancora fissato il suo prezzo.",
       "noPriceRest": "Il piano dei pagamenti parte con il prezzo.",
+      "inOffer": "Il prezzo è nell’offerta.",
+      "inOfferRest": "Il piano dei pagamenti parte con il vostro sì.",
       "cancelled": "L'ordine è annullato.",
       "cancelledRest": "Non è dovuto altro.",
       "settled": "Saldato.",

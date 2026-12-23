@@ -386,7 +386,26 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     const quoted = await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'QUOTE' })
     expect(quoted.made).toMatchObject({ as: 'QUOTE', salesOrderId: null })
     expect((await one('SELECT "partyId", status FROM "Quote" WHERE id = $1', [quoted.made.quoteId])).partyId).toBe(P1)
-    expect((await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.request.id}`)).request.quote.id).toBe(quoted.made.quoteId)
+    // Its customer reads how the offer stands: one that is not sent says only that it is made; then whose turn it is and until when; then the
+    // order that came of their yes. Never the office's series, never a price.
+    const read = async () => (await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.request.id}`)).request as Json
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    const quote = await one<{ number: string; seq: number }>('SELECT number, "customerSeq" AS seq FROM "Quote" WHERE id = $1', [quoted.made.quoteId])
+    const id = quoted.made.quoteId as string
+    expect(await read()).toMatchObject({ status: 'ACCEPTED', salesOrder: null, offer: { id, state: 'PREPARED', number: null, validUntil: null } })
+    await past(`UPDATE "Quote" SET status = 'SENT' WHERE id = '${id}'; UPDATE "QuoteVersion" SET status = 'SENT', "sentAt" = now(), "validUntil" = '2027-01-22' WHERE "quoteId" = '${id}'`)
+    const waits = await read()
+    expect(waits).toMatchObject({ quote: { id, number: expect.stringMatching(/^#\d+$/) }, offer: { id, state: 'SENT', number: expect.stringMatching(/^#\d+$/), validUntil: '2027-01-22' } })
+    expect(JSON.stringify(waits)).not.toContain(quote.number)
+    for (const [status, state] of [['DECLINED', 'DECLINED'], ['EXPIRED', 'EXPIRED'], ['CANCELLED', 'TAKEN_BACK'], ['ACCEPTED', 'ACCEPTED']]) {
+      await past(`UPDATE "Quote" SET status = '${status}' WHERE id = '${id}'`)
+      expect(await read()).toMatchObject({ salesOrder: null, offer: { state } })
+    }
+    const order = await one<{ id: string; was: string | null }>('SELECT id, "quoteVersionId" AS was FROM "SalesOrder" WHERE "partyId" = $1 ORDER BY "createdAt", id LIMIT 1', [P1])
+    await past(`UPDATE "SalesOrder" SET "quoteVersionId" = (SELECT id FROM "QuoteVersion" WHERE "quoteId" = '${id}' LIMIT 1) WHERE id = '${order.id}'`)
+    expect((await read()).salesOrder.id).toBe(order.id)
+    await past(`UPDATE "SalesOrder" SET "quoteVersionId" = ${order.was ? `'${order.was}'` : 'NULL'} WHERE id = '${order.id}'`)
+    expect((await call(browsers.other, 'GET', `/portal/order-requests/${sent.request.id}`)).status).toBe(404)
   })
 })
 
