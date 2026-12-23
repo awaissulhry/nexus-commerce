@@ -2,7 +2,7 @@ import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
-import { IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
+import { type Accepted, IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
 import type { FiguresAnswer } from '@nexus/factory-domain/receivables-figures/contracts'
 import { knownName } from '../_shared/model'
 
@@ -39,6 +39,8 @@ export interface BankCan {
   readonly receivables: boolean
   readonly figures: boolean
   readonly filesRead: boolean
+  /** Pays suppliers: an accepted line pays the invoice it names. */
+  readonly paySuppliers: boolean
 }
 
 export function bankCanOf(permissions: readonly string[]): BankCan {
@@ -57,6 +59,7 @@ export function bankCanOf(permissions: readonly string[]): BankCan {
     receivables: held.has('receivables.view'),
     figures: held.has('receivables.theirFigures.manage'),
     filesRead: held.has('files.read'),
+    paySuppliers: held.has('payables.pay'),
   }
 }
 
@@ -232,7 +235,22 @@ const has = (list: readonly string[], code: string) => list.includes(code)
 export const softLocked = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'period/SOFT_LOCKED')
 
 /** Why the money of an acceptance stays (the codes of POST /payments/:id/take-back, which goes the same way). */
-export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT'] as const
+export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER'] as const
+
+/** What the accepted lines did, each said with its number: customers' payments, suppliers' invoices paid with it, and those that are not, with why. */
+export function acceptedPhrases(answers: readonly Pick<Accepted, 'recorded' | 'supplierInvoice'>[]): Phrase[] {
+  const count = (test: (answer: Pick<Accepted, 'recorded' | 'supplierInvoice'>) => boolean) => answers.filter(test).length
+  const customers = count((answer) => answer.recorded)
+  const plain = count((answer) => !answer.recorded && (answer.supplierInvoice === null || answer.supplierInvoice === 'PAID_BEFORE'))
+  return [
+    ...(customers > 0 ? [{ key: 'acceptedNow.customers', params: { count: customers } }] : []),
+    ...(['PAID', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT'] as const).flatMap((what) => (count((answer) => answer.supplierInvoice === what) > 0 ? [{ key: `acceptedNow.${what}`, params: { count: count((answer) => answer.supplierInvoice === what) } }] : [])),
+    ...(plain > 0 ? [{ key: 'acceptedNow.plain', params: { count: plain } }] : []),
+  ]
+}
+
+/** Whether this person can take all of it back in one press: a customer's payment it recorded is voided with it. */
+export const mayUndoAccepted = (answers: readonly Pick<Accepted, 'recorded'>[], can: Pick<BankCan, 'void'>): boolean => answers.length > 0 && (can.void || answers.every((answer) => !answer.recorded))
 
 /** A refused write in this page's words: each refusal it names (in order, once), else the kind of failure. */
 export function writeProblem(error: unknown): Phrase[] {

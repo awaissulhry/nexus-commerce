@@ -23,6 +23,7 @@ import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
 import { officeContextOf, readPayment } from '../store'
 import { depositUndoVerdict, reopenEmptyDeposits } from '../undo'
+import { lockSupplierInvoices, payWithLine, takeMatch, unpayWithLine, type LinePays } from '../../payables/to-pay/paid-by-bank'
 import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
@@ -168,8 +169,8 @@ interface AcceptInput {
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
-/** Accepts one suggestion inside a command (its row locked by the caller). Answers what it recorded. */
-async function acceptInCommand(tools: CommandTools, match: MatchRow, input: AcceptInput): Promise<{ paymentId: string | null; recorded: boolean }> {
+/** Accepts one suggestion inside a command (its row locked by the caller). Answers what it recorded. `context`: a supplier's invoice is paid with it (null: its own command pays it). */
+async function acceptInCommand(tools: CommandTools, match: MatchRow, input: AcceptInput, context: OfficeContext | null = null): Promise<{ paymentId: string | null; recorded: boolean; supplierInvoice: LinePays | null }> {
   if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.')
   const line = await openLine(tools, match.bankLineId)
   const items = match.invoiceIds.length + match.depositRequestIds.length
@@ -187,7 +188,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
   tools.audit({ action: 'payments.bank.accept', recordType: 'BankMatch', recordId: match.id, companyId: line.companyId, after: { bankLineId: line.id, partyId: match.partyId, confidence: match.confidence, reasons: match.reasons, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, amount: markMoney('price', line.amount) } })
   tools.emit({ type: 'bank_match.accepted', subject: match.id, companyId: line.companyId, payload: { matchId: match.id, bankLineId: line.id, partyId: match.partyId, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, chosenByPerson: match.reasons.includes('CHOSEN_BY_PERSON') } })
   await afterAcceptance(tools, line, { id: match.id, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId })
-  return { paymentId, recorded }
+  return { paymentId, recorded, supplierInvoice: match.supplierInvoiceId && context ? await payWithLine(tools, context, match.supplierInvoiceId, input.periodLockOverride) : null }
 }
 
 /** A suggestion the office may see (404) and accept (403). */
@@ -254,10 +255,13 @@ export async function acceptMatch(caller: CommandCaller, matchId: string, body: 
   // An accepted (or taken back) match is frozen: say so before the command touches its row.
   if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.')
   return accepting(async () => {
-    const { result } = await command(caller, { name: 'payments.bank.accept', idempotencyKey, input: { matchId, ...body }, record: { type: 'BankMatch', id: match.id, expectedVersion: body.version } }, async (tools) => {
+    const { result } = await command(caller, { name: 'payments.bank.accept', idempotencyKey, input: { matchId, ...body } }, async (tools) => {
+      // The supplier's invoice first, then the match: the order in which the invoice's own press takes them.
+      await lockSupplierInvoices(tools, [match.supplierInvoiceId])
+      const version = await takeMatch(tools, match.id, body.version)
       const current = (await tools.tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!
-      const done = await acceptInCommand(tools, current, body)
-      return { matchId: match.id, bankLineId: match.bankLineId, ...done }
+      const done = await acceptInCommand(tools, current, body, officeContextOf(caller))
+      return { matchId: match.id, bankLineId: match.bankLineId, version, ...done }
     })
     return result
   })
@@ -292,6 +296,7 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   assertMayAccept(context, line, { partyId: body.partyId, items: items.length, paymentId: body.paymentId ?? null, supplierInvoiceId: body.supplierInvoiceId ?? null }, body.writeOff)
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.choose', idempotencyKey, input: { lineId, ...body } }, async (tools) => {
+      if (body.supplierInvoiceId && isUuid(body.supplierInvoiceId)) await lockSupplierInvoices(tools, [body.supplierInvoiceId])
       const current = await openLine(tools, line.id)
       const asks = items.map((item) => (item.invoiceId ? { kind: 'INVOICE' as const, id: item.invoiceId, amount: item.amount } : { kind: 'DEPOSIT_REQUEST' as const, id: item.depositRequestId!, amount: item.amount }))
       let paymentId: string | null = body.paymentId ?? null
@@ -329,7 +334,7 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
       tools.audit({ action: 'payments.bank.choose', recordType: 'BankMatch', recordId: matchId, companyId: current.companyId, after: { bankLineId: current.id, partyId: body.partyId, confidence, reasons, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, amount: markMoney('price', current.amount) } })
       tools.emit({ type: 'bank_match.accepted', subject: matchId, companyId: current.companyId, payload: { matchId, bankLineId: current.id, partyId: body.partyId, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, chosenByPerson: true } })
       await afterAcceptance(tools, current, { id: matchId, invoiceIds, depositRequestIds, paymentId })
-      return { matchId, bankLineId: current.id, paymentId, recorded }
+      return { matchId, bankLineId: current.id, version: 1, paymentId, recorded, supplierInvoice: body.supplierInvoiceId ? await payWithLine(tools, context, body.supplierInvoiceId, body.periodLockOverride) : null }
     })
     return result
   })
@@ -357,7 +362,8 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
   }
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.acceptMany', idempotencyKey, input: body }, async (tools) => {
-      const accepted: { matchId: string; bankLineId: string; paymentId: string | null; recorded: boolean }[] = []
+      const accepted: { matchId: string; bankLineId: string; version: number; paymentId: string | null; recorded: boolean; supplierInvoice: LinePays | null }[] = []
+      await lockSupplierInvoices(tools, found.map((row) => row.supplierInvoiceId))
       const tolerance = (await toleranceOf(tools.tx, body.companyId)).amount
       for (const entry of body.matches) {
         // Each row at the version read (command() guards one record; the batch checks each the same way).
@@ -374,7 +380,7 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
           const difference = differenceOf(plan, tolerance)
           writeOff = difference.kind !== null && difference.refusal === null && plan.issues.length === 0 ? body.writeOff : undefined
         }
-        accepted.push({ matchId: row.id, bankLineId: row.bankLineId, ...(await acceptInCommand(tools, row, { writeOff })) })
+        accepted.push({ matchId: row.id, bankLineId: row.bankLineId, version: row.version, ...(await acceptInCommand(tools, row, { writeOff }, context)) })
       }
       return { companyId: body.companyId, accepted }
     })
@@ -407,8 +413,10 @@ async function reversedMatch(tools: CommandTools, current: MatchRow, line: LineR
 }
 
 async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: LineRow, body: { readonly version: number; readonly periodLockOverride?: PeriodLockOverride | undefined }, reason: string, recordedPayment: boolean, idempotencyKey?: string) {
-  const { result } = await command(caller, { name: 'payments.bank.reverse', idempotencyKey, input: { matchId: match.id, ...body, reason }, record: { type: 'BankMatch', id: match.id, expectedVersion: body.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payments.bank.reverse', idempotencyKey, input: { matchId: match.id, ...body, reason } }, async (tools) => {
     const { tx } = tools
+    await lockSupplierInvoices(tools, [match.supplierInvoiceId])
+    await takeMatch(tools, match.id, body.version)
     const current = (await tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!
     if (current.acceptedAt === null || current.reversedAt !== null) throw new InvalidStateError(current.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
     await lockMatching(tx, tools.context, line.companyId)
@@ -452,7 +460,9 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
       voided = true
     }
     await reversedMatch(tools, current, line, reason, voided)
-    return { matchId: current.id, bankLineId: line.id, paymentId: current.paymentId, voided }
+    // The supplier's invoice this line paid is to pay again, after the line (the database asks for that order): one way back for both.
+    const unpaid = current.supplierInvoiceId ? await unpayWithLine(tools, officeContextOf(caller), current.supplierInvoiceId, line, reason, body.periodLockOverride) : false
+    return { matchId: current.id, bankLineId: line.id, paymentId: current.paymentId, voided, unpaid }
   })
   return result
 }

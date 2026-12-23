@@ -27,7 +27,7 @@ const BASE = ['home.view', 'threads.read', 'files.read']
 export const ROLES = {
   owner: [...OWNER_PERMISSIONS, 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
   /** Finance: imports, matches, records, writes off, takes back; records customers' figures; sees prices. */
-  finance: [...BASE, 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
+  finance: [...BASE, 'payables.pay', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'payments.record', 'payments.void', 'payments.writeOff', 'payments.view', 'receivables.view', 'receivables.theirFigures.manage', 'parties.view', 'files.upload', 'money.price'],
   /** Read-only: sees the bank and the figures, no amount (no price grain), no action. */
   readonly: [...BASE, 'payments.bank.view', 'payments.view', 'receivables.view'],
   /** Warehouse: no payments.bank.view. */

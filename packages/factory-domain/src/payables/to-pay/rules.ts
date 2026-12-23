@@ -48,6 +48,13 @@ export function toPayPartOf(state: ToPayState, dueDate: BusinessDate | null, wee
 }
 
 /**
+ * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was paid already); WAITS_YES
+ * (nobody said yes to it yet); AMOUNT (the bank moved another amount); NO_RIGHT (this person matches lines and does not pay suppliers).
+ */
+export const LINE_PAYS = ['PAID', 'PAID_BEFORE', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT'] as const
+export type LinePays = (typeof LINE_PAYS)[number]
+
+/**
  * How a movement of the bank fits an open invoice it seems to have paid: what is transferred for it (its credit notes off), the whole invoice
  * (they stay open), or neither (null: a person looks at the two).
  */

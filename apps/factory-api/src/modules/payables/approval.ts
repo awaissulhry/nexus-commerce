@@ -115,7 +115,7 @@ interface PayFacts {
 }
 
 /** Inside the command: an approved invoice is paid. */
-async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: PayFacts, bankLineId?: string): Promise<void> {
+export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: PayFacts, bankLineId?: string): Promise<void> {
   if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.` }])
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoice.id } }], input.periodLockOverride)
   await keptByApprovedList(tools.tx, invoice)

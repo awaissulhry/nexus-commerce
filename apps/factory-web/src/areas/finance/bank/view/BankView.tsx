@@ -415,7 +415,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
       {model.stepUp && <StepUpModal open={model.stepUp.open} title={f('stepUp.title')} sentence={model.stepUp.sentence ? f(model.stepUp.sentence) : ''} busy={model.stepUp.busy} error={model.stepUp.problem ? f(model.stepUp.problem) : null} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onClose={() => actions?.onStepUpCancel?.()} confirmLabel={f('stepUp.confirm')} />}
       {model.choose && <ChooseDialog model={model.choose} can={can} actions={actions?.choose} />}
       {model.reverse && <ReverseDialog model={model.reverse} prefix={model.prefix} actions={actions?.reverse} />}
-      {model.review && <AcceptAllReview model={model.review} price={can.price} actions={actions?.review} />}
+      {model.review && <AcceptAllReview model={model.review} price={can.price} paysSuppliers={can.paySuppliers} actions={actions?.review} />}
 
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('keys.title')} size="sm">

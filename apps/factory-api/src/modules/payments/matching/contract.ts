@@ -4,6 +4,7 @@ import { amountMinor, defineContract, id, input, output } from '@nexus/factory-d
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_MATCH_ITEMS } from '@nexus/factory-domain/payments/matching/match'
 import { MAX_WRITE_OFF_NOTE, WRITE_OFF_REASONS } from '@nexus/factory-domain/payments/write-offs/write-offs'
+import { LINE_PAYS } from '@nexus/factory-domain/payables/to-pay/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
@@ -12,7 +13,8 @@ import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
  */
 
 const writeOff = input({ reason: z.enum(WRITE_OFF_REASONS), note: z.string().max(MAX_WRITE_OFF_NOTE).nullish() })
-const accepted = output({ matchId: id(), bankLineId: id(), paymentId: id().nullable(), recorded: z.boolean() })
+/** `supplierInvoice`: money out, what became of the supplier's invoice it names (payables/to-pay/paid-by-bank); null: it names none. */
+const accepted = output({ matchId: id(), bankLineId: id(), version: z.number().int(), paymentId: id().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(LINE_PAYS).nullable() })
 
 export const acceptMatchContract = defineContract({
   params: input({ matchId: z.string() }),
@@ -44,7 +46,7 @@ export const acceptManyContract = defineContract({
 export const reverseMatchContract = defineContract({
   params: input({ matchId: z.string() }),
   body: input({ version: z.number().int().min(1), reason: z.string().trim().min(1).max(500), periodLockOverride: periodLockOverride.optional() }),
-  response: { 200: output({ matchId: id(), bankLineId: id(), paymentId: id().nullable(), voided: z.boolean() }) },
+  response: { 200: output({ matchId: id(), bankLineId: id(), paymentId: id().nullable(), voided: z.boolean(), /** The supplier's invoice it paid is to pay again. */ unpaid: z.boolean() }) },
 })
 
 export const refreshSuggestionsContract = defineContract({

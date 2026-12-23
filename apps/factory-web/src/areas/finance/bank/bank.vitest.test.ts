@@ -5,12 +5,14 @@ import { MATCH_CONFIDENCES as DOMAIN_CONFIDENCES, MATCH_REASONS as DOMAIN_REASON
 import { WRITE_OFF_KINDS as DOMAIN_KINDS, WRITE_OFF_REASONS as DOMAIN_WRITE_OFF_REASONS, WRITE_OFF_REFUSALS as DOMAIN_WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { NUMBER_FORMATS as DOMAIN_NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { FIGURES_REFUSALS, LINE_STATES } from '@nexus/factory-domain/receivables-figures/figures'
+import { LINE_PAYS } from '@nexus/factory-domain/payables/to-pay/rules'
 import { ApiError } from '../../../lib/api/errors'
 import en from '../../../../messages/en/finance-bank.json'
 import itWords from '../../../../messages/it/finance-bank.json'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS, FORMAT_EXTENSIONS, IMPORT_REFUSALS, LINE_VERDICTS, MATCH_CONFIDENCES, MATCH_REASONS, NUMBER_FORMATS, STATEMENT_COLUMNS, STATEMENT_REFUSALS, WRITE_OFF_KINDS, WRITE_OFF_REASONS, WRITE_OFF_REFUSALS } from './api'
 import { F1_ANSWER, L_ASIDE, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLES, TO_MATCH } from './demo/fixtures'
 import {
+  acceptedPhrases,
   acceptHeld,
   addressOf,
   asidesOf,
@@ -28,6 +30,7 @@ import {
   mappingMissing,
   mappingOf,
   maskIban,
+  mayUndoAccepted,
   parseSignedAmount,
   pastedRows,
   reverseHeld,
@@ -230,5 +233,25 @@ describe('the CSV of the lines', () => {
     expect(withPrice).toContain('IT** **** **** 4101')
     expect(withPrice).not.toContain('IT00A0000000000000000004101')
     expect(linesCsv([L_SURE], false, words).split('\r\n')[0]).not.toContain('amount')
+  })
+})
+
+describe('what a press on the bank’s lines did', () => {
+  const answer = (recorded: boolean, supplierInvoice: 'PAID' | 'WAITS_YES' | 'AMOUNT' | 'NO_RIGHT' | 'PAID_BEFORE' | null = null) => ({ recorded, supplierInvoice })
+
+  it('is said with its numbers: customers, suppliers paid, and those that are not with why', () => {
+    expect(acceptedPhrases([answer(true), answer(true), answer(true), answer(false, 'PAID'), answer(false, 'PAID')])).toEqual([
+      { key: 'acceptedNow.customers', params: { count: 3 } },
+      { key: 'acceptedNow.PAID', params: { count: 2 } },
+    ])
+    expect(acceptedPhrases([answer(false, 'WAITS_YES'), answer(false, 'AMOUNT'), answer(false, 'NO_RIGHT'), answer(false, 'PAID_BEFORE'), answer(false)]).map((phrase) => phrase.key)).toEqual(['acceptedNow.WAITS_YES', 'acceptedNow.AMOUNT', 'acceptedNow.NO_RIGHT', 'acceptedNow.plain'])
+    for (const what of LINE_PAYS.filter((entry) => entry !== 'PAID_BEFORE')) for (const words of [en, itWords]) expect(Object.keys(words.acceptedNow), what).toContain(`${what}_other`)
+  })
+
+  it('has one way back for who may take all of it back', () => {
+    expect(mayUndoAccepted([answer(true), answer(false, 'PAID')], { void: true })).toBe(true)
+    expect(mayUndoAccepted([answer(true), answer(false, 'PAID')], { void: false })).toBe(false)
+    expect(mayUndoAccepted([answer(false, 'PAID')], { void: false })).toBe(true)
+    expect(mayUndoAccepted([], { void: true })).toBe(false)
   })
 })

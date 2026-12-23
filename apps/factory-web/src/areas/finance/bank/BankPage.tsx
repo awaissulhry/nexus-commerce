@@ -12,8 +12,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
 import { romeToday } from '../_shared/model'
 import { MoneyTop } from '../money/top/MoneyTop'
-import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, type BankAddress } from './model'
-import { putAway as backToMatch, type BankLine } from './api'
+import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, mayUndoAccepted, type BankAddress, type Phrase } from './model'
+import { putAway as backToMatch, reverseMatch, type Accepted, type BankLine } from './api'
 import { useFigures } from './use-figures'
 import { useImport } from './use-import'
 import { useLines } from './use-lines'
@@ -52,7 +52,20 @@ function Bank() {
   const today = romeToday()
   const go = (next: Partial<BankAddress>) => router.replace(bankHref(prefix, { ...address, ...next }), { scroll: false })
 
-  const lines = useLines(api, can, companyId, address, go)
+  /** Lines accepted, and one way back for all of them: a customer's payment is voided, a supplier's invoice is to pay again. */
+  const accepted = (answers: readonly Accepted[], said: readonly Phrase[]) => {
+    if (!mayUndoAccepted(answers, can)) return
+    doneWithUndo({
+      message: said.map((phrase) => t(phrase.key, phrase.params)).join(' '),
+      undo: async (key) => {
+        for (const [index, answer] of answers.entries()) await reverseMatch(api, { id: answer.matchId, version: answer.version }, t('acceptedNow.why'), undefined, `${key}:${index}`)
+      },
+      undone: t('acceptedNow.undone', { count: answers.length }),
+      refusal: () => t('acceptedNow.failed'),
+      onAnswer: () => void lines.reload(),
+    })
+  }
+  const lines = useLines(api, can, companyId, address, go, accepted)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const importing = useImport(api, can, companyId, address.importing, () => void lines.reload(), guard)
   const figures = useFigures(api, can, companyId, address, go, today, locale)
