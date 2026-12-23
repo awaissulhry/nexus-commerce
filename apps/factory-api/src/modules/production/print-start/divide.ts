@@ -25,10 +25,10 @@ export async function divideShared(tools: CommandTools, context: OfficeContext, 
   })
   const out: Divided[] = []
   for (const draft of drafts) {
-    // The row is locked, and who has it open sees that it changed. Read again behind the lock: another print may have divided it meanwhile.
-    const { number, sizes } = await tx.workOrder.update({ where: { id: draft.id }, data: { version: { increment: 1 } }, select: { number: true, sizes: { select: { id: true, quantity: true, salesOrderLineId: true, salesOrderLine: { select: { orderId: true } } } } } })
+    // The row is locked, and who has it open sees that it changed. Read again behind the lock: another print may have divided it meanwhile, or somebody released it.
+    const { number, status, sizes } = await tx.workOrder.update({ where: { id: draft.id }, data: { version: { increment: 1 } }, select: { number: true, status: true, sizes: { select: { id: true, quantity: true, salesOrderLineId: true, salesOrderLine: { select: { orderId: true } } } } } })
     const own = sizes.filter((cell) => cell.salesOrderLineId !== null && starts.has(cell.salesOrderLineId))
-    if (own.length === 0 || !sizes.some((cell) => cell.salesOrderLine && cell.salesOrderLine.orderId !== orderId)) continue
+    if (status !== 'DRAFT' || own.length === 0 || !sizes.some((cell) => cell.salesOrderLine && cell.salesOrderLine.orderId !== orderId)) continue
     const made = await splitWorkOrderInCommand(tools, context, draft.id, { cells: own.map((cell) => ({ cellId: cell.id, quantity: cell.quantity })) })
     out.push({ from: number, to: made.workOrder.number })
   }
