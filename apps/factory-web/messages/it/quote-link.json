@@ -10,7 +10,7 @@
     "yourRef": "Vostro riferimento",
     "version": "Versione",
     "versionValue": "Versione {revision} del {date}",
-    "validUntil": "Valido fino al",
+    "validUntil": "Valida fino al",
     "firm": "Offerta irrevocabile",
     "firmValue": "Non può essere revocata prima del {date} (c.c. art. 1329).",
     "delivery": "Data di consegna proposta",
@@ -72,7 +72,7 @@
     },
     "CANCELLED": {
       "title": "Questa offerta è stata ritirata",
-      "body": "{seller} l'ha ritirato. Scrivete loro se vi serve ancora un'offerta."
+      "body": "{seller} l'ha ritirata. Scrivete loro se vi serve ancora un'offerta."
     }
   },
   "newLink": {
