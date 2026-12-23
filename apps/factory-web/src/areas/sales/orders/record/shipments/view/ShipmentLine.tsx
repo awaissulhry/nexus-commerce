@@ -201,7 +201,7 @@ function NextButton({
   if (next.kind === 'ship')
     return (
       <Button size="sm" onClick={onShip}>
-        <Truck size={14} aria-hidden /> {t('line.ship')}
+        <Check size={14} aria-hidden /> {t('line.ship')}
       </Button>
     )
   if (next.kind === 'step')

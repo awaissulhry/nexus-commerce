@@ -95,7 +95,7 @@ export interface HoldView {
 }
 
 /** The Warehouse step a row's "Next: … ›" opens (the step stays in Warehouse: one path), or the holds that block it. */
-export type NextStep = { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'labels' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' }
+export type NextStep = { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' }
 
 export interface StateCell {
   readonly status: string
@@ -224,11 +224,7 @@ export function nextOf(row: ShipmentRow): NextStep | null {
   if ((row.holds ?? []).length > 0) return { kind: 'held' }
   // A Nexus shipment leaves with a DDT unless a person said it travels without one (B-OS-001 `ddtRequired`; absent: a DDT is needed).
   if (row.origin !== 'ELSEWHERE' && row.ddtRequired !== false && !row.ddt) return { kind: 'step', step: 'ddt', tab: 'documents' }
-  // A carrier's labels still to buy: a parcel without its number, the carrier not booked by hand (no typed number on it).
-  const parcels = row.parcels ?? null
-  const typedHere = row.tracking?.source === 'TYPED' || (parcels ?? []).some((parcel) => parcel.source === 'TYPED')
-  // Without a connection to a carrier nobody can buy one here: it leaves, and the carrier's own number is typed or scanned.
-  if (row.transportBy === 'CARRIER' && row.buysLabels !== false && parcels && !typedHere && parcels.some((parcel) => parcel.number === null)) return { kind: 'step', step: 'labels', tab: 'carrier' }
+  // The courier's label is no step before that: it can be bought on the shipment's page, and its number is typed or scanned later too.
   return { kind: 'step', step: 'hand', tab: 'carrier' }
 }
 

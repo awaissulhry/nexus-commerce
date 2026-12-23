@@ -27,7 +27,8 @@
     "SENDER": "Il nostro autista",
     "RECIPIENT": "La ritirano loro",
     "noNumber": "ancora nessun numero",
-    "track": "Segui"
+    "track": "Segui",
+    "sentOn": "Mandata avanti da {from} il {day}"
   },
   "papers": {
     "title": "Documenti",

@@ -34,6 +34,8 @@ import '../ready-to-ship.css'
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
 
 export interface ReadyToShipViewModel {
+  /** By shipment: papers of the law that stop it (./use-lacks). */
+  readonly lacks?: ReadonlyMap<string, number>
   /** What stands on top of the page: the packages customers ask for (areas/warehouse/packages, mounted by the page). */
   readonly top?: ReactNode
   /** How many pieces of an order a customer asked for in a package: they are promised already. */
@@ -348,6 +350,11 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
   const href = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`
   const send = model.send ?? model.plan
   const arrived = row.leg === 'AT_OUR_WAREHOUSE' || row.leg === 'SENT_ON'
+  /** On its way to the customer, from the factory or on from our warehouse: it can arrive. */
+  const canArrive = row.status === 'SHIPPED' && !!model.send && (row.leg === null || (row.leg === 'SENT_ON' && row.apart !== true))
+  const labelFirst = row.newLabelsMissing.length > 0 && !!model.pack
+  /** Papers of the law it can not leave without: said here, not only when "It left" is pressed. */
+  const lacks = row.status === 'PACKED' && row.paper !== 'MISSING' && !row.held ? (model.lacks?.get(row.id) ?? 0) : 0
   const title = [row.customer, row.pack ? (row.pack.seq === null ? t('ships.package') : t('ships.packageNo', { seq: row.pack.seq })) : null].filter(Boolean).join(' · ')
   // At most what the row's state asks: what is in it, who brings it, and the one day that counts.
   const small = [
@@ -365,7 +372,10 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
   const more: MenuItemDef[] = [
     { id: 'open', label: t('ships.openIt'), icon: <Package size={14} aria-hidden />, href },
     ...((row.status === 'PACKED' || row.status === 'SHIPPED') && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
+    ...(lacks > 0 && model.send ? [{ id: 'left', label: t('act.left'), icon: <Check size={14} aria-hidden />, onSelect: () => actions.onLeft?.([row]) }] : []),
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'back', label: t('ships.takeBackPaper'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+    // The button of the row is the new label then: that it arrived stands here.
+    ...(canArrive && labelFirst ? [{ id: 'delivered', label: t('ships.deliveredAct'), icon: <Check size={14} aria-hidden />, onSelect: () => actions.onDelivered?.(row.id) }] : []),
     ...(row.status === 'SHIPPED' && model.mayTakeBack ? [{ id: 'back', label: t('ships.takeBack'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
     ...(row.status === 'DELIVERED' && model.mayTakeBackArrival ? [{ id: 'back', label: t(row.fetched ? 'ships.takeBack' : 'ships.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
   ]
@@ -401,6 +411,10 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         <Tag tone="warning">
           <FileText size={12} aria-hidden /> {t('ships.noPaper')}
         </Tag>
+      ) : lacks > 0 ? (
+        <Tag tone="danger">
+          <FileText size={12} aria-hidden /> {t('ships.lacks', { count: lacks })}
+        </Tag>
       ) : row.status === 'PACKED' ? (
         <Tag tone="info">
           <Truck size={12} aria-hidden /> {t('ships.waitsDriver')}
@@ -421,6 +435,12 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         <Button size="sm" onClick={() => actions.onPack?.(row)}>
           <FileText size={14} aria-hidden /> {t('ships.makePaper')}
         </Button>
+      ) : lacks > 0 && model.send ? (
+        <Button size="sm" asChild>
+          <Link href={href}>
+            <FileText size={14} aria-hidden /> {t('ships.lacksWho')}
+          </Link>
+        </Button>
       ) : row.status === 'PACKED' && model.send ? (
         <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.([row])}>
           <Check size={14} aria-hidden /> {t('act.left')}
@@ -429,11 +449,11 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         <Button size="sm" onClick={() => actions.onArrived?.(row.id)}>
           <Check size={14} aria-hidden /> {t('ships.arrivedAct')}
         </Button>
-      ) : row.newLabelsMissing.length > 0 && model.pack ? (
+      ) : labelFirst ? (
         <Button size="sm" onClick={() => actions.onNewLabel?.(row)}>
           <Printer size={14} aria-hidden /> {t('ships.newLabelPrint')}
         </Button>
-      ) : row.status === 'SHIPPED' && model.send && row.leg === null ? (
+      ) : canArrive ? (
         <Button size="sm" onClick={() => actions.onDelivered?.(row.id)}>
           <Check size={14} aria-hidden /> {t('ships.deliveredAct')}
         </Button>

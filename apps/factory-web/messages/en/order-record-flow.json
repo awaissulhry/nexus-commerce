@@ -66,7 +66,7 @@
     "printReading": "We check what the print still needs…",
     "release": "Quality releases it: then it is ready to ship.",
     "shipmentDraft": "Shipment {number} is made: pack its box.",
-    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left.",
+    "shipmentPacked": "Shipment {number} is packed. When the driver has it, press “It left” under Shipments.",
     "printUnread": "We could not read what the print still needs. Open the print: it checks again before anything prints."
   },
   "warehouse": {

@@ -88,12 +88,13 @@ describe('the State cell', () => {
     expect(stateOf(row({ status: 'SHIPPED' }), null).tone).toBe('warning')
   })
 
-  it('Next ›, in Warehouse\'s own order: pack it · issue the DDT · buy the labels · hand it over (the step stays in Warehouse)', () => {
+  it('Next ›, in Warehouse\'s own order: pack it · issue the DDT · it left; the label of a courier holds nothing', () => {
     expect(nextOf(row({ status: 'DRAFT' }))).toEqual({ kind: 'step', step: 'pack', tab: 'lines' })
     expect(nextOf(row())).toEqual({ kind: 'step', step: 'ddt', tab: 'documents' })
     expect(nextOf(row({ ddtRequired: false }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
     const unlabelled = [{ id: 'p1', seq: 1, number: 'BRT-1', url: null, source: 'LABEL', live: true }, { id: 'p2', seq: 2, number: null, url: null, source: null, live: false }]
-    expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled }))).toEqual({ kind: 'step', step: 'labels', tab: 'carrier' })
+    // As on the page Shipping: the paper is made, so it can leave. The courier's number is bought, typed or scanned when somebody has it.
+    expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
     // A carrier booked by hand has no label to buy.
     expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled, tracking: { number: 'T-1', source: 'TYPED', parcels: [], live: false } }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
     // A factory without a connection to a carrier buys no label: the next step is that it leaves.
@@ -189,7 +190,7 @@ describe('F-OS-101: the tab\'s own words (order-shipments) exist in it and en', 
     ...['shipped', 'packed', 'draft', 'planned', 'back', 'ready', 'making', 'closed'].map((bucket) => `where.bucket.${bucket}`),
     ...['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED'].map((status) => `where.fact.on.${status}`),
     ...['DELIVERED', 'SHIPPED', 'RETURNED', 'PACKED', 'DRAFT', 'CANCELLED'].map((status) => `ships.answer.status.${status}`),
-    ...['pack', 'ddt', 'labels', 'hand'].map((step) => `ships.next.${step}`),
+    ...['pack', 'ddt', 'hand'].map((step) => `ships.next.${step}`),
     ...['pending', 'cancelled', 'feesOnly'].map((state) => `where.state.${state}`),
     // owb-ss-lm1d: the bar's parts (making says "Waits for the print" before the print)
     ...['ordered', 'delivered', 'shipped', 'atWarehouse', 'packed', 'draft', 'planned', 'back', 'ready', 'making', 'waits', 'closed'].map((part) => `where.part.${part}`),

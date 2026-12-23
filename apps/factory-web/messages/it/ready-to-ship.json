@@ -116,7 +116,10 @@
     },
     "newLabel_one": "La scatola {boxes} non ha la nuova etichetta",
     "newLabel_other": "Le scatole {boxes} non hanno la nuova etichetta",
-    "newLabelPrint": "Stampa la nuova etichetta"
+    "newLabelPrint": "Stampa la nuova etichetta",
+    "lacks_one": "manca {count} documento di legge",
+    "lacks_other": "mancano {count} documenti di legge",
+    "lacksWho": "Chi li fa…"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",

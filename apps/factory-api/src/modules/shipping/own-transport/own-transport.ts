@@ -41,7 +41,7 @@ import { ordersOfShipment } from '../shipments/orders-of'
 import { legOf } from '../warehouse-leg/store'
 // owr-ov-d (BLOCKS D48): delivered at our warehouse before Send on, with a reason (the override kit).
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { deliveredAtWarehouseCheck } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+import { deliveredAtWarehouseCheck, piecesNotArrivedCheck } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { passChecks } from '../../../platform/overrides/overrides'
 
 /**
@@ -448,7 +448,14 @@ export async function typeStatus(caller: CommandCaller, shipmentId: string, body
   checked(await caller.withClient((client) => factsOf(client, shipment)))
   // ── end B-OS-015 ──
   // owr-ov-d (BLOCKS D48): through our warehouse and not sent on yet — delivered there only as the warning, asked before anything is written.
-  const atWarehouse = async (db: Parameters<typeof legOf>[0]) => (moveOfStatus(body.status) === 'DELIVERED' && (await legOf(db, shipment.id))?.forwardedAt === null ? [deliveredAtWarehouseCheck()] : [])
+  // Pieces of it that left our warehouse on their own arrive by themselves: "delivered" of the whole is asked while one is still on its way.
+  const atWarehouse = async (db: Parameters<typeof legOf>[0]) => {
+    if (moveOfStatus(body.status) !== 'DELIVERED') return []
+    const leg = await legOf(db, shipment.id)
+    if (leg?.forwardedAt === null) return [deliveredAtWarehouseCheck()]
+    const open = leg ? await db.shipmentWarehousePart.count({ where: { shipmentId: shipment.id, takenBackAt: null, arrivedAt: null } }) : 0
+    return open > 0 ? [piecesNotArrivedCheck(open)] : []
+  }
   const unpassed = overrideOutcome(await caller.withClient((client) => atWarehouse(client)), body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   const { result } = await command(

@@ -154,7 +154,6 @@
     "next": {
       "pack": "Next: pack it ›",
       "ddt": "Next: issue the delivery note ›",
-      "labels": "Next: buy the labels ›",
       "hand": "Next: hand it over ›",
       "ddtMissing": {
         "legalName": "legal name",
@@ -555,7 +554,7 @@
     "open": "Open shipment {number}",
     "pack": "Pack it…",
     "plan": "Open the plan…",
-    "ship": "Ship it"
+    "ship": "It left"
   },
   "note": {
     "waits": "It waits at {place} for the customer’s label.",

@@ -17,7 +17,7 @@ export function LegBanner({ leg, status, acts, onAct, onNewLabel }: { leg: Leg; 
   const t = useT('ship-ways')
   const before = status === 'DRAFT' || status === 'PACKED'
   return (
-    <Banner tone="info" icon={<Warehouse size={18} aria-hidden />} title={t('leg.record.title', { place: leg.warehouse.city ? `${leg.warehouse.name}, ${leg.warehouse.city}` : leg.warehouse.name })}>
+    <Banner tone="info" icon={<Warehouse size={18} aria-hidden />} title={t(leg.state === 'SENT_ON' ? 'leg.record.sentOn' : 'leg.record.title', { place: leg.warehouse.city ? `${leg.warehouse.name}, ${leg.warehouse.city}` : leg.warehouse.name })}>
       {before ? <span>{t('leg.record.transfer')} </span> : null}
       <LegMarks leg={leg} status={status} acts={acts} onAct={onAct} {...(onNewLabel ? { onNewLabel } : {})} />
     </Banner>
