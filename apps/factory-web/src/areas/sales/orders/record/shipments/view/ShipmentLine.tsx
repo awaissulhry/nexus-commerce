@@ -11,6 +11,7 @@ import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { rowAnchor } from '../../dock/discuss'
 import type { RowAct } from '../doors'
 import type { NextAct, ShipLine, WarehouseNote } from '../look'
+import { ORDER_WARNING_WORD_KEYS } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { LegAct } from '../legs/model'
 import { shipmentHref, shipmentTabHref } from './hrefs'
 import { useShipSay } from './say'
@@ -135,6 +136,11 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
           {w('leg.paymentDue.body')}
         </Note>
       ) : null}
+      {(note?.asks ?? []).map((kind) => (
+        <Note key={kind} tone="warn" icon={<Landmark aria-hidden />} lead={w(ORDER_WARNING_WORD_KEYS[kind])}>
+          {w('leg.warningWhy')}
+        </Note>
+      ))}
       {note ? (
         // owr-s3-10 (prototype ship.js:162 `whNote`): `.note.info` with a check once the label is here, else `.note.warn` with the
         // hourglass; the bold sentence, then Send on as the design's small button inline after it (primary once the label is here).

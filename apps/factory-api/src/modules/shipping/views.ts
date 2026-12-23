@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORDER_WARNING_KINDS } from '@nexus/factory-domain/sales/warnings/kinds'
 import { id, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { TRANSPORT_EVIDENCE_STATUSES } from '@nexus/factory-domain/shipping/evidence/evidence'
@@ -144,6 +145,8 @@ export const shipmentSchema = output({
    * passed on). False once it left.
    */
   paymentDue: z.boolean().optional(),
+  /** What "It left" asks about it (sales/warnings/kinds): said before the press, passed with it. */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
 })
 
 export const oneShipment = output({ shipment: shipmentSchema })

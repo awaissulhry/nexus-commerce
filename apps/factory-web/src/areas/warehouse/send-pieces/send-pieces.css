@@ -71,3 +71,10 @@
 .fw-spc-back textarea {
   min-height: 4.5rem;
 }
+
+/* The address of a package: read, not chosen. */
+.fw-spc-to {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}

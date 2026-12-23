@@ -19,6 +19,7 @@ import {
   type PackPartState,
 } from '@nexus/factory-domain/shipping/broker-pack/rules'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
+import { forThisBorder } from '../warehouse-leg/way'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/outbound'
@@ -74,10 +75,10 @@ export interface PartRead {
 const pdfFile = async (db: CommandTx, id: string | null | undefined): Promise<FileRow | null> =>
   id ? db.storedFile.findFirst({ where: { id, status: 'AVAILABLE', contentType: 'application/pdf' }, select: FILE }) : null
 
-/** The newest version of a kind of the shipment, its file when available. */
-async function newestFile(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, kinds: readonly string[]): Promise<FileRow | null> {
-  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, number: shipment.number, kind: { in: [...kinds] as ('COMMERCIAL_INVOICE' | 'CN22' | 'CN23')[] } }, select: { fileId: true }, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }] })
-  return pdfFile(db, row?.fileId)
+/** The newest version of a kind for the border the goods cross now, its file when available; one made for another border is none. */
+async function newestFile(db: CommandTx, shipment: ShipmentHeader, kinds: readonly string[]): Promise<FileRow | null> {
+  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, number: shipment.number, kind: { in: [...kinds] as ('COMMERCIAL_INVOICE' | 'CN22' | 'CN23')[] } }, select: { createdAt: true, fileId: true }, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }] })
+  return row && (await forThisBorder(db, shipment))(row.createdAt) ? pdfFile(db, row.fileId) : null
 }
 
 /** The files of the shipment the office may add as papers of origin (AVAILABLE PDFs of the shipment and its company). */

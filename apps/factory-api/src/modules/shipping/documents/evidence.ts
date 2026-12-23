@@ -96,6 +96,11 @@ export interface PieceWay {
   readonly siteId: string
   readonly shipTo: unknown
 }
+/** The same, that left and stands. */
+interface SentPiece extends PieceWay {
+  readonly pieces: number
+  readonly sentAt: Date
+}
 
 /** Whether the shipment's sale needs the evidence (the order's VAT treatment, where it goes, the country it leaves). */
 async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId' | 'siteId' | 'shipTo' | 'shippedAt'>, piece?: PieceWay) {
@@ -112,8 +117,8 @@ async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'sale
 }
 
 /** Pieces of it that left our warehouse on their own and stand (../warehouse-parts), but one. */
-const piecesOnTheirWay = async (db: CommandTx, shipmentId: string, but?: string): Promise<PieceWay[]> =>
-  (await db.shipmentWarehousePart.findMany({ where: { shipmentId, takenBackAt: null, ...(but ? { id: { not: but } } : {}) }, select: { id: true, warehouseSiteId: true, shipTo: true }, orderBy: { seq: 'asc' } })).map((part) => ({ partId: part.id, siteId: part.warehouseSiteId, shipTo: part.shipTo }))
+const piecesOnTheirWay = async (db: CommandTx, shipmentId: string, but?: string): Promise<SentPiece[]> =>
+  (await db.shipmentWarehousePart.findMany({ where: { shipmentId, takenBackAt: null, ...(but ? { id: { not: but } } : {}) }, select: { id: true, warehouseSiteId: true, shipTo: true, pieces: true, sentAt: true }, orderBy: { seq: 'asc' } })).map((part) => ({ partId: part.id, siteId: part.warehouseSiteId, shipTo: part.shipTo, pieces: part.pieces, sentAt: part.sentAt }))
 
 /** Whether the shipment needs it, its own way first, then the way of pieces that left on their own; and the country it is about. */
 async function needOfAll(db: CommandTx, shipment: ShipmentHeader) {
@@ -126,13 +131,41 @@ async function needOfAll(db: CommandTx, shipment: ShipmentHeader) {
   return { ...own, country: countryOf(shipment.shipTo) }
 }
 
+/** A proof that was complete and is asked again because more goods went to another state of the EU. */
+interface AskedAgain {
+  /** When it was complete, and who said so: papers filed until then prove nothing of what left after it. */
+  readonly since: Date
+  readonly byId: string | null
+  /** The pieces it is asked again for; null: the rest of the shipment. */
+  readonly partId: string | null
+}
+async function askedAgainOf(db: CommandTx, shipmentId: string): Promise<AskedAgain | null> {
+  const last = await db.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipmentId, action: { in: ['shipping.evidenceAwaited', 'shipping.evidenceComplete', 'shipping.evidenceForgotten'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, before: true, after: true } })
+  if (last?.action !== 'shipping.evidenceAwaited') return null
+  const before = last.before as { transportEvidence?: string; completedAt?: string; completedById?: string | null } | null
+  if (before?.transportEvidence !== 'COMPLETE' || !before.completedAt) return null
+  return { since: new Date(before.completedAt), byId: before.completedById ?? null, partId: (last.after as { partId?: string } | null)?.partId ?? null }
+}
+/** The papers that count for what is asked now: all of them, or, asked again, those filed since it was complete. */
+const papersThatCount = (papers: readonly Paper[], again: AskedAgain | null): Paper[] => available(papers).filter((paper) => again === null || new Date(paper.createdAt).getTime() > again.since.getTime())
+
 /** The record's evidence part (also the answer of every write here). */
 export async function evidenceView(db: CommandTx, shipment: ShipmentHeader) {
   const row = await evidenceRow(db, shipment.id)
   const papers = await papersOf(db, shipment.id)
-  const kinds = available(papers).map((paper) => paper.kind)
+  const again = await askedAgainOf(db, shipment.id)
+  const kinds = papersThatCount(papers, again).map((paper) => paper.kind)
   const need = await needOfAll(db, shipment)
   const status = row.transportEvidence as TransportEvidenceStatus
+  // Pieces that went on their own and are not proven yet, by name: the page says of whom a paper is still to come.
+  const toProve: { partId: string; name: string | null; city: string | null; country: string | null; pieces: number; sentAt: string }[] = []
+  if (status === 'AWAITED' || status === 'PARTIAL')
+    for (const piece of await piecesOnTheirWay(db, shipment.id)) {
+      if (again !== null && piece.sentAt.getTime() <= again.since.getTime()) continue
+      if (!(await needOf(db, shipment, piece)).needed) continue
+      const place = piece.shipTo as { name?: unknown; city?: unknown } | null
+      toProve.push({ partId: piece.partId, name: typeof place?.name === 'string' ? place.name : null, city: typeof place?.city === 'string' ? place.city : null, country: countryOf(piece.shipTo), pieces: piece.pieces, sentAt: toUtcIso(piece.sentAt) })
+    }
   return {
     shipmentId: shipment.id,
     number: shipment.number,
@@ -145,6 +178,8 @@ export async function evidenceView(db: CommandTx, shipment: ShipmentHeader) {
     need: need.words,
     neededBySale: need.needed,
     toCountry: need.country,
+    toProve,
+    papersCountSince: again && status !== 'COMPLETE' ? toUtcIso(again.since) : null,
     onFile: kinds.length > 0 ? summary(kinds) : null,
     missing: missingWords(status, kinds),
     papers: papers.map((paper) => ({ ...paper, kindWords: evidenceKindWords(paper.kind) })),
@@ -160,12 +195,31 @@ function changed(tools: CommandTools, shipment: ShipmentHeader, from: TransportE
 
 /**
  * Inside the leaving command (after the shipment is SHIPPED), and when goods are sent on from our warehouse: AWAITED for a zero-rated intra-EU sale. Answers the
- * state it set, or null when the sale needs none. `piece`: asked of the way of some pieces that leave on their own.
+ * state it set, or null when the sale needs none. `piece`: asked of the way of some pieces that leave on their own. A proof that was complete
+ * is asked again: it proves nothing of goods that left after it.
  */
 export async function markAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader, piece?: PieceWay): Promise<TransportEvidenceStatus | null> {
   const need = await needOf(tools.tx, shipment, piece)
   if (!need.needed) return null
   const row = await evidenceRow(tools.tx, shipment.id)
+  if (row.transportEvidence === 'COMPLETE') {
+    // Complete was said of what had left until then. These goods left after it: their proof is still to come.
+    const papers = available(await papersOf(tools.tx, shipment.id)).length
+    const to = stateAfterReopen(papers)
+    await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: to, transportEvidenceAt: null, transportEvidenceById: null }, select: { id: true } })
+    const place = piece?.shipTo as { name?: unknown; city?: unknown } | null | undefined
+    tools.audit({
+      action: 'shipping.evidenceAwaited',
+      recordType: 'Shipment',
+      recordId: shipment.id,
+      companyId: shipment.companyId,
+      siteId: shipment.siteId,
+      before: { transportEvidence: 'COMPLETE', completedAt: row.transportEvidenceAt ? toUtcIso(row.transportEvidenceAt) : null, completedById: row.transportEvidenceById },
+      after: { transportEvidence: to, ...(piece ? { partId: piece.partId, city: typeof place?.city === 'string' ? place.city : null, country: countryOf(piece.shipTo) } : {}) },
+    })
+    changed(tools, shipment, 'COMPLETE', to, papers)
+    return to
+  }
   if (row.transportEvidence !== 'NOT_NEEDED') return null
   await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: 'AWAITED' }, select: { id: true } })
   tools.audit({ action: 'shipping.evidenceAwaited', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportEvidence: 'NOT_NEEDED' }, after: { ...(piece ? { partId: piece.partId } : {}), transportEvidence: 'AWAITED' }, reason: need.words })
@@ -179,6 +233,17 @@ export async function markAwaitedInCommand(tools: CommandTools, shipment: Shipme
  */
 export async function forgetAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader, partId: string): Promise<void> {
   const row = await evidenceRow(tools.tx, shipment.id)
+  const again = await askedAgainOf(tools.tx, shipment.id)
+  if (again && again.partId !== null && row.transportEvidence !== 'COMPLETE') {
+    // It was asked again only for pieces that all are here again (whichever of them came back last), and nothing was filed for them: what was
+    // complete is complete again.
+    if (again.byId === null || papersThatCount(await papersOf(tools.tx, shipment.id), again).length > 0) return
+    for (const piece of await piecesOnTheirWay(tools.tx, shipment.id, partId)) if (piece.sentAt.getTime() > again.since.getTime() && (await needOf(tools.tx, shipment, piece)).needed) return
+    await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: 'COMPLETE', transportEvidenceAt: again.since, transportEvidenceById: again.byId }, select: { id: true } })
+    tools.audit({ action: 'shipping.evidenceForgotten', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportEvidence: row.transportEvidence }, after: { transportEvidence: 'COMPLETE', partId } })
+    changed(tools, shipment, row.transportEvidence as TransportEvidenceStatus, 'COMPLETE', available(await papersOf(tools.tx, shipment.id)).length)
+    return
+  }
   if (row.transportEvidence !== 'AWAITED') return
   const last = await tools.tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.evidenceAwaited' }, orderBy: { at: 'desc' }, select: { after: true } })
   if (typeof (last?.after as { partId?: unknown } | null)?.partId !== 'string') return
@@ -270,7 +335,8 @@ export async function completeEvidence(caller: CommandCaller, shipmentId: string
   return onShipment(caller, shipment, { name: 'shipping.evidenceComplete', idempotencyKey, input: { shipmentId, ...body }, version: body.version }, async (tools, current) => {
     const row = await evidenceRow(tools.tx, current.id)
     const from = row.transportEvidence as TransportEvidenceStatus
-    const papers = available(await papersOf(tools.tx, current.id))
+    // Asked again for goods that left later: the papers of those before prove nothing of them.
+    const papers = papersThatCount(await papersOf(tools.tx, current.id), await askedAgainOf(tools.tx, current.id))
     const problems = completeProblems(from, papers.map((paper) => paper.kind))
     if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
     const note = body.note?.trim() ? body.note.trim() : row.transportEvidenceNote

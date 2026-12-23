@@ -116,6 +116,7 @@ async function byRuleOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'si
   const orders = await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, currency: true, netAmount: true } })
   const order = orders.find((row) => row.id === shipment.salesOrderId) ?? orders[0] ?? null
   const net = orders.filter((row) => row.currency === order?.currency).reduce((sum, row) => sum + row.netAmount, 0)
+  const toFollow = net > 0 ? 0 : await db.salesOrderLine.count({ where: { orderId: { in: orderIds }, priceToFollow: true, takenOut: false } })
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { incoterm: true } })
   const parcels = await db.parcel.count({ where: { shipmentId: shipment.id } })
   return freightByRule({
@@ -124,6 +125,7 @@ async function byRuleOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'si
     incoterm: party?.incoterm ?? null,
     orderCurrency: order?.currency ?? 'EUR',
     orderNet: net,
+    priceToFollow: toFollow > 0,
     parcels,
   })
 }

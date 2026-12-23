@@ -43,6 +43,10 @@ const evidenceView = output({
   neededBySale: z.boolean(),
   /** The country it is about: where the shipment goes, or a piece of it that left our warehouse on its own. */
   toCountry: z.string().nullable(),
+  /** Pieces that left our warehouse on their own to another state of the EU and are not proven yet. */
+  /** Asked again for goods that left later: papers filed until then prove nothing of them. */
+  papersCountSince: instant().nullable(),
+  toProve: z.array(output({ partId: id(), name: z.string().nullable(), city: z.string().nullable(), country: z.string().nullable(), pieces: z.number().int(), sentAt: instant() })),
   onFile: z.string().nullable(),
   missing: z.string().nullable(),
   papers: z.array(

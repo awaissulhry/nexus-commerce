@@ -8,6 +8,7 @@ import { failed, LOADING, ready, words, writeWords } from '../queue/shared/depth
 import { bookPickup, movePickup, pickupDraft, pickupsOfDay, type PickupRow } from '../pickup/api'
 import { dispatchAbilitiesOf } from '../pickup/dispatch'
 import { bookBody, formOf, formProblems, PICKUP_REFUSALS, type PickupDialogActions, type PickupDialogModel } from '../pickup/model'
+import { useLocale } from '../../../../lib/i18n/provider'
 import { closeDay, handOver, previewSheet, readEndOfDay } from './api'
 import { pickupable, pickupSite, type DispatchListActions, type DispatchListModel, type DispatchPick } from './list-model'
 import { DAY_SHEET_REFUSALS, handOverOf, handOverRefusal, startChosen, type EndOfDayActions, type EndOfDayModel, type HandOverModel, type HandOverOutcome } from './model'
@@ -23,6 +24,7 @@ import { DAY_SHEET_REFUSALS, handOverOf, handOverRefusal, startChosen, type EndO
 export function useDispatch({ siteId, today, prefix, onChanged }: { siteId: string | null; today: string; prefix: string; onChanged: () => void }): { model: DispatchListModel; actions: DispatchListActions } {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
   const can = useMemo(() => dispatchAbilitiesOf(session.permissions), [session.permissions])
   const [pickups, setPickups] = useState<DispatchListModel['pickups']>(null)
   const [pickup, setPickup] = useState<PickupDialogModel | null>(null)
@@ -239,7 +241,7 @@ export function useDispatch({ siteId, today, prefix, onChanged }: { siteId: stri
         forget(`ship:${row.id}`)
         outcomes.push({ id: row.id, number: row.number, state: 'done', words: words('handOver.why.done') })
       } catch (error) {
-        outcomes.push({ id: row.id, number: row.number, state: 'refused', words: handOverRefusal(error) })
+        outcomes.push({ id: row.id, number: row.number, state: 'refused', words: handOverRefusal(error, locale) })
       }
     }
     for (const entry of plan.skipped) outcomes.push({ id: entry.row.id, number: entry.row.number, state: 'skipped', words: entry.why })

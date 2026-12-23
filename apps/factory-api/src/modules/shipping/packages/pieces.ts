@@ -88,7 +88,8 @@ const STILL_HOLDS: Prisma.PackageWhereInput = {
         { shipments: { some: { status: { in: ['DRAFT', 'PACKED'] } } } },
         { shipments: { none: { status: { not: 'CANCELLED' } } }, lines: { some: { takenOutAt: null, place: 'FACTORY' } } },
         { lines: { some: { takenOutAt: null, answer: 'WAIT_UNTIL' } } },
-        { lines: { some: { takenOutAt: null, place: 'OUR_WAREHOUSE', warehouseShipment: { status: 'SHIPPED', warehouseLeg: { is: { forwardedAt: null } } } } } },
+        { lines: { some: { takenOutAt: null, place: 'OUR_WAREHOUSE', boxPieces: true, warehousePartId: null, answer: { not: 'LEFT_OUT' } } } },
+        { lines: { some: { takenOutAt: null, place: 'OUR_WAREHOUSE', boxPieces: false, warehouseShipment: { status: 'SHIPPED', warehouseLeg: { is: { forwardedAt: null } } } } } },
       ],
     },
   ],
@@ -259,41 +260,78 @@ export const freePieces = (pieces: CustomerPieces): OwnPiece[] =>
 
 // ---- goods in our warehouses ---------------------------------------------------------------------------------------------------------
 
-/** A shipment of the customer that lies in one of our warehouses: it goes on whole. */
+/** Pieces of a box that a package asks for and that are still there. */
+export interface AskedOfBox {
+  readonly packageId: string
+  readonly seq: number | null
+  readonly quantity: number
+}
+/** A shipment of the customer that lies in one of our warehouses: it goes on whole, or some pieces of it on their own. */
 export interface WarehouseBox {
   readonly shipmentId: string
   readonly placeName: string
   readonly placeCity: string | null
   readonly since: Date
   readonly labelSent: boolean
+  /** The package that asks for the whole of it. */
   readonly inPackage: { readonly packageId: string; readonly seq: number | null } | null
-  readonly lines: readonly (PieceRef & { readonly quantity: number })[]
+  /** Pieces of it left on their own: it never goes whole again. */
+  readonly partsLeft: boolean
+  /** What is still there, and which packages ask for how much of it. */
+  readonly lines: readonly (PieceRef & { readonly quantity: number; readonly asked: readonly AskedOfBox[] })[]
 }
+
+/** How many of a line are free for `own` (a package that is being changed; null: a new one). */
+export const freeInBox = (box: WarehouseBox, line: WarehouseBox['lines'][number], own: string | null = null): number =>
+  box.inPackage && box.inPackage.packageId !== own ? 0 : Math.max(0, line.quantity - line.asked.filter((entry) => entry.packageId !== own).reduce((sum, entry) => sum + entry.quantity, 0))
+/** What both doors say of one line of a box: how many may go on their own, and what other packages take of it. */
+export const boxShareOf = (box: WarehouseBox, line: WarehouseBox['lines'][number], own: string | null = null) => ({
+  salesOrderLineId: line.salesOrderLineId,
+  sizeKey: line.size,
+  free: freeInBox(box, line, own),
+  asked: line.asked.filter((entry) => entry.packageId !== own).map((entry) => ({ id: entry.packageId, seq: entry.seq, quantity: entry.quantity })),
+})
+/** Whether the whole box is free for `own`: nothing of it left, and no other package asks for any of it. */
+export const wholeIsFree = (box: WarehouseBox, own: string | null = null): boolean => !box.partsLeft && box.lines.every((line) => freeInBox(box, line, own) === line.quantity)
 
 const cityOf = (address: unknown): string | null => {
   const city = address !== null && typeof address === 'object' ? (address as Record<string, unknown>).city : null
   return typeof city === 'string' && city.trim() !== '' ? city.trim() : null
 }
 
-/** The customer's shipments that arrived at a warehouse of ours and were not sent on. */
+/** The customer's shipments that arrived at a warehouse of ours and were not sent on, with what is still there of each. */
 export async function warehouseBoxes(db: Reader, place: { readonly companyId: string; readonly partyId: string }, packages: readonly PackageRow[], only?: readonly string[]): Promise<WarehouseBox[]> {
   const legs = await db.shipmentWarehouseLeg.findMany({
-    where: { companyId: place.companyId, partyId: place.partyId, arrivedAt: { not: null }, forwardedAt: null, shipment: { status: 'SHIPPED', warehouseParts: { none: { takenBackAt: null } } /* pieces of it left on their own: it never goes whole again */, ...(only ? { id: { in: [...only] } } : {}) } },
-    select: { shipmentId: true, warehouseSiteId: true, arrivedAt: true, customerLabelFileId: true, shipment: { select: { lines: { select: { salesOrderLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } } } } },
+    where: { companyId: place.companyId, partyId: place.partyId, arrivedAt: { not: null }, forwardedAt: null, shipment: { status: 'SHIPPED', ...(only ? { id: { in: [...only] } } : {}) } },
+    select: { shipmentId: true, warehouseSiteId: true, arrivedAt: true, customerLabelFileId: true, shipment: { select: { lines: { select: { salesOrderLineId: true, size: true, quantity: true, warehousePartLines: { where: { part: { takenBackAt: null } }, select: { quantity: true } } }, orderBy: { id: 'asc' } } } } },
     orderBy: [{ arrivedAt: 'asc' }, { shipmentId: 'asc' }],
   })
   if (legs.length === 0) return []
   const sites = new Map((await db.site.findMany({ where: { id: { in: [...new Set(legs.map((leg) => leg.warehouseSiteId))] } }, select: { id: true, name: true, address: true } })).map((site) => [site.id, site]))
-  const asked = new Map<string, { packageId: string; seq: number | null }>()
-  for (const pack of packages) for (const line of pack.lines) if (line.warehouseShipmentId !== null && line.answer !== 'LEFT_OUT') asked.set(line.warehouseShipmentId, { packageId: pack.id, seq: pack.customerSeq })
-  return legs.map((leg) => {
+  const whole = new Map<string, { packageId: string; seq: number | null }>()
+  const some = new Map<string, AskedOfBox[]>()
+  for (const pack of packages)
+    for (const line of pack.lines) {
+      if (line.warehouseShipmentId === null || line.answer === 'LEFT_OUT' || line.warehousePartId !== null) continue
+      if (!line.boxPieces) whole.set(line.warehouseShipmentId, { packageId: pack.id, seq: pack.customerSeq })
+      else {
+        const key = `${line.warehouseShipmentId}|${pieceKey(line)}`
+        some.set(key, [...(some.get(key) ?? []), { packageId: pack.id, seq: pack.customerSeq, quantity: line.quantity }])
+      }
+    }
+  return legs.flatMap((leg) => {
     const site = sites.get(leg.warehouseSiteId)
-    const lines = new Map<string, PieceRef & { quantity: number }>()
+    const lines = new Map<string, PieceRef & { quantity: number; asked: readonly AskedOfBox[] }>()
+    let partsLeft = false
     for (const line of leg.shipment.lines) {
       const key = pieceKey(line)
-      lines.set(key, { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: (lines.get(key)?.quantity ?? 0) + line.quantity })
+      const gone = line.warehousePartLines.reduce((sum, part) => sum + part.quantity, 0)
+      partsLeft ||= gone > 0
+      if (line.quantity - gone <= 0) continue
+      lines.set(key, { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: (lines.get(key)?.quantity ?? 0) + line.quantity - gone, asked: some.get(`${leg.shipmentId}|${key}`) ?? [] })
     }
-    return { shipmentId: leg.shipmentId, placeName: site?.name ?? '', placeCity: cityOf(site?.address), since: leg.arrivedAt!, labelSent: leg.customerLabelFileId !== null, inPackage: asked.get(leg.shipmentId) ?? null, lines: [...lines.values()] }
+    if (lines.size === 0) return []
+    return [{ shipmentId: leg.shipmentId, placeName: site?.name ?? '', placeCity: cityOf(site?.address), since: leg.arrivedAt!, labelSent: leg.customerLabelFileId !== null, inPackage: whole.get(leg.shipmentId) ?? null, partsLeft, lines: [...lines.values()] }]
   })
 }
 

@@ -238,10 +238,14 @@ export function evidenceNeed(evidence: Pick<Evidence, 'status' | 'neededBySale' 
 }
 
 /** What is still missing, in words (null: nothing, or not needed). */
-export function evidenceMissing(evidence: Pick<Evidence, 'status' | 'papers'>): Phrase | null {
+/** The papers that count for what is asked now: asked again for goods that left later, only those filed since. */
+export const papersCounted = (evidence: Pick<Evidence, 'papers' | 'papersCountSince'>): Evidence['papers'] => evidence.papers.filter((paper) => !evidence.papersCountSince || paper.createdAt > evidence.papersCountSince)
+
+export function evidenceMissing(evidence: Pick<Evidence, 'status' | 'papers' | 'papersCountSince'>): Phrase | null {
   if (evidence.status === 'NOT_NEEDED' || evidence.status === 'COMPLETE') return null
-  const kinds = available(evidence.papers).map((paper) => paper.kind)
-  if (evidenceEnough(evidence.papers)) return phrase('evidence.missing.check')
+  const counted = papersCounted(evidence)
+  const kinds = available(counted).map((paper) => paper.kind)
+  if (evidenceEnough(counted)) return phrase('evidence.missing.check')
   if (kinds.length === 0) return phrase('evidence.missing.none')
   if (!kinds.some((kind) => TRANSPORT_DOCUMENTS.includes(kind))) return phrase('evidence.missing.transport', { count: kinds.length })
   return phrase('evidence.missing.second', { count: kinds.length })
@@ -255,13 +259,13 @@ export interface EvidenceHelds {
   need: Phrase | null
 }
 
-export function evidenceHelds(evidence: Pick<Evidence, 'status' | 'papers'>, shipment: Pick<Shipment, 'status'>, can: Pick<ShippingAbilities, 'evidence' | 'uploadFiles'>): EvidenceHelds {
+export function evidenceHelds(evidence: Pick<Evidence, 'status' | 'papers' | 'papersCountSince'>, shipment: Pick<Shipment, 'status'>, can: Pick<ShippingAbilities, 'evidence' | 'uploadFiles'>): EvidenceHelds {
   const left = hasLeft(shipment.status)
   const none = !can.evidence ? phrase('held.noEvidence') : null
   const papers = available(evidence.papers).length
   return {
     file: none ?? (!can.uploadFiles ? phrase('held.noUpload') : !left ? phrase('held.evidenceNotLeft') : evidence.status === 'NOT_NEEDED' ? phrase('held.evidenceNotNeeded') : null),
-    complete: none ?? (evidence.status === 'COMPLETE' ? phrase('held.evidenceComplete') : evidence.status === 'NOT_NEEDED' ? phrase('held.evidenceNotNeeded') : !evidenceEnough(evidence.papers) ? phrase('held.evidenceShort') : null),
+    complete: none ?? (evidence.status === 'COMPLETE' ? phrase('held.evidenceComplete') : evidence.status === 'NOT_NEEDED' ? phrase('held.evidenceNotNeeded') : !evidenceEnough(papersCounted(evidence)) ? phrase('held.evidenceShort') : null),
     reopen: none ?? (evidence.status !== 'COMPLETE' ? phrase('held.evidenceOpen') : null),
     need: none ?? (!left ? phrase('held.evidenceNotLeft') : evidence.status === 'COMPLETE' ? phrase('held.evidenceReopenFirst') : evidence.status !== 'NOT_NEEDED' && papers > 0 ? phrase('held.evidencePapers', { count: papers }) : null),
   }

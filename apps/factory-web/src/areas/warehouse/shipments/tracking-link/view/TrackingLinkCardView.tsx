@@ -1,5 +1,6 @@
 'use client'
 
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import type { FormEvent } from 'react'
 import { Copy, Link2, MapPinned, Send } from 'lucide-react'
 import { Banner, Card, Field, SummaryTable } from '@nexus/ui/components'
@@ -81,6 +82,7 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
         ) : (
           <p className="fw-stl-hint">{t('noRecipients')}</p>
         )}
+        <MailNowLine hand="link" />
         <div className="fw-stl-actions">
           <Button size="sm" variant="secondary" heldReason={makeHeld ? t(makeHeld) : null} onClick={() => actions?.onCopy?.()}>
             <Link2 size={14} aria-hidden /> {t('copyLink')}
