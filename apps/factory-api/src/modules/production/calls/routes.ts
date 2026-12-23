@@ -21,7 +21,7 @@ import {
   seenContract,
   sendContract,
   solveContract,
-  stationCancelContract,
+  samePersonContract, callAgainForContract, stationCancelContract,
   stationSolveContract,
   stationStateContract,
   updateTypeContract,
@@ -29,6 +29,8 @@ import {
 import { deviceHurtContract, deviceHurtMistakeContract, deviceHurtPlaceContract, deviceHurtSendContract } from './contract'
 import { deviceHurt, placeOfDeviceCall, sendHurtFromDevice, takeBackDeviceCall } from './device-call'
 import { callsForMe } from './heard'
+import { ownClosedHurt, ownHurtCalls } from './own-hurt'
+import { callAgainFor, samePerson } from './same'
 import { callAlone, comeAlone } from './phone-ring/come'
 import { phoneAloneContract, phoneComeContract, phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
 import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './phone-ring/phone'
@@ -72,7 +74,10 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))
 
-  app.get('/production/calls/for-me', { schema: forMeContract }, async (request) => callsForMe(request))
+  app.get('/production/calls/for-me', { schema: forMeContract }, async (request) => {
+    const [heard, own] = await Promise.all([callsForMe(request), ownHurtCalls(request)])
+    return { ...heard, own, ownClosed: own.length > 0 ? null : await ownClosedHurt(request) }
+  })
 
   app.post('/production/calls/station', { schema: sendContract }, async (request, reply) => {
     const answer = await sendCall(request, request.body)
@@ -84,6 +89,10 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/station/:callId/solve', { schema: stationSolveContract }, async (request) => closeAtStation(request, request.params.callId, 'SOLVED', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/station/:callId/cancel', { schema: stationCancelContract }, async (request) => closeAtStation(request, request.params.callId, 'CANCELLED', request.body, idempotencyKeyFrom(request)))
+
+  app.post('/production/calls/station/:callId/same', { schema: samePersonContract }, async (request) => samePerson(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/production/calls/station/:callId/again', { schema: callAgainForContract }, async (request) => callAgainFor(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
 
   // ---- the alarm on a phone that sleeps ----
   app.get('/production/calls/phone', { schema: phoneContract }, async (request) => phoneState(request))

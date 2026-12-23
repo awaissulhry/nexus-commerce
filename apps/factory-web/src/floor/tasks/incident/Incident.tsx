@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { saysOwnCall } from '../../frame/view/FloorFrameView'
+import { useSamePerson } from '../../calls/same'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -13,7 +15,6 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
-import { standHere } from '../../frame/phone-head'
 import { siteNumberOf } from '../../frame/site-number'
 import { numberHere } from '../help/kept'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
@@ -74,6 +75,7 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 /** While a person hurt waits, how it stands is read again this often. */
+const NO_CALLS: HelpStation['open'] = []
 const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
@@ -379,9 +381,9 @@ export function FloorIncident() {
     void readAll().then((read) => (read ? setReadSince(helpSent.clientEventId) : undefined))
   }, [helpSent, queueSnapshot, online, readAll])
 
-  const callHelp = async () => {
+  const callHelp = async (another = false) => {
     setHelpFailed(false)
-    const pressed = await pressHurt({ api, queue, waiting: hurtQueued })
+    const pressed = await pressHurt({ api, queue, waiting: hurtQueued, another })
     feedback(pressed.kind === 'failed' ? 'error' : 'success')
     bringIntoView(HURT_STATE_ID)
     if (pressed.kind === 'kept') return setHelpSent({ clientEventId: pressed.clientEventId })
@@ -392,6 +394,9 @@ export function FloorIncident() {
   /** The open call this page speaks of. */
   const openHurt = () => hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
 
+  // Two open calls: the newer one asks if it is the same person (calls/same.ts). After an answer the page speaks of the one that stays.
+  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: helpButton.kind === 'open' ? (openHurt()?.id ?? null) : null, online, reread: readAll, onShow: () => setHelpSent(null) })
+
   /** Where the person is, told on the call that is out already: a failure only says to tap again. */
   const sayPlace = async (departmentId: string) => {
     const call = openHurt()
@@ -400,7 +405,6 @@ export function FloorIncident() {
     const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
     if (!answer.ok && ended(answer.problem)) return
     feedback(answer.ok ? 'success' : 'error')
-    if (answer.ok && me?.device.mode === 'PHONE') void standHere(api, me.worker.id, departmentId)
     if (answer.ok) await readAll()
     setPlacing(answer.ok ? null : 'failed')
     if (answer.ok) bringIntoView(HURT_STATE_ID)
@@ -560,6 +564,8 @@ export function FloorIncident() {
         return setCurrent(startReport(null))
       case 'callHelp':
         return void callHelp()
+      case 'callAnother':
+        return void callHelp(true)
       case 'hurtMistake':
         return void takeBack()
       case 'hurtPlace':
@@ -583,6 +589,7 @@ export function FloorIncident() {
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
     help: helpButton,
+    same,
     departments,
     stoodAt: help?.stoodAt ?? null,
     online,
@@ -601,5 +608,5 @@ export function FloorIncident() {
       break
   }
 
-  return <IncidentView model={{ frame, online, step, emergency }} onAction={onAction} onFrame={onFrame} />
+  return <IncidentView model={{ frame: saysOwnCall(frame, helpButton.kind === 'open' ? (openHurt()?.id ?? null) : null), online, step, emergency }} onAction={onAction} onFrame={onFrame} />
 }

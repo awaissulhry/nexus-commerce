@@ -10,7 +10,7 @@ import { phoneHead } from './phone-head'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, undoShownOn } from './phone-nav'
 import { DEPARTMENT_TONES } from '../../lib/department/model'
 import { BasketScanView } from '../scan/view/BasketScanView'
-import { FloorFrameView } from './view/FloorFrameView'
+import { FloorFrameView, saysOwnCall } from './view/FloorFrameView'
 
 /**
  * owb-fl-lm1 (look match; P/floor.js floorApp) — the phone's floor frame: which pages the bar holds for a worker and a team leader (owr-s5-3:
@@ -94,6 +94,41 @@ describe('the head and the bar drawn', () => {
   const frame = (path: string, leader = false) => ({ ...signedInFrame('tile.baskets'), phone: { nav: phoneNavOf({ leader, onChain: false, path, from: null }), person: 'w-1' } })
   const draw = (locale: (typeof LOCALES)[number], model = frame('/floor')) =>
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
+
+  it('their own call for a person hurt is on every page until it is closed: who has it, who comes, who is there; one tap opens it', () => {
+    const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
+    expect(app).toMatch(/case 'call-own':\s*followCall\(action\.callId\)\s*return router\.push\(HELP\)/)
+    const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-chat', 'floor-calls', 'floor-tasks']) }
+    const sentAt = new Date(Date.now() - 3 * 60_000).toISOString()
+    const own = { id: 'c-1', status: 'SENT' as const, sentAt, place: 'SEW-01 · Sewing 1', heard: { at: 'FLOOR' as const, now: true, names: ['Tilde Demo'] }, seenBy: null, comers: [] }
+    const tilde = (here: string | null) => [{ by: { kind: 'WORKER' as const, name: 'Tilde Demo' }, at: sentAt, here }]
+    const at = (path: string, call: object | null, says = false, second: object | null = null) => {
+      const nav = phoneNavOf({ leader: true, onChain: false, path, from: null, chat: 0 })
+      const model = { ...signedInFrame('tile.baskets'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: [...(call ? [{ ...own, ...call }] : []), ...(second ? [{ ...own, ...second }] : [])] }, phone: { nav, person: 'w-1' } }
+      return renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: says ? saysOwnCall(model, 'c-1') : model }, 'the page itself'))).replace(/<!-- -->/g, '')
+    }
+    for (const path of ['/floor', '/floor/chat', '/floor/scan', '/floor/me', '/floor/board', '/floor/help']) {
+      expect(at(path, {}), path).toMatch(/<button[^>]*>[^]*Help is called\. 3 min ago[^]*Sent to Tilde Demo[^]*<\/button>[^]*the page itself/)
+      expect(at(path, null), path).not.toContain('Help is called')
+    }
+    expect(at('/floor', { comers: tilde(null) })).toContain('Tilde Demo is coming, since 3 min. Not there yet.')
+    expect(at('/floor', { comers: tilde(sentAt) })).toMatch(/data-tone="success"[^]*Tilde Demo is there\./)
+    // Somebody else closed it: never silence.
+    const nav = phoneNavOf({ leader: false, onChain: false, path: '/floor/me', from: null })
+    const over = { ...signedInFrame('tile.me'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: [], ownClosed: { id: 'c-1', by: 'OFFICE' as const } }, phone: { nav, person: 'w-1' } }
+    expect(renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: over }, 'the page itself')))).toMatch(/data-tone="danger"[^]*The office closed this call\.[^]*Still hurt\? Press again\.[^]*the page itself/)
+    // A call that names nobody, on a tablet of many: who is signed in now gets its card, and no line of the same call beside it.
+    const twice = { ...signedInFrame('tile.me'), calls: { list: [{ id: 'c-1', status: 'SENT', type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, group: null, hurt: true, place: { told: 'STATION', name: 'SEW-01', maybe: null }, basket: null, note: null, by: null, device: null, sentAt, escalated: false, mine: false, here: false, comers: [], rung: 0, again: false, before: null, closed: null }], sent: {}, cards: {}, number: '1122', unsent: null, own: [own, { ...own, id: 'c-2' }], ownClosed: null }, phone: { nav, person: 'w-1' } } as unknown as Parameters<typeof FloorFrameView>[0]['frame']
+    const drawn = renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: twice }, 'the page itself')))
+    expect(drawn.match(/Help is called/g)).toHaveLength(1)
+    expect(drawn.match(/class="fw-call"/g)).toHaveLength(1)
+    // Nobody has it: never a comfort.
+    expect(at('/floor', { heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now/)
+    // The page that shows the call itself does not say it twice; another one of theirs stays, and with two of them each says its place.
+    expect(at('/floor/help', {}, true)).not.toContain('Help is called')
+    expect(at('/floor/help', { id: 'c-2' }, true)).toContain('Help is called')
+    expect(at('/floor', {}, false, { id: 'c-2', place: 'Packing' })).toMatch(/SEW-01 · Sewing 1: Sent to Tilde Demo[^]*Packing: Sent to Tilde Demo/)
+  })
 
   it('their own call for a person hurt that the office has not yet is said on every page, first, also when nobody else calls them', () => {
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')

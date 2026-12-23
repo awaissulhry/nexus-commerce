@@ -62,7 +62,9 @@
     "noMistake": "No, serve aiuto",
     "yesMistake": "Sì, per sbaglio",
     "another": "C’è un altro ferito: chiama anche per lui",
-    "rests": "Un momento: l’ultima chiamata è appena partita."
+    "rests": "Un momento: l’ultima chiamata è appena partita.",
+    "closed": "La chiamata è stata chiusa",
+    "where": "Aiuto chiamato. Dove?"
   },
   "notSent": {
     "title": "NON ANCORA INVIATO",
@@ -113,5 +115,23 @@
     "comesSomeone": "Qualcuno sta arrivando.",
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
     "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza."
+  },
+  "otherCall": "Un’altra chiamata: {place}, {ago}. Forse è la stessa persona.",
+  "same": {
+    "from": "Hai già chiamato, da {place}: {ago}.",
+    "before": "Hai già chiamato: {ago}.",
+    "fromHere": "Hai già chiamato da qui: {ago}.",
+    "where": "Dov’è la persona ferita?",
+    "one": "È la stessa persona?",
+    "hereNow": "Ora è qui",
+    "stillThere": "È ancora a {place}",
+    "stillBefore": "È dove ho chiamato prima",
+    "yes": "Sì, la stessa persona",
+    "another": "È un’altra persona",
+    "somebody": "Qualcuno è con una persona ferita a {place}. Le due chiamate restano.",
+    "again": "Non è giusto: chiama di nuovo per {place}",
+    "againBefore": "Non è giusto: chiama di nuovo per il primo posto",
+    "offline": "Nessuna rete: dillo quando torna la rete. Le due chiamate restano.",
+    "busy": "Un momento."
   }
 }

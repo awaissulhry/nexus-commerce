@@ -45,10 +45,13 @@ describe('where a call for help comes from when its sender does not stand at the
     expect(toldPlaceOf(call, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
     expect(toldPlaceOf({ ...call, basket: 'B-0431' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
     // Called again from a phone whose department was picked before: both places are said.
-    expect(toldPlaceOf({ ...call, place: 'Stitching' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01 · called again from a phone: maybe near Stitching' })
+    expect(toldPlaceOf({ ...call, place: null, callerPlace: 'Stitching' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01 · who called is near Stitching now' })
+    // From no station, or not said yet: the same, and never in the place of the place.
+    expect(toldPlaceOf({ ...call, standsElsewhere: true, place: 'Packing', callerPlace: 'Stitching' }, 'en')).toEqual({ told: 'NEAR', label: 'Packing · who called is near Stitching now' })
+    expect(toldPlaceOf({ ...call, standsElsewhere: true, place: null, callerPlace: 'Stitching' }, 'en').label).toBe('Place not known · who called is near Stitching now')
     for (const locale of READER_LOCALES) expect(stationShown('SEW-01', 'Packing', locale), locale).toMatch(/^SEW-01 · [^{]*Packing/)
     expect(stationShown('SEW-01', null, 'it')).toBe('SEW-01')
-    expect([maybeShown('Stitching', 'en'), maybeShown(null, 'en')]).toEqual(['Called again from a phone: maybe near Stitching', null])
+    expect([maybeShown('Stitching', 'en'), maybeShown(null, 'en')]).toEqual(['Who called is near Stitching now', null])
     expect(toldPlaceOf({ ...away, place: 'Cutting' }, 'en')).toEqual({ told: 'NEAR', label: 'Cutting' })
     expect(toldPlaceOf(away, 'en')).toEqual({ told: 'UNKNOWN', label: 'Place not known' })
     expect(toldPlaceOf({ ...away, basket: 'B-0431' }, 'en')).toEqual({ told: 'BASKET', label: 'B-0431' })

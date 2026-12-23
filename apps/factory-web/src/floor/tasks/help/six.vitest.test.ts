@@ -72,7 +72,7 @@ describe('what each picture sends', () => {
 
 describe('the window', () => {
   const offer = helpOffer(USUAL, { onBasket: false })
-  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onDanger: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
+  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], online: true, stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onDanger: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
 
   it('"Someone is hurt" stands before every picture, and also where the site has no calls at all', () => {
     const html = view('en')
@@ -105,7 +105,7 @@ describe('it fits one look on a phone (390 × 844)', () => {
     const floor = css('../../floor.css')
     expect(floor).toMatch(/@container nds-floor-frame \(max-width: 479\.98px\) \{[\s\S]*?--nds-density-target-gap: var\(--nds-density-gap\);/)
     expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) \.nds-floor-btn-label \{\s*min-width: min-content;\s*overflow-wrap: break-word;\s*hyphens: manual;/)
-    expect(floor).toMatch(/\.nds-floor-frame \.nds-floor-tile-label \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
+    expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) :is\(\.nds-floor-tile-label, \.nds-floor-reason-label\) \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
   })
 })
 

@@ -1,9 +1,9 @@
 'use client'
 
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Ambulance, BellRing, Check, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react'
-import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
+import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
 import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
+import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
@@ -11,10 +11,13 @@ import { formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
-import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
+import { AnotherPerson } from '../../../calls/view/AnotherPerson'
+import { AskMistake } from '../../../calls/view/AskMistake'
 import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
+import { SamePerson } from '../../../calls/view/SamePerson'
+import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -58,6 +61,8 @@ export interface EmergencyModel {
   /** Read earlier, shown from this tablet's memory. */
   readonly asOf?: string | null
   readonly help: HelpButton
+  /** Their two open calls: is it one person? */
+  readonly same?: SamePersonModel | null
   /** The places to tap once the call is out. */
   readonly departments?: readonly Department[]
   /** Where they stood last and have not said today. */
@@ -65,7 +70,7 @@ export interface EmergencyModel {
   readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'callAnother' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
@@ -131,7 +136,6 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
   const tb = useT('floor-help2')
   const tc = useT('floor-calls')
   const { help } = model
-  const [mistake, setMistake] = useState(false)
   const sendButton = (label: string, busy = false) => (
     <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
       {t('emergency.helpCall', { call: label })}
@@ -184,40 +188,18 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           </p>
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
-          {help.place ? <WhereAreYou departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
+          {help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
+          {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
+          {model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
           {help.status === 'ON_THE_WAY' ? null : (
-            <FloorButton size="md" variant="quiet" icon={<X />} aria-haspopup="dialog" onClick={() => setMistake(true)}>
-              {tb('card.mistake')}
-            </FloorButton>
+            <AskMistake label={tb('card.mistake')} onYes={() => onAction({ type: 'hurtMistake' })} />
           )}
-          {/* A person hurt is never silenced by one press: taking the call back asks first. */}
-          <Modal open={mistake} onClose={() => setMistake(false)} title={th('cancel.title')} size="sm" className="fw-floor-dialog">
-            <div className="fw-floor-dialog-body">
-              <p className="fw-floor-dialog-line">{th('cancel.nobody')}</p>
-              <div className="fw-floor-dialog-actions">
-                <FloorButton
-                  size="lg"
-                  variant="danger"
-                  icon={<X />}
-                  onClick={() => {
-                    setMistake(false)
-                    onAction({ type: 'hurtMistake' })
-                  }}
-                >
-                  {th('cancel.confirm')}
-                </FloorButton>
-                <FloorButton size="lg" variant="primary" icon={<Check />} autoFocus onClick={() => setMistake(false)}>
-                  {th('cancel.keep')}
-                </FloorButton>
-              </div>
-            </div>
-          </Modal>
         </div>
       )
   }

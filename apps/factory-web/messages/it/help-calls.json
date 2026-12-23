@@ -69,7 +69,7 @@
     "SOLVED": "Risolta",
     "CANCELLED": "Annullata",
     "LAPSED": "Chiusa da nessuno",
-    "MOVED": "Chiamata di nuovo da un altro posto"
+    "MOVED": "La stessa persona di un’altra chiamata"
   },
   "chart": {
     "title": "Chiamate per ora · {site}",
