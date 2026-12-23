@@ -133,9 +133,9 @@ describe('a claim of broken goods beside the full invoice', () => {
       [accounting.supplierInvoiceId, credit, NET, GROSS, people.lucia],
     )
     const read = await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)
-    expect(read).toEqual({ beside: [], may: true, kept: [], mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true, kept: null }] })
+    expect(read).toEqual({ beside: [], may: true, kept: [], mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true, saidNo: false, kept: null }], tied: null, ask: { claims: [{ id: sourcing.claimId, number: 'SEED-CLM-0001' }], who: expect.any(Array) } })
     // Who may not say it reads the claim and has no press; without the right to purchasing they read none.
-    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [], kept: [] })
+    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [], kept: [], tied: null, ask: { claims: [{ id: sourcing.claimId, number: 'SEED-CLM-0001' }], who: expect.any(Array) } })
     const settled = await ok('franco', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: sourcing.claimId })
     expect(settled).toMatchObject({ claimClosed: true, claim: { status: 'CLOSED' }, invoice: { status: 'APPROVED' } })
     await ring()
