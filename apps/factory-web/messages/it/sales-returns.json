@@ -194,7 +194,8 @@
       "which": "Riga {seq}: dire prima quale capo è. Poi può andare a magazzino o essere accreditata.",
       "place": "Riga {seq}: dire in quale posto va la merce.",
       "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crearlo in Magazzino › Ubicazioni, o decidere in un altro modo.",
-      "look": "Riga {seq}: un capo di protezione. Valutarlo «Nessun difetto», o dire perché torna a magazzino."
+      "look": "Riga {seq}: un capo di protezione. Valutarlo «Nessun difetto», o dire perché torna a magazzino.",
+      "cause": "Riga {seq}: un capo di protezione. Dire prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
@@ -313,7 +314,8 @@
     "nothingNew": "Ancora niente di nuovo",
     "oneForAll": "{count} pezzi, una valutazione per tutti.",
     "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
-    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra."
+    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra.",
+    "causeAsked": "Un capo di protezione: dire che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato."
   },
   "held": {
     "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
@@ -418,7 +420,8 @@
     "safety": "Un DPI con un difetto: torna sul mercato solo dopo un controllo di sicurezza (riparazione, quarantena o rottamazione).",
     "stockMoved": "{quantity} in {place}",
     "suggested": "Esito suggerito",
-    "change": "Cambia la valutazione…"
+    "change": "Cambia la valutazione…",
+    "safetyOut": "Non ha niente che non va? Cambiare la valutazione: causa «Nessun difetto»."
   },
   "intake": {
     "addPhotos": "Aggiungi foto",

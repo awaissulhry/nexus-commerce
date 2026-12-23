@@ -73,6 +73,7 @@ describe('back unchanged after inspection (SAL-355)', () => {
     expect(sendBackHeld(back({ disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK' }))).toBe('Line 10 is decided otherwise.')
     expect(sendBackHeld(back({ onDdt: 'DDT-1' }))).toBe('Line 10 travels back with DDT DDT-1 already.')
     expect(sendBackHeld(back({ safety: true }))).toMatch(/safety check/)
+    expect(sendBackHeld(back({ noCause: true }))).toMatch(/^Line 10: A protective garment: say first what was found/)
     expect(sendBackLinesOf([back(), back({ id: 'b', seq: 20, received: 0 })]).map((entry) => entry.id)).toEqual(['a'])
   })
 })

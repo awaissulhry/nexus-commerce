@@ -3,6 +3,7 @@
 import { useId, useState } from 'react'
 import { Field } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { notLooked } from '@nexus/factory-domain/sales/returns/rules'
 import type { ReturnableLine, ReturnLine } from '../../api'
 import { asksWhy, EMPTY_DECISION, returnableKey } from '../../model'
 import type { RmaActions, RmaModel } from '../../view-model'
@@ -142,7 +143,7 @@ function Why({ line, model, actions }: { line: ReturnLine; model: RmaModel; acti
   const t = useWords()
   const id = useId()
   return (
-    <Field label={t('decide.why')} hint={t(line.ppe ? 'decide.whyLook' : 'decide.whyHint')} required htmlFor={id}>
+    <Field label={t('decide.why')} hint={t(notLooked(line) ? 'decide.whyLook' : 'decide.whyHint')} required htmlFor={id}>
       <Input id={id} value={model.decisions[line.id]?.why ?? ''} maxLength={500} onChange={(event) => actions?.onDecision?.(line.id, { why: event.target.value })} />
     </Field>
   )

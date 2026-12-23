@@ -194,7 +194,8 @@
       "which": "Line {seq}: say first which garment it is. Then it can go into stock or be credited.",
       "place": "Line {seq}: say in which place the goods go.",
       "noPlace": "Line {seq}: this site has no place for these goods yet. Make one in Warehouse › Locations, or decide another way.",
-      "look": "Line {seq}: a protective garment. Grade it “No fault found”, or say why it goes back into stock."
+      "look": "Line {seq}: a protective garment. Grade it “No fault found”, or say why it goes back into stock.",
+      "cause": "Line {seq}: a protective garment. Say first what was found: “Change the grade…”, then “No fault found”, “Normal wear” or another cause."
     },
     "repairNext": "After the decision, make the repair order from this line.",
     "why": "Why does it go back into stock all the same?",
@@ -313,7 +314,8 @@
     "nothingNew": "Nothing new yet",
     "oneForAll": "{count} pieces, one grade for all of them.",
     "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
-    "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more."
+    "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
+    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market."
   },
   "held": {
     "rejectInstead": "Say no with Reject: the customer reads why.",
@@ -418,7 +420,8 @@
     "safety": "A protective garment with a fault: it goes back on the market only after a safety check (repair, quarantine or scrap).",
     "stockMoved": "{quantity} into {place}",
     "suggested": "Suggested outcome",
-    "change": "Change the grade…"
+    "change": "Change the grade…",
+    "safetyOut": "Nothing wrong with it? Change its grade: cause “No fault found”."
   },
   "intake": {
     "addPhotos": "Add photos",
