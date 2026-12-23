@@ -35,7 +35,7 @@ import { assertTellsCustomer } from '../threads/designer-wall' // the designer's
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
 import { designIsThePicture } from '../../modules/sales/orders/picture-set'
-import { designGone, designSent, designWithdrawn, handedOverDesign, passedChanges } from '../threads/designer/passes'
+import { designGone, designSent, designsGoneWith, designWithdrawn, handedOverDesign, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
@@ -358,7 +358,7 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   })
   const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
   // The office's own read only: a designer's page sends what it shows, to the office.
-  const at = recordType === 'SalesOrder' || recordType === 'PortalOrderRequest' ? { type: recordType, id: recordId } : null
+  const at = recordType === 'SalesOrder' || recordType === 'PortalOrderRequest' ? ({ type: recordType, id: recordId } as const) : null
   const handedOver = at && !designOnly ? await request.withClient((client) => handedOverDesign(client, at)) : null
   return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views, ...(designOnly ? { toOffice: !words } : {}), ...(handedOver ? { handedOver } : {}) }
 }
@@ -597,6 +597,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       // The same picture may lie on another customer's record: a copy names its source, a second upload does not (../files/known-content.ts).
       await passKnownContent(tools, facts.files, partyId, body.override, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [])
+      const takenBack = await designsGoneWith(tx, waiting.map((row) => row.id))
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
       // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.
@@ -611,7 +612,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
         const at = { type: place.type as OrderType, id: place.id }
-        const { files, designers } = await designSent(tools, at, requestId, context.actorId)
+        const { files, designers } = await designSent(tools, at, requestId, context.actorId, fileIds, takenBack)
         // The customer reads it now: a designer's design is the picture of its order from here on (never before: nothing of it is the customer's to see).
         const shown = body.kind === 'ARTWORK' ? picked.find((fileId) => files.includes(fileId) || path === 'on') : undefined
         if (shown) await designIsThePicture(tools, { type: place.type, id: place.id }, shown, context.actorId)

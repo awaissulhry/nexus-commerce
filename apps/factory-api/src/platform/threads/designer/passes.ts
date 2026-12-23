@@ -437,12 +437,31 @@ export async function handedOverDesign(client: Client, at: Place): Promise<{ rea
   return row && row.attachmentFileIds.length > 0 ? { fileIds: [...row.attachmentFileIds], language: (await orderFactsOf(client, at)).language } : null
 }
 
-/** The office asked the customer to approve a design of this order: the designs that waited are sent with it. Answers whose they were, and their files (the newest design first). */
-export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<{ designers: string[]; files: string[] }> {
+/** Of these orders and sent orders, the drawing a designer handed over last and the office has not sent on: what its card sends, not the order's own picture. */
+export async function handedOverFiles(client: Client, recordIds: readonly string[]): Promise<Map<string, string>> {
+  if (recordIds.length === 0) return new Map()
+  const rows = await client.designerPass.findMany({ where: { kind: 'DESIGN', state: 'WAITS', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { recordId: true, attachmentFileIds: true } })
+  return new Map(rows.flatMap((row) => (row.attachmentFileIds[0] ? [[row.recordId, row.attachmentFileIds[0]] as const] : [])))
+}
+
+/** The designs that went with these questions: when a press takes the questions back to ask again, they are what the new one takes the place of. */
+export const designsGoneWith = async (client: Client, requestIds: readonly string[]): Promise<string[]> =>
+  requestIds.length === 0 ? [] : (await client.designerPass.findMany({ where: { kind: 'DESIGN', state: 'SENT', approvalRequestId: { in: [...requestIds] } }, select: { id: true } })).map((row) => row.id)
+
+/**
+ * The office asked the customer to approve these files (`asked`) of this order. Of the designs that waited, only these are sent with it: one whose file
+ * went, an older one of the same designer, one this same press took back from the customer (`takenBack`), and one that names no file. Every other
+ * goes on waiting: another designer's, and one handed over between the look and the press. Answers whose they were, and their files (newest first).
+ */
+export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string, asked: readonly string[], takenBack: readonly string[] = []): Promise<{ designers: string[]; files: string[] }> {
   const designers: string[] = []
   const linked = await linkedTo(tools.tx, at)
   const files: string[] = []
+  const wentOf = new Set<string>()
   for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PASS })) {
+    // The newest first: once a design of this person went, the ones they handed over before it are over too.
+    if (row.attachmentFileIds.some((id) => asked.includes(id))) wentOf.add(row.userId)
+    else if (!wentOf.has(row.userId) && !takenBack.includes(row.id) && row.attachmentFileIds.length > 0) continue
     const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
     if (moved.count === 0) continue
     designers.push(row.userId)

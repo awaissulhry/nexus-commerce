@@ -5,6 +5,7 @@ import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { nextDesignOf, type DesignShown } from '../../../_shared/design-look/next-design'
 import { inItsPlace, onlyReplaces } from '../../../_shared/design-look/replaces'
 import { askApproval, readRecordRequests, type OfficeRequest } from '../../../../record-panels/approvals/api'
 import { getParty } from '../../quotes/api'
@@ -49,13 +50,7 @@ export interface RequestDesign {
   /** Read the design again (after "Decide for <customer>…" or a live change). */
   readonly reread: () => void
   /** "Look and send…": the design before it goes to the customer (areas/_shared/design-look). */
-  readonly look: { readonly open: boolean; readonly fileId: string | null; /** The other files that go with it. */ readonly others: readonly string[]; readonly busy: boolean; /** An older one still waits: this one takes its place. */ readonly replaces: boolean; readonly onSend: () => void; readonly onClose: () => void }
-}
-
-/** What the look shows, and its send takes. */
-interface DesignShown {
-  readonly fileIds: readonly string[]
-  readonly language: 'it' | 'en'
+  readonly look: { readonly open: boolean; readonly fileId: string | null; /** The other files that go with it. */ readonly others: readonly string[]; readonly saidNoAt: string | null; readonly busy: boolean; /** An older one still waits: this one takes its place. */ readonly replaces: boolean; readonly onSend: () => void; readonly onClose: () => void }
 }
 
 const OPEN_STATES: readonly string[] = ['DRAFT', 'SENT']
@@ -137,15 +132,14 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
     if (busy || !requestId) return
     setProblem(null)
     setBusy(true)
-    readRecordRequests(api, { type: 'PortalOrderRequest', id: requestId })
+    nextDesignOf(api, { type: 'PortalOrderRequest', id: requestId }, own)
       .then(
-        (answer) => {
-          const next = answer.handedOver ?? own
-          setRequests(answer.requests)
-          setHandedOver(answer.handedOver !== undefined)
+        ({ requests: now, handedOver: waits, next }) => {
+          setRequests(now)
+          setHandedOver(waits)
           if (!next) return setProblem('design.noPicture')
           setShown(next)
-          setReplaces(designStateOf(answer.requests) === 'WAITS')
+          setReplaces(designStateOf(now) === 'WAITS')
           setLooking(true)
         },
         (error: unknown) => setProblem(flowProblemOf(error, 'design.failed').key),
@@ -171,6 +165,6 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       : null,
     override: { warnings, busy, onSend: (override: OverrideInput) => onSend(override), onClose: () => setWarnings(null) },
     reread,
-    look: { open: looking, fileId: shown?.fileIds[0] ?? null, others: shown?.fileIds.slice(1) ?? [], busy, replaces, onSend: () => onSend(replaces ? inItsPlace(office('design.replacedBy')) : undefined), onClose: () => setLooking(false) },
+    look: { open: looking, fileId: shown?.fileIds[0] ?? null, others: shown?.fileIds.slice(1) ?? [], saidNoAt: shown?.saidNoAt ?? null, busy, replaces, onSend: () => onSend(replaces ? inItsPlace(office('design.replacedBy')) : undefined), onClose: () => setLooking(false) },
   }
 }

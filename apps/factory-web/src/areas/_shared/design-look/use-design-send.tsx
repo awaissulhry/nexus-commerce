@@ -23,6 +23,8 @@ export interface DesignToSend {
   readonly fileId: string
   /** The other files that were handed over with it: all of them are looked at and go. */
   readonly others?: readonly string[]
+  /** The customer said no to exactly this one: when. */
+  readonly saidNoAt?: string | null
   readonly language: 'it' | 'en'
   readonly customer: string
   /** The customer's id where the page has it: its confirmation address is read; without it the ask goes to its portal. */
@@ -80,7 +82,7 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
     busy: busy ? (design?.record.id ?? null) : null,
     windows: (
       <>
-        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} others={design?.others ?? []} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} replaces={replaces} onSend={() => send(replaces ? inItsPlace(flow('design.replacedBy')) : undefined)} onClose={close} />
+        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} others={design?.others ?? []} saidNoAt={design?.saidNoAt ?? null} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} replaces={replaces} onSend={() => send(replaces ? inItsPlace(flow('design.replacedBy')) : undefined)} onClose={close} />
         <DoItAnywayWindow open={warnings !== null} onClose={() => setWarnings(null)} warnings={warnings ?? []} act={{ words: flow('design.send'), run: send, busy }} problem={warnings ? problem : null} />
       </>
     ),

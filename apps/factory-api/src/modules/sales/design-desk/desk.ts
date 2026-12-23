@@ -20,7 +20,7 @@ import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-orde
 import { mayAskCustomer, mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import { readsCustomerWords, wallScopesOf } from '../../../platform/threads/records' // the designer's wall
 import { designsSomewhere, seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
-import { passedChanges, passedWords, sentBack, waitingDesigns, type PassedWord, type WaitingDesign } from '../../../platform/threads/designer/passes'
+import { handedOverFiles, passedChanges, passedWords, sentBack, waitingDesigns, type PassedWord, type WaitingDesign } from '../../../platform/threads/designer/passes'
 import { deskFilesOf, type DeskPlace } from './cards'
 import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
@@ -243,9 +243,14 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const workingOn = (id: string) => ({ passed: saidOf(id), sentBack: back.get(id) ?? null, files: [...(files.get(id)?.files ?? [])], fileCount: files.get(id)?.count ?? 0 })
     // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's
     // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).
-    const sendOf = (order: { readonly pictureFileId: string | null; readonly language: string }) => (order.pictureFileId ? { pictureFileId: order.pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null)
+    // What a designer handed over goes before it: the order's picture may be the one the customer refused.
+    const handed = designsSomewhere(actor) ? new Map<string, string>() : await handedOverFiles(client, [...orderIds, ...requests.map((request) => request.id)])
+    const sendOf = (order: { readonly id: string; readonly pictureFileId: string | null; readonly language: string }) => {
+      const pictureFileId = handed.get(order.id) ?? order.pictureFileId
+      return pictureFileId ? { pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null
+    }
     // owr-s1-r5-3 (P office.js:84 `send` on every help / change card): a Draft / Sent order's send — its own picture, its customer's language.
-    const requestSendOf = (request: (typeof requests)[number]) => sendOf({ pictureFileId: request.pictureFileId, language: request.party.language })
+    const requestSendOf = (request: (typeof requests)[number]) => sendOf({ id: request.id, pictureFileId: request.pictureFileId, language: request.party.language })
     const requestOf = new Map(requests.map((request) => [request.id, request]))
     const languageOf = (language: string | null | undefined): 'it' | 'en' => (language === 'en' ? 'en' : 'it')
 

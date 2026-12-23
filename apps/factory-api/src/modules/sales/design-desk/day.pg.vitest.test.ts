@@ -45,6 +45,9 @@ const pictureOf = async (): Promise<string | null> => (await admin<{ pictureFile
 const ask = (fileId: string, more: Json = {}) => ({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is this design right?', dueAt: new Date(h.clock.now().getTime() + 7 * 86_400_000).toISOString(), fileIds: [fileId], send: false, language: 'en', ...more })
 const customerReads = async (): Promise<string> => text(await ok(buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`)))
 
+/** A real file of the store on this order: an ask to the customer copies it. */
+const stored = async (name: string) => (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', body: Buffer.from(`made-up ${name}`) })).id
+
 beforeAll(async () => {
   h = await startHarness('design_desk_day')
   h.clock.set(new Date())
@@ -68,7 +71,6 @@ beforeAll(async () => {
   R.held = await postedByPortal(h, world, reply.threadId, world.p1, world.people.buyer, HELD)
   R.passed = await postedByPortal(h, world, reply.threadId, world.p1, world.people.buyer, PASSED)
   // Real files of the store: an ask to the customer and a file for the floor copy them.
-  const stored = async (name: string) => (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', body: Buffer.from(`made-up ${name}`) })).id
   R.photo = await stored('Made-up photo.jpg')
   R.design = await stored('Made-up lion 2.jpg')
 }, 900_000)
@@ -180,5 +182,83 @@ describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(copy).toMatchObject({ recordId: workOrder, visibility: expect.arrayContaining(['FLOOR']) })
     expect((await admin<{ attachmentFileIds: string[] }>('SELECT "attachmentFileIds" FROM "Message" WHERE id = $1', [answer.message.id]))[0]!.attachmentFileIds).toEqual([copy.id])
     expect((await admin<{ visibility: string[] }>('SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [R.photo]))[0]!.visibility).not.toContain('FLOOR')
+  })
+})
+
+describe('one press sends what was looked at, and only that', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let second: Browser
+  const next = async (who: Browser = sales): Promise<string[] | null> => (await ok(who.get(`/approvals-out?recordType=SalesOrder&recordId=${R.order}`))).handedOver?.fileIds ?? null
+  const handsOver = (who: Browser, files: readonly string[]) => ok(who.post('/approvals-out', ask(files[0]!, { fileIds: files }), key()), 201)
+  const sends = async (files: readonly string[]): Promise<string> => {
+    const body = ask(files[0]!, { fileIds: files })
+    const first = await sales.post('/approvals-out', body, key())
+    if (first.status === 201) return (first.body as Json).request.id
+    // The last one still waits for its answer: this one takes its place.
+    expect(text(first.body)).toContain('REPLACES_WAITING')
+    return (await ok(sales.post('/approvals-out', { ...body, override: { reason: 'Made-up: the new one', codes: ['REPLACES_WAITING'] } }, key()), 201)).request.id
+  }
+  const says = (id: string, status: 'REFUSED' | 'APPROVED') => planted(h, [{ sql: `UPDATE "ApprovalRequest" SET status = $3::"ApprovalStatus", answer = 'Made-up: orange, please.', "answeredAt" = $2, "typedName" = 'Seed Buyer' WHERE id = $1`, values: [id, h.clock.now(), status] }])
+  const stateOf = async (fileId: string) => (await admin<{ state: string }>(`SELECT state::text AS state FROM "DesignerPass" WHERE "recordId" = $1 AND kind = 'DESIGN' AND $2 = ANY("attachmentFileIds") ORDER BY "createdAt" DESC, id DESC LIMIT 1`, [R.order, fileId]))[0]?.state
+
+  beforeAll(async () => {
+    const tenant = { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }
+    const made = await addUser(h, tenant, { email: `dan.designer.${NS}@seed-a.example.com`, role: 'designer' })
+    second = new Browser(h.app)
+    expect((await second.signIn(NS, made.email, made.password)).status).toBe(200)
+    await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, values: [newId(), world.tenantId, R.order, made.id, designerId] }])
+  })
+
+  it('two designers: what one of them handed over goes, the other one’s goes on waiting and is looked at next', async () => {
+    const [jacket, trousers] = [await stored('Made-up jacket.jpg'), await stored('Made-up trousers.jpg')]
+    await handsOver(designer, [jacket])
+    h.clock.advance(1_000)
+    await handsOver(second, [trousers])
+    expect(await next()).toEqual([trousers])
+    await sends([trousers])
+    expect([await stateOf(trousers), await stateOf(jacket)]).toEqual(['SENT', 'WAITS'])
+    expect(await next()).toEqual([jacket])
+    expect((await card()).waits).not.toBeNull()
+  })
+
+  it('handed over between the look and the press: the new one waits; "in its place" closes what it takes the place of', async () => {
+    const [two, three] = [await stored('Made-up two.jpg'), await stored('Made-up three.jpg')]
+    await handsOver(designer, [two])
+    expect(await next()).toEqual([two]) // the office looks
+    h.clock.advance(1_000)
+    await handsOver(designer, [three])
+    await sends([two]) // and presses: the customer gets what was seen
+    expect(await stateOf(three)).toBe('WAITS')
+    expect(await next()).toEqual([three])
+    await sends([three])
+    expect(await stateOf(three)).toBe('SENT')
+    expect(await next(), 'no old one comes back').toBeNull()
+  })
+
+  it('the customer says no and the designer hands over the next one: every page of the office sends the new one, never the refused one', async () => {
+    const refused = await stored('Made-up refused.jpg')
+    await handsOver(designer, [refused])
+    const asked = await sends([refused])
+    await says(asked, 'REFUSED')
+    expect(await next()).toBeNull()
+    expect(await pictureOf()).toBe(refused)
+    const better = await stored('Made-up better.jpg')
+    await handsOver(designer, [better])
+    expect(await next()).toEqual([better])
+    const rows = await ok(sales.get('/design-desk'))
+    const mine = [...rows.asked.filter((row: Json) => row.id === R.order), ...rows.approvals.filter((row: Json) => row.orderId === R.order)]
+    expect(mine.length, text(rows)).toBeGreaterThan(0)
+    for (const row of mine) expect(row.send).toMatchObject({ pictureFileId: better })
+    await says(await sends([better]), 'APPROVED')
+  })
+
+  it('a design on each line: all of them are handed over and looked at; a sheet of measures and another order’s file never', async () => {
+    const [line] = await admin<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [R.order])
+    const front = await stored('Made-up front.jpg')
+    const ofLine = await fileOf(h, world, { type: 'SalesOrderLine', id: line!.id }, { kind: 'PHOTO', name: 'Made-up design of the line.jpg' })
+    const sheet = await fileOf(h, world, { type: 'SalesOrderLine', id: line!.id }, { kind: 'PHOTO', name: 'Made-up measures.jpg' })
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, values: [sheet] }])
+    const other = await fileOf(h, world, { type: 'SalesOrder', id: await idOf(h, world, 'SalesOrder', 'SEED-SO-0001') }, { kind: 'PHOTO', name: 'Made-up of another order.jpg' })
+    await handsOver(designer, [front, ofLine, sheet, other])
+    expect(await next()).toEqual([front, ofLine])
   })
 })
