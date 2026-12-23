@@ -130,8 +130,9 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     // The same question as at the factory's door (../leaving/door.ts), asked again here: a paper may have been taken back since, and the
     // market is the customer's now, not our warehouse's. The label on the box says our warehouse: a new one goes over it, printed by this press.
     const to = await customerAddressOf(tools.tx, current)
-    // The note was made for the address of that moment: the paper in the van and the label on the box say the same place.
-    const printed = live ? await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { recipient: true, destination: true } }) : null
+    // The sale's note was made for the address of that moment: the paper in the van and the label on the box say the same place. The note of the way to
+    // our warehouse says our warehouse, and is not asked (the invoice may travel instead of a sale's note).
+    const printed = live?.reason === 'SALE' ? await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { recipient: true, destination: true } }) : null
     if (printed && !noteGoesTo(printed, to)) refusedLeg('NOTE_ELSEWHERE')
     const { warnings: passed } = await askAtTheDoor(tools, current, {
       toOurWarehouse: false,
