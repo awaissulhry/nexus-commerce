@@ -376,6 +376,7 @@
     "alone": "Non si detrae da nessun pagamento: il fornitore ha rimandato i soldi. Non è vero?"
   },
   "payment": {
+    "gaveMore": "La nota di credito ha dato più di quello trattenuto",
     "kept": "Trattenuto per merce difettosa",
     "unpay": "Non era pagata…",
     "less": "Meno la nota di credito {number}",
@@ -458,6 +459,11 @@
       "confirm": "Annulla fattura"
     },
     "pay": {
+      "goesAll": "{amount} vanno alla banca.",
+      "waits_one": "La nota di credito {numbers} non ha ancora un sì: non si detrae",
+      "waits_other": "Le note di credito {numbers} non hanno ancora un sì: non si detraggono",
+      "whole": "Pago tutto. Nessuna nota di credito si detrae, e restano aperte.",
+      "waitsFirst": "Prima di’ sì alla nota di credito, oppure spunta che paghi tutto.",
       "goes": "{amount} vanno alla banca: {whole} meno la nota di credito {numbers}.",
       "title": "Segna pagata {number}",
       "body": "Registra il giorno in cui il bonifico è partito dalla banca e il suo riferimento.",
@@ -531,6 +537,15 @@
     "namedNone": "Ora non è per nessuna fattura."
   },
   "claims": {
+    "restDone": "Quello che è stato trattenuto per questo reclamo è già stato chiuso. Riportalo indietro prima, in quello che dobbiamo pagare.",
+    "askNobody": "Qui nessuno può dirlo: il titolare dà il diritto per i reclami e le fatture dei fornitori.",
+    "mayBe": "Questa nota di credito può essere per il reclamo {number}: merce difettosa",
+    "no": "No",
+    "saidNo": "Non è per il reclamo {number}, l’ha detto qualcuno",
+    "untied": "Ora non è per nessun reclamo. Il reclamo {number} è di nuovo aperto.",
+    "notThis": "Non è per questo reclamo",
+    "byItself": "L’ha detto l’app da sola: fornitore, ordine e importo sono gli stessi.",
+    "tied": "Questa nota di credito è per il reclamo {number}",
     "kept": "Hai trattenuto {amount} quando hai pagato la fattura {invoice}. Questa nota di credito si chiude con quel pagamento.",
     "keptPlain": "Il suo importo è stato trattenuto quando è stata pagata la fattura {invoice}. Questa nota di credito si chiude con quel pagamento.",
     "keptRest": "Vale {amount} meno di quanto hai trattenuto: restano da pagare.",
@@ -553,8 +568,8 @@
     "fits": "L’importo torna: {amount}.",
     "differs": "Il reclamo chiede {amount}, un importo diverso da questa nota di credito.",
     "sameOrder": "È dello stesso ordine.",
-    "closes": "Con un sì il reclamo si chiude e chi ha comprato la merce lo sa. Non si può annullare.",
-    "askWho": "Lo dice chi segue i reclami.",
+    "closes": "Con un sì il reclamo si chiude, e chi ha comprato la merce lo viene a sapere. Puoi riportarlo indietro.",
+    "askWho": "Lo può dire: {names}.",
     "yes": "Sì, per {number}",
     "which": "Quale reclamo",
     "done": "Il reclamo {number} è chiuso con questa nota di credito.",

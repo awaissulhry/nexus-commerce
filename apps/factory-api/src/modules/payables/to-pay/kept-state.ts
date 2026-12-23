@@ -8,10 +8,11 @@ import type { Reader } from '../store'
  *   TAKEN     the claim's sum was kept back from the payment of an invoice
  *   BACK      that payment was taken back: nothing is kept any more
  *   SETTLED   the supplier's credit note for the claim is settled with that payment
+ *   UNSETTLED that credit note was for something else: what was kept back waits again
  *   DONE      a person said that what stayed open is paid (or came in): the rest beside the credit note, or all of it when none comes
  *   UNDONE    that word was taken back
  */
-export const KEPT_ACTIONS = { TAKEN: 'payables.claimTakenOff', BACK: 'payables.claimPutBack', SETTLED: 'payables.claimKeptSettled', DONE: 'payables.claimRestDone', UNDONE: 'payables.claimRestUndone' } as const
+export const KEPT_ACTIONS = { TAKEN: 'payables.claimTakenOff', BACK: 'payables.claimPutBack', SETTLED: 'payables.claimKeptSettled', UNSETTLED: 'payables.claimKeptUnsettled', DONE: 'payables.claimRestDone', UNDONE: 'payables.claimRestUndone' } as const
 export const CLAIM_RECORD = 'SupplierClaim'
 
 export interface Kept extends KeptFacts {
@@ -41,6 +42,7 @@ export async function keptOf(db: Reader, claimIds: readonly string[]): Promise<M
     } else if (row.action === KEPT_ACTIONS.BACK) kept.delete(row.recordId)
     else if (!now) continue
     else if (row.action === KEPT_ACTIONS.SETTLED) kept.set(row.recordId, { ...now, creditId: typeof after.creditNoteId === 'string' ? after.creditNoteId : null, credited: cents(after.credited) })
+    else if (row.action === KEPT_ACTIONS.UNSETTLED) kept.set(row.recordId, { ...now, creditId: null, credited: null })
     else kept.set(row.recordId, { ...now, done: row.action === KEPT_ACTIONS.DONE })
   }
   return kept

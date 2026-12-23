@@ -42,3 +42,29 @@ export function keptStateOf(kept: KeptFacts, claim: { readonly status: string; r
   if (claim.creditWaits) return 'CREDIT_WAITS'
   return claim.remedy === 'CREDIT' && (claim.status === 'SENT' || claim.status === 'ACCEPTED') ? 'WAITS' : 'NO_CREDIT'
 }
+
+/** A claim a supplier's credit note may be for, as it is looked at when nobody has said it yet. */
+export interface TieCandidate {
+  readonly id: string
+  /** The supplier said yes to it, for a credit, and nothing settled it another way. */
+  readonly accepted: boolean
+  /** It asks exactly the credit note's sum, without VAT. */
+  readonly fits: boolean
+  readonly sameOrder: boolean
+  /** Nobody knows of which order it is. */
+  readonly noOrder: boolean
+  /** The credit note is not older than the claim. */
+  readonly after: boolean
+  /** A person said that the credit note is not for it. */
+  readonly saidNo: boolean
+}
+
+/**
+ * The one claim a credit note settles without anybody saying so: supplier, order and sum are the same, and nothing else fits. Two claims that fit,
+ * another credit note of the same sum (`twins`), another sum, or a "no" somebody said: nobody guesses, a person says it.
+ */
+export function sureClaim(candidates: readonly TieCandidate[], twins: number): string | null {
+  const fitting = candidates.filter((claim) => claim.fits && (claim.sameOrder || claim.noOrder))
+  const [only] = fitting
+  return twins === 0 && fitting.length === 1 && only!.accepted && only!.sameOrder && only!.after && !only!.saidNo ? only!.id : null
+}
