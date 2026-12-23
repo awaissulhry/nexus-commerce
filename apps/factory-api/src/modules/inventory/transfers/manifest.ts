@@ -21,6 +21,7 @@ export const manifest = defineManifest({
   'POST /inventory/transfer-orders/:transferId/ship': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
   'POST /inventory/transfer-orders/:transferId/prepare': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
   'POST /inventory/transfer-orders/:transferId/leave': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
+  'POST /inventory/transfer-orders/:transferId/leave/back': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
   'POST /inventory/transfer-orders/:transferId/receive': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
   'POST /inventory/transfer-orders/:transferId/lines/:lineId/settle': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },
   'POST /inventory/transfer-orders/:transferId/cancel': { audiences: ['office'], permission: 'inventory.transfers.manage', scope: 'record' },

@@ -69,8 +69,10 @@ BEGIN
       SELECT coalesce(sum(CASE WHEN m."reversalOfId" IS NULL THEN m."baseQuantity" ELSE -m."baseQuantity" END), 0) INTO arrived
         FROM "StockMove" m JOIN "TransferLine" l ON l."tenantId" = m."tenantId" AND l."id" = m."transferLineId"
        WHERE l."tenantId" = NEW."tenantId" AND l."transferId" = NEW."id" AND m."reason" = 'TRANSFER_IN';
-      IF (NEW."status" = 'SHIPPED') <> (arrived = 0) THEN
-        RAISE EXCEPTION 'warehouse: transfer % is on its way again once nothing of it is here any more (% is)', OLD."number", arrived
+      IF (NEW."status" = 'SHIPPED') <> (arrived = 0)
+         -- Still written on its lines, taken out of the stock already: only then is there something that goes back.
+         OR arrived >= (SELECT coalesce(sum(l."receivedQuantity"), 0) FROM "TransferLine" l WHERE l."tenantId" = NEW."tenantId" AND l."transferId" = NEW."id") THEN
+        RAISE EXCEPTION 'warehouse: transfer % is on its way again, or partly, only by what its reversed moves took out (% is here)', OLD."number", arrived
           USING ERRCODE = 'check_violation';
       END IF;
     END IF;

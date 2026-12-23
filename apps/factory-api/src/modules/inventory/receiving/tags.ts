@@ -150,17 +150,17 @@ const LOT_WORDS = {
  * One LOT label per lot of the receipt that is no leather (a roll, a box): what the put-away asks for by its scan. One job each, once per lot
  * whatever is resent (`lot-label.<lot>`). No supplier on it: a floor session does not read the parties. Answers the lots whose label was queued: the others get their number by hand.
  */
-export async function queueLotLabels(caller: CommandCaller, context: FloorContext, receiptId: string | { readonly companyId: string; readonly lotIds: readonly string[] }, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
+export async function queueLotLabels(caller: CommandCaller, context: FloorContext, receiptId: string | { readonly companyId: string; readonly lots: readonly ArrivedLot[]; readonly press: string }, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
   const queued = new Set<string>()
   const { printer } = await tagTarget(caller, context, undefined)
   if (!printer) return queued
   const labels = await caller.withClient(async (client) => {
     const receipt = typeof receiptId === 'string' ? await client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { companyId: true, receivedAt: true } }) : { companyId: receiptId.companyId, receivedAt: null }
     if (!receipt) return []
-    const lots = await client.lot.findMany({ where: typeof receiptId === 'string' ? { receiptLine: { receiptId } } : { id: { in: [...receiptId.lotIds] } }, orderBy: { code: 'asc' }, select: { id: true, code: true, itemId: true, itemColourId: true, supplierLotRef: true, receivedAt: true } })
+    const lots = await client.lot.findMany({ where: typeof receiptId === 'string' ? { receiptLine: { receiptId } } : { id: { in: receiptId.lots.map((lot) => lot.id) } }, orderBy: { code: 'asc' }, select: { id: true, code: true, itemId: true, itemColourId: true, supplierLotRef: true, receivedAt: true } })
     const items = await readItems(client, lots.map((lot) => lot.itemId))
     const colours = await readColours(client, lots.map((lot) => lot.itemColourId))
-    const moves = await client.stockMove.findMany({ where: { reason: { in: ['RECEIPT', 'TRANSFER_IN'] }, reversalOfId: null, lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, baseQuantity: true } })
+    const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, baseQuantity: true } })
     const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true, locale: true } })
     // In the company's own language, as its papers.
     const language: LabelLanguage = company?.locale === 'en' ? 'en' : 'it'
@@ -168,7 +168,8 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
       const item = items.get(lot.itemId)!
       if (item.tracking !== 'LOT') return []
       const colour = lot.itemColourId ? colours.get(lot.itemColourId) : undefined
-      const quantity = moves.filter((move) => move.lotId === lot.id).reduce((sum, move) => sum.plus(new Dec(move.baseQuantity.toString())), new Dec(0))
+      // Of a pallet: what is in this box, as the press said it.
+      const quantity = typeof receiptId !== 'string' ? new Dec(receiptId.lots.find((entry) => entry.id === lot.id)!.quantity) : moves.filter((move) => move.lotId === lot.id).reduce((sum, move) => sum.plus(new Dec(move.baseQuantity.toString())), new Dec(0))
       return [
         {
           id: lot.id,
@@ -194,7 +195,7 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
   })
   for (const { id, code, label } of labels) {
     try {
-      await queueModuleLabel(caller, { printerId: printer.id, recordType: 'Lot', recordId: id, copies: 1, labelKind: 'LOT', scanId: code, zplFor: (stock) => labelZpl(label, stock) }, `lot-label.${id}`)
+      await queueModuleLabel(caller, { printerId: printer.id, recordType: 'Lot', recordId: id, copies: 1, labelKind: 'LOT', scanId: code, zplFor: (stock) => labelZpl(label, stock) }, typeof receiptId === 'string' ? `lot-label.${id}` : `lot-label.${id}.${digest(receiptId.press)}`)
       queued.add(code)
     } catch (error) {
       if (!(error instanceof DomainError)) throw error
@@ -204,15 +205,21 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
   return queued
 }
 
-/** The labels of what came from another plant of ours, with this plant's own numbers: a tag for each hide, a label for each roll or box. Answers the numbers that print. */
-export async function queueArrivedLabels(caller: CommandCaller, context: FloorContext, came: { readonly companyId: string; readonly lotIds: readonly string[]; readonly hideIds: readonly string[] }, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
-  const queued = new Set(came.lotIds.length > 0 ? await queueLotLabels(caller, context, came, warn) : [])
+/** A roll or box of one press, with what is in it. */
+export interface ArrivedLot {
+  readonly id: string
+  readonly quantity: string
+}
+
+/** The labels of what came from another plant of ours, once for each press (a second box of the same lot gets its own), with this plant's own numbers: a tag for each hide, a label for each roll or box. Answers the numbers that print. */
+export async function queueArrivedLabels(caller: CommandCaller, context: FloorContext, came: { readonly companyId: string; readonly lots: readonly ArrivedLot[]; readonly hideIds: readonly string[]; readonly press: string }, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
+  const queued = new Set(came.lots.length > 0 ? await queueLotLabels(caller, context, came, warn) : [])
   if (came.hideIds.length === 0) return queued
   const { language, hides } = await caller.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: came.companyId }, select: { locale: true } })
     return { language: company?.locale === 'en' ? ('en' as const) : ('it' as const), hides: await client.hide.findMany({ where: { id: { in: [...came.hideIds] } }, select: { id: true, code: true } }) }
   })
-  const { printer, problems } = await queueTags(caller, context, came, { hideIds: came.hideIds, language, requestKey: null })
+  const { printer, problems } = await queueTags(caller, context, came, { hideIds: came.hideIds, language, requestKey: came.press })
   if (printer) for (const hide of hides) if (!problems.has(hide.id)) queued.add(hide.code)
   return queued
 }

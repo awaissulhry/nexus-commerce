@@ -172,7 +172,8 @@
     "NO_RIGHT_FROM": "Lo fa solo il magazzino della sede di partenza.",
     "NO_RIGHT_TO": "Lo fa solo il magazzino della sede di arrivo.",
     "PAPER_MADE": "Il suo DDT è fatto: non cambia più niente. Se è sbagliato, annulla il trasferimento e scrivine uno nuovo.",
-    "NO_PAPER": "Fai prima il DDT."
+    "NO_PAPER": "Fai prima il DDT.",
+    "UNDO_OVER": "Lo annulla solo chi ha detto “È partito”, entro cinque minuti."
   },
   "problem": {
     "invalid": "Alcuni campi non vanno: vedi sotto.",
@@ -284,7 +285,9 @@
     "lateBanner": "In ritardo: era atteso il {day}.",
     "leave": "È partito",
     "left": "È partito.",
-    "paperBanner": "Il DDT {ddt} è pronto. La merce è ancora qui."
+    "paperBanner": "Il DDT {ddt} è pronto. La merce è ancora qui e nessuno la tiene da parte: mettila da parte finché parte.",
+    "undo": "Annulla",
+    "leftBack": "Annullato. Il DDT e la merce sono come prima."
   },
   "tab": {
     "lines": "Righe",
@@ -402,7 +405,7 @@
     "donePdfMissing": "Spedito con DDT {ddt}; il PDF non è ancora salvato: ristampalo.",
     "paperOnly": "Fai solo il DDT",
     "paperOnlyHint": "Parte più tardi? Fai ora solo il DDT: il magazzino dice “È partito” sul telefono quando la merce va via.",
-    "paperDone": "Il DDT {ddt} è pronto. La merce è ancora qui: il magazzino dice “È partito” quando va via.",
+    "paperDone": "Il DDT {ddt} è pronto. La merce è ancora qui e nessuno la tiene da parte: mettila da parte finché parte.",
     "paperPdfMissing": "Il DDT {ddt} è fatto; il PDF non è ancora salvato: ristampalo. La merce è ancora qui."
   },
   "receive": {

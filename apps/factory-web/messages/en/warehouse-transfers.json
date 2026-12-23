@@ -172,7 +172,8 @@
     "NO_RIGHT_FROM": "Only the sending site’s warehouse does this.",
     "NO_RIGHT_TO": "Only the receiving site’s warehouse does this.",
     "PAPER_MADE": "Its delivery note is made: nothing on it changes. If it is wrong, cancel the transfer and write a new one.",
-    "NO_PAPER": "Make its delivery note first."
+    "NO_PAPER": "Make its delivery note first.",
+    "UNDO_OVER": "Only who said “It left” takes it back, within five minutes."
   },
   "problem": {
     "invalid": "Some fields are not right: see below.",
@@ -284,7 +285,9 @@
     "lateBanner": "Late: it was expected on {day}.",
     "leave": "It left",
     "left": "It left.",
-    "paperBanner": "Delivery note {ddt} is ready. The goods are still here."
+    "paperBanner": "Delivery note {ddt} is ready. The goods are still here, and nobody keeps them apart: put them aside until they leave.",
+    "undo": "Undo",
+    "leftBack": "Taken back. Delivery note and goods are as before."
   },
   "tab": {
     "lines": "Lines",
@@ -402,7 +405,7 @@
     "donePdfMissing": "Shipped with delivery note {ddt}; its PDF is not stored yet: print it again.",
     "paperOnly": "Only make the delivery note",
     "paperOnlyHint": "It leaves later? Make only the delivery note now: the warehouse says “It left” on its phone when the goods go.",
-    "paperDone": "Delivery note {ddt} is ready. The goods are still here: the warehouse says “It left” when they go.",
+    "paperDone": "Delivery note {ddt} is ready. The goods are still here, and nobody keeps them apart: put them aside until they leave.",
     "paperPdfMissing": "Delivery note {ddt} is made; its PDF is not stored yet: print it again. The goods are still here."
   },
   "receive": {

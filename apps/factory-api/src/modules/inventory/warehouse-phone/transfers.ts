@@ -136,7 +136,7 @@ export async function sayItLeft(caller: CommandCaller, transferId: string, body:
   const { result } = await command(system, { name: 'inventory.transfers.sayLeft', idempotencyKey: idempotencyKey && keyFor('transfer-left', idempotencyKey), input: { transferId, ...body, workerId: context.actorId } }, async (tools) => {
     const row = await taken(tools, context, transferId, 'GOES', body.version)
     if (row.status !== 'DRAFT') throw deliveryRefused('CHANGED', 'It left already: read it again.')
-    await leaveInCommand(tools, row, { id: context.actorId, from: 'FLOOR' })
+    await leaveInCommand(tools, row, { id: context.actorId, from: 'FLOOR', deviceId: context.deviceId })
     return { transferId, number: row.number, plant: plantOf(row, 'GOES'), undoUntil: undoUntil(tools.now) }
   })
   return result
@@ -151,10 +151,9 @@ export async function itDidNotLeave(caller: CommandCaller, transferId: string, i
   const { result } = await command(system, { name: 'inventory.transfers.sayLeftBack', idempotencyKey: idempotencyKey && key, input: { transferId, workerId: context.actorId } }, async (tools) => {
     const row = await taken(tools, context, transferId, 'GOES')
     if (row.status !== 'SHIPPED') throw deliveryRefused('CHANGED', row.status === 'DRAFT' ? 'It was taken back already.' : 'The other plant took it in already.')
-    const { shippedById } = await tools.tx.transferOrder.findUniqueOrThrow({ where: { id: row.id }, select: { shippedById: true } })
-    own(shippedById === context.actorId)
+    own(row.shippedById === context.actorId)
     inTime(tools, row.shippedAt)
-    await leavingBackInCommand(tools, row, context.actorId, `inventory.transfers.leaveBack:${key}`)
+    await leavingBackInCommand(tools, row, { id: context.actorId, deviceId: context.deviceId }, `inventory.transfers.leaveBack:${key}`)
     await tools.tx.transferOrder.update({ where: { id: row.id }, data: { version: { increment: 1 } }, select: { id: true } })
     return { transferId, number: row.number }
   })
@@ -205,7 +204,7 @@ export async function sayItCame(caller: CommandCaller & Logger, transferId: stri
       number: row.number,
       companyId: row.toCompanyId,
       things: came.length,
-      lotIds: [...new Set(arrived.flatMap((one) => (one.toLotId && !one.toHideId ? [one.toLotId] : [])))],
+      lots: [...new Set(arrived.flatMap((one) => (one.toLotId && !one.toHideId ? [one.toLotId] : [])))].map((id) => ({ id, quantity: quantityText(arrived.filter((one) => one.toLotId === id).reduce((sum, one) => sum.plus(one.quantity), ZERO)) })),
       hideIds: arrived.flatMap((one) => (one.toHideId ? [one.toHideId] : [])),
       /** The same roll on two lines is one roll. */
       toMark: marked.filter((entry, index) => marked.findIndex((other) => other.code === entry.code) === index),
@@ -217,8 +216,8 @@ export async function sayItCame(caller: CommandCaller & Logger, transferId: stri
       undoUntil: undoUntil(tools.now),
     }
   })
-  const { companyId, lotIds, hideIds, ...answer } = result
-  const printed = await queueArrivedLabels(caller, context, { companyId, lotIds, hideIds }, (error, code) => caller.log?.warn({ err: error, code }, 'warehouse phone: a label was refused')).catch((error: unknown) => {
+  const { companyId, lots, hideIds, ...answer } = result
+  const printed = await queueArrivedLabels(caller, context, { companyId, lots, hideIds, press: key }, (error, code) => caller.log?.warn({ err: error, code }, 'warehouse phone: a label was refused')).catch((error: unknown) => {
     caller.log?.warn({ err: error, transferId }, 'warehouse phone: the labels were not printed')
     return new Set<string>()
   })
@@ -244,7 +243,7 @@ export async function itDidNotCome(caller: CommandCaller, transferId: string, id
     const lines = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: { differenceReasonCode: true } })
     if (lines.some((line) => line.differenceReasonCode !== null)) throw deliveryRefused('CHANGED', 'The office wrote already what was missing: tell it what is true.')
     try {
-      await arrivalBackInCommand(tools, row, press!.moveIds, context.actorId, `inventory.transfers.cameBack:${key}`)
+      await arrivalBackInCommand(tools, row, press!.moveIds, { id: context.actorId, deviceId: context.deviceId }, `inventory.transfers.cameBack:${key}`)
     } catch (error) {
       if (error instanceof UsedSince) throw deliveryRefused('USED', 'A part of it was moved or used already. Bring that back first.')
       throw error

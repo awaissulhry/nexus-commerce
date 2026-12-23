@@ -1,9 +1,11 @@
+import { newId } from '@nexus/factory-domain/core/ids'
 import type { Prisma } from '@nexus/factory-db'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { ShipAnswer, ShipBody, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { DEFAULT_APPEARANCE } from '@nexus/factory-domain/inventory/transfers/ddt'
 import { problem, quantityOut, shipProblems, typedQuantity, type TransferProblem, type TransferStatus } from '@nexus/factory-domain/inventory/transfers/rules'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
+import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
@@ -11,6 +13,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { printTransferDdt, transferDdtFactsOf, transferDdtProblems } from '../../shipping/ddt/transfer'
 import { wholeAnywhereContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
+import { leavingBackInCommand } from './back'
 import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, today, toDay, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
 import { heldAtPlaces, transferChanged, transferNumberOf, transferRecord } from './transfers'
 
@@ -198,7 +201,7 @@ export async function prepareTransfer(files: FilesRuntime, caller: CommandCaller
 }
 
 /** It leaves with the paper made before, inside the caller's command: no number, no word of the paper. `by`: an office person or a worker. */
-export async function leaveInCommand(tools: CommandTools, row: TransferRowData, by: { readonly id: string; readonly from: 'OFFICE' | 'FLOOR' }): Promise<void> {
+export async function leaveInCommand(tools: CommandTools, row: TransferRowData, by: { readonly id: string; readonly from: 'OFFICE' | 'FLOOR'; readonly deviceId?: string | null }): Promise<void> {
   const lines = await linesToLeave(tools.tx, row)
   await stillThatDraft(tools, row, lines, true)
   // It may leave, be taken back and leave again: each leaving has its own keys.
@@ -207,7 +210,7 @@ export async function leaveInCommand(tools: CommandTools, row: TransferRowData, 
   const day = today(tools.now)
   const late = row.expectedOn !== null && dayOf(row.expectedOn)! < day
   await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'SHIPPED', ...(late ? { expectedOn: toDay(day) } : {}), shipOn: toDay(day), shippedAt: tools.now, shippedById: by.id }, select: { id: true } })
-  tools.audit({ action: 'inventory.transfers.leave', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'DRAFT' }, after: { status: 'SHIPPED', from: by.from, by: by.id, ddtNumber: row.ddtNumber, lines: linesSaid(lines) } })
+  tools.audit({ action: 'inventory.transfers.leave', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'DRAFT' }, after: { status: 'SHIPPED', from: by.from, by: by.id, ...(by.deviceId ? { deviceId: by.deviceId } : {}), ddtNumber: row.ddtNumber, lines: linesSaid(lines) } })
   transferChanged(tools, row, 'SHIPPED', 'SHIPPED', 'DRAFT', { ddtNumber: row.ddtNumber })
 }
 
@@ -222,6 +225,26 @@ export async function leaveTransfer(caller: CommandCaller, transferId: string, b
   })
   await command(caller, { name: 'inventory.transfers.leave', idempotencyKey, input: { transferId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
     await leaveInCommand(tools, before, { id: context.actorId, from: 'OFFICE' })
+    return { id: transferId }
+  })
+  return transferRecord(caller, transferId)
+}
+
+/** The office's own "It left" taken back, as on the phone: by who said it, for the same few minutes, while the other plant took nothing in. */
+export async function leaveTransferBack(caller: CommandCaller, transferId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<TransferView> {
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE)
+  const before = await caller.withClient(async (client) => {
+    const row = await visibleTransfer(client, context, transferId)
+    mustManage(context, row, 'from')
+    return row
+  })
+  const key = `inventory.transfers.leaveBack:${idempotencyKey ?? newId()}`
+  await command(caller, { name: 'inventory.transfers.leaveBack', idempotencyKey, input: { transferId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
+    await tools.tx.$queryRaw`SELECT 1 FROM "TransferOrder" WHERE "id" = ${transferId}::uuid FOR UPDATE`
+    const now = await tools.tx.transferOrder.findUniqueOrThrow({ where: { id: transferId }, select: { status: true, preparedAt: true, shippedAt: true, shippedById: true } })
+    if (now.status !== 'SHIPPED' || !now.preparedAt || !now.shippedAt) refuse([problem('NOT_IN_TRANSIT', 'It did not leave, or the other plant took it in already.')])
+    if (now.shippedById !== context.actorId || tools.now.getTime() - now.shippedAt!.getTime() > OWN_UNDO_MINUTES * 60_000) refuse([problem('UNDO_OVER')])
+    await leavingBackInCommand(tools, { ...before, status: now.status }, { id: context.actorId }, key)
     return { id: transferId }
   })
   return transferRecord(caller, transferId)

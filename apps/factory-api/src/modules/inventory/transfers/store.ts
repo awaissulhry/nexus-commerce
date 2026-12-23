@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { LineView, PlaceRef, ReasonOption, SiteRef, TransferRow, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
+import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
 import {
   differenceOf,
@@ -88,6 +89,7 @@ export const TRANSFER_SELECT = {
   trackingUrl: true,
   preparedAt: true,
   shippedAt: true,
+  shippedById: true,
   receivedAt: true,
   cancelledAt: true,
   cancelReason: true,
@@ -288,6 +290,12 @@ export function rowView(row: TransferRowData, lines: ListLines, day: BusinessDat
   }
 }
 
+function leftUndoUntil(context: OfficeContext, row: TransferRowData, now: Date): string | null {
+  if (row.status !== 'SHIPPED' || !row.preparedAt || !row.shippedAt || row.shippedById !== context.actorId || !managesFrom(context, row)) return null
+  const until = new Date(row.shippedAt.getTime() + OWN_UNDO_MINUTES * 60_000)
+  return until > now ? toUtcIso(until) : null
+}
+
 /** The record as the caller sees it now: lines with what is in transit, the DDT, the actions held with their reason. */
 export async function recordView(client: Reader, context: OfficeContext, row: TransferRowData, now: Date = new Date()): Promise<TransferView> {
   const lines = await client.transferLine.findMany({ where: { transferId: row.id }, select: LINE_SELECT, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
@@ -379,6 +387,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
     trackingRef: row.trackingRef,
     trackingUrl: row.trackingUrl,
     shippedAt: row.shippedAt ? toUtcIso(row.shippedAt) : null,
+    leftUndoUntil: leftUndoUntil(context, row, now),
     receivedAt: row.receivedAt ? toUtcIso(row.receivedAt) : null,
     cancelledAt: row.cancelledAt ? toUtcIso(row.cancelledAt) : null,
     cancelReason: row.cancelReason,

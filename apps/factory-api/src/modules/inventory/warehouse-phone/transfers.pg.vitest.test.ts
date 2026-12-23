@@ -294,6 +294,20 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     }
   })
 
+  it('the office takes its own "It left" back, nobody else\'s', async () => {
+    const paper = await withPaper(['lining'])
+    const gone = (await ok(call('manager', 'POST', inOffice(paper.id, '/leave'), { version: paper.version }))).transfer as Json
+    expect(gone.leftUndoUntil).not.toBeNull()
+    const back = (await ok(call('manager', 'POST', inOffice(paper.id, '/leave/back'), { version: gone.version }))).transfer as Json
+    expect([back.status, back.prepared, back.ddt.number, back.leftUndoUntil]).toEqual(['DRAFT', true, paper.ddt.number, null])
+    await left(paper.id)
+    const now = (await ok(call('manager', 'GET', inOffice(paper.id)))).transfer as Json
+    expect(now.leftUndoUntil).toBeNull()
+    expect(refusal(await refused(call('manager', 'POST', inOffice(paper.id, '/leave/back'), { version: now.version }), 409))).toBe('UNDO_OVER')
+    // The diary names the worker and the phone.
+    expect((await f.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.transfers.leave' ORDER BY at DESC LIMIT 1`, [paper.id]))[0]!.after).toMatchObject({ from: 'FLOOR', by: extra.ana, deviceId: extra.phoneA })
+  })
+
   it('too late, too little on the shelf, and what the database itself keeps', async () => {
     const id = await onItsWay()
     // The clock of the press, six minutes ago: set up with the rules off.
@@ -309,6 +323,7 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     await expect(f.admin(`UPDATE "TransferOrder" SET status = 'DRAFT', "shippedAt" = NULL, "shippedById" = NULL WHERE id = $1`, [id])).rejects.toThrow(/every move of it is reversed/)
     await ok(call('luca', 'POST', at(id, '/came'), { version: (await ok(call('luca', 'GET', at(id)))).transfer.version, less: [] }))
     await expect(f.admin(`UPDATE "TransferOrder" SET status = 'SHIPPED', "receivedAt" = NULL, "receivedById" = NULL WHERE id = $1`, [id])).rejects.toThrow(/on its way again/)
+    await expect(f.admin(`UPDATE "TransferOrder" SET status = 'PARTLY_RECEIVED', "receivedAt" = NULL, "receivedById" = NULL WHERE id = $1`, [id])).rejects.toThrow(/reversed moves took out/)
     // The goods went elsewhere after the paper was made: it does not leave, and stock never goes below zero.
     const paper = await withPaper(['protector'])
     const lies = await balance(ids.bin1, ids.protector)

@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { FileText, FileX, ShieldOff, Truck } from 'lucide-react'
+import { FileText, FileX, ShieldOff, Truck, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { actionHeld, emptyShipDraft, lifecycleOf, listHref, RECORD_TABS, recordHref, receiveDraftOf, type TransferView } from '../../model'
@@ -77,9 +77,6 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
       if (event.key === 's' && !actionHeld(transfer.actions.ship, offline)) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'ship', draft: emptyShipDraft(transfer), busy: false, notice: null, lines: [] })
-      } else if (event.key === 's' && !actionHeld(transfer.actions.leave, offline)) {
-        event.preventDefault()
-        actions?.onLeave?.()
       } else if (event.key === 'r' && !actionHeld(transfer.actions.receive, offline)) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer), scan: '', scanNote: null, busy: false, notice: null, lines: [] })
@@ -151,7 +148,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
   const busy = model.busy ? t('common.working') : null
   const primary =
     r.prepared ? (
-      <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.leave, offline))} onClick={() => actions?.onLeave?.()} aria-keyshortcuts="s">
+      <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.leave, offline))} onClick={() => actions?.onLeave?.()}>
         <Truck size={14} aria-hidden /> {t('record.leave')}
       </Button>
     ) : r.status === 'DRAFT' ? (
@@ -211,6 +208,17 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
       )}
       {r.status === 'CANCELLED' && <Banner tone="info" title={t('record.cancelledBanner', { reason: r.cancelReason ?? '—' })} />}
       {r.prepared && !model.notice && <Banner tone="info" title={t('record.paperBanner', { ddt: r.ddt?.number ?? '' })} />}
+      {model.leftUndo && (
+        <Banner
+          tone="success"
+          title={t('record.left')}
+          action={
+            <Button size="sm" variant="secondary" heldReason={busy ?? (offline ? t('held.offline') : null)} onClick={() => actions?.onLeaveBack?.()}>
+              <Undo2 size={14} aria-hidden /> {t('record.undo')}
+            </Button>
+          }
+        />
+      )}
       {r.late && <Banner tone="warning" title={t('record.lateBanner', { day: day(r.expectedOn) })} />}
       <NoticeLine notice={model.notice} lines={model.lines} onDismiss={actions?.onDismissNotice} />
       {model.tab === 'lines' && <LinesTab transfer={r} model={model} actions={actions} />}
