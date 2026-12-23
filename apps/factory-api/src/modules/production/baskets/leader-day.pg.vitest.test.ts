@@ -555,3 +555,10 @@ describe('a night shift is one day', () => {
     expect(await send(2)).toMatchObject({ status: 'accepted' })
   })
 })
+
+it('a count somebody asked to correct: the leader finds the yes on the page of the basket their home leads to; to a worker nothing waits', async () => {
+  const [asked] = await admin<{ id: string; bundleId: string; good: number }>(`SELECT id::text, "bundleId"::text AS "bundleId", "goodQuantity" AS good FROM "ScanCorrectionRequest" WHERE status = 'PENDING' AND "siteId" = $1 LIMIT 1`, [A.siteA1])
+  expect(asked, 'a made-up ask of the seed').toBeDefined()
+  expect((await ok('lead', 'GET', `/production/baskets/${asked!.bundleId}`)).countWaits).toMatchObject({ requestId: asked!.id, good: asked!.good, mine: false })
+  expect((await ok('worker', 'GET', `/production/baskets/${asked!.bundleId}`)).countWaits).toBeNull()
+})
