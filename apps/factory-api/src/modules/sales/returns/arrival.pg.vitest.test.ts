@@ -53,6 +53,7 @@ const SESSIONS: Record<string, SessionContext> = {
   sewer: floor(newId(), siteA, 'all', ['floor.work']),
   sales: office(['sales.returns.view', 'sales.returns.manage', 'sales.returns.receive', 'orders.view']),
   salesOfOther: office(['home.view', 'sales.returns.view', 'sales.returns.inspect', 'orders.view'], [other]),
+  decider: office(['sales.returns.view', 'sales.returns.decide']),
   quality: office(['home.view', 'sales.returns.view', 'sales.returns.inspect']),
 }
 
@@ -297,6 +298,33 @@ describe('"The goods are here"', () => {
     expect((await dockOf(id)).lines.map((line: Json) => [line.expected, line.grade])).toEqual([[0, 'LIKE_NEW'], [1, null]])
   })
 
+  it('an older press sent again after the pieces were looked at: its first answer, and what is missing is still missing', async () => {
+    const id = await aReturn(P1, 15, {}, [{ quantity: 3 }])
+    const [row] = (await dockOf(id)).lines as Json[]
+    const key = idem()
+    const body = { ...said(await dockOf(id)), lines: [{ lineId: row!.id, quantity: 2 }] }
+    const first = await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, body, 201, key)
+    await grade(id, row!.id)
+    expect(await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, body, 201, key)).toMatchObject({ receiptId: first.receiptId, pieces: 2, missing: 1 })
+    expect((await dockOf(id)).lines.map((line: Json) => [line.quantity, line.receivedQuantity])).toEqual([[3, 2]])
+    // The same words as a new press are no second arrival.
+    expect((await call('ben', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, body)).status).toBe(409)
+    expect(await admin(`SELECT id FROM "ReturnReceipt" WHERE "returnId" = $1`, [id])).toHaveLength(1)
+  })
+
+  it('a second box taken back after all of the first was decided: the return is inspected, not waiting for a look that nobody owes', async () => {
+    const id = await aReturn(P1, 16)
+    const rows = (await dockOf(id)).lines as Json[]
+    const say = async (line: Json) => ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, { ...said(await dockOf(id)), lines: [{ lineId: line.id, quantity: line.expected }] }, 201)
+    await say(rows[0]!)
+    const second = await say(rows[1]!)
+    await grade(id, rows[0]!.id)
+    await ok('decider', 'POST', `/sales/returns/${id}/decisions`, { version: (await dockOf(id)).version, lines: [{ lineId: rows[0]!.id, disposition: 'RETURN_UNCHANGED', goodsOutcome: 'BACK_TO_CUSTOMER' }] })
+    expect((await statusOf(id)).status).toBe('RECEIVED')
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: second.receiptId })
+    expect((await statusOf(id)).status).toBe('INSPECTED')
+  })
+
   it('nobody owns the return: whoever keeps returns hears it', async () => {
     const id = await aReturn(P1, 9, { ownerId: null })
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
@@ -319,6 +347,9 @@ describe('"The goods are here"', () => {
     await expect(admin(`DELETE FROM "ReturnReceiptBack"`)).rejects.toThrow()
   })
 })
+
+/** Quality looks at a row. */
+const grade = async (id: string, lineId: string) => ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
 
 /** Somebody graded the goods meanwhile (grading itself is proven in returns.pg.vitest.test.ts). */
 async function plantGrade(returnId: string, grade: string | null) {
