@@ -218,6 +218,8 @@ export const cardContract = defineContract({
       /** Two or more fit this station: the picker's operations, first in sequence first. */
       choose: z.array(id()),
       hint: output({ code: z.string(), message: z.string(), fix: z.string() }).nullable(),
+      /** The operation whose points nobody ticked yet (hint CHECK_POINTS): `checklists/state` names them (`look`), whatever step the basket stands at. */
+      look: id().nullable(),
       reasons: z.array(reason),
       // B-W2b-99 (QHS-039): which operations wait for the work order's first piece, whether this is its bundle, the words.
       firstPiece: output({

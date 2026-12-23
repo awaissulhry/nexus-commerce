@@ -49,6 +49,17 @@ describe('ten boxes and one driver: one window', () => {
     expect(byCustomer(items).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
   })
 
+  it('the tag, the paper and the bag have words of their own: the reason for the labels passes them not, and theirs passes no label', () => {
+    const [stop] = doorStopsOf(refused('conflict', 'x', [{ path: 'override/PACK_POINTS_NOT_TICKED', message: 'Nobody ticked the bag of 2.' }]))!
+    expect(stop).toMatchObject({ code: 'PACK_POINTS_NOT_TICKED', way: 'OWN' })
+    const both: DoorItem = { id: 'SH-9', number: 'SH-9', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'x', way: 'WORDS' }, stop!] }
+    const pack = (reason: string) => ({ reason, name: 'Tag, paper and bag' })
+    expect(doorHeld([both], said({ reason: 'The customer puts the labels on' }))).toBe('door.held.pack')
+    expect(doorHeld([both], said({ pack: pack('I looked: all are there') }))).toBe('door.held.why')
+    const answered = said({ reason: 'The customer puts the labels on', pack: pack('I looked: all are there') })
+    expect([doorHeld([both], answered), passedOf(both, answered)]).toEqual([null, { override: { reason: 'Tag, paper and bag: I looked: all are there · The customer puts the labels on', codes: ['PACK_POINTS_SAID', 'GARMENT_LABELS_OWED'] } }])
+  })
+
   it('one that waits for a paper of the law stays, the others go; alone it goes when the paper is there', () => {
     const law = item('SH-3', 'Brand Beta', 'PPE_PAPERS_NOT_ON_FILE', 'PAYMENT_DUE_AT_SHIP')
     const items = [item('SH-1', 'Brand Alpha', 'PAYMENT_DUE_AT_SHIP'), law]

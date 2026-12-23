@@ -248,13 +248,18 @@ export function lotToPick(order: WaitingOrder | undefined, open: readonly { read
 }
 
 /**
- * How a basket at `operationId` stands to the final inspection of its order: WAITS at the quality step for it; NOT_CHECKED behind that step, which
+ * How a basket at `operationId` stands to the final inspection of its order: WAITS at the quality step for it; SIGN at the quality step of a basket that is
+ * checked on its own page and came back there: who checks it signs it again, no plain second Done says so; NOT_CHECKED behind that step, which
  * nobody did since it was last mended, wherever it stands and however its product is checked; null: neither. `way`: how it is checked, when the
  * caller read it already (production/checklists/tiles.ts).
  */
-export async function inspectionStateOf(db: Reader, basket: { readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }; readonly bundleId: string; readonly route: readonly ScanOperation[]; readonly operationId: string; readonly way: CheckWay | null }): Promise<'WAITS' | 'NOT_CHECKED' | null> {
+export async function inspectionStateOf(db: Reader, basket: { readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }; readonly bundleId: string; readonly route: readonly ScanOperation[]; readonly operationId: string; readonly way: CheckWay | null }): Promise<'WAITS' | 'SIGN' | 'NOT_CHECKED' | null> {
   if (basket.way !== null) {
-    if (basket.way.way !== 'PAGE' || basket.way.why === 'PART') return null
+    if (basket.way.way === 'TILES') {
+      const [order] = await atQuality(db, [basket.workOrder.id])
+      return order?.baskets.some((row) => row.bundleId === basket.bundleId && row.cameBack) ? 'SIGN' : null
+    }
+    if (basket.way.why === 'PART') return null
     return (await waitForInspection(db, [basket.workOrder.id])).some((order) => order.baskets.some((row) => row.bundleId === basket.bundleId)) ? 'WAITS' : null
   }
   return isPastQuality(basket.route, basket.operationId) && (await uncheckedOf(db, basket.workOrder.id)).has(basket.bundleId) ? 'NOT_CHECKED' : null

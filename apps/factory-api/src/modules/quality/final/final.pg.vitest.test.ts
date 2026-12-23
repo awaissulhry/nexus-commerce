@@ -21,6 +21,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
+import { lookedAndGood } from '../../production/checklists/testing/looked'
 
 /**
  * The final inspection and release by an inspector who is not a maker (B-W1-45; QHS-013, QHS-050, QHS-051, QHS-058,
@@ -108,6 +109,13 @@ async function ok(session: string, method: Method, url: string, payload?: unknow
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
+/** The inspector at the bench looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) =>
+  lookedAndGood(async (method, url, payload, status) => {
+    const response = await call('qc', method, url, payload)
+    expect(response.statusCode, response.body).toBe(status)
+    return response.json()
+  }, bundle.id)
 async function refused(session: string, method: Method, url: string, payload: unknown, status: number): Promise<Json> {
   const response = await call(session, method, url, payload, freshKey())
   expect(response.statusCode, response.body).toBe(status)
@@ -248,6 +256,7 @@ async function makeWorkOrder(name: Orders, line: string, sizes: Record<string, n
       [40, 'pack'],
     ] as const) {
       if (seq > lastSeq) continue
+      if (session === 'qc') await looked(bundle)
       const scan = await call(session, 'POST', '/production/scans', { clientScanId: `sc-${run}-${++keys}`, code: bundle.code, workOrderOperationId: opOf(WO[name], seq), good: bundle.quantity })
       expect(scan.statusCode, scan.body).toBe(201)
     }

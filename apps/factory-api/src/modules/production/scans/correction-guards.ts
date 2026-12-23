@@ -4,6 +4,7 @@ import { guardFindings, type GuardFinding } from '@nexus/factory-domain/producti
 import type { Counts, ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { basketInCommand } from '../baskets/second-done'
 import { guardSettingsFor } from '../guards/store'
+import { lookBeforeMore } from './hooks/checklist'
 import type { OperationRow, Reader } from './store'
 
 /**
@@ -18,6 +19,7 @@ import type { OperationRow, Reader } from './store'
  *             production.scan.correct: the people who override a held report — passes them with a reason (the override kit, the
  *             findings' own codes PREVIOUS_NOT_REPORTED / MORE_THAN_PASSED / LESS_THAN_TAKEN); WARN findings let it count and tell the
  *             team leaders (guards/checks recordGuards, as a report); FREE: nothing
+ * More good garments at a Quality step where nobody looked at the garment (a report of bad ones asks nobody) hold it the same way.
  * The line check (WRONG_BUNDLE) is the report's own (where it was scanned): a correction does not ask it again. More than the bundle's
  * own (live) garments stays refused, in W1's words (factory-domain scans/rules correctionCountsRefusal `guarded`); four eyes stay hard.
  */
@@ -38,7 +40,7 @@ export async function correctionGuards(
   db: Reader,
   input: {
     readonly siteId: string
-    readonly workOrder: { readonly number: string }
+    readonly workOrder: { readonly id: string; readonly number: string; readonly styleId: string; readonly companyId: string }
     /** The bundle and its live garments (bundles/flow). */
     readonly bundle: { readonly id: string; readonly code: string; readonly quantity: number }
     readonly operations: readonly OperationRow[]
@@ -66,8 +68,9 @@ export async function correctionGuards(
     lines: NO_LINES,
     movedInto: movedIntoAt(basket.route, input.standing, input.bundle.id, basket.moves, input.target),
   })
+  const look = await lookBeforeMore(db, { workOrder: input.workOrder, route: basket.route, operationId: operation.id, bundleId: input.bundle.id, moves: basket.moves }, { was: input.target.goodQuantity, now: input.counts.good })
   return {
-    checks: result.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => ({ code: finding.refusal.code, words: finding.refusal.message, overridable: true })),
+    checks: [...result.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => ({ code: finding.refusal.code, words: finding.refusal.message, overridable: true })), ...look],
     flagged: result.findings.filter((finding) => finding.mode === 'WARN'),
     cap: result.cap,
   }

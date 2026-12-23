@@ -199,6 +199,32 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
 
+/**
+ * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
+ * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
+ */
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly fix: string } | null {
+  const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
+  return answers.ok ? null : { message: answers.message, fix: answers.fix }
+}
+
+/** A tile of the first look as a screen draws it: its points, and whether somebody answered them all. */
+export interface LookTile {
+  readonly code: string
+  readonly words: string
+  readonly points: ChecklistCode[]
+  readonly done: boolean
+}
+/** The same question for a screen: the tiles whose points `firstLookOpen` asks. All of them done: it is null, and only then. */
+export function firstLookTiles(tiles: readonly TileStep[], ticks: readonly TileTick[]): LookTile[] {
+  const answered = labelStillToCome(pointsTicked(tiles, ticks, null))
+  return tiles.flatMap((tile) => (tile.points?.some((point) => !LABEL_POINTS.includes(point)) ? [{ code: tile.code, words: tile.words, points: [...tile.points], done: tileDone(tile, answered) }] : []))
+}
+
+/** The code of a Done at the quality step entered for a person, over points nobody ticked: a warning, passed with a reason. */
+export const CHECK_POINTS_NOT_TICKED = 'CHECK_POINTS_NOT_TICKED'
+export const firstLookCheck = (open: string): CheckResult => ({ code: CHECK_POINTS_NOT_TICKED, words: `${open} Look at the garment, or say why it goes on without.`, overridable: true })
+
 /** The packing points nobody ticked, when a team leader or the office enters the Done for someone: a warning, passed with a reason. */
 export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): CheckResult => ({
   code: PACK_POINTS_NOT_TICKED,
@@ -261,14 +287,16 @@ export interface PackagingCell {
   readonly open: number
   /** On shipments that are not cancelled, the one that leaves among them. */
   readonly onShipments: number
+  /** On the one that leaves. */
+  readonly here: number
 }
 
-/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first. */
-export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open)))
+/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first, and never more than go. */
+export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.here, cell.open, cell.onShipments - (cell.netReleased - cell.open)))
 
 /** The warning when they leave: passed with a reason, on the record of the shipment. */
-export const packagingLeavesCheck = (cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult => ({
-  code: PACK_POINTS_NOT_TICKED,
-  words: `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')}. Look at them (Packing ticks them on the phone), or say why they leave without.`,
-  overridable: true,
-})
+export function packagingLeavesCheck(cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult {
+  const of = cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')
+  const words = `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${of}. Look at them (Packing ticks them on the phone), or say why they leave without.`
+  return { code: PACK_POINTS_NOT_TICKED, words, said: { en: words, it: `Nessuno ha spuntato il cartellino, il foglio per chi lo usa e la busta di ${of}. Guardali (l’Imballaggio li spunta sul telefono), o scrivi perché partono senza.` }, overridable: true }
+}

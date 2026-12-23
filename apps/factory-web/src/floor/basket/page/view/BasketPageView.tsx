@@ -167,7 +167,7 @@ export interface BasketPageViewModel {
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: { readonly words: string | null } | null
   /** Its final inspection has a page of its own: it waits for it here, or it was brought past it. */
-  readonly inspection?: 'WAITS' | 'NOT_CHECKED' | null
+  readonly inspection?: 'WAITS' | 'SIGN' | 'NOT_CHECKED' | null
   /** Its new count waits for the team leader's yes. */
   readonly countWaits?: CountWaitsRow | null
   /** The answer was no. */
@@ -341,7 +341,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {view.helpsTeam && view.basket.team ? <HelpsTeamLine team={view.basket.team.name} held={model.dock.busy ? tb('homePage.loading') : model.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'helpTeam', on: false })} /> : null}
-        {model.inspection ? (
+        {model.inspection === 'WAITS' || model.inspection === 'NOT_CHECKED' ? (
           <div className="fw-bk-needs" data-tone={model.inspection === 'WAITS' ? 'info' : 'danger'} role="status">
             <ShieldCheck aria-hidden="true" />
             <div className="fw-bk-needs-text">
@@ -614,7 +614,9 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       {/* Nobody checked it: it is not taken here, and goes to Quality. */}
       {model.inspection === 'NOT_CHECKED' ? (
         <p className="fw-bk-dock-note" data-tone="danger">
-          <strong>{fw('check.notChecked')}</strong> {tb('check.notCheckedLine')}
+          <strong>{fw('check.notChecked')}</strong>
+          <br />
+          {tb('check.notCheckedLine')}
         </p>
       ) : null}
       {dock.kind === 'takeHere' ? (

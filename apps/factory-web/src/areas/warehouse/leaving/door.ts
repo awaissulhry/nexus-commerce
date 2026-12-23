@@ -1,8 +1,9 @@
 import { OVERRIDE_REASON, tickPasses, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rules'
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { PLATE, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
-import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS } from '@nexus/factory-domain/shipping/leaving/door'
+import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -10,15 +11,15 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
  * "Send on", "Send pieces" and the shipment's window show the same list, the most important first, each line with its way to put it right,
  * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Nor is an old label on a box. Pure.
  */
-export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, PAPERS_NOT_ON_FILE }
+export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
 
 /**
  * How a line is answered. STOP: only by putting it right. LAW: a paper of the law, passed with a tick and a reason of its own. WORDS: put
  * right, or a reason. TICK: its own yes. WHO: who took the goods the
  * customer fetches. PASS: the press itself is the yes (a payment, a price). LABEL: a label on a box that is not true any more: a new one, or words
- * about that label; the reason for the others never passes it.
+ * about that label; the reason for the others never passes it. OWN: the same for the tag, the paper and the bag: words about them alone.
  */
-export type DoorWay = 'STOP' | 'LAW' | 'WORDS' | 'TICK' | 'WHO' | 'PASS' | 'LABEL'
+export type DoorWay = 'STOP' | 'LAW' | 'WORDS' | 'TICK' | 'WHO' | 'PASS' | 'LABEL' | 'OWN'
 export interface DoorStop {
   readonly code: string
   readonly words: string
@@ -62,7 +63,7 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
     const passable = after(path, 'override/')
     const stop = after(path, 'check/')
     if (warning && isKind(warning)) stops.push({ code: warning, ...said, said: ORDER_WARNING_WORDS[warning], way: 'PASS' })
-    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : passable === BOX_LABEL_AGAIN || passable === BOX_LABEL_OLD_ON ? 'LABEL' : tickPasses(passable) ? 'TICK' : 'WORDS' })
+    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : passable === BOX_LABEL_AGAIN || passable === BOX_LABEL_OLD_ON ? 'LABEL' : passable === PACK_POINTS_NOT_TICKED ? 'OWN' : tickPasses(passable) ? 'TICK' : 'WORDS' })
     else if (stop === PAPERS_NOT_ON_FILE) stops.push({ code: stop, ...said, way: 'STOP' })
     else return null
   }
@@ -125,6 +126,8 @@ export interface DoorDraft {
   readonly reason: string
   /** The paper of the law: its own yes and its own words. `name`: what the history calls it beside another reason. */
   readonly law: { readonly yes: boolean; readonly reason: string; readonly name: string }
+  /** Of the tag, the paper and the bag: words of their own, and what the history calls them. */
+  readonly pack: { readonly reason: string; readonly name: string }
   readonly ticks: Readonly<Record<string, boolean>>
   readonly who: { readonly name: string; readonly plate: string }
   readonly solved: readonly string[]
@@ -135,7 +138,7 @@ export interface DoorDraft {
   /** What was green in the question before this one, and is asked again: only an act makes it green now, never a read alone. */
   readonly stuck: readonly string[]
 }
-export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, printed: [], stuck: [] })
+export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, pack: { reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, printed: [], stuck: [] })
 /** What goods are called in the window's answers: their shipment, or the orders it is still to be made of. */
 export const nameOf = (item: Pick<DoorItem, 'id' | 'orderIds'>): string => item.id || (item.orderIds ?? []).join('+')
 export const solvedKey = (item: Pick<DoorItem, 'id' | 'orderIds'>, code: string): string => `${nameOf(item)}.${code}`
@@ -180,6 +183,7 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
   if (open.some((stop) => stop.way === 'LAW') && (!draft.law.yes || draft.law.reason.trim().length < OVERRIDE_REASON.min)) return 'door.held.law'
   if (open.some((stop) => stop.way === 'LABEL')) return 'door.held.box'
   if (open.some((stop) => stop.way === 'TICK' && !draft.ticks[stop.code])) return 'door.held.tick'
+  if (open.some((stop) => stop.way === 'OWN') && draft.pack.reason.trim().length < OVERRIDE_REASON.min) return 'door.held.pack'
   if (open.some((stop) => stop.way === 'WORDS') && draft.reason.trim().length < OVERRIDE_REASON.min) return 'door.held.why'
   return null
 }
@@ -197,9 +201,12 @@ export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({
 })
 /** Whether the person's answers moved these goods on, so the press must name the version they have now: a label printed here, or put right here. */
 export const movedByAnswer = (draft: DoorDraft, id: string): boolean => draft.printed.includes(id) || draft.solved.some((key) => key.startsWith(`${id}.`))
-/** The longest reason that still fits beside the word about the law. */
-export const WHY_MAX = OVERRIDE_REASON.max - 240
+/** The longest words about the law, and about the tag, the paper and the bag; the one reason for the others takes the room that is left. */
 export const LAW_MAX = 180
+export const PACK_MAX = 100
+export const whyMax = (beside: { readonly law: boolean; readonly pack: boolean }): number => OVERRIDE_REASON.max - (beside.law ? 240 : 0) - (beside.pack ? 140 : 0)
+/** The words about the tag, the paper and the bag are still asked. */
+export const asksPack = (items: readonly DoorItem[], draft: DoorDraft): boolean => mayGo(items, draft).some((item) => openStops(item, draft).some((stop) => stop.way === 'OWN'))
 /** A reason is asked only while a line needs one. */
 export const asksWhy = (items: readonly DoorItem[], draft: DoorDraft): boolean => mayGo(items, draft).some((item) => openStops(item, draft).some((stop) => stop.way === 'WORDS'))
 
@@ -212,6 +219,7 @@ export function passedOf(item: DoorItem, draft: DoorDraft, before: Passed = {}, 
   const overrides = ORDER_WARNING_KINDS.filter((kind) => before.overrides?.includes(kind) || open.some((stop) => stop.way === 'PASS' && stop.code === kind))
   const law = open.filter((stop) => stop.way === 'LAW').map((stop) => stop.code)
   const worded = open.filter((stop) => stop.way === 'WORDS').map((stop) => stop.code)
+  const own = open.some((stop) => stop.way === 'OWN')
   const ticked = open.filter((stop) => stop.way === 'TICK').map((stop) => stop.code)
   // "The new label is on the box" says that it came out too, whichever of the two the server asks about by now.
   const said = item.stops.flatMap((stop) => {
@@ -220,11 +228,11 @@ export function passedOf(item: DoorItem, draft: DoorDraft, before: Passed = {}, 
     return [{ codes: word.code === BOX_LABEL_NEW_ON ? [BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT] : [word.code], words: word.words }]
   })
   const who = whoReason !== null && open.some((stop) => stop.way === 'WHO') ? [WHO_TOOK] : []
-  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...worded, ...said.flatMap((one) => one.codes), ...ticked, ...who])]
+  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...(own ? [PACK_POINTS_SAID] : []), ...worded, ...said.flatMap((one) => one.codes), ...ticked, ...who])]
   // Beside another reason each says what it is about: the history never gives the word about a label as the word about the law.
-  const other = worded.length > 0 || said.length > 0 || who.length > 0 || Boolean(before.override?.reason)
+  const other = worded.length > 0 || own || said.length > 0 || who.length > 0 || Boolean(before.override?.reason)
   const lawWords = law.length === 0 ? '' : other && draft.law.name ? `${draft.law.name}: ${draft.law.reason.trim()}` : draft.law.reason.trim()
-  const reason = [before.override?.reason ?? '', lawWords, worded.length > 0 ? draft.reason.trim() : '', ...said.map((one) => one.words), who.length > 0 ? whoReason! : ''].filter((words, index, all) => words !== '' && all.indexOf(words) === index).join(' · ')
+  const reason = [before.override?.reason ?? '', lawWords, own ? `${draft.pack.name ? `${draft.pack.name}: ` : ''}${draft.pack.reason.trim()}` : '', worded.length > 0 ? draft.reason.trim() : '', ...said.map((one) => one.words), who.length > 0 ? whoReason! : ''].filter((words, index, all) => words !== '' && all.indexOf(words) === index).join(' · ')
   const ticks = [...new Set([...(before.override?.ticked ?? []), ...ticked])]
   return {
     ...(overrides.length > 0 ? { overrides } : {}),
