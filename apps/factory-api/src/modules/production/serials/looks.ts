@@ -1,15 +1,19 @@
 import type { Prisma } from '@nexus/factory-db'
+import { hadLabels, unlookedHere, unlookedOn, type LookFacts } from '@nexus/factory-domain/production/serials/looks'
+import { leavesNothingToLookAt, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
 import { labelNotLookedAt } from '@nexus/factory-domain/quality/final/tiles'
 import { derivedId } from '../../inventory/unplanned/store'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { checklistAnswers } from '../../quality/final/inspections'
 import { userNames } from '../../quality/plans/store'
 import { workerNames } from '../scans/store'
+import type { Left, OnShipment } from './parts'
 import type { Reader } from './store'
 
 /**
- * "The label is on and good", said once of every label (production/serials/owed): what its entries in the label log have in common, and the
- * garments of a SERIAL style, each looked at by its own number. Nothing is counted there: an entry names its serials.
+ * "The label is on and good", said once of every label (production/serials/owed): what its entries in the label log have in common; the garments
+ * of a BATCH style, counted (factory-domain production/serials/looks); and those of a SERIAL style, each looked at by its own number: nothing is
+ * counted there, an entry names its serials.
  */
 
 /** What takes an entry back, found by it. */
@@ -29,6 +33,102 @@ export interface SerialLook {
   /** The entry that says it, and its press; null: nobody looked at its label yet. */
   readonly said: (SaidLook & { readonly entryId: string }) | null
 }
+
+// ---- a BATCH style, counted ----
+
+/** An entry of the log that stands, whole or as a part of one press. */
+export interface LookedRow extends SaidLook {
+  readonly id: string
+  readonly quantity: number
+  readonly basketId: string | null
+  readonly shipmentId: string | null
+}
+export interface CellLooks {
+  readonly facts: LookFacts
+  readonly rows: readonly LookedRow[]
+}
+/** A note "from elsewhere" that stands. */
+interface Note {
+  readonly at: string
+  readonly quantity: number
+  readonly reason: string
+  readonly bundleId: string | null
+}
+
+/**
+ * Of BATCH cells: what was looked at. The check of a release did it only when the garments had their labels as it was signed, whatever it says of
+ * them: a label that was printed later is another matter, also for a check that asks nothing of labels (a sampling plan). `left`: what left the
+ * house, read through the tenant's view.
+ */
+export async function batchLooks(db: Reader, cellIds: readonly string[], given: { readonly left: Left; readonly since: ReadonlyMap<string, Date>; readonly tallies: ReadonlyMap<string, LabelTally>; readonly notes: ReadonlyMap<string, readonly Note[]> }): Promise<Map<string, CellLooks>> {
+  const ids = [...cellIds]
+  if (ids.length === 0) return new Map()
+  const releases = await db.qualityRelease.findMany({
+    where: { workOrderSizeId: { in: ids } },
+    select: { workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true, reversedAt: true } }, inspection: { select: { checklist: true, decidedAt: true } } },
+    orderBy: [{ releasedAt: 'asc' }, { id: 'asc' }],
+  })
+  const entries = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, tracking: 'BATCH', kind: 'LOOKED' }, select: { id: true, workOrderSizeId: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const there = new Set(entries.map((row) => row.id))
+  const backs = new Set(entries.map((row) => lookedBackId(row.id)))
+  return new Map(
+    ids.map((id) => {
+      const own = releases.filter((row) => row.workOrderSizeId === id)
+      const events = own.flatMap((row) => [{ at: row.releasedAt.getTime(), quantity: row.quantity, basketId: row.bundleId }, ...row.reversals.map((entry) => ({ at: entry.reversedAt.getTime(), quantity: -entry.quantity, basketId: row.bundleId }))])
+      const notes = (given.notes.get(id) ?? []).map((note) => ({ at: Date.parse(note.at), quantity: note.quantity, basketId: note.bundleId, reason: note.reason }))
+      const tally = given.tallies.get(id)!
+      const since = given.since.get(id)
+      const released = own.flatMap((row) => {
+        const at = row.releasedAt.getTime()
+        // From before labels were counted here: nobody is asked about them.
+        const looked =
+          (since !== undefined && row.releasedAt < since) ||
+          (!labelNotLookedAt(checklistAnswers(row.inspection.checklist)) && hadLabels(tally, notes, events, { signedAt: (row.inspection.decidedAt ?? row.releasedAt).getTime(), releasedAt: at, basketId: row.bundleId, garments: row.quantity }))
+        return [{ at, quantity: row.quantity, basketId: row.bundleId, looked }, ...row.reversals.map((entry) => ({ at: entry.reversedAt.getTime(), quantity: -entry.quantity, basketId: row.bundleId, looked }))]
+      })
+      const rows = entries
+        .filter((row) => row.workOrderSizeId === id && !backs.has(row.id) && !there.has(lookedBackId(row.id)))
+        .map((row): LookedRow => ({ id: row.id, quantity: row.quantity, basketId: row.bundleId, shipmentId: row.shipmentId, at: row.createdAt, byId: row.createdById, onDevice: row.deviceId !== null }))
+      const facts: LookFacts = {
+        released,
+        entries: rows.map(({ at, quantity, basketId, shipmentId }) => ({ at: at.getTime(), quantity, basketId, shipmentId })),
+        settled: notes.filter((note) => leavesNothingToLookAt(note.reason)),
+        again: tally.renewed ?? [],
+        leavings: given.left.get(id) ?? [],
+      }
+      return [id, { facts, rows }]
+    }),
+  )
+}
+
+/** Whose garments are asked about: of a size of the order, of one basket, or of one shipment. */
+export interface LookSubject {
+  readonly basketId?: string | undefined
+  readonly shipment?: OnShipment | null | undefined
+}
+/**
+ * How many labels somebody can look at now, and on which baskets a press is: what nobody looked at, less what has no label yet (`owed`, of the
+ * same garments; `lacks`: of a basket). Garments that left can be looked at only while they lie in a warehouse of ours.
+ */
+export function toLookAt(cellId: string, { facts }: CellLooks, on: LookSubject, label: { readonly owed: number; readonly lacks: (basketId: string) => number }): { readonly count: number; readonly baskets: readonly { readonly basketId: string; readonly most: number }[] } {
+  if (on.shipment) {
+    if (on.shipment.gone && !on.shipment.inWarehouse) return { count: 0, baskets: [] }
+    const { count, baskets } = unlookedOn(facts, { id: on.shipment.id, gone: on.shipment.gone, ...on.shipment.own(cellId) }, on.shipment.leaves.get(cellId) ?? [])
+    return { count: Math.max(0, count - label.owed), baskets }
+  }
+  const house = unlookedHere(facts)
+  if (on.basketId !== undefined) return { count: Math.max(0, house.lacks(on.basketId) - label.owed), baskets: [{ basketId: on.basketId, most: Number.MAX_SAFE_INTEGER }] }
+  const baskets = [...new Set(facts.released.flatMap((event) => event.basketId ?? []))]
+  return { count: Math.max(0, house.here - label.owed), baskets: baskets.map((basketId) => ({ basketId, most: house.lacks(basketId) - label.lacks(basketId) })) }
+}
+/** What was said of these garments, one press after the other. */
+export const saidOf = ({ rows }: CellLooks, on: LookSubject & { readonly cellId: string }): readonly LookedRow[] => {
+  const { shipment } = on
+  if (shipment) return rows.filter((row) => row.shipmentId === shipment.id || (row.shipmentId === null && row.basketId !== null && shipment.own(on.cellId).boxes.has(row.basketId)))
+  return on.basketId === undefined ? rows : rows.filter((row) => row.basketId === on.basketId)
+}
+
+// ---- a SERIAL style, by its numbers ----
 
 /** The released serials in the house whose check could look at no label, and whose label is there now (`lost`: the printer did not print it). */
 export async function serialLooks(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>, lost: ReadonlySet<string>, where: Prisma.GarmentSerialWhereInput = {}): Promise<SerialLook[]> {

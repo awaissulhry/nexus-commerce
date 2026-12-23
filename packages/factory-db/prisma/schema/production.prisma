@@ -1427,6 +1427,8 @@ model GarmentLabelPrint {
   batchNumber     String
   /// A BATCH style: the basket its labels are for (of the same cell). Null: none that is known.
   bundleId        String?                @db.Uuid
+  /// A LOOKED of a BATCH style: the shipment whose garments were looked at. Null: said of a basket, or of a size of the order.
+  shipmentId      String?                @db.Uuid
   /// A SERIAL style: the serials printed (GarmentSerial ids of the cell, each once); empty for a BATCH style.
   serialIds       String[]               @default([]) @db.Uuid
   /// Why a REPRINT, an ELSEWHERE or a MISSING (required then: damaged, lost, sewn in before …); null for a PRINT.

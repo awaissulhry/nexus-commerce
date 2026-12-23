@@ -42,10 +42,15 @@ export const byBasket = (parts: readonly Leaving[]): Map<string, number> => {
   return out
 }
 
+/** What left the house, of each cell. */
+export type Left = ReadonlyMap<string, readonly Leaving[]>
+
 /** One shipment where goods leave: its garments, and what is packed beside it. */
 export interface OnShipment {
   readonly id: string
   readonly gone: boolean
+  /** It left the factory and lies in a warehouse of ours. */
+  readonly inWarehouse: boolean
   /** Of each size: what is packed and not gone, this shipment last: of what quality released the others' garments are not this one's. */
   readonly leaves: ReadonlyMap<string, readonly Leaving[]>
   /** Of a size: its own garments, those that a box names by basket and the rest. */
@@ -55,9 +60,11 @@ export async function onShipment(db: Reader, cellIds: readonly string[], shipmen
   const gone = [...left.values()].flat().some((part) => part.shipmentId === shipmentId)
   const packed = gone ? new Map<string, Leaving[]>() : await partsOf(db, cellIds, PACKED)
   const leaves = new Map([...packed].map(([cellId, parts]) => [cellId, parts.map((part) => (part.shipmentId === shipmentId ? { ...part, at: Number.MAX_SAFE_INTEGER } : part))] as const))
+  const inWarehouse = gone && (await db.shipmentWarehouseLeg.findFirst({ where: { shipmentId, forwardedAt: null }, select: { id: true } })) !== null
   return {
     id: shipmentId,
     gone,
+    inWarehouse,
     leaves,
     own: (cellId) => {
       const parts = ((gone ? left : leaves).get(cellId) ?? []).filter((part) => part.shipmentId === shipmentId)
