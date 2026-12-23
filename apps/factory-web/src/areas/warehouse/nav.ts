@@ -6,10 +6,10 @@ import { BarChart3 } from 'lucide-react'
 import { SlidersHorizontal } from 'lucide-react'
 
 /**
- * Warehouse (design 01 area 6 "Warehouse / Magazzino": Main (Stock, Hides, Lots & traceability, Movements), Inbound (Receipts),
+ * Warehouse (design 01 area 6 "Warehouse / Magazzino": Main (Stock, Hides, Lots & traceability, History), Inbound (Deliveries),
  * In the warehouse, Outbound, Reports, Settings; owr-b-9 (O14): the stock pages, right after the order workflow design's own
  * Shipping area, which now holds Ready to ship and Our warehouses — areas/shipping/nav.ts). Labels are message keys (`shell:` = messages/<locale>/shell.json). Each
- * row's permission is the one its page's API needs. Main › Stock, Hides, Lots & traceability, Movements and Settings ›
+ * row's permission is the one its page's API needs. Main › Stock, Hides, Lots & traceability, History and Settings ›
  * Locations (SCR-060, SCR-200, SCR-201, SCR-064, SCR-065): the stock screens step. B-W1-32 part 2 builds Inbound › Receipts (SCR-063, with the
  * receipt's lots and hides one by one, SCR-061/062; inventory.stock.view: warehouse, buyer, planner, read-only, the
  * owner); the shipping steps (B-W1-46 … 49, part 2) build Outbound › Shipments (SCR-066, its record SCR-067:

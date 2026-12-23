@@ -94,7 +94,7 @@
     }
   },
   "one": {
-    "instead": "Un altro materiale, approvato per questo lavoro. Una volta dato, da qui non si annulla.",
+    "instead": "Un altro materiale, approvato per questo lavoro. Dato per sbaglio? Lo annulla l’ufficio.",
     "quantity": "Quanto",
     "less": "Meno",
     "more": "Di più",

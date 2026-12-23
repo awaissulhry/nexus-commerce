@@ -97,15 +97,12 @@ const WORDS = {
   },
 } as const
 
-const UOM_TEXT: Readonly<Record<string, string>> = Object.freeze({ FT2: 'ft²', M2: 'm²', DM2: 'dm²' })
-export const uomText = (uom: string): string => UOM_TEXT[uom] ?? uom
-
-/** The same for a letter or a chat a person reads: "3 pz", "3 pcs", never our code. */
-const UOM_READ: Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>> = Object.freeze({
-  en: { PCS: 'pcs', PAIR: 'pairs', SET: 'sets', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'hides', SIDE: 'sides', ROLL: 'rolls', CONE: 'cones', BOX: 'boxes' },
-  it: { PCS: 'pz', PAIR: 'paia', SET: 'set', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'pelli', SIDE: 'mezze pelli', ROLL: 'rotoli', CONE: 'coni', BOX: 'scatole' },
+/** A unit as a person reads it on a paper, in a letter or in a chat: "3 pz", "3 pcs", "12 ft²", never our code. */
+const UOM_TEXT: Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>> = Object.freeze({
+  en: { PCS: 'pcs', PAIR: 'pairs', SET: 'sets', M: 'm', CM: 'cm', MM: 'mm', M2: 'm²', DM2: 'dm²', FT2: 'ft²', KG: 'kg', G: 'g', L: 'l', HIDE: 'hides', SIDE: 'sides', ROLL: 'rolls', CONE: 'cones', BOX: 'boxes' },
+  it: { PCS: 'pz', PAIR: 'paia', SET: 'set', M: 'm', CM: 'cm', MM: 'mm', M2: 'm²', DM2: 'dm²', FT2: 'ft²', KG: 'kg', G: 'g', L: 'l', HIDE: 'pelli', SIDE: 'mezze pelli', ROLL: 'rotoli', CONE: 'coni', BOX: 'scatole' },
 })
-export const uomRead = (uom: string, language: DocumentLanguage): string => UOM_READ[language]?.[uom] ?? uomText(uom)
+export const uomText = (uom: string, language: DocumentLanguage): string => UOM_TEXT[language][uom] ?? uom
 
 /** What the supplier reads in a line's description: the material, colour, our words, the leather specs, Cr VI, the note. */
 export function lineText(line: SupplierLine, language: DocumentLanguage): string {
@@ -121,14 +118,14 @@ export function lineText(line: SupplierLine, language: DocumentLanguage): string
     if (low || high) parts.push(words.thickness(low && high ? (low === high ? low : `${low}–${high}`) : (low ?? high)!))
     if (leather.oneDyeBatch) parts.push(words.oneDyeBatch)
     if (leather.areaTolerancePct !== null) parts.push(words.tolerance(formatDecimal(leather.areaTolerancePct, language, 0, 2)))
-    if (leather.estimatedHides !== null) parts.push(words.hides(leather.estimatedHides, formatQuantity(leather.baseQuantity, language), uomText(leather.baseUom)))
+    if (leather.estimatedHides !== null) parts.push(words.hides(leather.estimatedHides, formatQuantity(leather.baseQuantity, language), uomText(leather.baseUom, language)))
   }
   if (line.requiresCrViTest) parts.push(words.crVi)
   // B-W2b-328: a fabric or trim line by rolls, a protector's certificate, a material variant.
   if (line.kind) parts.push(...line.kind)
   // B-W2b-296: a line split into deliveries says each one (quantity in the line's unit, the day asked, its note).
   if (line.deliveries && line.deliveries.length > 0) {
-    parts.push(words.deliveries(line.deliveries.map((delivery) => `${words.delivery(formatQuantity(delivery.quantity, language), uomText(line.uom), formatDate(delivery.needDate, language))}${delivery.note ? ` (${delivery.note})` : ''}`).join('; ')))
+    parts.push(words.deliveries(line.deliveries.map((delivery) => `${words.delivery(formatQuantity(delivery.quantity, language), uomText(line.uom, language), formatDate(delivery.needDate, language))}${delivery.note ? ` (${delivery.note})` : ''}`).join('; ')))
   }
   if (line.note) parts.push(line.note)
   // A line that goes without a price says so, so nobody reads its 0,00 as a gift.
@@ -142,7 +139,7 @@ export function purchaseOrderDocument(order: SupplierOrder): Omit<DocumentInput,
     code: line.code,
     description: lineText(line, order.language),
     quantity: line.quantity,
-    uom: uomText(line.uom),
+    uom: uomText(line.uom, order.language),
     unitPrice: line.unitPrice,
     amountMinor: line.netAmount,
     deliveryDate: line.needDate,

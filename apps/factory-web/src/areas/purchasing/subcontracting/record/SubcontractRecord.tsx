@@ -401,7 +401,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     if (draft.lines.length > 0) {
       // One read per material of the planned lines (the site's whole stock may be cut short).
       const planned = value.kitLines.filter((line) => line.status === 'PLANNED')
-      Promise.all([...new Set(planned.map((line) => line.item.id))].map((itemId) => stockOverview(api, { siteId: value.site.id, itemId })))
+      Promise.all([...new Set(planned.map((line) => line.item.id))].map((itemId) => stockOverview(api, { siteId: value.site.id, itemId, forWorkOrderId: value.workOrder.id })))
         .then((overviews) => {
           const rows = overviews.flatMap((overview) => overview.rows)
           const sources = Object.fromEntries(planned.map((line) => [line.id, sourcesFor(rows, line, new Set([value.location.id]))]))

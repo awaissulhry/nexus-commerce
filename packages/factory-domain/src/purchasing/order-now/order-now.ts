@@ -3,7 +3,7 @@ import type { BusinessDate } from '../../core/time'
 import { formatDate, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import { UNDO_NOTICE_WAIT_MS } from '../../portal/notifications/undo-wait'
-import { purchaseOrderOpening, uomRead } from '../document'
+import { purchaseOrderOpening, uomText } from '../document'
 
 /**
  * ORDERING IN ONE PRESS: the things to buy from one supplier become one purchase order, and the same press sends it. Three equal ways:
@@ -86,7 +86,7 @@ const WORDS = {
 
 const thingLine = (thing: OrderedThing, language: DocumentLanguage): string => {
   const what = [thing.name, thing.colour].filter(Boolean).join(', ')
-  return `- ${formatQuantity(thing.quantity, language)} ${uomRead(thing.uom, language)} ${what}${thing.code ? ` (${WORDS[language].code(thing.code)})` : ''}`
+  return `- ${formatQuantity(thing.quantity, language)} ${uomText(thing.uom, language)} ${what}${thing.code ? ` (${WORDS[language].code(thing.code)})` : ''}`
 }
 
 /** The WhatsApp text. */

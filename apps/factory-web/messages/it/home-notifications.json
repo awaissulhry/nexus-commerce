@@ -221,6 +221,11 @@
         "releaseBothPapers": "Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto",
         "releaseCertificate": "Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto"
       },
+      "counts": {
+        "second": "{actor} ti chiede il secondo sì: conteggio {record} di {title}",
+        "apply": "{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza",
+        "approved": "{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza"
+      },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
       "chatNotSent": "Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché",

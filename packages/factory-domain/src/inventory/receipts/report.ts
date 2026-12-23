@@ -1,7 +1,8 @@
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
-import { UNITS, type Uom } from '../../product/units/units'
+import type { Uom } from '../../product/units/units'
+import { uomText } from '../../purchasing/document'
 import { DISCREPANCY_KIND_WORDS, type DiscrepancyKind } from './discrepancies'
 
 /**
@@ -129,8 +130,6 @@ const WORDS = {
   },
 } as const
 
-const unitSymbol = (uom: Uom): string => UNITS[uom].symbol
-
 /** The report as the PDF prints it: every word decided here. */
 export function discrepancyReport(input: DiscrepancyReportInput): DiscrepancyReport {
   const w = WORDS[input.language]
@@ -159,7 +158,7 @@ export function discrepancyReport(input: DiscrepancyReportInput): DiscrepancyRep
             .join(' · ')
         : w.delivery,
       kind: line.reason && line.reason !== kinds[line.kind] ? `${kinds[line.kind]}: ${line.reason}` : kinds[line.kind],
-      quantity: line.quantity !== null && line.uom !== null ? `${formatQuantity(line.quantity, input.language)} ${unitSymbol(line.uom)}` : '',
+      quantity: line.quantity !== null && line.uom !== null ? `${formatQuantity(line.quantity, input.language)} ${uomText(line.uom, input.language)}` : '',
       note: [line.note, line.photos > 0 ? w.photos(line.photos) : null].filter((part): part is string => part !== null && part !== '').join(' · '),
     }))
   const supplierLines = [input.supplier.name, input.supplier.address, input.supplier.vatNumber ? `${w.vat} ${input.supplier.vatNumber}` : null].filter((part): part is string => part !== null && part !== '')

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Tabs } from '@nexus/ui/components'
+import { TabsHead } from '../../../_shared/tabs-head/TabsHead'
 import type { BuyingCounts } from '../api'
 import { tabsFor, type BuyingTab } from '../model'
 import { useBuyingWords } from '../words'
@@ -17,6 +18,7 @@ export function BuyingTabs({ on, prefix, permissions, counts, actions, children 
   const count: Readonly<Record<BuyingTab, number | null>> = { toBuy: counts?.toBuy ?? null, ordered: counts?.ordered ?? null, bad: counts?.bad ?? null, suppliers: null }
   return (
     <div className="fw-bn-top">
+      <TabsHead title={t('title')} />
       <Tabs ariaLabel={t('title')} overflow="scroll" active={on} tabs={tabsFor(held).map((tab) => ({ id: tab.id, label: t(`tab.${tab.id}`), count: count[tab.id], href: `${prefix}${tab.path}` }))} />
       {children}
       {actions ? <div className="fw-bn-acts">{actions}</div> : null}
