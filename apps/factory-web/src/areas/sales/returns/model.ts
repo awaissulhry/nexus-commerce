@@ -362,6 +362,8 @@ export interface DecisionDraft {
   readonly exchangeSize?: string
   /** Why goods with a named fault go back into stock all the same. */
   readonly why?: string
+  /** The place picked for the goods, for each outcome that puts them into stock. */
+  readonly places?: Partial<Record<GoodsOutcome, string>>
 }
 
 export const EMPTY_DECISION: DecisionDraft = Object.freeze({ disposition: '', outcome: '', credit: '' })
@@ -398,9 +400,16 @@ export function decisionLinesOf(drafts: Readonly<Record<string, DecisionDraft>>,
     if (!draft || !draft.disposition) continue
     const credit = price && draft.credit.trim() !== '' ? minorOf(draft.credit) : null
     const exchangeSize = draft.disposition === 'SIZE_EXCHANGE' && draft.exchangeSize ? { exchangeSize: draft.exchangeSize } : {}
-    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}) })
+    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
   }
   return out
+}
+
+/** The place picked for the outcome that is sent (one picked for another outcome stays with that one). */
+function placeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind'>): Pick<DecisionLine, 'toLocationId'> {
+  const outcome = outcomeOf(draft, line)
+  const id = outcome ? draft.places?.[outcome] : undefined
+  return id ? { toLocationId: id } : {}
 }
 
 /** Back into stock although a fault was named: the decision asks why. */
@@ -411,6 +420,7 @@ export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null
   return (preview?.lines ?? []).flatMap((line) =>
     line.problems.map((problem): Words => {
       const params = { seq: line.seq }
+      if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
       if (problem.path.endsWith('/outcomeReason')) return { key: 'decide.problem.why', params }
       if (lines.find((entry) => entry.id === line.lineId)?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
       return { key: 'decide.problem.line', params }

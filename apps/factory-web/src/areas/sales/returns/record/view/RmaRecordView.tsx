@@ -48,6 +48,7 @@ import { AddLinesModal } from './AddLinesModal'
 import { CustomerSaid, NoteAndWish } from './CustomerSaid'
 // F-CP-160: the money wall's words (a credit-only line is a price holder's decision).
 import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
+import { GoodsPlace } from './GoodsPlace'
 import { RmaDialogs } from './RmaDialogs'
 import { RestockWhy, WhichGarment, WhichGarments } from './WhichGarment'
 
@@ -555,6 +556,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             )}
           </div>
         )}
+        <GoodsPlace line={line} model={model} actions={actions} />
         <RestockWhy line={line} model={model} actions={actions} />
         {!decided && draft.disposition && (
           <p className="fw-q-hint" aria-live="polite">

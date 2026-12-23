@@ -565,6 +565,34 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
     }
   })
 
+  it('second quality is asked for its place once: never the place of the good garments; the next time the last one stands', async () => {
+    await force(`UPDATE "ShipmentLine" SET quantity = quantity + 2 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
+    const good = async () => arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }, { grade: 'GOOD' })
+    const first = await good()
+    const second = { lineId: first.lineId, disposition: 'REPLACE', goodsOutcome: 'SECOND_QUALITY' } as const
+    const asked = (await previewDecisions(officeCaller(), first.id, { lines: [second] })).lines[0]!
+    expect(asked).toMatchObject({ place: null, problems: [{ path: 'body/lines/0/toLocationId' }] })
+    // Every shelf of the site but the one the good garments go to; never the dock or the quality shelf.
+    const kinds = await admin<{ id: string; kind: string }>('SELECT id, kind::text AS kind FROM "Location" WHERE id = ANY($1::uuid[])', [asked.places.map((place) => place.id)])
+    expect(kinds.length).toBeGreaterThan(0)
+    for (const { kind } of kinds) expect(['FINISHED_GOODS', 'WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE']).toContain(kind)
+    const restock = (await previewDecisions(officeCaller(), first.id, { lines: [{ ...second, goodsOutcome: 'RESTOCK' }] })).lines[0]!
+    expect(asked.places.map((place) => place.id)).not.toContain(restock.place?.id)
+    const shelf = asked.places[0]!
+    const decided = await decideReturn(officeCaller(), first.id, { version: first.version, lines: [{ ...second, toLocationId: shelf.id }] })
+    expect(decided.return.lines[0]).toMatchObject({ goodsOutcome: 'SECOND_QUALITY', stock: [{ locationId: shelf.id }] })
+    // The next garment: the same place, not asked again.
+    const next = await good()
+    expect((await previewDecisions(officeCaller(), next.id, { lines: [{ ...second, lineId: next.lineId }] })).lines[0]).toMatchObject({ place: { id: shelf.id }, problems: [] })
+    // No shelf left but the good garments': none is offered.
+    await force(`UPDATE "Location" SET status = 'ARCHIVED' WHERE id = ANY($1::uuid[])`, [asked.places.map((place) => place.id)])
+    try {
+      expect((await previewDecisions(officeCaller(), next.id, { lines: [{ ...second, lineId: next.lineId }] })).lines[0]).toMatchObject({ place: null, places: [] })
+    } finally {
+      await force(`UPDATE "Location" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [asked.places.map((place) => place.id)])
+    }
+  })
+
   it('a protective garment with a defect stays out of the stock, whatever is written', async () => {
     const style = await one<{ styleId: string; category: string }>('SELECT s.id AS "styleId", s."ppeCategory"::text AS category FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" WHERE l.id = $1', [RED_LINE])
     await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [style.styleId])

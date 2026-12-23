@@ -461,6 +461,8 @@ const decisionPreviewSchema = z.object({
       followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
       options: z.array(z.object({ disposition: z.enum(RETURN_DISPOSITIONS), outcomes: z.array(z.object({ outcome: z.enum(GOODS_OUTCOMES), held: z.string().nullable() })), defaultCredit: z.number().optional() })),
       problems: z.array(issue),
+      /** The places of the site these goods may go to; none: the site has no such place yet. */
+      places: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).optional(),
     }),
   ),
 })

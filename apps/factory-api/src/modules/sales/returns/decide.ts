@@ -33,6 +33,7 @@ import { defaultPlaceOf, finishedItemFor, finishedPlaces, readSkus, skuKey, stan
 import { decisionFees } from '../returns-depth/fees'
 import { exchangeProblemsFor } from '../returns-outcomes/exchange'
 import { officeReturn } from './access'
+import { goodsPlaces, lastSecondPlace, type GoodsPlace } from './goods-places'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockReturn, recordOf, touchReturn } from './rma'
 import { currencyOf, gradedOf, LINE_COLUMNS, lineKeyOf, lineValue, moveKeyPrefix, readLines, soldFactsOf, type LineRow, type Reader, type ReturnView, type RmaRow, type SoldFacts } from './store'
@@ -164,7 +165,9 @@ async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLoc
     if (!place) return { place: null, problems: [{ path: `${at}/toLocationId`, message: places.length === 0 ? 'The site has no quarantine place: add one in the warehouse, or decide another outcome.' : 'Pick a quarantine place of the site.' }] }
     return { place, problems: [] }
   }
-  const place = toLocationId && isUuid(toLocationId) ? await db.location.findUnique({ where: { id: toLocationId }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
+  // Second quality: the place named, else where it went the last time.
+  const named = toLocationId ?? (await lastSecondPlace(db, siteId))
+  const place = named && isUuid(named) ? await db.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
   if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || place.kind === 'SUBCONTRACTOR') return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
@@ -258,6 +261,8 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
   const { rma } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
   return caller.withClient(async (client) => {
     const planned = await planDecisions(client, rma, body)
+    const places = new Map<GoodsOutcome, GoodsPlace[]>()
+    for (const { goodsOutcome } of planned) if (!places.has(goodsOutcome)) places.set(goodsOutcome, await goodsPlaces(client, rma.siteId, goodsOutcome))
     const remakes = await remakeChoicesOf(client, planned.map((entry) => entry.line)) // B-W2b-368
     return {
       ok: planned.every((entry) => entry.problems.length === 0) && DECIDING_STATUSES.includes(rma.status as ReturnStatus),
@@ -284,6 +289,8 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
           effectWithAmount: asMoney('price', effectWithAmount(decision, entry.place?.code ?? null, amountText(entry.creditAmount, currency))),
           options: optionsOf(entry.line, entry.sold, entry.value, remakes.get(entry.line.id), entry.agreed),
           problems: entry.problems,
+          // The places of the site these goods may go to (none: the site has no such place yet).
+          places: places.get(entry.goodsOutcome) ?? [],
         }
       }),
     }

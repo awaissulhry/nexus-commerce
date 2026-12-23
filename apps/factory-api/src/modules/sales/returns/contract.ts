@@ -527,6 +527,8 @@ export const previewDecisionsContract = defineContract({
           agreedWords: money.price(z.array(output({ en: z.string(), it: z.string() }))),
           options: z.array(output({ disposition, outcomes: z.array(output({ outcome, held: z.string().nullable() })), defaultCredit: money.price(z.number().int()) })),
           problems: z.array(issue),
+          /** The places of the site these goods may go to; none: the site has no such place yet. */
+          places: z.array(output({ id: id(), code: z.string(), name: z.string() })),
         }),
       ),
     }),

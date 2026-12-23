@@ -191,12 +191,23 @@
       "creditOver": "Riga {seq}: l’accredito supera il valore di quanto è tornato.",
       "line": "La riga {seq} non si può decidere così: controllala.",
       "why": "Riga {seq}: è stato indicato un difetto. Dire perché torna comunque a magazzino.",
-      "which": "Riga {seq}: dire prima quale capo è. Poi può andare a magazzino o essere accreditata."
+      "which": "Riga {seq}: dire prima quale capo è. Poi può andare a magazzino o essere accreditata.",
+      "place": "Riga {seq}: dire in quale posto va la merce.",
+      "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crearlo in Magazzino › Ubicazioni, o decidere in un altro modo."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
     "whyHint": "È stato indicato un difetto. Le parole restano con la decisione.",
-    "whyKept": "Tornato comunque a magazzino: {why}"
+    "whyKept": "Tornato comunque a magazzino: {why}",
+    "place": "Quale posto",
+    "placeHint": "Mai il posto dei capi buoni: solo il posto li distingue. Si chiede una volta; la prossima volta vale questo.",
+    "pickPlace": "Scegliere il posto…",
+    "toPlaces": "Crearlo in Magazzino › Ubicazioni",
+    "noPlace": {
+      "RESTOCK": "Questa sede non ha ancora un posto per i prodotti finiti.",
+      "QUARANTINE": "Questa sede non ha ancora un posto per la merce in attesa della qualità.",
+      "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
+    }
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
