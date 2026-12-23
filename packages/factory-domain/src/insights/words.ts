@@ -344,6 +344,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
+  'OWNER_UNREACHED.NEWS': 'The news about the bank account of {company} did not reach {name} by mail, and they did not read it in the app.',
+  'OWNER_UNREACHED.NEWS.blocks': 'Tell them yourself, by phone or in person. The row goes when they open the news in the app.',
+  'OWNER_UNREACHED.BLOCKED': 'No mail goes to {name}: {address} is blocked.',
+  'OWNER_UNREACHED.CAME_BACK': 'No mail reaches {name}: the last one to {address} came back.',
+  'OWNER_UNREACHED.blocks': 'They are an Owner: when the bank account changes, the mail would not reach them.',
   'PAPER_MISSING.DECLARATION': 'The EU declaration of {style} is missing.',
   'PAPER_MISSING.USER_INFORMATION': 'The paper for the user of {style} is missing.',
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
@@ -436,6 +441,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'why.OWNER_UNREACHED.users_deactivate': 'You look after the sign-ins.',
   'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
   'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
   'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
@@ -803,6 +809,12 @@ export function hurtReportWords(facts: { readonly place: string; readonly called
 }
 
 /** Somebody who left and can still sign in to the office. */
+/** An Owner no mail reaches (BLOCKED, CAME_BACK), or whom the news of the bank account did not reach (NEWS). */
+export const ownerUnreachedWords = (facts: { readonly state: 'NEWS' | 'BLOCKED' | 'CAME_BACK'; readonly name: string; readonly address: string; readonly company: string }): RowWords =>
+  facts.state === 'NEWS'
+    ? { sentence: phrase('OWNER_UNREACHED.NEWS', { company: facts.company, name: facts.name }), blocks: phrase('OWNER_UNREACHED.NEWS.blocks') }
+    : { sentence: phrase(`OWNER_UNREACHED.${facts.state}`, { name: facts.name, address: facts.address }), blocks: phrase('OWNER_UNREACHED.blocks') }
+
 export function leftSignInWords(facts: { readonly name: string; readonly day: string }): RowWords {
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
 }

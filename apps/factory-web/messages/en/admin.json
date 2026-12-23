@@ -619,6 +619,15 @@
     }
   },
   "users": {
+    "noMail": {
+      "short": "No mail arrives",
+      "BLOCKED": "No mail goes to {name}. {email} is blocked since {day}.",
+      "CAME_BACK": "No mail reaches {name}. The last one to {email} came back on {day}.",
+      "news": "The news about the bank account of {company} ({day}) did not reach {name} by mail, and they did not read it in the app.",
+      "tell": "Tell them yourself, by phone or in person. In the app it stands in their bell.",
+      "fix": "Ask them if the address is right. If it is wrong, invite them again with the right one.",
+      "open": "Blocked addresses"
+    },
     "intro": "Everyone who signs in: office people (a sign-in link — by e-mail, or from you when mail is off — and two-factor), floor workers (a badge and a PIN, no e-mail) and the people of partner organisations (their portal, a code by e-mail).",
     "addWorker": "Add floor worker",
     "invite": {

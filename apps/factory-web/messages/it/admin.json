@@ -619,6 +619,15 @@
     }
   },
   "users": {
+    "noMail": {
+      "short": "Le e-mail non arrivano",
+      "BLOCKED": "Nessuna e-mail parte per {name}. {email} è bloccato dal {day}.",
+      "CAME_BACK": "Nessuna e-mail raggiunge {name}. L’ultima a {email} è tornata indietro il {day}.",
+      "news": "L’avviso sul conto bancario di {company} ({day}) non è arrivato a {name} per e-mail, e nell’app non è stato letto.",
+      "tell": "Avvisa tu, per telefono o di persona. Nell’app l’avviso è nella campanella.",
+      "fix": "Chiedi se l’indirizzo è giusto. Se è sbagliato, invita di nuovo la persona con quello giusto.",
+      "open": "Indirizzi bloccati"
+    },
     "intro": "Tutti quelli che accedono: persone d'ufficio (un link di accesso — per e-mail, o da te quando la posta è spenta — e doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
     "addWorker": "Aggiungi operatore",
     "invite": {
