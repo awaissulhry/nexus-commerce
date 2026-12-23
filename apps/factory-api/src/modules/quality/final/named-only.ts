@@ -3,8 +3,8 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { leadsOf } from '../../production/baskets/need-to-know'
 import { orderTeamsOf } from '../../production/baskets/store'
-import { leaderTeam } from '../../production/baskets/team'
 import { giveDays, givesToday } from '../../production/dispatch/gives'
 import { systemView } from '../../production/scans/access'
 import { scanSubjectFor } from '../../production/settings/subject'
@@ -44,13 +44,6 @@ async function restrictedOrdersOf(db: Reader, workOrderIds: readonly string[]): 
   return out
 }
 
-/** Those of these orders that the team this person leads today has, or has a share of: also before the first basket is cut. */
-async function ledOrders(db: Reader, floor: FloorContext, orderIds: readonly string[]): Promise<ReadonlySet<string>> {
-  const team = await leaderTeam(db, floor, serverClock.now())
-  if (team === null) return new Set()
-  return new Set([...(await orderTeamsOf(db, orderIds))].filter(([, teams]) => teams.some((one) => one.teamId === team.id)).map(([orderId]) => orderId))
-}
-
 /** The restricted orders these gives name their person for: a basket names its own order, a whole step every order its work order makes for. */
 async function namedOrdersOf(db: Reader, gives: readonly { readonly workOrderId: string | null; readonly bundleIds: readonly string[] }[]): Promise<ReadonlySet<string>> {
   const whole = gives.filter((row) => row.bundleIds.length === 0).flatMap((row) => row.workOrderId ?? [])
@@ -70,15 +63,30 @@ export async function assertNamedFor(caller: CommandCaller, context: FloorContex
 /** Which of these work orders are closed to this person. The restriction is read with the tenant's system view: the floor's role reads no order. */
 export async function closedWorkOrders(caller: CommandCaller, floor: FloorContext, workOrderIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (workOrderIds.length === 0) return new Set()
-  const restricted = await systemView(caller).withClient(async (db: Reader) => {
-    const rows = await restrictedOrdersOf(db, workOrderIds)
-    if (rows.size === 0 || !holds(actorOf(floor), 'floor.lead')) return rows
-    const led = await ledOrders(db, floor, [...new Set([...rows.values()].flatMap((orders) => [...orders]))])
-    return new Map([...rows].filter(([, orders]) => ![...orders].some((order) => led.has(order))))
-  })
-  if (restricted.size === 0 || (await caller.withClient((db: Reader) => scanSubjectFor(db, floor.siteId))) !== 'WORKER') return new Set()
+  const restricted = await systemView(caller).withClient((db: Reader) => restrictedOrdersOf(db, workOrderIds))
+  const closed = await closedAmong(caller, floor, [...restricted.values()].flatMap((orders) => [...orders]))
+  // One that makes for several orders is open to who may see one of them.
+  return new Set([...restricted].filter(([, orders]) => [...orders].every((order) => closed.has(order))).map(([workOrderId]) => workOrderId))
+}
+
+/** Which of these ORDERS are closed to this person: the same question, where the work is known by its order and not by a work order (a box to pack). */
+export async function closedOrders(caller: CommandCaller, floor: FloorContext, salesOrderIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (salesOrderIds.length === 0) return new Set()
+  const restricted = await systemView(caller).withClient((db: Reader) => db.salesOrder.findMany({ where: { id: { in: [...new Set(salesOrderIds)] }, floorRestricted: true }, select: { id: true } }))
+  return closedAmong(caller, floor, restricted.map((order) => order.id))
+}
+
+/** Of these restricted orders, those this person neither leads nor is named for today. */
+async function closedAmong(caller: CommandCaller, floor: FloorContext, restrictedIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const asked = [...new Set(restrictedIds)]
+  if (asked.length === 0) return new Set()
+  // Who leads an order is said in one place, for its baskets, its boxes and its checks (production/baskets/need-to-know.ts).
+  const leads = await leadsOf(caller, floor)
+  const teams = holds(actorOf(floor), 'floor.lead') ? await systemView(caller).withClient((db: Reader) => orderTeamsOf(db, asked)) : new Map()
+  const left = asked.filter((order) => !leads(teams.get(order) ?? []))
+  if (left.length === 0 || (await caller.withClient((db: Reader) => scanSubjectFor(db, floor.siteId))) !== 'WORKER') return new Set()
   const days = await giveDays(caller, floor.siteId, serverClock.now())
   const given = await caller.withClient((db: Reader) => givesToday(db, floor.siteId, days, floor.actorId))
   const named = await systemView(caller).withClient((db: Reader) => namedOrdersOf(db, given))
-  return new Set([...restricted].filter(([, orders]) => ![...orders].some((order) => named.has(order))).map(([workOrderId]) => workOrderId))
+  return new Set(left.filter((order) => !named.has(order)))
 }

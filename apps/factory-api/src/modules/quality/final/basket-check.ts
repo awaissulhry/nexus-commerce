@@ -44,7 +44,8 @@ export async function orderChecksOf(db: Reader, workOrderIds: readonly string[])
   }
   const rest = workOrderIds.filter((id) => !found.has(id))
   if (rest.length === 0) return found
-  const orders = await db.workOrder.findMany({ where: { id: { in: rest } }, select: { id: true, styleId: true, companyId: true } })
+  // A repair waits for no plan: its garment was inspected when it was made, and has its own safety check now.
+  const orders = await db.workOrder.findMany({ where: { id: { in: rest }, kind: { not: 'REPAIR' } }, select: { id: true, styleId: true, companyId: true } })
   for (const companyId of new Set(orders.map((order) => order.companyId))) {
     const plans = await finalPlans(db, companyId)
     if (plans.length === 0) continue
@@ -92,6 +93,8 @@ export async function oldReleasesOf(db: Reader, workOrderId: string): Promise<Ma
 
 /** How the garments of a work order are checked; `bundleId`: this basket of it. */
 export async function checkWayOf(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'companyId'>, bundleId?: string): Promise<CheckWay> {
+  // A garment that came back is looked at and is Done: it is released to nobody and owes no label (it has both), and its safety check is the repair's own.
+  if ((await db.workOrder.findUnique({ where: { id: header.id }, select: { kind: true } }))?.kind === 'REPAIR') return { way: 'PAGE', why: 'PART', inspectionId: null }
   const check = (await orderChecksOf(db, [header.id])).get(header.id)
   if (check && check.inspectionId !== null) return { way: 'PAGE', ...check }
   const old = bundleId === undefined ? undefined : (await oldReleasesOf(db, header.id)).get(bundleId)

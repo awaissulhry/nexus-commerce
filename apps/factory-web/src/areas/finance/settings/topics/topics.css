@@ -14,6 +14,7 @@
 }
 
 .fw-fst-body {
+  scroll-margin-top: 72px;
   display: grid;
   gap: var(--nds-space-16);
   min-width: 0;

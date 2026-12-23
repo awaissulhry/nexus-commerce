@@ -38,6 +38,7 @@ import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { followInCommand } from '../../../platform/threads/followers'
+import { styleBrandWhere } from '../../product/styles/store'
 import { asDay, badBody, databaseRefusal, dayOrNull, may, officeOf, officeRound, readRoundRow, refuse, ROUND_COLUMNS, roundRowsOf, roundViewOf, type Reader, type RoundData } from './store'
 
 /**
@@ -70,8 +71,15 @@ export async function readRound(caller: CommandCaller, roundId: string): Promise
 
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
-/** The list's own wall: the companies and customers the reader reaches (an internal round is the company's). */
-export const roundWall = (actor: Actor): Prisma.SampleRoundWhereInput => scopeWhere(actor, SALES_SAMPLES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.SampleRoundWhereInput
+/**
+ * The list's own wall: the companies and customers the reader reaches. An internal round (no customer) is the company's; one on a
+ * private-label style is the style's brand's, as the search says it (WALL-G12) and as its page does (./store.ts roundParty).
+ */
+export const roundWall = (actor: Actor): Prisma.SampleRoundWhereInput => {
+  const reached = scopeWhere(actor, SALES_SAMPLES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.SampleRoundWhereInput
+  const brand = styleBrandWhere(actor, SALES_SAMPLES_VIEW)
+  return Object.keys(brand).length === 0 ? reached : { AND: [reached, { OR: [{ partyId: { not: null } }, { style: { is: brand } }] }] }
+}
 
 /** N33: what the filter bar asks. */
 function barWhere(context: OfficeContext, term: string | undefined, today: BusinessDate): Prisma.SampleRoundWhereInput {

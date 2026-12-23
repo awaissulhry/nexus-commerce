@@ -328,6 +328,35 @@ describe('a tablet and a call for help', () => {
     }
   }, 120_000)
 
+  it('the cookie of who signed out gets no number of its own: ten old ones are one house, and who is signed in there goes on', async () => {
+    const live = await officePerson('stays@example.com')
+    const left: (readonly [Browser, string])[] = []
+    for (const [name, sign] of [['one', officePerson], ['two', officePerson], ['three', portalPerson]] as const) {
+      const browser = await sign(`left-${name}@${sign === portalPerson ? 'brand.example' : 'example.com'}`)
+      const cookies = new Map(browser.cookies)
+      const [home, out] = sign === portalPerson ? [HOME.portal, '/portal/sign-out'] : [HOME.office, '/auth/office/sign-out']
+      expect((await browser.post(out, {})).status, out).toBe(200)
+      // Kept by whoever wants many numbers: the browser itself forgets it.
+      for (const [key, value] of cookies) browser.cookies.set(key, value)
+      left.push([browser, home])
+    }
+    const app = await buildApp(
+      { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, webOrigin: 'http://localhost:3200', rateLimit: { max: 100, perAddressMax: 12, timeWindowMs: 60_000 } },
+      { database: h.database, officeAuth: h.auth, clock: h.clock, routesRoot: fileURLToPath(new URL('../..', import.meta.url)) },
+    )
+    try {
+      const address = '203.0.113.32'
+      const answers: number[] = []
+      // The first look finds each session ended; from then on they all count for the address, whose number is twelve.
+      for (let round = 0; round < 6; round++) for (const [browser, home] of left) answers.push((await from(browser, address, 'GET', home, undefined, app)).statusCode)
+      expect(answers).toEqual([...Array(15).fill(401), ...Array(3).fill(429)])
+      expect((await app.inject({ method: 'GET', url: '/health', remoteAddress: address })).statusCode).toBe(429)
+      expect((await from(live, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(200)
+    } finally {
+      await app.close()
+    }
+  }, 120_000)
+
   it('a screen where nobody signs in gets the proof too', async () => {
     const tv = await asBefore(() => tablet('line-tv'))
     tv.cookies.delete(FLOOR_COOKIE)

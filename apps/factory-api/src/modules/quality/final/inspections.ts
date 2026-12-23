@@ -450,6 +450,9 @@ export interface OpenWork {
   readonly makers?: Makers | undefined
 }
 
+/** A garment that came back is released to nobody: an inspection of it would give it a second number or label. */
+const REPAIR_WORDS = (number: string): string => `Work order ${number} is a repair: its garment is checked on the repair's own page (safety check), not with an inspection here.`
+
 /** One inspection opened, inside the caller's command: every rule of the opening, its row, audit and event. */
 export async function openInCommand(tools: CommandTools, work: OpenWork, body: OpenBody): Promise<{ readonly id: string }> {
   const { context, header, identity, assignee, dueAt } = work
@@ -461,7 +464,9 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD, in its hold's words (wave 5's Inspection_awaits_hold).
   const held = await holdOnInspection(tx, tools.context, { workOrderId: header.id })
   if (held) throw new InvalidStateError(held)
-  const current = (await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true } }))?.status ?? header.status
+  const order = await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true, kind: true } })
+  if (order?.kind === 'REPAIR') throw new InvalidStateError(REPAIR_WORDS(header.number))
+  const current = order?.status ?? header.status
   if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`)
   // B-W2b-97: the plan it runs on (the one that applies, or another with the reason kept), frozen at the opening.
   const named = body.planId ? await namedPlan(tx, header.companyId, body.planId) : null

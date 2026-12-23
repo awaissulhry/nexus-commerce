@@ -353,5 +353,9 @@
     "notFound": "This box is not at your site.",
     "retry": "Try again",
     "noPermission": "Packing is not in your role. Ask your team leader."
+  },
+  "named": {
+    "short": "Restricted",
+    "ask": "Restricted: ask the team leader"
   }
 }

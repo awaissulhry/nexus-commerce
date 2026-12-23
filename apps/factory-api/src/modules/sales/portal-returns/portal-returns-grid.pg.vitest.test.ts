@@ -420,6 +420,18 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     }
     expect(await cellIds()).toContain(mine)
 
+    // Whose photo it is, for the office (who pays hangs on it): the customer's person by name, ours, each with its moment; the portal says none.
+    const whose = async (id: string) => (await listed(office, `/sales/returns/${returnId}/photos?lineId=${lineId}`, id))!.from
+    expect(await whose(mine)).toMatchObject({ side: 'CUSTOMER', name: expect.stringMatching(/\S/), at: expect.stringMatching(/^20\d\d-/) })
+    // Ours from before the goods came is no word of our dock (Sales adds what a customer mailed); one from after the receipt is.
+    expect(await whose(bench)).toMatchObject({ side: 'FACTORY', at: expect.stringMatching(/^20\d\d-/), beforeGoods: true })
+    const docked = await sendPhoto(office, `/sales/returns/${returnId}/lines/${lineId}/photos`, 'office-dock')
+    const goodsCame = (at: string | null) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "createdAt" = now() + interval '2 hours' WHERE id = '${docked}'; UPDATE "ReturnAuthorisation" SET "receivedAt" = ${at ?? 'NULL'} WHERE id = '${returnId}'; COMMIT;`)
+    await goodsCame(`now() + interval '1 hour'`)
+    expect([await whose(mine), await whose(bench), await whose(docked)]).toMatchObject([{ side: 'CUSTOMER', beforeGoods: false }, { side: 'FACTORY', beforeGoods: true }, { side: 'FACTORY', beforeGoods: false }])
+    await goodsCame(null)
+    expect(JSON.stringify(await ok(browsers.buyer, listUrl))).not.toContain('"from"')
+
     // The brand wall: another customer reads, takes out and puts back nothing; the office's own photo is unknown to the customer.
     expect((await browsers.other.get(listUrl)).status).toBe(404)
     for (const act of ['remove', 'put-back']) expect((await send(browsers.other, 'POST', `/portal/files/${mine}/${act}`)).status).toBe(404)

@@ -14,10 +14,10 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
-import { keptByApprovedList, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
+import { keptByApprovedList, lockCredits, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
 import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
-import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, type Kept } from './kept-state'
+import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 
 /**
  * Broken goods and the invoice that asks for all of them. The invoice of an order names the claims of the same order for a credit that the
@@ -125,10 +125,6 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
 export async function lockClaims(tools: Pick<CommandTools, 'tx'>, claimIds: readonly string[]): Promise<void> {
   for (const id of [...new Set(claimIds)].sort()) await tools.tx.$queryRaw`SELECT id FROM "SupplierClaim" WHERE id = ${id}::uuid FOR UPDATE`
 }
-/** The credit notes of an invoice, taken before the claims: the order everybody takes them in (a credit note that names its claim holds its own row already). */
-const lockCredits = async (tools: Pick<CommandTools, 'tx'>, invoiceId: string): Promise<void> => {
-  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoiceId}::uuid ORDER BY id FOR UPDATE`
-}
 const claimChanged = () => new DomainError('conflict', 'This claim is not one that can be kept back from this invoice any more: look again.', [{ path: 'refusal/CLAIM_CHANGED', message: 'The claim changed meanwhile.' }])
 
 /**
@@ -147,7 +143,7 @@ export async function takeClaimsOff(tools: CommandTools, invoice: InvoiceRow, cl
     return { id: claim.id, number: claim.number, amount: claim.gross }
   })
   if (taken.reduce((sum, claim) => sum + claim.amount, 0) >= goesOut) throw new DomainError('conflict', `The claims are as much as invoice ${invoice.number} asks, or more: pay it whole, or wait for the credit note.`, [{ path: 'refusal/CLAIMS_OVER', message: 'The claims are as much as the invoice.' }])
-  for (const claim of taken) tools.audit({ action: KEPT_ACTIONS.TAKEN, recordType: CLAIM_RECORD, recordId: claim.id, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, kept: markMoney('cost', claim.amount) } })
+  for (const claim of taken) tools.audit({ action: KEPT_ACTIONS.TAKEN, recordType: CLAIM_RECORD, recordId: claim.id, companyId: invoice.companyId, after: { step: await keptStep(tools, claim.id), supplierInvoiceId: invoice.id, invoice: invoice.number, kept: markMoney('cost', claim.amount) } })
   return taken
 }
 
@@ -165,7 +161,7 @@ export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, re
   for (const kept of await keptWith(tools.tx, invoice)) {
     if (kept.done) throw new DomainError('conflict', `What was kept back from invoice ${invoice.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', message: 'What was kept back was said settled.' }])
     if (kept.creditId) credits.push(kept.creditId)
-    tools.audit({ action: KEPT_ACTIONS.BACK, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number }, reason })
+    tools.audit({ action: KEPT_ACTIONS.BACK, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, kept.claimId), supplierInvoiceId: invoice.id, invoice: invoice.number }, reason })
   }
   return credits
 }
@@ -203,7 +199,7 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
   const day = (await periodLockPreview(tools.tx, { companyId: credit.companyId, day: later, refused: '' })) ? today : later
   await honourPeriodLocks(tools, [{ companyId: credit.companyId, day, refused: `credit note ${credit.number} is not settled on ${dayWords(day)}`, path: 'body', record: { type: 'SupplierInvoice', id: credit.id } }])
   await settleCreditOf(tools, credit.id, invoice.id, { paidOn: day, paymentRef: invoice.paymentRef })
-  tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
+  tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { step: await keptStep(tools, kept.claimId), supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
 }
 
 /** Refused: this credit note belongs to the payment its claim was kept back from. */
@@ -265,7 +261,7 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
     if (input.done) await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day, refused: `the rest of invoice ${invoice.number} is not recorded on ${dayWords(day)}`, path: 'body/paidOn', record: { type: 'SupplierInvoice', id: invoice.id } }], input.periodLockOverride)
     // A claim that was free again meanwhile (its credit note came, or it was kept back another time) is not kept back a second time.
     else if (kept.creditId === null && (await tools.tx.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) throw new DomainError('conflict', 'A credit note names this claim now: this cannot be taken back.', [{ path: 'refusal/KEPT_CHANGED', message: 'A credit note names the claim now.' }])
-    tools.audit({ action: input.done ? KEPT_ACTIONS.DONE : KEPT_ACTIONS.UNDONE, recordType: CLAIM_RECORD, recordId: claimId, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, open: markMoney('cost', open), ...(input.done ? { paidOn: day, paymentRef: input.paymentRef?.trim() || null } : {}) } })
+    tools.audit({ action: input.done ? KEPT_ACTIONS.DONE : KEPT_ACTIONS.UNDONE, recordType: CLAIM_RECORD, recordId: claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, claimId), supplierInvoiceId: invoice.id, invoice: invoice.number, open: markMoney('cost', open), ...(input.done ? { paidOn: day, paymentRef: input.paymentRef?.trim() || null } : {}) } })
     tools.audit({ action: input.done ? 'payables.keptBackDone' : 'payables.keptBackUndone', recordType: 'SupplierInvoice', recordId: invoice.id, companyId: invoice.companyId, after: { supplierClaimId: claimId, open: markMoney('cost', open) } })
     return { done: input.done }
   })

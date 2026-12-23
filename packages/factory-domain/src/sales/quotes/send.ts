@@ -29,7 +29,7 @@ import { CONFIGURATOR_LINE_CODES } from '../configurator/rules'
 // B-W2b-325 (SAL-178): BELOW_MINIMUM, a minimum order quantity the version does not reach (api sales/line-checks).
 // B-W2b-294 (SAL-147; QT1:01, QT1:02): the customer and product rules of api sales/line-checks (sales/quote-warnings LINE_RULE_CODES).
 // B-W2b-358 (MM1:01): the made-to-measure units' rule of api sales/line-checks (sales/mtm MTM_LINE_CODES).
-export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
+export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
 export type SendCheckCode = (typeof SEND_CHECK_CODES)[number]
 
 export interface SendCheck {
@@ -85,6 +85,8 @@ export interface SendCheckFacts {
   /** The version asks a deposit, and the company has bank details to give for it. */
   readonly depositAsked: boolean
   readonly bankDetailsKnown: boolean
+  /** An account that is none of the company's, named in the quote's terms or in the words of its lines; null: none. */
+  readonly strangeAccount?: { readonly terms: string | null; readonly lines: string | null }
 }
 
 const check = (code: SendCheck['code'], severity: SendCheck['severity'], path: string, message: string): SendCheck => ({ code, severity, path, message, lineId: null, size: null })
@@ -110,6 +112,8 @@ export function sendChecks(facts: SendCheckFacts): { readonly ready: boolean; re
   if (filled(facts.termsText) && !filled(facts.termsVersion)) {
     checks.push(check('TERMS_VERSION', 'BLOCKS', 'termsVersion', 'Give your terms a version (for example 2026-1): the acceptance records which terms were accepted.'))
   }
+  if (facts.strangeAccount?.terms) checks.push(check('TERMS_ACCOUNT', 'BLOCKS', 'termsText/account', `The terms of this quote name another bank account (${facts.strangeAccount.terms}): a quote names only the company's own.`))
+  if (facts.strangeAccount?.lines) checks.push(check('LINES_ACCOUNT', 'BLOCKS', 'lines/account', `The words of a line name another bank account (${facts.strangeAccount.lines}): a quote names only the company's own.`))
   checks.push(...facts.issues.filter((issue) => issue.severity === 'WARNING').map((issue) => ({ ...issue, severity: 'WARNING' as const })))
   if (facts.depositAsked && !facts.bankDetailsKnown) {
     checks.push(check('NO_BANK_DETAILS', 'WARNING', 'company/bank', "The company has no bank details yet: the deposit page and mail say they follow separately."))

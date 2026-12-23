@@ -154,6 +154,8 @@ const basketSchema = z.object({
   ownColumns: z.array(ownFactSchema).optional(),
   /** owr-s5-6 (F5): its order is restricted on the floor — the head's "Restricted" chip. Optional (no default), as `worker`. */
   restricted: z.boolean().optional(),
+  /** A garment that came back: its repair's number, what is wrong and what to do. Optional (no default), as `worker`. */
+  repair: z.object({ number: z.string(), problem: z.string().nullable(), workWanted: z.string().nullable() }).nullable().optional(),
   /** owr-s5-6 (F4): the floor's photos of this basket — the facts' "Photos n" chip when above 0. Optional (no default), as `worker`. */
   photos: z.number().int().optional(),
   /**
@@ -310,6 +312,8 @@ const rowSchema = z.object({
   /** owr-s5-6 (F5): its order is restricted on the floor (the row's "Restricted" chip); its work is on hold (ONE "On hold" chip in the
    *  place of the state). Optional (no default), as `worker`. */
   restricted: z.boolean().optional(),
+  /** A garment that came back and is mended (the row's "Repair" chip). Optional (no default), as `worker`. */
+  repair: z.boolean().optional(),
   onHold: z.boolean().optional(),
   /** S5 N25: given to the reader today (the home's "Given to you" chip). Optional (no default), as `worker`. */
   givenToYou: z.boolean().optional(),

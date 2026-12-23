@@ -75,6 +75,11 @@ describe('send checks (the Send dialog: SAL-157, SAL-192)', () => {
     const result = sendChecks(facts({ bankDetailsKnown: false }))
     expect(result).toMatchObject({ ready: true, checks: [{ code: 'NO_BANK_DETAILS', severity: 'WARNING' }] })
     expect(sendChecks(facts({ bankDetailsKnown: false, depositAsked: false })).checks).toEqual([])
+    // Another bank account than the company's stops it, with the place it stands in.
+    const strange = sendChecks(facts({ strangeAccount: { terms: 'DE89370400440532013000', lines: null } }))
+    expect([strange.ready, strange.checks.map((check) => [check.code, check.severity])]).toEqual([false, [['TERMS_ACCOUNT', 'BLOCKS']]])
+    expect(sendChecks(facts({ strangeAccount: { terms: null, lines: 'DE89370400440532013000' } })).checks.map((check) => check.code)).toEqual(['LINES_ACCOUNT'])
+    expect(sendChecks(facts({ strangeAccount: { terms: null, lines: null } })).ready).toBe(true)
   })
 
   it('addresses: street, postal code, city and an ISO country', () => {

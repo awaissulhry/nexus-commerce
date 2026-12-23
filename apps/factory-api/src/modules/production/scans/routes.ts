@@ -30,6 +30,7 @@ import { floorApproveCorrection, floorCorrection, floorCorrections, floorRefuseC
 import { requireFloorSignature } from '../../../platform/auth/floor/own-phone-pin'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { reportReceiptLine } from './outside'
 import { siteWip, workOrderWip } from './progress'
 import { askCorrection, askCorrectionFromOffice, reportScan, sendBatch, undoScan } from './scans'
@@ -51,6 +52,8 @@ function sameKey(request: FastifyRequest, clientScanId: string): void {
 }
 
 export default defineRoutes('production.scans', manifest, async (app) => {
+  // Need to know: the card of a typed code says no more than the code itself.
+  onlyForNamedPeople(app, '/production/scans/card')
   app.get('/production/scans/reasons', { schema: reasonsContract }, async (request) => reasons(request))
 
   app.get('/production/scans/card', { schema: cardContract }, async (request) => bundleCard(request, request.query))

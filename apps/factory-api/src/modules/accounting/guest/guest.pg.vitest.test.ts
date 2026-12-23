@@ -374,8 +374,8 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const quarter = await accountant.post('/portal/accounting/zip', { period: '2026-Q4', what: 'PERIOD' })
     expect(quarter.status).toBe(200)
     const names = [...unzip(quarter.response.rawPayload).keys()]
-    expect(names.slice(0, 2)).toEqual(['index.csv', 'cosa-resta-aperto.txt'])
-    const said = unzip(quarter.response.rawPayload).get('cosa-resta-aperto.txt')!.toString('utf8')
+    expect(names.slice(0, 2)).toEqual(['index.csv', 'cosa-era-aperto.txt'])
+    const said = unzip(quarter.response.rawPayload).get('cosa-era-aperto.txt')!.toString('utf8')
     expect(said).toContain('ottobre 2026')
     expect(said).toContain(WORDS)
     expect(names.filter((name) => name.startsWith('exports/'))).toHaveLength(3)

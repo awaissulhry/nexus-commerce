@@ -121,6 +121,8 @@ describe('B-TH-026 Make style draft from a request', () => {
     expect(made.inquiry).toMatchObject({ status: asked.status, styleDrafts: [{ id: made.style.id, code: code('A1'), status: 'DRAFT' }] })
     expect(await one('SELECT status, "styleIds" FROM "Inquiry" WHERE id = $1', [asked.id])).toEqual({ status: asked.status, styleIds: [made.style.id] })
     expect(made.files).toEqual({ carried: [], notCarried: [] })
+    // Its version 1 begins with it: what the print, or its own page, puts into use.
+    expect(await admin('SELECT revision, status FROM "StyleRevision" WHERE "styleId" = $1', [made.style.id])).toEqual([{ revision: 1, status: 'DRAFT' }])
     // A second draft is named after the first; sales reads both on the request.
     const second = await ok('marco', 'POST', `/sales/inquiries/${asked.id}/style-draft`, draftBody(made.inquiry.version, 'A2', { name: 'Made-up racing jacket, light' }), 201)
     expect((await ok('ada', 'GET', `/sales/inquiries/${asked.id}`)).inquiry.styleDrafts.map((draft: Json) => draft.id)).toEqual([made.style.id, second.style.id])

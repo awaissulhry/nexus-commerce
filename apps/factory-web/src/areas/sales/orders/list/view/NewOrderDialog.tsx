@@ -7,8 +7,21 @@ import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { WithMessages } from '../../../../../record-panels/i18n'
 import { newOrderHeld } from '../../new/new-model'
 import type { NewOrderDialogModel, OrdersListActions } from '../list-model'
+
+/** What the customer's record still lacks, each by its own words. */
+function CustomerLacks({ title, codes }: { readonly title: string; readonly codes: readonly string[] }) {
+  const t = useT('parties')
+  return (
+    <Banner tone="warning" title={title}>
+      {codes.map((code) => (
+        <div key={code}>{t(`warning.${code}`)}</div>
+      ))}
+    </Banner>
+  )
+}
 
 /**
  * New order (design pop:orders.new, B-W2a-50; SAL-202 manual entry): the selling company when there are several, the
@@ -156,7 +169,11 @@ export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel;
             />
             {held && <Banner tone="danger" title={held} />}
             {party.taxMode === null && <p className="fw-so-hint">{t('newOrder.noTax')}</p>}
-            {party.warnings.length > 0 && <Banner tone="warning" title={t('newOrder.warnings', { count: party.warnings.length })} />}
+            {party.warnings.length > 0 && (
+              <WithMessages namespaces={['parties']}>
+                <CustomerLacks title={t('newOrder.warnings', { count: party.warnings.length })} codes={party.warnings.map((warning) => warning.code)} />
+              </WithMessages>
+            )}
             {/* F-CP-146 (money wall D1-c): no price is typed or sent without the price grain. */}
             {model.price === false && <p className="fw-so-hint">{t('priced.fromList', { customer: party.legalName })}</p>}
             <Field label={t('newOrder.contact')} hint={t('newOrder.contactHint')}>

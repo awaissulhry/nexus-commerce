@@ -1,3 +1,4 @@
+import { firstDayOf } from '../../../platform/threads/first-day'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
@@ -58,10 +59,12 @@ export const officeSeenReader = (caller: CommandCaller): SeenReader => {
 }
 export const portalSeenReader = (reader: PortalReader): SeenReader => ({ door: 'portal', personId: reader.session.userId, preview: reader.session.preview, actor: reader.actor })
 
-/** The tenant's day one: marks count from here (the newest of its companies' rows, all filled together by the migration). */
-async function startOf(db: Reader, personId: string): Promise<Date> {
-  const [settings, person] = [await db.salesSettings.aggregate({ _max: { ordersUnreadSince: true } }), await db.user.findUnique({ where: { id: personId }, select: { createdAt: true } })]
-  return unreadSinceOf(settings._max.ordersUnreadSince, person?.createdAt ?? serverClock.now())
+/** The tenant's day one: marks count from here (the newest of its companies' rows, all filled together by the migration); a colleague's, from their first day (as their chats). */
+async function startOf(db: Reader, reader: Pick<SeenReader, 'door' | 'personId'>): Promise<Date> {
+  const settings = await db.salesSettings.aggregate({ _max: { ordersUnreadSince: true } })
+  const person = await db.user.findUnique({ where: { id: reader.personId }, select: { createdAt: true } })
+  const began = person && reader.door === 'office' ? await firstDayOf(db, reader.personId) : person?.createdAt
+  return unreadSinceOf(settings._max.ordersUnreadSince, began ?? serverClock.now())
 }
 
 const FILES_MAX = 2000
@@ -71,7 +74,7 @@ export async function rowNewsFor(db: Reader, reader: SeenReader, rows: readonly 
   const quiet: RowNews = { unread: false, newOrder: false, newFiles: 0 }
   const out = new Map<string, RowNews>(rows.map((row) => [row.id, quiet]))
   if (rows.length === 0 || reader.preview) return out
-  const since = await startOf(db, reader.personId)
+  const since = await startOf(db, reader)
   const orderIds = rows.filter((row) => row.kind === 'ORDER').map((row) => row.id)
   const requestIds = rows.filter((row) => row.kind === 'REQUEST').map((row) => row.id)
   const partyOf = new Map(rows.map((row) => [row.id, row.partyId]))
@@ -234,7 +237,7 @@ export async function officeMark(caller: CommandCaller, ids: readonly string[], 
     const orders = await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: wanted } }] }, select: RECORD })
     const requests = await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: wanted } }] }, select: RECORD })
     const targets = targetsOf(orders, requests)
-    await writeMarks(client, reader, targets, act, await startOf(client, reader.personId))
+    await writeMarks(client, reader, targets, act, await startOf(client, reader))
     return { marked: targets.length }
   })
 }
@@ -263,7 +266,7 @@ async function portalTargets(request: FastifyRequest, portal: PortalReader, ids:
 async function markInPortal(request: FastifyRequest, portal: PortalReader, targets: readonly SeenTarget[], act: SeenAct): Promise<MarkedAnswer> {
   const reader = portalSeenReader(portal)
   if (reader.preview || targets.length === 0) return { marked: 0 }
-  const since = await portal.inTenant((db) => startOf(db, reader.personId))
+  const since = await portal.inTenant((db) => startOf(db, reader))
   await request.withClient((client) => writeMarks(client, reader, targets, act, since))
   return { marked: targets.length }
 }

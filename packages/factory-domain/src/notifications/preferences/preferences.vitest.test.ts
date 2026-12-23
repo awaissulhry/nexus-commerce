@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { markMoney } from '../../money/marked'
 import { MESSAGE_TEMPLATES, sentenceOf } from '../rules'
-import { cadenceIn, cellProblem, choiceFor, DECIDED_MESSAGE_KEYS, EVENT_KINDS, kindOf, madeQuiet, PREFERENCE_CHANNELS, preferenceKey, quietDefault, resolveMatrix, roleDefaultKey } from './preferences'
+import { cadenceIn, cellProblem, choiceFor, DECIDED_MESSAGE_KEYS, EVENT_KINDS, kindOf, madeQuiet, PREFERENCE_CHANNELS, preferenceKey, quietDefault, resolveMatrix, roleDefaultKey, alwaysToldPage, choiceOfNotice, triesAgainNow } from './preferences'
 import { endpointProblem, fromBase64Url, keysProblem, labelProblem, pushMessageOf, pushOutcomeOf, testPushOf } from './push'
 import { databaseNotificationRefusal } from './refusals'
 import { viewChange, viewFingerprint, viewFollowKey } from './view-follow'
@@ -144,5 +144,23 @@ describe('the database’s notification refusals in words', () => {
     expect(databaseNotificationRefusal("views: view x is its owner's alone; only its owner follows it")?.path).toBe('views/ONLY_ME')
     expect(databaseNotificationRefusal('notifications: preference x is an office person')?.path).toBe('notifications/OFFICE_PERSON')
     expect(databaseNotificationRefusal('inventory: location x is blocked')).toBeNull()
+  })
+})
+
+describe('the news nobody can switch off', () => {
+  it('goes every way at once whatever was chosen, and opens the page where it is put right', () => {
+    expect(choiceOfNotice([], { category: 'ALERT', messageKey: 'notifications.bank.added' })).toEqual({ made: true, inApp: true, emailNow: true, digest: false, pushNow: true })
+    expect(['changed', 'byYouAlone', 'added', 'addedByYou', 'onPapers', 'onPapersByYouAlone'].map((key) => alwaysToldPage(`notifications.bank.${key}`, 'c1'))).toEqual(['/finance/settings?topic=bank', '/finance/settings?topic=bank', '/finance/bank', '/finance/bank', '/admin/documents?company=c1', '/admin/documents?company=c1'])
+  })
+
+  it('its mail is tried again soon, then every six hours, for two weeks; at once when a mailbox that was stopped for days goes on', () => {
+    const madeAt = new Date('2027-01-10T20:00:00Z')
+    const after = (minutes: number): Date => new Date(madeAt.getTime() + minutes * 60_000)
+    expect(triesAgainNow({ madeAt, triedAt: madeAt }, after(3))).toBe(false)
+    expect(triesAgainNow({ madeAt, triedAt: madeAt }, after(5))).toBe(true)
+    expect(triesAgainNow({ madeAt, triedAt: after(3000) }, after(3300))).toBe(false)
+    expect(triesAgainNow({ madeAt, triedAt: after(3000) }, after(3360))).toBe(true)
+    expect(triesAgainNow({ madeAt, triedAt: after(5) }, after(9 * 24 * 60))).toBe(true)
+    expect(triesAgainNow({ madeAt, triedAt: null }, after(14 * 24 * 60 + 1))).toBe(false)
   })
 })

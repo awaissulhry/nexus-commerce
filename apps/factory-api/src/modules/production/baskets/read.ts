@@ -64,6 +64,7 @@ import { basketPhotoCount } from './photo-count'
 import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 // owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
+import { leadsOf } from './need-to-know'
 import { leaderTeam } from './team'
 import { asUnknownBasket, basketTeamOf, basketTeamsOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
@@ -169,14 +170,19 @@ async function withHeard<Flag extends { readonly callId: string; readonly state:
   return { ...flag, heard: caller.factoryContext?.audience === 'floor' && flag.state === 'SENT' ? await heardOfCall(caller, flag.callId) : null }
 }
 
+/** "I need my leader": the usual call of every site (factory-domain calls/usual). */
+const LEADER_CALL_CODE = 'TEAM_LEADER'
+
 /**
- * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type (null: none, or switched off),
+ * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type; a site without it calls the team leader
+ * with the basket ("I need my leader"), so the button always asks with one tap (null: the site has neither),
  * and whether an ask of this person (the call names them) or of this device waits on the basket. Read in the floor's own scope: its
  * site's types and the basket's calls only; nothing of another person goes back (a yes or no of the reader's own).
  */
 async function accessOf(db: Reader, floor: { readonly actorId: string; readonly deviceId: string }, siteId: string, calls: readonly CallRow[]): Promise<NonNullable<BasketView['access']>> {
-  const type = await db.helpCallType.findFirst({ where: { siteId, code: ACCESS_ASK_CODE, active: true }, select: { id: true } })
-  const asked = calls.some((row) => row.typeCode === ACCESS_ASK_CODE && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
+  const types = await db.helpCallType.findMany({ where: { siteId, code: { in: [ACCESS_ASK_CODE, LEADER_CALL_CODE] }, active: true }, select: { id: true, code: true } })
+  const type = types.find((one) => one.code === ACCESS_ASK_CODE) ?? types[0]
+  const asked = calls.some((row) => (row.typeCode === ACCESS_ASK_CODE || row.typeCode === type?.code) && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
   return { typeId: type?.id ?? null, asked }
 }
 
@@ -306,7 +312,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
-  const { order, ownFacts, toMeasure, person } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
+  const { order, ownFacts, toMeasure, person, repair, altered } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
     const orderFacts = await orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId })
     const madeTo = (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null
     // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
@@ -316,7 +322,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const fitted = floor ? await fittedProfileOf(db, workOrderId) : null
     const of = floor && ((madeTo && atMeasures) || fitted) ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId], fitted)).get(facts.own.workOrderSizeId) ?? null) : null
     const own = await lineOwnFactsOf(db, orderFacts)
-    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
+    const repair = await db.repairOrder.findFirst({ where: { workOrderId }, select: { number: true, problem: true, workWanted: true } })
+    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of, repair, altered: repair !== null && (fitted ?? (await fittedProfileOf(db, workOrderId))) !== null }
   })
   // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
   const holderName = !facts.holderId
@@ -366,7 +373,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const atCheck = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION'
   const signed = facts.standingCheck !== null && (facts.standingCheck.release === null || (floor !== null && facts.standingCheck.inspectorWorkerId === floor.actorId))
   const checksIt = (atCheck || signed) && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !facts.given && !(await leadsOf(caller, floor))(order.teams) ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
   const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
@@ -501,6 +508,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
         return left ? { ...fact, value: text, nameLeftOut: true } : fact
       })
   const changed = designNote ? { words: said(designWordsOf(designNote.text)).text, at: designNote.at, seen: false } : null
+  const mend = (text: string | null | undefined) => (hidden || !text ? null : said(text).text)
+  // Who may not open the basket reads nothing of the repair, its number neither.
+  const mended = repair && !hidden ? { number: repair.number, problem: mend(repair.problem), /* What a fitting found are measures of a body: they stand on the alteration sheet only. */ workWanted: altered ? null : mend(repair.workWanted) } : null
   const written = notes.map((note) => ({ at: note.at, words: said(note.text).text, fileIds: [] }))
   const answerWords = answer ? said(answer.resolutionNote!.trim()).text : ''
   // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.
@@ -518,15 +528,16 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       atStep: facts.atStep,
       smallParts,
       workOrderId,
-      workOrderNumber: card.workOrder.number,
+      // Need to know: a closed basket says its code, its size and its place, never what it is or whose (the page draws the lock).
+      workOrderNumber: hidden ? '' : card.workOrder.number,
       salesOrderId: order.salesOrderId,
-      salesOrderNumber: order.salesOrderNumber,
-      customerCode: person?.privateCustomer ? '' : (order.customerCode ?? ''),
+      salesOrderNumber: hidden ? null : order.salesOrderNumber,
+      customerCode: hidden || person?.privateCustomer ? '' : (order.customerCode ?? ''),
       due: facts.header?.dueDate ? facts.header.dueDate.toISOString().slice(0, 10) : null,
       // The cell's size and colour; the label says what the basket is (owb-fl-lm8: the product's name and the part it carries,
       // as every basket row says it); owb-fl-lm11 (look row 4): the leather what it is made of — the cell's colourway's name, as the
       // order page says a line's Material (null: it names nothing, the phone's open "Not decided yet").
-      words: { size: label.size, toMeasure: toMeasure !== null, colour: label.colourwayName, label: facts.label, leather: basketMaterialOf(label.colourwayName) },
+      words: { size: label.size, toMeasure: toMeasure !== null, ...(hidden ? { colour: '', label: '', leather: null } : { colour: label.colourwayName, label: facts.label, leather: basketMaterialOf(label.colourwayName) }) },
       team: team ? { id: team.id, name: team.name, picture: { kind: team.picture.kind, icon: team.picture.icon, colour: team.picture.colour } } : null,
       rush: card.workOrder.rush,
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
@@ -535,6 +546,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       toMeasure: hidden || !toMeasure ? null : { ...toMeasure, measures, nameLeftOut: nameLeft },
       // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
       restricted: order.floorRestricted,
+      repair: mended,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
       photos,
       // owr-s5-43 step 1 (F5): its work order is on hold — the head's ONE "On hold" chip in the place of the state (the rows' `onHold`).
@@ -596,9 +608,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       // quality step — the quality card's "Not good: send back" (it sends REDO: moves.ts takes it as the inspector's send back).
       moveBack: (holds(actor, PRODUCTION_BASKETS_ROUTE) || (atQuality && holds(actor, QUALITY_INSPECTIONS_RECORD))) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
       route: holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null,
-      give: floor !== null && lead,
-      flag: floor !== null && lead,
-      late: floor !== null && lead,
+      give: floor !== null && lead && !hidden,
+      flag: floor !== null && lead && !hidden,
+      late: floor !== null && lead && !hidden,
       // owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" on a photo step — the team leader's reason and own PIN, online
       // (checklists/tick.ts: production.scan.override at the work order's company and site, the same check as its signer).
       noPhoto: canScan && open && header !== null && can(actor, PRODUCTION_SCAN_OVERRIDE, { companyId: header.companyId, siteId: header.siteId }),

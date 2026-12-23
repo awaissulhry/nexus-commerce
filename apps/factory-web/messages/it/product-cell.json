@@ -15,7 +15,8 @@
     "more_other": "+{count} altri"
   },
   "list": {
-    "newHint": "un nome e un tipo"
+    "newHint": "un nome e un tipo",
+    "newHintSizes": "un nome, un tipo e una lista di taglie"
   },
   "new": {
     "title": "Nuovo prodotto",

@@ -10,7 +10,7 @@ import { useFlowWords } from '../flow-words'
 import type { MaterialsRead } from '../print/api'
 import { PRINT_NS, problemPhraseOf, saidOf } from '../print/model'
 import { Materials } from '../print/view/StartAsks'
-import { SOLVER_HREF, solverHrefOf, type BeforePrint } from './model'
+import { checkHrefOf, NO_DOORS, SOLVER_HREF, solverHrefOf, type BeforePrint, type CheckDoors } from './model'
 import '../take-back/take-back.css'
 
 /**
@@ -22,12 +22,12 @@ export function BeforePrintPart({ before, prefix }: { readonly before: BeforePri
   if (!before) return null
   return (
     <WithMessages namespaces={[...PRINT_NS]}>
-      <BeforePrintView rows={before.rows} prefix={prefix} materials={before.materials} checks={before.checks} />
+      <BeforePrintView rows={before.rows} prefix={prefix} materials={before.materials} checks={before.checks} doors={before.doors} />
     </WithMessages>
   )
 }
 
-export function BeforePrintView({ rows, prefix, materials = null, checks = 'read' }: { readonly rows: BeforePrint['rows']; readonly prefix: string; readonly materials?: MaterialsRead | null; readonly checks?: 'reading' | 'failed' | 'read' }) {
+export function BeforePrintView({ rows, prefix, materials = null, checks = 'read', doors = NO_DOORS }: { readonly rows: BeforePrint['rows']; readonly prefix: string; readonly materials?: MaterialsRead | null; readonly checks?: 'reading' | 'failed' | 'read'; readonly doors?: CheckDoors }) {
   const f = useFlowWords()
   const p = useT('print-start')
   const locale = useLocale()
@@ -38,7 +38,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
         {rows.map((row, index) => {
           const phrase = row.problem ? problemPhraseOf(row.problem) : null
           const several = row.products.length > 1
-          const href = row.problem && !several ? solverHrefOf(row.problem) : SOLVER_HREF[row.solver]
+          const href = row.code === 'MATERIAL' && row.solver === 'QUALITY' && materials ? checkHrefOf(materials.missing, doors) : row.problem && !several ? solverHrefOf(row.problem) : SOLVER_HREF[row.solver]
           const about = row.products.map((product, place) => {
             const name = product.name ?? product.code
             const page = several && row.problem ? solverHrefOf({ ...row.problem, product }) : null
@@ -61,7 +61,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
             <li key={`${row.code}-${index}`}>
               <span className="fw-tb-said">
                 <strong>{about.length > 0 ? <>{about}: </> : null}{words}</strong>
-                {row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? <Materials rows={materials.missing} /> : null}
+                {row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? <Materials rows={materials.missing} prefix={prefix} doors={doors} /> : null}
                 <small>{f(row.stops ? 'bp.stops' : row.code === 'PRICE' ? 'bp.priceLater' : 'bp.warns')}</small>
               </span>
               <span className="fw-tb-held">

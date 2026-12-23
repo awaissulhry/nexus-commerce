@@ -425,7 +425,9 @@ describe('Change anyway past the edit rule (owr-s4-eb)', () => {
     const created = (await ok('anyway', 'POST', '/product/styles', { companyId: companyB, code: 'ANYWAY-01', name: 'Anyway jacket (made up)', productType: 'JACKET', sizeScaleId: like!.sizeScaleId, sizes: [size], baseSize: size, colourways: [{ code: 'BLK', name: 'Black' }] }, 201)).style
     const url = `/product/styles/${created.id}/revisions`
     const asked = await refused('anyway', 'POST', url, { changeNote: 'The customer’s new draft' }, 409)
-    expect(asked.issues).toEqual([{ path: 'override/NEEDS_CHANGE_ORDER', message: expect.stringContaining('New change order') }])
+    // Said in plain words too, in both languages: what usually comes first, and that one may go on without it.
+    const words = { en: expect.stringContaining('write why'), it: expect.stringContaining('scrivi perché') }
+    expect(asked.issues).toEqual([{ path: 'override/NEEDS_CHANGE_ORDER', message: expect.stringContaining('New change order'), words }])
     const reason = 'The customer’s new draft goes in now (made up).'
     await refused('companyB', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 403)
     const { revision } = await ok('anyway', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 201)

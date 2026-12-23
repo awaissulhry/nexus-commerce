@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { stockActionWords, type DispositionFollowUp, type DispositionMove, type DispositionOutcome } from '@nexus/factory-domain/quality/defects/rules'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
+import { finishedPlaces } from '../../inventory/finished/post'
 import { readHides, readSiteStock } from '../../inventory/issue/store'
 import { completeKeys, postMoves, type MoveDraft, type PostedMove } from '../../inventory/ledger/post-moves'
 import { lockReservations, reserveKeyOf, type ReserveKey } from '../../inventory/reservations/store'
@@ -21,6 +22,9 @@ import { dispositionCodeOf, type DispositionRow } from './dispositions'
  *   ADJUSTMENT  the stock leaves the site as an ADJUSTMENT out (the goods go back to the supplier).
  *   ISSUE       the stock is issued to `workOrderId` (refused while a hold blocks it: close or release the hold first).
  *   none        no move (use as is, rework, repair): `lines` must be empty.
+ *
+ * A finished garment leaves a hold place only when the one who carries the decision out may say that stock is good, or a second person approved
+ * the decision (`secondYes`); the decision's note is the reason. It never goes into a finished-goods place.
  *
  * Lock order: the reserve lock of each item and colour (inventory reservations: before the stock locks), then postMoves'
  * stock locks; the caller's own locks (its NCR row) come first. Answers the moves posted, the follow-up the code opens
@@ -52,6 +56,8 @@ export interface DispositionStockInput {
   readonly reference: string
   /** Why, in words: the moves' note (`<CODE>: <note>`). */
   readonly note: string
+  /** A second person approved the decision: their word takes a finished garment off a hold place, as Quality's own does. */
+  readonly secondYes?: boolean | undefined
   /** The command's key: the moves' keys are `<key>:<n>`. */
   readonly key: string
   /** Where the refusals point (default `body`). */
@@ -163,6 +169,11 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   if (drafts.length === 0) throw new ValidationError('Nothing to move: the goods lie there already.', [{ path: `${base}/lines`, message: 'Nothing to move.' }])
 
   const keyed = await completeKeys(tx, drafts)
+  // No decision about bad goods puts a finished garment among the good ones: only the place tells them apart (as a return's second quality).
+  if (toLocationId && (await finishedPlaces(tx, site.id)).some((place) => place.id === toLocationId)) {
+    const garments = new Set((await tx.item.findMany({ where: { id: { in: [...new Set(keyed.map((draft) => draft.itemId))] }, kind: 'FINISHED' }, select: { id: true } })).map((item) => item.id))
+    if (keyed.some((draft) => garments.has(draft.itemId))) throw new ValidationError('This place holds the good garments.', [{ path: `${base}/toLocationId`, message: 'This place holds the good garments: these go to another place, only the place tells them apart.' }])
+  }
   if (move === 'ISSUE') {
     // A hold blocks an issue (the database too): close or release it first, in words.
     for (const draft of keyed) {
@@ -174,7 +185,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
     const keys = new Map<string, ReserveKey>(keyed.map((draft) => [reserveKeyOf({ siteId: site.id, itemId: draft.itemId, itemColourId: draft.itemColourId }), { siteId: site.id, itemId: draft.itemId, itemColourId: draft.itemColourId }]))
     await lockReservations(tx, tenantOf(tools), [...keys.values()])
   }
-  const moves = await postMoves(tools, keyed, { key: input.key, issuePath: (index) => at(lineOf[index]!) })
+  const moves = await postMoves(tools, keyed, { key: input.key, issuePath: (index) => at(lineOf[index]!), byHand: { secondYes: input.secondYes === true } })
 
   // A hide that left the site (scrapped, sent back) with nothing in stock is SCRAPPED, as production's scrap does.
   const scrappedHides: string[] = []

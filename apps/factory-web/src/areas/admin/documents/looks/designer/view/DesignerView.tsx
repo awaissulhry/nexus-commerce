@@ -13,7 +13,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { OwnToasts } from '../../../../../../lib/undo/place'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { adminHref } from '../../../../shared/model'
-import { RecordProblem } from '../../../../shared/view/parts'
+import { RecordProblem, StepUp } from '../../../../shared/view/parts'
 import { paperOnScreen, pictureSrcOf } from '../../paper/on-screen'
 import { mayLand, moveThing, paysInWords, placeOf } from '../model'
 import type { DesignerActions, DesignerModel } from '../state'
@@ -84,6 +84,7 @@ function Designer({ model, actions }: { model: DesignerModel; actions?: Designer
 
 function Ready({ model, actions, back }: { model: DesignerModel; actions?: DesignerActions; back: { href: string; label: string } }) {
   const t = useT('admin-looks')
+  const ta = useT('admin')
   const { design, paper, language } = model
   const page = model.read.status === 'ready' ? model.read.page : null
   const paperRef = useRef<HTMLDivElement>(null)
@@ -182,6 +183,7 @@ function Ready({ model, actions, back }: { model: DesignerModel; actions?: Desig
         </aside>
       </div>
       <UseDialog model={model} actions={actions} />
+      <StepUp model={model.stepUp} onSubmit={actions?.onSubmitStepUp} onClose={actions?.onCancelStepUp} confirmLabel={ta('stepUp.confirm')} />
     </div>
   )
 }

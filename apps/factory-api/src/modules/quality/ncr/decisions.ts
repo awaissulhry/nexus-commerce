@@ -298,6 +298,7 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
           workOrderId: body.stock.workOrderId ?? null,
           reference: ncr.number,
           note: body.note?.trim() || decision.note || ncr.title,
+          secondYes: decision.approvalRequired && decision.approvedAt !== null,
           key: `ncr:${decision.id}`,
           path: 'body/stock',
         })

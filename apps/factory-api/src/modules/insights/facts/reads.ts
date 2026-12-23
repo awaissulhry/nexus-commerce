@@ -77,7 +77,7 @@ const amountOf = (number: FactNumber | { value?: unknown; priceAmount?: number |
 }
 
 /** B-PR-07: the measures that count every customer's work orders, scans and cuts (no customer kept on their facts). */
-const MIXES_CUSTOMERS: ReadonlySet<MeasureSource> = new Set<MeasureSource>(['PRODUCTION', 'WORK_ORDERS', 'LEATHER', 'WIP'])
+export const MIXES_CUSTOMERS: ReadonlySet<MeasureSource> = new Set<MeasureSource>(['PRODUCTION', 'WORK_ORDERS', 'LEATHER', 'WIP'])
 
 /** A person limited to some customers for this measure's list: the facts (no customer) cannot answer for them. */
 const readsLive = (actor: Actor, measure: Measure): boolean => measure.partyScoped && grantsFor(actor, measure.permission).some((grant) => grant.parties !== 'all')

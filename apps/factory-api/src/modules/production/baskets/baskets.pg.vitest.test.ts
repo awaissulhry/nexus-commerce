@@ -124,7 +124,7 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'inspection', 'helpsTeam', 'sentBack', 'countWaits', 'countRefused', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'atStep', 'toMeasure', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'atStep', 'toMeasure', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'repair', 'photos', 'onHold'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -282,7 +282,7 @@ describe('POST /floor/session/department and the home', () => {
       // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips);
       // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker. `size`: the chip on the
       // card; `check`: what waits for the final check, for who reads inspections only (a worker: null).
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'sentBack', 'size', 'state', 'step', 'toMeasure', 'worker'])
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'repair', 'restricted', 'sentBack', 'size', 'state', 'step', 'toMeasure', 'worker'])
       expect(row.check).toBeNull()
       expect([row.toMeasure, typeof row.sentBack]).toEqual([null, 'boolean'])
       expect(typeof row.size).toBe('string')

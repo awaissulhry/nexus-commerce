@@ -9,6 +9,7 @@ import { BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
+import { OnlyNamedHere, useNamedShort } from '../../tasks/shared/view/OnlyNamed'
 import type { FloorChain } from '../api'
 import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, chainToneOf, lotAt, lotNameOf, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
@@ -65,6 +66,7 @@ export type ChainAction = { readonly type: 'step'; readonly operationId: string 
 
 export function ChainView({ model, onAction }: { model: ChainModel; onAction: (action: ChainAction) => void }) {
   const t = useT('floor-board')
+  const named = useNamedShort()
   if (model.searching === 'busy') return <FloorState tone="info" icon={<Route />} title={t('loading')} busy />
   if (model.searching === 'failed')
     return (
@@ -144,6 +146,7 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           </span>
         </span>
       </section>
+      <OnlyNamedHere on={chain.lots.some((lot) => lot.onlyNamed)} />
       <div className="fw-fc-chainsteps" role="group" aria-label={t('chain.steps')}>
         {chain.steps.map((entry, index) => (
           <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
@@ -191,12 +194,12 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
             // picture — the picture part's shirt mark when its order has none — and is named by the model ("Hoodie"), not the item label.
             <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined} data-picture>
               <span className="fw-fc-lotpic">
-                <BasketPic id={lot.workOrderSizeId} code={lotNameOf(lot)} picture={lot.picture ?? null} size="board" now={model.now} />
+                <BasketPic id={lot.workOrderSizeId} code={named(lotNameOf(lot))} picture={lot.picture ?? null} size="board" now={model.now} />
               </span>
               <div className="fw-fc-lottext">
                 <span className="fw-fc-lothead">
                   <span className="fw-fc-size">{lot.size}</span>
-                  <span className="fw-fc-model">{lotNameOf(lot)}</span>
+                  <span className="fw-fc-model">{named(lotNameOf(lot))}</span>
                 </span>
                 <span className="fw-fc-count">
                   <b>{cell.done}</b>

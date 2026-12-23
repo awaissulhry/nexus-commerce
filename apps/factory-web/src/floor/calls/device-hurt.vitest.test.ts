@@ -6,7 +6,7 @@ import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
-import { DeviceHurtCard } from './view/DeviceHurtCard'
+import { DeviceHurtCard, saysOf } from './view/DeviceHurtCard'
 
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
 const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en', below = false) =>
@@ -85,11 +85,17 @@ describe('a person is hurt and nobody is signed in', () => {
     for (const locale of ['en', 'it', 'ur']) for (const key of ['alone.askMistake', 'alone.noMistake', 'alone.yesMistake', 'alone.change']) expect(messagesFor(locale as 'en', ['floor-calls'])['floor-calls']?.[key], `${locale} ${key}`).toBeTruthy()
   })
 
+  it('a new state is what somebody who waits must read: who comes, who has it, the place, a call more; never the minutes alone', () => {
+    const one = call({ minutes: 1 })
+    expect(saysOf([call({ minutes: 9 })])).toBe(saysOf([one]))
+    for (const next of [[call({ comers: [{ minutes: 0, here: false }] })], [call({ heard: !one.heard })], [call({ place: 'Packing' })], [one, call({ id: 'd' })], []]) expect(saysOf(next)).not.toBe(saysOf([one]))
+    expect(saysOf([call({ comers: [{ minutes: 0, here: false }] })])).not.toBe(saysOf([call({ comers: [{ minutes: 0, here: true }] })]))
+  })
+
   it('another person hurt at the same tablet has a call of their own, and never reads the first one as theirs', () => {
     const own = 'Another person is hurt: call for them too'
-    // In the first minute a second tap is the same person's.
-    expect(draw({ state: state({ calls: [call()] }) })).not.toContain(own)
-    for (const first of [call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
+    // "Call again" rings the call that is open, so this button stands beside it from the first moment.
+    for (const first of [call(), call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
     // A moment after a call went out a press would be taken for its second tap: the button waits and says why.
     expect(draw({ state: state({ calls: [call({ minutes: 1 })] }), rests: true })).toMatch(/aria-disabled="true"[^>]*aria-description="One moment[^]*One moment: the last call has only just gone out\./)
     const two = draw({ state: state({ calls: [call({ minutes: 6, comers: [{ minutes: 5, here: true }] }), call({ id: 'd', minutes: 1, heard: false })] }) })

@@ -3,6 +3,9 @@ import { ApiError } from '../../../../lib/api/errors'
 import { checkOf, namedProblems, writeProblem } from '../../_shared/model'
 import { workSchema } from './api'
 import { fixLink, isStop, saidBefore, termsMissing } from './model'
+import { problemKey as adminProblem } from '../../../admin/shared/model'
+import { writeProblem as salesProblem } from '../../../sales/quotes/problems'
+import { termsWriteProblem } from '../../settings/terms/model'
 
 /** What is missing is said by its name, with the place where it is typed. */
 const refused = (path: string) => new ApiError('conflict', 409, 'conflict', 'x', null, [{ path, message: 'x' }])
@@ -14,6 +17,9 @@ describe('what an invoice still needs', () => {
     ['company/taxNumber', 'check.COMPANY_NUMBER', '/w/SEED/admin/companies/c1'],
     ['company/homeTaxRatePct', 'check.HOME_TAX', '/w/SEED/admin/companies/c1'],
     ['company/bank', 'check.BANK_MISSING', '/w/SEED/finance/settings?topic=bank'],
+    ['words/account', 'check.ACCOUNT_ON_PAPER', '#paper'],
+    ['look/account', 'check.ACCOUNT_IN_LOOK', '#paper'],
+    ['terms/account', 'check.ACCOUNT_IN_TERMS', '/w/SEED/finance/settings?topic=terms'],
   ])('%s', (path, key, href) => {
     const said = checkOf({ code: '', path })
     expect(said.key).toBe(key)
@@ -25,6 +31,16 @@ describe('what an invoice still needs', () => {
   it('says before the press that no day to pay by is set, only outside Italy, and it stops nobody', () => {
     const look = { taxOffice: null, dueDate: null, docType: 'TD01' } as const
     expect([look, { ...look, dueDate: '2027-01-01' }, { ...look, docType: 'TD04' }, { ...look, taxOffice: 'none' as const }].map(termsMissing)).toEqual([true, false, false, false])
+  })
+
+  it("another bank account than the company's stops the invoice, from the list too, with the place it stands in and words of its own where it was typed", () => {
+    const draft = '/w/SEED/finance/invoices/i1'
+    expect(['causale/account', 'lines/account'].map((path) => [checkOf({ code: 'WORDS_ACCOUNT', path }).key, checkOf({ code: 'WORDS_ACCOUNT', path }).fix])).toEqual([['check.ACCOUNT_IN_NOTE', 'text'], ['check.ACCOUNT_IN_LINES', 'lines']])
+    expect(isStop({ code: 'WORDS_ACCOUNT' })).toBe(true)
+    expect(fixLink('paper', { ...to, draft })?.href).toBe(`${draft}#paper`)
+    expect(fixLink('text', { ...to, draft })?.href).toBe(draft)
+    const typed = new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/name/account', message: 'x' }])
+    expect([writeProblem(typed).key, termsWriteProblem(typed, false).key, salesProblem(typed).key, adminProblem(typed)]).toEqual(['problem.write.account', 'terms.problem.account', 'problem.write.account', 'problem.account'])
   })
 
   it('leads nobody to a page they may not open', () => {

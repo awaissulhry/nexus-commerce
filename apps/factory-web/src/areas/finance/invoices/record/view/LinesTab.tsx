@@ -13,6 +13,7 @@ import { checkOf, creditHeld, dayInstant, decimal, dueDateOf, money, unitPrice, 
 import { Bridge, CheckList, PartState } from '../../../_shared/parts'
 import { carryHeld, chargeHeld, refundHref, termsSourceOf } from '../../daily/model'
 import type { InvoiceDepthSlots, InvoiceRecordActions, InvoiceRecordModel } from '../record-model'
+import { fixLink as deskLink } from '../../desk/model'
 
 /**
  * Lines & VAT (design invoice tab "lines"): a draft's checks before issue (each failed check in words with where to fix
@@ -96,6 +97,13 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
       return (
         <Button size="sm" variant="link" onClick={() => actions?.onDialog?.({ kind: 'details' })}>
           {t('checks.fix.text')}
+        </Button>
+      )
+    const link = deskLink(fix, { prefix: model.prefix, partyId: invoice.buyerPartyId, companyId: invoice.companyId, draft: null, can: model.can })
+    if ((fix === 'paper' || fix === 'terms') && link)
+      return (
+        <Button size="sm" variant="link" asChild>
+          <a href={link.href}>{t(`checks.fix.${fix}`)}</a>
         </Button>
       )
     if (fix === 'deduction') return <span className="fw-fin-hint">{t('checks.fix.deduction')}</span>
