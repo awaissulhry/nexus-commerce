@@ -68,6 +68,8 @@ export const leathersView = output({
    * the sheet's PDF and the Tech pack read. Names only (Sam reads it too: never a cost, never a code). Empty: none chosen.
    */
   mainMaterial: z.array(z.string()),
+  /** The leathers a customer can pick though the newest version's list of materials does not follow the pick, and the leathers that are cut then (rules.ts cutInstead). */
+  notInList: z.array(output({ valueId: id(), name: z.string(), nameI18n: names(), cut: z.array(z.string()) })).default([]),
   choices: z.array(leatherChoice),
   mayChange: z.boolean(),
   /** Why not, in words; null when the person may change them. */

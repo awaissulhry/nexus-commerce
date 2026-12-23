@@ -15,6 +15,7 @@
   "band": {
     "more": "Altre azioni",
     "history": "Storico (registro modifiche)",
+    "whole": "Tutte le impostazioni del personale",
     "changedElsewhere": "Modificato da qualcun altro: rileggi la pagina per vederlo.",
     "reload": "Ricarica"
   },

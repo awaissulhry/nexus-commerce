@@ -1,0 +1,154 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAccounting, type AccountingSeed } from '../../../../../../packages/factory-db/seed/accounting'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedInventory } from '../../../../../../packages/factory-db/seed/inventory'
+import { seed as seedSourcing, type SourcingSeed } from '../../../../../../packages/factory-db/seed/sourcing'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { askOtherAmount } from './paid-by-bank'
+
+/**
+ * Broken goods and the full invoice: the claim of the same order stands beside it before a yes and before it is paid; the supplier's
+ * credit note is offered its claim, one press closes it, and who bought the goods hears it. Real
+ * people in a throwaway PostgreSQL 17 database, the seeded invoice and claim; every name and amount is made up. Run with
+ * `node scripts/factory/run-pg-tests.mjs modules/payables/to-pay/claims`.
+ */
+
+let h: Harness
+let app: FastifyInstance
+let accounting: AccountingSeed
+let sourcing: SourcingSeed
+type Json = Record<string, any>
+const ns = 'payables-claims'
+const tenantId = seedUuid(ns, 'tenant')
+const SESSIONS: Record<string, SessionContext> = {}
+const people: Record<string, string> = {}
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+const FINANCE: Permission[] = ['purchasing.view', 'purchasing.claims.manage', 'payables.view', 'payables.manage', 'payables.differences.accept', 'payables.approve', 'payables.pay', 'money.cost', HOME_VIEW]
+
+async function ok(who: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await app.inject({ method, url, headers: { 'x-test-session': who, ...(method === 'GET' ? {} : { 'idempotency-key': `claims-${newId()}` }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+const url = (rest = '') => `/payables/invoices/${accounting.supplierInvoiceId}${rest}`
+
+const seen = new Set<string>()
+/** The worker's fan-out, on every event nobody read yet. */
+async function ring(): Promise<void> {
+  for (const row of await admin<{ id: string; type: string; version: number; payload: unknown; companyId: string | null }>(`SELECT id, type, version, payload, "companyId" FROM "OutboxEvent" WHERE type LIKE 'supplier_invoice.%' ORDER BY "occurredAt", id`)) {
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    await fanOut(callerFor(h.database, systemContext(tenantId, newId())), { eventId: row.id, type: row.type, version: row.version, tenantId, companyId: row.companyId, payload: row.payload } as never, [])
+  }
+}
+
+beforeAll(async () => {
+  h = await startHarness('payables_claims')
+  h.clock.set(new Date())
+  await seedCore({ db: h.database, namespace: ns })
+  await seedInventory({ db: h.database, namespace: ns })
+  accounting = await seedAccounting({ db: h.database, namespace: ns })
+  sourcing = await seedSourcing({ db: h.database, namespace: ns })
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId, actorId }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId }))
+  for (const [who, role] of [['franco', 'finance'], ['lucia', 'finance'], ['olga', 'owner'], ['sara', 'sales']] as const) {
+    const user = await addUser(h, { id: tenantId, slug: ns, companies: [] }, { email: `${who}.demo@claims.example.com`, role })
+    people[who] = user.id
+    SESSIONS[who] = { audience: 'office', tenantId, actorId: user.id, grants: [{ permissions: who === 'sara' ? ['payables.view', HOME_VIEW] : FINANCE, companies: 'all', sites: 'all', parties: 'all' }] }
+  }
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
+  )
+}, 240_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+const row = async (who = 'franco') => (await ok(who, 'GET', '/payables/to-pay')).rows.find((entry: Json) => entry.id === accounting.supplierInvoiceId) as Json
+const paidRow = async () => (await ok('franco', 'GET', '/payables/to-pay')).paid.find((entry: Json) => entry.id === accounting.supplierInvoiceId) as Json
+const version = async (id: string) => (await admin<{ version: number }>('SELECT version FROM "SupplierInvoice" WHERE id = $1', [id]))[0]!.version
+const free = async (table: string, sql: string, values: unknown[]) => {
+  await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+  await admin(sql, values)
+  await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+}
+const setInvoice = (id: string, status: string) => free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = $2::"SupplierInvoiceStatus", "approvedAt" = CASE WHEN $2 = 'APPROVED' THEN now() END, "approvedById" = CASE WHEN $2 = 'APPROVED' THEN $3::uuid END WHERE id = $1`, [id, status, people.lucia])
+/** What a line of the bank of this sum is beside the invoice: it fits, or the word it needs first. */
+const askedOf = (amount: number): Promise<string | undefined> =>
+  h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, accounting.supplierInvoiceId, { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
+const TODAY = new Date().toISOString().slice(0, 10)
+const pay = async (over: Json = {}) => (await ok('franco', 'POST', '/payables/invoices/pay', { items: [{ id: accounting.supplierInvoiceId, version: await version(accounting.supplierInvoiceId), ...over }], paidOn: TODAY, bankOther: true })).results[0] as Json
+/** 18.90 of the seeded claim, with 22 % VAT. */
+const NET = 1_890
+const GROSS = 2_306
+
+describe('a claim of broken goods beside the full invoice', () => {
+  it('is said before the yes: with the supplier first, then with their yes; not for another order, nor once it is closed', async () => {
+    expect((await row()).claims).toEqual([])
+    await admin(`UPDATE "SupplierClaim" SET status = 'SENT', "sentAt" = now(), "sentById" = $2 WHERE id = $1`, [sourcing.claimId, people.olga])
+    expect((await row()).claims).toEqual([{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'SENT', net: NET, gross: GROSS }])
+    await admin(`UPDATE "SupplierClaim" SET status = 'ACCEPTED', "supplierAnswer" = 'Made up: agreed', "answeredAt" = now() WHERE id = $1`, [sourcing.claimId])
+    expect((await row()).claims).toMatchObject([{ status: 'ACCEPTED' }])
+    expect(await ok('franco', 'GET', url('/claims'))).toMatchObject({ beside: [{ number: 'SEED-CLM-0001' }], mayBeFor: [], may: true })
+    // Who sees no costs reads that there is one, and no sum.
+    expect((await ok('sara', 'GET', url('/claims'))).beside).toEqual([{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED' }])
+  })
+
+  it('goods of two VAT rates are said without VAT, never with an average; the rate is that of the claimed goods', async () => {
+    const lines = await admin<{ id: string; rate: string; mine: boolean }>(`SELECT l.id, l."vatRatePct"::text AS rate, l."purchaseOrderLineId" = (SELECT r."purchaseOrderLineId" FROM "GoodsReceiptLine" r JOIN "SupplierClaimLine" c ON c."receiptLineId" = r.id WHERE c."claimId" = $2) AS mine FROM "SupplierInvoiceLine" l WHERE l."invoiceId" = $1 AND l."purchaseOrderLineId" IS NOT NULL`, [accounting.supplierInvoiceId, sourcing.claimId])
+    const claimed = lines.find((line) => line.mine)!
+    expect(claimed.rate).toBe('22.00')
+    const rate = (value: string) => free('SupplierInvoiceLine', `UPDATE "SupplierInvoiceLine" SET "vatRatePct" = $2::numeric WHERE id = $1`, [claimed.id, value])
+    await rate('4')
+    expect((await row()).claims).toMatchObject([{ net: NET, gross: 1_966 }])
+    await rate('22')
+  })
+
+  it('paid whole, and the credit note comes after: it is offered its claim, one press closes the claim, and who bought the goods hears it', async () => {
+    await free('SupplierInvoiceMatch', `UPDATE "SupplierInvoiceMatch" SET "acceptedAt" = now(), "acceptedById" = $2, "acceptNote" = 'Made-up: agreed' WHERE "invoiceId" = $1`, [accounting.supplierInvoiceId, people.lucia])
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET "matchStatus" = 'MATCHED' WHERE id = $1`, [accounting.supplierInvoiceId])
+    await setInvoice(accounting.supplierInvoiceId, 'APPROVED')
+    const credit = newId()
+    const status = async () => (await admin<{ status: string }>('SELECT status FROM "SupplierInvoice" WHERE id = $1', [credit]))[0]!.status
+    await free(
+      'SupplierInvoice',
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-NC-7', 'kind', 'CREDIT_NOTE', 'status', 'APPROVED', 'approvedAt', now(), 'approvedById', $5::text, 'netTotal', $3::int, 'grossTotal', $4::int, 'vatTotal', $4::int - $3::int, 'withholdingAmount', NULL, 'paidOn', NULL, 'paymentRef', NULL, 'sdiIdentifier', 'T-NC-SDI-7', 'creditOfId', $1::text))).* FROM "SupplierInvoice" i WHERE i.id = $1::uuid`,
+      [accounting.supplierInvoiceId, credit, NET, GROSS, people.lucia],
+    )
+    const read = await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)
+    expect(read).toEqual({ beside: [], may: true, mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true }] })
+    // Who may not say it reads the claim and has no press; without the right to purchasing they read none.
+    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [] })
+    const settled = await ok('franco', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: sourcing.claimId })
+    expect(settled).toMatchObject({ claimClosed: true, claim: { status: 'CLOSED' }, invoice: { status: 'APPROVED' } })
+    await ring()
+    const heard = await admin<{ who: string; key: string }>(`SELECT "userId" AS who, "messageKey" AS key FROM "Notification" WHERE "recordType" = 'SupplierClaim' AND "recordId" = $1`, [sourcing.claimId])
+    expect(heard).toEqual([{ who: people.olga, key: 'notifications.payables.claimSettled' }])
+    expect((await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)).mayBeFor).toEqual([])
+    // Its credit note is said beside the invoice now, not its claim, and it comes off the payment.
+    expect((await row()).claims).toEqual([])
+    expect((await row()).creditNotes).toMatchObject([{ number: 'T-NC-7', amount: GROSS, hasYes: true }])
+    expect(await pay()).toMatchObject({ paid: true })
+    const paid = await paidRow()
+    expect([paid.wentOut, await status()]).toEqual([paid.amount - GROSS, 'PAID'])
+    // The bank's line beside a paid invoice: what left with its credit note fits, the whole fits, a cent beside is another amount.
+    expect([await askedOf(paid.amount - GROSS), await askedOf(paid.amount), await askedOf(paid.amount - GROSS - 1)]).toEqual(['FITS', 'FITS', 'refusal/BANK_PAID_LESS'])
+  })
+})

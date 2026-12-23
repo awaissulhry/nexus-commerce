@@ -115,6 +115,8 @@ export const lineView = output({
 export const returnView = output({
   id: id(),
   number: z.string(),
+  /** The customer's own number ("#4"): what stands on the parcel. */
+  customerNumber: z.string().nullable(),
   companyId: id(),
   company: ref.nullable(),
   siteId: id(),
@@ -325,6 +327,8 @@ const createBody = input({
   ownerId: id().nullish(),
   internalNote: text(RETURN_LIMITS.internalNote).nullish(),
   goodsDueBy: businessDate().nullish(),
+  /** The parcel lies here already: the customer is not asked to send anything. */
+  goodsHere: z.boolean().optional(),
   lines: z.array(newLine).max(RETURN_LIMITS.lines),
 })
 
@@ -404,6 +408,7 @@ const place = output({ id: id(), code: z.string(), name: z.string() })
 export const dockView = output({
   id: id(),
   number: z.string(),
+  customerNumber: z.string().nullable(),
   siteId: id(),
   site: ref.nullable(),
   customerRef: z.string().nullable(),

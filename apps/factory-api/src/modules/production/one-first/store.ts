@@ -103,6 +103,14 @@ export async function piecesWithRest(db: Reader | ScanReader, orderIds: readonly
   return pieces.filter((piece) => !started.has(piece.id))
 }
 
+/** Of these lines, the ones no work was started for: they are on no work order, or only on prepared ones. */
+export async function linesWithoutWork(db: Reader | ScanReader, lineIds: readonly string[]): Promise<Set<string>> {
+  if (lineIds.length === 0) return new Set()
+  const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { status: { notIn: ['DRAFT', 'CANCELLED'] }, kind: { not: 'REPAIR' } } }, distinct: ['salesOrderLineId'], select: { salesOrderLineId: true } })
+  const started = new Set(cells.map((cell) => cell.salesOrderLineId))
+  return new Set(lineIds.filter((id) => !started.has(id)))
+}
+
 /** What needs a person first. */
 const URGENT: Readonly<Record<FirstStep, number>> = { CHANGE: 0, WAITS: 1, YES: 2, MAKING: 3 }
 

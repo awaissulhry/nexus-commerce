@@ -155,7 +155,7 @@
     "label": "Vede i soldi",
     "labelOf": "Quali importi vede {name}",
     "sees": "vede",
-    "doesNotSee": "non vede",
+    "none": "non vede importi",
     "short": {
       "price": "prezzi",
       "cost": "costi",
@@ -924,7 +924,7 @@
     "ended": "Chiuso",
     "end": "Chiudi",
     "still": {
-      "line": "{person} vede ancora i soldi ({money}) ovunque arriva “{wider}”, per via di “{limited}”.",
+      "line": "{person} vede ancora i soldi ({money}) ovunque vale “{wider}”, per via di “{limited}”.",
       "do": "Togli uno dei due, oppure limita “{wider}” allo stesso modo.",
       "more_one": "Vale anche per un’altra persona.",
       "more_other": "Vale anche per altre {count} persone."

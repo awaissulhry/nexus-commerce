@@ -86,7 +86,7 @@ export async function proposeInCommand(tools: CommandTools, context: OfficeConte
   const workOrderIds = [...new Set(input.changes.flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]
   const sites = new Map((workOrderIds.length > 0 ? await tx.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, siteId: true } }) : []).map((row) => [row.id, row.siteId]))
   for (const change of input.changes) {
-    if (change.extra.length > 0 && input.extraOutcome === null) throw new ValidationError('Choose what happens to the extra pieces.', [{ path: 'body/extraOutcome', message: 'Choose what happens to the extra pieces already cut.' }])
+    if (change.extra.length > 0 && input.extraOutcome === null) throw new ValidationError('Choose what happens to the extra pieces.', [{ path: 'body/extraOutcome', message: 'Choose what happens to the extra pieces already in the works.' }])
     const siteId = change.workOrderId ? sites.get(change.workOrderId) : null
     if (change.workOrderId && !siteId) throw new NotFoundError('Work order not found.')
     const id = newId()

@@ -370,6 +370,8 @@ describe('navigation, pages, words and the design fixtures', () => {
     for (const kind of ['CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK']) used.add(`today.kind.${kind}`)
     // B-W2b-385: inquiries waiting for us over a working day.
     used.add('today.kind.INQUIRY_WAITING')
+    // A return a customer asked for, until our yes or no.
+    used.add('today.kind.RETURN_REQUEST')
     used.add('today.kind.DESIGNER_WAITS')
     used.add('today.kind.FLOOR_ASK')
     used.add('today.kind.MACHINE_BROKEN')
@@ -378,6 +380,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.PAPER_MISSING')
     used.add('today.kind.SUPPLIER_INVOICE_YES')
     used.add('today.kind.CUSTOMER_LATE')
+    used.add('today.kind.SUPPLIER_INVOICES')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')
     for (const severity of ['HIGH', 'MEDIUM', 'LOW']) used.add(`today.severity.${severity}`)

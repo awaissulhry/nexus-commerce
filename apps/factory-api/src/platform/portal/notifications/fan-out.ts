@@ -4,8 +4,8 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { z } from 'zod'
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
-import { PARTNER_MESSAGE_TEMPLATES, partnerSentence, topicOfNotice } from '@nexus/factory-domain/portal/notifications/messages'
-import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
+import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
+import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
 import type { Clock } from '../../../core/time'
@@ -20,7 +20,9 @@ import { partnerMessages } from '../../email-out/digest/message-text'
 import { yoursOf } from '@nexus/factory-domain/portal/notifications/messages'
 import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from '@nexus/factory-domain/templates/mail'
 import { mailTemplateOf } from '../../templates/active'
+import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
 import { PARTNER_RULES } from './rules'
+import { hereNoticeWaitMs } from './rules/returns'
 import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events' // B-MS-008
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
@@ -96,7 +98,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
       for (const rule of rules) {
         for (const draft of await rule.drafts({ tx, tenantId, now, event: envelope }, envelope.payload)) {
           const template = PARTNER_MESSAGE_TEMPLATES[draft.messageKey]
-          const topic = topicOfNotice({ messageKey: draft.messageKey, recordLabel: draft.record.label, params: draft.params }, kindTopic)
+          const notice = { messageKey: draft.messageKey, recordLabel: draft.record.label, params: draft.params }
           for (const reader of await partyReaders(tx, tenantId, draft.partyId, draft.companyId, now)) {
             if (!draft.forReader(reader) || made.some((row) => row.userId === reader.personId)) continue
             const id = newId()
@@ -130,7 +132,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
               skipDuplicates: true,
             })
             if (inserted.count === 0) continue
-            const stored = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(tx, reader.personId), reader.guest)
+            const stored = noticeFrequencyOf(notice, kindTopic, await preferencesOf(tx, reader.personId), reader.guest)
             made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: reader.partyId, companyId: draft.companyId, record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
             parties.set(reader.partyId, (parties.get(reader.partyId) ?? 0) + 1)
           }
@@ -171,8 +173,7 @@ export async function mailPartnerNotices(caller: CommandCaller, source: { readon
       readers.set(row.companyId, known)
       const reader = known.find((entry) => entry.personId === row.userId)
       if (!reader) continue
-      const topic = topicOfNotice({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic)
-      const frequency = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(client, row.userId), reader.guest)
+      const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId), reader.guest)
       found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
     }
     return found
@@ -194,6 +195,8 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
     },
   })
 }
+
+const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
 async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions): Promise<void> {
@@ -225,11 +228,13 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       // B-TH-080: only a message shared with this person's own customer.
       const shared = (await caller.withClient((client) => partnerMessages(client, row.partyId, [{ id: row.id, anchor: row.anchor }]))).get(row.id) ?? null
       const quote = shared?.quote ?? null
+      // Our yes to a return: what goes in the parcel, and where to.
+      const facts = SEND_BACK_KEYS.includes(row.messageKey) ? await caller.withClient((client) => sendBackMailWords(client, row.record.id, row.locale)) : null
       // th-backend-g step 2 (B-TH-279): a new message reads the e-mail template thread.message_posted (the company's version in use in
       // the person's language, else every company's, else the code's words), filled with what the portal shows them.
       const words = row.messageKey === 'portal.message.posted' && companyName ? await messageWords(caller, row, { link, quote, authorName: shared?.authorName ?? null, company: companyName }) : null
       try {
-        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId, guest: row.guest }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
+        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId, guest: row.guest }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote, facts } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
       } catch (error) {
         outcome = { outcome: 'FAILED', outboundId: null, detail: (error as Error).name === 'NoSenderError' ? 'the tenant has no verified sending identity' : 'the mail could not be made' }
       }
@@ -284,7 +289,7 @@ export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 
   return defineHandler({
     name: PARTNER_FAN_OUT_HANDLER,
     events: partnerFanOutEvents(),
-    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds
+    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now), hereNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds; the warehouse's Undo of a parcel
     async handle(event, tools) {
       await partnerFanOut(tools.caller, event, { ...rest, bellOnly: true, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
     },

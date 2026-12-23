@@ -4,7 +4,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomView } from '../api'
 import { actions, base, bom, changed, draft, facts, look, model, old, plain, routing, started } from './fixtures'
-import { added, amountOf, changesOf, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, swapOf, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
+import { added, amountOf, changesOf, knownStops, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, swapOf, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
 import { mayTick, STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { MadeView, type MadeModel } from './view/MadeView'
 
@@ -161,6 +161,25 @@ describe('the orders that wait', () => {
     expect(mustBeSeen({ ...look, orders: [look.orders[0]!, look.orders[2]!] })).toBe(false)
     expect(mustBeSeen(look)).toBe(true)
     expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], empty: [], checker: null, stops: [] })).toBe(true)
+  })
+
+  it('what will ask a reason is known before the press, so one window asks all of it; what must be repaired first is not among it', () => {
+    const said = { en: 'It has no CE class yet.', it: 'Non ha ancora una classe CE.' }
+    const stops = [{ code: 'NEEDS_CHANGE_ORDER', words: 'the server', said: null, asks: true }, { code: 'NO_CE_CLASS', words: 'the server too', said, asks: true }, { code: 'NO_MAIN', words: 'repair it', said: null, asks: false }]
+    expect(knownStops({ ...look, stops })).toEqual([{ code: 'NEEDS_CHANGE_ORDER', words: 'the server' }, { code: 'NO_CE_CLASS', words: 'the server too', said }])
+    expect(knownStops(null)).toEqual([])
+    // The bar says it in the reader's language, where there is a sentence in both.
+    expect(says(model({ ...changed, look: { ...look, orders: [], stops: [stops[1]!] } }))).toContain('It has no CE class yet.')
+  })
+
+  it('a leather a customer can pick though the list does not follow: said over the list, with what is cut then and the place to repair it', () => {
+    const rows = [{ valueId: 'v-cow', name: 'Cowhide', nameI18n: null, cut: ['Kangaroo 1.0 mm'] }]
+    const text = says(model({ leathers: { rows, library: null } }))
+    expect(text).toContain('A customer can pick Cowhide, and this list does not change')
+    expect(text).toContain('Kangaroo 1.0 mm is cut then. To repair it: The materials in full')
+    // Leathers that stand in the library for many products are repaired there: the product's own page is locked for them.
+    expect(says(model({ leathers: { rows, library: 'group-1' } }))).toContain('To repair it: The library of options')
+    expect(says(model())).not.toContain('this list does not change')
   })
 
   it('the message says who took it, who kept theirs by number, and who checks the certificate', () => {

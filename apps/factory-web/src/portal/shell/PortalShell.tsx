@@ -102,6 +102,8 @@ import { FilterHostProvider } from '../../list-frame/filters/HostProvider'
 import { findProducts } from './search-products'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
+import { DoorMark } from '../../lib/door-mark/DoorMark'
+import { personToneOf } from '../../lib/people-picture/model'
 
 /**
  * The live portal frame (B-W2b-173): the signed-in partner (from the layout) → the frame's view model, and everything the
@@ -793,6 +795,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         <PortalGuardProvider registry={registry}>
           <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current(), askAct: askActFor, onAsk: (taskId, after) => void openAsk(taskId, after) }}>
             {moneyEye && <MoneyMask person={me.user.id} />}
+            <DoorMark door="portal" person={personToneOf(me.user.displayName)} />
             <PortalShellView
               model={{
                 brand,

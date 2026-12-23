@@ -31,8 +31,10 @@ const indexedTypes = (): Set<string> => new Set(indexerFiles(SRC).map((file) => 
 // ---- B-TH-073: the one view of a record the partner role cannot read — a brand's own private-label style (factory-db grants
 // the partner role no Style read; no schema change in TH-5). It reads the party in the partner scope first, then the styles in
 // the tenant scope kept to the private label naming that party (views/style.ts). Any other view must be partner-readable.
-const TENANT_READ_VIEWS: Readonly<Record<string, { readonly file: string; readonly partyColumn: string }>> = Object.freeze({
-  Style: { file: 'views/style.ts', partyColumn: 'brandPartyId' },
+const TENANT_READ_VIEWS: Readonly<Record<string, { readonly file: string; /** The words of the read that keep it to the party. */ readonly keeps: RegExp }>> = Object.freeze({
+  Style: { file: 'views/style.ts', keeps: /brandPartyId: partyId/ },
+  // Our claims on a supplier: the partner role has no read of them, because their row holds the credit we expect.
+  SupplierClaim: { file: 'views/supplier-claim.ts', keeps: /where: \{ id: \{ in: \[\.\.\.ids\] \}, partyId, status:/ },
 })
 // ---- end B-TH-073
 
@@ -46,7 +48,7 @@ describe('the partner views', () => {
         expect(readable.has(view.recordType), `${view.recordType}: read in the tenant scope only because the partner role cannot`).toBe(false)
         const source = readFileSync(fileURLToPath(new URL(tenantRead.file, import.meta.url)), 'utf8')
         expect(source, `${view.recordType}: the party is read in the partner scope first`).toMatch(/client\.party\.findMany/)
-        expect(source, `${view.recordType}: the tenant read keeps to the party's own`).toMatch(new RegExp(`${tenantRead.partyColumn}: partyId`))
+        expect(source, `${view.recordType}: the tenant read keeps to the party's own`).toMatch(tenantRead.keeps)
         expect(Object.hasOwn(THREAD_RECORDS, view.recordType), `${view.recordType}: it has a thread`).toBe(true)
         continue
       }

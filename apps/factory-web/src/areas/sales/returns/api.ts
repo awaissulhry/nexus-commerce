@@ -223,6 +223,8 @@ export type PolicyView = z.infer<typeof policyView>
 export const returnSchema = z.object({
   id: z.string(),
   number: z.string(),
+  /** The customer's own number ("#4"): what stands on the parcel (absent on an older answer). */
+  customerNumber: z.string().nullable().optional(),
   companyId: z.string(),
   company: ref.nullable(),
   siteId: z.string(),
@@ -336,6 +338,8 @@ export interface NewReturnBody {
   ownerId?: string | null
   internalNote?: string | null
   goodsDueBy?: string | null
+  /** The parcel lies here already: the customer is not asked to send it. */
+  goodsHere?: boolean
   lines: NewReturnLine[]
 }
 

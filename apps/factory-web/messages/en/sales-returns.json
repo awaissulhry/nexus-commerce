@@ -297,6 +297,7 @@
     "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more."
   },
   "held": {
+    "rejectInstead": "Say no with Reject: the customer reads why.",
     "authoriseFirst": "Authorise or reject the return first.",
     "cancelRepaired": "Repaired: the garment goes back to the customer (send it back).",
     "cancelWorkOrderFirst": "Cancel repair work order {number} first (Production › Work orders).",
@@ -1046,12 +1047,12 @@
   },
   "authorise": {
     "title": "Authorise return {number}",
-    "body": "The customer asked for this return. Once authorised, the customer’s pages show it, and the goods can be received.",
+    "body": "The customer hears it at once, in their portal and by mail: what to send back, where to and until which day. No portal? Then write to them yourself.",
     "submit": "Authorise"
   },
   "reject": {
     "title": "Reject return {number}",
-    "body": "The return closes as rejected. The customer reads your reason.",
+    "body": "The return closes as rejected. The customer hears it at once and reads your reason. No portal? Then write to them yourself.",
     "reason": "Why (the customer reads it)",
     "submit": "Reject the return"
   },

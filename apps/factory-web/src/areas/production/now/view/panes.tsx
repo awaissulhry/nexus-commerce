@@ -126,13 +126,15 @@ export function MovePane({ model, ticked, say, actions }: PaneProps) {
                 </b>
                 <span className="fw-pn-muted">{t(`move.${place.where}`)}</span>
               </button>
+              {/* The question stands under the place that was pressed: at the foot of the list it opened below the screen. */}
+              {back && back.departmentId === place.departmentId ? (
+                <Reasons<MoveReason> label={t('move.why', { name: nameOf(back) })} codes={MOVE_REASONS} picked={null} words={(code) => say.board(`reason.${code}`)} busy={model.busy} onPick={(code) => actions.onMove(back, code)} />
+              ) : null}
             </li>
           )
         })}
       </ul>
-      {back ? (
-        <Reasons<MoveReason> label={t('move.why', { name: nameOf(back) })} codes={MOVE_REASONS} picked={null} words={(code) => say.board(`reason.${code}`)} busy={model.busy} onPick={(code) => actions.onMove(back, code)} />
-      ) : model.rights.route ? (
+      {back ? null : model.rights.route ? (
         <p className="fw-pn-muted">{t('move.backAsks')}</p>
       ) : (
         <p className="fw-pn-muted">{t('move.whoBack')}</p>

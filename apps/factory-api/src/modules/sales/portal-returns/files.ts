@@ -6,7 +6,8 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
-import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { asAddress } from './send-facts'
+import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf, type PreviewMode } from '@nexus/factory-domain/files/preview/rules'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules' // s4 (review #10)
@@ -149,13 +150,6 @@ export async function presignOpen(files: FilesRuntime, request: FastifyRequest, 
   return { file: { id: row.id, name: row.originalName, contentType: row.contentType }, download: { mode: shown, ...presignedView(presigned), method: 'GET' as const } }
 }
 
-const asAddress = (value: unknown): PostalAddress | null => {
-  if (value === null || typeof value !== 'object') return null
-  const entry = value as Record<string, unknown>
-  return typeof entry.line1 === 'string' && typeof entry.postalCode === 'string' && typeof entry.city === 'string' && typeof entry.country === 'string'
-    ? { line1: entry.line1, line2: typeof entry.line2 === 'string' ? entry.line2 : null, postalCode: entry.postalCode, city: entry.city, province: typeof entry.province === 'string' ? entry.province : null, country: entry.country }
-    : null
-}
 
 /** The return instructions PDF (an AUTHORISED return only), in the customer's language. */
 export async function instructionsPdf(request: FastifyRequest, tenantId: string, rma: CaseRma, language: DocumentLanguage, now: Date): Promise<{ pdf: Buffer; fileName: string }> {

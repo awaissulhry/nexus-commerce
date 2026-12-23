@@ -124,7 +124,7 @@ export function WarehouseHome() {
       case 'noOrder':
         return router.push(`${TASK_ROUTES.receive}?new=1`)
       case 'comesBack':
-        return router.push(TASK_ROUTES.returnsin)
+        return router.push('/floor/return')
       case 'putAway':
         if (action.task) handTaskToMove(action.task)
         return router.push(TASK_ROUTES.move)

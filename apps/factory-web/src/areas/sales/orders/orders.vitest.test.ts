@@ -1258,13 +1258,13 @@ describe('F-OP-106 → F-OL-05: Review and save\'s production part — the work 
     const cancel = { kind: 'LOWER_TO_ORDER' as const, workOrderId: 'wo-cut', number: 'WO-0313', status: 'IN_PROGRESS', route: 'CANCEL_WORK_ORDER' as const, cells: [{ lineId: black.id, size: '48', from: 4, to: 0, cut: 3 }], extra: 3, appliesNow: true, held: null, reprint: true }
     const wo = stripWorkOrderOf(cancel, 0)
     expect(wo.cut).toBe(3)
-    expect(workOrderWords(wo, en, 'en')).toBe('WO-0313 keeps its 3 pieces already cut · follows now · its work sheet is printed again')
-    expect(workOrderWords(wo, en, 'en', 'LEFTOVER')).toMatch(/^WO-0313 keeps its 3 pieces already cut · /)
+    expect(workOrderWords(wo, en, 'en')).toBe('WO-0313 keeps its 3 pieces already in the works · follows now · its work sheet is printed again')
+    expect(workOrderWords(wo, en, 'en', 'LEFTOVER')).toMatch(/^WO-0313 keeps its 3 pieces already in the works · /)
     expect(workOrderWords(wo, en, 'en', 'SCRAP')).toMatch(/^WO-0313 cancelled · follows now/)
-    expect(workOrderWords(stripWorkOrderOf({ ...cancel, cells: [{ ...cancel.cells[0]!, cut: 1 }] }, 0), en, 'en')).toMatch(/^WO-0313 keeps its 1 piece already cut · /)
+    expect(workOrderWords(stripWorkOrderOf({ ...cancel, cells: [{ ...cancel.cells[0]!, cut: 1 }] }, 0), en, 'en')).toMatch(/^WO-0313 keeps its 1 piece already in the works · /)
     expect(workOrderWords(stripWorkOrderOf({ ...cancel, cells: [{ ...cancel.cells[0]!, cut: 0 }], extra: 0, reprint: false }, 0), en, 'en')).toBe('WO-0313 cancelled · follows now')
     const it = createTranslator('it', messagesFor('it', ['orders']).orders!)
-    expect(workOrderWords(wo, it, 'it')).toMatch(/^WO-0313 tiene i suoi 3 pezzi già tagliati · /)
+    expect(workOrderWords(wo, it, 'it')).toMatch(/^WO-0313 tiene i suoi 3 pezzi già in lavorazione · /)
   })
 
   it('the notice after a save names the work orders that followed and those that wait (savedNotice picks the words; the ask is said)', async () => {
@@ -1312,7 +1312,7 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
   const production = order('IN_PRODUCTION')
   const black = lineOf(production, 10)
   const chooseWords = { en: 'Choose what happens to the 1 extra piece', it: 'Scegli cosa fare del 1 pezzo in più' } // op-fx3: the API's words for one piece (CHANGE_WORDS.chooseExtra)
-  const extra = { extra: [{ workOrderSizeId: 'ws-1', salesOrderLineId: black.id, size: '48', count: 1, words: { en: 'Extra pieces: 1 48 already cut', it: 'Pezzi in più: 1 48 già tagliati' } }], needsOutcome: true, words: chooseWords, /* owr-s1-s7-2: the server's own, for a reader with the price grain */ outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' }), plan: [] }
+  const extra = { extra: [{ workOrderSizeId: 'ws-1', salesOrderLineId: black.id, size: '48', count: 1, words: { en: 'Extra pieces: 1 48 already in the works', it: 'Pezzi in più: 1 48 già in lavorazione' } }], needsOutcome: true, words: chooseWords, /* owr-s1-s7-2: the server's own, for a reader with the price grain */ outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' }), plan: [] }
 
   it('the picker: its pieces by order line, the three outcomes — charging held without the price grain; the hold in the API\'s words', async () => {
     const { extraChoicesOf, heldWordsOf, outcomeHeld } = await import('./daily-model')
@@ -1324,7 +1324,7 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
       ['LEFTOVER', true],
       ['SCRAP', false],
     ])
-    expect(priced.outcomes[1]!.words.en).toBe('Leave the 1 cut piece to production')
+    expect(priced.outcomes[1]!.words.en).toBe('Leave the 1 piece in the works to production')
     expect(priced.outcomes[2]!.held?.en).toBe('Their work order still makes other pieces: it cannot stop')
     const noPrices = { ...extra, outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: false, pieces: 1, charges: true, scrap: 'OTHER' }) }
     expect(extraChoicesOf(noPrices, production).outcomes[0]!.held?.en).toBe('Charging the customer needs the right to see prices')
@@ -1345,7 +1345,7 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
     expect(outcomeHeld(null, null)).toBeNull()
   })
 
-  it('the page: "Leave the cut pieces to production" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
+  it('the page: "Leave the pieces in the works to production" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
     const hook = readFileSync(new URL('./record/lines/use-office-lines.ts', import.meta.url), 'utf8')
     expect(hook).toContain("extraOutcome: open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? ('LEFTOVER' as ExtraOutcome) : null)")
     expect(hook).toContain('const extra = (open.preview?.workOrders?.extra.length ?? 0) > 0 && open.extraOutcome ? { extraOutcome: open.extraOutcome } : {}')
@@ -1680,6 +1680,19 @@ describe('F-OP-102: the band primary by state, in place, and the ⋯ re-cut (set
     // F-OP-121 (set C, merged): ready with released garments and the shipping right is Create shipment…; else Change promise date.
     expect(['changePromise', 'createShipment']).toContain(nextStep(order('READY'), canOf('owner')).kind)
     expect(nextStep(order('DELIVERED', { settled: true }), canOf('owner')).kind).toBe('close')
+  })
+
+  it('a printed order says how many lines no work was started for; before the print, and when the order is over, none', async () => {
+    const { linesNeverStarted } = await import('./model')
+    // `released` is Quality's word there: pieces in work and not checked yet are in work all the same.
+    const line = (inWorkOrders: number, extra: Record<string, unknown> = {}) => ({ takenOut: false, feeKind: null, closedShort: null, progress: { inWorkOrders, released: 0 }, ...extra })
+    const of = (status: string, printedAt: string | null, lines: readonly unknown[]) => linesNeverStarted({ status, chain: { printedAt }, lines } as never)
+    const lines = [line(3), line(0), line(0, { takenOut: true }), line(0, { closedShort: { quantity: 1 } })]
+    expect(of('IN_PRODUCTION', '2027-03-01T08:00:00.000Z', lines)).toBe(1)
+    expect(of('PARTLY_SHIPPED', '2027-03-01T08:00:00.000Z', lines)).toBe(1)
+    expect(of('IN_PRODUCTION', null, lines)).toBe(0)
+    expect(of('CANCELLED', '2027-03-01T08:00:00.000Z', lines)).toBe(0)
+    expect(of('READY', '2027-03-01T08:00:00.000Z', lines), 'the server starts nothing of an order that is ready').toBe(0)
   })
 
   it('the ⋯: Make work orders… while in production with lines not in work orders yet; never before or after', async () => {

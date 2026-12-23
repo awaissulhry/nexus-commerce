@@ -165,7 +165,8 @@ export async function getVault(caller: CommandCaller, partyId: string) {
         expiresOn: upload.expiresOn ? dayOf(upload.expiresOn) : null,
         articleCodes: library ? [...upload.articleCodes] : [],
         lotCodes: library ? [...upload.lotCodes] : [],
-        note: upload.note,
+        // The supplier's own words may name an article.
+        note: library ? upload.note : null,
         replacesFileId: upload.replacesFileId,
         uploadedByName: upload.uploadedByName,
         receivedAt: upload.receivedAt ? toUtcIso(upload.receivedAt) : null,

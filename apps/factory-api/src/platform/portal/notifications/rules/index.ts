@@ -11,6 +11,7 @@ import { REPAIR_RULES } from './repairs'
 import { PRODUCTION_RULES } from './production'
 // B-TH-011: a customer's requests (received, a question from us, declined; a catalogue order not accepted).
 import { REQUEST_NEWS_RULES } from './requests'
+import { RETURN_RULES } from './returns'
 import { TASK_RULES } from './tasks'
 import type { PartnerRule } from './types'
 
@@ -39,6 +40,8 @@ export const PARTNER_RULES: readonly PartnerRule[] = Object.freeze([
   ...PACKAGE_RULES,
   // A repaired garment goes back to its customer.
   ...REPAIR_RULES,
+  // A customer's return: our yes with its day, our no, and what each piece gets after the check.
+  ...RETURN_RULES,
   // A month was handed over: the company's accountant.
   ...ACCOUNTING_RULES,
 ])
