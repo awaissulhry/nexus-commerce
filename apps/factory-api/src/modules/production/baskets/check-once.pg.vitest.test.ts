@@ -703,6 +703,9 @@ describe('at the bench: tick, tick, passed and released', () => {
     const past = (sql: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
     const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('way')])
     const [ours, theirs, employee] = [newId(), newId(), newId()]
+    const signed = BASKETS.way[1]!
+    await tickAll(signed)
+    await pressBench(signed)
     // The inspector is in one team, the order is with another one.
     await past(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ('${ours}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'Q-${run}', 'Made-up quality team'), ('${theirs}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'S-${run}', 'Made-up sewing team');
       UPDATE "Worker" SET "employeeId" = '${employee}' WHERE id = '${benchWorker}';
@@ -714,6 +717,12 @@ describe('at the bench: tick, tick, passed and released', () => {
       const seen = await home()
       expect(rowOf(seen)).toMatchObject({ code: basket.code, size: '50', check: { state: 'TO_CHECK' } })
       expect([seen.otherTeam, seen.onlyNamed]).toEqual([0, 0])
+      // Who signed one reads what became of it, though it stands at Packing now and is the other team's; one that another person signed and released stays shut.
+      const after = await basketRead(bench, signed)
+      expect([after.place.operationId, after.restricted, after.check.standing.release !== null]).toEqual([opOf('way', 40), null, true])
+      await past(`UPDATE "Inspection" SET "inspectorWorkerId" = '${A.operatorA1}' WHERE "bundleId" = '${signed.id}'`)
+      expect((await basketRead(bench, signed)).restricted).toBe('OTHER_TEAM')
+      await past(`UPDATE "Inspection" SET "inspectorWorkerId" = '${benchWorker}' WHERE "bundleId" = '${signed.id}'`)
       await past(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = '${order!.id}'`)
       expect((await basketRead(bench, basket)).restricted).toBe('RESTRICTED')
       const hidden = await home()
