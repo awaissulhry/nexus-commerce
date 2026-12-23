@@ -14,9 +14,8 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
-import { labelsSaidPrinted } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
-import { printMarks } from '../cartons/marks'
+import { labelWords, printMarks } from '../cartons/marks'
 import { floorUnreleasedReason, type PackCallers } from '../cells'
 import { recordInCommand } from '../collection/collection'
 import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '../ddt/ddt'
@@ -204,8 +203,10 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   const byHand = done.byHand ?? []
   const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' }).filter((box) => !byHand.includes(box.id))
   const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
-  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts.
-  const there = due.length === 0 && (done.left || (await caller.withClient((client) => labelsSaidPrinted(client, shipment.number, before.parcels))))
+  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts. A label
+  // that says something else by now (the customer's own order number came later) comes again: nobody asked about that one.
+  const words = due.length > 0 || context.audience !== 'office' ? null : await labelWords(callers, shipment, before)
+  const there = words !== null && before.parcels.every((box) => byHand.includes(box.id) || words.get(box.id) === 'SAID' || (done.left && words.get(box.id) === 'OPEN'))
   const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
   // The printing moved the version: the answer has the one a next act sends.
   const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
