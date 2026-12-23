@@ -309,6 +309,18 @@
   width: 100%;
 }
 
+/* The switch between table, board, calendar and cards on a phone: long names go on a second row, never past the edge. */
+@media (max-width: 719px) {
+  .fw-list .nds-toolbar .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+  .fw-list .nds-toolbar .nds-seg-opt {
+    min-height: 28px;
+  }
+}
+
 @media (max-width: 719px) {
   .fw-list .nds-cardlist-search {
     flex: 1 0 100%;
