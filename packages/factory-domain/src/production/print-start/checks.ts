@@ -110,6 +110,12 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   NO_WORK_CENTRE: 'WARN', // owr-ov-bmig (BLOCKS B12)
 })
 
+/**
+ * What stands before the print for whoever reads the order: what refuses it, and a wish of the customer, which passes in words only: they are
+ * answered first. ONE rule for Today, the order's page and the print's window.
+ */
+export const stopsThePrint = (problem: { readonly code: string; readonly class: CheckClass }): boolean => problem.class !== 'WARN' || problem.code === 'CUSTOMER_ASKS'
+
 /** One problem as the preview lists it and the refusal answers it (the Shape of build/briefs/owb-ss2.md). */
 export interface PrintProblem {
   readonly code: string

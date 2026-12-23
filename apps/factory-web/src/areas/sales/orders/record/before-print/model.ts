@@ -1,3 +1,4 @@
+import { stopsThePrint } from '@nexus/factory-domain/production/print-start/checks'
 import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Order } from '../../api'
 import type { MaterialsRead, PrintPreview } from '../print/api'
@@ -57,7 +58,7 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
     const named = problem.code === 'MATERIAL' ? names.materials : problem.code === 'CERTIFICATE' ? names.certificates : undefined
     const product = problem.code === 'MATERIAL' ? undefined : problem.product
     const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
-    byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1, products })
+    byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: stopsThePrint(problem), problem, names: named ?? [], count: 1, products })
   }
   // One sentence about the material (factory-domain print-start/material): what is short by name, that something is, or that there is no list.
   const material = materialSaidOf({ codes: problems.map((problem) => problem.code), missing: names.short ?? null, planned: names.planned ?? null })
@@ -65,10 +66,9 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
-  // The customer's wish passes with words only: the print waits for its answer, and it is read first.
-  const rows = [...byCode.values()].map((row) => (row.code === 'CUSTOMER_ASKS' ? { ...row, stops: true } : row))
+  // The customer's wish is read first.
   const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
-  return [...rows.sort((a, b) => place(a) - place(b)), ...price]
+  return [...[...byCode.values()].sort((a, b) => place(a) - place(b)), ...price]
 }
 
 /** The page's one answer to "can it print": the list, whether it is whole, and how many of its points stop the print. */
