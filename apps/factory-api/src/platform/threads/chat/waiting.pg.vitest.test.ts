@@ -239,6 +239,10 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       await expect(discardUpload(processFiles(), owner(), wrong.id)).rejects.toMatchObject({ code: 'not_found' }) // a colleague's
       expect(await discardUpload(processFiles(), plain, wrong.id)).toEqual({ discarded: true })
       await goes((await made(plain, dropped)).id)
+      // One that is still on its way is taken off as well: it would come to the record by itself later.
+      const onItsWay = await made(plain, `on its way ${newId()}`)
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET status = 'PENDING_UPLOAD', "availableAt" = NULL WHERE id = $1`, values: [onItsWay.id] }])
+      expect(await discardUpload(processFiles(), plain, onItsWay.id)).toEqual({ discarded: true })
       // One that stood on the other customer's record for weeks, and was deleted only today, was no slip of the hand.
       const stood = `stood there for weeks ${newId()}`
       const long = await made(plain, stood, { recordId: other!.id })
