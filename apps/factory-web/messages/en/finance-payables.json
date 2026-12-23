@@ -562,6 +562,7 @@
     "failed": "It did not work. Look again: the claim or the credit note changed meanwhile."
   },
   "refusal": {
+    "CREDIT_CHANGED": "The credit note changed meanwhile. Look again.",
     "CREDIT_NOTE_NOT_PAID": "A credit note is not paid: it comes off what we pay.",
     "WITH_ITS_INVOICE": "It was taken off when its invoice was paid: take that payment back, and it is open again.",
     "NOT_PAID": "It is not paid: there is nothing to take back.",

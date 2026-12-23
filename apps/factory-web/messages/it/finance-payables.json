@@ -562,6 +562,7 @@
     "failed": "Non è riuscito. Guarda di nuovo: il reclamo o la nota di credito è cambiato nel frattempo."
   },
   "refusal": {
+    "CREDIT_CHANGED": "La nota di credito è cambiata nel frattempo. Guarda di nuovo.",
     "CREDIT_NOTE_NOT_PAID": "Una nota di credito non si paga: si detrae da quello che paghiamo.",
     "WITH_ITS_INVOICE": "È stata detratta quando è stata pagata la sua fattura: riporta indietro quel pagamento, e questa è di nuovo aperta.",
     "NOT_PAID": "Non è pagata: non c’è niente da riportare indietro.",
