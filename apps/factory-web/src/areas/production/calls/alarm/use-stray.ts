@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { backAtTheKeys, clickCounts, handsAt, keyDown, ofTheBrowser, pointerDown, REST_LIMIT_MS, restAt, restEats } from './stray'
+import { backAtTheKeys, clickCounts, handsAt, keyDown, ofTheBrowser, pointerDown, REST_LIMIT_MS, restAt, restEats, restEnds } from './stray'
 
 /** Before everybody else: the page's own window and all that lies under it listen on the document and the window too. */
 const FIRST = { capture: true } as const
@@ -75,9 +75,10 @@ export function guard(page: Window, document: Document, tell: { readonly said: (
 
 /**
  * From an answer on, for a moment: the taps and keys of hands that go on reach nothing, neither the page under it nor the call's own window that
- * opens (./stray.ts Rest). It listens before the page's own guard ends, and ends by itself. Returns the end of it.
+ * opens (./stray.ts Rest). `waits`: whether a tap was lost and the next ones still wait, so that nobody gets silence. It listens before the page's own
+ * guard ends, and ends by itself. Returns the end of it.
  */
-export function rest(page: Window): () => void {
+export function rest(page: Window, waits: (is: boolean) => void = () => undefined): () => void {
   let now = restAt(Date.now())
   // A press that began in the rest ends in it, however late the finger goes up.
   let pressed = false
@@ -86,14 +87,20 @@ export function rest(page: Window): () => void {
     event.preventDefault()
     event.stopImmediatePropagation()
   }
-  const eats = (): boolean => {
+  let over: ReturnType<typeof setTimeout> | undefined
+  /** The number to call: a press on it goes through as soon as nobody can have aimed at something else. */
+  const helps = (event: Event) => Boolean((event.target as Partial<Element> | null)?.closest?.('a[href^="tel:"]'))
+  const eats = (event: Event): boolean => {
     const at = Date.now()
-    if (!restEats(now, at)) return false
+    if (!restEats(now, at, helps(event))) return false
     now = { ...now, lastAt: at }
+    waits(true)
+    clearTimeout(over)
+    over = setTimeout(() => waits(false), restEnds(now) - at)
     return true
   }
   const press = (event: Event) => {
-    if (event.type === 'pointerdown' || (event.type === 'touchstart' && !('PointerEvent' in page))) pressed = eats()
+    if (event.type === 'pointerdown' || (event.type === 'touchstart' && !('PointerEvent' in page))) pressed = eats(event)
     if (!pressed) return
     // A field under the finger takes no cursor, and no keyboard comes up.
     if (event.type === 'mousedown') event.preventDefault()
@@ -101,11 +108,10 @@ export function rest(page: Window): () => void {
   }
   const click = (event: MouseEvent) => {
     // (A press that began on the page itself, as it went: its click is one of these too.)
-    const eaten = eats() || (event.detail > 0 && pressed)
-    if (eaten) stop(event)
+    if (eats(event) || (event.detail > 0 && pressed)) stop(event)
   }
   const down = (event: KeyboardEvent) => {
-    if (ofTheBrowser(event) || !eats()) return
+    if (ofTheBrowser(event) || !eats(event)) return
     held.add(event.key)
     stop(event)
   }
@@ -116,12 +122,15 @@ export function rest(page: Window): () => void {
   page.addEventListener('keyup', up, FIRST)
   const end = () => {
     clearTimeout(timer)
+    clearTimeout(over)
+    waits(false)
     for (const kind of PRESSES) page.removeEventListener(kind, press, FIRST)
     page.removeEventListener('click', click, FIRST)
     page.removeEventListener('keydown', down, FIRST)
     page.removeEventListener('keyup', up, FIRST)
   }
-  const timer = setTimeout(end, REST_LIMIT_MS + 1_000)
+  // Later than its last moment: for a finger that is still down.
+  const timer = setTimeout(end, REST_LIMIT_MS + 10_000)
   return end
 }
 

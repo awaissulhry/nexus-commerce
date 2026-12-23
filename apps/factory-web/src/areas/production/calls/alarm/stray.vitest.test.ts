@@ -108,14 +108,19 @@ describe('after an answer', () => {
   }
   it('nobody gets a tap for a second and a half, and then until the hands have paused: whoever types on for seconds hits no menu', () => {
     expect(reach(50, 400, REST_MS - 1)).toEqual([])
-    const typing = Array.from({ length: 12 }, (_, index) => index * 300)
+    const typing = Array.from({ length: 8 }, (_, index) => index * 300)
     expect(reach(...typing)).toEqual([])
     // A pause, and what they tap then they mean.
-    expect(reach(...typing, 3_300 + PRESS_PAUSE_MS)).toEqual([3_300 + PRESS_PAUSE_MS])
+    expect(reach(...typing, 2_100 + PRESS_PAUSE_MS)).toEqual([2_100 + PRESS_PAUSE_MS])
     expect(reach(REST_MS)).toEqual([REST_MS])
   })
-  it('never longer than six seconds: a page that takes no tap at all would be broken', () => {
+  it('never longer than three seconds: a page that takes no tap at all would be broken', () => {
+    expect(REST_LIMIT_MS).toBe(3_000)
     expect(reach(...Array.from({ length: 40 }, (_, index) => index * 200))[0]).toBe(REST_LIMIT_MS)
+  })
+  it('the number to call waits for nobody\'s hands: after the first second and a half it is free', () => {
+    const hammering = { from: T, lastAt: T + 1_550 }
+    expect([restEats(hammering, T + 1_600), restEats(hammering, T + 1_600, true), restEats(restAt(T), T + REST_MS - 1, true)]).toEqual([true, false, true])
   })
 })
 
