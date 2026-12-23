@@ -4,6 +4,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
+import { newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -283,5 +284,19 @@ describe('a ready answer speaks of its own line', () => {
       const words = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/leaving.json`, import.meta.url), 'utf8')) as { door: { labels: { byCustomer: string } } }
       expect(words.door.labels.byCustomer).toBe(LABELS_BY_CUSTOMER[locale])
     }
+  })
+})
+
+describe('what became of the labels a press sent', () => {
+  const api = (answers: readonly (readonly { readonly parcelId: string; readonly state: string }[] | null)[]) => {
+    let turn = 0
+    return { get: () => { const prints = answers[Math.min(turn++, answers.length - 1)]; return prints ? Promise.resolve({ prints }) : Promise.reject(new Error('offline')) } } as unknown as ApiClient
+  }
+  const now = () => Promise.resolve()
+  it('they came out, or one failed; a read that fails is tried again, and with none at all the page says nothing', async () => {
+    const waits = [{ parcelId: 'b1', state: 'WAITS' }]
+    expect(await newLabelsCame(api([waits, waits, [{ parcelId: 'b1', state: 'PRINTED' }]]), 'sh-1', now)).toBe('CAME')
+    expect(await newLabelsCame(api([null, waits, [{ parcelId: 'b1', state: 'FAILED' }]]), 'sh-1', now)).toBe('LATE')
+    expect([await newLabelsCame(api([null]), 'sh-1', now), await newLabelsCame(api([[]]), 'sh-1', now)]).toEqual(['UNKNOWN', 'UNKNOWN'])
   })
 })

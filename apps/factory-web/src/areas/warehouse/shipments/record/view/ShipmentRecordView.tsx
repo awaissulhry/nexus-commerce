@@ -206,7 +206,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
 
   const primary = step.kind ? (
     <Button size="sm" variant="primary" heldReason={stepHeld} onClick={runStep} aria-keyshortcuts={step.kind === 'issueDdt' ? 'd Meta+Enter' : 'Meta+Enter Control+Enter'}>
-      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : leavesNow ? 'step.left' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '' })}
+      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : step.kind === 'handOver' ? 'step.left' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '' })}
     </Button>
   ) : model.arrives ? (
     <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDelivered?.()}>

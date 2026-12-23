@@ -68,6 +68,8 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     const sentOn = { to: { kind: 'warehouse' as const, name: 'Milan warehouse' }, leg: 'SENT_ON' as const }
     expect(buttons(rowOf(line(sentOn)))).toContain('Mark delivered')
     expect(buttons(rowOf(line(sentOn), { send: false }))).not.toContain('Mark delivered')
+    // Its pieces left on their own: each arrives by itself, and nobody may say it of all.
+    expect(buttons(rowOf(line({ ...sentOn, apart: true })))).not.toContain('Mark delivered')
     // Its new label comes first; that it arrived then stands behind the dots.
     expect(buttons(rowOf(line({ ...sentOn, newLabelsMissing: [1] }), { pack: true }))).not.toContain('Mark delivered')
   })

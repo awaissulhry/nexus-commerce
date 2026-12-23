@@ -275,7 +275,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
             // Sent on before the address was kept with the press: the order's.
-            goesTo: leg.forwardedAt ? addressOf(sentTo.get(shipment.id) ?? orderTo.get(shipment.salesOrderId)) : null,
+            goesTo: leg.forwardedAt && (gone.get(shipment.id) ?? 0) === 0 ? addressOf(sentTo.get(shipment.id) ?? orderTo.get(shipment.salesOrderId)) : null,
             takenBy: takers.get(shipment.id) ?? null,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
             paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)

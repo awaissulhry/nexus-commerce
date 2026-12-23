@@ -559,7 +559,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     prefix,
     can,
     // Not while it goes to our warehouse, or lies there: from there it is sent on first.
-    arrives: value?.status === 'SHIPPED' && can.manage && legs.legs !== null && (leg === null || leg.state === 'SENT_ON'),
+    arrives: value?.status === 'SHIPPED' && can.manage && legs.legs !== null && (leg === null || (leg.state === 'SENT_ON' && (leg.gone ?? 0) === 0)),
     tab,
     shipment,
     ddts,

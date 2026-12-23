@@ -30,8 +30,10 @@ export interface Door {
   /** Only these lines leave, with how many garments of each and, of garments with a number of their own, which. */
   readonly pieces?: readonly { readonly shipmentLineId: string; readonly quantity: number; readonly serials: readonly string[] }[]
   /**
-   * What is asked about the boxes' labels. PRINTS: this press prints those that are due by itself, and asks only about labels that were sent before
-   * and never called printed: they are not due, so it prints nothing for them. NONE: the boxes stay, single pieces go with a paper of their own.
+   * What is asked about the boxes' labels. PRINTS: this press prints those that are due by itself. It asks about labels that were sent before and never
+   * called printed (it prints nothing for them), and at the factory about an old label on the box: it would leave with it when the printer is silent.
+   * Out of our own warehouse every box has an old one on it, and the list says which new one did not come. NONE: the boxes stay, single pieces go
+   * with a paper of their own.
    */
   readonly boxLabels: 'ASK' | 'PRINTS' | 'NONE'
   /** Where the goods go now, when that is not the shipment's own address. */
@@ -69,7 +71,7 @@ async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, '
   const asked = async (due: readonly LabelBox[], sent: readonly LabelBox[], silent: readonly LabelBox[]): Promise<DoorBox[]> => {
     const old = await boxesWithOldLabel(tx, shipment, sent.map((box) => box.id))
     return [
-      ...(way.printsDue ? [] : await printedBefore(tx, shipment, due)),
+      ...(way.printsDue && way.onward ? [] : await printedBefore(tx, shipment, due)),
       ...sent.filter((box) => old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, newSent: true })),
       ...silent.filter((box) => !old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, neverCame: true })),
     ]

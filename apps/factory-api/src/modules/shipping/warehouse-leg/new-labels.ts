@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
+import { BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON } from '@nexus/factory-domain/shipping/leaving/door'
 import { askedAddressesOf } from '../packages/store'
 import { partsStand } from '../warehouse-parts/store'
 import { addressMark, sentToOf } from './way'
@@ -45,6 +46,11 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
   const since = new Date(Math.min(...legs.map((leg) => leg.arrivedAt!.getTime())))
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: sent.map((shipment) => shipment.id) }, OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }] } satisfies Prisma.ParcelWhereInput, select: { id: true, seq: true, shipmentId: true, cartonNumber: true, marksPrintedAt: true }, orderBy: { seq: 'asc' } })
   const prints = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] }, at: { gte: since } }, select: { recordId: true, action: true, at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
+  // Who let the goods go saying that the label is on the box, or was put right by hand, settled it: no other one is printed or asked for.
+  const settled = await db.auditLog.findMany({
+    where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, at: { gte: since }, OR: [BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT].map((code) => ({ after: { path: ['overridden', 'codes'], array_contains: [code] } })) },
+    select: { recordId: true, at: true },
+  })
   const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true } })
   const gone = legs.flatMap((leg) => (leg.forwardedAt ? [leg.shipmentId] : []))
   const sentTo = await sentToOf(db, gone)
@@ -63,7 +69,8 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
         .map(({ shipmentId: _, ...parcel }) => {
           const last = prints.find((row) => row.recordId === shipment.id && row.at >= arrived && ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).some((carton) => carton.parcelId === parcel.id))
           const says = last !== undefined && (last.after as { to?: unknown }).to === to
-          const notOut = says && last.action === 'shipping.printMarks' && notOnPaper(own, { id: parcel.id, marksPrintedAt: last.at }, now)
+          const onIt = says && settled.some((row) => row.recordId === shipment.id && row.at >= last.at)
+          const notOut = says && !onIt && last.action === 'shipping.printMarks' && notOnPaper(own, { id: parcel.id, marksPrintedAt: last.at }, now)
           return { ...parcel, good: says && !notOut, notOut }
         }),
     )

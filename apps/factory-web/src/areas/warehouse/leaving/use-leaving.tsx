@@ -21,6 +21,7 @@ import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
 import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
+import { newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
 import '../pack-window/pack-window.css'
 import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
@@ -113,12 +114,14 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
 
   /** `fresh`: a note of another day is annulled and made again with the press. The answer: the shipments whose new note must still open as a PDF. */
-  const run = async (rows: readonly Going[], before: Before, fresh: boolean): Promise<string[]> => {
+  const run = async (rows: readonly Going[], before: Before, fresh: boolean): Promise<{ readonly ids: string[]; readonly labels: boolean }> => {
     setBusy(true)
     const gone = [...before.gone]
     const stays = [...before.stays]
     const waiting = [...before.waiting]
     const open: string[] = []
+    /** A box label did not go to a printer: it opens with the note. One that did is not printed a second time. */
+    let labels = false
     try {
       for (const { row, passed } of rows) {
         try {
@@ -126,6 +129,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             const made = await finishPack(api, row.id, row.version, { leaves: true, newNote: true, ...passed }, newIdempotencyKey())
             // The note or a box label did not come out of a printer: both open as one PDF.
             if (made.left && ((made.note.id !== null && !made.note.printed) || (made.labels.due && !made.labels.printed))) open.push(row.id)
+            if (made.left && made.labels.due && !made.labels.printed) labels = true
+            if (made.left && made.labels.printed) void newLabelsCame(api, row.id).then((word) => (word === 'LATE' ? toast(t('door.box.notOut', { number: row.number }), 'danger', { duration: 15_000 }) : undefined))
             if (made.left) gone.push(row)
             else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {
@@ -147,7 +152,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     // Asked once for all that wait; the message comes after the answer.
     if (waiting.length > 0) setAsk((now) => ({ turn: (now?.turn ?? 0) + 1, ...(now && typed.current ? { start: nextDraft(typed.current, codesOf(now.items) === codesOf(waiting)) } : {}), items: waiting, fresh, before: { gone, stays } }))
     else end({ gone, stays })
-    return open
+    return { ids: open, labels }
   }
   /** What left says so, with Undo; what stays says why. */
   const end = ({ gone, stays }: Pick<Before, 'gone' | 'stays'>) => {
@@ -157,11 +162,11 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   }
   /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
   const press = (rows: readonly Going[], before: Before, fresh: boolean) => {
-    if (!fresh || old?.prints) return void run(rows, before, fresh).then((ids) => (ids.length > 0 ? toast(t('note.notPrinted'), 'danger') : undefined))
+    if (!fresh || old?.prints) return void run(rows, before, fresh).then(({ ids }) => (ids.length > 0 ? toast(t('note.notPrinted'), 'danger') : undefined))
     openPdfWhenMade(async () => {
-      const ids = await run(rows, before, fresh)
+      const { ids, labels } = await run(rows, before, fresh)
       if (ids.length === 0) throw new NoPaper()
-      return papersOf(api, ids)
+      return papersOf(api, ids, { labels })
     }, 'delivery-notes.pdf').catch((error: unknown) => (error instanceof NoPaper ? undefined : toast(t('note.notOpened'), 'danger')))
   }
   /**

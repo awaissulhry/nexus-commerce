@@ -124,7 +124,8 @@
       "saidNew": "Dici che l’etichetta nuova è sulla scatola. Resta nella cronologia.",
       "byHand": "L’indirizzo è stato corretto a mano",
       "saidHand": "Dici che l’indirizzo è stato corretto a mano. Resta nella cronologia.",
-      "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola."
+      "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola.",
+      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",

@@ -168,13 +168,20 @@ describe('a warehouse with a label printer', () => {
 
   it('the new label lost in a dead printer: the one on the box says our warehouse, so "it is on the box" does not let it go', async () => {
     const id = await boxWithLabel()
+    const before = (await printed(id)).length
     expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
     const says = (reason: string, code: string) => sendOn(id, { override: { reason, codes: [code] } })
     expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_OLD_ON'])
     expect(refusals(await says('The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(['override/BOX_LABEL_OLD_ON'])
     // Also the press that prints new labels by itself: this one was sent already, so it prints none for it.
     expect(refusals(await sendOn(id, { printsLabels: true }))).toEqual(['override/BOX_LABEL_OLD_ON'])
-    expect((await says('The new label is on the box', 'BOX_LABEL_NEW_ON')).status).toBe(200)
+    const gone = await sendOn(id, { printsLabels: true, override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON'] } })
+    expect(gone.status, gone.text).toBe(200)
+    // Somebody just said that it is on: no second one is printed, and nothing stands in red, however long the printer is silent.
+    expect(gone.body.newLabels).toMatchObject({ missing: [] })
+    expect((await printed(id)).length).toBe(before + 1)
+    await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '30 seconds' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
+    expect(await missing(id)).toEqual([])
   })
 
   it('a label the printer never made stands in the list again', async () => {

@@ -351,7 +351,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
   const send = model.send ?? model.plan
   const arrived = row.leg === 'AT_OUR_WAREHOUSE' || row.leg === 'SENT_ON'
   /** On its way to the customer, from the factory or on from our warehouse: it can arrive. */
-  const canArrive = row.status === 'SHIPPED' && !!model.send && (row.leg === null || row.leg === 'SENT_ON')
+  const canArrive = row.status === 'SHIPPED' && !!model.send && (row.leg === null || (row.leg === 'SENT_ON' && row.apart !== true))
   const labelFirst = row.newLabelsMissing.length > 0 && !!model.pack
   /** Papers of the law it can not leave without: said here, not only when "It left" is pressed. */
   const lacks = row.status === 'PACKED' && row.paper !== 'MISSING' && !row.held ? (model.lacks?.get(row.id) ?? 0) : 0

@@ -165,7 +165,15 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null, label?.key === 'leg.newLabel.missing' && sent.current?.why ? t(`leg.newLabel.why.${sent.current.why}`) : null].filter(Boolean).join(' ')
       toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
       // A label sent is no label on the box: what the printer says of it comes after, when the page may be another one.
-      if (waits) void newLabelsCame(api, target.shipmentId).then((came) => (toast(t(came ? 'leg.newLabel.over' : 'leg.newLabel.late', { count: sent.current?.boxes ?? 1 }), came ? 'success' : 'danger', { duration: came ? 6_000 : 15_000 }), came ? undefined : onDone?.()))
+      const boxes = sent.current?.boxes ?? 1
+      if (waits)
+        void newLabelsCame(api, target.shipmentId).then((said) => {
+          if (said === 'CAME') toast(t('leg.newLabel.over', { count: boxes }), 'success', { duration: 6_000 })
+          if (said === 'LATE') {
+            toast(t('leg.newLabel.late', { count: boxes }), 'danger', { duration: 15_000 })
+            onDone?.()
+          }
+        })
       onDone?.()
       onClose()
     } catch (error) {

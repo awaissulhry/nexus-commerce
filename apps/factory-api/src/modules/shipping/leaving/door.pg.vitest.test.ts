@@ -303,16 +303,22 @@ describe('"It left"', () => {
     expect(asks(await finish(now, { leaves: true }))).toEqual(lost)
     expect((await finish(now, { leaves: true, ...says('The address was put right by hand', 'BOX_LABEL_BY_HAND') })).body.left).toBe(true)
 
-    // The only label of a box, lost: the press asks too. One that is due it prints by itself, and asks nothing.
+    // The only label of a box, lost: the press asks too.
     const only = (await packed()).id
     await printOn(only)
     await lastPrint(only, 'FAILED')
     expect(asks(await finish(only, { leaves: true }))).toEqual(['override/BOX_LABEL_NOT_OUT'])
+    // An old label on the box, and no new one yet: asked before, for a silent printer would let it go with that one.
     const due = (await packed()).id
     await printOn(due)
     await lastPrint(due, 'PRINTED')
     await movedTo(due, 'Seed Road 10')
+    expect(asks(await finish(due, { leaves: true }))).toEqual(['override/BOX_LABEL_AGAIN'])
+    await printOn(due)
+    await lastPrint(due, 'PRINTED')
     expect((await finish(due, { leaves: true })).body.left).toBe(true)
+    // A box that never had a label is printed by the press, and nothing is asked.
+    expect((await finish((await packed()).id, { leaves: true })).body.left).toBe(true)
   })
 
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {
