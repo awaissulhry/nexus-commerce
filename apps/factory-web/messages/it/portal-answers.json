@@ -77,7 +77,12 @@
     "reading": "Lettura in corso…",
     "readFailed": "Non è stato possibile leggerlo.",
     "left_one": "Poi ancora {count}.",
-    "left_other": "Poi ancora {count}."
+    "left_other": "Poi ancora {count}.",
+    "notSeen": "Un’immagine non si è aperta: riapritela, o togliete la spunta.",
+    "openFirst": "Prima aprite il file.",
+    "cannotShow": "{name} si apre sul vostro dispositivo.",
+    "opened": "{name} è sul vostro dispositivo.",
+    "openFile": "Apritelo"
   },
   "said": {
     "yesTo": "Avete detto sì a {name}. La fabbrica lo riceve tra 10 secondi.",

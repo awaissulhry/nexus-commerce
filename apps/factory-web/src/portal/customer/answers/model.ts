@@ -113,12 +113,23 @@ export const worded = (drafts: Drafts, id: string, words: string): Drafts => ({ 
 export const ANSWERS_MAX = 50
 export const WORDS_MAX = 4000
 
-/** What the press sends: a yes for each tick, "not yet" with its words for each one with words; the rest stays open. */
-export function answersOf(asks: readonly Ask[], drafts: Drafts): Answer[] {
+/** How far a file of an ask is on the screen: `other`: this page cannot draw it, the person opens it first. */
+export type Sight = 'loading' | 'failed' | 'other' | 'seen'
+/** Why a yes rests (a key of `portal-answers`): a file of what is ticked is not on the screen. What to change can always be said. */
+export function waitsForFiles(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight): 'window.reading' | 'window.notSeen' | 'window.openFirst' | null {
+  const states = asks.filter((ask) => draftOf(drafts, ask.id).yes).flatMap((ask) => ask.files.map(sight))
+  return states.includes('failed') ? 'window.notSeen' : states.includes('other') ? 'window.openFirst' : states.includes('loading') ? 'window.reading' : null
+}
+
+/**
+ * What the press sends: a yes for each tick, "not yet" with its words for each one with words; the rest stays open. A yes names the files that
+ * were on the screen, no other: that is what the factory keeps as seen.
+ */
+export function answersOf(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight = () => 'seen'): Answer[] {
   return asks
     .flatMap((ask): Answer[] => {
       const draft = draftOf(drafts, ask.id)
-      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null, files: ask.files.map((file) => file.id) }]
+      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null, files: ask.files.filter((file) => sight(file) === 'seen').map((file) => file.id) }]
       const words = draft.words.trim()
       return words === '' ? [] : [{ requestId: ask.id, version: ask.version, decision: 'REFUSED', answer: words }]
     })
@@ -152,13 +163,17 @@ export function saidOf(asks: readonly Ask[], answers: readonly Answer[]): { read
 /** A picture that says it all: a design, a sample or a material with its file (one without a file is asked alone, with its facts). */
 export const isPictured = (ask: Pick<Ask, 'kind' | 'files'>): boolean => isLook(ask.kind) && ask.files.length > 0
 
+/** Its one picture is all there is to see: a card shows it whole. */
+const isOnePicture = (ask: Ask): boolean => isPictured(ask) && ask.files.length === 1 && isPictureFile(ask.files[0]!)
+
 /**
- * What the window shows, one after the other. Pictures (designs, samples, materials) go together with one yes: the card shows all there is to
- * see. Anything with a day, lines or an amount is asked alone, with its facts: nobody says yes to what the window did not show.
+ * What the window shows, one after the other. The ones with ONE picture (designs, samples, materials) go together with one yes: their card
+ * shows all there is to see. One with more pictures or a PDF is asked alone, all of it drawn; so is anything with a day, lines or an amount,
+ * with its facts: nobody says yes to what the window did not show.
  */
 export function stepsOf(asks: readonly Ask[]): readonly (readonly Ask[])[] {
-  const together = asks.filter(isPictured)
-  return [...(together.length > 0 ? [together] : []), ...asks.filter((ask) => !isPictured(ask)).map((ask) => [ask])]
+  const together = asks.filter(isOnePicture)
+  return [...(together.length > 0 ? [together] : []), ...[...asks.filter((ask) => isPictured(ask) && !isOnePicture(ask)), ...asks.filter((ask) => !isPictured(ask))].map((ask) => [ask])]
 }
 
 /** One press is answered within moments; two answers further apart are two presses, each with its own Undo. */

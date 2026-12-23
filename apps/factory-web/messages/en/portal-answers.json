@@ -77,7 +77,12 @@
     "reading": "Reading…",
     "readFailed": "It could not be read.",
     "left_one": "Then {count} more.",
-    "left_other": "Then {count} more."
+    "left_other": "Then {count} more.",
+    "notSeen": "A picture could not be opened: open it again, or take its tick off.",
+    "openFirst": "Open the file first.",
+    "cannotShow": "{name} opens on your own device.",
+    "opened": "{name} is on your device.",
+    "openFile": "Open it"
   },
   "said": {
     "yesTo": "You said yes to {name}. The factory gets it in 10 seconds.",
