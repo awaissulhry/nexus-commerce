@@ -128,6 +128,10 @@ describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(withOffice).toMatchObject({ passId: expect.any(String), version: 1 })
     expect((await card()).waits).toMatchObject({ passId: withOffice.passId, version: 1, since: expect.any(String) })
     expect(await pictureOf()).toBe(pictureBefore)
+    // What the office looks at and sends next is this drawing, not the order's picture; the designer's own read has no such word.
+    const next = async (who: Browser): Promise<Json> => ok(who.get(`/approvals-out?recordType=SalesOrder&recordId=${R.order}`))
+    expect((await next(sales)).handedOver).toEqual({ fileIds: [R.design], language: expect.stringMatching(/^(it|en)$/) })
+    expect(await next(designer)).not.toHaveProperty('handedOver')
     // The office reads the word beside the design.
     const waiting = (await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.find((one: Json) => one.id === withOffice.passId)
     expect(waiting).toMatchObject({ kind: 'DESIGN', state: 'WAITS', words: WORD, design: { fileId: R.design } })
@@ -139,6 +143,7 @@ describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(await customerReads()).not.toContain('OFFICEWORD')
     expect(await customerReads()).not.toContain('Made-up lion 2')
     await ok(sales.post(`/designer-passes/${withOffice.passId}/decline`, { version: 1, words: 'Made-up: the logo is cut.' }, key()))
+    expect(await next(sales)).not.toHaveProperty('handedOver')
     const back = await card()
     expect(back.waits).toBeNull()
     expect(back.sentBack).toMatchObject({ words: 'Made-up: the logo is cut.', by: expect.stringMatching(/./) })

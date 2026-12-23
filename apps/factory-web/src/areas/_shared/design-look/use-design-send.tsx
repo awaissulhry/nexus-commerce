@@ -21,6 +21,8 @@ export interface DesignToSend {
   readonly record: { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string }
   readonly number: string | null
   readonly fileId: string
+  /** The other files that were handed over with it: all of them are looked at and go. */
+  readonly others?: readonly string[]
   readonly language: 'it' | 'en'
   readonly customer: string
   /** The customer's id where the page has it: its confirmation address is read; without it the ask goes to its portal. */
@@ -56,7 +58,7 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
     const recipient = design.partyId ? getParty(api, design.partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
     bringDesignWords()
       .then(() => recipient)
-      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type, number: design.number, pictureFileId: design.fileId, language: design.language, today: today(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
+      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type, number: design.number, pictureFileId: design.fileId, others: design.others ?? [], language: design.language, today: today(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesign(null)
         setWarnings(null)
@@ -78,7 +80,7 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
     busy: busy ? (design?.record.id ?? null) : null,
     windows: (
       <>
-        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} replaces={replaces} onSend={() => send(replaces ? inItsPlace(flow('design.replacedBy')) : undefined)} onClose={close} />
+        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} others={design?.others ?? []} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} replaces={replaces} onSend={() => send(replaces ? inItsPlace(flow('design.replacedBy')) : undefined)} onClose={close} />
         <DoItAnywayWindow open={warnings !== null} onClose={() => setWarnings(null)} warnings={warnings ?? []} act={{ words: flow('design.send'), run: send, busy }} problem={warnings ? problem : null} />
       </>
     ),

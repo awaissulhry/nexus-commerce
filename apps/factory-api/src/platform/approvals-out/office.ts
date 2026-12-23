@@ -35,7 +35,7 @@ import { assertTellsCustomer } from '../threads/designer-wall' // the designer's
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
 import { designIsThePicture } from '../../modules/sales/orders/picture-set'
-import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
+import { designGone, designSent, designWithdrawn, handedOverDesign, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
@@ -357,7 +357,10 @@ export async function recordRequests(request: FastifyRequest, recordType: string
     return out
   })
   const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
-  return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views, ...(designOnly ? { toOffice: !words } : {}) }
+  // The office's own read only: a designer's page sends what it shows, to the office.
+  const at = recordType === 'SalesOrder' || recordType === 'PortalOrderRequest' ? { type: recordType, id: recordId } : null
+  const handedOver = at && !designOnly ? await request.withClient((client) => handedOverDesign(client, at)) : null
+  return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views, ...(designOnly ? { toOffice: !words } : {}), ...(handedOver ? { handedOver } : {}) }
 }
 
 // ---- ask ---------------------------------------------------------------------------------------------------------------------

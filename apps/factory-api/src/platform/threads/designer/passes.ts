@@ -428,6 +428,15 @@ export async function designWaits(tools: CommandTools, input: { readonly at: Pla
   return id
 }
 
+/**
+ * What a designer handed to the office for this order and nobody sent on or declined yet: the files of the newest one, and the customer's language.
+ * This is what the office looks at next, never the order's own picture, which may be the drawing the customer refused. Null: none waits.
+ */
+export async function handedOverDesign(client: Client, at: Place): Promise<{ readonly fileIds: string[]; readonly language: 'it' | 'en' } | null> {
+  const row = await client.designerPass.findFirst({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...(await linkedTo(client, at))], kind: 'DESIGN', state: 'WAITS' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { attachmentFileIds: true } })
+  return row && row.attachmentFileIds.length > 0 ? { fileIds: [...row.attachmentFileIds], language: (await orderFactsOf(client, at)).language } : null
+}
+
 /** The office asked the customer to approve a design of this order: the designs that waited are sent with it. Answers whose they were, and their files (the newest design first). */
 export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<{ designers: string[]; files: string[] }> {
   const designers: string[] = []
