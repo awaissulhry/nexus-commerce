@@ -161,7 +161,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
       const waits = act === 'SEND_ON' && sent.current?.atPrinter === true
-      const label = act !== 'SEND_ON' || !sent.current ? null : waits ? { key: 'leg.newLabel.sent', params: { count: sent.current.boxes } } : newLabelSaid(sent.current.boxes, sent.current.missing)
+      const label = act !== 'SEND_ON' || !sent.current ? null : waits ? { key: 'leg.newLabel.sent', params: { count: sent.current.boxes } } : newLabelSaid(sent.current.boxes, sent.current.missing, sent.current.sent)
       const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null, label?.key === 'leg.newLabel.missing' && sent.current?.why ? t(`leg.newLabel.why.${sent.current.why}`) : null].filter(Boolean).join(' ')
       toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
       // A label sent is no label on the box: what the printer says of it comes after, when the page may be another one.
