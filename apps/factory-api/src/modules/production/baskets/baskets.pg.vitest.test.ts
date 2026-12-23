@@ -1453,6 +1453,13 @@ describe('the measures of a garment made to one person\'s measures: only for who
       try {
         expect(await texts()).not.toMatch(/TESTONI/)
         expect((await page()).ownColumns).toContainEqual(expect.objectContaining({ value: 'For …, race of May', nameLeftOut: true }))
+        // The worker's own list, one tap before the basket: no code of a private person either. The team leader, who gives the work, reads it.
+        const [party] = await admin<{ kind: string }>('SELECT kind::text AS kind FROM "Party" WHERE id = $1', [partyId])
+        await while_(`UPDATE "Party" SET kind = 'PERSON' WHERE id = '${partyId}'`, `UPDATE "Party" SET kind = '${party!.kind}' WHERE id = '${partyId}'`, async () => {
+          const rows = async (session: string) => { const home = await ok(session, 'GET', '/production/baskets/home'); return [...home.here, ...home.given, ...home.comingNext].filter((entry: Json) => entry.bundleId === basket.id).map((entry: Json) => entry.customerCode as string) }
+          expect(new Set(await rows('worker'))).toEqual(new Set(['']))
+          expect(await rows('lead')).not.toContain('')
+        })
       } finally {
         await replica('DELETE FROM "FittingResult" WHERE id = $1', [fitting])
         await replica('DELETE FROM "RepairOrder" WHERE id = $1', [repair])

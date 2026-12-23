@@ -168,6 +168,7 @@ function ShipDialog({ model, dialog, actions }: { model: RepairModel; dialog: Ex
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('send.body')}</p>
+        <Banner tone="info" title={t('send.stays')} />
         {unrepairedPpe && <Banner tone="warning" title={t('send.unrepairedPpe')} />}
         {live && <Checkbox checked={dialog.useLive} onChange={(event) => actions?.onDialog?.({ ...dialog, useLive: event.target.checked })} label={t('send.useLive', { number: live.number })} />}
         {!dialog.useLive && (
