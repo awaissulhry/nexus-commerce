@@ -1,6 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 
-/** A test's own call as one person at a tablet: it expects `status` itself and gives the answer's body. */
+/** A test's own call as one person at a tablet: it expects `status` itself and gives the answer's body. It sends no Idempotency-Key (a tick's own id is its key). */
 export type Send = (method: 'GET' | 'POST', url: string, payload: unknown, status: number) => Promise<unknown>
 
 interface Shown {
