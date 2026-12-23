@@ -30,7 +30,7 @@ function stand() {
     doc.visibilityState = visibilityState
     doc.dispatchEvent(new Event('visibilitychange'))
   }
-  return { send, heard, escaped, said, stop, show, later: (ms: number) => vi.setSystemTime(Date.now() + ms) }
+  return { page, send, heard, escaped, said, stop, show, later: (ms: number) => vi.setSystemTime(Date.now() + ms) }
 }
 
 describe('what lies under the page', () => {
@@ -175,7 +175,7 @@ it('on a low screen the page can be moved, and the number stands before the butt
 it('the small page after "I am coming" waits while another person who is hurt stands there: both listen to the presses, and theirs come first', () => {
   const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
   expect(screen.match(/<ComingView/g)).toHaveLength(1)
-  expect(screen).toMatch(/\{alarm \? \(\s*<HurtScreenView[\s\S]*?\/>\s*\) : \(\s*<ComingView/)
+  expect(screen).toMatch(/\{alarm \? \(\s*<HurtScreenView[\s\S]*?\/>\s*\) : coming\.length > 0 \? \(\s*<ComingView/)
 })
 
 it("the call's own window opened in a tab of its own does not get the page over it at once; when everybody is called anew it does", () => {
@@ -199,7 +199,8 @@ describe('right after "I am coming"', () => {
     vi.useFakeTimers()
     vi.setSystemTime(T)
     const page = new EventTarget()
-    const end = rest(page as unknown as Window)
+    const waits: boolean[] = []
+    const end = rest(page as unknown as Window, (is) => waits.push(is))
     const reached: string[] = []
     for (const kind of ['keydown', 'keyup', 'pointerdown', 'mousedown', 'click']) page.addEventListener(kind, (event) => reached.push(kind + ((event as { key?: string }).key ?? '')))
     const send = (kind: string, more: object = {}) => {
@@ -208,12 +209,12 @@ describe('right after "I am coming"', () => {
       return event
     }
     const tap = () => ['pointerdown', 'pointerup', 'mousedown', 'mouseup'].map((kind) => send(kind)).concat(send('click', { detail: 1 }))
-    return { page, end, reached, send, tap }
+    return { page, end, reached, send, tap, waits }
   }
 
   it('the taps of a person who types on reach neither a menu nor "I cannot come"; the first one after a pause does', () => {
-    const { reached, tap } = after()
-    for (let taps = 0; taps < 12; taps++) {
+    const { reached, tap, waits } = after()
+    for (let taps = 0; taps < 9; taps++) {
       const events = tap()
       expect(events.at(-1)!.defaultPrevented).toBe(true)
       // No field takes the cursor, so no keyboard comes up.
@@ -221,7 +222,10 @@ describe('right after "I am coming"', () => {
       vi.advanceTimersByTime(300)
     }
     expect(reached).toEqual([])
+    // It is said while the taps wait, and no longer.
+    expect(waits.at(-1)).toBe(true)
     vi.advanceTimersByTime(700)
+    expect(waits.at(-1)).toBe(false)
     expect(tap().at(-1)!.defaultPrevented).toBe(false)
     expect(reached).toEqual(['pointerdown', 'mousedown', 'click'])
   })
@@ -247,9 +251,28 @@ describe('right after "I am coming"', () => {
     expect(reached).toEqual(['keydownc', 'keydownEnter'])
   })
 
+  it('the page of a second person stands there before the answer about the first one is back: the next press on it counts, and nothing rests', () => {
+    // As it runs in the browser: the second page has its own guard; the answer comes, and no rest begins over it.
+    const { send, heard, later } = stand()
+    later(1_100)
+    send('pointerdown')
+    expect(send('click', { detail: 1 }).defaultPrevented).toBe(false)
+    expect(heard).toEqual(['click'])
+    // With a rest over it that press was lost.
+    const other = stand()
+    rest(other.page as unknown as Window)
+    other.later(1_100)
+    other.send('pointerdown')
+    expect(other.send('click', { detail: 1 }).defaultPrevented).toBe(true)
+    const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
+    expect(screen).toMatch(/showing\.current = alarm\?\.call\.id \?\? null/)
+    expect(screen).toMatch(/await comeToCall\(api, call\)[^]{0,300}if \(showing\.current === null \|\| showing\.current === call\.id\) resting\.current = rest\(window, setWaits\)/)
+  })
+
   it('it is wired: it begins before the page goes, for "I am coming" and "Open the call", and ends when another person is hurt', () => {
     const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
-    expect(screen.match(/resting\.current = rest\(window\)\n\s+close\(\)/g)).toHaveLength(2)
+    expect(screen.match(/resting\.current = rest\(window, setWaits\)\n\s+close\(\)/g)).toHaveLength(2)
+    expect(screen).toContain('{waits ? <RestLine /> : null}')
     expect(screen).toMatch(/if \(page !== null\) resting\.current\?\.\(\)/)
     // The small page opens after the browser's step back, which would close it (seen in a browser).
     expect(screen).toMatch(/if \(where !== 'UNREAD'\) return[^]{0,250}window\.setTimeout\(\(\) => \(stillComing\(/)
