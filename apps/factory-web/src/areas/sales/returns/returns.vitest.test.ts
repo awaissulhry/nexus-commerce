@@ -158,6 +158,10 @@ describe('the dialogs’ drafts and what they send', () => {
     expect([nextReturnAct(returned(['receive'], { decided: false })), nextReturnAct(returned(['receive', 'makeReplacement'])), nextReturnAct(returned(['receive']))]).toEqual(['inspect', 'makeReplacement', 'receive'])
     // Three asked for, two here and decided: the third may never come, so what is here is not kept behind it.
     expect([nextReturnAct(returned(['receive'], { leaves: ['REPAIR_WITHOUT_ORDER'] })), nextReturnAct(returned(['receive'], { leaves: ['BACK_WITHOUT_DDT'] }))]).toEqual(['makeRepair', 'returnNote'])
+    // Two acts wait, of two people: each gets their own. Where none is theirs, the first, held with its reason.
+    const both = returned(['close'], { leaves: ['REPAIR_WITHOUT_ORDER', 'BACK_WITHOUT_DDT'] })
+    const only = (...rights: string[]) => Object.fromEntries(rights.map((right) => [right, true])) as unknown as Parameters<typeof nextReturnAct>[1]
+    expect([nextReturnAct(both, only('repairsManage')), nextReturnAct(both, only('ddtIssue')), nextReturnAct(both, only())]).toEqual(['makeRepair', 'returnNote', 'makeRepair'])
     // The repair has not begun, the credit note is a draft: nothing to press now.
     expect([nextReturnAct(returned(['close'], { runs: ['REPAIR'] })), nextReturnAct(returned(['close'], { runs: ['CREDIT_NOTE'] }))]).toEqual([null, null])
     // Decided "Repair" and no repair made, or goods that go back without their note: not "Close" yet.
