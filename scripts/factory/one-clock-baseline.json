@@ -301,7 +301,6 @@
   "apps/factory-api/src/modules/production/labour/days.ts": 3,
   "apps/factory-api/src/modules/production/labour/edits.ts": 1,
   "apps/factory-api/src/modules/production/labour/inbox.ts": 1,
-  "apps/factory-api/src/modules/production/overview/read.ts": 1,
   "apps/factory-api/src/modules/production/print-start/start.ts": 2,
   "apps/factory-api/src/modules/production/repair/downgrade.ts": 3,
   "apps/factory-api/src/modules/production/scans/progress.ts": 1,

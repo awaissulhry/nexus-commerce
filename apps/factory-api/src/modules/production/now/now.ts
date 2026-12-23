@@ -141,7 +141,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const pictures = await pictureViews(systemView(caller), await orderLooksOf(db, orders.map((order) => ({ id: order.id, lineId: order.lines[0]?.id ?? null }))))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
-    const teamFacts = await teamFactsOf(db, faces, today)
+    const teamFacts = await teamFactsOf(db, faces, now)
     const seq = new Map(departments.map((department, index) => [department.id, index]))
 
     const heldOf = (fact: BasketFact): boolean => (fact.onHold || standing.some((hold) => hold.bundleIds.includes(fact.bundleId))) && fact.state === 'WAITING'

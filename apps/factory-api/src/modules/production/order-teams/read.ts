@@ -3,7 +3,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { BASKET_WORK_ORDER_STATUSES, isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
 import { PRODUCTION_TEAMS_ASSIGN } from '@nexus/factory-domain/production/order-teams/permissions'
 import { isOverLimit, orderTeamMode, teamMarks, type TeamMark } from '@nexus/factory-domain/production/order-teams/rules'
@@ -11,7 +11,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { dateOf, dayOf, todayOf } from '../../people/employees/access'
+import { dateOf, dayOf } from '../../people/employees/access'
 import { faceOnly, teamFaces, type TeamFace } from '../../people/teams/faces'
 import { loansOfDay } from '../../people/teams/teams'
 import { missingTodayOf } from '../baskets/team-day-read'
@@ -117,8 +117,26 @@ export interface TeamFacts {
   readonly marks: TeamMark[]
 }
 
-/** The facts of these teams (their open order rows, their people today). */
-export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, TeamFace & { readonly siteId: string }>, today: BusinessDate): Promise<Map<string, TeamFacts>> {
+/** The day now at each of these sites, on the site's own clock: a team works where it stands. */
+async function todayAtSites(client: Client, siteIds: readonly string[], now: Date): Promise<(siteId: string) => BusinessDate> {
+  const zoneOf = new Map((await client.site.findMany({ where: { id: { in: [...new Set(siteIds)] } }, select: { id: true, timezone: true } })).map((site) => [site.id, site.timezone]))
+  return (siteId) => businessDate(now, zoneOf.get(siteId))
+}
+
+/** The facts of these teams (their open order rows, their people today), each on the day of its own site. */
+export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, TeamFace & { readonly siteId: string }>, now: Date): Promise<Map<string, TeamFacts>> {
+  const todayAt = await todayAtSites(client, [...faces.values()].map((face) => face.siteId), now)
+  const byDay = new Map<BusinessDate, Map<string, TeamFace & { readonly siteId: string }>>()
+  for (const [id, face] of faces) {
+    const day = todayAt(face.siteId)
+    byDay.set(day, (byDay.get(day) ?? new Map()).set(id, face))
+  }
+  const result = new Map<string, TeamFacts>()
+  for (const [day, ofDay] of byDay) for (const [id, facts] of await teamFactsOn(client, ofDay, day)) result.set(id, facts)
+  return result
+}
+
+async function teamFactsOn(client: Client, faces: ReadonlyMap<string, TeamFace & { readonly siteId: string }>, today: BusinessDate): Promise<Map<string, TeamFacts>> {
   const ids = [...faces.keys()]
   const result = new Map<string, TeamFacts>()
   if (ids.length === 0) return result
@@ -161,10 +179,9 @@ export async function orderTeamsVersion(client: Client, orderId: string): Promis
 
 /** The answer of GET (and of PUT) for one order the caller sees. */
 export async function orderTeamsAnswer(client: Client, context: OfficeContext, order: OrderRow, now: Date) {
-  const today = todayOf(now)
   const rows = await client.orderTeam.findMany({ where: { salesOrderId: order.id, endedAt: null }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { teamId: true, inCharge: true, basketShare: true, givenBy: true } })
   const faces = await teamFaces(client, rows.map((row) => row.teamId))
-  const facts = await teamFactsOf(client, faces, today)
+  const facts = await teamFactsOf(client, faces, now)
   const history = rows.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: rows.map((row) => row.teamId) }, partyId: order.partyId, salesOrderId: { not: order.id } }, select: { teamId: true } })
   const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { id: true } })) !== null
   const planned = (await basketsOfOrders(client, [order.id])).get(order.id)?.planned ?? 0
@@ -208,14 +225,16 @@ export async function orderTeams(caller: CommandCaller, orderId: string, now: Da
 export async function teamsBoard(caller: CommandCaller, siteId: string, now: Date = new Date(), f?: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = todayOf(now)
+  // The day at the plant: what was promised for yesterday there is late there.
+  const zone = (await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { timezone: true } })))?.timezone
+  const today = businessDate(now, zone)
   const bar = teamsBoardFilter(actor, f, today) // N33
   return caller.withClient(async (client) => {
     const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, kind: true, status: true } })
     if (!site || !can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const teams = await client.team.findMany({ where: { siteId, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, takesNewOrders: true } })
     const faces = await teamFaces(client, teams.map((team) => team.id))
-    const facts = await teamFactsOf(client, faces, today)
+    const facts = await teamFactsOf(client, faces, now)
     const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true, bundleIds: true } })
     const noTeamYet = noTeamYetAt(site)
     const readWaiting = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.findMany({ where, orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }], take: 500, select: ORDER_SELECT })
