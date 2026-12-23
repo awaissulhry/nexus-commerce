@@ -24,6 +24,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* It keeps the row it had before its tick: nothing jumps, and a word has room beside its icon and the tick. */
+.fw-bk-qc-grid > .fw-bk-qc-tile.is-row {
+  grid-column: 1 / -1;
+}
+.fw-bk-qc-grid > span.fw-bk-qc-tile.is-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-height: 3.5rem;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  text-align: start;
+}
 .fw-bk-qc-tick {
   flex: none;
   width: 1.5rem;
