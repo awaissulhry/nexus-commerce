@@ -188,8 +188,11 @@ export async function orderShapeOf(db: Reader, order: { readonly id: string; rea
 
 const lockRow = (tx: CommandTx, orderId: string) => tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
 
-/** SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. */
-export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
+/**
+ * SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. True: the order had gone on already, so what
+ * waited for this yes goes out now (order-price/after-yes). An order that waited for it asked everything when it was made.
+ */
+export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<boolean> {
   const { tx } = tools
   await lockRow(tx, task.recordId)
   const order = await tx.salesOrder.findUnique({ where: { id: task.recordId }, select: { id: true, number: true, status: true, companyId: true, /* B-SA-001 */ partyId: true } })
@@ -197,19 +200,20 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
   // Asked once its price was there: the order went on meanwhile, the yes stands in its history.
   if (order.status !== 'PENDING_APPROVAL') {
     tools.audit({ action: 'orders.priceApprovalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById } })
-    return
+    return true
   }
   const hold = await creditHoldOf(tx, order.id)
   if (hold) {
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'CREDIT', creditCheckId: hold.checkId } })
-    return
+    return false
   }
   // B-W2b-358: the yes is kept; the order waits for the factory review of a made-to-measure unit (the CONFIRM lets it go on).
   if (await waitsForMeasures(tx, order.id)) {
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'MEASUREMENTS' } })
-    return
+    return false
   }
   await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { taskId: task.id, decidedById: task.decidedById } })
+  return false
 }
 
 /** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled with the reason. */

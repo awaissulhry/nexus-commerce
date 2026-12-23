@@ -150,8 +150,8 @@ const PROMISE = addDays(TODAY, 60)
 /** A quote for P1 (8 × 450 + 6 × 440 = 6240.00 net, 7612.80 gross, deposit 30 % = 2283.84), sent and accepted by link. */
 // B-CP-011: made, priced and sent by the Owner (a Sales worker may not send unitPrice any more).
 // B-OO-013: `terms` (the quote's delivery terms, PUT …/terms on the draft) go with the quote before it is sent.
-async function acceptedQuote(terms?: Json): Promise<{ quoteId: string; versionId: string; number: string }> {
-  let quote = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: 'RFQ-0077', promiseDate: PROMISE }, 201)).quote
+async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null; depositKind: string | null }): Promise<{ quoteId: string; versionId: string; number: string }> {
+  let quote = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: 'RFQ-0077', promiseDate: PROMISE, ...deposit }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '450' }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '440' }, 201)).quote
   let sendVersion: number = quote.version
@@ -389,6 +389,32 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(bySales.lines.map((line: Json) => [line.seq, line.colourway.code])).toEqual([[10, 'BLK'], [20, 'RED']])
     for (const field of ['unitPrice', 'unitCost']) expect(bySales.lines[0]).not.toHaveProperty(field)
     expect(bySales.chain.depositRequests[0]).not.toHaveProperty('amount')
+  })
+})
+
+describe('an order that waits for a second person since it was made: their yes lets it go on, and asks the customer for nothing new', () => {
+  const money = (quote: { versionId: string }) => admin<{ id: string; status: string; amount: number }>(`SELECT id, status::text AS status, amount::int AS amount FROM "DepositRequest" WHERE "quoteVersionId" = $1 OR "orderId" IN (SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1)`, [quote.versionId])
+
+  it.each([
+    ['without a deposit', { depositPct: null, depositKind: null }],
+    ['with a deposit of 50 %', { depositPct: '50', depositKind: 'ACCONTO' }],
+  ] as const)('a quote %s', async (_name, deposit) => {
+    const ruleId = newId()
+    await admin(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: every order', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u."tenantId" = $2 AND u.email = 'olga.orders@seed-a.example.com'`, [ruleId, T.a, companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gt', value: '1' }] })])
+    try {
+      const quote = await acceptedQuote(undefined, deposit)
+      const made = await one<{ id: string; status: string }>('SELECT id, status::text AS status FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.versionId])
+      expect(made.status).toBe('PENDING_APPROVAL')
+      const before = await money(quote)
+      expect(before.map((row) => row.status)).toEqual(deposit.depositPct === null ? [] : ['OPEN'])
+      const task = await one<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE "recordId" = $1 AND status = 'PENDING'`, [made.id])
+      await as(sales, 'POST', `/approvals/tasks/${task.id}/approve`, { version: task.version }, 200)
+      expect(await statusOf(made.id)).toBe('CONFIRMED')
+      // The very same request, or none: the customer signed exactly this.
+      expect(await money(quote)).toEqual(before)
+    } finally {
+      await admin('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [ruleId])
+    }
   })
 })
 
