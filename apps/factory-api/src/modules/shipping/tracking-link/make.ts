@@ -306,7 +306,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
     const recipient = request.to.find((entry) => entry.email === link.email) ?? null
     const current = { ...shipment, status: result.shipment.status, expectedDeliveryAt: result.shipment.expectedDeliveryAt ? new Date(result.shipment.expectedDeliveryAt) : null }
     const body = mailOf(current, recipient ?? { email: link.email, contactId: null, language: link.locale }, url).body
-    const delivery = await deliverLinkMail(request.email, request.delivery, link.outboundId, body, request.sender?.name ?? null, request.clock)
+    const delivery = await deliverLinkMail(request.email, request.delivery, link.outboundId, { body, link: url }, request.sender?.name ?? null, request.clock)
     sent.push({ id: link.id, email: link.email, expiresAt: link.expiresAt, delivery })
   }
   const passOn = result.links.find((link) => link.email === null)

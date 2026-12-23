@@ -16,6 +16,9 @@ import { useOnline } from './use-online'
 import { usePackDialog } from './use-pack-dialog'
 import type { Notice } from './view/parts'
 import { TechFilesView, type ArchiveManyState, type NewFileState } from './view/TechFilesView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists(NAMESPACE)
 
 /**
  * `/w/<company>/compliance/techfiles` (SCR-120): reads the files and their tiles with the address's filters (the words typed

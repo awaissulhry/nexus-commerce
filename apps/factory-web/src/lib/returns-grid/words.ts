@@ -5,6 +5,7 @@ import { useLocale, useReader } from '../i18n/provider'
 import { LINES_GRID_NS } from '../lines-grid/model'
 import { unclearIn } from '../lines-grid/numbers'
 import type { Door } from './model'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * s4 (N28) — the returns sheet's own words (`messages/<locale>/returns-grid.json`), read straight from the catalogue as the lines table
@@ -12,6 +13,7 @@ import type { Door } from './model'
  * key ends in `.portal` ("voi", "the factory") or `.office` (impersonal); every other key is neutral and read by both.
  */
 export const RETURNS_GRID_NS = 'returns-grid'
+readsLists(LINES_GRID_NS, RETURNS_GRID_NS)
 
 const CACHE = new Map<string, Translate>()
 

@@ -29,6 +29,9 @@ import { depthSlots, type QuoteDepthActions, type QuoteDepthModel } from './view
 import type { BulkKind } from './view/LinesTable'
 import type { LinesView } from './view/LinesTop'
 import { useLiveBus } from '../../../../../shell/live/use-live' // owr-gh-s2-flow-words (T9): the tab's ONE live connection
+import { readsLists } from '../../../../../lib/i18n/program-lists'
+
+readsLists(DEPTH_NS)
 
 type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 

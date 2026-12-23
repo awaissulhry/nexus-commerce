@@ -1,9 +1,11 @@
-import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { Locale } from '../../../../lib/i18n/locales'
-import { departmentOfWords, FIXED_DEPARTMENTS, type DepartmentTone } from '../../../../lib/department/model'
+import { departmentOfWords, FIXED_DEPARTMENTS, SEED_NAMES, type DepartmentTone } from '../../../../lib/department/model'
 import type { BrandStageCode, ProductionBoard, ProductionBoardLane, ProductionList, ProductionRow } from '../api'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { urgencyCell } from '../model'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('department')
 
 /**
  * N20 (owner round 2026-12-17, session 6) — where the pieces of the customer's orders are, as a board ("Where it is" on its Orders page), pure: the lanes as they are drawn (the department's words, tone
@@ -48,7 +50,7 @@ export const boardOf = (read: ProductionList | ProductionBoard | null): Producti
  * number, so one of the fixed nine nobody renamed is known by its English name.
  */
 function departmentOf(look: NonNullable<ProductionBoardLane['department']>, locale: Locale) {
-  const fixed = FIXED_DEPARTMENTS.find((one) => CATALOGUE.en.department?.[`fixed.${one.no}.name`] === look.name.en.trim())
+  const fixed = FIXED_DEPARTMENTS.find((one) => SEED_NAMES[one.no] === look.name.en.trim())
   return departmentOfWords({ no: fixed?.no ?? 0, ...look }, locale)
 }
 

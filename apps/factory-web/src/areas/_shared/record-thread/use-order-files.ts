@@ -52,6 +52,8 @@ export function useOrderFiles(
   input: {
     readonly orderId: string | null
     readonly enabled: boolean
+    /** Whether the removed files are drawn too (the Files tab); a page that shows only the files that count asks for them alone. Left out: they are. */
+    readonly withRemoved?: boolean
     readonly partyId: string | null
     readonly canShare: boolean
     readonly onProblem?: (key: string) => void
@@ -100,7 +102,7 @@ export function useOrderFiles(
     readonly measurements?: (file: OrderFile) => string | null
   },
 ) {
-  const { orderId, enabled, partyId, canShare, keep = false } = input
+  const { orderId, enabled, partyId, canShare, keep = false, withRemoved = true } = input
   const [read, setRead] = useState<OrderFilesRead | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -112,12 +114,14 @@ export function useOrderFiles(
   const wanted = useRef(enabled)
   wanted.current = enabled
 
-  // s3-files (contract § 4): "Removed (n)" — the same read with `?removed=true`, read with the list each time (null: not read yet).
+  // s3-files (contract § 4): "Removed (n)" — the same read with `?removed=true`, once for each read of the list, where it is drawn (null: not read yet).
   const [removed, setRemoved] = useState<{ readonly files: readonly RemovedFile[]; readonly problem: boolean } | null>(null)
+  const [lists, setLists] = useState(0)
   const load = useCallback(() => {
     if (!orderId) return
     const mine = ++turn.current
     readFor.current = orderId
+    setLists((count) => count + 1)
     setProblem(null)
     readOrderFiles(api, orderId)
       .then((answer) => mine === turn.current && setRead(answer))
@@ -126,10 +130,18 @@ export function useOrderFiles(
         readFor.current = null
         setProblem(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'read')
       })
-    readRemovedOrderFiles(api, orderId)
-      .then((answer) => mine === turn.current && setRemoved(removedStateOf({ files: answer.groups.flatMap((group) => group.files) })))
-      .catch((error: unknown) => mine === turn.current && setRemoved(removedStateOf({ failed: isApiError(error) && (error.kind === 'unavailable' || error.kind === 'internal') ? 'passing' : 'quiet' })))
   }, [api, orderId])
+  const removedTurn = useRef(0)
+  const removedFor = useRef('')
+  const drawsRemoved = enabled && withRemoved && lists > 0
+  useEffect(() => {
+    if (!orderId || !drawsRemoved || removedFor.current === `${orderId} ${lists}`) return
+    removedFor.current = `${orderId} ${lists}`
+    const mine = ++removedTurn.current
+    readRemovedOrderFiles(api, orderId)
+      .then((answer) => mine === removedTurn.current && setRemoved(removedStateOf({ files: answer.groups.flatMap((group) => group.files) })))
+      .catch((error: unknown) => mine === removedTurn.current && setRemoved(removedStateOf({ failed: isApiError(error) && (error.kind === 'unavailable' || error.kind === 'internal') ? 'passing' : 'quiet' })))
+  }, [api, orderId, drawsRemoved, lists])
 
   // Read once, when first wanted (and for another order); kept while the page stays (`keep`), else read again each time it is wanted.
   useEffect(() => {

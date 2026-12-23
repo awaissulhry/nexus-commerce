@@ -71,6 +71,13 @@ export function faultOfNote(note: string, language: string | null | undefined): 
   return fault ? fault.words[lang] + note.slice(fault.words.en.length) : note
 }
 
+/** A step's words for its reader: a tile's own fixed word in their language, whatever language it was read in; a step's written words stay as written. */
+export function stepInWords(step: { readonly code: string; readonly words: string }, language: string | null | undefined): string {
+  const lang = language === 'it' || language === 'ur' ? language : 'en'
+  const tile = [...CHECK_TILES, ...PACKING_TILES].find((entry) => step.code === entry.code || step.code === `${entry.code}_POINTS`)
+  return tile && Object.values(tile.words).includes(step.words) ? tile.words[lang] : step.words
+}
+
 /** A step of the checklist with the points of the final check its tick answers (none: a plain step); `tile`: not one of the routing's own. */
 export type TileStep<Step extends ChecklistStep = ChecklistStep> = Step & { readonly points?: readonly ChecklistCode[]; readonly tile?: true }
 

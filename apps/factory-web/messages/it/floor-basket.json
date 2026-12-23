@@ -542,6 +542,7 @@
     "size": "Taglia",
     "sizeWords": "taglia {size}",
     "back": "Indietro",
+    "lookFirst": "Prima guarda questi punti",
     "allGood": "Tutto bene",
     "takeOff": "Togli la spunta",
     "pointsLook": "Guarda ogni punto sul capo. Poi premi Tutto bene.",

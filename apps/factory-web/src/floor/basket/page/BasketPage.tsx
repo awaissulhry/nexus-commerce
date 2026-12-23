@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { labelReasonWords } from '@nexus/factory-domain/quality/release/basket'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
@@ -23,7 +23,7 @@ import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhoto
 import { floorStepUp } from '../../tasks/shared/step-up'
 import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
-import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
+import { faultOfNote, stepInWords } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
 import { checkedOnItsPage, marksOf, notReleasedWords, openTiles, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
@@ -148,7 +148,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [scanned, setScanned] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [steps, setSteps] = useState<readonly QualityStep[]>([])
+  const [stepsRead, setSteps] = useState<readonly QualityStep[]>([])
+  // A tile's fixed word in the language of the page now, not of the first read.
+  const steps = useMemo(() => stepsRead.map((step) => ({ ...step, words: stepInWords(step, locale) })), [stepsRead, locale])
   const [stepsOpen, setStepsOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
   /** "Not all good": the counts' window. */
@@ -688,8 +690,9 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   // ---- the final check: "Passed and release", a second person's "Release" ---------------------------------------------------------------
-  /** "Passed" with a point still open: the page goes to that point, so nobody looks for it. */
+  /** "Passed" with a point still open: the page goes to that point and says why nothing was signed. */
   const showOpenPoint = () => {
+    sayShort(tb('check.lookFirst'))
     const open = document.querySelector<HTMLElement>('.fw-bk-qc-tile:not([data-done])')
     open?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     open?.focus({ preventScroll: true })

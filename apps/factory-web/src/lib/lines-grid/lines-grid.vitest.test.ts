@@ -131,7 +131,7 @@ describe('the keys of an open list', () => {
     expect([isCurrent({ value: 'p1', label: 'Seed jacket' }, 'Seed jacket'), isCurrent({ value: 'p1', label: 'Seed jacket' }, 'p1'), isCurrent({ value: '', label: '' }, '')]).toEqual([true, true, false])
   })
   describe('Enter takes what a person typed in full, or the only one that fits; it never picks for them', () => {
-    const suit = (no: string, code: string, group = 'Your designs') => ({ value: code, label: `Race suit No. ${no}`, sub: 'Race suit', searchText: `${code} · suit`, group })
+    const suit = (no: string, code: string, group = 'Your designs') => ({ value: code, label: `Race suit No. ${no}`, sub: 'Race suit', searchText: code, group })
     const suits = [suit('46', 'ST-0008'), suit('8', 'ST-0007'), suit('27', 'ST-0011', 'The factory’s range'), suit('80', 'ST-0030', 'The factory’s range')]
     const taken = (query: string, options = suits): string | null => { const found = filterChoices(query, options); return found[enterTakes(query, found)]?.label ?? null }
     it('the name typed in full wins over a code that only holds its number, and stands first', () => {
@@ -141,6 +141,9 @@ describe('the keys of an open list', () => {
     it('a code typed in full; the only one that fits; several: none', () => {
       expect([taken('ST-0011'), taken('27'), taken('Race suit'), taken('ST-00'), taken('')]).toEqual(['Race suit No. 27', 'Race suit No. 27', null, null, null])
       expect(taken('', [suits[0]!])).toBe('Race suit No. 46')
+    })
+    it('a kind is shared: typed in full it takes nothing while several are of it', () => {
+      expect([taken('Race suit', suits.slice(0, 2)), taken('race suit', [suits[0]!])]).toEqual([null, 'Race suit No. 46'])
     })
     it('two products of the very same name: none, the person picks', () => {
       expect(taken('Race suit No. 5', [suit('5', 'ST-0009'), suit('5', 'ST-0013'), suit('55', 'ST-0040')])).toBeNull()

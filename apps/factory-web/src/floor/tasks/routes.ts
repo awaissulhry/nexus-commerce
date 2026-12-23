@@ -69,6 +69,19 @@ export function taskOfTile(key: TileKey): TaskKey | null {
 export const FLOOR_NAMESPACES = ['floor', 'floor-owed', 'floor-tasks', 'floor-scans', 'floor-issue', 'floor-cutting', 'floor-bundles', 'floor-final', 'floor-receive', 'floor-pack', 'floor-box', 'floor-labels', 'floor-mywork', 'floor-reasons', 'reason-kit', 'floor-machine', /* B-W2a-76 */ 'floor-returns-in', 'floor-kits', /* B-W2b-66 */ 'line-board', /* B-W2b-70 */ 'floor-help', 'floor-lineview', /* B-W2b-67 */ 'floor-clock', /* B-W2b-68 */ 'floor-myday', /* B-W2b-137 */ 'floor-incident', /* B-W2b-145 */ 'floor-training', /* B-W2b-105 */ 'floor-inline', /* B-W2b-109 */ 'floor-final-plan', 'floor-myinspections', /* B-W2b-121 */ 'floor-fabriccut', /* B-W2b-115 */ 'floor-incoming', /* B-W2b-232 */ 'floor-instructions', /* B-W2b-259 */ 'floor-labels-depth', /* B-W2b-308 */ 'floor-move', /* B-W2b-310 */ 'floor-count', /* B-W2b-300 */ 'warehouse-receiving-depth', /* B-W2b-387 */ 'floor-pack-depth', /* owb-fl5 */ 'floor-basket', /* owb-fl8 */ 'floor-help2', /* the calls for me, on every page */ 'floor-calls', 'floor-alarm', 'floor-counts', 'floor-phone', 'floor-warehouse', /* owb-fl9 */ 'floor-board', /* owr-s5-6 */ 'floor-handover', /* owr-s5-3 */ 'floor-chat', /* owr-s5-25 (the owr-b-32 foot line of BASE) */ 'floor-offline', /* owr-a-ur10: the safety data sheets in Urdu (SdsView still loads its own words too) */ 'floor-sds', /* owr-a-ur11: the signal word and the GHS pictograms' names, in the floor's languages */ 'floor-hazard', /* owr-a-gh-floor-data-labels: the standard reasons, call types and machine words, and the department words, in the floor languages */ 'floor-data', 'department', /* owr-a-gh-floor-words-2: the design system words the floor shows, in the floor languages */ 'floor-ds', /* owr-a-gh-floor-words-3: the shared words the floor shows (window frame, picture, order life), in the floor languages */ 'window-shell', 'record-picture', 'order-life', /* the shared chat parts the floor chat loads */ 'record-thread-card', 'record-files', 'record-thread-composer', 'chat-panel', /* S5 N25: the words of the person window, shared with the office */ 'hand-acts', /* the day of a team leader */ 'floor-day'] as const
 
 /**
+ * The other lists that parts of the floor read (its windows, the chat's cards, the photo and reason kits, the marks): brought when the floor is quiet and
+ * kept, so a page that opens without a network has its words. routes.vitest.test.ts holds every list a floor part names to these two.
+ */
+export const FLOOR_SHARED_LISTS = [
+  'shell', 'ds-words', 'reason-kit', 'photo-kit', 'plant-chemicals', 'record-thread-card', 'record-files', 'record-thread-composer', 'chat-panel', 'chat-search', 'records', 'department', 'production',
+  'order-life', 'order-list', 'orders-sheet', 'orders', 'order-waits', 'order-lines', 'window-shell', 'undo', 'scroll-hint', 'record-picture',
+] as const
+/** What the screen says while it starts, before it knows its language. */
+export const STARTING_LISTS = ['floor'] as const
+/** What the phone tells the office (floor/warehouse/office-words.ts), in the office's language. */
+export const TO_THE_OFFICE_LISTS = ['floor-warehouse', 'floor-issue'] as const
+
+/**
  * The task a code scanned on Home opens at this station, given the tiles the person has (a tile = mode AND permission),
  * or null: Scan anything shows its card. `permissions` and `noticeBlocksScans`: the person's (B-W2b-F17: the trolley receipt
  * has no tile at a line, so its rule is read here: the permissions it takes, and no notice holding the scans).

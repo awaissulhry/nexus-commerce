@@ -18,14 +18,16 @@ import { Banner } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { formatNumber } from '../../../../../lib/i18n/format'
+import { BringNext } from '../../../../../lib/next-page/BringNext'
 import { OrdersSheet } from '../../../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../../../lib/orders-sheet/pictures'
+import { ORDER_FIRST_LISTS } from '../../record/first-lists'
 import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
 import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
-import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilePressed, tilesOf } from './map'
+import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, pageOf, tilePressed, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -142,6 +144,7 @@ function Page() {
     says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
   })
   const { refused, instead: empty } = useNoRows(bar, model.rows?.length)
+  const firstOrder = model.rows?.find((row) => row.kind !== 'REQUEST') ?? null
   const problem = refused ? null : model.problem
 
   return (
@@ -177,6 +180,8 @@ function Page() {
 
       <ListFilterBar filter={bar} />
 
+      {/* The first click into an order opens as fast as the second. */}
+      <BringNext page="office.order" href={firstOrder ? pageOf(model.prefix, firstOrder) : null} lists={ORDER_FIRST_LISTS} />
       <SheetPicturesProvider value={model.pictures}>
         {model.view === 'list' ? (
           <>

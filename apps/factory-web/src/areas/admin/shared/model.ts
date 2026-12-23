@@ -1,3 +1,4 @@
+import { MONEY_REACHES_FURTHER } from '@nexus/factory-domain/auth/roles/money-reach'
 import type { ApiError } from '../../../lib/api/errors'
 import { isApiError } from '../../../lib/api/errors'
 
@@ -89,6 +90,7 @@ function issueEnds(error: ApiError, code: string): boolean {
 /** A failed read or write as a message key of `admin` (step-up is the dialog's, not a problem). */
 export function problemKey(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
+  if (issueEnds(error, MONEY_REACHES_FURTHER.code)) return 'user.held.moneyFurther'
   switch (error.kind) {
     case 'signed_out':
       return 'problem.signedOut'

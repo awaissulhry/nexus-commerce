@@ -48,7 +48,7 @@ import { partnerOrder, portalReader, type PortalReader } from '../../sales/porta
 import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
-import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
+import { dayOf, movesSaid, saidPromise, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
 import { customerStageOf, liveStagesOf } from './stage'
 import { GOODS_LINE_KINDS, hasProductionPart, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
@@ -313,8 +313,8 @@ async function listRowOf(read: ProductionRead, styles: Styles, order: BrandOrder
   const counts = shares(level, 'progress') && stage !== null ? countsOf((await progressFor(read.reader, order.id, lines, now)).shown.whole) : null
   const milestone = nextMilestoneOf({ level, stage: stage?.code ?? null, counts, gates: read.gates.get(order.id) ?? [], planned: read.planned.get(order.id) ?? null })
   const next = milestone.next
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  const promiseDate = saidPromise(order.status, order.promiseDate)
+  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
   return {
     id: order.id,
     customerRef: order.customerRef,
@@ -593,8 +593,8 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   // "1 line ahead" and "sewing not counted here" from the live facts, when they agree with the stage the customer reads.
   const live = facts?.farthest && stage && facts.farthest.stage === stage.code ? facts.farthest : null
   const seqOf = new Map(own.lines.map((line) => [line.id, line.seq]))
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  const promiseDate = saidPromise(order.status, order.promiseDate)
+  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
   // A section the level does not share is never read, and masked last before the answer leaves.
   const sections = maskByLevel(level, {
     progress: shares(level, 'progress') ? await progressSection(reader, order.id, own.lines, tenant.names, now) : null,
@@ -633,7 +633,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     holds: [...work.holds],
     urgency: inProduction ? urgencyOf(view, brandOrder) : null,
     problem: problemOf(view, order.id),
-    promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(movesSaid(order.status, tenant.history), (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     progress: sections.progress,
     gates: sections.gates,
     ...(departments ? { departments: departments.departments } : {}),

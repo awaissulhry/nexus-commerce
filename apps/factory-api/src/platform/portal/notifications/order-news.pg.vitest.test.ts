@@ -223,6 +223,26 @@ describe('T06: the portal says "confirmed" only for a confirmed order (B-TH-006,
     expect(h.ses.mails.slice(before).some((mail) => mail.to[0] === brandB.buyer)).toBe(false)
   })
 
+  it('a day the office writes or moves before our yes is no promise: no page, no answer, no bell and no mail holds it', async () => {
+    const before = h.ses.mails.length
+    const days: string[] = []
+    for (const promiseDate of ['2027-03-11', '2027-03-18']) {
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [waiting.id])
+      await ok('owner', 'PUT', `/sales/orders/${waiting.id}/promise`, { version, promiseDate, reason: 'Made-up: planning.' })
+      days.push(promiseDate)
+    }
+    await fanOutAll()
+    expect((await newsOf(ids.aBuyer, waiting.id)).map((row) => row.messageKey)).toEqual(['portal.order.received'])
+    expect(h.ses.mails.slice(before)).toEqual([])
+    freshGuard(h)
+    const buyer = await signedIn(brandA.buyer)
+    for (const url of [`/portal/sales-orders/${waiting.id}`, `/portal/sales-orders/${waiting.id}/shipments`, '/portal/sales-orders/sheet?chip=ALL', '/portal/production/board', '/portal/production']) {
+      const answer = await buyer.get(url)
+      expect(answer.status, url).toBe(200)
+      for (const day of days) expect(JSON.stringify(answer.body), url).not.toContain(day)
+    }
+  })
+
   it('the yes is the confirmed news, once, to the same people; a replay tells nobody again', async () => {
     await approve(waiting.id)
     expect(await statusOf(waiting.id)).toBe('CONFIRMED')

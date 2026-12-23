@@ -14,7 +14,8 @@ import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, ty
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf, type FloorDeviceWord } from '../lib/floor-offline/FloorOfflineLine'
 import { wordsForDevice } from './frame/device-words'
-import type { LocaleMessages } from '../lib/i18n/messages'
+import { useListsHere, WordListsLater } from '../lib/i18n/lists'
+import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
@@ -49,8 +50,10 @@ import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
+import { useNoNetworkPage } from './no-network/use-no-network-page'
 import { NumberLine } from './calls/view/NumberLine'
-import { TASK_ROUTES } from './tasks/routes'
+import { keepLanguage, languagesKept, phoneStore } from './languages-kept'
+import { FLOOR_NAMESPACES, FLOOR_SHARED_LISTS, STARTING_LISTS, TASK_ROUTES, TO_THE_OFFICE_LISTS } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
 import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
@@ -247,6 +250,8 @@ const DISPLAY = '/floor/display'
 const QUEUE_TIMER_MS = 20_000
 const UNAVAILABLE_RETRY_MS = 15_000
 
+const EVERY_FLOOR_LIST: readonly string[] = [...FLOOR_NAMESPACES, ...FLOOR_SHARED_LISTS]
+
 /** PLT-242: the browser keeps the tablet's data (persist), and the room left (estimate); unknown where it cannot say. */
 async function storageState(): Promise<{ persisted: boolean | null; freeMb: number | null }> {
   try {
@@ -261,7 +266,7 @@ async function storageState(): Promise<{ persisted: boolean | null; freeMb: numb
   }
 }
 
-export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVersion: string; catalogues: Readonly<Record<FloorLocale, LocaleMessages>>; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
+export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { appVersion: string; /** The language this browser was used in last (its cookie, read by the server): the first page brings the words of that one. */ usedIn?: FloorLocale | null; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
   // Fix round 21 Dec (FR-8, F4): why the server last ended the session (the last 401's own reason), for the sign-in screen's words.
   const lastEnd = useRef<'idle' | 'ended' | null>(null)
   // An own phone stays signed in for a whole shift: "do it anyway" asks its person's PIN, one window for every screen (own-phone/pin-gate).
@@ -308,7 +313,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
-  const [used, setUsed] = useState<FloorLocale | null>(null)
+  const [used, setUsed] = useState<FloorLocale | null>(usedIn)
   const [phoneSpeaks, setPhoneSpeaks] = useState<readonly string[]>([])
   const [chosen, setChosen] = useState<FloorLocale | null>(null)
   // A phone or tablet just set up: its screens speak the site's language at once, before the app reads the device again.
@@ -584,14 +589,30 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // owb-fl7 (pick J): Urdu only where the site's floor languages list it; its words are Urdu over English (`locale` = the base).
   const known = device ?? justSetUp
   const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
-  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
+  const starting = load.status === 'loading' && !me
+  const asked = starting && used ? used : me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
+  // Its words come once, before the floor starts, and stay for the time without a network. Another language (somebody else signs in, the picker): the
+  // screen keeps the one it has until the new words are here.
+  const lists = starting && !used ? STARTING_LISTS : FLOOR_NAMESPACES // a phone nobody used yet: its language is known in a moment
+  const here = useListsHere(asked, lists)
+  const said = useRef<{ readonly language: FloorLocale; readonly lists: readonly string[] }>({ language: asked, lists })
+  if (here) said.current = { language: asked, lists }
+  const { language: spoken, lists: spokenLists } = said.current
+  const started = useRef(false)
+  const starts = load.status === 'ready' && (here || started.current)
+  if (starts) started.current = true
+  // The words of the people before stay on the phone too (languages-kept.ts), brought when it is quiet.
+  const [heldFor, setHeldFor] = useState<readonly FloorLocale[]>([])
+  const own = me ? asked : null
+  useEffect(() => setHeldFor(own ? keepLanguage(phoneStore(), own) : languagesKept(phoneStore())), [own])
+  const others = heldFor.filter((language) => language !== spoken)
   const locale = baseLocaleOf(spoken)
   // "This phone" on a phone: from the device's own mode and kind; before it is known (the enrolment), a phone's narrow screen says it.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => setNarrow(window.matchMedia('(max-width: 599px)').matches), [])
   const word = floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null })
   const inHand: FloorDeviceWord = device === null && narrow ? 'phone' : word
-  const messages = useMemo(() => wordsForDevice(catalogues[spoken], spoken, inHand), [catalogues, spoken, inHand])
+  const messages = useMemo(() => wordsForDevice(messagesFor(spoken, spokenLists), spoken, inHand), [spoken, spokenLists, inHand])
   useEffect(() => {
     const html = document.documentElement
     html.lang = spoken
@@ -737,6 +758,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
+  // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
+  useNoNetworkPage({ ready: online && deviceKey !== null, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
@@ -964,9 +987,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
+          <WordListsLater languages={[spoken]} lists={FLOOR_SHARED_LISTS} />
+          {others.length > 0 ? <WordListsLater languages={others} lists={EVERY_FLOOR_LIST} /> : null}
+          <WordListsLater languages={[baseLocaleOf(isFloorLocale(known?.defaultLocale) ? known.defaultLocale : 'en')]} lists={TO_THE_OFFICE_LISTS} />
           <WindowHelpContext.Provider value={ABOUT_HELP.has(pathname) ? null : WindowHelpHere}>
             <EmergencyNumber number={siteNumber}>
-              {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+              {starts ? children : <Starting status={load.status === 'ready' ? 'loading' : load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
               <AlarmKeeper />
               <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
               <LeaveAsk />

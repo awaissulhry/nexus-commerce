@@ -313,7 +313,6 @@ export async function printChecksInCommand(
   // vid PR-17: no number series — no work order the print makes can be numbered (said once, not once per work order).
   const noSeries = groups.length > 0 && !(await hasSeries(tx, current.companyId, 'WORK_ORDER'))
   if (noSeries) refuse('WORK_ORDER_SERIES', WORK_ORDER_SERIES_WORDS)
-  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   const lineOf = new Map(lines.map((line) => [line.id, line]))
   // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no measurement profile is made all the same with a reason (MEASUREMENTS: its
   // measures in the order's files); the cell guard reads the code, so the press passes it before the draft is written. The preview's
@@ -380,6 +379,9 @@ export async function printChecksInCommand(
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
+  // Whose measures: every line this press starts, its work order prepared before or made now; and one whose work order could not be made.
+  const asked = new Set([...starting, ...groups.flatMap((group) => group.lines.map((line) => line.salesOrderLineId))])
+  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines.filter((line) => asked.has(line.id)))))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
   refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
   return { drafts, checks, refusals, divided }

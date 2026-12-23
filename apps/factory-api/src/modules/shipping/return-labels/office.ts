@@ -184,7 +184,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
   const linkUrl = auth.link('/l', token)
   for (const mail of result.mails) {
     const text = returnLabelMail({ locale: mail.locale, companyName: words.companyName, returnNumber: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, openUntil: result.openUntil }, linkUrl).body
-    await deliverLinkMail(processEmail(), systemCallerOf(request)(tenantId), mail.outboundId, text, words.user?.displayName ?? null, auth.clock)
+    await deliverLinkMail(processEmail(), systemCallerOf(request)(tenantId), mail.outboundId, { body: text, link: linkUrl }, words.user?.displayName ?? null, auth.clock)
   }
   return send ? null : linkUrl
 }

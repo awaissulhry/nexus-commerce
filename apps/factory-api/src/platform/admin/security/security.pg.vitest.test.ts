@@ -322,7 +322,7 @@ describe('All settings › Needs attention', () => {
     const none = await plain.get('/admin/security/attention')
     expect(none.status).toBe(200)
     expect(none.body.items).toEqual([])
-    expect(none.body.unread).toEqual(['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing'])
+    expect(none.body.unread).toEqual(['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing', 'moneyFurther'])
     // beta has no drill: its administrator is told.
     const betaOwner = await addUser(h, beta, { email: 'beta-owner@example.com', role: 'owner' })
     const betaBrowser = await signedIn('beta', betaOwner)
