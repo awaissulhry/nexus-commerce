@@ -179,6 +179,12 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 /* owb-ss4b, owb-ss-lm2c — "Place the scan code" (place/view/PlaceScanCodeView.tsx; prototype v2.css .qrp / .mk-qr / .qrgrid): the page big
    on a sunken ground beside a card (the size, the place, the quick places, the rule, who placed it); a narrow window stacks them. The
    code is a box with a border that follows the pointer (touch-action none) and the keys; its round corner resizes it. */
+/* on a phone the switch of the two pages has a line of its own: beside the title it left the title one word's room */
+@media (max-width: 719px) {
+  .nds-modal-h:has(> .nds-modal-h-actions .fw-place-kinds) { flex-wrap: wrap; }
+  .nds-modal-h:has(> .nds-modal-h-actions .fw-place-kinds) > .nds-modal-hl { flex-basis: 180px; }
+  .nds-modal-h:has(> .nds-modal-h-actions .fw-place-kinds) > .nds-modal-h-actions { order: 1; flex-basis: 100%; }
+}
 .fw-place-step { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .fw-place-step-n { font-size: var(--nds-font-size-sm); white-space: nowrap; }
 /* owr-s3-26 (look W2-O2; prototype v2.css:749 `.mbody.qrp{…background:var(--nds-surface-sunken)}`): the WHOLE body of Place the scan code
