@@ -34,7 +34,7 @@ export async function standAtWarehouse(caller: CommandCaller, idempotencyKey?: s
       return { sessionId }
     },
   )
-  // The open call of a person hurt goes with them: whoever comes runs here.
+  // The open call for a person hurt stays where that person is; it says that who called stands here now.
   await followPerson(caller, context)
   return { atWarehouse: true }
 }

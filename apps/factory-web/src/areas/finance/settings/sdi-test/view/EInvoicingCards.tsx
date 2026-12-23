@@ -11,7 +11,7 @@ import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Phrase, Tone } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
-import type { CompanyEInvoicing, CopyState, Readiness, SendCopy, SimulatedOutcome } from '../../../invoices/test-mode/api'
+import type { CompanyEInvoicing, CopyState, NotSentWord, Readiness, SendCopy, SimulatedOutcome } from '../../../invoices/test-mode/api'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../../invoices/test-mode/depth'
 import { answererOf, answerWords, goLiveConsequences, goLiveHeld, goLiveProblems, makeCopiesHeld, readinessWords } from '../../../invoices/test-mode/model'
 import '../../../_shared/finance.css'
@@ -35,8 +35,8 @@ export interface EInvoicingActions {
   onSimulate?: (outcome: SimulatedOutcome) => void
   onMakeCopies?: () => void
   onDays?: (days: number) => void
-  /** True: the company's accountant gives the invoices in. */
-  onWho?: (accountantSends: boolean) => void
+  /** True: the company's accountant gives the invoices in; and who gives in what is not at the tax office yet. */
+  onWho?: (accountantSends: boolean, notSent?: NotSentWord) => void
   onRetry?: () => void
   onDismissNotice?: () => void
 }
@@ -102,18 +102,42 @@ function WhoCard({ model, company, actions }: { model: EInvoicingModel; company:
   const s = useScopedT('finance')
   const accountant = company.accountantSends === true
   const may = company.can.switchRules
+  // What the app has not sent yet never vanishes by itself: a person says who gives it in.
+  const waiting = company.notSent && company.notSent.count > 0 ? company.notSent : null
+  const [asks, setAsks] = useState(false)
+  const asking = asks && !accountant && waiting !== null
   const pick = (next: boolean) => {
-    if (may && !model.busy && next !== accountant) actions?.onWho?.(next)
+    if (!may || model.busy) return
+    if (next && !accountant && waiting) return setAsks(true)
+    setAsks(false)
+    if (next !== accountant) actions?.onWho?.(next)
   }
+  const say = (who: NotSentWord['who']) => waiting && actions?.onWho?.(true, { who, count: waiting.count })
   return (
     <Card padded className="fw-fin-card">
       <h2 className="fw-fin-h2">{w('sdi.gives.title')}</h2>
       {accountant && model.notice && <Banner tone={model.notice.tone} title={w(model.notice.words.key, model.notice.words.params)} />}
       {accountant && model.problem && <Banner tone="danger" title={s(model.problem.key, model.problem.params)} />}
       <div className="fw-fin-stack-tight" role="radiogroup" aria-label={w('sdi.gives.title')}>
-        <RadioCard name="who-sends" value="app" checked={!accountant} selected={!accountant} disabled={!may || model.busy} onChange={() => pick(false)} title={w('sdi.gives.app')} description={w(company.connection.state === 'NONE' ? 'sdi.gives.appNotLinked' : 'sdi.gives.appSays')} />
-        <RadioCard name="who-sends" value="accountant" checked={accountant} selected={accountant} disabled={!may || model.busy} onChange={() => pick(true)} title={w('sdi.gives.accountant')} description={w('sdi.gives.accountantSays')} />
+        <RadioCard name="who-sends" value="app" checked={!accountant && !asking} selected={!accountant && !asking} disabled={!may || model.busy} onChange={() => pick(false)} title={w('sdi.gives.app')} description={w(company.connection.state === 'NONE' ? 'sdi.gives.appNotLinked' : 'sdi.gives.appSays')} />
+        <RadioCard name="who-sends" value="accountant" checked={accountant || asking} selected={accountant || asking} disabled={!may || model.busy} onChange={() => pick(true)} title={w('sdi.gives.accountant')} description={w('sdi.gives.accountantSays')} />
       </div>
+      {asking && waiting && (
+        <Banner tone="warning" title={w('sdi.gives.waiting', { count: waiting.count, numbers: `${waiting.numbers.join(', ')}${waiting.count > waiting.numbers.length ? ', …' : ''}` })}>
+          <p>{w('sdi.gives.waitingAsk')}</p>
+          <div className="fw-fin-actions">
+            <Button size="sm" variant="primary" disabled={model.busy} onClick={() => say('ACCOUNTANT')}>
+              {w('sdi.gives.waitingAccountant')}
+            </Button>
+            <Button size="sm" disabled={model.busy} onClick={() => say('APP')}>
+              {w('sdi.gives.waitingApp')}
+            </Button>
+            <Button size="sm" variant="quiet" disabled={model.busy} onClick={() => setAsks(false)}>
+              {w('sdi.gives.waitingCancel')}
+            </Button>
+          </div>
+        </Banner>
+      )}
       {!may && <p className="fw-fin-hint">{w('sdi.days.ask')}</p>}
     </Card>
   )

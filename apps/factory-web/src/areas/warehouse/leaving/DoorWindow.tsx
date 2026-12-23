@@ -21,7 +21,6 @@ import { useStepUp } from '../../quality/_shared/hooks'
 import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
-import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rules'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
 import { asksLaw, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PAPERS_NOT_ON_FILE, boxesToPrint, printerSays, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
@@ -283,11 +282,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       )
     if (line.way === 'PASS') return <OpenPoints key={code} kinds={[code as Parameters<typeof OpenPoints>[0]['kinds'][number]]} shipmentIds={line.of.map(({ item }) => item.id).filter((id) => id !== '')} />
     const ticked = draft.ticks[code] === true
-    return (
-      <StopAnswer key={code} done={line.way === 'TICK' ? ticked : line.done || draft.reason.trim().length >= OVERRIDE_REASON.min} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)} {...(line.way === 'TICK' ? { tick: { words: w(tickKeyOf(code)), checked: ticked, onTick: (yes: boolean) => setDraft((now) => ({ ...now, ticks: { ...now.ticks, [code]: yes } })) } } : {})}>
-        {code === PACK_POINTS_NOT_TICKED ? readyFor(line, ['door.pack.looked']) : null}
-      </StopAnswer>
-    )
+    return <StopAnswer key={code} done={line.way === 'TICK' ? ticked : line.done || draft.reason.trim().length >= OVERRIDE_REASON.min} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)} {...(line.way === 'TICK' ? { tick: { words: w(tickKeyOf(code)), checked: ticked, onTick: (yes: boolean) => setDraft((now) => ({ ...now, ticks: { ...now.ticks, [code]: yes } })) } } : {})} />
   }
 
   const why = asksWhy(items, draft)

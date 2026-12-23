@@ -145,9 +145,6 @@
       "yes": "I know that this paper is missing. It leaves all the same",
       "why": "Why does it leave without this paper?"
     },
-    "said": "You say: {words}. The history keeps it.",
-    "pack": {
-      "looked": "I looked: everything is in it"
-    }
+    "said": "You say: {words}. The history keeps it."
   }
 }

@@ -106,7 +106,8 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     const labels = await lineLabels(client, lines)
     const deposit = version.status === 'ACCEPTED' ? await depositOfVersion(client, version.id) : null
     const language = version.language === 'en' ? 'en' : 'it'
-    // Every number this page shows is the customer's own, the bank's reference too.
+    // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); every other
+    // number this page shows is the customer's own.
     const instructions = deposit ? await instructionsFor(client, deposit, language) : null
     // B-W2a-19: the deposit clause's days, as the sent PDF printed them (the version's payment terms).
     const terms = await client.quoteVersion.findUnique({ where: { id: version.id }, select: { paymentTermsId: true, priceListVersionId: true } })

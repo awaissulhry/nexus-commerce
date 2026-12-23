@@ -20,7 +20,7 @@ import { checklistAnswers } from './inspections'
  *   a batch style    a line says only how many: the garments whose packaging is answered are counted as leaving first (leavesUnpacked)
  */
 export async function packagingOpenOf(tx: CommandTx, shipmentId: string): Promise<CheckResult | null> {
-  const lines = await tx.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderSizeId: true, quantity: true, serials: { select: { bundleId: true } } } })
+  const lines = await tx.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderSizeId: true, serials: { select: { bundleId: true } } } })
   const cellIds = [...new Set(lines.map((line) => line.workOrderSizeId))]
   const releases = cellIds.length === 0 ? [] : await tx.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderId: true, workOrderSizeId: true, bundleId: true, quantity: true, inspection: { select: { checklist: true, decidedAt: true } }, reversals: { select: { quantity: true } } } })
   const left = releases.flatMap((release) => {
@@ -72,8 +72,7 @@ export async function packagingOpenOf(tx: CommandTx, shipmentId: string): Promis
     const lot = left.filter((release) => release.workOrderSizeId === cellId && release.bundleId === null).reduce((sum, release) => sum + release.garments, 0)
     const lotPacked = lot === 0 ? 0 : baskets.filter((basket) => basket.workOrderSizeId === cellId && !released.has(basket.id) && !openBaskets.has(basket.id)).reduce((sum, basket) => sum + basket.quantity, 0)
     const count = counts.get(cellId)!
-    const here = lines.filter((line) => line.workOrderSizeId === cellId).reduce((sum, line) => sum + line.quantity, 0)
-    return [{ label: cells.get(cellId) ?? '', garments: leavesUnpacked({ here, netReleased: count.released - count.reversed, open: own + Math.max(0, lot - lotPacked), onShipments: count.onShipments }) }]
+    return [{ label: cells.get(cellId) ?? '', garments: leavesUnpacked({ netReleased: count.released - count.reversed, open: own + Math.max(0, lot - lotPacked), onShipments: count.onShipments }) }]
   }).filter((cell) => cell.garments > 0)
   return asked.length === 0 ? null : packagingLeavesCheck(asked)
 }

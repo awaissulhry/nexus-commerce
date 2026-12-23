@@ -981,13 +981,13 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
       await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, [cell!.workOrderId])
       try {
         const before = await said()
-        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false }])
+        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false, measures: 'START_FIRST', nameLeftOut: false }])
         await replica(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'MEASUREMENTS', 'Made-up body sheet.pdf', 'application/pdf', 4000, $5, $6, $7, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), now() - interval '1 hour', now())`, [paper, A.tenant, cell!.companyId, cell!.lineId, createHash('sha256').update(paper).digest('hex'), store, `t/${A.tenant}/c/${cell!.companyId}/2026/${paper}`])
         // The sheet is there and nothing is printed yet: no paper.
-        expect((await said()).basket.toMeasure).toEqual({ paper: false })
+        expect((await said()).basket.toMeasure).toMatchObject({ paper: false })
         await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', $6::jsonb, '[]'::jsonb)`, [print, A.tenant, cell!.companyId, cell!.partyId, cell!.orderId, JSON.stringify([{ salesOrderLineId: cell!.lineId, page: 1 }])])
         const printed = await said()
-        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true }])
+        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true, measures: 'START_FIRST', nameLeftOut: false }])
         expect(JSON.stringify(printed)).not.toMatch(new RegExp(`body sheet|${paper}`))
       } finally {
         await replica('DELETE FROM "OrderPrint" WHERE id = $1', [print])
@@ -1312,6 +1312,184 @@ describe('owr-s5-24 step 9 (a) — `can.start` says what the START will do (W-93
 })
 
 // ---- owr-f1-wall2 (the floor file walls): a floor device completes only a file shared with ITS floor ------------------------------
+describe('the measures of a garment made to one person\'s measures: only for who has the basket in their hands, in Pattern or Cutting', () => {
+  const cut = idOf('production:WO-0001:operation:10')
+  const OPENED = 'production.baskets.measuresOpened'
+  const basket = { id: newId(), code: `MSR-BN-${run}`.toUpperCase() }
+  const record = newId()
+  const NUMBERS = /101\.5|64\.5|Testoni|TESTONI|one shoulder/
+  let cell = ''
+  let partyId = ''
+  let events = 0
+  const eventId = () => `msr-${run}-${String(++events).padStart(4, '0')}`
+  const send = (session: string) => app.inject({ method: 'POST', url: `/production/baskets/${basket.id}/measures`, headers: { 'x-test-session': session, 'idempotency-key': eventId() } })
+  const asked = async (session: string) => {
+    const answer = await send(session)
+    expect(answer.body).not.toMatch(/"measures"|kg/)
+    expect(answer.body).not.toMatch(NUMBERS)
+    return [answer.statusCode, (answer.json().error?.issues ?? [])[0]?.path ?? null]
+  }
+  const page = async (session = 'worker') => (await ok(session, 'GET', `/production/baskets/${basket.id}`)).basket as Json
+  const said = async () => (await page()).toMeasure.measures
+  const opened = () => admin<Json>('SELECT * FROM "AuditLog" WHERE "tenantId" = $1 AND action = $2', [A.tenant, OPENED])
+  const standIn = (number: number) => replica('UPDATE "FloorSession" SET "departmentId" = (SELECT id FROM "Department" WHERE "tenantId" = $2 AND number = $3), "stationId" = NULL WHERE id = $1', [A.phoneSession, A.tenant, number])
+  /** The same with one fact changed, and the fact as it was again. */
+  const while_ = async (change: string, back: string, check: () => Promise<void>) => {
+    await replica(change)
+    try {
+      await check()
+    } finally {
+      await replica(back)
+    }
+  }
+  const operationOfCut = async () => (await admin<{ id: string }>('SELECT coalesce(o."operationId", r."operationId")::text AS id FROM "WorkOrderOperation" o LEFT JOIN "RoutingOperation" r ON r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq" WHERE o.id = $1', [cut]))[0]!.id
+  /** The step asks a skill that nobody has, and does not ask it again. */
+  const askingSkill = (operationId: string): readonly [string, string] => {
+    const skill = newId()
+    return [`INSERT INTO "Skill" (id, "tenantId", code, name, kind, "operationId", "updatedAt") VALUES ('${skill}', '${A.tenant}', 'MSR-${skill}', 'Made-up cutting', 'OPERATION', '${operationId}', now())`, `DELETE FROM "Skill" WHERE id = '${skill}'`]
+  }
+  const timing = async (action: 'start' | 'pause') => {
+    const answer = await app.inject({ method: 'POST', url: `/production/terminal/${action}`, headers: { 'x-test-session': 'worker' }, payload: { clientScanId: eventId(), bundleId: basket.id, workOrderOperationId: cut } })
+    expect(answer.statusCode, answer.body).toBe(201)
+  }
+
+  beforeAll(async () => {
+    cell = (await admin<{ cell: string }>('SELECT "workOrderSizeId"::text AS cell FROM "Bundle" WHERE id = $1', [A.bundle1]))[0]!.cell
+    await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now())`, [basket.id, A.tenant, A.siteA1, A.wo1, cell, basket.code])
+    const values = { sleeve: { value: '64.5', unit: 'cm' }, chest: { value: '101.5', unit: 'cm' }, height: { value: '181', unit: 'cm' }, weight: { value: '82', unit: 'kg' }, shoe: { value: '43', unit: 'EU' } }
+    const [line] = await admin<{ partyId: string; companyId: string; orderId: string; lineId: string }>('SELECT o."partyId"::text AS "partyId", o."companyId"::text AS "companyId", o.id::text AS "orderId", l.id::text AS "lineId" FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE c.id = $1', [cell])
+    partyId = line!.partyId
+    await replica(
+      `INSERT INTO "MeasurementProfile" (id, "tenantId", "partyId", "riderName", "garmentType", revision, measurements, "fitNotes", "internalNote", "takenAt", "takenBy", "privacyNoticeRef", "privacyNoticeAt", "createdById")
+       VALUES ($1, $2, $3, 'Orlando Testoni', 'JACKET', 77, $4::jsonb, 'Made-up: one shoulder is lower', 'Made-up: for the office only', now(), 'Made-up Fitter', 'made-up-notice', now(), $5)`,
+      [record, A.tenant, partyId, JSON.stringify(values), idOf('actor')],
+    )
+    await replica('UPDATE "WorkOrderSize" SET "measurementProfileId" = $2 WHERE id = $1', [cell, record])
+    // Columns of the customer: one says who it is for, one what to do, and one is chosen from a list that has the same word in it.
+    for (const [index, [name, words, choices]] of ([['Who', 'For TESTONI, race of May', []], ['Zips', 'Red ones, please', []], ['Leather', 'Blue Testoni', ['Blue Testoni', 'Black']]] as const).entries()) {
+      const column = newId()
+      await admin(`INSERT INTO "PartyLineColumn" (id, "tenantId", "partyId", name, kind, choices, seq) VALUES ($1, $2, $3, $4, $5::"OrderLineColumnKind", $6, $7)`, [column, A.tenant, partyId, `${name} ${run}`, choices.length > 0 ? 'CHOICE' : 'TEXT', choices, 940 + index])
+      await admin(`INSERT INTO "OrderLineColumnUse" (id, "tenantId", "companyId", "partyId", "salesOrderId", "columnId", seq) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [newId(), A.tenant, line!.companyId, partyId, line!.orderId, column, 940 + index])
+      await admin(`INSERT INTO "OrderLineOwnValue" (id, "tenantId", "partyId", "columnId", "salesOrderLineId", "valueText") VALUES ($1, $2, $3, $4, $5, $6)`, [newId(), A.tenant, partyId, column, line!.lineId, words])
+    }
+    await standIn(2)
+    // What the cases before left running is over: one person works on one basket.
+    await replica(`UPDATE "OperationScan" SET "serverTime" = "serverTime" - interval '60 days', "deviceTime" = "deviceTime" - interval '60 days' WHERE "workerId" = $1 AND kind IN ('START', 'RESUME', 'PAUSE')`, [A.operator])
+  })
+  afterAll(async () => {
+    await replica('UPDATE "WorkOrderSize" SET "measurementProfileId" = NULL WHERE id = $1', [cell])
+    await replica('DELETE FROM "MeasurementProfile" WHERE id = $1', [record])
+    await replica(`UPDATE "OrderLineColumnUse" SET seq = seq + 1000 WHERE seq IN (940, 941, 942)`)
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+  })
+
+  it('lying there is not in their hands: the page says to start it first, and nothing opens or is written down', async () => {
+    expect(await said()).toBe('START_FIRST')
+    expect(await asked('worker')).toEqual([409, 'refusal/NOT_STARTED'])
+    // Nobody is told to start a basket whose measures would not open for them then.
+    await while_(...askingSkill(await operationOfCut()), async () => expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/NO_SKILL'], null]))
+    expect(await opened()).toEqual([])
+  })
+
+  it('started by this person: the points of the garment and the height, nothing else; one line in the log for each answer, without a number', async () => {
+    await timing('start')
+    expect(await said()).toBe('OPEN')
+    const answer = await send('worker')
+    expect(answer.statusCode, answer.body).toBe(200)
+    expect(answer.json()).toEqual({
+      bundleId: basket.id,
+      code: basket.code,
+      confirmed: false,
+      measures: [{ code: 'chest', name: 'Chest', value: '101.5', unit: 'cm' }, { code: 'sleeve', name: 'Sleeve', value: '64.5', unit: 'cm' }, { code: 'height', name: null, value: '181', unit: 'cm' }],
+    })
+    await while_(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED' WHERE id = '${record}'`, `UPDATE "MeasurementProfile" SET "reviewStatus" = 'WAITING' WHERE id = '${record}'`, async () => {
+      expect((await send('worker')).json().confirmed).toBe(true)
+    })
+    const lines = await opened()
+    expect(lines).toEqual([expect.objectContaining({ recordType: 'MeasurementProfile', recordId: record }), expect.objectContaining({ recordId: record })])
+    expect(JSON.stringify(lines)).toContain(basket.id)
+    const kept = await admin<Json>('SELECT * FROM "IdempotencyReceipt" WHERE "tenantId" = $1', [A.tenant])
+    expect(kept.length).toBeGreaterThan(0)
+    for (const text of [JSON.stringify(lines), JSON.stringify(kept)]) expect(text).not.toMatch(NUMBERS)
+  })
+
+  it('no page of the floor says whose they are: not the name in the customer\'s words, nor the code of a private person; the office reads both', async () => {
+    const texts = (of: Json) => (of.ownColumns as Json[]).map((fact) => fact.value)
+    expect(texts(await page())).toContain('Red ones, please')
+    // The wish stays; only the name goes, and the page says that it did.
+    expect((await page()).ownColumns).toContainEqual(expect.objectContaining({ value: 'For …, race of May', nameLeftOut: true }))
+    expect((await page()).toMeasure.nameLeftOut).toBe(true)
+    expect(texts(await page()).join()).not.toMatch(/TESTONI/)
+    // What was chosen from a list is nobody's name.
+    expect(texts(await page())).toContain('Blue Testoni')
+    expect(texts(await page('manager')).join()).toContain('TESTONI')
+    for (const url of [`/production/baskets/${basket.id}`, `/production/baskets/${basket.id}/design`, '/production/baskets/home']) expect((await call('worker', 'GET', url)).body.replaceAll('Blue Testoni', '')).not.toMatch(NUMBERS)
+    const code = (await page()).customerCode
+    expect(code).not.toBe('')
+    const [party] = await admin<{ kind: string }>('SELECT kind::text AS kind FROM "Party" WHERE id = $1', [partyId])
+    await while_(`UPDATE "Party" SET kind = 'PERSON' WHERE id = '${partyId}'`, `UPDATE "Party" SET kind = '${party!.kind}' WHERE id = '${partyId}'`, async () => {
+      expect([(await page()).customerCode, (await page('manager')).customerCode]).toEqual(['', code])
+      const home = await ok('worker', 'GET', '/production/baskets/home')
+      expect([...home.here, ...home.given, ...home.comingNext].filter((row: Json) => row.bundleId === basket.id).map((row: Json) => row.customerCode)).toContain('')
+    })
+  })
+
+  it('not for anybody else, while this person has it: the team leader, another department, another site, another customer, the office', async () => {
+    const before = (await opened()).length
+    expect((await asked('lead'))[0]).toBe(409)
+    expect(await asked('otherSite')).toEqual([404, null])
+    expect(await asked('otherCustomerFloor')).toEqual([404, null])
+    expect((await asked('manager'))[0]).toBe(403)
+    // Pattern (1) and Cutting are two departments: the measures open where the basket is.
+    for (const number of [4, 1]) {
+      await standIn(number)
+      expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/OTHER_DEPARTMENT'], null])
+    }
+    await standIn(2)
+    expect((await opened()).length).toBe(before)
+  })
+
+  it('only work that may be worked on: an order on hold or cancelled and a voided basket are closed', async () => {
+    for (const status of ['ON_HOLD', 'CANCELLED']) {
+      await while_(`UPDATE "WorkOrder" SET status = '${status}' WHERE id = '${A.wo1}'`, `UPDATE "WorkOrder" SET status = 'IN_PROGRESS' WHERE id = '${A.wo1}'`, async () => expect((await asked('worker'))[0]).toBeGreaterThanOrEqual(404))
+    }
+    await while_(`UPDATE "Bundle" SET status = 'VOID' WHERE id = '${basket.id}'`, `UPDATE "Bundle" SET status = 'ACTIVE' WHERE id = '${basket.id}'`, async () => expect((await asked('worker'))[0]).toBeGreaterThanOrEqual(404))
+    expect((await send('worker')).statusCode).toBe(200)
+  })
+
+  it('a step that asks a skill: a person without it reads the paper, also at a site where a missing skill only warns', async () => {
+    await while_(...askingSkill(await operationOfCut()), async () => expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/NO_SKILL'], null]))
+    expect(await said()).toBe('OPEN')
+  })
+
+  it('a restricted order: only who was given the basket by name; a sheet that came as a file stays on paper', async () => {
+    const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cell])
+    await while_(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = '${order!.id}'`, `UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = '${order!.id}'`, async () => expect((await asked('worker'))[0]).toBe(403))
+    await while_(`UPDATE "WorkOrderSize" SET "measurementProfileId" = NULL WHERE id = '${cell}'`, `UPDATE "WorkOrderSize" SET "measurementProfileId" = '${record}' WHERE id = '${cell}'`, async () => {
+      expect(await asked('worker')).toEqual([409, 'refusal/NOT_TO_MEASURE'])
+      await while_(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = '${A.wo1}'`, `UPDATE "WorkOrder" SET kind = 'SIZE_GRID' WHERE id = '${A.wo1}'`, async () => expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/ON_PAPER'], null]))
+    })
+  })
+
+  it('paused: open for the rest of that day, and closed on the next one', async () => {
+    await timing('pause')
+    expect(await said()).toBe('OPEN')
+    const older = (days: number) => `UPDATE "OperationScan" SET "serverTime" = "serverTime" - interval '${days} days', "deviceTime" = "deviceTime" - interval '${days} days' WHERE "bundleId" = '${basket.id}'`
+    await while_(older(2), older(-2), async () => expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/NOT_STARTED'], 'START_FIRST']))
+  })
+
+  it('reported: the basket went on to be sewn, and its measures are closed again', async () => {
+    const id = eventId()
+    const done = await app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': 'worker', 'idempotency-key': id }, payload: { code: basket.code, good: 1, clientScanId: id, workOrderOperationId: cut } })
+    expect(done.statusCode, done.body).toBe(201)
+    expect([await asked('worker'), await said()]).toEqual([[409, 'refusal/OTHER_WORK'], null])
+    // Where no number opens the customer's words are read as they were typed: a name can belong on the garment.
+    const sewing = await page()
+    expect(sewing.ownColumns).toContainEqual(expect.objectContaining({ value: 'For TESTONI, race of May' }))
+    expect(JSON.stringify(sewing)).not.toContain('nameLeftOut":true')
+  })
+})
+
 /**
  * Before: POST /production/floor-notes/work-orders/:workOrderId/files/:fileId/complete and POST /production/baskets/:bundleId/checklist/
  * :stepCode/photo/:fileId/complete looked the file up by id, the work order and PHOTO only, through the site's SYSTEM uploader, and

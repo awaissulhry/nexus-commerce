@@ -51,6 +51,21 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(draw('start-customer')).toContain('/w/DEMO/sales/orders?new=1&amp;party=')
   })
 
+  it('the first word makes the draft: the page stays on its lines, also before the address says so', () => {
+    const screen = designScreen as unknown as DesignScreen<(locale: 'en') => { readonly start: unknown }>
+    const model = (id: string) => screen.cases.find((item) => item.id === id)!.model('en')
+    const picture = { read: async () => ({ small: null, large: null }), save: null, choices: [] }
+    const at = (start: unknown) => {
+      const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(screen.view, { model: () => ({ ...model('draft-sales'), picture, start }) })))
+      return /<a[^>]*aria-current="page"[^>]*>/.exec(html)?.[0] ?? ''
+    }
+    expect(at(model('start').start)).toContain('tab=lines')
+    // Opened again from a list, with nothing in its address: the Overview.
+    expect(at(null)).toContain('draft=')
+    expect(at(null)).not.toContain('tab=lines')
+    expect(src('./OfficeDraftPage.tsx')).toContain('&tab=lines`, { scroll: false })\n        return next')
+  })
+
   it('a reader without orders.manage reads only: Confirm and Make style draft held with why', () => {
     const html = draw('read-only')
     expect(html).toContain(td('en')('save.readonly'))

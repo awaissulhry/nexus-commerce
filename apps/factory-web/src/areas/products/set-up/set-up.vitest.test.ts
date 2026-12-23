@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { leftKeys, render, textOf } from '../../../lib/record-thread/parts/testing'
@@ -106,5 +107,9 @@ describe('the page', () => {
     expect(list).toContain('Demo race suit')
     expect(list).toContain('Take it off')
     expect(says(designScreen.cases.find((one) => one.id === 'new-list')!.model)).not.toContain('Take it off')
+  })
+
+  it('the ready routes are asked only by who may read them: no refused read behind the page of Sales', () => {
+    expect(readFileSync(new URL('./SetUpPage.tsx', import.meta.url), 'utf8')).toMatch(/const seesRoutes = session\.permissions\.includes\('product\.routing\.view'\)[\s\S]+if \(seesRoutes\) readTemplates\(api\)/)
   })
 })

@@ -36,7 +36,7 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
     ? []
     : await db.depositRequest.findMany({
         where: { companyId, status: 'OPEN', ...(only.depositRequestIds ? { id: { in: [...only.depositRequestIds] } } : {}) },
-        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, order: { select: { number: true, customerRef: true } } },
+        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, order: { select: { number: true, customerRef: true } }, quoteVersion: { select: { quote: { select: { number: true } } } } },
       })
   const requestIds = requests.map((request) => request.id)
   const paidRequests = await paidOnDeposits(db, requestIds)
@@ -56,6 +56,7 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
       partyId: request.partyId,
       number: request.order?.number ?? null,
       code: depositCode(request.id),
+      quoteNumber: request.quoteVersion?.quote.number ?? null,
       ownNumber: request.order?.customerRef?.trim() || null,
       currency: request.currency,
       open: openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0),

@@ -9,10 +9,14 @@ import { useT } from '../../../lib/i18n/provider'
 
 const REST_MS = CALL_LIMITS.anotherPressMs + 1_000
 
-/** Another person is hurt: a call of its own. It rests a moment after the last call, which would take the press for its second tap, and says why. */
-export function AnotherPerson({ sentAt, onPress }: { readonly sentAt: string; readonly onPress: () => void }) {
+/**
+ * Another person is hurt: a call of its own. It rests a moment after the last call, which would take the press for its second tap, and says why.
+ * `waits`: the last call waits on this device for a network; this one is kept beside it.
+ */
+export function AnotherPerson({ sentAt, waits = false, onPress }: { readonly sentAt: string; readonly waits?: boolean; readonly onPress: () => void }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
+  const why = waits ? 'notSent.rests' : 'alone.rests'
   const left = () => Math.min(REST_MS, Date.parse(sentAt) + REST_MS - Date.now())
   const [rests, setRests] = useState(() => left() > 0)
   useEffect(() => {
@@ -24,10 +28,10 @@ export function AnotherPerson({ sentAt, onPress }: { readonly sentAt: string; re
   }, [sentAt])
   return (
     <>
-      <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={rests ? t('alone.rests') : null} onClick={onPress}>
+      <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={rests ? t(why) : null} onClick={onPress}>
         {fw('alone.another')}
       </FloorButton>
-      {rests ? <p className="fw-call-state">{fw('alone.rests')}</p> : null}
+      {rests ? <p className="fw-call-state">{fw(why)}</p> : null}
     </>
   )
 }

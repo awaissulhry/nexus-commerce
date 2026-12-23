@@ -14,8 +14,10 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { ownAccount } from '../../invoicing/terms'
 import { suggestionHandlers } from '../matching/suggest'
 
 /**
@@ -75,6 +77,12 @@ async function refused(session: string, method: 'GET' | 'POST' | 'PUT', url: str
 const insertSql = (table: string, row: Record<string, unknown>): [string, string] => {
   const columns = Object.keys(row).map((column) => `"${column}"`).join(', ')
   return [`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, JSON.stringify(row)]
+}
+
+let owner: { browser: Browser; secret: string; name: string }
+const asOwner = async (url: string, payload: unknown): Promise<{ status: number; body: Json }> => {
+  const answer = await owner.browser.send('POST', url, payload, { headers: { 'idempotency-key': `w2b393-${++keys}-${newId()}` } })
+  return { status: answer.status, body: answer.body as Json }
 }
 
 const TODAY = businessDate(new Date())
@@ -138,6 +146,13 @@ beforeAll(async () => {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
   )
+  await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: A.actor }))
+  const slug = (await admin<{ slug: string }>('SELECT slug FROM "Tenant" WHERE id = $1', [A.tenant]))[0]!.slug
+  const user = await addUser(h, { id: A.tenant, slug } as TestTenant, { email: `owner-${newId().slice(-6)}@example.test`, role: 'owner' })
+  const browser = new Browser(h.app)
+  const signed = await browser.signIn(slug, user.email, user.password)
+  if (signed.body.status !== 'signed_in') throw new Error(`owner sign-in: ${signed.status} ${JSON.stringify(signed.body)}`)
+  owner = { browser, secret: await enrolTotp(h, browser), name: (await admin<{ displayName: string }>('SELECT "displayName" FROM "User" WHERE id = $1', [user.id]))[0]!.displayName }
   accountIban = (await admin<{ iban: string }>('SELECT iban FROM "BankAccount" WHERE id = $1', [bank.bankAccountIds.companyA]))[0]!.iban
   invoice1 = await issuedInvoice(100000)
   invoice2 = await issuedInvoice(24590)
@@ -203,7 +218,7 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     expect((await refused('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: sheet }, 409)).issues[0].path).toBe('import/ACCOUNT_NEEDED')
   })
 
-  it('the first file from an account asks once if it is ours; the yes makes the account from what the file says; two at once make one', async () => {
+  it('the first file of an account asks if it is ours: the yes is for who may change the company’s account, with a fresh code; two at once make one', async () => {
     const camt = (iban: string, reference: string, said = '') =>
       `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>${reference}</MsgId></GrpHdr><Stmt><Id>${reference}</Id><Acct><Id><IBAN>${iban}</IBAN></Id><Ccy>EUR</Ccy>${said}</Acct><Ntry><Amt Ccy="EUR">21.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${YESTERDAY}</Dt></BookgDt><AcctSvcrRef>${reference}</AcctSvcrRef></Ntry></Stmt></BkToCstmrStmt></Document>`
     const accounts = (iban: string) => admin(`SELECT id, holder, "bankName", bic, currency, active FROM "BankAccount" WHERE "companyId" = $1 AND iban = $2`, [A.company, iban])
@@ -211,9 +226,24 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     const fileId = await upload('first.xml', camt(iban, 'CAMT-FIRST-1', '<Ownr><Nm>Made-up Tannery Ltd</Nm></Ownr><Svcr><FinInstnId><BIC>WESTGB22</BIC><Nm>Made-up Bank</Nm></FinInstnId></Svcr>'))
     const run = await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId })
     expect(run).toMatchObject({ account: { id: null, iban }, asks: { iban, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22' }, counts: { new: 1 } })
-    expect((await refused('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1 }, 409)).issues[0].path).toBe('import/ACCOUNT_TO_CONFIRM')
+    // Customers may be asked to pay to an account of the company: the right to import does not make one, and it is said whom to ask.
+    expect(run.asks.mayAdd).toBe(false)
+    expect(run.asks.who).toContain(owner.name)
+    expect((await refused('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban }, 403)).issues[0].path).toBe('import/ACCOUNT_NOT_YOURS_TO_ADD')
     expect(await accounts(iban)).toEqual([])
-    const imported = await ok('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban }, 201)
+    const ours = async () => (await callerFor(h.database, systemContext(A.tenant, newId())).withClient((db) => ownAccount(db, A.company, iban)))
+    expect(await ours()).toBe(false)
+    expect((await asOwner('/payments/bank/statements/dry-run', { fileId })).body.asks).toMatchObject({ mayAdd: true, who: [] })
+    const unsaid = await asOwner('/payments/bank/statements', { fileId, expectNew: 1 })
+    expect([unsaid.status, unsaid.body.error.issues[0].path]).toEqual([409, 'import/ACCOUNT_TO_CONFIRM'])
+    const noCode = await asOwner('/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban })
+    expect([noCode.status, noCode.body.error.issues.map((issue: Json) => issue.path)]).toEqual([403, ['stepUp']])
+    expect(await accounts(iban)).toEqual([])
+    await stepUp(h, owner.browser, owner.secret)
+    const done = await asOwner('/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban })
+    expect(done.status, JSON.stringify(done.body)).toBe(201)
+    const imported = done.body
+    expect(await ours()).toBe(true)
     const [made] = await accounts(iban)
     expect(made).toMatchObject({ id: imported.account.id, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22', currency: 'EUR', active: true })
     expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [made!.id]))[0]!.n).toBe(1)
@@ -222,9 +252,17 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     // Two people with a first file of the same account in the same moment.
     const other = 'DE89370400440532013000'
     const files = [await upload('a.xml', camt(other, 'CAMT-FIRST-3')), await upload('b.xml', camt(other, 'CAMT-FIRST-4'))]
-    const answers = await Promise.all(files.map((id) => call('finance', 'POST', '/payments/bank/statements', { fileId: id, ourAccount: other })))
-    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409])
-    expect(await accounts(other)).toHaveLength(1)
+    const answers = await Promise.all(files.map((id) => asOwner('/payments/bank/statements', { fileId: id, ourAccount: other })))
+    // Who is second reads the file again, or finds the account made already and goes in without a question: one account, made once.
+    expect(answers.map((answer) => (answer.status === 409 ? answer.body.error.issues[0].path : answer.status)).sort()).toEqual([201, expect.toBeOneOf([201, 'import/CHANGED_SINCE_DRY_RUN'])])
+    const both = await accounts(other)
+    expect(both).toHaveLength(1)
+    expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [both[0]!.id]))[0]!.n).toBe(1)
+    // The account of another company of the factory is never made one of this company, whoever presses.
+    const [sister] = await admin<{ iban: string }>(`SELECT iban FROM "BankAccount" WHERE "tenantId" = $1 AND "companyId" <> $2 LIMIT 1`, [A.tenant, A.company])
+    const theirs = await upload('sister.xml', camt(sister!.iban, 'CAMT-FIRST-5'))
+    const wrong = await asOwner('/payments/bank/statements/dry-run', { fileId: theirs })
+    expect([wrong.status, wrong.body.error.issues[0].path]).toEqual([409, 'import/ACCOUNT_OF_ANOTHER_COMPANY'])
   })
 
   it('refusals: importing needs payments.bank.import; amounts travel only with the price grain', async () => {

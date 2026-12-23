@@ -12,7 +12,8 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { bounceTaskDone } from '../delivery-status/tasks'
 import { officeAmong } from '../mailbox/returned'
-import { movedOf, notTrueAnyMore, placesOf, RETURNED_AT, sentAnew, withMoved, type MovedAddress } from '../mailbox/still-true'
+import { wrongAddressesOf } from '../mailbox/came-back'
+import { movedOf, notTrueAnyMore, sentAnew, withMoved, type MovedAddress } from '../mailbox/still-true'
 import { suppress } from '../notifications'
 import { sendEmail, sendingIdentity, suppressedAmong } from '../outbound'
 import { everyCustomerActor } from './log'
@@ -46,15 +47,6 @@ const sameAddresses = (seen: readonly string[], now: readonly string[]): boolean
 }
 
 type CameBackRow = Pick<Prisma.EmailOutboundGetPayload<{ select: typeof ROW }>, 'id' | 'status' | 'messageId' | 'threadId' | 'recordType' | 'recordId' | 'to' | 'cc' | 'bcc' | 'queuedAt'>
-
-/** The addresses of a mail that came back which the letter called wrong. (A mail domain's service blocks them itself: then the block says it.) */
-async function wrongAddressesOf(db: FactoryClient | Prisma.TransactionClient, row: Pick<CameBackRow, 'id' | 'to' | 'cc' | 'bcc'>): Promise<ReadonlySet<string>> {
-  const places = placesOf(row)
-  const said = (await db.auditLog.findMany({ where: { recordType: 'EmailOutbound', recordId: row.id, action: RETURNED_AT }, select: { after: true } })).flatMap((entry) => (entry.after as { at?: string[] } | null)?.at ?? [])
-  if (said.length > 0) return new Set(places.filter((place) => said.includes(place.at)).map((place) => place.address))
-  const blocked = await db.suppression.findMany({ where: { address: { in: places.map((place) => place.address) }, reason: 'BOUNCE' }, select: { address: true } })
-  return new Set(blocked.map((entry) => entry.address))
-}
 
 /** What "Block this address" would block: wrong, not blocked yet, and nobody of our own office. */
 export async function toBlock(db: FactoryClient | Prisma.TransactionClient, row: Pick<CameBackRow, 'id' | 'status' | 'to' | 'cc' | 'bcc'>): Promise<readonly string[]> {

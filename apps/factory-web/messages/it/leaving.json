@@ -145,9 +145,6 @@
       "yes": "So che manca questo documento. Parte lo stesso",
       "why": "Perché parte senza questo documento?"
     },
-    "said": "Dici: {words}. Resta nella cronologia.",
-    "pack": {
-      "looked": "Ho guardato: c’è tutto"
-    }
+    "said": "Dici: {words}. Resta nella cronologia."
   }
 }

@@ -6,7 +6,7 @@ import { CheckCheck, Download, FileUp, ListFilter, MoreHorizontal, X } from 'luc
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Pill, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
+import { AsOf, Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -14,6 +14,7 @@ import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
+import type { StepUpState } from '../../_shared/hooks'
 import { dayInstant, money } from '../../_shared/model'
 import type { BankLine, BankStatement, LineCounts } from '../api'
 import { BANK_BAR, BANK_NAMESPACES, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
@@ -55,6 +56,8 @@ export interface BankModel {
   readonly choose: ChooseModel | null
   readonly reverse: ReverseModel | null
   readonly importing: ImportModel | null
+  /** The fresh code the yes to a new account asks. */
+  readonly stepUp?: StepUpState
   readonly figures: FiguresModel
   /** Design cases: the rows chosen, the row focused, the keys panel open, the keys dialog open. */
   readonly selected?: readonly string[]
@@ -78,6 +81,8 @@ export interface BankActions {
   choose?: ChooseActions
   reverse?: ReverseActions
   importing?: ImportActions
+  onStepUpSubmit?: (code: string) => void
+  onStepUpCancel?: () => void
   figures?: FiguresActions
 }
 
@@ -101,6 +106,7 @@ export function BankView({ model, actions, top }: { model: BankModel; actions?: 
 
 function BankPage({ model, actions, top }: { model: BankModel; actions?: BankActions; top?: ReactNode }) {
   const t = useT('finance-bank')
+  const f = useT('finance')
   const lists = useT('lists')
   const locale = useLocale()
   const [selectedOwn, setSelected] = useState<string[]>([])
@@ -387,6 +393,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
       <FiguresSection model={model.figures} prefix={model.prefix} today={model.today} actions={actions?.figures} />
 
       {model.importing && <ImportDialog model={model.importing} can={can} actions={actions?.importing} />}
+      {model.stepUp && <StepUpModal open={model.stepUp.open} title={f('stepUp.title')} sentence={model.stepUp.sentence ? f(model.stepUp.sentence) : ''} busy={model.stepUp.busy} error={model.stepUp.problem ? f(model.stepUp.problem) : null} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onClose={() => actions?.onStepUpCancel?.()} confirmLabel={f('stepUp.confirm')} />}
       {model.choose && <ChooseDialog model={model.choose} can={can} actions={actions?.choose} />}
       {model.reverse && <ReverseDialog model={model.reverse} prefix={model.prefix} actions={actions?.reverse} />}
       {model.review && <AcceptAllReview model={model.review} price={can.price} actions={actions?.review} />}

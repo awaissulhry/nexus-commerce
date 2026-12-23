@@ -65,7 +65,7 @@ export const whatView = (facts: TargetFacts, locale: OnlineLocale) => ({
   id: facts.id,
   label: facts.label[locale],
   number: facts.number,
-  // The customer's own numbers ("#12", "#3"), as in the bank's reference; never the office's.
+  // The customer's own numbers ("#12", "#3"): the office's SO-/QT- stay in the bank reference (bankTransferOf) only.
   orderNumber: facts.ownOrder,
   quoteDocument: facts.ownQuote,
   issueDate: facts.issueDate,

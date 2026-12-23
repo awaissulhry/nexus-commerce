@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { basketsOfLook, hadLabels, unlookedHere, unlookedOn, type CheckedRelease, type LookedEntry, type LookFacts, type ShipmentGarments } from './looks'
-import type { LabelTally, Leaving } from './owed'
+import { basketsOfLook, hadLabels, toLookOn, unlookedHere, unlookedOn, type CheckedRelease, type LookedEntry, type LookFacts, type ShipmentGarments } from './looks'
+import { releasedAsTheyLeft, standingOf, type LabelEvent, type LabelTally, type Leaving } from './owed'
 
 const of = (basketId: string | null, at: number, quantity: number) => ({ at, quantity, basketId })
 const released = (basketId: string | null, at: number, quantity: number, looked = false): CheckedRelease => ({ ...of(basketId, at, quantity), looked })
@@ -48,6 +48,35 @@ describe('a person looks at every label once', () => {
     expect(door(basket, box('s1', { A: 6 }))).toBe(6)
     const pressed = facts({ ...basket, entries: [looked('A', 20, 6, 's1')] })
     expect([door(pressed, box('s1', { A: 6 })), door(pressed, box('s2', { A: 4 }), parts(box('s1', { A: 6 }), 90)), unlookedHere(pressed).lacks('A')]).toEqual([0, 4, 4])
+  })
+
+  it('a second press for the same box is of the baskets that the first one was not of; and of no label that is not there', () => {
+    const base = facts({ released: [released('A', 10, 10), released('B', 11, 4)] })
+    const [one, two] = [box('s1', { B: 4, A: 6 }), box('s2', { A: 4 })]
+    const look = (given: LookFacts, log: readonly LabelEvent[], shipment: ShipmentGarments) => {
+      const stand = standingOf({ tally: { log, again: [], failed: [], then: 0, splits: [] }, released: releasedAsTheyLeft(given.released, parts(shipment)), leavings: [] })
+      const owed = [...shipment.boxes].reduce((sum, [basketId, garments]) => sum + Math.min(garments, stand.lacks(basketId)), 0)
+      const { count, baskets } = toLookOn(given, shipment, parts(shipment), { ...stand, owed })
+      return basketsOfLook(count, baskets)
+    }
+    const labels = [of('A', 9, 10)]
+    expect(look(base, labels, one)).toEqual([{ basketId: 'A', quantity: 6 }])
+    const pressed = facts({ ...base, entries: [looked('A', 20, 6, 's1')] })
+    expect(look(pressed, labels, one)).toEqual([])
+    // The labels of the other basket came since.
+    const all = [...labels, { ...of('B', 25, 4), shipmentId: 's1' }]
+    expect(look(pressed, all, one)).toEqual([{ basketId: 'B', quantity: 4 }])
+    const twice = facts({ ...pressed, entries: [...pressed.entries, looked('B', 30, 4, 's1')] })
+    expect([look(twice, all, one), look(twice, all, two), unlookedHere(twice).here]).toEqual([[], [{ basketId: 'A', quantity: 4 }], 4])
+  })
+
+  it('a word that leaves nothing to look at, said of one box, is of that box alone', () => {
+    const base = { released: [released('A', 10, 10)] }
+    const word = facts({ ...base, settled: [{ ...of('A', 20, 6), shipmentId: 's1' }] })
+    expect([door(word, box('s1', { A: 6 })), door(word, box('s2', { A: 4 })), unlookedHere(word).here]).toEqual([0, 4, 4])
+    // Said when it lay in our warehouse.
+    const leavings = [out(15, 6, 'A', 's1')]
+    expect([door(facts({ ...word, leavings }), box('s1', { A: 6 }, 0, true)), unlookedHere(facts({ ...word, leavings })).lacks('A')]).toEqual([0, 4])
   })
 
   it('garments that leave before their release are asked for the look too', () => {

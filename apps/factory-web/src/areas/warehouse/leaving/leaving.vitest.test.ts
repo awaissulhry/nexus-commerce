@@ -272,11 +272,11 @@ describe('the boxes a press at the door prints', () => {
 })
 
 describe('a ready answer speaks of its own line', () => {
-  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'PACK_POINTS_NOT_TICKED', words: 'nobody ticked the hangtags', way: 'WORDS' }] }
-  it('who puts the garment labels on says nothing of the hangtags', () => {
+  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'ANOTHER_ONE', words: 'something else', way: 'WORDS' }] }
+  it('who puts the garment labels on says nothing of another line', () => {
     const draft: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'GARMENT_LABELS_OWED')]: { words: LABELS_BY_CUSTOMER.en, code: 'GARMENT_LABELS_OWED' } } }
-    expect(doorLines([item], draft).map((line) => line.done)).toEqual([true, false])
-    expect([doorHeld([item], draft), passedOf(item, draft).override?.codes]).toEqual(['door.held.why', ['PACK_POINTS_NOT_TICKED', 'GARMENT_LABELS_OWED']])
+    expect(doorLines([item], draft).filter((line) => line.done).map((line) => line.code)).toEqual(['GARMENT_LABELS_OWED'])
+    expect([doorHeld([item], draft), passedOf(item, draft).override?.codes]).toEqual(['door.held.why', ['ANOTHER_ONE', 'GARMENT_LABELS_OWED']])
   })
   it('the words of the window are those the server knows again at our own warehouse', () => {
     for (const locale of ['en', 'it'] as const) {

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { CUSTOMER } from './01-customer'
 import { STYLE } from './02-style'
+import { SIZES } from './05-quote'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
 import { words } from './_harness/words'
@@ -63,8 +64,10 @@ export default defineStage({
       expect(made.shipment.status).toBe('PACKED')
       expect(made.boxes.length, 'two boxes, each with its label').toBe(2)
       expect(made.note).toMatchObject({ state: 'MADE' })
-      // Without a printer the paper and the labels open as one PDF, to print; the page says so once they are open.
-      await expect(page.getByText(PACK('done.opened', { number: shipment.number })).first()).toBeVisible({ timeout: 60_000 })
+      // The site's label printer takes the two box labels; it has no printer for paper, so the delivery note opens as a PDF, to print. The page says both.
+      expect(made.labels).toMatchObject({ due: true, printed: true })
+      expect(made.labels.jobIds, 'one label for each box').toHaveLength(2)
+      await expect(page.getByText(PACK('done.openedNote', { number: shipment.number })).first()).toBeVisible({ timeout: 60_000 })
       await flow.shot(page, 'packed')
       return { id: made.note.id as string, number: made.note.number as string }
     })
@@ -92,8 +95,21 @@ export default defineStage({
     const mails = await flow.step('handed over: the goods left; the worker attaches the DoC and leaflet and mails the customer the documents link', async () => {
       const before = await flow.mailsTo(CUSTOMER.orders.email)
       await warehouse.go(`/warehouse/shipments/${shipment.id}`)
-      // "It left" is one press; its message carries Undo, and the customer hears it once that time is over.
-      await answerOf(page, 'POST', /\/ship$/, () => press(page.getByRole('button', { name: SHIP('step.left'), exact: true }).first()))
+      // The labels were printed after the inspection, so nobody has seen them on a garment yet: the goods do not leave before a person says it.
+      await press(page.getByRole('button', { name: SHIP('step.left'), exact: true }).first())
+      const door = dialog(page)
+      await expect(door.getByText(LEFT('door.title.labels'), { exact: true }).first()).toBeVisible()
+      expect((await flow.read(page, `/shipping/shipments/${shipment.id}`)).shipment.status, 'nothing left with that press').toBe('PACKED')
+      const good = door.getByRole('button', { name: words('labels-owed')('look', { count: 2 }), exact: true })
+      for (let sizes = Object.keys(SIZES).length; sizes > 0; sizes--) {
+        await expect(good).toHaveCount(sizes)
+        await answerOf(page, 'POST', /^\/production\/serials\/owed\/looked$/, () => press(good.first()))
+      }
+      await expect(good).toHaveCount(0)
+      await expect(door.getByText(LEFT('door.labels.done'), { exact: true }).first()).toBeVisible()
+      await flow.shot(page, 'labels-looked-at')
+      // Then "It left" is one press, with no reason to write; its message carries Undo, and the customer hears it once that time is over.
+      await answerOf(page, 'POST', /\/ship$/, () => press(door.getByRole('button', { name: LEFT('act.left'), exact: true })))
       await expect(page.getByText(LEFT('done.left', { count: 1, numbers: shipment.number })).first()).toBeVisible()
       await flow.settle()
       await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)

@@ -56,6 +56,14 @@
   "measure": {
     "paper": "Made to measure: the measurements are on the paper in the basket.",
     "noPaper": "Made to measure: look for the paper with the measurements. Not there? Ask your team leader.",
+    "show": "Show the measures",
+    "hide": "Hide the measures",
+    "height": "Height",
+    "startFirst": "Start this basket: then its measures open here.",
+    "notConfirmed": "Not confirmed yet: ask your team leader before you cut.",
+    "nameLeftOut": "(a name was left out)",
+    "offline": "No network. The measures are on the paper in the basket.",
+    "failed": "The measures do not open now. Look at the paper in the basket.",
     "base": "The pattern starts from size {size}."
   },
   "dept": {

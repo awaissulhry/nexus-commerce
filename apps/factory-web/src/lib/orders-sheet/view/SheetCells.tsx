@@ -296,7 +296,7 @@ export function WhereChip({ order, department, size }: { order: OrdersSheetOrder
   const now = workNowOf(order)
   const dept = now !== null ? department(now) : null
   // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
-  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} note={order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : null} {...(size ? { size } : {})} />
+  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} stage={order.stageWord ?? null} note={order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : null} {...(size ? { size } : {})} />
 }
 
 /** N16: the hand chip in the sheet's words — the step shown, its tip with the facts' own ("Set by hand. The facts say: Ready to ship."). */

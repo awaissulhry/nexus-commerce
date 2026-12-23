@@ -139,6 +139,10 @@
       "message": "This call was cancelled.",
       "fix": "Call again if you still need help."
     },
+    "CALLED_AGAIN": {
+      "message": "They called again.",
+      "fix": "Look at the hurt person first. Then press it again."
+    },
     "REQUEST_SET": {
       "message": "This call already says why and how much.",
       "fix": "Add words to the call, or cancel it and send a new one."

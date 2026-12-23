@@ -31,7 +31,19 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   const asked = (callId: string, what: 'place' | 'mistake') => asks?.callId === callId && asks.what === what
   const calls = hurt.state?.calls ?? []
   const closed = hurt.state?.closed ?? null
-  if (hurt.unsent !== null) return <NotSentYet number={number} ticks={hurt.unsent} />
+  if (hurt.unsent !== null) {
+    return (
+      <>
+        <NotSentYet number={number} ticks={hurt.unsent} count={hurt.unsentCount ?? 1} />
+        {/* No network: a second person hurt is kept too. */}
+        {hurt.unsent === 'saved' ? (
+          <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('notSent.rests') : null} onClick={hurt.another}>
+            {fw('alone.another')}
+          </FloorButton>
+        ) : null}
+      </>
+    )
+  }
   if (closed && calls.length === 0) return <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
   const departments = (hurt.state?.departments ?? []).flatMap((look) => deptOf(look, locale) ?? [])
   const named = (hurt.state?.departments ?? []).map((look) => ({ name: look.name, shortName: look.shortName ?? look.name, nameI18n: look.nameI18n ?? null }))

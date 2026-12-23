@@ -1,8 +1,15 @@
 /**
  * After a press at the foot of a long page the answer stands above it: the part that says it comes into view, once the page is drawn again.
- * The page's own top when no part is named.
+ * The page's own top when no part is named. `write`: it is a field that waits for words, so the hand can type at once.
  */
-export function bringIntoView(id = 'main-content'): void {
+export function bringIntoView(id = 'main-content', write = false): void {
   if (typeof window === 'undefined') return
-  window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: id === 'main-content' ? 'start' : 'center' })))
+  window.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() => {
+      const part = document.getElementById(id)
+      if (write) part?.focus({ preventScroll: true })
+      // One that is taller than half the screen shows its beginning: in the middle, its first words would be above the edge.
+      part?.scrollIntoView({ block: id === 'main-content' || part.offsetHeight > window.innerHeight / 2 ? 'start' : 'center' })
+    }),
+  )
 }

@@ -143,6 +143,8 @@ async function whereOf(db: Client, row: Row, sent: Sent) {
 /** One press on one device. Refused for a second reason when it was sent again, it is still that press: one line, one bell, one incident. */
 type Press = Pick<Row, 'deviceId' | 'clientEventId'>
 const pressOf = (press: Press): string => `${press.deviceId} ${press.clientEventId}`
+/** The key the queue sends a press under (platform/floor-sync/sync.ts). */
+export const sentKeyOf = (press: Press): string => `${press.deviceId}.${press.clientEventId}`
 
 interface Said {
   readonly marks: readonly RefusedMark[]
@@ -156,11 +158,14 @@ async function saidOf(db: Client, presses: readonly Press[]): Promise<{ readonly
   const asked = { deviceId: { in: [...new Set(presses.map((press) => press.deviceId))] }, clientEventId: { in: [...new Set(presses.map((press) => press.clientEventId))] } }
   const lines = await db.floorRefusedAction.findMany({ where: { ...asked, kind: ACCIDENT_REPORT_KIND }, select: { id: true, deviceId: true, clientEventId: true } })
   const arrived = await db.floorSyncEvent.findMany({ where: { ...asked, kind: ACCIDENT_REPORT_KIND }, select: { deviceId: true, clientEventId: true } })
+  // An incident is written before the ledger says so: between the two only its kept answer knows.
+  const kept = await db.idempotencyReceipt.findMany({ where: { scope: REPORT_INCIDENT, key: { in: presses.map(sentKeyOf) } }, select: { key: true } })
+  const made = new Set(kept.map((receipt) => receipt.key))
   const lineOf = new Map(lines.map((line) => [line.id, pressOf(line)]))
   const rows = lines.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'FloorRefusedAction', recordId: { in: lines.map((line) => line.id) }, action: { in: [REPORT_FROM_REFUSED, REFUSED_AWAY, REFUSED_BACK] } }, select: { recordId: true, action: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
   const madeOf = (after: unknown) => idOf(objectOf(after).incidentId)
-  const made = rows.flatMap((row) => madeOf(row.after) ?? [])
-  const cancelled = new Set((made.length === 0 ? [] : await db.incident.findMany({ where: { id: { in: made }, status: 'CANCELLED' }, select: { id: true } })).map((row) => row.id))
+  const reports = rows.flatMap((row) => madeOf(row.after) ?? [])
+  const cancelled = new Set((reports.length === 0 ? [] : await db.incident.findMany({ where: { id: { in: reports }, status: 'CANCELLED' }, select: { id: true } })).map((row) => row.id))
   const said = new Map<string, Said>()
   for (const row of rows) {
     const press = lineOf.get(row.recordId ?? '')
@@ -169,7 +174,7 @@ async function saidOf(db: Client, presses: readonly Press[]): Promise<{ readonly
     const mark: RefusedMark = row.action === REPORT_FROM_REFUSED ? { act: 'REPORT', cancelled: cancelled.has(incidentId ?? '') } : row.action === REFUSED_AWAY ? { act: 'AWAY' } : { act: 'BACK' }
     said.set(press, { marks: [...(said.get(press)?.marks ?? []), mark], incidentId: incidentId !== null && !cancelled.has(incidentId) ? incidentId : null })
   }
-  return { said, arrived: new Set(arrived.map(pressOf)) }
+  return { said, arrived: new Set([...arrived, ...presses.filter((press) => made.has(sentKeyOf(press)))].map(pressOf)) }
 }
 
 /** Whether these presses still wait for the safety people. */
@@ -178,19 +183,38 @@ async function waitingOf(db: Client, presses: readonly Press[]): Promise<(press:
   return (press) => !arrived.has(pressOf(press)) && refusedReportWaits(said.get(pressOf(press))?.marks ?? [])
 }
 
+/** What became of a press: the incident of it, or none for the reason the safety people gave (`incidentId` null). */
+export interface PressEnd {
+  readonly incidentId: string | null
+}
+
 /**
- * What became of this press already: the incident of it (made by the safety people from a refused one, or by an earlier send whose answer got
- * lost: `key` is the one it was sent under), or none, for the reason they gave (`incidentId` null). null: nothing yet.
+ * What became of this press already (`end`; null: nothing yet): the safety people made a report of a refused one or settled it, or an earlier send
+ * made it and its answer got lost. `stand`: how its refused lines stood just before that was read (linesOf).
  */
-export async function settledPress(system: CommandCaller, press: Press, key: string): Promise<{ readonly incidentId: string | null } | null> {
+export async function pressSoFar(system: CommandCaller, press: Press): Promise<{ readonly stand: string; readonly end: PressEnd | null }> {
   return system.withClient(async (db) => {
-    const sent = await db.idempotencyReceipt.findFirst({ where: { scope: REPORT_INCIDENT, key }, select: { response: true } })
+    const stand = await linesOf(db, press)
+    const sent = await db.idempotencyReceipt.findFirst({ where: { scope: REPORT_INCIDENT, key: sentKeyOf(press) }, select: { response: true } })
     const incidentId = idOf(objectOf(objectOf(objectOf(sent?.response).result).incident).id)
-    if (incidentId !== null) return { incidentId }
+    if (incidentId !== null) return { stand, end: { incidentId } }
     const said = (await saidOf(db, [press])).said.get(pressOf(press))
-    return said === undefined || refusedReportWaits(said.marks) ? null : { incidentId: said.incidentId }
+    return { stand, end: said === undefined || refusedReportWaits(said.marks) ? null : { incidentId: said.incidentId } }
   })
 }
+
+/**
+ * The refused lines of a press and their last write (xmin). Whatever is said of one writes its lines again (lockPress), so a floor session, which
+ * reads no history, sees behind their lock that something was said since.
+ */
+async function linesOf(db: Client, press: Press, lock = false): Promise<string> {
+  const rows = lock
+    ? await db.$queryRaw<{ at: string }[]>`SELECT "id" || ':' || xmin::text AS at FROM "FloorRefusedAction" WHERE "deviceId" = ${press.deviceId}::uuid AND "clientEventId" = ${press.clientEventId} ORDER BY "id" FOR UPDATE`
+    : await db.$queryRaw<{ at: string }[]>`SELECT "id" || ':' || xmin::text AS at FROM "FloorRefusedAction" WHERE "deviceId" = ${press.deviceId}::uuid AND "clientEventId" = ${press.clientEventId} ORDER BY "id"`
+  return rows.map((row) => row.at).join()
+}
+/** Behind the lock of its lines: they stand as they did (pressSoFar). */
+export const standsStill = async (tx: CommandTx, press: Press, stand: string): Promise<boolean> => (await linesOf(tx, press, true)) === stand
 
 /** Whether the bell of this line may ring: it waits, and it is the first line of its press. */
 export async function firstOfItsPress(db: Client, refusedId: string): Promise<boolean> {
@@ -305,11 +329,14 @@ async function lockWaiting(tx: CommandTx, refusedId: string): Promise<Row> {
   return row!
 }
 
-/** Every line of the press locked, in one order. */
+/** Every line of the press locked, in one order, and written again unchanged: the queue sees that something is said of it (linesOf). */
 async function lockPress(tx: CommandTx, refusedId: string): Promise<Row | null> {
   await tx.$queryRaw`
     SELECT r."id" FROM "FloorRefusedAction" r JOIN "FloorRefusedAction" one ON one."id" = ${refusedId}::uuid AND r."tenantId" = one."tenantId" AND r."deviceId" = one."deviceId" AND r."clientEventId" = one."clientEventId"
      ORDER BY r."id" FOR UPDATE OF r`
+  await tx.$executeRaw`
+    UPDATE "FloorRefusedAction" r SET "version" = r."version" FROM "FloorRefusedAction" one
+     WHERE one."id" = ${refusedId}::uuid AND r."tenantId" = one."tenantId" AND r."deviceId" = one."deviceId" AND r."clientEventId" = one."clientEventId"`
   return tx.floorRefusedAction.findFirst({ where: { id: refusedId, ...WAITING }, select: SELECT })
 }
 

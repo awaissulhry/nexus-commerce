@@ -174,6 +174,41 @@ describe('the report that somebody was hurt waits for nobody either', () => {
     // More than one send holds: the calls take the places first.
     expect(nextSend([report(1, ADA), call(2, BEA), call(3, BEA)], DEVICE, 2, BEA).map((entry) => entry.seq)).toEqual([2, 3])
   })
+
+  const eventsOf = (one: Call) => (one.body as { events: { seq: number; kind: string }[] }).events
+  async function run(items: QueueItem[], answer: (one: Call) => unknown) {
+    const made = newQueue(memoryStorage({ items, meta: { ...EMPTY_META, nextSeq: items.length + 1 } }), (one) => (one.path === '/floor/sync' && one.method === 'POST' ? answer(one) : mine))
+    await made.queue.start()
+    made.queue.setContext({ deviceId: DEVICE, workerId: BEA, numberKinds: [] })
+    made.queue.setOnline(true)
+    await made.queue.sync()
+    const sent = made.calls.filter((one) => one.path === '/floor/sync' && one.method === 'POST').map((one) => eventsOf(one).map((event) => event.seq))
+    return { sent, stateOf: (seq: number) => made.queue.getSnapshot().items.find((entry) => entry.seq === seq)!.state }
+  }
+  const scans = [item(2, BEA), item(3, BEA), item(4, BEA)]
+  const refusing = (final: boolean) => (one: Call) => {
+    const answer = syncAnswer(one)
+    return { ...answer, events: answer.events.map((event) => (event.kind === 'safety.incident.report' ? { ...event, status: 'refused', serverTime: null, result: null, refusal: { id: 'r1', code: 'CONFLICT', message: 'Made-up', fix: 'Made-up', final } } : event)) }
+  }
+  const failing = (seq: number) => (one: Call) => (eventsOf(one).some((event) => event.seq === seq) ? new ApiError('internal', 500, 'internal', 'The office failed.') : syncAnswer(one))
+
+  it.each([['may pass later', false], ['for good', true]] as const)('refused %s: everybody’s scans go right after it', async (_words, final) => {
+    const { sent, stateOf } = await run([report(1, ADA), ...scans], refusing(final))
+    expect(sent.slice(0, 2)).toEqual([[1], [2, 3, 4]])
+    expect([1, 2, 3, 4].map(stateOf)).toEqual(['refused', 'recorded', 'recorded', 'recorded'])
+  })
+
+  it('the office fails on it each time: it stays, and the scans go', async () => {
+    const { sent, stateOf } = await run([report(1, ADA), ...scans], failing(1))
+    expect(sent.slice(0, 2)).toEqual([[1], [2, 3, 4]])
+    expect([1, 2, 3, 4].map(stateOf)).toEqual(['waiting', 'recorded', 'recorded', 'recorded'])
+  })
+
+  it('it fails beside a call: each goes alone, the call first, then the scans', async () => {
+    const { sent, stateOf } = await run([report(1, ADA), ...scans, call(5, ADA)], failing(1))
+    expect(sent.slice(0, 4)).toEqual([[1, 5], [5], [1], [2, 3, 4]])
+    expect([1, 2, 3, 4, 5].map(stateOf)).toEqual(['waiting', 'recorded', 'recorded', 'recorded', 'recorded'])
+  })
 })
 
 describe('A7 — two tabs of the floor app on one device', () => {

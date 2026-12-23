@@ -159,14 +159,12 @@ describe('where a basket is passed and released in one press', () => {
 
   it('garments that leave with nobody having answered their packaging: the answered ones are counted as leaving first', () => {
     // 5 released, 2 of them open: 3 may leave without a word, a 4th may not.
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 3, here: 3 })).toBe(0)
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 4, here: 4 })).toBe(1)
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 5, here: 5 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 3 })).toBe(0)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 4 })).toBe(1)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 5 })).toBe(2)
     // More on the shipment than released: that is another warning's.
-    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 9, here: 9 })).toBe(2)
-    expect(leavesUnpacked({ netReleased: 5, open: 0, onShipments: 5, here: 5 })).toBe(0)
-    // Four of the size on two shipments, nobody looked at any: the box of two asks about its two.
-    expect(leavesUnpacked({ netReleased: 4, open: 4, onShipments: 4, here: 2 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 9 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 0, onShipments: 5 })).toBe(0)
     const check = packagingLeavesCheck([{ label: 'BLK 50', garments: 2 }])
     expect(check).toMatchObject({ overridable: true, words: expect.stringContaining('2 × BLK 50') })
   })

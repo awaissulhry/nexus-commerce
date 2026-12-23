@@ -11,6 +11,7 @@ import { VatCheck } from '../../../_shared/vat-check/VatCheck'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { saveBytes } from '../../../../lib/order-lines/save-bytes'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { sellsAbroad } from '../../../../lib/session/session'
 import { useCameIn } from '../../money/came-in/use-came-in'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { waLink } from '../../../../lib/whatsapp'
@@ -446,6 +447,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <LatePanel
             row={row}
+            abroad={sellsAbroad(session.company)}
             reminder={side?.reminder ?? null}
             reading={side?.reading ?? true}
             text={side?.text ?? null}

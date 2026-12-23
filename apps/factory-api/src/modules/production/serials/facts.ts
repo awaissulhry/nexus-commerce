@@ -36,7 +36,7 @@ import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
 import { labelledPerCell, readLabelLog, type LabelLogEntry } from './label-log'
 import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // B-PR-05
-import { byBasket, GONE, partsOf } from './parts'
+import { GONE, partsOf, type Left } from './parts'
 import { buyerLanguages, liveSerialsPerCell, readCells, readHeader, readLabelPrinters, readStyle, readTemplateSize, type CellRow, type LabelHeader, type LabelPrinterRow, type Reader, type SerialRow, type StyleFacts } from './store'
 
 /**
@@ -276,8 +276,8 @@ export interface ForWhom {
   readonly persons: ReadonlyMap<string, readonly PersonMeasures[]>
   /** What the certificate says today of the garments that name a record of measures (by garmentKey): it compares them, and the floor's own role may not read them. */
   readonly certificates: ReadonlyMap<string, GateAnswer>
-  /** Of the baskets of these sizes: how many of their garments left already (no label goes on them any more). */
-  readonly gone: ReadonlyMap<string, number>
+  /** What left of these sizes, basket by basket: no label goes on those garments any more. */
+  readonly left: Left
 }
 
 /** For whom these cells are made: the office reads it, the floor through the tenant's system context. */
@@ -288,7 +288,7 @@ export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader,
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
     persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
     certificates: await certificatesOfCells(client, new Map(cells.flatMap((cell) => (cell.measurementProfileId === null ? [] : [[garmentKey(cell), { ...cell, styleId: header.styleId }] as const]))), printDay(serverClock.now())),
-    gone: byBasket([...(await partsOf(client, cells.map((cell) => cell.id), GONE)).values()].flat()),
+    left: await partsOf(client, cells.map((cell) => cell.id), GONE),
   }))
 }
 

@@ -50,6 +50,8 @@ export const callSchema = z.object({
   /** A person hurt: an old open call that nobody closed. It never answers the press of today: the next one is a new call. */
   old: z.boolean().optional(),
   aliveAt: z.string().nullable().optional(),
+  /** A person hurt: when they pressed last, as this screen knows it. */
+  pressedAt: z.string().nullable().optional(),
   /** Who has it on a screen now (floor/calls/heard.ts). */
   heard: heardSchema.nullable().optional(),
 })

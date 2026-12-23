@@ -258,6 +258,11 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
     expect(proposal).toMatchObject({ state: 'WAITING', order: { number: 'SEED-SO-0002' }, reasonCode: 'MATERIAL_LATE', sizes: [{ size: '52', to: plusDays(today, 30) }], task: { status: 'OPEN' }, may: { withdraw: true, accept: false } })
     expect(proposal.message.body).toMatch(proposal.message.language === 'it' ? /taglia 52: .+ → / : /size 52: .+ → /)
     expect(proposal.message.body).not.toContain('tannery moved')
+    // Their words: their own order and the product by name; never our number of the order, a code or a line number.
+    const { style, colourway } = proposal.line
+    for (const ours of ['SEED-SO-', style.code, `${colourway.code} `, `${proposal.line.seq} –`]) expect(`${proposal.message.subject} ${proposal.message.body}`, ours).not.toContain(ours)
+    expect(proposal.message.subject).toMatch(/^(Il vostro ordine|Your order)( \S+)?: /)
+    expect(proposal.message.body).toContain('SEED-PO-78')
     const task = (await admin<{ status: string; recordType: string; recordId: string; title: string }>(`SELECT status::text AS status, "recordType", "recordId", title FROM "Task" WHERE id = $1`, [proposalId]))[0]!
     expect(task).toMatchObject({ status: 'OPEN', recordType: 'SalesOrder', recordId: A.so2, title: expect.stringMatching(/^Accept the new date: SEED-SO-0002 line \d+$/) })
     // One waits per line.
@@ -313,7 +318,8 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
   })
 
   it('sales accepts and tells the customer: the rows, the line date, the mail on the order thread, the task done', async () => {
-    const accepted = await ok('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: true }, key())
+    // Sales wrote the subject anew, with our own number in it: it goes out with theirs.
+    const accepted = await ok('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: true, subject: 'Made-up: a new day for SEED-SO-0002' }, key())
     expect(accepted).toMatchObject({ told: true, outboundId: expect.any(String), proposal: { state: 'ACCEPTED', decision: { decision: 'ACCEPTED', told: true }, task: { status: 'DONE' } } })
     const reprom = (accepted.written as Json[]).find((row) => row.size === '52')!
     expect(reprom).toMatchObject({ kind: 'RE_PROMISE', promisedDate: plusDays(today, 30), reasonCode: 'MATERIAL_LATE' })
@@ -329,6 +335,9 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
     // The message: an outbound mail on the order's thread, queued for the worker (the FAKE provider here).
     const mail = (await admin<{ status: string; recordType: string }>(`SELECT o.status::text AS status, t."recordType" FROM "EmailOutbound" o JOIN "Thread" t ON t.id = o."threadId" WHERE o.id = $1`, [accepted.outboundId]))[0]!
     expect(mail).toEqual({ status: 'QUEUED', recordType: 'SalesOrder' })
+    const [sent] = await admin<{ subject: string; body: string }>(`SELECT o.subject, m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [accepted.outboundId])
+    expect(sent!.subject).toMatch(/^Made-up: a new day for \S+$/)
+    expect(`${sent!.subject} ${sent!.body}`).not.toContain('SEED-SO-')
     // Decided once.
     await refused('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: false }, 409)
     const history = await ok('sales', 'GET', `/planning/promises/order-lines/${A.so2Blk}/history`)

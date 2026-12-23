@@ -22,7 +22,7 @@ import { standardReasonsForNewTenants } from '../../platform/reasons/standard'
 import type { SearchIndexer } from '../../platform/search/indexer'
 import { indexNewTenants } from '../../platform/search/indexing'
 import { fireDueTimers } from '../../platform/timers/fire'
-import { admin, announce, call, floorWorker, linkBrowser, linkTokenSentTo, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
+import { admin, announce, call, floorWorker, labelsLookedAt, linkBrowser, linkTokenSentTo, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
 import { assertEveryHandler, everyHandler, searchIndexers, settler } from './testing/day'
 
 /**
@@ -787,7 +787,8 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     await settle()
   })
 
-  it('M20b let go by quality, every bundle is packed: all garments finished', async () => {
+  it('M20b let go by quality, the packer looks at every label, and every bundle is packed: all garments finished', async () => {
+    await labelsLookedAt(G.tablets.PACKING, G.wo.id, M_PIECES)
     await reportAt(['PACKING'])
     expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: true, readyToComplete: true })
     await settle()

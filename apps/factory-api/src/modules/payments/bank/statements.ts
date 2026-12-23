@@ -9,15 +9,19 @@ import { readOfx } from '@nexus/factory-domain/payments/bank-formats/ofx'
 import { readStatementSheet } from '@nexus/factory-domain/payments/bank-formats/sheet'
 import { MAX_STATEMENT_LINES, StatementReadError, type BankFormat, type ParsedStatement } from '@nexus/factory-domain/payments/bank-formats/statement'
 import { accountFor, formatOfName, importRefusal, IMPORT_REFUSAL_WORDS, planImport, problemView, STATEMENT_FILES, STATEMENT_RETENTION_YEARS, type AccountFacts, type ImportPlan, type ImportRefusal } from '@nexus/factory-domain/payments/bank/import'
+import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_BANK_IMPORT } from '@nexus/factory-domain/payments/bank/permissions'
+import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permissions'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { whoMay } from '../../../platform/auth/roles/who'
 import { requestUpload, storeCall } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { readSheet, SheetError } from '../../../platform/imports/sheet'
 import { isUniqueViolation } from '../payments'
 import { refreshSuggestions } from '../matching/suggest'
-import type { Reader } from '../store'
+import { officeContextOf, type Reader } from '../store'
 import { bankAccess } from './store'
 
 /**
@@ -54,7 +58,7 @@ export interface StatementUploadBody {
   readonly format?: BankFormat | undefined
 }
 
-const refused = (code: ImportRefusal, status: 'conflict' | 'bad_request' = 'conflict', extra?: string): DomainError =>
+const refused = (code: ImportRefusal, status: 'conflict' | 'bad_request' | 'forbidden' = 'conflict', extra?: string): DomainError =>
   new DomainError(status, extra ? `${IMPORT_REFUSAL_WORDS[code]} ${extra}` : IMPORT_REFUSAL_WORDS[code], [{ path: `import/${code}`, message: IMPORT_REFUSAL_WORDS[code] }])
 
 const addYears = (at: Date, years: number): Date => {
@@ -183,7 +187,16 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody, tod
     if (error instanceof StatementReadError) throw new DomainError('bad_request', error.message, [{ path: `file/${error.code}`, message: error.message }])
     throw error
   }
+  if (asks && (await ofAnotherCompany(caller, companyId, account.iban))) throw refused('ACCOUNT_OF_ANOTHER_COMPANY')
   return { companyId, statementId: row.recordId, file: { id: row.id, originalName: row.originalName }, format, statement, account, asks, mapping, sheet }
+}
+
+/** Is it an account of another company of the factory (its settings' account or one it has at a bank, switched off too)? */
+async function ofAnotherCompany(caller: CommandCaller, companyId: string, iban: string): Promise<boolean> {
+  return caller.withClient(async (client) => {
+    const other = { companyId: { not: companyId }, iban }
+    return (await client.bankAccount.count({ where: other })) + (await client.company.count({ where: { id: { not: companyId }, iban } })) > 0
+  })
 }
 
 /** The fingerprints the account has among these. */
@@ -196,7 +209,7 @@ async function knownPrints(db: Reader, bankAccountId: string, prints: readonly s
 const NO_PLAN: ImportPlan = { lines: [], counts: { NEW: 0, DUPLICATE: 0, ERROR: 0 }, totals: { moneyIn: 0, moneyOut: 0 }, period: null }
 
 /** The answer of a dry run (and of an import, for what it wrote). */
-function planView(read: ReadStatement, plan: ImportPlan) {
+function planView(read: ReadStatement, plan: ImportPlan, yes: { readonly mayAdd: boolean; readonly who: readonly string[] } = { mayAdd: false, who: [] }) {
   return {
     fileId: read.file.id,
     statementId: read.statementId,
@@ -204,7 +217,7 @@ function planView(read: ReadStatement, plan: ImportPlan) {
     format: read.format,
     /** `id` null: the company does not have it here yet; `asks` says what is known of it. */
     account: { id: read.asks ? null : read.account.id, iban: read.account.iban, currency: read.account.currency },
-    asks: read.asks,
+    asks: read.asks ? { ...read.asks, mayAdd: yes.mayAdd, who: [...yes.who] } : null,
     fileIban: read.statement?.iban ?? null,
     /** False while the sheet's mapping is incomplete (map the columns `mapping.issues` names, then run it again). */
     ready: read.statement !== null,
@@ -229,26 +242,46 @@ function planView(read: ReadStatement, plan: ImportPlan) {
   }
 }
 
+/**
+ * Who says yes to an account that is new here. The company's accounts are where an invoice may ask its customers to pay, and a file is only
+ * text: so the yes asks what changing the company's own account asks (companies.bank.manage and a fresh code), not the import's right.
+ */
+const mayAddAccount = (caller: CommandCaller, companyId: string): boolean => {
+  const actor = actorOf(officeContextOf(caller))
+  return can(actor, COMPANY_BANK_MANAGE, { companyId }) && reachesEveryParty(actor, COMPANY_BANK_MANAGE, { companyId })
+}
+async function yesOf(caller: CommandCaller, read: ReadStatement) {
+  if (!read.asks) return undefined
+  const mayAdd = mayAddAccount(caller, read.companyId)
+  const who = mayAdd ? [] : ((await caller.withClient((client) => whoMay(client, [COMPANY_BANK_MANAGE], read.companyId, serverClock.now(), PAYMENTS_BANK_IMPORT))).get(COMPANY_BANK_MANAGE) ?? [])
+  return { mayAdd, who: who.slice(0, 3).map((person) => person.name) }
+}
+
 /** POST /payments/bank/statements/dry-run: what an import of this file would do; nothing is written. */
 export async function dryRunStatement(caller: CommandCaller, body: StatementReadBody) {
   const today = businessDate(serverClock.now())
   const read = await readStatement(caller, body, today)
-  if (!read.statement) return planView(read, NO_PLAN)
+  const yes = await yesOf(caller, read)
+  if (!read.statement) return planView(read, NO_PLAN, yes)
   const statement = read.statement
   const prints = planImport(statement, read.account.id, new Set(), today).lines.map((line) => line.fingerprint)
   const plan = planImport(statement, read.account.id, await caller.withClient((client) => knownPrints(client, read.account.id, prints)), today)
-  return planView(read, plan)
+  return planView(read, plan, yes)
 }
 
 /** POST /payments/bank/statements: imports the file's new lines as one statement, in one command. */
-export async function importStatement(caller: CommandCaller, body: StatementImportBody, idempotencyKey?: string) {
+export async function importStatement(caller: CommandCaller, body: StatementImportBody, stepUp: () => void | Promise<void>, idempotencyKey?: string) {
   const today = businessDate(serverClock.now())
   const read = await readStatement(caller, body, today)
   if (!read.statement) throw refused('MAPPING_INCOMPLETE')
   const statement = read.statement
   const actorId = bankAccess(caller, read.companyId, PAYMENTS_BANK_IMPORT).actorId
   const { asks } = read
-  if (asks && body.ourAccount !== asks.iban) throw refused('ACCOUNT_TO_CONFIRM')
+  if (asks) {
+    if (!mayAddAccount(caller, read.companyId)) throw refused('ACCOUNT_NOT_YOURS_TO_ADD', 'forbidden')
+    if (body.ourAccount !== asks.iban) throw refused('ACCOUNT_TO_CONFIRM')
+    await stepUp()
+  }
   const prints = planImport(statement, read.account.id, new Set(), today).lines.map((line) => line.fingerprint)
   try {
     const { result } = await command(caller, { name: 'payments.bank.import', idempotencyKey, input: body }, async (tools) => {

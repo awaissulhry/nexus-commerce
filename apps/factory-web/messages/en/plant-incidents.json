@@ -368,7 +368,8 @@
     "body": "The INAIL filing names the injured person and tells the absence: protected data. Opening it is recorded.",
     "confirm": "Open and record",
     "title": "Open the filings of {number}?",
-    "what": "The people involved and the filings open; they stay on this page until you hide them or leave."
+    "what": "The people involved and the filings open; they stay on this page until you hide them or leave.",
+    "whatPeople": "The people of this accident open; they stay on this page until you hide them or leave."
   },
   "notice": {
     "daysOpen": "The days are asked again.",
