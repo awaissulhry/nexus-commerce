@@ -487,6 +487,25 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
       expect([await openOn(orderId()), await state(request)]).toEqual([before, { status: 'OPEN', held: 0 }])
     })
 
+    it('undone on the order: all of the deposit\'s money comes back, also what moved onto the invoice; money of another payment stays', async () => {
+      const request = await advance(orderId(), 80000, 'NONE')
+      const before = await openOn(orderId())
+      const [wrong, right] = [await pay(request, 60000, 'TRN-FIRST-0035', YESTERDAY()), await pay(request, 20000, 'TRN-FIRST-0036', YESTERDAY())]
+      await autoCarryHandler().handle({ eventId: newId(), type: 'payment.deposit_paid', payload: { depositRequestId: request, orderId: orderId() } } as never, { caller: system(), attempt: 1 } as never)
+      expect([await openOn(orderId()), await state(request)]).toEqual([0, { status: 'PAID', held: 80000 - before }])
+      // The plan names each payment once, with all of it.
+      const listed = async () => ((await as('GET', `/sales/orders/${orderId()}/schedule`)).requests as Json[]).find((row) => row.id === request)!.payments.map((row: Json) => [row.paymentId, row.amount, row.undo.may])
+      expect(await listed()).toEqual([[wrong, 60000, true], [right, 20000, true]])
+      const undone = (await as('POST', `/payments/${wrong}/undo`, { depositRequestId: request, reason: 'Made-up: money of another customer' })).undone
+      expect(undone.voided).toBe(true)
+      expect(await parts(wrong)).toEqual([])
+      const rest = (await parts(right)).reduce((sum: number, row: Json) => sum + row.amount, 0)
+      expect([rest, (await state(request))!.status, await listed()]).toEqual([20000, 'OPEN', [[right, 20000, true]]])
+      expect((await openItem(request)).openAmount).toBe(60000)
+      await as('POST', `/payments/${right}/undo`, { depositRequestId: request, reason: 'Made-up: that one too' })
+      expect([await openOn(orderId()), await state(request)]).toEqual([before, { status: 'OPEN', held: 0 }])
+    })
+
     it('a half that comes after the invoice goes onto it too, and the deposit asks for its other half', async () => {
       const request = await advance(orderId(), 30000, 'NONE')
       const before = await openOn(orderId())
