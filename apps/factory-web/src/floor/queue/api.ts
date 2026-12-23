@@ -93,7 +93,7 @@ export async function sendQueue(api: ApiClient, body: { sentAt: string; events: 
 }
 
 /** A call for a person hurt by the device alone (nobody is signed in, or the session ended): its own route takes only this. With the device's clock at the send, so the office puts a wrong clock right. */
-export async function sendDeviceHurt(api: ApiClient, body: { readonly clientEventId: string; readonly occurredAt: string; readonly another?: boolean }, limitMs: number): Promise<{ readonly call: { readonly id: string } }> {
+export async function sendDeviceHurt(api: ApiClient, body: { readonly clientEventId: string; readonly occurredAt: string; readonly another?: boolean; readonly again?: boolean }, limitMs: number): Promise<{ readonly call: { readonly id: string } }> {
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
   try {
