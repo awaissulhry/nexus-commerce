@@ -1,6 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { WarningCode } from '@nexus/factory-domain/planning/explode'
-import { missingOf, stockNeedOf, type MissingMaterial, type StockNeed } from '@nexus/factory-domain/planning/readiness/missing'
+import { coverOf, missingOf, stockNeedOf, type MissingCover, type MissingMaterial, type StockNeed } from '@nexus/factory-domain/planning/readiness/missing'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { expectedOfOrder } from '../../sales/customer-materials/store'
@@ -13,6 +13,7 @@ import { livePlanOf, purchaseFactsOf, type LivePlan } from './service'
  *
  *   missingFor(db, site, { orderIds, workOrderIds }, live?)   one answer for each id asked, its materials the missing ones first
  *   stockNeedsOf(live)                                        the same plan by material: for orders, missing, free (the rows of Stock)
+ *   stockCoverOf(live, key, missing)                          of a row's missing: on hold here, ordered and coming, still to buy
  *
  * Computed now from the site's live plan (./service livePlanOf: a reservation, a delivery or a purchase order of a minute ago counts), read
  * only. Pass your own client, and the live plan when you hold one: it is one netting of the site, however many orders are asked. No permission
@@ -221,4 +222,15 @@ export function stockNeedsOf(live: LivePlan): Map<string, StockNeed> {
     needs.set(key, known ? { forOrders: add(known.forOrders, need.forOrders), missing: add(known.missing, need.missing), free: more(known.free, need.free), firstShort: known.firstShort && (!need.firstShort || known.firstShort.day <= need.firstShort.day) ? known.firstShort : need.firstShort } : need)
   }
   return needs
+}
+
+/** What stands behind the missing of one row (`stockNeedsOf`'s key): nobody is told to buy what is here on hold or on its way. */
+export function stockCoverOf(live: LivePlan, key: string, missing: string): MissingCover | null {
+  const purchaseOf = purchaseFactsOf(live)
+  const all = live.plan.requirements.flatMap((line, index) => {
+    if (`${line.itemId}|${line.itemColourId ?? ''}` !== key) return []
+    const found = missingOf({ itemId: line.itemId, itemColourId: line.itemColourId, uom: line.uom, pegging: live.plan.netting[index]!.pegging }, () => true, purchaseOf, live.today)
+    return found ? [found] : []
+  })
+  return coverOf(missing, all.length === 0 ? null : all.reduce(merged))
 }

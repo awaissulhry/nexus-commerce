@@ -14,7 +14,7 @@ import { useGoodsCame } from '../deliveries/use-goods-came'
 import { stockRights } from '../model'
 import { useStockCounts } from '../use-counts'
 import { readItem, readNow, type ItemRef, type StockItem, type StockNow } from './api'
-import { nowAddressOf, nowQueryOf, thingName } from './model'
+import { nowAddressOf, nowQueryOf, numberToBuy, refOf, soughtRow, stillToAsk, thingName } from './model'
 import { useSay } from './say'
 import { useActBack } from './use-act-back'
 import { useCount } from './use-count'
@@ -92,6 +92,14 @@ export function NowPage() {
     void loadItem()
   }, [loadItem])
 
+  // A link that names only the material (Today's "Order it"): its row opens as soon as the list is here.
+  const { seek } = address
+  useEffect(() => {
+    if (!seek || !list) return
+    const row = soughtRow(list.rows, seek)
+    router.replace(`${pathname}${nowQueryOf({ ...address, open: row ? refOf(row) : null })}`, { scroll: false })
+  }, [address, list, pathname, router, seek])
+
   const again = useCallback(() => {
     void load()
     void loadItem()
@@ -110,7 +118,7 @@ export function NowPage() {
   const addressOf = (next: Partial<typeof address>) => `${pathname}${nowQueryOf({ ...address, find: q, ...next })}`
   const go = (next: Partial<typeof address>) => router.replace(addressOf(next), { scroll: false })
   const buyIt = (ref: ItemRef) => {
-    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: value.numbers.missing, uom: value.item.baseUom, needDate: value.short?.day ?? null, reason: value.short ? say.t('now.buyWhy', { order: value.short.orderNumber }) : null })
+    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: numberToBuy(value.cover, buy.way), uom: value.item.baseUom, needDate: value.short?.day ?? null, reason: value.short && stillToAsk(value.cover, buy.way) ? say.t('now.buyWhy', { order: value.short.orderNumber }) : null })
     if (item && item.item.id === ref.itemId && item.site.id === ref.siteId && (item.colour?.id ?? null) === ref.colourId) return from(item)
     void readItem(api, ref)
       .then(from)

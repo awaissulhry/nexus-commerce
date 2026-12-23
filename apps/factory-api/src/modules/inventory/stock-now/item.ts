@@ -14,10 +14,11 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { uncountedItems } from '../../planning/counted'
-import { missingFor, stockNeedsOf } from '../../planning/readiness/missing'
+import { missingFor, stockCoverOf, stockNeedsOf } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { ITEM_PLANNING_SELECT, itemPlanningValuesOf } from '../../planning/settings/store'
 import { SITE_COLUMNS } from '../../planning/store'
+import { onBuyersList } from '../../purchasing/requests/listed'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledger/access'
 import { readAtWorkOrder } from '../issue/store'
@@ -61,6 +62,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     // Sewing thread, tape by the metre: no order counts it.
     const counted = finished || !(await uncountedItems(client, site.id, [item.id])).has(item.id)
     const need = live ? stockNeedsOf(live).get(`${item.id}|${colourId ?? ''}`) : undefined
+    const cover = live && need ? stockCoverOf(live, `${item.id}|${colourId ?? ''}`, need.missing) : null
     const free = freeHere(need?.free ?? null, sum(own), need ? ZERO : ((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO))
     // The first order that is short, with everything it misses of this: when it comes, and the step it is needed at.
     const [short] = live && need?.firstShort ? await missingFor(client, site, { orderIds: [need.firstShort.orderId] }, live) : []
@@ -89,6 +91,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
         free: finished ? null : free,
         inRolls: quantityText([...(await inRollsOf(client, here.filter((part) => part.hold === null && !part.place.blocked), item.baseUom)).values()].reduce<Decimal>((all, value) => all.plus(value), ZERO)),
       },
+      cover: cover ? { ...cover, buyer: (await onBuyersList(client, site.id, [item.id])).get(`${item.id}|${colourId ?? ''}`) ?? null } : null,
       short: need?.firstShort
         ? {
             orderId: need.firstShort.orderId,

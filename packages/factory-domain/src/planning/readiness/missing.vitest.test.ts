@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pegMaterial, type DemandPart } from '../mrp/net'
-import { freeOf, missingOf, stockNeedOf } from './missing'
+import { coverOf, freeOf, missingOf, stockNeedOf } from './missing'
 
 /** "Needs 9 m², there is 5.5, comes Monday": the one count of what is missing, over the plan's own sharing-out. */
 const TODAY = '2026-12-22'
@@ -70,5 +70,27 @@ describe('one row of the stock', () => {
     expect(freeOf(peg({ stock: [stock('20')], reservations: [reserved({ workOrderId: null, salesOrderLineId: 'ol-1' })] }))).toBe('11.0000')
     // More reserved than the work needs: the rest stays held for it.
     expect(freeOf(peg({ stock: [stock('20')], reservations: [reserved({ workOrderId: null, salesOrderLineId: 'ol-1', open: '12' })] }))).toBe('8.0000')
+  })
+})
+
+describe('what stands behind a missing thing', () => {
+  const every = () => true
+  it('nothing here and nothing ordered: all of it is to buy', () => {
+    expect(coverOf('3.5', answer(peg(), facts(), every))).toEqual({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: '3.5000' })
+    expect(coverOf('4', null)).toMatchObject({ toBuy: '4.0000' })
+    expect(coverOf('0', null)).toBeNull()
+  })
+
+  it('what is here on hold is not bought a second time', () => {
+    const held = peg({ stock: [stock('5.5', 'lot-1')], lotOf: () => ({ qualityStatus: 'QUARANTINE', requiresCrViTest: true, crViStatus: 'PENDING' }) as never })
+    expect(coverOf('9', answer(held, facts(), every))).toMatchObject({ onHold: '5.5000', comes: '0.0000', toBuy: '3.5000' })
+    const more = peg({ stock: [stock('20', 'lot-1')], lotOf: () => ({ qualityStatus: 'QUARANTINE', requiresCrViTest: false, crViStatus: 'NOT_REQUIRED' }) as never })
+    expect(coverOf('9', answer(more, facts(), every))).toMatchObject({ onHold: '9.0000', toBuy: '0.0000' })
+  })
+
+  it('what is ordered comes, with the day all of it is here; a draft is still to buy', () => {
+    expect(coverOf('3.5', answer(peg({ purchases: [purchase()] }), facts(), every))).toMatchObject({ comes: '3.5000', comesOn: '2026-12-28', late: false, toBuy: '0.0000' })
+    expect(coverOf('3.5', answer(peg({ purchases: [purchase({ purchaseOrderStatus: 'DRAFT' })] }), facts('DRAFT'), every))).toMatchObject({ comes: '0.0000', comesOn: null, toBuy: '3.5000' })
+    expect(coverOf('3.5', answer(peg({ purchases: [purchase({ dueDate: '2026-12-01' })] }), facts('CONFIRMED', '2026-12-01'), every))).toMatchObject({ comes: '3.5000', late: true, toBuy: '0.0000' })
   })
 })

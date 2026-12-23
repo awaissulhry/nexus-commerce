@@ -20,6 +20,12 @@ export type Hold = z.infer<typeof hold>
 const material = z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(ITEM_TRACKINGS) })
 export type Material = z.infer<typeof material>
 
+/** What stands behind a missing thing: on hold here, ordered already, still to buy; and what the buyer has of it on the list. */
+const cover = z
+  .object({ onHold: z.string(), comes: z.string(), comesOn: z.string().nullable(), late: z.boolean(), toBuy: z.string(), buyer: z.object({ counted: z.boolean(), askedBy: z.array(z.string()) }).nullable() })
+  .nullable()
+export type Cover = NonNullable<z.infer<typeof cover>>
+
 const rowSchema = z.object({
   key: z.string(),
   siteId: z.string(),
@@ -39,6 +45,7 @@ const rowSchema = z.object({
   lot: z.object({ id: z.string(), code: z.string() }).nullable(),
   forOrders: z.string().nullable(),
   missing: z.string().nullable(),
+  cover,
   free: z.string().nullable(),
   firstShort: z.object({ orderId: z.string(), orderNumber: z.string(), day: z.string() }).nullable(),
   madeFor: z.array(z.object({ orderId: z.string(), number: z.string(), customer: z.string() })),
@@ -84,6 +91,7 @@ const itemSchema = z.object({
   usualOrder: z.object({ quantity: z.string(), uom }).nullable(),
   always: z.string().nullable(),
   numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable(), inRolls: z.string() }),
+  cover,
   short: z
     .object({
       orderId: z.string(),

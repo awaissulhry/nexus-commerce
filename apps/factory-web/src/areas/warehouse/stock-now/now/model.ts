@@ -1,10 +1,14 @@
 import type { NoBackWhy } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { STOCK_GROUPS, STOCK_SHOWS, type StockGroup, type StockShow } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { ApiError, isApiError, issuePath } from '../../../../lib/api/errors'
+import { formatDate } from '../../../../lib/i18n/format'
+import { dayAt } from '../../../_shared/buying/model'
+import type { BuyWay } from '../../../purchasing/buying/order/use-buy-material'
 import type { Phrase } from '../deliveries/model'
 import { numberOf, typed } from '../deliveries/model'
 import { asDecimal, compareDecimals, subtractDecimals, sumDecimals } from '../deliveries/numbers'
-import type { Act, CountBody, CountRow, CountScope, CountWindow, GiveBody, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
+import type { Act, CountBody, CountRow, CountScope, CountWindow, Cover, GiveBody, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
+import type { Say } from './say'
 
 /** The rules of Stock › Now and Stock › History without a screen: what is shown, what a window sends, why it waits, what a refusal says. */
 
@@ -23,17 +27,38 @@ export const refOf = (row: NowRow): ItemRef => ({ siteId: row.siteId, itemId: ro
 export const sameRef = (a: ItemRef | null, b: ItemRef | null): boolean => a !== null && b !== null && a.siteId === b.siteId && a.itemId === b.itemId && a.colourId === b.colourId
 export const thingName = (thing: { readonly item: { readonly name: string }; readonly colour?: { readonly name: string } | null }): string => [thing.item.name, thing.colour?.name].filter(Boolean).join(', ')
 
+// ---- what is missing, and what is done about it ----
+/** Whether somebody still has to do something about a missing thing: who orders, while a part of it is to buy; who asks, only what the buyer does not have on the list. */
+export const stillToAsk = (cover: Cover | null, way: BuyWay): boolean => cover !== null && way !== null && Number(cover.toBuy) > 0 && (way === 'ORDER' || cover.buyer === null)
+/** The number a window about buying starts with; null: nothing is left to buy, or the buyer has it already, so the person says what they want on top. */
+export const numberToBuy = (cover: Cover | null, way: BuyWay): string | null => (cover && stillToAsk(cover, way) ? cover.toBuy : null)
+/** What a missing thing says of itself, in words: what is here on hold, what is on its way, and who knows. */
+export function coverWords(cover: Cover | null, say: Pick<Say, 't' | 'amount' | 'locale'>, uom: string): string[] {
+  if (!cover) return []
+  const { t, locale } = say
+  const comes = Number(cover.comes) > 0 ? (cover.late ? t('now.comesLate', { quantity: say.amount(cover.comes, uom) }) : cover.comesOn ? t('now.comesOn', { quantity: say.amount(cover.comes, uom), day: formatDate(dayAt(cover.comesOn), { locale }) }) : t('now.comes', { quantity: say.amount(cover.comes, uom) })) : null
+  const buyer = Number(cover.toBuy) > 0 && cover.buyer ? (cover.buyer.askedBy[0] ? t('now.askedBy', { name: cover.buyer.askedBy[0] }) : t('now.buyerHas')) : null
+  return [Number(cover.onHold) > 0 ? t('now.waitsHere', { quantity: say.amount(cover.onHold, uom) }) : null, comes, buyer].filter((words): words is string => words !== null)
+}
+
 // ---- the address ----
 export interface NowAddress {
   readonly show: StockShow
   readonly find: string
   readonly open: ItemRef | null
+  /** A material another page names without its plant: the list opens the row of it that misses most of all. */
+  readonly seek?: { readonly itemId: string; readonly colourId: string | null }
+}
+/** The row a link to a material means: where it is missing, else its usable stock, else any of it. */
+export const soughtRow = (rows: readonly NowRow[], seek: NonNullable<NowAddress['seek']>): NowRow | null => {
+  const same = rows.filter((row) => row.item.id === seek.itemId && (seek.colourId === null || row.colour?.id === seek.colourId))
+  return same.find((row) => row.missing !== null) ?? same.find((row) => row.hold === null && row.owner === null) ?? same[0] ?? null
 }
 export function nowAddressOf(params: Pick<URLSearchParams, 'get'> | null): NowAddress {
   const show = params?.get('show') as StockShow | null
   const itemId = params?.get('item') ?? null
   const siteId = params?.get('at') ?? null
-  return { show: show && STOCK_SHOWS.includes(show) ? show : 'all', find: params?.get('find') ?? '', open: itemId && siteId ? { itemId, siteId, colourId: params?.get('colour') ?? null } : null }
+  return { show: show && STOCK_SHOWS.includes(show) ? show : 'all', find: params?.get('find') ?? '', open: itemId && siteId ? { itemId, siteId, colourId: params?.get('colour') ?? null } : null, ...(itemId && !siteId ? { seek: { itemId, colourId: params?.get('colour') ?? null } } : {}) }
 }
 export function nowQueryOf(address: NowAddress): string {
   const params = new URLSearchParams()

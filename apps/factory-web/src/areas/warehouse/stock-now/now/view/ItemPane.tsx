@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { dayAt } from '../../../../_shared/buying/model'
 import { KindTile } from '../../view/KindTile'
 import type { StockItem } from '../api'
-import { actSaid, awayOf, holdsOf, sameRef, sourcesOf, thingName, usableOf } from '../model'
+import { actSaid, awayOf, coverWords, holdsOf, sameRef, sourcesOf, stillToAsk, thingName, usableOf } from '../model'
 import type { Say } from '../say'
 import { ActBackButton, actUnder } from './Acts'
 import type { NowAct, NowModel } from './NowView'
@@ -27,7 +27,7 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
   const usable = usableOf(item)
   const bought = [item.supplier ? t('pane.from', { name: item.supplier.name }) : null, item.usualOrder ? t('pane.usual', { quantity: say.amount(item.usualOrder.quantity, item.usualOrder.uom) }) : null, item.always ? t('pane.always', { quantity: say.amount(item.always, uom) }) : null].filter(Boolean).join(' · ')
   const buy = !finished && model.rights.buy ? (
-    <Button size="sm" variant={missing && model.rights.buy === 'ORDER' ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref: open })}>
+    <Button size="sm" variant={model.rights.buy === 'ORDER' && stillToAsk(item.cover, 'ORDER') ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref: open })}>
       <ShoppingCart size={14} aria-hidden /> {t(`now.buy.${model.rights.buy}`)}
     </Button>
   ) : null
@@ -65,6 +65,7 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
         {finished ? null : missing ? <Figure words={t('pane.missing')} value={say.amount(missing, uom)} bad /> : <Figure words={t('pane.free')} value={say.amount(item.numbers.free, uom)} />}
       </div>
       {!finished && item.numbers.forOrders === null ? <p className="fw-bn-hint">{t('pane.notCounted')}</p> : null}
+      {coverWords(item.cover, say, uom).length > 0 ? <p className="fw-bn-hint">{coverWords(item.cover, say, uom).join(' · ')}</p> : null}
       {item.short ? <ShortNote item={item} say={say} prefix={model.prefix} orders={model.permissions.includes('orders.view')} /> : null}
       {holdsOf(item.lying).map((hold) => (
         <Banner key={`${hold.why}-${hold.note ?? ''}`} tone="warning" icon={<Hand size={16} aria-hidden />} title={t(`hold.${hold.why}`)}>

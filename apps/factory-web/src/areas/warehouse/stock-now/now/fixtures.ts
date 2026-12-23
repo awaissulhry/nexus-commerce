@@ -23,15 +23,16 @@ export const nowRow = (over: Partial<NowRow> = {}): NowRow => ({
   lot: null,
   forOrders: '120.0000',
   missing: '80.0000',
+  cover: { onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: '80.0000', buyer: null },
   free: '0.0000',
   firstShort: { orderId: 'so-112', orderNumber: 'SEED-SO-0112', day: '2026-12-28' },
   madeFor: [],
   ...over,
 })
 export const leatherRow = (over: Partial<NowRow> = {}): NowRow =>
-  nowRow({ key: 'site-1|it-cow|c-red|HOLD|', item: cowhide, colour: { id: 'c-red', name: 'Red' }, group: 'LEATHER', supplier: 'Seed Tannery', hold: { why: 'TEST_WAITS', words: null, note: null }, place: { id: 'p-hold', code: 'HOLD', name: 'colour check' }, there: '31.4000', hides: 9, lots: 1, lot: { id: 'lot-32', code: 'L-0032' }, forOrders: null, missing: null, free: null, firstShort: null, ...over })
+  nowRow({ key: 'site-1|it-cow|c-red|HOLD|', item: cowhide, colour: { id: 'c-red', name: 'Red' }, group: 'LEATHER', supplier: 'Seed Tannery', hold: { why: 'TEST_WAITS', words: null, note: null }, place: { id: 'p-hold', code: 'HOLD', name: 'colour check' }, there: '31.4000', hides: 9, lots: 1, lot: { id: 'lot-32', code: 'L-0032' }, forOrders: null, missing: null, cover: null, free: null, firstShort: null, ...over })
 export const finishedRow = (over: Partial<NowRow> = {}): NowRow =>
-  nowRow({ key: 'site-1|it-jacket|||', item: { id: 'it-jacket', code: 'SEED-JKT-L', name: 'Jacket black, L', kind: 'FINISHED', baseUom: 'PCS', tracking: 'SERIAL' }, group: 'FINISHED', supplier: null, place: { id: 'p-f2', code: 'F2', name: 'finished goods' }, there: '1.0000', forOrders: null, missing: null, free: null, firstShort: null, madeFor: [{ orderId: 'so-114', number: 'SEED-SO-0114', customer: 'Seed Racing' }], ...over })
+  nowRow({ key: 'site-1|it-jacket|||', item: { id: 'it-jacket', code: 'SEED-JKT-L', name: 'Jacket black, L', kind: 'FINISHED', baseUom: 'PCS', tracking: 'SERIAL' }, group: 'FINISHED', supplier: null, place: { id: 'p-f2', code: 'F2', name: 'finished goods' }, there: '1.0000', forOrders: null, missing: null, cover: null, free: null, firstShort: null, madeFor: [{ orderId: 'so-114', number: 'SEED-SO-0114', customer: 'Seed Racing' }], ...over })
 
 export const stockNow = (over: Partial<StockNow> = {}): StockNow => ({
   asOf: '2026-12-22T09:00:00.000Z',
@@ -74,6 +75,7 @@ export const stockItem = (over: Partial<StockItem> = {}): StockItem => ({
   usualOrder: { quantity: '200.0000', uom: 'PCS' },
   always: null,
   numbers: { there: '40.0000', onHold: '0.0000', ofCustomers: '0.0000', away: '0.0000', forOrders: '120.0000', missing: '80.0000', free: '0.0000', inRolls: '0.0000' },
+  cover: { onHold: '0.0000', comes: '80.0000', comesOn: '2026-12-23', late: false, toBuy: '0.0000', buyer: null },
   short: { orderId: 'so-112', orderNumber: 'SEED-SO-0112', day: '2026-12-28', step: 'Stitching', missing: '80.0000', comesOn: '2026-12-23', arrivals: [{ purchaseOrderNumber: 'SEED-PO-0031', day: '2026-12-23', quantity: '200.0000', overdue: false, draft: false }] },
   lying: [lyingPart()],
   needs: [
@@ -89,6 +91,7 @@ export const leatherItem = (over: Partial<StockItem> = {}): StockItem =>
     item: cowhide,
     colour: { id: 'c-red', code: 'RED', name: 'Red' },
     numbers: { there: '12.0000', onHold: '4.0000', ofCustomers: '0.0000', away: '0.0000', forOrders: '6.0000', missing: null, free: '6.0000', inRolls: '0.0000' },
+    cover: null,
     short: null,
     lying: [
       lyingPart({ place: { id: 'p-h1', code: 'H1', name: 'hide rack 1', blocked: false, forHold: false, away: false }, lot: { id: 'lot-31', code: 'L-0031', receivedAt: '2026-12-01T08:00:00.000Z', supplier: 'Seed Tannery' }, hide: { id: 'h-1', code: 'H-1' }, quantity: '4.0000' }),

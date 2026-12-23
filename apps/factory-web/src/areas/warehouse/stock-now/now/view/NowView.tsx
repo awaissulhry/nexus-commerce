@@ -11,7 +11,7 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import type { Act, Beyond, CountScope, ItemRef, NowRow, StockItem, StockNow } from '../api'
-import { groupsOf, refOf, sameRef, STOCK_SHOWS, thingName, type StockShow } from '../model'
+import { coverWords, groupsOf, refOf, sameRef, STOCK_SHOWS, stillToAsk, thingName, type StockShow } from '../model'
 import type { Say } from '../say'
 import { ItemPane } from './ItemPane'
 
@@ -267,7 +267,14 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
             <Hand size={12} aria-hidden /> {t('onHold')}
           </Tag>
         ) : row.missing ? (
-          <Tag tone="danger">{t('now.missing', { quantity: say.amount(row.missing, uom) })}</Tag>
+          <>
+            <Tag tone={Number(row.cover?.toBuy ?? row.missing) > 0 ? 'danger' : 'warning'}>{t('now.missing', { quantity: say.amount(row.missing, uom) })}</Tag>
+            {coverWords(row.cover, say, uom).map((words) => (
+              <span key={words} className="fw-bn-hint">
+                {words}
+              </span>
+            ))}
+          </>
         ) : row.free === null ? (
           '–'
         ) : (
@@ -275,7 +282,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
         )}
       </td>
       <td className="fw-bn-end">
-        {row.missing && model.rights.buy ? (
+        {stillToAsk(row.cover, model.rights.buy) ? (
           <Button size="sm" variant={model.rights.buy === 'ORDER' ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref })}>
             <ShoppingCart size={14} aria-hidden /> {t(`now.buy.${model.rights.buy}`)}
           </Button>

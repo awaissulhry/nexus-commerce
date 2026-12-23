@@ -17,7 +17,7 @@ import type { PurchaseFacts } from './readiness'
  *   onTheWay  of the missing, what is ordered from a supplier and counted for it · toOrder  the rest: nobody ordered it yet
  *   comesOn   the day everything missing is here, when all of it is ordered; null: something of it is not ordered (or no day is known)
  *   free      what of the material nobody needs and nobody reserved, at this place now: not the order's, but it can be taken
- *   onHold    what lies here and waits for a test or a check: it counts for nothing until then
+ *   onHold    what lies here and waits for a test or a check: it counts for nothing until then (`coverOf`: but nobody buys it a second time)
  *
  * Quantities in the material's base unit, four figures. No money, no name of a customer. Pure.
  */
@@ -196,4 +196,35 @@ export function stockNeedOf(pegging: MaterialPegging): StockNeed {
     if (open.minus(here).gt(0) && (firstShort === null || day < firstShort.day)) firstShort = { orderId: part.orderId, orderNumber: part.orderNumber, partyId: part.partyId, workOrderId: part.workOrderId, day }
   }
   return { forOrders: q(needed), missing: q(atLeastZero(needed.minus(there))), free: freeOf(pegging), firstShort }
+}
+
+/** Of what is missing: what stands here and waits for a test, what is ordered already, and what somebody still has to buy. */
+export interface MissingCover {
+  readonly onHold: string
+  readonly comes: string
+  /** The day all of `comes` is here; null: a day of it is not known. */
+  readonly comesOn: BusinessDate | null
+  /** A part of `comes` is past its day. */
+  readonly late: boolean
+  readonly toBuy: string
+}
+/** Goods on hold count first: they are here. What is only a draft order is not on its way, so it is still to buy. Null: nothing is missing. */
+export function coverOf(missing: string, material: Pick<MissingMaterial, 'onHold' | 'onTheWay' | 'arrivals'> | null): MissingCover | null {
+  let left = decimalOf(missing)
+  if (!left.gt(0)) return null
+  const part = (of: string): Decimal => {
+    const amount = decimalOf(of).gt(left) ? left : atLeastZero(decimalOf(of))
+    left = left.minus(amount)
+    return amount
+  }
+  const onHold = part(material?.onHold ?? '0')
+  const comes = part(material?.onTheWay ?? '0')
+  const ordered = comes.gt(0) ? (material?.arrivals ?? []).filter((arrival) => !arrival.draft) : []
+  return {
+    onHold: q(onHold),
+    comes: q(comes),
+    comesOn: ordered.length > 0 && ordered.every((arrival) => arrival.day !== null) ? ordered.map((arrival) => arrival.day!).sort().at(-1)! : null,
+    late: ordered.some((arrival) => arrival.overdue),
+    toBuy: q(left),
+  }
 }

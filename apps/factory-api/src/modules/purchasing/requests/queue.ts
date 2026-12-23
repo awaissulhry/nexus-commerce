@@ -16,6 +16,7 @@ import { officeContextOf, quantityText, seesCost, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import { askedRaws, buildRequests, latestRuns, planRaws, planWhy, reorderRaws, type Built } from './build'
 import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-1
+import { TO_BUY } from './listed'
 // N33: the filter bar above the queue.
 import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
@@ -31,9 +32,6 @@ import { asksOf } from '../../../platform/list-filters/where'
  */
 
 const DECISION_OF: Readonly<Record<Exclude<RequestStatus, 'WAITING_APPROVAL'>, 'OPEN' | 'ORDERED' | 'IGNORED'>> = { OPEN: 'OPEN', CONVERTED: 'ORDERED', SET_ASIDE: 'IGNORED' }
-
-/** Something to buy: a suggestion above 0, or a firm planned order. */
-const TO_BUY: Prisma.MaterialRequirementWhereInput = { action: 'BUY', OR: [{ suggestedQuantity: { gt: 0 } }, { firmQuantity: { not: null } }] }
 
 /** The request may be seen: its site, and its supplier when it has one. */
 export const reaches = (actor: Actor, built: Pick<Built, 'companyId' | 'siteId' | 'supplier'>): boolean =>
