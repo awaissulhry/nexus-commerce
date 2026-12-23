@@ -348,7 +348,10 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + DATA_ASKED (people who asked for their own data and wait for an answer).
     // + OUTSIDE_ASKS (a question of the accountant, a supplier or a workshop).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(46)
+    // + GARMENT_ON_HOLD (finished garments in quarantine).
+    // + RETURN_TURN, REPAIR_TURN (the next act of ours on a return whose goods are here, and on a repair).
+    // + NOTE_MISSING (packed goods without their delivery note).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(50)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -454,7 +457,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN', /* the next act of ours on a return and on a repair */ 'RETURN_TURN', 'REPAIR_TURN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {

@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { FastifyPluginAsync, RouteOptions } from 'fastify'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../../packages/factory-db/seed/_core'
@@ -14,6 +15,7 @@ import { seed as seedQuality } from '../../../../../../../packages/factory-db/se
 import { seed as seedShipping } from '../../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../../core/app'
+import { routesFiles } from '../../../../core/autoload'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../../platform/auth/roles/system-roles'
@@ -30,7 +32,7 @@ import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../document
 
 export type Json = Record<string, any>
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-export type Session = 'planner' | 'sales' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker'
+export type Session = 'planner' | 'sales' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker' | 'lead' | 'otherLead' | 'hands'
 
 const POINTS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED']
 const PACKER: Permission[] = ['floor.work', 'production.scan', 'shipping.pack', 'print.view', 'print.labels']
@@ -49,7 +51,7 @@ export interface Order {
 export interface World {
   readonly h: Harness
   readonly app: FastifyInstance
-  readonly ids: { readonly tenant: string; readonly companyA: string; readonly siteA1: string; readonly brand: string; readonly style: string; readonly labelPrinter: string; readonly pia: string; readonly omar: string }
+  readonly ids: { readonly tenant: string; readonly companyA: string; readonly siteA1: string; readonly brand: string; readonly style: string; readonly labelPrinter: string; readonly pia: string; readonly omar: string; readonly lead: string; readonly otherLead: string }
   admin<T = Json>(sql: string, values?: unknown[]): Promise<T[]>
   /** Past the guards: made-up facts only, never what a test then proves. */
   force(sql: string, values?: unknown[]): Promise<void>
@@ -61,11 +63,26 @@ export interface World {
   order(pieces: number, options?: { readonly bundleSize?: number; readonly passed?: number }): Promise<Order>
   pass(order: Order, count: number): Promise<void>
   papers(order: Order): Promise<void>
+  /** The rights of the session `hands`, a worker of the site. */
+  hands(permissions: readonly Permission[]): void
   shipment(order: Order, quantity: number): Promise<Json>
   close(): Promise<void>
 }
 
-export async function packingWorld(ns: string): Promise<World> {
+/** The app's own route files, behind a plugin that shows each route as it registers. */
+async function seenRoutes(root: string, see: (route: RouteOptions) => void): Promise<FastifyPluginAsync[]> {
+  const spy: FastifyPluginAsync = async (instance) => {
+    instance.addHook('onRoute', see)
+  }
+  // It must see the routes of the files after it: not encapsulated.
+  Object.defineProperty(spy, Symbol.for('skip-override'), { value: true })
+  const files: FastifyPluginAsync[] = []
+  for (const file of routesFiles(root)) files.push(((await import(pathToFileURL(file).href)) as { default: FastifyPluginAsync }).default)
+  return [spy, ...files]
+}
+
+/** `see`: called with each route of the app as it registers (a test that asks every door reads its schemas here). */
+export async function packingWorld(ns: string, see?: (route: RouteOptions) => void): Promise<World> {
   useTestWebOrigin()
   const idOf = (key: string) => seedUuid(ns, key)
   const A = {
@@ -83,6 +100,10 @@ export async function packingWorld(ns: string): Promise<World> {
     omar: newId(),
     piaPhone: newId(),
     omarPhone: newId(),
+    lead: newId(),
+    leadPhone: newId(),
+    otherLead: newId(),
+    otherLeadPhone: newId(),
     table: newId(),
     sew1: newId(),
     labelPrinter: newId(),
@@ -121,27 +142,41 @@ export async function packingWorld(ns: string): Promise<World> {
     table: floor(A.operatorA1, A.table, PACKER),
     elsewhere: floor(A.operatorA1, A.piaPhone, PACKER, idOf('site:A2')),
     worker: floor(A.operatorA1, A.piaPhone, ['floor.work', 'production.scan']),
+    // Two team leaders who may pack; which team each leads is for the test to say.
+    lead: floor(A.lead, A.leadPhone, [...PACKER, 'floor.lead']),
+    otherLead: floor(A.otherLead, A.otherLeadPhone, [...PACKER, 'floor.lead']),
+    // A worker at the sewing station whose rights a test gives (`hands`).
+    hands: floor(A.operatorA1, A.sew1, []),
   }
   for (const [deviceId, stationId, name] of [
     [A.sew1, idOf('site:A1:station:SEW-01'), 'Sewing tablet'],
     [A.table, idOf('site:A1:station:PACK-01'), 'Packing table tablet'],
     [A.piaPhone, null, 'Phone of Pia'],
     [A.omarPhone, null, 'Phone of Omar'],
+    [A.leadPhone, null, 'Phone of Lea'],
+    [A.otherLeadPhone, null, 'Phone of Otto'],
   ] as const) {
     await force(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", "stationId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, $5, $6, 'TABLET', 'ACTIVE', now())`, [deviceId, A.tenant, A.companyA, A.siteA1, stationId, name])
   }
-  await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', 'SEED-OMAR', 'displayName', 'Omar P.', 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [A.omar, A.operatorA1])
+  for (const [id, code, name] of [
+    [A.omar, 'SEED-OMAR', 'Omar P.'],
+    [A.lead, 'SEED-LEA', 'Lea L.'],
+    [A.otherLead, 'SEED-OTTO', 'Otto L.'],
+  ] as const)
+    await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', $3::text, 'displayName', $4::text, 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [id, A.operatorA1, code, name])
   await force(`UPDATE "Worker" SET "displayName" = 'Pia P.' WHERE id = $1`, [A.operatorA1])
-  await force(
-    `INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime", "createdById")
-     SELECT $1, "tenantId", "siteId", $2, "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", now(), now(), $2 FROM "WorkerNoticeAck" WHERE "workerId" = $3 LIMIT 1`,
-    [newId(), A.omar, A.operatorA1],
-  )
+  for (const id of [A.omar, A.lead, A.otherLead])
+    await force(
+      `INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime", "createdById")
+       SELECT $1, "tenantId", "siteId", $2, "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", now(), now(), $2 FROM "WorkerNoticeAck" WHERE "workerId" = $3 LIMIT 1`,
+      [newId(), id, A.operatorA1],
+    )
   await admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES ($1, $2, $3, $4, 'LBL-BOX', 'Made-up box label printer', 'LABEL_ZPL', 'FAKE', 'test-box:9100', 203, 100, 150)`, [A.labelPrinter, A.tenant, A.companyA, A.siteA1])
 
+  const root = fileURLToPath(new URL('../../../..', import.meta.url))
   const app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session']) as Session] ?? null) },
+    { database: h.database, clock: h.clock, ...(see ? { routes: await seenRoutes(root, see) } : { routesRoot: root }), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session']) as Session] ?? null) },
   )
   let keys = 0
   const press = () => `press-${run}-${++keys}`
@@ -244,7 +279,7 @@ export async function packingWorld(ns: string): Promise<World> {
   return {
     h,
     app,
-    ids: { tenant: A.tenant, companyA: A.companyA, siteA1: A.siteA1, brand: A.brand, style: A.style, labelPrinter: A.labelPrinter, pia: A.operatorA1, omar: A.omar },
+    ids: { tenant: A.tenant, companyA: A.companyA, siteA1: A.siteA1, brand: A.brand, style: A.style, labelPrinter: A.labelPrinter, pia: A.operatorA1, omar: A.omar, lead: A.lead, otherLead: A.otherLead },
     admin,
     force,
     call,
@@ -253,6 +288,7 @@ export async function packingWorld(ns: string): Promise<World> {
     order,
     pass,
     papers,
+    hands: (permissions) => void (sessions.hands = floor(A.operatorA1, A.sew1, [...permissions])),
     shipment,
     async close() {
       await app.close()

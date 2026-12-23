@@ -294,6 +294,8 @@ export async function importStatement(caller: CommandCaller, body: StatementImpo
         if (await tx.bankAccount.findFirst({ where: { companyId: read.companyId, iban: asks.iban }, select: { id: true } })) throw refused('CHANGED_SINCE_DRY_RUN')
         await tx.bankAccount.create({ data: { id: read.account.id, companyId: read.companyId, holder: asks.holder.slice(0, 140), iban: asks.iban, bic: asks.bic, bankName: asks.bankName, currency: read.account.currency, createdAt: tools.now, updatedAt: tools.now, createdById: actorId }, select: { id: true } })
         tools.audit({ action: 'payments.bank.addAccount', recordType: 'BankAccount', recordId: read.account.id, companyId: read.companyId, after: { iban: asks.iban, holder: asks.holder, bankName: asks.bankName, currency: read.account.currency, fileId: read.file.id } })
+        // Invoices may name it from now on: every Owner hears it (platform/notifications/rules/bank-account.ts).
+        tools.emit({ type: 'bank_account.added', subject: read.account.id, companyId: read.companyId, payload: { bankAccountId: read.account.id, companyId: read.companyId, ends: asks.iban.slice(-4), byId: actorId } })
       }
       const plan = planImport(statement, read.account.id, await knownPrints(tx, read.account.id, prints), today)
       const refusal = importRefusal(plan, { skipErrors: body.skipErrors === true })

@@ -81,4 +81,10 @@ export const events = [
     payload: z.strictObject({ settingsId: z.uuid(), companyId: z.uuid().nullable(), set: z.boolean() }),
     live: { permission: 'receivables.view', fields: ['settingsId', 'companyId', 'set'] },
   }),
+  defineEvent({
+    type: 'bank_account.added',
+    context: 'payments-bank',
+    description: "An account at a bank became one of the company's own (a statement file named it): invoices and papers may name it. Every Owner is told at once.",
+    payload: z.strictObject({ bankAccountId: z.uuid(), companyId: z.uuid(), ends: z.string().max(4), byId: z.uuid().nullable() }),
+  }),
 ] as const

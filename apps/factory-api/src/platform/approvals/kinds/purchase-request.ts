@@ -140,10 +140,10 @@ export const PURCHASE_REQUEST_KIND: ApprovalKindDefinition = Object.freeze({
       kind: 'choice',
       options: [
         { value: 'OFFICE', label: { en: 'the office (Ask to buy)', it: "l'ufficio (Chiedi di acquistare)" } },
-        { value: 'SHORTAGE', label: { en: 'a work order’s shortage', it: 'una mancanza di un ordine di produzione' } },
+        { value: 'SHORTAGE', label: { en: 'a work order’s shortage', it: 'una mancanza di un ordine di lavoro' } },
       ],
     },
-    { id: 'forWorkOrder', label: { en: 'for a work order', it: 'per un ordine di produzione' }, kind: 'yesNo' },
+    { id: 'forWorkOrder', label: { en: 'for a work order', it: 'per un ordine di lavoro' }, kind: 'yesNo' },
     { id: 'siteCode', label: { en: 'site code', it: 'codice sede' }, kind: 'text' },
     { id: 'daysUntilNeeded', label: { en: 'days until needed', it: 'giorni alla data richiesta' }, kind: 'number', unit: 'd', min: 0 },
   ]),

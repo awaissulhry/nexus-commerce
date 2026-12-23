@@ -163,7 +163,7 @@ const WORDS = {
     printed: (at: string) => `Stampato il ${at}`,
     page: 'Pagina {page} di {pages}',
     continued: 'segue',
-    subject: (number: string) => `Foglio di lavorazione dell'ordine di produzione ${number}`,
+    subject: (number: string) => `Foglio di lavorazione dell'ordine di lavoro ${number}`,
   },
   en: {
     title: 'Work order traveller',

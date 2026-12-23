@@ -8,6 +8,7 @@ import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { ListFooter, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
+import { useNamedShort } from '../../shared/view/OnlyNamed'
 import type { LayView, OpenTrolleys, PrintJob, Recut, TicketCard, Trolley, WaitingTicket } from '../api'
 import { isKeptRow, linesOf, printStatusOf, ratioChips, stepStates, type LayStep } from '../model'
 
@@ -317,6 +318,7 @@ export function TrolleyRows({ open, t, num, onOpen }: { open: OpenTrolleys; t: T
 
 /** A trolley's bundles: on a loading trolley a row is picked (Take off); at the line a tap names it missing or found. */
 export function TrolleyBundles({ trolley, t, num, picked, missing, onRow }: { trolley: Trolley; t: Translate; num: Num; picked: string | null; missing: readonly string[] | null; onRow: (code: string) => void }) {
+  const named = useNamedShort()
   if (trolley.bundles.length === 0) {
     return (
       <TaskLine tone="info" icon={<Layers />}>
@@ -335,7 +337,7 @@ export function TrolleyBundles({ trolley, t, num, picked, missing, onRow }: { tr
             icon={<Layers />}
             tone={isMissing ? 'danger' : received ? 'success' : 'neutral'}
             title={<span className="fw-floor-code">{entry.bundle.code}</span>}
-            meta={[entry.workOrder.number, `${entry.cell.colourwayCode} ${entry.cell.size}`, entry.bundle.part].filter(Boolean).join(' · ')}
+            meta={[named(entry.workOrder.number), `${entry.cell.colourwayCode} ${entry.cell.size}`.trim(), entry.bundle.part].filter(Boolean).join(' · ')}
             status={missing ? (isMissing ? t('trolley.missing') : t('trolley.here')) : received ? t('trolley.received') : undefined}
             count={num(entry.bundle.quantity)}
             countLabel={t('trolley.pieces', { count: entry.bundle.quantity })}

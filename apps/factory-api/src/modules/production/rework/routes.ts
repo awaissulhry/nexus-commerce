@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { cancelReworkContract, doneReworkContract, listReworkContract, openReworkContract, reworkRecordContract, startReworkContract } from './contract'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { listRework, moveRework, openRework, reworkRecord } from './rework'
 // B-W2b-117 (MES-044): recut tickets.
 import { finishRecut, listRecuts, makeRecut, printRecut, recutOptions, scanRecut, startRecut, voidRecut, waitingRecuts } from './recut'
@@ -13,6 +14,9 @@ import { finishRecutContract, listRecutsContract, makeRecutContract, printRecutC
  * (./rework.ts); a repeated Idempotency-Key answers 200 from its receipt.
  */
 export default defineRoutes('production.rework', manifest, async (app) => {
+  // Need to know; a recut that waits for the cutter is the cutter's work.
+  onlyForNamedPeople(app, '/production/rework')
+  onlyForNamedPeople(app, '/production/recut-tickets/options')
   app.get('/production/rework', { schema: listReworkContract }, async (request) => listRework(request, request.query))
 
   app.get('/production/rework/:reworkId', { schema: reworkRecordContract }, async (request) => reworkRecord(request, request.params.reworkId))

@@ -107,7 +107,7 @@
     "operationAdded": "Lavorazione aggiunta.",
     "operationRemoved": "Lavorazione tolta.",
     "kitLineAdded": "Riga di kit aggiunta.",
-    "kitPlanned": "Il kit è previsto dai materiali dell’ordine di produzione.",
+    "kitPlanned": "Il kit è previsto dai materiali dell’ordine di lavoro.",
     "lineReturned": "La riga è tornata nella nostra giacenza ed è di nuovo prevista.",
     "printed": "Il PDF del DDT è stato ristampato.",
     "annulled": "Il DDT {number} è annullato: il numero resta.",
@@ -135,11 +135,11 @@
     "frozenReopen": "Si modifica solo in bozza: non è ancora uscito nulla, quindi Altre azioni › Riporta in bozza lo riapre.",
     "empty": {
       "title": "Nessuna lavorazione",
-      "body": "Sceglile dal ciclo dell’ordine di produzione."
+      "body": "Sceglile dal ciclo dell’ordine di lavoro."
     },
     "card": {
       "title": "Riga {line} · {seq} {code} {name}",
-      "from": "Dall’ordine di produzione {number} · {style}"
+      "from": "Dall’ordine di lavoro {number} · {style}"
     },
     "remove": "Togli riga {line}",
     "removeShort": "Togli",
@@ -168,7 +168,7 @@
     "total": "Importo dell’ordine (costo): {amount}",
     "cell": {
       "piecesWhole": "capi interi, almeno 1",
-      "piecesRange": "più capi di quanti ne faccia l’ordine di produzione",
+      "piecesRange": "più capi di quanti ne faccia l’ordine di lavoro",
       "piecesTaken": "alcuni capi sono su un altro ordine aperto",
       "feeNumber": "un compenso da 0 in su, fino a sei decimali",
       "date": "una data",
@@ -200,14 +200,14 @@
     "remove": "Togli",
     "takeBack": "Fai rientrare (non è mai partito)…",
     "rowMenu": "Azioni per la riga di kit {seq}",
-    "plan": "Prevedi dall’ordine di produzione",
+    "plan": "Prevedi dall’ordine di lavoro",
     "add": "Aggiungi riga di kit",
     "notSelectableSent": "Già inviata: falla rientrare dal menu della riga se non è mai partita.",
     "notSelectableCancelled": "Annullata con l’ordine.",
     "empty": {
       "title": "Kit non ancora inviato",
       "body": "Nessuna riga di kit: il buyer la prevede dai materiali dell’ordine, oppure partono solo i capi.",
-      "bodyEdit": "Prevedilo dai materiali dell’ordine di produzione, o aggiungi le righe una a una. La pelle gestita a pelli parte tagliata, in pacchi."
+      "bodyEdit": "Prevedilo dai materiali dell’ordine di lavoro, o aggiungi le righe una a una. La pelle gestita a pelli parte tagliata, in pacchi."
     },
     "floorLater": "Qui l’ufficio spedisce il kit con il DDT; il magazzino può spedirlo anche dal tablet (Kit terzisti).",
     "count_one": "{count} riga di kit",
@@ -327,9 +327,9 @@
   "addOperation": {
     "title": "Aggiungi lavorazione",
     "confirm": "Aggiungi",
-    "body": "Le lavorazioni dell’ordine di produzione {number} non ancora su questo ordine.",
-    "loading": "Lettura del ciclo dell’ordine di produzione…",
-    "none": "Tutte le lavorazioni dell’ordine di produzione sono già su questo ordine.",
+    "body": "Le lavorazioni dell’ordine di lavoro {number} non ancora su questo ordine.",
+    "loading": "Lettura del ciclo dell’ordine di lavoro…",
+    "none": "Tutte le lavorazioni dell’ordine di lavoro sono già su questo ordine.",
     "operation": "Lavorazione",
     "line": "{seq} · {code} {name}",
     "left": "{left} di {garments} capi liberi",
@@ -339,15 +339,15 @@
     "pieces": "Capi",
     "piecesHint": "Se partono tutti i capi ogni taglia ha la sua parte; con meno capi dividili per taglia dopo.",
     "held": {
-      "loading": "Ancora in lettura dell’ordine di produzione…",
-      "failed": "Impossibile leggere l’ordine di produzione.",
+      "loading": "Ancora in lettura dell’ordine di lavoro…",
+      "failed": "Impossibile leggere l’ordine di lavoro.",
       "pick": "Scegli una lavorazione.",
       "already": "Questa lavorazione è già sull’ordine.",
       "pieces": "Da 1 a {left} capi."
     },
     "refused": {
       "pieces": "Alcuni capi sono su un altro ordine aperto: riduci i capi.",
-      "operation": "Quella lavorazione non è più dell’ordine di produzione."
+      "operation": "Quella lavorazione non è più dell’ordine di lavoro."
     }
   },
   "removeOperation": {
@@ -358,13 +358,13 @@
   },
   "sizes": {
     "title": "Capi per taglia, riga {line}",
-    "body": "Le celle dell’ordine di produzione {number}: ognuna al massimo i capi che produce.",
-    "loading": "Lettura delle taglie dell’ordine di produzione…",
+    "body": "Le celle dell’ordine di lavoro {number}: ognuna al massimo i capi che produce.",
+    "loading": "Lettura delle taglie dell’ordine di lavoro…",
     "caption": "Capi inviati per colore e taglia",
     "max": "Al massimo: {cells}",
     "held": {
       "loading": "Ancora in lettura delle taglie…",
-      "failed": "Impossibile leggere le taglie dell’ordine di produzione.",
+      "failed": "Impossibile leggere le taglie dell’ordine di lavoro.",
       "over": "{cell} ne prende al massimo {max}.",
       "none": "Almeno un capo."
     },
@@ -425,8 +425,8 @@
     "piecesOf": "Riga {line} · {code}",
     "piecesLeft": "{left} di {total} ancora da inviare; 0: nessuno ora",
     "bundlesTitle": "Pacchi tagliati che viaggiano",
-    "bundlesNoRight": "I pacchi dell’ordine di produzione richiedono il permesso di vedere gli ordini di lavoro: indica i capi sopra.",
-    "noBundles": "L’ordine di produzione non ha pacchi attivi.",
+    "bundlesNoRight": "I pacchi dell’ordine di lavoro richiedono il permesso di vedere gli ordini di lavoro: indica i capi sopra.",
+    "noBundles": "L’ordine di lavoro non ha pacchi attivi.",
     "bundlesHint": "Ogni pacco è elencato sul DDT; senza capi indicati sopra, i pacchi di capi interi contano come capi inviati.",
     "ddtTitle": "DDT di conto lavorazione",
     "ddtIssue": "Emetti ora il DDT",
@@ -474,7 +474,7 @@
       "from": "Quel posto non è di questo stabilimento, o ora non ne contiene.",
       "quantity": "Una quantità non è stata accettata: controlla le unità.",
       "pieces": "Più capi di quanti restino da inviare.",
-      "bundles": "Un pacco non è di questo ordine di produzione o di una taglia che l’ordine invia.",
+      "bundles": "Un pacco non è di questo ordine di lavoro o di una taglia che l’ordine invia.",
       "tooManyBundles": "Troppe righe per un DDT: invia i pacchi in due volte.",
       "transportBy": "Indica chi trasporta la merce.",
       "carrier": "Indica il vettore.",
@@ -528,7 +528,7 @@
     "noPlaces": "I posti richiedono il permesso di vedere le ubicazioni di uno stabilimento.",
     "note": "Nota",
     "what": "L’ordine risulta rientrato in parte o del tutto; i capi rientrati contano su ogni lavorazione.",
-    "fee": "Il compenso del terzista per i capi rientrati buoni va sul costo dell’ordine di produzione.",
+    "fee": "Il compenso del terzista per i capi rientrati buoni va sul costo dell’ordine di lavoro.",
     "held": {
       "date": "Indica quando è rientrato.",
       "future": "Non oltre oggi.",
@@ -553,14 +553,14 @@
     "done": {
       "part": "Registrato: l’ordine è rientrato in parte.",
       "all": "Registrato: tutti i capi sono rientrati. Chiudi l’ordine.",
-      "partWaiting": "Registrato: rientrato in parte. Il compenso del terzista attende il costo dell’ordine di produzione.",
-      "allWaiting": "Registrato: tutti i capi sono rientrati. Il compenso del terzista attende il costo dell’ordine di produzione.",
-      "partCurrency": "Registrato: rientrato in parte. L’ordine è in un’altra valuta: il compenso non va sull’ordine di produzione.",
-      "allCurrency": "Registrato: tutti i capi sono rientrati. L’ordine è in un’altra valuta: il compenso non va sull’ordine di produzione.",
-      "partPosted_one": "Registrato: rientrato in parte. Il compenso è sul costo dell’ordine di produzione ({count} voce).",
-      "partPosted_other": "Registrato: rientrato in parte. Il compenso è sul costo dell’ordine di produzione ({count} voci).",
-      "allPosted_one": "Registrato: tutti i capi sono rientrati; il compenso è sul costo dell’ordine di produzione ({count} voce). Chiudi l’ordine.",
-      "allPosted_other": "Registrato: tutti i capi sono rientrati; il compenso è sul costo dell’ordine di produzione ({count} voci). Chiudi l’ordine."
+      "partWaiting": "Registrato: rientrato in parte. Il compenso del terzista attende il costo dell’ordine di lavoro.",
+      "allWaiting": "Registrato: tutti i capi sono rientrati. Il compenso del terzista attende il costo dell’ordine di lavoro.",
+      "partCurrency": "Registrato: rientrato in parte. L’ordine è in un’altra valuta: il compenso non va sull’ordine di lavoro.",
+      "allCurrency": "Registrato: tutti i capi sono rientrati. L’ordine è in un’altra valuta: il compenso non va sull’ordine di lavoro.",
+      "partPosted_one": "Registrato: rientrato in parte. Il compenso è sul costo dell’ordine di lavoro ({count} voce).",
+      "partPosted_other": "Registrato: rientrato in parte. Il compenso è sul costo dell’ordine di lavoro ({count} voci).",
+      "allPosted_one": "Registrato: tutti i capi sono rientrati; il compenso è sul costo dell’ordine di lavoro ({count} voce). Chiudi l’ordine.",
+      "allPosted_other": "Registrato: tutti i capi sono rientrati; il compenso è sul costo dell’ordine di lavoro ({count} voci). Chiudi l’ordine."
     },
     "operation_one": "Riga {line} · {code} {name} · {count} capo presso il terzista",
     "operation_other": "Riga {line} · {code} {name} · {count} capi presso il terzista",
@@ -577,7 +577,7 @@
     "failed": "Impossibile leggere l’ordine",
     "workshop": "Terzista",
     "location": "Nostra giacenza presso di lui",
-    "workOrder": "Ordine di produzione",
+    "workOrder": "Ordine di lavoro",
     "orderDate": "Data ordine",
     "back": "Rientro previsto",
     "pieces": "Capi",

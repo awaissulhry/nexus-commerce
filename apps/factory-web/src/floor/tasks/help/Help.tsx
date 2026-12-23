@@ -5,7 +5,7 @@ import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { saysOwnCall, type FrameAction } from '../../frame/view/FloorFrameView'
-import { useSamePerson } from '../../calls/same'
+import { saidAnother, useSamePerson } from '../../calls/same'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -175,7 +175,7 @@ export function FloorHelp() {
   const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
 
   // Two open calls for a person hurt: the newer one's card asks if it is the same person (calls/same.ts).
-  const same = useSamePerson({ api, open: station?.value.open ?? NO_CALLS, shownId: step.kind === 'call' ? step.callId : null, online, reread: read, onShow: (callId) => setStep({ kind: 'call', callId }) })
+  const same = useSamePerson({ api, open: station?.value.open ?? NO_CALLS, shownId: step.kind === 'call' ? step.callId : null, online, another: saidAnother(queueSnapshot.items, step.kind === 'call' ? step.callId : null), reread: read, onShow: (callId) => setStep({ kind: 'call', callId }) })
 
   // The machines of the station this person stands at: only who may report one, read once when the page opens (no answer: the picture calls).
   const [machines, setMachines] = useState<readonly StationMachine[]>([])
@@ -270,7 +270,9 @@ export function FloorHelp() {
     if (what.kind === 'open' && tile.type.code !== SAFETY_CODE) return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
     try {
-      const item = await queue.enqueue(CALL_SEND, { ...sendPayload(tile.type), ...(another ? { another: true } : {}) })
+      // "Call again" on the card of the call rings that one; the red button is a call of its own, unless it is of the same place.
+      const says = another ? { another: true } : tile.type.code === SAFETY_CODE && current.current.kind === 'call' ? { again: true } : {}
+      const item = await queue.enqueue(CALL_SEND, { ...sendPayload(tile.type), ...says })
       setStep({ kind: 'queued', clientEventId: item.clientEventId, typeId, ticks: 'saved', refusal: null })
     } catch {
       feedback('error')

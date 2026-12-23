@@ -50,7 +50,7 @@ export async function departmentBarsOf(client: Client, orders: readonly { readon
   const out = new Map<string, DeptStep[]>()
   if (orders.length === 0) return out
   const orderIds = orders.map((order) => order.id)
-  const { facts } = await basketFacts(client, { workOrderSize: { salesOrderLine: { is: { orderId: { in: orderIds }, takenOut: false /* s2-lines-tabs (R6) */ } } } }, now)
+  const { facts } = await basketFacts(client, { workOrder: { is: { kind: { not: 'REPAIR' } } }, workOrderSize: { salesOrderLine: { is: { orderId: { in: orderIds }, takenOut: false /* s2-lines-tabs (R6) */ } } } }, now)
   const byId = new Map((await departmentsOf(client, orders.map((order) => order.companyId))).map((department) => [department.id, department]))
   const least = new Map<string, BasketFact>()
   for (const basket of facts) {

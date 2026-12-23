@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
-import { GRAPHICS_HELP_GIVEN, type DesignerRecord } from './designer-helps'
+import { designSettledOf, GRAPHICS_HELP_GIVEN, type DesignerRecord } from './designer-helps'
 import { ORDER_RECORD, REQUEST_RECORD } from './on-the-order'
 
 /**
@@ -22,9 +22,13 @@ export async function graphicsHelpWaiting(client: Client, records: readonly Desi
   if (which.length === 0) return new Set()
   const rows = await client.auditLog.findMany({ where: { action: { in: [GRAPHICS_HELP_ASKED, GRAPHICS_HELP_GIVEN] }, OR: which }, select: { action: true, recordType: true, recordId: true, at: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
   const out = new Set<string>()
+  const settled = await designSettledOf(client, orderIds)
   for (const record of records) {
     const own = rows.filter((row) => (row.recordType === ORDER_RECORD && row.recordId === record.orderId) || (row.recordType === REQUEST_RECORD && record.requestIds.includes(row.recordId ?? '')))
-    if (own.at(-1)?.action === GRAPHICS_HELP_ASKED) out.add(record.id)
+    // Asked before all of it was printed, or before it left: nobody waits for that any more.
+    const until = record.orderId === record.id ? settled.get(record.id) : undefined
+    const last = own.at(-1)
+    if (last?.action === GRAPHICS_HELP_ASKED && (until === undefined || (until !== null && last.at > until))) out.add(record.id)
   }
   return out
 }

@@ -39,6 +39,11 @@ export function QualityCheckView({ model, onAction }: { readonly model: QualityC
             <Button size="sm" asChild>
               <Link href={`${model.prefix}/quality/inspections`}>{t('allChecks')}</Link>
             </Button>
+            {model.mayStock ? (
+              <Button size="sm" asChild>
+                <Link href={`${model.prefix}/warehouse/stock?show=hold`}>{t('onHold')}</Link>
+              </Button>
+            ) : null}
             <Button size="sm" asChild>
               <Link href={`${model.prefix}/quality/inspections?new=1&kind=delivery`}>
                 <PackageCheck size={14} aria-hidden /> {t('delivery')}

@@ -240,7 +240,7 @@ describe('the words', () => {
       for (const basis of LAWFUL_BASES) expect(CATALOGUE[locale]['sales-inquiries']![`basis.${basis}`], `${locale} basis.${basis}`).toBeTruthy()
     }
     expect(CATALOGUE.en[COMPOSE_NS]!['office.message.label']).toBe('What they asked')
-    expect(CATALOGUE.en[COMPOSE_NS]!['office.details.ref']).toBe('Their PO')
+    expect(CATALOGUE.en[COMPOSE_NS]!['office.details.ref']).toBe('Their order number')
   })
 })
 
@@ -271,7 +271,7 @@ describe('SCR-105-new: every design case draws in both languages with no key lef
     const html = render(newScreen as DesignScreen<unknown>, newScreen.cases.find((item) => item.id === 'call')!.model, 'en')
     expect(html).toContain('New request')
     expect(html).toContain('What they asked')
-    expect(html).toContain('Their PO')
+    expect(html).toContain('Their order number')
     expect(html).toContain('DMB-PO-4521')
     expect(html).toContain('Create request')
     expect(html).toContain('Give it to me')

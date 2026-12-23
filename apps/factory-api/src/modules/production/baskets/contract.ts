@@ -152,6 +152,8 @@ export const basketView = output({
     toMeasure: toMeasureView.extend({ measures: z.enum(['OPEN', 'START_FIRST']).nullable(), nameLeftOut: z.boolean() }).nullable(),
     /** owr-s5-6 (F5; P/floor.js floorBasket head `restrictedW`): its order is restricted on the floor (need to know) — the head's chip. */
     restricted: z.boolean(),
+    /** A garment that came back and is mended: its repair's number, what is wrong with it and what is wanted, as they were written for the repair; never the office's own note, nor what a fitting found (measures of a body: `workWanted` null, they stand on the printed sheet). null: no repair. */
+    repair: output({ number: z.string(), problem: z.string().nullable(), workWanted: z.string().nullable() }).nullable(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
     photos: z.number().int(),
     /**
@@ -290,6 +292,8 @@ export const homeRowView = output({
   worker: basketWorkerView.nullable(),
   /** owr-s5-6 (F5; P/floor.js fbRow `restrictedW`): its order is restricted on the floor (shown only to who may see it): the chip. */
   restricted: z.boolean(),
+  /** A garment that came back and is mended: the row's "Repair" chip. */
+  repair: z.boolean(),
   /** owr-s5-6 (F5; P/floor.js fState → fHold): its work is on hold — ONE "On hold" chip in the place of the state (it still cannot be worked). */
   onHold: z.boolean(),
   /** S5 N25 (G1): the team leader gave it to this worker today ("Given to you"). */

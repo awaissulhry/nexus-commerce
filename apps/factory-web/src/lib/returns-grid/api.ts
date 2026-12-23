@@ -529,6 +529,7 @@ const DECISION_WORDS: Readonly<Record<ReturnDisposition, Words>> = Object.freeze
   RETURN_UNCHANGED: { en: 'Return unchanged', it: 'Restituzione tal quale' },
   SCRAP: { en: 'Scrap', it: 'Rottamazione' },
   SIZE_EXCHANGE: { en: 'Size exchange', it: 'Cambio taglia' },
+  OURS: { en: 'It is ours', it: 'È nostro' },
 })
 
 /** "Credit only € 300.00" to a person with the price right, the words alone to anyone else (the money wall). */
@@ -734,6 +735,7 @@ export const photoListSchema = z.object({
       small,
       removed: z.object({ at: z.string(), by: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: words.nullable(),
+      from: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: z.string(), beforeGoods: z.boolean().optional() }).optional(),
     }),
   ),
 })

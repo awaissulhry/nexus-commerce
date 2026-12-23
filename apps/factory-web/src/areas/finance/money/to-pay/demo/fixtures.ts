@@ -5,7 +5,7 @@ import { STEP_UP_CLOSED } from '../../../_shared/hooks'
 import { COMPANY, inShell, PREFIX, TODAY, uid } from '../../../_demo/fixtures'
 import type { InvoiceMatch, SupplierInvoice } from '../../../payables/api'
 import { PAGE_TOP } from '../../came-in/demo/fixtures'
-import type { PaidRow, ToPay, ToPayRow } from '../api'
+import type { KeptRow, PaidRow, ToPay, ToPayRow } from '../api'
 import { sumsOf } from '../model'
 import { ToPayPanel } from '../view/ToPayPanel'
 import { ToPayView, type ToPayModel } from '../view/ToPayView'
@@ -22,10 +22,13 @@ export const ROWS: ToPayRow[] = [
   { ...base(6, 'Demo Leather S.p.A.', '2240', 'Cowhide', 'PO-0022', 143400, '2026-11-20'), state: 'RIGHT', part: 'LATER', difference: null, yes: null, mine: false, account, inList: null },
 ]
 /** The same leather, broken: one claim the supplier said yes to, one they have not answered. */
-const CLAIM = { id: uid('6868', 1), number: 'CLM-0009', status: 'ACCEPTED' as const, net: 5000, gross: 6100 }
-const CLAIMED: ToPayRow[] = ROWS.map((row, at) => (at === 0 ? { ...row, creditNotes: [], transfer: row.amount, claims: [CLAIM] } : at === 3 ? { ...row, claims: [{ ...CLAIM, id: uid('6868', 2), number: 'CLM-0011', status: 'SENT' as const, net: null, gross: null }] } : row))
+const CLAIM = { id: uid('6868', 1), number: 'CLM-0009', status: 'ACCEPTED' as const, net: 5000, gross: 6100, keep: true, creditHere: null }
+const CLAIMED: ToPayRow[] = ROWS.map((row, at) => (at === 0 ? { ...row, creditNotes: [], transfer: row.amount, claims: [CLAIM] } : at === 3 ? { ...row, claims: [{ ...CLAIM, id: uid('6868', 2), number: 'CLM-0011', status: 'SENT' as const, net: null, gross: null, keep: false }] } : row))
+/** Kept back for claims when their invoices were paid. */
+const kept = (n: number, state: KeptRow['state'], open: number, credit: string | null): KeptRow => ({ claim: { id: uid('6969', n), number: `CLM-000${n}` }, invoice: { id: uid('7070', n), number: `219${n}`, version: 3 }, supplier: { id: uid('6262', n), name: ['Demo Leather S.p.A.', 'Demo Zips S.n.c.', 'Demo Thread', 'Demo Print'][n - 1]! }, companyId: COMPANY, state, amount: 6100, open, currency: 'EUR', since: '2026-10-09', credit: credit ? { id: uid('6767', 10 + n), number: credit } : null })
+const KEPT: KeptRow[] = [kept(1, 'NO_CREDIT', 6100, null), kept(2, 'REST', 1300, 'NC-30'), kept(3, 'MORE', 900, 'NC-31'), kept(4, 'WAITS', 6100, null)]
 const PAID: PaidRow[] = [{ ...base(7, 'Demo Thread', '3300', 'Thread', 'PO-0011', 4200, '2026-10-12'), paidOn: '2026-10-12', words: 'CRO-0000-ESEMPIO-51' }]
-const LIST: ToPay = { rows: ROWS, paid: PAID, credits: 1, weekEnds: '2026-11-01', nextDue: '2026-11-20', more: false, readAt: '2026-10-29T10:00:00.000Z' }
+const LIST: ToPay = { kept: [], rows: ROWS, paid: PAID, credits: 1, weekEnds: '2026-11-01', nextDue: '2026-11-20', more: false, readAt: '2026-10-29T10:00:00.000Z' }
 const CAN = { view: true, manage: true, accept: true, approve: true, pay: true, cost: true, upload: true, purchasing: true, account: true, closeMonth: true }
 const match = (over: Partial<InvoiceMatch>): InvoiceMatch => ({ id: uid('6767', 1), invoiceLineId: uid('6868', 1), lineSeq: 1, purchaseOrderLineId: uid('6969', 1), subcontractOrderId: null, order: null, receipt: null, unit: 'PCS', orderedQuantity: '10', orderedUnitPrice: '8.40', receivedQuantity: '10', invoicedQuantity: '10', invoicedUnitPrice: '9.60', differenceAmount: 1200, quantityTolerancePct: '0', priceTolerancePct: '0', withinTolerance: false, verdict: 'DIFFERENCE', words: { en: '', it: '' }, stale: false, accepted: null, version: 1, ...over })
 const detail = (row: ToPayRow, over: Partial<SupplierInvoice> = {}): SupplierInvoice =>
@@ -52,7 +55,7 @@ interface Case {
 }
 const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
   const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', whole: null, lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
-  return { ...model, sums: sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
+  return { ...model, sums: over.sums ?? sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
 }
 function ToPayDesign({ model: item }: { model: Case }) {
   const row = item.panel ? (item.model.list?.value?.rows ?? ROWS)[item.panel.row]! : null
@@ -79,6 +82,9 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'list', label: 'Finance · What waits', model: { model: {} } },
     { id: 'claim', label: 'Finance · Broken goods: the claim beside the full invoice', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null } }, panel: { row: 0, detail: {} } } },
+    { id: 'claim-less', label: 'Finance · Picked: pay it less the claim', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null }, ticked: new Set([ROWS[0]!.id]), lessClaims: { on: true, sums: [{ currency: 'EUR', amount: 6100 }], numbers: ['CLM-0009'] }, sums: [{ currency: 'EUR', amount: 34900 }] } } },
+    { id: 'claim-credit-here', label: 'Finance · A credit note is here that names no claim', model: { model: { list: { value: { ...LIST, rows: CLAIMED.map((row, at) => (at === 0 ? { ...row, claims: [{ ...CLAIM, keep: false, creditHere: { id: uid('6767', 9), number: 'NC-21' } }] } : row)) }, problem: null } } } },
+    { id: 'kept', label: 'Finance · Kept back for broken goods, and still open', model: { model: { list: { value: { ...LIST, kept: KEPT }, problem: null } } } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
     { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
     { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },

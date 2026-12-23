@@ -6,6 +6,9 @@ import { printPdf } from '../../../../lib/print-pdf'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
+import { UNDO_SECONDS } from '../../../../lib/undo/model'
+import { useAskPerson } from '../../../purchasing/buying/ask/use-ask-person'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../quality/_shared/hooks'
 import { problemKey } from '../../../quality/_shared/model'
@@ -25,11 +28,12 @@ import {
   receiveRepair,
   repairWorkOrderOptions,
   shipRepair,
+  takeBackRepair,
   uploadRepairPhoto,
   type Repair,
 } from '../api'
 import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, intakeOf, MOVE_OF, onlyOffice, refusalOf, repairPatchOf, returnsCan, romeToday, type ChecklistDraft, type Words } from '../model'
-import { MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
+import { isNewer, MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { useEstimate } from '../estimate/use-estimate'
 import { RepairRecordView } from './view/RepairRecordView'
@@ -118,8 +122,12 @@ function Container({ repairId }: { repairId: string }) {
   const quiet = useRef(false)
   const estimateOpen = useRef(false)
   quiet.current = dialog !== null || edit !== null || checkBusy || estimateOpen.current
+  const busyNow = useRef(false)
+  busyNow.current = dialogBusy || checkBusy
   const estimateReload = useRef<() => void>(() => undefined)
   const dialogKey = useRef<string>(newIdempotencyKey())
+  const { doneWithUndo } = useUndo()
+  const person = useAskPerson({ api })
 
   const load = useCallback(async () => {
     try {
@@ -155,6 +163,14 @@ function Container({ repairId }: { repairId: string }) {
     if (repair) setChecklist(checklistOf(repair))
   }, [repair?.id, checkedAt, repair?.repairedAt])
 
+  /** Is there something newer than what this page read last (its work order too)? While a press of one's own runs, its answer reads the page again anyway. */
+  const changedByOthers = useCallback(async () => {
+    if (busyNow.current) return
+    const next = await getRepair(api, repairId).catch(() => null)
+    const seen = latest.current
+    if (!busyNow.current && next && seen && (isNewer(next, seen) || next.workOrder?.status !== seen.workOrder?.status)) setChangedAt(new Date().toISOString())
+  }, [api, repairId])
+
   // owr-b-5b (D12, W12): the band shows no Live word; the live changes still reload the record.
   useLive(
     (change) => {
@@ -162,7 +178,8 @@ function Container({ repairId }: { repairId: string }) {
       if ((change.type.startsWith('repair.') || change.type.startsWith('repair_estimate.')) && change.fields.repairId !== repairId) return
       if (change.type.startsWith('repair_estimate.')) return void estimateReload.current()
       if (change.type.startsWith('workorder.') && change.fields.workOrderId !== latest.current?.workOrder?.id) return
-      if (quiet.current) setChangedAt(new Date().toISOString())
+      // Behind an open window the page stays as it is, and says so when somebody ELSE changed it: never after one's own press.
+      if (quiet.current) void changedByOthers()
       else void load()
     },
     () => void load(),
@@ -243,7 +260,24 @@ function Container({ repairId }: { repairId: string }) {
           const answer = await shipRepair(api, current, { note: dialog.note.trim() || null, ...(dialog.useLive ? {} : { ddt: ddtBody(dialog.draft, 'REPAIR') }) }, dialogKey.current)
           setDialog(null)
           setRepair(answer.repair)
-          setReceipt({ tone: answer.warnings.length > 0 ? 'warning' : 'success', words: { key: answer.warnings.length > 0 ? 'done.shippedWarning' : 'done.shipped', params: { number: answer.ddt.number } } })
+          // Unrepaired and unchecked: that line stays on the page, it asks for a letter.
+          setReceipt(answer.warnings.length > 0 ? { tone: 'warning', words: { key: 'done.shippedWarning', params: { number: answer.ddt.number } } } : null)
+          const told = answer.repair.party.legalName
+          doneWithUndo({
+            message: t((current.hearsOfIt?.people ?? 0) > 0 ? 'done.shippedTold' : 'done.shipped', { number: answer.ddt.number, customer: told, seconds: UNDO_SECONDS }),
+            undo: async (key) => {
+              const back = await takeBackRepair(api, answer.repair, t('takeBack.mistake'), key)
+              setReceipt(null)
+              setRepair(back.repair)
+            },
+            // The printed paper is in the box: out with it.
+            undone: answer.repair.backNote?.annulled ? t('takeBack.doneNote', { number: answer.repair.backNote.number }) : t('takeBack.done'),
+            refusal: (error) => {
+              const words = refusalOf(error)
+              return words.key === 'takeBack.invoiced' ? t(words.key, words.params) : null
+            },
+            onAnswer: () => void load(),
+          })
           break
         }
         case 'sheet': {
@@ -251,6 +285,13 @@ function Container({ repairId }: { repairId: string }) {
           setDialog(null)
           setReceipt({ tone: 'success', words: { key: 'done.sheet' } })
           await printPdf(sheet)
+          break
+        }
+        case 'takeBack': {
+          const answer = await takeBackRepair(api, current, dialog.reason.trim(), dialogKey.current)
+          setDialog(null)
+          setRepair(answer.repair)
+          setReceipt({ tone: 'success', words: answer.note ? { key: answer.note.annulled ? 'takeBack.doneNote' : 'takeBack.doneNoteStays', params: { number: answer.note.number } } : { key: 'takeBack.done' } })
           break
         }
         case 'cancel': {
@@ -378,32 +419,36 @@ function Container({ repairId }: { repairId: string }) {
   }
 
   return (
-    <RepairRecordView
-      model={model}
-      thread={thread}
-      actions={{
-        ...estimate.actions,
-        onReload: () => void load(),
-        onDismissReceipt: () => setReceipt(null),
-        onEdit: () => setEdit({ draft: intakeOf(repair), busy: false, problem: null }),
-        onEditDraft: (patch) => setEdit((open) => (open ? { ...open, draft: { ...open.draft, ...patch } } : open)),
-        onEditSave: () => void saveEdit(),
-        onEditCancel: () => setEdit(null),
-        onPhotos: (files) => void addPhotos(files),
-        onChecklist: (patch) => setChecklist((current) => ({ ...current, ...patch })),
-        onSign: () => void sign(),
-        onStepUpSubmit: (code) => void submitStepUp(code),
-        onStepUpCancel: cancelStepUp,
-        onDialog: openDialog,
-        onDialogSubmit: () => void submitDialog(),
-        onShipPreview: () => void previewShip(),
-        onCopy: (text) => {
-          void navigator.clipboard?.writeText(text).then(
-            () => setReceipt({ tone: 'success', words: { key: 'done.copied' } }),
-            () => undefined,
-          )
-        },
-      }}
-    />
+    <>
+      <RepairRecordView
+        model={model}
+        thread={thread}
+        actions={{
+          ...estimate.actions,
+          onReload: () => void load(),
+          onDismissReceipt: () => setReceipt(null),
+          onEdit: () => setEdit({ draft: intakeOf(repair), busy: false, problem: null }),
+          onEditDraft: (patch) => setEdit((open) => (open ? { ...open, draft: { ...open.draft, ...patch } } : open)),
+          onEditSave: () => void saveEdit(),
+          onEditCancel: () => setEdit(null),
+          onPhotos: (files) => void addPhotos(files),
+          onChecklist: (patch) => setChecklist((current) => ({ ...current, ...patch })),
+          onSign: () => void sign(),
+          onStepUpSubmit: (code) => void submitStepUp(code),
+          onStepUpCancel: cancelStepUp,
+          onDialog: openDialog,
+          onDialogSubmit: () => void submitDialog(),
+          onAsk: (act) => person.open({ act, companyId: repair.companyId, siteId: repair.site.id, record: { type: 'RepairOrder', id: repair.id }, words: t(act === 'REPAIR_PRICE' ? 'ask.words.REPAIR_PRICE' : 'ask.words.REPAIR_SEND', { number: repair.number, customer: repair.party.legalName }) }),
+          onShipPreview: () => void previewShip(),
+          onCopy: (text) => {
+            void navigator.clipboard?.writeText(text).then(
+              () => setReceipt({ tone: 'success', words: { key: 'done.copied' } }),
+              () => undefined,
+            )
+          },
+        }}
+      />
+      {person.element}
+    </>
   )
 }

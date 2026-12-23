@@ -43,7 +43,9 @@ const packingShipment = output({
   }).nullable(),
 })
 
-const onePacking = { 200: output({ shipment: packingShipment }) }
+/** On the floor: its order is only for named people, and this person is not named: what the garments are is left out (quality/final/named-answer.ts). */
+const onlyNamed = z.boolean().optional()
+const onePacking = { 200: output({ shipment: packingShipment, onlyNamed }) }
 const shipmentParams = input({ shipmentId: id() })
 const versionQuery = input({ version: z.coerce.number().int().min(1).optional() })
 
@@ -76,7 +78,7 @@ export const packingViewContract = defineContract({ params: shipmentParams, resp
 export const addParcelContract = defineContract({
   params: shipmentParams,
   body: input({ version, grossWeightKg: weight.optional(), lengthCm: centimetres.optional(), widthCm: centimetres.optional(), heightCm: centimetres.optional() }),
-  response: { 201: output({ shipment: packingShipment, parcelId: id() }) },
+  response: { 201: output({ shipment: packingShipment, parcelId: id(), onlyNamed }) },
 })
 
 export const changeParcelContract = defineContract({

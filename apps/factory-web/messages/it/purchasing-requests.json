@@ -464,7 +464,7 @@
     "quantity": "Quantità chiesta",
     "reason": "Perché",
     "description": "Che cosa esattamente",
-    "workOrder": "Per l’ordine di produzione",
+    "workOrder": "Per l’ordine di lavoro",
     "shortage": "Mancanza alla richiesta",
     "word": {
       "NOT_ENOUGH": "Non basta, serve entro il {date}",

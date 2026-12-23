@@ -60,6 +60,8 @@ export interface CardOperation {
 
 export interface BundleCard {
   readonly scanned: string
+  /** The order is only for named people, and this person is not named: the server left out what the garment is and whose. */
+  readonly onlyNamed?: boolean | undefined
   readonly refusal: { readonly code: string; readonly message: string } | null
   readonly bundle: {
     readonly id: string
@@ -447,3 +449,6 @@ export const KNOWN_REFUSALS = [
   'FIRST_PIECE',
   'CHARGED_OPERATION_UNKNOWN',
 ] as const
+
+/** What a sentence calls the work order; of an order only for named people, the bundle stands for it. */
+export const orderNameOf = (card: Pick<BundleCard, 'workOrder' | 'bundle'>): string => card.workOrder.number || card.bundle.code

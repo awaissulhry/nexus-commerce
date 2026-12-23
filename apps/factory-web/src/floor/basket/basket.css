@@ -706,6 +706,13 @@ button.fw-bk-stepbar:focus-visible {
   gap: var(--nds-space-10);
 }
 
+/* What comes first on another team's basket: the department. */
+.fw-bk-lock-first {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--nds-font-weight-bold);
+}
+
 /* ── the dock: ONE next action under the thumb; Pause a small square beside Done (one row of 64 px) ──────────────────────── */
 .fw-bk-dock {
   display: grid;

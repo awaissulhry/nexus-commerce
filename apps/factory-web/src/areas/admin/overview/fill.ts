@@ -1,3 +1,4 @@
+import { FLOOR_SESSION } from '@nexus/factory-domain/auth/floor/session'
 import { MAX_NUMBER } from '@nexus/factory-domain/numbering/kinds'
 import { madeOf, missingReady, READY_DEPARTMENTS, READY_MORE, READY_NUMBERS, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { departmentOfAnswer, type Department, type DepartmentAnswer } from '../../../lib/department/model'
@@ -101,6 +102,8 @@ export interface FillPlan {
   readonly morningRun: readonly { readonly siteId: string; readonly name: string; readonly at: string }[]
   /** The help calls a site lacks, SAFETY first; `safetyOff`: its SAFETY is switched off, a press switches it on again. */
   readonly helpCalls: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly NamedCall[]; readonly safetyOff: boolean }[]
+  /** The sites that name no shift end, and the usual ends that stand in the window. */
+  readonly shiftEnds: readonly { readonly siteId: string; readonly name: string; readonly usual: readonly string[] }[]
   readonly machines: number
   /** The usual boxes of a company that has none in use. */
   readonly cartons: readonly { readonly companyId: string; readonly name: string; readonly missing: NonNullable<SetupAnswer['cartons']>['companies'][number]['missing'] }[]
@@ -119,13 +122,14 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
     places: (setup.places?.sites ?? []).filter((site) => site.may && site.missing.length > 0).map(({ siteId, name, missing }) => ({ siteId, name, missing: missing.map((place) => place.name) })),
     morningRun: (setup.morningRun?.sites ?? []).filter((site) => site.may && site.at === null).map(({ siteId, name }) => ({ siteId, name, at: setup.morningRun!.usual })),
     helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && lacksCalls(site)).map(({ siteId, name, missing, safety }) => ({ siteId, name, missing, safetyOff: safety === 'OFF' })),
+    shiftEnds: (setup.shiftEnds?.sites ?? []).filter((site) => site.may && site.ends.length === 0).map(({ siteId, name, usual }) => ({ siteId, name, usual })),
     machines: setup.machines?.may ? setup.machines.missing : 0,
     cartons: (setup.cartons?.companies ?? []).filter((company) => company.may && company.missing.length > 0).map(({ companyId, name, missing }) => ({ companyId, name, missing })),
   }
 }
 
 /** The parts a plan has something for, in the window's order. */
-export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'] as const
+export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
 export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
 export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
@@ -134,13 +138,15 @@ export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length =
 export interface FillDraft {
   readonly off: readonly PlanPart[]
   readonly starts: Readonly<Record<string, string>>
+  /** When the shifts of each site end, as typed: "14:00, 22:00". */
+  readonly ends: Readonly<Record<string, string>>
 }
 
 export const startKey = (companyId: string, kind: string): string => `${companyId}|${kind}`
 
 /** Every part on; an invoice or a DDT series proposes 1, seen before the press because it is fixed after the first paper. */
 export function firstDraft(plan: FillPlan): FillDraft {
-  return { off: [], starts: Object.fromEntries(plan.numbers.flatMap((company) => company.missing.filter((row) => row.fiscal).map((row) => [startKey(company.companyId, row.kind), '1']))) }
+  return { off: [], starts: Object.fromEntries(plan.numbers.flatMap((company) => company.missing.filter((row) => row.fiscal).map((row) => [startKey(company.companyId, row.kind), '1']))), ends: Object.fromEntries(plan.shiftEnds.map((site) => [site.siteId, site.usual.join(', ')])) }
 }
 
 /** A first number as typed: whole and in range; empty = not now (the series is left out); null = not a number the server takes. */
@@ -155,6 +161,21 @@ export function startValueOf(text: string): number | 'later' | null {
 /** The first numbers that cannot be sent (keys of `starts`); a part left out is not looked at. */
 export const badStarts = (draft: FillDraft): string[] => (draft.off.includes('numbers') ? [] : Object.entries(draft.starts).flatMap(([key, text]) => (startValueOf(text) === null ? [key] : [])))
 
+/** The ends of the shifts as typed ("17", "17.00", "14:00 22:00"): the times; empty = not now; null = not times the server takes. */
+export function endsOf(text: string): readonly string[] | 'later' | null {
+  const words = text.trim().split(/[\s,;]+/).filter((word) => word !== '')
+  if (words.length === 0) return 'later'
+  const times = words.map((word) => {
+    const at = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(word)
+    return at && Number(at[1]) < 24 && Number(at[2] ?? 0) < 60 ? `${at[1]!.padStart(2, '0')}:${at[2] ?? '00'}` : null
+  })
+  if (times.some((time) => time === null) || times.length > FLOOR_SESSION.maxShiftEnds) return null
+  return [...new Set(times as string[])].sort()
+}
+
+/** The sites whose times cannot be sent; a part left out is not looked at. */
+export const badEnds = (draft: FillDraft): string[] => (draft.off.includes('shiftEnds') ? [] : Object.entries(draft.ends).flatMap(([siteId, text]) => (endsOf(text) === null ? [siteId] : [])))
+
 export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
   const on = (part: PlanPart) => !draft.off.includes(part) && partsOf(plan).includes(part)
   const starts = (company: FillPlan['numbers'][number]) =>
@@ -167,6 +188,10 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     const own = starts(company)
     return own.length > 0 || company.missing.some((row) => !row.fiscal) ? [{ companyId: company.companyId, starts: own }] : []
   })
+  const shiftEnds = (on('shiftEnds') ? plan.shiftEnds : []).flatMap((site) => {
+    const ends = endsOf(draft.ends[site.siteId] ?? '')
+    return ends === null || ends === 'later' ? [] : [{ siteId: site.siteId, ends: [...ends] }]
+  })
   return {
     ...(numbers.length > 0 ? { numbers } : {}),
     ...(on('sizes') ? { sizes: true } : {}),
@@ -177,6 +202,7 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     ...(on('places') ? { places: plan.places.map((site) => site.siteId) } : {}),
     ...(on('morningRun') ? { morningRun: plan.morningRun.map((site) => site.siteId) } : {}),
     ...(on('helpCalls') ? { helpCalls: plan.helpCalls.map((site) => site.siteId) } : {}),
+    ...(shiftEnds.length > 0 ? { shiftEnds } : {}),
     ...(on('machines') ? { machines: true } : {}),
     ...(on('cartons') ? { cartons: plan.cartons.map((company) => company.companyId) } : {}),
   }
