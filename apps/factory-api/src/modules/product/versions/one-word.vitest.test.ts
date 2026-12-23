@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 /**
  * One word for a state in time of a product, a rider's measures, an order, a purchase order, a quote or a repair estimate: "version" (it:
- * "versione"), on the pages (factory-web lib/i18n/one-word) and in every sentence the server says. The code keeps its own names
+ * "versione"), on the pages (factory-web lib/i18n/one-word-version) and in every sentence the server says. The code keeps its own names
  * (StyleRevision, `revision`); this reads only what a person reads: texts of more than one word, and the one-word labels of a paper.
  */
 const API = path.resolve(__dirname, '../../..')
