@@ -92,6 +92,8 @@ export async function oldReleasesOf(db: Reader, workOrderId: string): Promise<Ma
 
 /** How the garments of a work order are checked; `bundleId`: this basket of it. */
 export async function checkWayOf(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'companyId'>, bundleId?: string): Promise<CheckWay> {
+  // A garment that came back is looked at and is Done: it is released to nobody and owes no label (it has both), and its safety check is the repair's own.
+  if ((await db.workOrder.findUnique({ where: { id: header.id }, select: { kind: true } }))?.kind === 'REPAIR') return { way: 'PAGE', why: 'PART', inspectionId: null }
   const check = (await orderChecksOf(db, [header.id])).get(header.id)
   if (check && check.inspectionId !== null) return { way: 'PAGE', ...check }
   const old = bundleId === undefined ? undefined : (await oldReleasesOf(db, header.id)).get(bundleId)
