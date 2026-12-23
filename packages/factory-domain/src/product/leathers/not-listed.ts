@@ -24,20 +24,41 @@ export interface ListedMaterial {
 /** Words of a name that say what it is: no numbers, no units, no words every leather has. */
 const PLAIN = new Set(['mm', 'leather', 'pelle', 'cuoio', 'di', 'in', 'the', 'full', 'grain', 'pieno', 'fiore'])
 const wordsIn = (name: string): string[] => name.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !PLAIN.has(word))
-const saysIt = (one: string, other: string): boolean => {
-  const [a, b] = [wordsIn(one), wordsIn(other)]
-  return a.length > 0 && b.length > 0 && (a.every((word) => b.includes(word)) || b.every((word) => a.includes(word)))
+/** "1.2 mm", "1,2 mm": the thickness a name says; null: none. */
+const thickness = (name: string): number | null => {
+  const found = /(\d+(?:[.,]\d+)?)\s*mm/i.exec(name)
+  return found ? Number(found[1]!.replace(',', '.')) : null
+}
+/** Everything the picked name says, the list's name says too: "Kangaroo" is "Kangaroo 1.0 mm", "Kangaroo perforated" is not, nor is 1.2 mm 1.0 mm. */
+const saysIt = (picked: string, listed: string): boolean => {
+  const [words, there] = [wordsIn(picked), wordsIn(listed)]
+  const [mm, theirs] = [thickness(picked), thickness(listed)]
+  return words.length > 0 && words.every((word) => there.includes(word)) && (mm === null || theirs === null || mm === theirs)
+}
+
+/** What a garment of this list is cut from: its main material; no line is marked so: its leathers; it has none: whatever is no thread. */
+export function cutFrom<T extends Pick<ListedMaterial, 'kind' | 'isMain' | 'optionValueId'>>(list: readonly T[]): { readonly lines: readonly T[]; readonly leather: boolean } {
+  const always = list.filter((line) => line.optionValueId === null)
+  const main = always.filter((line) => line.isMain)
+  const leathers = main.length > 0 ? main : always.filter((line) => line.kind === 'LEATHER')
+  return leathers.length > 0 ? { lines: leathers, leather: true } : { lines: always.filter((line) => line.kind !== 'THREAD'), leather: false }
 }
 
 /**
- * What the list says in its place, by name (empty: the list names no leather at all); null: the list holds the leather, the pick puts it in (`puts`:
- * the values that add a leather to this list or take the place of a material of it), it is the leather the product is made in anyway and names no
+ * What the list cuts in place of the picked leather, by name (empty: it names no leather at all); null: they agree, the pick puts it in (`puts`: the
+ * values that take the place of what is cut, or add a leather to a list that has none), it is the leather the product is made in anyway and names no
  * material, or there is no list yet (the product's page says that by itself).
+ *
+ * The thickness and the kind of a leather are what the protection hangs on. So a picked leather that stands for a material is compared by that
+ * material alone, and with what the garment is cut from: a small part or a thread of the same name is no yes. Only one that is just a name is
+ * compared by its name.
  */
 export function listSaysInstead(picked: PickedLeather, list: readonly ListedMaterial[], puts: ReadonlySet<string>): readonly string[] | null {
   if (list.length === 0 || puts.has(picked.valueId) || list.some((line) => line.optionValueId === picked.valueId)) return null
-  const leathers = list.filter((line) => (line.isMain || line.kind === 'LEATHER') && line.optionValueId === null)
-  if (list.some((line) => line.code === picked.code || (picked.itemCode != null && line.code === picked.itemCode) || line.names.some((name) => picked.names.some((one) => saysIt(one, name))))) return null
-  if (picked.isDefault && picked.itemCode == null) return null
-  return [...new Set(leathers.map((line) => line.names[0]!))]
+  const { lines, leather } = cutFrom(list)
+  const itemCode = picked.itemCode ?? null
+  if (lines.some((line) => line.code === (itemCode ?? picked.code))) return null
+  if (itemCode === null && lines.some((line) => line.names.some((name) => picked.names.some((one) => saysIt(one, name))))) return null
+  if (itemCode === null && picked.isDefault) return null
+  return leather ? [...new Set(lines.map((line) => line.names[0]!))] : []
 }

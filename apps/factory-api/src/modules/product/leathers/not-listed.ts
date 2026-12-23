@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { listSaysInstead, type ListedMaterial } from '@nexus/factory-domain/product/leathers/not-listed'
+import { cutFrom, listSaysInstead, type ListedMaterial } from '@nexus/factory-domain/product/leathers/not-listed'
 import { itemsOfValues } from '@nexus/factory-domain/product/leathers/rules'
 import type { CommandTx } from '../../../core/command'
 import { namesOf } from '../options/store'
@@ -34,8 +34,9 @@ export async function listedInstead(db: Db, styleId: string, revisionId: string,
   const replaces = effects.filter((effect) => effect.kind === 'BOM_REPLACE')
   const byCode = new Map(items.map((item) => [item.code, item.id]))
   const standsFor = new Map(groupIds.flatMap((groupId) => [...itemsOfValues(values.filter((value) => value.groupId === groupId), replaces, offers.get(groupId) ?? null, byCode)]))
-  // A thread that matches is no leather; what takes the place of a material this list does not have changes nothing.
-  const puts = new Set(effects.filter((effect) => effect.itemId !== null && (effect.kind === 'BOM_ADD' ? itemOf.get(effect.itemId)?.kind === 'LEATHER' : lines.some((line) => line.itemId === effect.targetItemId))).map((effect) => effect.valueId))
+  // What takes the place of the material the garment is cut from; a leather that is only added changes nothing of it, unless the list has none.
+  const cut = cutFrom(lines.map((line) => ({ itemId: line.itemId, kind: line.item.kind, isMain: line.isMain, optionValueId: line.optionValueId })))
+  const puts = new Set(effects.filter((effect) => effect.itemId !== null && (effect.kind === 'BOM_ADD' ? !cut.leather && itemOf.get(effect.itemId)?.kind === 'LEATHER' : cut.lines.some((line) => line.itemId === effect.targetItemId))).map((effect) => effect.valueId))
   for (const value of asked) {
     const itemId = standsFor.get(value.id) ?? null
     const listed = listSaysInstead({ valueId: value.id, code: value.code, names: allNames(value), itemCode: itemId === null ? null : (itemOf.get(itemId)?.code ?? null), isDefault: offers.get(value.groupId) === value.id }, list, puts)

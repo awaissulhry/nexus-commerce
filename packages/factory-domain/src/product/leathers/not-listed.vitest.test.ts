@@ -30,4 +30,19 @@ describe('the leather of the order and the list of its product', () => {
     expect(listSaysInstead({ ...leather('Cowhide'), itemCode: 'LEA-C12', isDefault: true }, [kangaroo], none)).toEqual(['Kangaroo 1.0 mm'])
     expect(listSaysInstead(leather('Cotton'), [{ ...thread, code: 'FAB-1', names: ['Cotton jersey'], kind: 'FABRIC' }], none)).toBeNull()
   })
+  it('the kind and the thickness: a leather that is another material is said, however alike the names are', () => {
+    const cowhide: ListedMaterial = { code: 'LEA-C12', names: ['Cowhide 1.2 mm'], kind: 'LEATHER', isMain: true, optionValueId: null }
+    const part: ListedMaterial = { ...kangaroo, isMain: false }
+    const material = (name: string, itemCode: string) => ({ ...leather(name), itemCode })
+    expect(listSaysInstead(material('Kangaroo 1.2 mm', 'LEA-K12'), [kangaroo], none), 'thicker').toEqual(['Kangaroo 1.0 mm'])
+    expect(listSaysInstead(material('Kangaroo perforated', 'LEA-KP'), [kangaroo], none), 'perforated').toEqual(['Kangaroo 1.0 mm'])
+    expect(listSaysInstead(material('Kangaroo', 'LEA-K10'), [cowhide, part], none), 'only a small part of it').toEqual(['Cowhide 1.2 mm'])
+    expect(listSaysInstead(material('Kangaroo', 'LEA-K10'), [cowhide, { ...thread, names: ['Kangaroo thread'] }], none), 'a thread').toEqual(['Cowhide 1.2 mm'])
+    // Only a name: the same four.
+    expect(listSaysInstead(leather('Kangaroo 1.2 mm'), [kangaroo], none)).toEqual(['Kangaroo 1.0 mm'])
+    expect(listSaysInstead(leather('Kangaroo perforated'), [kangaroo], none)).toEqual(['Kangaroo 1.0 mm'])
+    expect(listSaysInstead(leather('Kangaroo'), [cowhide, part], none)).toEqual(['Cowhide 1.2 mm'])
+    expect(listSaysInstead(leather('Kangaroo'), [cowhide, { ...thread, names: ['Kangaroo thread'] }], none)).toEqual(['Cowhide 1.2 mm'])
+    expect(listSaysInstead(leather('Kangaroo'), [{ ...thread, names: ['Kangaroo thread'] }], none), 'nothing but a thread').toEqual([])
+  })
 })
