@@ -36,7 +36,13 @@ export function PriceCards({ orders, door, t, locale, hrefOf }: { orders: readon
             plain
           >
             <span className="fw-prs-cardline">
-              {equal.kind === 'open' ? <span className="fw-prs-muted">{t('cell.notPriced')}</span> : <EqualMark state={equal} t={t} locale={locale} />}
+              {equal.kind === 'open' ? (
+                <span className="fw-prs-muted">{t('cell.missing')}</span>
+              ) : equal.kind === 'partly' ? (
+                <span className="fw-prs-muted">{t('eq.partly', { count: equal.open })}</span>
+              ) : (
+                <EqualMark state={equal} t={t} locale={locale} />
+              )}
               <b className="fw-prs-num">{order.totals.own === null ? '—' : euroWords(order.totals.own, locale)}</b>
               <span className="fw-prs-muted fw-prs-locked">
                 <Lock size={12} aria-hidden />

@@ -249,6 +249,22 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     expect(content).toContain('Made-up W49')
     expect(content).toContain('SEED-PO-77')
     for (const word of [...BRAND_TWO, ...OFFICE_NUMBERS, 'Office code', 'Made-up INT-1']) expect(content, word).not.toContain(word)
+    // The file speaks as the page does: "Sent", "Shipped · 2 of 7"; and a day we did not promise yet is not in it.
+    const inState = async (number: string, status: string): Promise<{ row: string; day: string }> => {
+      const id = await orderId(number)
+      const kept = await one<{ status: string; ref: string; day: string }>(`SELECT status::text AS status, "customerRef" AS ref, to_char("promiseDate", 'YYYY-MM-DD') AS day FROM "SalesOrder" WHERE id = $1`, [id])
+      const set = (value: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET status = '${value}' WHERE id = '${id}'; COMMIT;`)
+      await set(status)
+      const file = (await browsers.buyer.get('/portal/sales-orders/sheet/download?chip=ALL&format=CSV&locale=en')).response.body as string
+      await set(kept.status)
+      return { row: file.split(/\r?\n/).find((line) => line.includes(kept.ref))!, day: kept.day }
+    }
+    const shipped = await inState('SEED-SO-0002', 'PARTLY_SHIPPED')
+    expect(shipped.row).toContain('Shipped · 2 of 7')
+    expect(shipped.row).toContain(shipped.day)
+    const asked = await inState('SEED-SO-0001', 'PENDING_APPROVAL')
+    expect(asked.row).toContain(',Sent,')
+    expect(asked.row).not.toContain(asked.day)
     // The header and one line per order, never the export job (no job row is made).
     expect(content.trim().split(/\r?\n/).filter((line: string) => /SEED-PO-/.test(line))).toHaveLength(OFFICE_NUMBERS.length)
     expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "ExportJob" WHERE "tenantId" = $1`, [T])).n).toBe(0)

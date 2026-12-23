@@ -275,13 +275,14 @@ export function equalOf(line: PriceLine): EqualState {
   return { kind: 'notEqual', diff: absAmount(line.diff) ?? '0.00', lower: belowZero(line.diff) }
 }
 
-export type OrderEqual = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly unequal: number; readonly compared: number }
+export type OrderEqual = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'partly'; readonly open: number } | { readonly kind: 'notEqual'; readonly unequal: number; readonly compared: number }
 
-/** An order: "≠ n of m" while a line differs, "✓ Equal" once every compared line agrees, nothing before any line is compared. */
+/** An order: "≠ n of m" while a line differs, "✓ Equal" once every line has both prices and agrees, how many lines still miss one, nothing before any line is compared. */
 export function orderEqualOf(order: PriceOrder): OrderEqual {
-  const { compared, unequal } = order.totals
+  const { compared, unequal, open } = order.totals
   if (compared === 0) return { kind: 'none' }
-  return unequal > 0 ? { kind: 'notEqual', unequal, compared } : { kind: 'equal' }
+  if (unequal > 0) return { kind: 'notEqual', unequal, compared }
+  return open > 0 ? { kind: 'partly', open } : { kind: 'equal' }
 }
 
 // ---- the totals row -----------------------------------------------------------------------------------------------------------
@@ -490,11 +491,11 @@ export const CARDS_BELOW_PX = 720
 export const isCardsRoom = (width: number): boolean => width > 0 && width < CARDS_BELOW_PX
 
 /** A card's line (prototype `pricesPage` .ocards): its equal state in words, the own total, the official total. */
-export type CardEqual = { readonly kind: 'notEqual'; readonly diff: string } | { readonly kind: 'equal' } | { readonly kind: 'open' }
+export type CardEqual = { readonly kind: 'notEqual'; readonly diff: string } | { readonly kind: 'equal' } | { readonly kind: 'partly'; readonly open: number } | { readonly kind: 'open' }
 
 export function cardEqualOf(order: PriceOrder): CardEqual {
   if (order.totals.unequal > 0) return { kind: 'notEqual', diff: absAmount(order.totals.diff) ?? '0.00' }
-  if (order.totals.compared > 0) return { kind: 'equal' }
+  if (order.totals.compared > 0) return order.totals.open > 0 ? { kind: 'partly', open: order.totals.open } : { kind: 'equal' }
   return { kind: 'open' }
 }
 

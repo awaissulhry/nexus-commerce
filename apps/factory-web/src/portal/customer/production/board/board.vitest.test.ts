@@ -168,7 +168,7 @@ describe('the board drawn', () => {
       expect(scanText(textOf(html), BRAND_ALPHA), `${locale} ${id}`).toEqual([])
       expect(html, `${locale} ${id}`).toContain('fw-pboard-lane')
     }
-    expect(textOf(cases.find(([locale, id]) => locale === 'en' && id === 'board-status')![2])).toContain('each order is in one of the five stages')
+    expect(textOf(cases.find(([locale, id]) => locale === 'en' && id === 'board-status')![2])).toContain('each order stands whole in one column')
     expect(forbiddenKeysIn(board())).toEqual([])
   })
 })

@@ -4,7 +4,7 @@ import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the
 import { lastNewsOf } from './last-news' // owr-s2-2 (web A's ask, P2): the List's "Last news"
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
-import type { OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
+import { pageStatusWords, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import { bandCounts, type BandRow } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import type { ExportCell, ExportLocale } from '@nexus/factory-domain/views/exports'
 import { writeExport } from '../../../platform/exports/writer'
@@ -178,10 +178,11 @@ export async function orderSheetFile(app: FastifyInstance, request: FastifyReque
     say(KIND_WORDS[item.kind]),
     item.customerRef,
     day(item.orderedOn),
-    say(item.words),
+    say(item.kind === 'DRAFT' ? item.words : pageStatusWords(item.status, item.pieces)),
     day(item.requestedDate),
-    day(item.promiseDate),
-    item.promiseMoved ? day(item.originalPromiseDate) : null,
+    // A promise is said once the order is accepted, as on the page.
+    item.status === 'REQUESTED' ? null : day(item.promiseDate),
+    item.promiseMoved && item.status !== 'REQUESTED' ? day(item.originalPromiseDate) : null,
     item.pieces.ordered,
     item.pieces.shipped,
     item.pieces.open,
