@@ -13,6 +13,8 @@ export type Door = 'office' | 'portal' | 'portal-signin' | 'floor'
  *
  *   useDoorMark   in the view that draws the frame: marked before it is painted, wherever the view stands; gone with it.
  *   DoorMark      beside the view in the live app: the same mark in the page the server sends, so its first paint has the right colours.
+ *
+ * One frame at a time: the marks are not counted, so of two frames of one door that stand together, the first that goes takes the mark of the other.
  */
 export function useDoorMark(door: Door, person: string | null = null): void {
   useLayoutEffect(() => {
