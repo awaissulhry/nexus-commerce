@@ -495,6 +495,16 @@
     "namedNone": "Ora non è per nessuna fattura."
   },
   "claims": {
+    "kept": "Hai trattenuto {amount} quando hai pagato la fattura {invoice}. Questa nota di credito si chiude con quel pagamento.",
+    "keptPlain": "Il suo importo è stato trattenuto quando è stata pagata la fattura {invoice}. Questa nota di credito si chiude con quel pagamento.",
+    "keptRest": "Vale {amount} meno di quanto hai trattenuto: restano da pagare.",
+    "keptMore": "Vale {amount} più di quanto hai trattenuto.",
+    "keptTitle": "Pagata meno un reclamo",
+    "keptFor": "{amount} di questa fattura sono stati trattenuti per il reclamo {number}.",
+    "keptForPlain": "Una parte di questa fattura è stata trattenuta per il reclamo {number}.",
+    "keptWhere": "Guarda cosa resta aperto",
+    "doneSettled": "Il reclamo {number} è chiuso. Il suo importo era già trattenuto quando la fattura è stata pagata, quindi anche questa nota di credito è a posto.",
+    "inList": "Questa nota di credito è in una lista di pagamento già approvata, per un’altra fattura. Riporta indietro la lista, o pagala.",
     "withVat": "{amount} con IVA",
     "withoutVat": "{amount} senza IVA",
     "title": "Merce difettosa: questa fattura la chiede tutta",

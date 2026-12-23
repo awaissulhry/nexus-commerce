@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useLive } from '../../_shared/hooks'
+import { refusalCode } from '../../money/to-pay/model'
 import type { SupplierInvoice } from '../api'
 import { readInvoiceClaims, settleClaim, type InvoiceClaims } from './api'
 import { ClaimsNote } from './view/ClaimsNote'
@@ -42,10 +43,10 @@ export function InvoiceClaimsBeside({ invoice, prefix, onSettled }: { readonly i
         setProblem(null)
         settleClaim(api, invoice.id, invoice.version, claimId, newIdempotencyKey())
           .then((answer) => {
-            toast(t(answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number }), 'success')
+            toast(t(answer.invoice.status === 'PAID' ? 'claims.doneSettled' : answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number }), 'success')
             onSettled()
           })
-          .catch(() => setProblem('claims.failed'))
+          .catch((error: unknown) => setProblem(refusalCode(error) === 'IN_PAYMENT_LIST' ? 'claims.inList' : 'claims.failed'))
           .finally(() => setBusy(false))
       }}
     />

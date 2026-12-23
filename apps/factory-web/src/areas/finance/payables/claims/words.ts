@@ -16,3 +16,11 @@ export function claimWords(claim: ClaimSum & { readonly number: string; readonly
   const amount = claimSum(claim, currency, locale, t)
   return t(`claims.${claim.status}${amount === null ? 'Plain' : ''}`, { number: claim.number, amount: amount ?? '' })
 }
+
+/** What a credit note does with a claim that was kept back already: it is settled with that payment, and gives so much more or less. */
+export function keptWords(kept: { readonly invoice: string; readonly amount?: number | undefined; readonly open?: number | undefined }, currency: string, locale: Locale, t: Words): string {
+  const parts = [kept.amount === undefined ? t('claims.keptPlain', { invoice: kept.invoice }) : t('claims.kept', { invoice: kept.invoice, amount: money(kept.amount, currency, locale) })]
+  // Two cents are the rounding of their lines and ours.
+  if (kept.open !== undefined && Math.abs(kept.open) > 2) parts.push(t(kept.open > 0 ? 'claims.keptRest' : 'claims.keptMore', { amount: money(Math.abs(kept.open), currency, locale) }))
+  return parts.join(' ')
+}
